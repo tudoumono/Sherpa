@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from typing import Iterator
 
+from ... import agent_constructs
 from ... import depth_profile as depth_profile_mod
 from ... import model_catalog
 from ..base import Ctx, Provider, _log, _node, _plain_run
@@ -29,6 +30,7 @@ from .sandbox import (
     codex_mode,
 )
 from .turn_finish import assemble_result, close_session, recovered_result, register_created_files
+from .staged import run_staged
 from .turn_loop import run_session
 from .turn_prepare import enter_conversation, prepare_run
 from .turn_state import CodexTurnState
@@ -363,7 +365,12 @@ class CodexProvider(Provider):
                 stop = yield from prepare_run(self, ctx, st, decision)
                 if stop:
                     return
-                yield from run_session(self, ctx, st, decision, env)
+                # 回答の進め方は構成ごとに 1 か所で選ぶ（素の Codex・個人ファイルだけのターンは常に今の 1 回）。
+                if not _plain and agent_constructs.answer_flow_for(
+                        "ollama" if self._ollama_base_url is not None else "openai") == "staged":
+                    yield from run_staged(self, ctx, st, decision, env)
+                else:
+                    yield from run_session(self, ctx, st, decision, env)
                 stop = yield from close_session(self, ctx, st, decision, env)
                 if stop:
                     return

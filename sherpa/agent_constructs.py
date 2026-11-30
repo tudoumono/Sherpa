@@ -20,12 +20,13 @@ from typing import Any
 _log = logging.getLogger("sherpa")
 
 # 標準の構成。`id` は UI/API の識別子、`agent`/`codex_model_provider` は保存される設定値。
+# `answer_flow` は回答の進め方（"single"＝Codex を 1 回動かして答える／"staged"＝Sherpa が段を回す）。
 CONSTRUCTS: tuple[dict[str, Any], ...] = (
-    {"id": "codex_openai", "agent": "codex", "codex_model_provider": "openai",
+    {"id": "codex_openai", "agent": "codex", "codex_model_provider": "openai", "answer_flow": "single",
      "label": "Codex 調査（OpenAI）", "hint": "Codex が自分で資料を探して調べる・モデルは OpenAI"},
-    {"id": "codex_ollama", "agent": "codex", "codex_model_provider": "ollama",
+    {"id": "codex_ollama", "agent": "codex", "codex_model_provider": "ollama", "answer_flow": "staged",
      "label": "Codex 調査（Ollama）", "hint": "Codex が自分で資料を探して調べる・モデルは Ollama"},
-    {"id": "simple", "agent": "simple", "codex_model_provider": None,
+    {"id": "simple", "agent": "simple", "codex_model_provider": None, "answer_flow": "single",
      "label": "簡易（検索して答える）", "hint": "資料を数回検索して手早く答える・網羅性が要る質問は Codex 調査へ"},
 )
 
@@ -36,6 +37,22 @@ STANDARD_AGENTS = frozenset({"codex", "simple"})
 CODEX_MODEL_PROVIDERS = frozenset({"openai", "ollama"})
 
 DEFAULT_AGENT = "codex"
+
+# 検証用の一時の切り替え（検証後に外す）: 値が "1" のときだけ Codex(OpenAI) 構成も段を回す。
+STAGED_ANSWER_OPENAI_ENV = "SHERPA_STAGED_ANSWER_OPENAI"
+
+
+def answer_flow_for(codex_model_provider: str | None) -> str:
+    """Codex 構成の回答の進め方（"single"／"staged"）。該当する構成が無ければ "single"。
+    設計: docs/design/codex.md「1ターンの流れ」
+    """
+    name = (codex_model_provider or "").strip().lower()
+    if name == "openai" and os.environ.get(STAGED_ANSWER_OPENAI_ENV) == "1":
+        return "staged"
+    for c in CONSTRUCTS:
+        if c["agent"] == "codex" and c["codex_model_provider"] == name:
+            return c["answer_flow"]
+    return "single"
 
 
 # `.env.example` のプレースホルダ値。無編集コピーを「キーあり」と誤認させない（`scripts/run-common.sh` の判定と揃える）。

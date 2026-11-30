@@ -122,8 +122,8 @@ def test_ollama_construct_skips_output_schema(tmp_path, monkeypatch):
     env, calls = _go(tmp_path, monkeypatch, steps, "schema-ollama", None,
                      prov=A.CodexProvider(ollama_base_url="http://localhost:11434"))
     assert env["headline"] == "確認した結果、対象はありません。"
-    assert len(calls) == 1
-    assert "--output-schema" not in calls[0]
+    assert len(calls) == 2      # 計画の段（JSON でないので今の形へ戻す）＋ 今の 1 回
+    assert not any("--output-schema" in c for c in calls)
 
 
 # ===== 不正な最終出力は完了扱いにしない =====

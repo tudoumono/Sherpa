@@ -173,6 +173,25 @@ def apply_codex_usage(ctx, st, env):
                 env["usage"].pop(CACHE_WRITE_KEY, None)
             else:
                 env["usage"][CACHE_WRITE_KEY] = _cw
+    # 段（`staged.py`）の usage は本体と別の使い捨てのセッションの分。`env["usage"]` へ足し、段ごとの内訳を `codex_usage_stages` に残す（`codex_usage_total` と `codex_usage_breakdown.parent` には足さない）。
+    # 本体が usage を返さずに終わったターンも段の分は残す（器は段の分だけで作る）。
+    if st._stage_usage:
+        if not env.get("usage"):
+            _first = next(iter(st._stage_usage.values()))
+            env["usage"] = _usage_meta("codex", _first.get("model"), cache_write_tokens=0,
+                                       is_local=_first.get("is_local"))
+            env["usage"].update(_usage_depth_extra)
+        env["usage"]["codex_usage_stages"] = {name: dict(u) for name, u in st._stage_usage.items()}
+        _cw = env["usage"].get(CACHE_WRITE_KEY)
+        for _u in st._stage_usage.values():
+            for _k in _CHILD_USAGE_KEYS:
+                env["usage"][_k] = (env["usage"].get(_k) or 0) + (_u.get(_k) or 0)
+            _cw = metering.sum_cache_write(_cw, _u.get(CACHE_WRITE_KEY))
+        if _cw is None:
+            env["usage"].pop(CACHE_WRITE_KEY, None)
+        else:
+            env["usage"][CACHE_WRITE_KEY] = _cw
+    if env.get("usage"):
         # Codex 経路も `sherpa.usage` ログ 1 行（kind=chat・深さ・推論レベル付き）を出す。
         _log_chat_usage(env["usage"], time.monotonic() - _turn_t0, ctx.world)
 

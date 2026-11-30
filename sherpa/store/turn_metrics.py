@@ -130,6 +130,13 @@ def _sum_tokens(agents: list, *, role: str | None) -> dict:
     return out
 
 
+def _stage_tokens(usage: dict | None) -> dict | None:
+    """`usage.codex_usage_stages`（段ごとの使い捨てのセッションの分）のトークンの合計。段が無ければ None。"""
+    stages = usage.get("codex_usage_stages") if usage else None
+    recs = [{"tokens": v} for v in stages.values() if isinstance(v, dict)] if isinstance(stages, dict) else []
+    return _sum_tokens(recs, role=None) if recs else None
+
+
 def _find_parent_agent(agents: list) -> dict | None:
     for agent in agents:
         if isinstance(agent, dict) and agent.get("role") == "parent":
@@ -367,6 +374,13 @@ def metrics_from_answer(answer: dict) -> dict:
         totals = _sum_tokens(agents, role=None)
         for k in _TOKEN_KEYS + (_CACHE_WRITE_KEY,):
             out[k] = totals[k]
+        # 段の分は rollout に残らないため合計にだけ足す（本体・下調べ役の内訳には足さない）。
+        stage = _stage_tokens(usage)
+        if stage is not None:
+            for k in _TOKEN_KEYS:
+                out[k] += stage[k]
+            out[_CACHE_WRITE_KEY] = (None if out[_CACHE_WRITE_KEY] is None or stage[_CACHE_WRITE_KEY] is None
+                                     else out[_CACHE_WRITE_KEY] + stage[_CACHE_WRITE_KEY])
         parent_agent = _find_parent_agent(agents)
         if parent_agent is not None:
             pt = _agent_tokens(parent_agent)

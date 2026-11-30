@@ -82,6 +82,8 @@ class CodexTurnState:
         "got_any_line", "attempt_returncode", "_attempt_ran_tools", "_attempt_no", "_attempt_msgs_start",
         "_stale_last_message", "_turn_failed", "_turn_failed_code",
         "_answer_notices", "_invalid_output_events", "_trimmed",
+        # 段を回す回答の進め方（`staged.py`）
+        "_stage_usage", "_stage_fallback", "_stage_research",
     )
 
     def __init__(self, ctx, *, turn_t0: float, plain: bool, skip_presearch: bool):
@@ -285,3 +287,8 @@ class CodexTurnState:
         # トップレベル `turn.failed`／`error` イベントを見た attempt かどうか。診断コード（`error.code`）だけ控え、本文はログにも利用者向け文言にも貼らない。
         self._turn_failed = False
         self._turn_failed_code = None
+        # 段ごとの usage（段の名前 → トークン 4 種・キャッシュ書き込み量・model・is_local）と、① か ② から今の形へ戻した理由（固定語彙・戻していなければ None）。
+        self._stage_usage: dict[str, dict] = {}
+        self._stage_fallback = None
+        # ② 下調べの観点ごとの結果（観点の名前・確かめること・状態・主張と根拠の一覧・見つからなかったこと・形が崩れた文）。② を通らなければ None。
+        self._stage_research = None

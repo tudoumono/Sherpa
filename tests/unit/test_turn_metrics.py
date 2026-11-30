@@ -117,6 +117,25 @@ def test_activity_priority_over_legacy_including_failed_turn():
         assert m2["mapping_source"] == "answer_only" and m2["activity_json"] is None
 
 
+def test_activity_totals_include_stage_usage_like_answer_usage():
+    """rollout に残らない段の利用量（`usage.codex_usage_stages`）は activity の経路でも合計に入り、`answer.usage` と食い違わない（内訳には入れない）。"""
+    parent = {"input_tokens": 100, "cached_input_tokens": 10, "output_tokens": 20, "reasoning_output_tokens": 5,
+              "cache_write_tokens": 4}
+    stage = {"input_tokens": 30, "cached_input_tokens": 3, "output_tokens": 6, "reasoning_output_tokens": 1,
+             "cache_write_tokens": 2, "model": "gpt-test", "is_local": "local"}
+    usage = {"provider": "codex", "model": "gpt-test", "input_tokens": 130, "cached_input_tokens": 13,
+             "output_tokens": 26, "reasoning_output_tokens": 6, "cache_write_tokens": 6,
+             "codex_usage_stages": {"plan": stage}}
+    m = turn_metrics.metrics_from_answer({"usage": usage, "activity": _activity(parent_tokens=parent)})
+    for k in ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "cache_write_tokens"):
+        assert m[k] == usage[k], k
+        assert m[f"parent_{k}"] == parent[k], k
+    assert m["child_input_tokens"] == 0
+    plain = turn_metrics.metrics_from_answer({"usage": {k: v for k, v in usage.items() if k != "codex_usage_stages"},
+                                              "activity": _activity(parent_tokens=parent)})
+    assert (plain["input_tokens"], plain["cache_write_tokens"]) == (100, 4)
+
+
 def test_legacy_fallback_and_null_vs_zero_rules():
     """activity が無い旧回答は既存フィールドへ全面フォールバックする。「区画自体が丸ごと
     無い」は NULL、「区画はあるが個々の項目が無い」は 0/false——0 と不明を区別する。"""
