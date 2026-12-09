@@ -68,7 +68,7 @@ sherpa/providers/codex/provider.py::CodexProvider._prompt_mcp	115
 sherpa/providers/codex/sandbox.py::_write_codex_authoring_config	171
 sherpa/providers/codex/turn_finish.py::assemble_result	384
 sherpa/providers/codex/turn_finish.py::close_session	198
-sherpa/providers/codex/turn_loop.py::_continue_until_done	168
+sherpa/providers/codex/turn_loop.py::_continue_until_done	156
 sherpa/providers/codex/turn_prepare.py::prepare_run	137
 sherpa/providers/codex/turn_state.py::CodexTurnState.__init__	196
 sherpa/routers/system.py::settings_test	109

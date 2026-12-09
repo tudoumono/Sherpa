@@ -76,7 +76,7 @@ class CodexTurnState:
         "_reason", "_usage_depth_extra", "_review_rounds", "_review_rounds_escalation",
         "_direct_roots", "_deny_roots", "_sensitive_deny", "_rules", "_direct_read_ok", "_tmp", "prompt", "prompt_with_history",
         "_last_message_path", "_mcp_budget_env", "codex_home", "_sidecar_path", "argv_base", "popen_env",
-        "_schema_on", "_schema_v2", "_schema_level_effective", "_codex_run_started_at", "_turn_started_wall",
+        "_schema_on", "_late_schema", "_schema_argv", "_late_body", "_schema_v2", "_schema_level_effective", "_codex_run_started_at", "_turn_started_wall",
         "_activity_settings",
         # `_attempt` ごとの状態
         "got_any_line", "attempt_returncode", "_attempt_ran_tools", "_attempt_no", "_attempt_msgs_start",
@@ -261,7 +261,7 @@ class CodexTurnState:
         self._sidecar_path = None
         self.argv_base = None
         self.popen_env = None
-        self._schema_on = False
+        self._schema_on, self._late_schema, self._schema_argv, self._late_body = False, False, [], (None, "")
         self._schema_v2 = False
         self._schema_level_effective = 0
         self._codex_run_started_at = None

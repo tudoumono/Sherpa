@@ -61,11 +61,11 @@ def _compare_status(item: dict):
     return data.get("status") if isinstance(data, dict) else None
 
 
-def _build_argv(st, use_resume: bool) -> list:
+def _build_argv(st, use_resume: bool, shape: bool = False) -> list:
     """codex exec を組み立てる。resume 分岐は `codex exec resume [SESSION_ID] [PROMPT]` の位置引数どおり、共通オプションの後・末尾プロンプトの前に `resume <sid>` を挿む。resume 先 id は `thread_id`（`thread.started` で捕捉した最新値）を優先し、未捕捉なら `resume_sid` を使う。
     プロンプト本文は argv に載せず（`ps` で読まれるため）、`-` だけを置いて標準入力から読ませる。本文は `_attempt` が Popen 後に `proc.stdin` へ書く。
     """
-    av = list(st.argv_base)
+    av = [*st.argv_base, *(st._schema_argv if shape else ())]  # まとめる実行だけ `--output-schema` を付ける
     # 何回目の実行か（ターン内の通し番号）を MCP サーバーの環境変数へ足す。
     av += ["-c", f'mcp_servers.sherpa.env.SHERPA_MCP_ATTEMPT_NO="{st._attempt_no}"']
     if use_resume:
@@ -76,8 +76,8 @@ def _build_argv(st, use_resume: bool) -> list:
     return av
 
 
-def _attempt(self, ctx, st, decision, use_resume: bool, prompt_text: str | None = None):
-    """1回分の codex exec 実行（node/answer_delta を yield）。proc はこの1回限りのローカル状態。`prompt_text` は自動継続用（省略時は通常プロンプト）。"""
+def _attempt(self, ctx, st, decision, use_resume: bool, prompt_text: str | None = None, shape: bool = False):
+    """1回分の codex exec 実行（node/answer_delta を yield）。proc はこの1回限りのローカル状態。`prompt_text` は自動継続用（省略時は通常プロンプト）。`shape` はまとめる実行（`late_schema`）。"""
     _ask_disabled = st._ask_disabled
     _wall_clock_limit_s = st._wall_clock_limit_s
     _wall_clock_state = st._wall_clock_state
@@ -120,7 +120,7 @@ def _attempt(self, ctx, st, decision, use_resume: bool, prompt_text: str | None 
                                      # item id は attempt ごとに振り直される
     _attempt_mcp_open: set = set()
     _attempt_mcp_max_in_flight = 0
-    argv = _build_argv(st, use_resume)
+    argv = _build_argv(st, use_resume, shape)
     _stdin_text = prompt if prompt_text is None else prompt_text
     proc = None
     # finally（reap する側）と監視スレッド（waitid で覗く側）の間で「回収済みか」を直列化する。回収済みの後は sid が再利用され得るため、判定・実行はこのロックの中でだけ行う。
@@ -345,7 +345,7 @@ def _attempt(self, ctx, st, decision, use_resume: bool, prompt_text: str | None 
                 if _done and _txt:
                     _agent_msgs.append(_txt)
                 st._agent_partial = "" if _done else _txt   # item.updated＝成長中の未完 message（打ち切り保険）
-                if (_p := _answer_partial(_txt)):
+                if not shape and (_p := _answer_partial(_txt)):  # まとめる実行の短い結論は途中の本文として流さない
                     yield _p
     except Exception as exc:
         st._stream_error = True

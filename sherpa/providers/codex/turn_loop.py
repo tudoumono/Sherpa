@@ -9,7 +9,7 @@ from ... import investigation_ledger
 from . import plan_ledger
 from .activity import _is_child_session_meta
 from ..base import _log, _node
-from .codex_attempt import _absorb_last_message_fallback, _attempt
+from .late_schema import run_attempt
 from .codex_cli import RunFilesError, release_codex_home, write_run_files
 from .continuation import _CONTINUE_PROMPT, _CONTINUE_PROMPT_SCHEMA, _TOOL_ZERO_PROMPT, _TOOL_ZERO_PROMPT_SCHEMA
 from .ledger_gate import (
@@ -27,7 +27,6 @@ from .turn_candidates import (
     _absorb_mcp_sidecar,
     _candidate_final,
     _continuation_pending,
-    _update_structured_state,
     _salvage_body,
 )
 from ...env_int import env_int
@@ -63,10 +62,7 @@ def _resume_fallback(self, ctx, st, decision):
         st._resume_fallback_happened = True
         st.prompt = st.prompt_with_history  # 新規セッションは履歴を持たないため前置する
         st.resume_sid = None  # 以後の継続は新しい thread_id だけを使い、失敗した旧セッションへは戻らない
-        yield from _attempt(self, ctx, st, decision, False)
-        _absorb_last_message_fallback(st)
-        _update_structured_state(st)
-        _absorb_mcp_sidecar(st)
+        yield from run_attempt(self, ctx, st, decision, False)
         # 利用統計 activity: フォールバック後の新しい thread_id も控える（前段の attempt 分と合わせて2件を1つの parent エントリへ合算する）。
         if st.thread_id and st.thread_id not in _all_parent_thread_ids:
             _all_parent_thread_ids.append(st.thread_id)
@@ -142,11 +138,8 @@ def _continue_until_done(self, ctx, st, decision):
             st._structured_answers_valid_from = len(_structured_answers)
             yield _node("cx-tool-zero", "think", "資料とソースを調べ直す",
                         "資料もソースも調べずに答えたため、調べてから答え直します", "done")
-            yield from _attempt(self, ctx, st, decision, True,
+            yield from run_attempt(self, ctx, st, decision, True,
                                 prompt_text=_TOOL_ZERO_PROMPT_SCHEMA if _schema_on else _TOOL_ZERO_PROMPT)
-            _absorb_last_message_fallback(st)
-            _update_structured_state(st)
-            _absorb_mcp_sidecar(st)
             continue
         _ledger_gate_active = _schema_v2 and st._investigation_dir is not None and st._ledger_style == "json"
         _ledger_verdict = None
@@ -199,10 +192,7 @@ def _continue_until_done(self, ctx, st, decision):
                     f"ledger-review-{st._ledger_review_requests}", "think", "回答前の点検",
                     f"確定する前に見直します（{st._ledger_review_requests}/"
                     f"{st._plan_review_cap}）", "done")
-                yield from _attempt(self, ctx, st, decision, True, prompt_text=_LEDGER_REVIEW_PROMPT)
-                _absorb_last_message_fallback(st)
-                _update_structured_state(st)
-                _absorb_mcp_sidecar(st)
+                yield from run_attempt(self, ctx, st, decision, True, prompt_text=_LEDGER_REVIEW_PROMPT)
                 _ledger_review_snapshot_after = investigation_ledger.load_ledger(
                     st._investigation_dir)
                 _ledger_review_ids_after = (
@@ -255,10 +245,7 @@ def _continue_until_done(self, ctx, st, decision):
                 f"ledger-continue-{st._ledger_continuations}", "think", "調査台帳を確認",
                 f"未完了の調査項目があるため続けます（{st._ledger_continuations}/"
                 f"{_LEDGER_CONTINUE_CAP}）", "done")
-            yield from _attempt(self, ctx, st, decision, True, prompt_text=_ledger_prompt_text)
-            _absorb_last_message_fallback(st)
-            _update_structured_state(st)
-            _absorb_mcp_sidecar(st)
+            yield from run_attempt(self, ctx, st, decision, True, prompt_text=_ledger_prompt_text)
             continue
         # ---- 自動継続分岐（「途中経過で止まった」を検出）----
         # 正常終了（returncode 0）で agent_message が「作業宣言だけ」（結論文が1つも無い、または構造化出力が in_progress/不正）なら、Codex セッションの続きを自動で呼ぶ。`got_any_line` を要求するのは、継続 attempt 自身が無出力で終わったときに古い作業宣言だけを根拠に空振りを繰り返さないため。判定は `_continuation_msgs()`（直前の attempt の message だけ）で行う。
@@ -271,11 +258,8 @@ def _continue_until_done(self, ctx, st, decision):
         yield _node(f"cx-continue-{st._auto_continue_count}", "think", "続きを実行",
                    f"途中経過で止まったため続きを調べます（{st._auto_continue_count}/"
                    f"{_continue_limit}）", "done")
-        yield from _attempt(self, ctx, st, decision,
+        yield from run_attempt(self, ctx, st, decision,
             True, prompt_text=_CONTINUE_PROMPT_SCHEMA if _schema_on else _CONTINUE_PROMPT)
-        _absorb_last_message_fallback(st)
-        _update_structured_state(st)
-        _absorb_mcp_sidecar(st)
         # ツールを1つも呼ばずに終わった continuation は打ち切る（同じ宣言の空振りを繰り返さない）。ただし、これがまだ `_continuation_pending()` かつ final 候補が無い場合だけ。`_candidate_final()` で final 候補の有無を確認し、候補があるならループ先頭の台帳ゲートへ戻す（台帳ゲートを通っていない final が採用されるのを防ぐ）。
         if (not st._attempt_ran_tools and _continuation_pending(st)
                 and _candidate_final(st) is None):
@@ -353,10 +337,7 @@ def run_session(self, ctx, st, decision, env):
     # prepare/agent（`ctx.turn_started_mono`/`_agent_start_mono`/`_agent_end_mono` から）は最初の Popen・最後の wait が確定してから finally ブロックでまとめて計算する。
     try:
         yield from write_run_files(self, ctx, st)
-        yield from _attempt(self, ctx, st, decision, bool(st.resume_sid))
-        _absorb_last_message_fallback(st)
-        _update_structured_state(st)
-        _absorb_mcp_sidecar(st)
+        yield from run_attempt(self, ctx, st, decision, bool(st.resume_sid))
         # この attempt が捕捉した thread_id を控える（直後の resume 失敗判定で `thread_id` が None へリセットされる前に控える）。
         if st.thread_id and st.thread_id not in _all_parent_thread_ids:
             _all_parent_thread_ids.append(st.thread_id)

@@ -687,10 +687,7 @@ def test_resume_fallback_drops_old_resume_sid(monkeypatch):
         _all_parent_thread_ids=[], got_any_line=False, attempt_returncode=1, resume_sid="OLD",
         codex_question=None, _stream_error=False, codex_usage=None, ran=False, thread_id=None,
         _latest_structured=None, _resume_fallback_happened=False, prompt="p", prompt_with_history="ph")
-    monkeypatch.setattr(turn_loop, "_attempt", lambda *a, **k: iter(()))
-    monkeypatch.setattr(turn_loop, "_absorb_last_message_fallback", lambda st: None)
-    monkeypatch.setattr(turn_loop, "_update_structured_state", lambda st: None)
-    monkeypatch.setattr(turn_loop, "_absorb_mcp_sidecar", lambda st: None)
+    monkeypatch.setattr(turn_loop, "run_attempt", lambda *a, **k: iter(()))
     ctx = SimpleNamespace(stop_event=None, conversation_id=1)
     list(turn_loop._resume_fallback(None, ctx, st, {}))
     assert st.resume_sid is None and st.prompt == "ph"

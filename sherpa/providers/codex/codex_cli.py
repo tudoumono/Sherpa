@@ -11,7 +11,7 @@ import time
 from ... import codex_agents_md, codex_skills, image_input, investigation_ledger, metering, tool_call_log
 from ... import depth_profile as depth_profile_mod
 from ..base import _log, _log_chat_usage, _log_codex, _node, _usage_meta
-from . import personal_tools, sandbox
+from . import late_schema, personal_tools, sandbox
 from .activity import exec_failure_counts as _codex_exec_failure_counts
 from .activity import summarize_turn as _summarize_codex_activity
 from .mcp import _mcp_config_args, _mcp_env
@@ -475,8 +475,8 @@ def build_launch(self, ctx, st):
     # ログ・利用統計には実際に効いている値を出す。
     _schema_level_effective = 2 if _schema_v2 else (1 if _schema_on else 0)
     if _schema_on:
-        argv_base += ["--output-schema",
-                     str(_OUTPUT_SCHEMA_PATH_V2 if _schema_v2 else _OUTPUT_SCHEMA_PATH)]
+        argv_base += late_schema.split_schema_args(self, st, [
+            "--output-schema", str(_OUTPUT_SCHEMA_PATH_V2 if _schema_v2 else _OUTPUT_SCHEMA_PATH)])
     # 中間の見直し（`ledger_review_put`）を完了判定へ必須にするのは Codex の標準モード（`_schema_v2`）だけ。素の Codex・Codex(Ollama) は対象外。このターンの台帳ゲート呼び出し全て（while ループ・退避・最終判定）へ同じ値を渡す。`ledger_status`（MCP の自己確認）にも同じ値を env で伝える（`SHERPA_CODEX_SANDBOX=0` の経路だけは env が乗らず自己確認がわずかに楽観的になるが、実際のゲートは `_ledger_require_review` を直接使う）。
     st._ledger_require_review = _schema_v2 and _style == "json"
     if not _plain:
@@ -523,7 +523,7 @@ def log_turn_start(self, ctx, st):
         "provider": "codex", "mode": _codex_mode_label, "config": _codex_config_kind,
         "model": self.model,
         "reasoning": _reason, "depth": _depth_label, "review_rounds": _review_rounds,
-        "schema_level": _schema_level_effective, "multi_agent": st._multi_agent_enabled,
+        "schema_level": _schema_level_effective, "late_schema": st._late_schema, "multi_agent": st._multi_agent_enabled,
         "budget_per_result": _int_or_none(_mcp_budget_env.get("SHERPA_MCP_TOOL_BUDGET_BYTES")),
         "max_hits": _int_or_none(_mcp_budget_env.get("SHERPA_MCP_TOOL_MAX_HITS")),
         "window_cap": _int_or_none(_mcp_budget_env.get("SHERPA_MCP_TOOL_WINDOW_CAP")),
