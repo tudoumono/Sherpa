@@ -34,3 +34,28 @@ def test_text_only_model_is_not_told_to_check_page_images(tmp_path):
     assert image_input.codex_image_input({}, ollama=True) is False and image_input.codex_image_input({}, ollama=False) is True
     assert image_input.codex_image_input({"codex_image_input": {"ollama": True}}, ollama=True) is True
     assert image_input.codex_image_input({"codex_image_input": {"ollama": "yes"}}, ollama=True) is False
+
+
+def test_ollama_prompts_name_tools_with_namespace():
+    """Codex(Ollama) のプロンプトだけが道具を名前空間つきの名前で呼ぶよう伝え、Codex(OpenAI) には入らない。"""
+    def prompts(p):
+        return (p._prompt_mcp("質問", "qa", "v1"), p._prompt_plain("質問", "qa", "v1"),
+                p._prompt_personal("質問"))
+    assert all("`mcp__sherpa.list_docs`" in t
+               for t in prompts(agents.CodexProvider(ollama_base_url="http://localhost:11434")))
+    assert not any("mcp__sherpa" in t for t in prompts(agents.CodexProvider()))
+
+
+def test_ollama_plan_path_is_relative_to_run_dir(tmp_path):
+    """Codex(Ollama) の AGENTS.md は計画書の場所を作業フォルダの中と分かる形で書き、既定は従来の書き方のまま。"""
+    def agents_md(name, **kw):
+        d = tmp_path / name
+        d.mkdir()
+        codex_agents_md.write_agents_md(d, output_schema=True, output_schema_v2=True,
+                                        ledger_style="plan_main", **kw)
+        return (d / "AGENTS.md").read_text(encoding="utf-8")
+    ollama = agents_md("ollama", ollama=True)
+    assert "`./.tmp/investigation/plan.md`" in ollama and "`/tmp` ではない" in ollama
+    default = agents_md("default")
+    assert default == agents_md("openai", ollama=False)
+    assert "`.tmp/investigation/plan.md` を apply_patch" in default

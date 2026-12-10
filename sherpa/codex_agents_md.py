@@ -385,10 +385,12 @@ _PLAN_TEMPLATE = """\
 """
 
 
-def _plan_common_paragraph(review_cap: int) -> str:
+def _plan_common_paragraph(review_cap: int, ollama: bool = False) -> str:
+    _plan_path = ("`./.tmp/investigation/plan.md`（今いる作業フォルダの中の `.tmp` フォルダ。`/tmp` ではない）"
+                  if ollama else "`.tmp/investigation/plan.md`")
     return f"""\
 - 調べる依頼（仕様問い合わせ・影響調査・トラブルシュート・比較・一覧）では、調べる前に調査計画書
-  `.tmp/investigation/plan.md` を apply_patch で作り、調べながら同じファイルを更新する（Markdown 1 枚・
+  {_plan_path} を apply_patch で作り、調べながら同じファイルを更新する（Markdown 1 枚・
   台帳のツールは無い・ファイルを別の方法で書き換えない）。Codex の update_plan と Plan モードは使わない。作成系の依頼・1つの事実を答えるだけの単純な質問では
   作らなくてよい。雛形は次のとおり。
 ```
@@ -409,8 +411,8 @@ def _plan_common_paragraph(review_cap: int) -> str:
 """
 
 
-def _plan_main_paragraph(review_cap: int) -> str:
-    return _plan_common_paragraph(review_cap) + f"""\
+def _plan_main_paragraph(review_cap: int, ollama: bool = False) -> str:
+    return _plan_common_paragraph(review_cap, ollama) + f"""\
 - 計画書は自分（本体）の黒板で、受理の判定や見直しの依頼を Sherpa はしない。調べ終えたと判断したら自分で
   最終応答を返す。見直しは最大 {review_cap} 回。見直しでは「## 分かったこと」を読み返し、母集団にも「## 観点」にも
   無い要素（新しい名前・つながり・次に見るべきもの）があれば行・観点として足して調べ、「## 見直し」に
@@ -548,7 +550,8 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
                     review_rounds_escalation: bool = False, mcp: bool = True,
                     source_required: bool = False, plain: bool = False,
                     ledger_style: str = "json", plan_review_cap: int = 1,
-                    image_input: bool = True, personal_tools: bool = False, personal_only: bool = False) -> None:
+                    image_input: bool = True, personal_tools: bool = False, personal_only: bool = False,
+                    ollama: bool = False) -> None:
     """authoring 直下へ AGENTS.md を書く（リクエストごと・冪等・上書き）。呼び出し側で try/except すること（書込失敗でも Codex 実行は継続できる＝fail-open）。
     - `plain`: 真なら他の引数を見ず `AGENTS_MD_PLAIN` だけを書く（`personal_only` も真なら `AGENTS_MD_PERSONAL`）。
     - `mcp`: MCP 接続（台帳ツール）があるか。無ければ台帳の段落を出さない。
@@ -562,6 +565,7 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
     - `image_input`: 偽（画像を読めない構成）なら、ページ画像で確かめる指示を「画像は確かめられないと回答に書く」指示へ差し替える。
     - `ledger_style`: `plan_main` のとき、JSON 台帳と見直しの段落の代わりに調査計画書の段落を出す。`json` は従来どおり。
     - `personal_tools`: 真（個人ファイルの道具を出すターン）のときだけ個人ファイルの道具の使い方の段落を足す。
+    - `ollama`: 真（Codex(Ollama) 構成）のとき、調査計画書の場所を作業フォルダからの相対パスと分かる書き方にする。
     書込は一時ファイルを `O_CREAT|O_EXCL|O_NOFOLLOW` で作り `os.replace()` で置換する（既存 AGENTS.md が symlink でも指す先へ書かない）。
     """
     if plain:
@@ -582,7 +586,7 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
                    + (_investigation_ledger_paragraph(direct_read, layer, source_required)
                       + _INVESTIGATION_REVIEW_PARAGRAPH
                       if _ledger_enabled else "")
-                   + (_plan_main_paragraph(plan_review_cap) if _plan_style else "")
+                   + (_plan_main_paragraph(plan_review_cap, ollama) if _plan_style else "")
                    + (_plan_main_worker_paragraph() if multi_agent and _plan_style else
                       _multi_agent_role_paragraph(review_rounds, direct_read, layer,
                                                   escalate=review_rounds_escalation,
