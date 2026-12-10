@@ -66,6 +66,12 @@ _NO_FILES_SENTENCE = (
     "この依頼ではファイルを作らない（作業用のファイルは `.tmp/` の下に作る・終われば消える）。"
     "ファイルでほしいと頼まれたら、内容は本文に書き、『資料を作成』を選んで依頼し直すよう案内する。"
 )
+# Codex(Ollama) 構成でモデルに見える道具の名前（名前空間つき）と、文面の短い名前の対応。
+_OLLAMA_TOOL_NAME_SENTENCE = (
+    "Sherpa の道具は、道具の定義に載っている名前（`mcp__sherpa.list_docs` のように、頭に `mcp__sherpa.` が"
+    "付いた名前）をそのまま使って呼ぶ。この文面と AGENTS.md は短い名前（`list_docs` など）で書いているが、"
+    "短い名前だけでは呼べない。"
+)
 
 
 class CodexProvider(Provider):
@@ -109,6 +115,10 @@ class CodexProvider(Provider):
         return ("【直前の会話（参考・新しいものが下）】\n" + "\n".join(lines) + "\n"
                 + _HISTORY_VOICE_NOTE + "\n\n")
 
+    def _tool_name_note(self) -> str:
+        """Codex(Ollama) 構成のときだけ、道具を名前空間つきの名前で呼ぶよう伝える一文。それ以外は空文字列。"""
+        return _OLLAMA_TOOL_NAME_SENTENCE if self._ollama_base_url else ""
+
     def _prompt_mcp(self, message, lens, world, direct_read: bool = True, layer=None,
                     with_history: bool = True, doc_focus: bool = False):
         """MCP 版プロンプト。事実を前渡しせず、Codex に MCP ツールで自律調査させる。MCP ツール固有の使い分けと、containment/grounding の短縮形を置く（共通ルールは AGENTS.md）。
@@ -151,7 +161,7 @@ class CodexProvider(Provider):
             "xlsx_sheets＝Excelのシート一覧／xlsx_range＝Excelのセル範囲／"
             "docx_paragraphs＝Wordの段落・表／pptx_slides＝PowerPointのスライド／"
             "pdf_pages＝PDFのページ／file_head＝テキスト・コードの先頭）を使って、"
-            f"資料（{_kb_hint_abs(world)}）と関係グラフを**自分で調べてください**。"
+            f"資料（{_kb_hint_abs(world)}）と関係グラフを**自分で調べてください**。{self._tool_name_note()}"
             f"{_read_block}"
             "まずツール（台帳・全文検索・グラフ）で当たりを付けてから、原本の中身を確かめて答える。"
             f"{_BOTH_SIDES_SENTENCE}"
@@ -251,7 +261,7 @@ class CodexProvider(Provider):
             "作業用のファイルは"
             "このディレクトリ直下に作らず `.tmp/` の下に作る。"
             "MCP サーバ『sherpa』の graph_neighbors（呼び出し／コピー／参照のつながり）の"
-            "ツールも使ってよいが、必須ではない。"
+            f"ツールも使ってよいが、必須ではない。{self._tool_name_note()}"
             "利用者向けに整理して日本語で答えてください。確定した事実と推定は分けて書く。"
             # 出典の書き方は `_prompt_mcp` の `_read_block` と同じ文言。
             "回答の最後に『参照した資料:』の行を置き、実際に開いて根拠にした資料を1行1件、"
@@ -294,7 +304,7 @@ class CodexProvider(Provider):
         base = (
             "あなたは利用者本人の個人ファイル（アップロードしたファイル）を調べて答えるアシスタントです。"
             "このターンは社内資料を参照しません。資料フォルダ・このディレクトリの外・秘匿名のファイルは読まない。"
-            "個人ファイルは personal_search（語で探す）・personal_read（読む）の道具だけで読む（シェルでは開かない）。"
+            f"個人ファイルは personal_search（語で探す）・personal_read（読む）の道具だけで読む（シェルでは開かない）。{self._tool_name_note()}"
             "個人ファイルで確かめたことと一般的な知識で答えたことは分けて書き、確かめられなかったことはそう書く。"
             "回答に『参照した資料:』の行は書かない（読んだ個人ファイルは Sherpa が個人ファイルの欄に出す）。"
             "確認しないと結果が大きく変わる場合だけ ask_user でユーザに確認する（1実行につき1回まで・"

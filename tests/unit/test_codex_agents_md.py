@@ -21,3 +21,13 @@ def test_paged_tools_are_not_listed_as_having_no_way_to_continue(tmp_path):
         assert not any(name in no_continue for name in _PAGED)
         assert "es_search" in no_continue
         assert "next_offset" in text and all(name in text for name in _PAGED)
+
+
+def test_ollama_prompts_name_tools_with_namespace():
+    """Codex(Ollama) のプロンプトだけが道具を名前空間つきの名前で呼ぶよう伝え、Codex(OpenAI) には入らない。"""
+    def prompts(p):
+        return (p._prompt_mcp("質問", "qa", "v1"), p._prompt_plain("質問", "qa", "v1"),
+                p._prompt_personal("質問"))
+    assert all("`mcp__sherpa.list_docs`" in t
+               for t in prompts(agents.CodexProvider(ollama_base_url="http://localhost:11434")))
+    assert not any("mcp__sherpa" in t for t in prompts(agents.CodexProvider()))
