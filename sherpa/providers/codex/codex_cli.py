@@ -224,7 +224,8 @@ def write_run_files(self, ctx, st):
                                             personal_tools=st._personal.offered,
                                             image_input=image_input.codex_image_input(
                                                 self._system_settings, ollama=self._ollama_base_url is not None),
-                                            ollama=self._ollama_base_url is not None)
+                                            ollama=self._ollama_base_url is not None,
+                                            late_schema=st._late_schema)
     except Exception as e:
         _log.warning("AGENTS.md write failed: %s", type(e).__name__)
         raise RunFilesError(RUN_FILES_FAILED_MESSAGE) from e

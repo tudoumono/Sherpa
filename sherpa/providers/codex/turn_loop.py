@@ -110,7 +110,7 @@ def _note_tool_zero(ctx, st):
 
 def _continue_until_done(self, ctx, st, decision):
     """自動継続（途中経過で止まった）と台帳ゲート（回答が確定でも台帳が未完了）・見直しの一巡を、1 つのループで扱う。"""
-    _schema_on = st._schema_on
+    _schema_prompt = st._schema_on and not st._late_schema   # 形の指定が付かない調べる実行には、項目名で頼む依頼文を使わない
     _schema_v2 = st._schema_v2
     _structured_answers = st._structured_answers
     _wall_clock_state = st._wall_clock_state
@@ -139,7 +139,7 @@ def _continue_until_done(self, ctx, st, decision):
             yield _node("cx-tool-zero", "think", "資料とソースを調べ直す",
                         "資料もソースも調べずに答えたため、調べてから答え直します", "done")
             yield from run_attempt(self, ctx, st, decision, True,
-                                prompt_text=_TOOL_ZERO_PROMPT_SCHEMA if _schema_on else _TOOL_ZERO_PROMPT)
+                                prompt_text=_TOOL_ZERO_PROMPT_SCHEMA if _schema_prompt else _TOOL_ZERO_PROMPT)
             continue
         _ledger_gate_active = _schema_v2 and st._investigation_dir is not None and st._ledger_style == "json"
         _ledger_verdict = None
@@ -259,7 +259,7 @@ def _continue_until_done(self, ctx, st, decision):
                    f"途中経過で止まったため続きを調べます（{st._auto_continue_count}/"
                    f"{_continue_limit}）", "done")
         yield from run_attempt(self, ctx, st, decision,
-            True, prompt_text=_CONTINUE_PROMPT_SCHEMA if _schema_on else _CONTINUE_PROMPT)
+            True, prompt_text=_CONTINUE_PROMPT_SCHEMA if _schema_prompt else _CONTINUE_PROMPT)
         # ツールを1つも呼ばずに終わった continuation は打ち切る（同じ宣言の空振りを繰り返さない）。ただし、これがまだ `_continuation_pending()` かつ final 候補が無い場合だけ。`_candidate_final()` で final 候補の有無を確認し、候補があるならループ先頭の台帳ゲートへ戻す（台帳ゲートを通っていない final が採用されるのを防ぐ）。
         if (not st._attempt_ran_tools and _continuation_pending(st)
                 and _candidate_final(st) is None):

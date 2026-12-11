@@ -18,6 +18,8 @@ import test_codex_auto_continue as helper
 import test_codex_output_schema as schema_helper
 
 from sherpa import agents as A
+from sherpa import codex_agents_md
+from sherpa.providers.codex import continuation as CONT
 from sherpa.providers.codex import late_schema as LS
 from sherpa.providers.codex import plan_ledger
 
@@ -53,6 +55,19 @@ def _fenced(text: str) -> str:
     return "```json\n" + text + "\n```"
 
 
+def _spy_agents_md(monkeypatch) -> list[str]:
+    """ターン中に書かれた AGENTS.md の中身を控える。"""
+    written: list[str] = []
+    orig = codex_agents_md.write_agents_md
+
+    def _spy(authoring, *args, **kw):
+        orig(authoring, *args, **kw)
+        written.append((authoring / "AGENTS.md").read_text(encoding="utf-8"))
+
+    monkeypatch.setattr(codex_agents_md, "write_agents_md", _spy)
+    return written
+
+
 def _has_schema(argv) -> bool:
     return "--output-schema" in argv
 
@@ -80,12 +95,27 @@ def test_enabled_investigates_without_schema_then_shapes_with_resume(tmp_path, m
     assert env["activity"]["settings"]["late_schema"] is True
 
 
+def test_enabled_does_not_ask_the_investigation_to_answer_in_the_item_form(tmp_path, monkeypatch):
+    """形の指定が無い調べる実行に項目の形で返せと頼むと、モデルが項目名や JSON を文章として書き、それが回答の本文に出る。"""
+    written = _spy_agents_md(monkeypatch)
+    _go(tmp_path, monkeypatch, [_investigate("TH-LATE-MD"), _shape("TH-LATE-MD", _shape_json("final"))], "late-md")
+    assert written
+    for text in written:
+        assert "- 最終応答は `status`" not in text
+        assert "最終応答の `answer`" not in text and codex_agents_md._LATE_SCHEMA_PLAN_ANSWER_HEAD in text
+        assert codex_agents_md._LATE_SCHEMA_LEAD in text
+        assert "- 決められた形での回答を求められたときの応答は `status`" in text and "evidence_kinds" in text
+
+
 @pytest.mark.parametrize("models", [None, "", "other-model:8b, example-model", "example-model:27b-q4"])
 def test_not_listed_keeps_schema_on_every_run(tmp_path, monkeypatch, models):
     steps = [_investigate("TH-LATE-OFF", schema_helper._sj2("final", "確認した結果です。", [_CLAIM]))]
     (tmp_path / "on").mkdir()
     (tmp_path / "base").mkdir()
+    written = _spy_agents_md(monkeypatch)
     env, calls = _go(tmp_path / "on", monkeypatch, steps, "late-off", models=models)
+    assert written and all("- 最終応答は `status`" in t and codex_agents_md._PLAN_ANSWER_HEAD in t
+                           and codex_agents_md._LATE_SCHEMA_LEAD not in t for t in written)
     _, base_calls = _go(tmp_path / "base", monkeypatch, steps, "late-off-base", models=None)
     assert all(_has_schema(c) for c in calls)
     assert len(calls) == len(base_calls)
@@ -109,6 +139,7 @@ def test_in_progress_shape_continues_without_schema_then_shapes_again(tmp_path, 
     env, calls = _go(tmp_path, monkeypatch, steps, "late-ip", env={"SHERPA_CODEX_AUTO_CONTINUE": "1"})
     assert [_has_schema(c) for c in calls] == [False, True, False, True]
     assert _is_shape(calls[1]) and _is_shape(calls[3])
+    assert calls[2][-1] == CONT._CONTINUE_PROMPT
     assert env["body"] == _BODY
 
 
@@ -267,6 +298,7 @@ def test_tool_zero_nudge_does_not_carry_the_rejected_body(tmp_path, monkeypatch)
              _shape("TH-LATE-ZERO", schema_helper._sj("final", "調べ直した結論です。"))]
     env, calls = _go(tmp_path, monkeypatch, steps, "late-zero", env={"SHERPA_CODEX_OUTPUT_SCHEMA": "1"})
     assert [_has_schema(c) for c in calls] == [False, True, False, True]
+    assert calls[2][-1] == CONT._TOOL_ZERO_PROMPT
     assert env["body"] == "調べ直した結論です。"
 
 

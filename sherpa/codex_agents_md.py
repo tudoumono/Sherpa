@@ -174,6 +174,20 @@ _STATUS_FIELD_MEANING = (
     "`answer` に確認済みの結果・未確認の範囲・中断理由を分けて書く（新しい `status` 値は使わない）。"
 )
 
+# 構造化応答の段落（3 項目版・5 項目版）の書き出し。出力の形をあとから付ける構成では `_LATE_SCHEMA_RESPONSE_HEAD` に差し替える。
+_FINAL_RESPONSE_HEAD = "- 最終応答は "
+_LATE_SCHEMA_RESPONSE_HEAD = "- 決められた形での回答を求められたときの応答は "
+# 調査計画書の段落の中で、最終応答を項目名（`answer`）で指している書き出しと、その差し替え。
+_PLAN_ANSWER_HEAD = "- 最終応答の `answer` は、"
+_LATE_SCHEMA_PLAN_ANSWER_HEAD = "- 最終応答は、"
+# 出力の形をあとから付ける構成で、構造化応答の段落の前に足す。調べる実行の最終応答を回答の本文だけにさせる。
+# 設計: docs/design/codex.md「出力の形をあとから付ける（一時的な回避策）」
+_LATE_SCHEMA_LEAD = """\
+- 調べ終えたときの最終応答には、利用者に見せる回答の本文だけを普通の文章（Markdown）で書く。`status:` や `answer:` の
+  ような項目名を付けたり、回答の全体を JSON にしたりコードブロックで包んだりしない。下の項目の形で返すのは、あとから
+  「決められた形で回答を出してください」と求められたときだけ。
+"""
+
 _STRUCTURED_RESPONSE_PARAGRAPH = f"""\
 - 最終応答は `status`／`answer`／`next_step` の3項目で返す。{_STATUS_FIELD_MEANING}
   利用者に届くのは `answer` だけ。説明のすべてを `answer` に書き、見直しや続きで書き直すときも
@@ -551,7 +565,7 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
                     source_required: bool = False, plain: bool = False,
                     ledger_style: str = "json", plan_review_cap: int = 1,
                     image_input: bool = True, personal_tools: bool = False, personal_only: bool = False,
-                    ollama: bool = False) -> None:
+                    ollama: bool = False, late_schema: bool = False) -> None:
     """authoring 直下へ AGENTS.md を書く（リクエストごと・冪等・上書き）。呼び出し側で try/except すること（書込失敗でも Codex 実行は継続できる＝fail-open）。
     - `plain`: 真なら他の引数を見ず `AGENTS_MD_PLAIN` だけを書く（`personal_only` も真なら `AGENTS_MD_PERSONAL`）。
     - `mcp`: MCP 接続（台帳ツール）があるか。無ければ台帳の段落を出さない。
@@ -566,6 +580,8 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
     - `ledger_style`: `plan_main` のとき、JSON 台帳と見直しの段落の代わりに調査計画書の段落を出す。`json` は従来どおり。
     - `personal_tools`: 真（個人ファイルの道具を出すターン）のときだけ個人ファイルの道具の使い方の段落を足す。
     - `ollama`: 真（Codex(Ollama) 構成）のとき、調査計画書の場所を作業フォルダからの相対パスと分かる書き方にする。
+    - `late_schema`: 真（出力の形をあとから付ける構成）のとき、構造化応答の段落を「形を求められたときだけその形で返し、
+      それまでの最終応答は回答の本文だけを書く」指示に差し替える（`output_schema` が偽なら何も変えない）。
     書込は一時ファイルを `O_CREAT|O_EXCL|O_NOFOLLOW` で作り `os.replace()` で置換する（既存 AGENTS.md が symlink でも指す先へ書かない）。
     """
     if plain:
@@ -575,6 +591,9 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
         if output_schema:
             structured_paragraph = (_STRUCTURED_RESPONSE_PARAGRAPH_V2 if output_schema_v2
                                     else _STRUCTURED_RESPONSE_PARAGRAPH)
+            if late_schema:
+                structured_paragraph = _LATE_SCHEMA_LEAD + structured_paragraph.replace(
+                    _FINAL_RESPONSE_HEAD, _LATE_SCHEMA_RESPONSE_HEAD, 1)
         _plan_style = ledger_style == "plan_main" and bool(output_schema and output_schema_v2)
         _ledger_enabled = bool(output_schema and output_schema_v2 and mcp) and not _plan_style
         if output_schema and output_schema_v2:
@@ -595,6 +614,8 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
                    + (_MULTI_AGENT_RESUME_FALLBACK_PARAGRAPH if multi_agent else ""))
         if not image_input:
             content = content.replace(_IMAGE_CHECK_BULLET, _NO_IMAGE_CHECK_BULLET)
+        if late_schema and output_schema:
+            content = content.replace(_PLAN_ANSWER_HEAD, _LATE_SCHEMA_PLAN_ANSWER_HEAD)
         if _plan_style:
             content = content.replace("台帳・検索・グラフ・出典の確定は MCP ツールで行う。",
                                       "検索・グラフ・出典の確定は MCP ツールで行う。")
