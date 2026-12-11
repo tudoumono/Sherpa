@@ -106,9 +106,23 @@ def _top_level_answer(text: str) -> str:
     return ""
 
 
+def _unfenced_json(text: str) -> str:
+    """全体が 1 つのコードブロック（言語の指定が無いか json）で、中身が JSON オブジェクトらしいときだけ中身を返す（閉じの囲みは無くてもよい）。それ以外は元の文字列のまま。"""
+    head, sep, rest = text.partition("\n")
+    if not sep or not head.startswith("```") or head[3:].strip().lower() not in ("", "json"):
+        return text
+    lines = rest.rstrip().split("\n")
+    if lines[-1].strip() == "```":
+        lines.pop()
+    if any(ln.lstrip().startswith("```") for ln in lines):
+        return text
+    inner = "\n".join(lines).strip().removesuffix("```").rstrip()
+    return inner if inner.startswith("{") else text
+
+
 def _salvage_body(text: str) -> str:
-    """構造化として解釈できなかった出力から、利用者へ見せられる本文を取り出す。JSON らしい出力は最上位の `answer` 文字列だけ、JSON でない平文はそのまま使う。取れなければ空文字。"""
-    _t = (text or "").strip()
+    """構造化として解釈できなかった出力から、利用者へ見せられる本文を取り出す。JSON らしい出力（コードブロックに包まれたものを含む）は最上位の `answer` 文字列だけ、JSON でない平文はそのまま使う。取れなければ空文字。"""
+    _t = _unfenced_json((text or "").strip())
     if not _t:
         return ""
     if _t.startswith(("{", "[")):

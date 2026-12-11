@@ -26,6 +26,7 @@ from .process import (
     _spawn_wall_clock_watcher,
     _strip_control_markers,
 )
+from .turn_candidates import _unfenced_json
 from .usage import _accumulate_codex_usage, _usage_from_turn_completed
 
 
@@ -345,7 +346,7 @@ def _attempt(self, ctx, st, decision, use_resume: bool, prompt_text: str | None 
                 if _done and _txt:
                     _agent_msgs.append(_txt)
                 st._agent_partial = "" if _done else _txt   # item.updated＝成長中の未完 message（打ち切り保険）
-                if not shape and (_p := _answer_partial(_txt)):  # まとめる実行の短い結論は途中の本文として流さない
+                if not shape and (_p := _answer_partial(_unfenced_json(_txt) if st._schema_on else _txt)):  # まとめる実行の短い結論は途中の本文として流さない
                     yield _p
     except Exception as exc:
         st._stream_error = True

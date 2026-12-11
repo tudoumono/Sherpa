@@ -49,6 +49,10 @@ def _go(tmp_path, monkeypatch, steps, uid, *, prov=None, models=_MODEL, env=None
     return schema_helper._go(tmp_path, monkeypatch, steps, uid, 31000, env=env, prov=prov or _ollama())
 
 
+def _fenced(text: str) -> str:
+    return "```json\n" + text + "\n```"
+
+
 def _has_schema(argv) -> bool:
     return "--output-schema" in argv
 
@@ -151,10 +155,43 @@ def test_broken_shape_shows_investigated_body(tmp_path, monkeypatch, label, step
     assert "{" not in env["headline"] and '"status"' not in env["headline"]
 
 
+def test_fenced_json_investigation_with_broken_shape_does_not_show_raw_json(tmp_path, monkeypatch):
+    steps = [_investigate("TH-LATE-FENCE", _fenced(schema_helper._sj2("final", _BODY, [_CLAIM]))),
+             {"thread_id": "TH-LATE-FENCE", "usage": helper._usage(), "agent_messages": ['{"status":"final","answer":']}]
+    env, calls = _go(tmp_path, monkeypatch, steps, "late-fence-bad")
+    assert _is_shape(calls[1])
+    assert env["body"] == _BODY
+
+
+@pytest.mark.parametrize("label,code", [
+    ("python", "```python\nprint('対象の帳票')\n```"),
+    ("shell_block", "```bash\n{\n  echo start\n}\n```"),
+    ("json_then_prose", "```json\n{\"timeout\": 30}\n```\n\n上の値が設定です。"),
+    ("two_blocks", "```json\n{\"timeout\": 30}\n```\n\n```json\n{\"answer\": \"別の例\"}\n```"),
+])
+def test_fenced_code_that_is_not_a_single_json_block_stays_as_the_answer(tmp_path, monkeypatch, label, code):
+    steps = [_investigate("TH-LATE-CODE", code), _shape("TH-LATE-CODE", _shape_json("final", "まとめた結論です。"))]
+    env, _calls = _go(tmp_path, monkeypatch, steps, f"late-code-{label}")
+    assert env["body"] == code
+
+
+def test_fenced_json_investigation_is_not_recorded_raw_as_partial_answer(tmp_path, monkeypatch):
+    steps = [_investigate("TH-LATE-FPART", _fenced(schema_helper._sj2("final", _BODY, [_CLAIM]))),
+             _shape("TH-LATE-FPART", _shape_json("final", "短い結論です。"))]
+    schema_helper._setup(tmp_path, monkeypatch, steps, "users_late-fpart")
+    monkeypatch.setenv(LS.ENV_MODELS, _MODEL)
+    events = helper._run(_ollama(), helper._ctx(uid="late-fpart", conversation_id=31004))
+    partials = [e["text"] for e in events if isinstance(e, dict) and e.get("type") == "answer_partial"]
+    assert partials == [_BODY]
+
+
 @pytest.mark.parametrize("investigated,expected", [
     (json.dumps({"result": "見つかりました"}, ensure_ascii=False), "まとめた結論です。"),
     (json.dumps({"status": "final", "answer": _BODY}, ensure_ascii=False), _BODY),
     ('{"status":"final","answer":"' + _BODY.replace("\n", "\\n") + '"', _BODY),
+    (_fenced(schema_helper._sj2("final", _BODY, [_CLAIM])), _BODY),
+    ("```\n" + json.dumps({"status": "final", "answer": _BODY}, ensure_ascii=False), _BODY),
+    (_fenced(json.dumps({"result": "見つかりました"}, ensure_ascii=False)), "まとめた結論です。"),
 ])
 def test_json_like_investigation_message_uses_its_answer_or_shape_answer(tmp_path, monkeypatch, investigated, expected):
     steps = [_investigate("TH-LATE-JSON", investigated),
