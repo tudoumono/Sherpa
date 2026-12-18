@@ -12,9 +12,11 @@ import pytest
 import json
 
 from sherpa import tool_dispatch
-from sherpa import corpus_docs, es_index, grep_tool, layer as layer_mod, worlds
+from sherpa import corpus_docs, embeddings, es_publish, grep_tool, layer as layer_mod, worlds; from sherpa.es import base, indices, build
 from sherpa.ingest import text_kind
 from sherpa.ingest.failure_reasons import REASON_CATALOG
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 # 本モジュールは上流構成の固定値（`.py`＝登録アナライザなし・コード側等）を前提にする——
 # フォークが正規の拡張アナライザを登録していても赤にならないよう、登録簿を上流限定に固定する
@@ -29,7 +31,7 @@ def _world(monkeypatch, tmp_path):
     der.mkdir()
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: der)
-    monkeypatch.setattr(worlds, "observation_current_dir", lambda w: None)
+    monkeypatch.setattr(worlds, "observation_tree_dir", lambda w: None)
     return wd, der
 
 
@@ -111,7 +113,7 @@ def test_stage2_extensionless_natural_text_sniffed_as_document(monkeypatch, tmp_
 
 def test_status_document_doctype_does_not_content_sniff(monkeypatch, tmp_path):
     """`status_document_doctype`/`manifest_doctype_count` は軽量テキスト枠の第2段（内容推定）を
-    行わない（`allow_content_sniff=False`）——`ingest/worker.py::_run_locked` のホットパスから
+    行わない（`allow_content_sniff=False`）——`ingest/runs/full_run.py::_run_locked` のホットパスから
     毎 sync 呼ばれる `manifest_doctype_count` は「追加の走査/world root 再解決をしない」契約を
     持つ（`documents.resolve`→`worlds.world_dir` の再解決に踏み込むと、world root 解決を
     モックしていない/できない呼び出し文脈で壊れる・2026-09-02 実測）。第1段（拡張子マップ）で
@@ -223,26 +225,6 @@ def test_sensitive_office_original_name_is_not_reclassified_as_office(monkeypatc
     assert rep["skipped_other"] == 0 and rep["analyzer_declined"] == 0
 
 
-# ---- 意味層の内部制御ファイル（旧・`worlds.semantic_paths()` の world配下フォールバック位置・
-#      GRAPH-SRC 2026-09-04 で機構自体は撤去済みだが `is_semantic_control_path` は残置ガードとして残る）----
-
-def test_semantic_control_json_is_not_classified_as_generic_code(monkeypatch, tmp_path):
-    """`semantic/concepts.json`／`semantic/l_extract.json`（旧・意味層機構の
-    world配下フォールバック位置）は `.json` を汎用コード扱いにしても
-    「ただの文書」として台帳/grep/ES に露出しない（実 fixture `fixtures/corpus/v1/semantic/
-    concepts.json` で発覚・2026-09-02）。"""
-    wd, _der = _world(monkeypatch, tmp_path)
-    (wd / "semantic").mkdir()
-    (wd / "semantic" / "concepts.json").write_text('{"entities": []}', encoding="utf-8")
-    (wd / "semantic" / "l_extract.json").write_text('{"entities": []}', encoding="utf-8")
-    (wd / "app.py").write_text("print(1)\n", encoding="utf-8")   # 対照: 通常の .py は従来どおり対象
-
-    docs = corpus_docs.world_documents("w")
-    assert [d["name"] for d in docs] == ["app.py"]
-    assert corpus_docs.status_document_doctype("semantic/concepts.json", "w") is None
-    assert corpus_docs.status_document_doctype("semantic/l_extract.json", "w") is None
-
-
 # ---- 登録簿に候補は居たが accepts() が全滅した拡張子（§7 裁定10）は軽量テキスト枠の対象外 ----
 
 def test_declined_registered_extension_stays_unsupported_not_swept_into_generic_text(monkeypatch, tmp_path):
@@ -338,35 +320,33 @@ def test_es_index_skips_unreadable_oversize_doc(monkeypatch, tmp_path):
     wd, _der = _world(monkeypatch, tmp_path)
     (wd / "huge.py").write_text("x = 1\n", encoding="utf-8")
     monkeypatch.setattr(text_kind, "MAX_BYTES", 4)
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "delete_world", lambda w: True)
-    monkeypatch.setattr(es_index, "ensure_index", lambda w, dim=None, emeta=None: True)
-    monkeypatch.setattr(es_index, "_embed_cached", lambda *a, **k: (None, 0, 0))
-    monkeypatch.setattr(es_index.embeddings, "cfg", lambda settings=None, **kw: None)
-    monkeypatch.setattr(es_index, "_req", lambda *a, **k: {})
+    monkeypatch.setattr(base, "available", lambda: True)
+    monkeypatch.setattr(es_publish, "delete_world", lambda w: True)
+    monkeypatch.setattr(indices, "ensure_index", lambda w, dim=None, emeta=None: True)
+    monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: None)
+    monkeypatch.setattr(base, "_req", lambda *a, **k: {})
 
-    r = es_index.index_world("w")
+    r = build.index_world("w", row=offline_row("w"))
     assert r["indexed"] == 0 and r["chunks"] == 0
 
 
 # ---- 層フィルタ（探す対象＝コード/資料・§3.4）横断一貫性 ----
-# `tests/unit/test_layer_cross_cutting.py` と同じ流儀（grep_tool・es_index の branch が一致）。
+# `tests/unit/test_layer_cross_cutting.py` と同じ流儀（grep_tool・ES の部品の branch が一致）。
 
 def test_layer_and_branch_agree_across_grep_and_es_index(monkeypatch, tmp_path):
     wd, der = _world(monkeypatch, tmp_path)
     (wd / "app.py").write_text("TARGETWORD in python source\n", encoding="utf-8")
     (wd / "data.csv").write_text("TARGETWORD,in,csv\n", encoding="utf-8")
 
-    code_hits = {h["doc_id"] for h in grep_tool.grep_search("TARGETWORD", world="w", layer="code")}
-    docs_hits = {h["doc_id"] for h in grep_tool.grep_search("TARGETWORD", world="w", layer="docs")}
+    code_hits = {h["doc_id"] for h in grep_tool.grep_search("TARGETWORD", world="w", layer="code", scope_paths=scope_sel.ALL)}
+    docs_hits = {h["doc_id"] for h in grep_tool.grep_search("TARGETWORD", world="w", layer="docs", scope_paths=scope_sel.ALL)}
     assert code_hits == {"app.py"}
     assert docs_hits == {"data.csv"}
 
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "delete_world", lambda w: True)
-    monkeypatch.setattr(es_index, "ensure_index", lambda w, dim=None, emeta=None: True)
-    monkeypatch.setattr(es_index, "_embed_cached", lambda *a, **k: (None, 0, 0))
-    monkeypatch.setattr(es_index.embeddings, "cfg", lambda settings=None, **kw: None)
+    monkeypatch.setattr(base, "available", lambda: True)
+    monkeypatch.setattr(es_publish, "delete_world", lambda w: True)
+    monkeypatch.setattr(indices, "ensure_index", lambda w, dim=None, emeta=None: True)
+    monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: None)
     captured: dict = {}
 
     def fake_req(method, path, body=None, **kw):
@@ -374,8 +354,8 @@ def test_layer_and_branch_agree_across_grep_and_es_index(monkeypatch, tmp_path):
             captured["bulk"] = body
         return {}
 
-    monkeypatch.setattr(es_index, "_req", fake_req)
-    r = es_index.index_world("w")
+    monkeypatch.setattr(base, "_req", fake_req)
+    r = build.index_world("w", row=offline_row("w"))
     assert r["indexed"] == 1                                 # ソース（汎用コード）は ES に入れない。テキスト資料（第 2 段）は入れる
     bodies = [json.loads(ln) for i, ln in enumerate(captured["bulk"].strip().split("\n")) if i % 2 == 1]
     by_doc = {b["doc_id"]: b for b in bodies}
@@ -391,10 +371,10 @@ def test_read_around_can_read_generic_text_files(monkeypatch, tmp_path):
     (wd / "app.py").write_text("line1\nTARGETWORD line2\nline3\n", encoding="utf-8")
     (wd / "data.csv").write_text("line1\nTARGETWORD,line2\nline3\n", encoding="utf-8")
 
-    res_code = tool_dispatch.run_tool("read_around", {"doc_id": "app.py", "line": 2, "window": 1}, "w", None)[0]
+    res_code = tool_dispatch.run_tool("read_around", {"doc_id": "app.py", "line": 2, "window": 1}, "w", scope_sel.ALL)[0]
     assert "error" not in res_code and "TARGETWORD" in res_code["text"]
 
-    res_doc = tool_dispatch.run_tool("read_around", {"doc_id": "data.csv", "line": 2, "window": 1}, "w", None)[0]
+    res_doc = tool_dispatch.run_tool("read_around", {"doc_id": "data.csv", "line": 2, "window": 1}, "w", scope_sel.ALL)[0]
     assert "error" not in res_doc and "TARGETWORD" in res_doc["text"]
 
 
@@ -403,5 +383,5 @@ def test_read_around_still_rejects_sensitive_extension(monkeypatch, tmp_path):
     wd, _der = _world(monkeypatch, tmp_path)
     (wd / ".env").write_text("SECRET=1\n", encoding="utf-8")
 
-    res = tool_dispatch.run_tool("read_around", {"doc_id": ".env", "line": 1, "window": 1}, "w", None)[0]
+    res = tool_dispatch.run_tool("read_around", {"doc_id": ".env", "line": 1, "window": 1}, "w", scope_sel.ALL)[0]
     assert "error" in res

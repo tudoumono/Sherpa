@@ -1,0 +1,36 @@
+{
+ "connections": 1,
+ "events": [
+  {
+   "op": "connect",
+   "conn": 1
+  },
+  {
+   "op": "cursor",
+   "conn": 1,
+   "name": "sherpa_usage_export_aux"
+  },
+  {
+   "op": "cursor_execute",
+   "conn": 1,
+   "name": "sherpa_usage_export_aux",
+   "sql": "SELECT ts, kind, provider, model, input_tokens, cached_input_tokens, cache_write_tokens,   output_tokens, reasoning_output_tokens, calls, elapsed_ms, user_id AS uid, conversation_id FROM usage_events WHERE ts >= %s AND ts < %s ORDER BY ts",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "cursor_close",
+   "conn": 1,
+   "name": "sherpa_usage_export_aux",
+   "itersize": 2000
+  },
+  {
+   "op": "close",
+   "conn": 1,
+   "error": null
+  }
+ ],
+ "result": []
+}

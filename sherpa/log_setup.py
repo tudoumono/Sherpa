@@ -3,7 +3,7 @@
 変換系・埋め込み系のログは、名前付き子ロガー（`"sherpa.convert.libreoffice"` 等）へ専用ファイルハンドラを付け、
 INFO・WARNING は専用ファイルのみへ書く（run ログに重ねると `make logs` で同じ行が二重に並ぶため）。ERROR 以上は `sherpa` ロガー（stderr＝run ログ）にも伝播させて残す。
 系統の追加は `_SUBSYSTEM_LOGGERS` に1行足すだけでよい。
-`configure_logging()` は `ext_api._attach_request_id_filter()` より前（`lifespan` の起動処理の先頭）に呼ぶこと
+`configure_logging()` は `ext.request_id._attach_request_id_filter()` より前（`lifespan` の起動処理の先頭）に呼ぶこと
 （ここで作る handler にも request_id フィルタが付くため）。
 pytest 実行中（`SHERPA_TEST_DB_ISOLATED`）は実ファイル操作をしない（`configure_logging(force=True, log_dir=tmp)` で迂回できる）。
 設計: docs/design/operations.md「ログ・点検・解析用ログの回収」
@@ -33,9 +33,9 @@ _SUBSYSTEM_LOGGERS: dict[str, tuple[str, str]] = {
 
 # 専用ログを起動時に退避する側。web＝Web アプリ（起動時に自分の分だけ退避）、ingest＝取り込みワーカー
 # （退避は見張りの scripts/run-ingest-worker.sh の起動時。1 件ごとに起動し直すので Python 側では退避しない）、
-# shared＝両方が書く（起動時には退避せず、大きくなったときだけ退避する）。
+# shared＝複数のプロセスが書く（起動時には退避せず、大きくなったときだけ退避する）。answer＝回答のワーカー。
 _SUBSYSTEM_OWNERS: dict[str, str] = {
-    "libreoffice": "ingest", "convert": "ingest", "embed": "shared", "usage": "shared", "codex": "web",
+    "libreoffice": "ingest", "convert": "ingest", "embed": "shared", "usage": "shared", "codex": "answer",
 }
 _MAX_BYTES = 50 * 1024 * 1024    # ログ 1 つが超えたら退避する大きさ
 _TOTAL_MAX_BYTES = 2 * 1024 * 1024 * 1024    # RUN_DIR のログ全体の上限（超えたら退避済みを古い順に消す。scripts/run-common.sh と揃える）
@@ -43,7 +43,8 @@ _CHECK_EVERY = 200               # 何件書くごとに大きさを確かめる
 _WATCH_INTERVAL_SEC = 30         # run ログ（api.log・ingest-worker.log）の大きさを確かめる間隔
 
 # プロセスの標準出力・標準エラーをそのまま受けている run ログ（scripts/start.sh が追記モードで開く）。自分が書く方を自分で見張る。
-_RUN_LOG_FILES: dict[str, str] = {"web": "api.log", "ingest": "ingest-worker.log"}
+_RUN_LOG_FILES: dict[str, str] = {"web": "api.log", "ingest": "ingest-worker.log", "answer": "answer-worker.log",
+                                  "mcp": "mcp.log"}
 
 _SUBSYSTEM_LEVEL = logging.INFO  # 専用ファイルへ書く下限
 _RUN_LOG_LEVEL = logging.WARNING  # "sherpa" ロガー（run ログ）へ残す下限

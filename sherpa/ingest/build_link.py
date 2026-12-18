@@ -8,7 +8,6 @@ import hashlib
 import json
 import posixpath
 import re
-import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -16,7 +15,7 @@ from pathlib import PurePosixPath
 from .. import corpus_docs, text_encoding
 from . import text_kind
 from .analyzers import registry as analyzer_registry
-from .periods.variance import SOURCE_DIR_NAMES
+from .source_groups import in_source_group, source_group_dirs  # noqa: F401
 
 MARK_READ, MARK_SKIP = "read", "skip"
 MARKS = (MARK_READ, MARK_SKIP)
@@ -24,7 +23,7 @@ MARKS = (MARK_READ, MARK_SKIP)
 BUILD_NAMES = frozenset({"makefile", "gnumakefile", "cmakelists.txt", "pom.xml", "build.gradle", "build.gradle.kts",
                          "build.xml", "pyproject.toml", "setup.cfg"})
 BUILD_EXTS = frozenset({".mk", ".cmake", ".csproj", ".vbproj", ".vcxproj"})
-CONFIG_EXTS = frozenset({".ini", ".cfg", ".conf", ".json", ".toml", ".properties", ".yaml", ".yml", ".xml"})
+CONFIG_EXTS = text_kind.CONFIG_EXT | frozenset({".properties", ".yaml", ".yml", ".xml"})
 
 # 実行物を呼ぶ書き方を読む解析器と、その参照の via（それ以外の INVOKES は型の依存や関数呼び出しなので対象にしない）
 EXEC_CALL_VIAS = {"jcl": frozenset({None}), "shell": frozenset({"call"}), "cobol": frozenset({"call", "cics_xctl", "cics_link"})}
@@ -57,6 +56,7 @@ class Call:
     from_def: dict
     flag: dict
     item: dict
+    edge: dict | None = None   # 宣言名で解けていた呼び出しの INVOKES の線（付け替えるときに置き換える）
 
 
 @dataclass
@@ -89,6 +89,7 @@ class Result:
     nodes: dict = field(default_factory=dict)
     edges: list = field(default_factory=list)
     linked: list = field(default_factory=list)
+    replaced: list = field(default_factory=list)   # 付け替えで置き換えた元の線（宣言名で解けていたもの）
     report: dict = field(default_factory=dict)
 
 
@@ -107,29 +108,6 @@ def marks_signature(marks: dict | None) -> str:
     return hashlib.sha256(json.dumps(sorted(marks.items()), ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
-def _fold_dir(name: str) -> str:
-    return unicodedata.normalize("NFKC", name).casefold()
-
-
-def is_source_dir(name: str) -> bool:
-    return _fold_dir(name) in SOURCE_DIR_NAMES
-
-
-def in_source_group(rel: str) -> bool:
-    return any(is_source_dir(p) for p in rel.split("/")[:-1])
-
-
-def source_group_dirs(rels) -> list:
-    """資料のパスの一覧から、ソースの組のフォルダ（名前が一覧に入るフォルダ）を返す。"""
-    found: set = set()
-    for rel in rels:
-        parts = rel.split("/")[:-1]
-        for i, part in enumerate(parts):
-            if is_source_dir(part):
-                found.add("/".join(parts[:i + 1]))
-    return sorted(found)
-
-
 def is_build_definition(rel: str) -> bool:
     name = rel.rsplit("/", 1)[-1].casefold()
     return name in BUILD_NAMES or PurePosixPath(name).suffix in BUILD_EXTS
@@ -144,7 +122,24 @@ def is_program_source(rel: str) -> bool:
     if is_build_definition(rel) or _is_config(rel):
         return False
     ext = PurePosixPath(rel).suffix.casefold()
-    return (ext in text_kind.CODE_EXT and ext not in CONFIG_EXTS) or bool(analyzer_registry.candidates(rel))
+    return ext in text_kind.LANG_EXT or bool(analyzer_registry.candidates(rel))
+
+
+def _outcome(rp) -> str:
+    try:
+        return "size_exceeded" if rp.stat().st_size > READ_MAX_BYTES else "read"
+    except OSError:
+        return "unreadable"
+
+
+def applied_signature(files, marks: dict | None) -> str:
+    """印を当てはめた結果の値。読む場所になったファイルごとの `(場所, 読む／外した理由)` から作る。読むファイルが無ければ空。
+    守ること: 印そのものではなく結果で比べる（同じファイルが読まれるなら、印を変えても作り直さない）。"""
+    marks = marks or {}
+    rows = sorted((rel, _outcome(rp)) for rp, rel in files if should_read(rel, marks))
+    if not rows:
+        return ""
+    return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
 def _deepest_mark(rel: str, marks: dict) -> tuple:
@@ -260,7 +255,8 @@ def _logical_line(line: int, lines: list) -> tuple:
 class _Sources:
     """材料の名前からソースのファイルを引く。同じトップフォルダの中で、定義のファイルに一番近いものを選ぶ。"""
 
-    def __init__(self, files, rel_name: dict):
+    def __init__(self, files, rel_name: dict, ps=None):
+        self.ps = ps
         self.exact: set = set()
         self.folded: dict = defaultdict(list)
         self.by_file: dict = defaultdict(list)
@@ -279,14 +275,14 @@ class _Sources:
             if rel in rel_name:
                 self.by_decl[str(rel_name[rel][1]).casefold()].append(rel)
 
-    @staticmethod
-    def _nearest(cands: list, def_rel: str) -> tuple:
-        from .world_graph import _top, _tree_distance
-        same = sorted({r for r in cands if _top(r) == _top(def_rel)})
-        if not same:
+    def _nearest(self, cands: list, def_rel: str) -> tuple:
+        from .graph import distance_of, scoped
+        same, why = scoped(self.ps, cands, def_rel)
+        if why or not same:
             return None, "no_source"
-        best = min(_tree_distance(def_rel, r) for r in same)
-        near = [r for r in same if _tree_distance(def_rel, r) == best]
+        dist = distance_of(self.ps)
+        best = min(dist(def_rel, r) for r in same)
+        near = sorted({r for r in same if dist(def_rel, r) == best})
         return (near[0], "") if len(near) == 1 else (None, "ambiguous")
 
     def resolve(self, token: str, def_rel: str) -> tuple:
@@ -299,7 +295,7 @@ class _Sources:
         return out
 
     def _resolve(self, token: str, def_rel: str) -> tuple:
-        from .world_graph import _top
+        from .graph import top_folder as _top
         path = token.replace("\\", "/")
         base = path.rstrip("/").rsplit("/", 1)[-1]
         if not base:
@@ -323,7 +319,8 @@ class _Sources:
 
 
 def _pairs_in_file(rel: str, text: str, called: set, sources: _Sources) -> tuple:
-    """1 ファイルから組を取り出す。`(組の一覧, 組にならなかった実行名の一覧)` を返す。"""
+    """1 ファイルから組を取り出す。`(組の一覧, 組にならなかった実行名の一覧)` を返す。
+    `called` は呼ばれている実行名（解けたものも解けなかったものも）。ほかの実行名が出る範囲へは広げない。"""
     lines, blank = _blank_comments(text)
     tokens = [_TOKEN_RE.findall(ln) for ln in lines]
     called_at: dict = defaultdict(set)
@@ -399,19 +396,73 @@ def _capped(items: list) -> list:
     return items[:REPORT_LIST_MAX]
 
 
-def link_builds(world_id: str, files, calls: list, rel_name: dict, marks: dict | None) -> Result:
-    """① ビルドの定義を読む ② 組を作る ③ 呼び出しごとに一番近い定義を選び、実行名のノードと線を作る ④ 点検の報告を作る。"""
-    from .world_graph import _cid, _node, _top, _tree_distance
+def _mark_period_undetermined(c: Call, why: str, paths: list) -> None:
+    """親の期が決まらずつながなかった呼び出しの未解決の申告に、理由と候補のパスを書く。"""
+    for d in (c.flag, c.item):
+        d.pop("candidates", None)
+        d["reason"], d["candidate_paths"] = why, paths
+
+
+def _pick(dist, from_rel: str, rel_name: dict, cands: list) -> tuple:
+    """呼び出し元に一番近い定義を選ぶ。`(定義, [])`。同じ近さに材料の違う定義が並ぶときは `(None, 候補のパス)`。"""
+    best = min(dist(from_rel, p.path) for p in cands)
+    near = sorted((p for p in cands if dist(from_rel, p.path) == best), key=lambda p: p.path)
+    if len({frozenset(i.rel for i in p.linked if i.rel in rel_name) for p in near}) > 1:
+        return None, [p.path for p in near][:5]
+    return near[0], []
+
+
+def _invoke_edge(world_id: str, c: "Call", pair: "_Pair", key: str, ps) -> dict:
+    from .graph import make_cid as _cid, stamp_with
+    edge = {"type": "INVOKES", "src": c.src, "dst": _cid("Executable", world_id, pair.path, f"build:{key}"),
+            "doc": c.rel, "line": c.line, "status": "active", **({"via": c.via} if c.via else {}),
+            "_rule": "build_definition", "_from_def": c.from_def}
+    stamp_with(ps, edge, c.rel, pair.path)
+    return edge
+
+
+def _retarget_resolved(world_id: str, resolved_calls, pairs_by_key: dict, rel_name: dict, ps, used: dict, res: "Result",
+                       conflicts: list) -> list:
+    """宣言名で解けていた呼び出しを、元の行き先が実行名の材料に入っているときだけ実行名へ付け替える。入っていなければ今の線を残し、合わない組を返す。"""
+    from .graph import distance_of, make_cid as _cid, scoped
+    dist = distance_of(ps)
+    mismatch: list = []
+    for c in resolved_calls:
+        key = _exec_key(c.name)
+        cands, why = scoped(ps, [p for p in pairs_by_key.get(key, ()) if p.linked], c.rel, key=lambda p: p.path)
+        cands = [] if why else [p for p in cands if any(i.rel in rel_name for i in p.linked)]
+        if not cands:
+            continue
+        pair, tied = _pick(dist, c.rel, rel_name, cands)
+        if pair is None:
+            conflicts.append({"name": c.name, "from": c.rel, "line": c.line, "candidates": tied})
+            continue
+        materials = {_cid(rel_name[i.rel][0], world_id, i.rel, rel_name[i.rel][1]) for i in pair.linked if i.rel in rel_name}
+        if c.edge["dst"] not in materials:
+            mismatch.append({"name": c.name, "from": c.rel, "line": c.line, "definition": pair.path})
+            continue
+        used.setdefault((pair.path, key), pair)
+        res.edges.append(_invoke_edge(world_id, c, pair, key, ps))
+        res.replaced.append(c.edge)
+    return mismatch
+
+
+def link_builds(world_id: str, files, calls: list, rel_name: dict, marks: dict | None, ps=None, resolved_calls: list = ()) -> Result:
+    """① ビルドの定義を読む ② 組を作る ③ 呼び出しごとに一番近い定義を選び、実行名のノードと線を作る ④ 点検の報告を作る。
+    `resolved_calls` は宣言名で解けていた呼び出し。元の行き先が材料に入っているときだけ実行名へ付け替える。"""
+    from .graph import make_cid as _cid, make_node as _node
+    from .graph import distance_of, scoped, stamp_with
+    dist = distance_of(ps)
     marks = marks or {}
     res = Result()
     targets = [(rp, rel) for rp, rel in files if should_read(rel, marks)]
     if not targets and not marks:
         return res
     spellings: dict = defaultdict(set)
-    for c in calls:
+    for c in [*calls, *resolved_calls]:
         spellings[_exec_key(c.name)].add(c.name)
     called = set(spellings)
-    sources = _Sources(files, rel_name)
+    sources = _Sources(files, rel_name, ps)
     unreadable: list = []
     pairs_by_key: dict = defaultdict(list)
     read = 0
@@ -440,7 +491,10 @@ def link_builds(world_id: str, files, calls: list, rel_name: dict, marks: dict |
     input_unresolved: dict = {}
     for c in calls:
         key = _exec_key(c.name)
-        cands = [p for p in pairs_by_key.get(key, ()) if p.linked and _top(p.path) == _top(c.rel)]
+        cands, why = scoped(ps, [p for p in pairs_by_key.get(key, ()) if p.linked], c.rel, key=lambda p: p.path)
+        if why:
+            _mark_period_undetermined(c, why, ps.candidate_paths([p.path for p in pairs_by_key.get(key, ())], c.rel))
+            continue
         for p in pairs_by_key.get(key, ()):
             for i in p.inputs:
                 if not i.rel or (i.rel not in rel_name):
@@ -451,17 +505,14 @@ def link_builds(world_id: str, files, calls: list, rel_name: dict, marks: dict |
             if not pairs_by_key.get(key):
                 no_definition.add(c.name)
             continue
-        best = min(_tree_distance(c.rel, p.path) for p in cands)
-        near = sorted((p for p in cands if _tree_distance(c.rel, p.path) == best), key=lambda p: p.path)
-        if len({frozenset(i.rel for i in p.linked if i.rel in rel_name) for p in near}) > 1:
-            conflicts.append({"name": c.name, "from": c.rel, "line": c.line, "candidates": [p.path for p in near][:5]})
+        pair, tied = _pick(dist, c.rel, rel_name, cands)
+        if pair is None:
+            conflicts.append({"name": c.name, "from": c.rel, "line": c.line, "candidates": tied})
             continue
-        pair = near[0]
         used.setdefault((pair.path, key), pair)
-        cid = _cid("Executable", world_id, pair.path, f"build:{key}")
-        res.edges.append({"type": "INVOKES", "src": c.src, "dst": cid, "doc": c.rel, "line": c.line, "status": "active",
-                          **({"via": c.via} if c.via else {}), "_rule": "build_definition", "_from_def": c.from_def})
+        res.edges.append(_invoke_edge(world_id, c, pair, key, ps))
         res.linked.append(c)
+    mismatch = _retarget_resolved(world_id, resolved_calls, pairs_by_key, rel_name, ps, used, res, conflicts)
 
     for (path, key), pair in sorted(used.items()):
         cid = _cid("Executable", world_id, path, f"build:{key}")
@@ -473,20 +524,23 @@ def link_builds(world_id: str, files, calls: list, rel_name: dict, marks: dict |
             if i.rel not in rel_name:
                 continue
             label, name = rel_name[i.rel]
-            res.edges.append({"type": "BUILT_FROM", "src": cid, "dst": _cid(label, world_id, i.rel, name), "doc": path,
-                              "line": i.line, "status": "active", "_rule": "build_definition",
-                              "_from_def": {"file": path, "key": None}, "_evidence_text": i.evidence})
+            edge = {"type": "BUILT_FROM", "src": cid, "dst": _cid(label, world_id, i.rel, name), "doc": path,
+                    "line": i.line, "status": "active", "_rule": "build_definition",
+                    "_from_def": {"file": path, "key": None}, "_evidence_text": i.evidence}
+            stamp_with(ps, edge, path, i.rel)
+            res.edges.append(edge)
 
     conflicts.sort(key=lambda x: (x["name"], x["from"], x["line"]))
     unresolved_inputs = [input_unresolved[k] for k in sorted(input_unresolved)]
     unreadable.sort(key=lambda x: (x["path"], x.get("name", "")))
     scopes = {k: sum(1 for p in used.values() if p.scope == k) for k in _SCOPE_RANK}
     res.report = {
-        "marks_sig": marks_signature(marks), "read": read, "linked_names": len(used), "linked_calls": len(res.linked),
+        "marks_sig": marks_signature(marks), "applied_sig": applied_signature(files, marks), "read": read, "linked_names": len(used), "linked_calls": len(res.linked),
         "scopes": scopes,
-        "unreadable": _capped(unreadable), "unreadable_count": len(unreadable),
-        "input_unresolved": _capped(unresolved_inputs), "input_unresolved_count": len(unresolved_inputs),
-        "conflicts": _capped(conflicts), "conflict_count": len(conflicts),
+        "unreadable": _capped([{**u, "reason": "build_unreadable"} for u in unreadable]), "unreadable_count": len(unreadable),
+        "input_unresolved": _capped([{**u, "reason": "build_input_unresolved"} for u in unresolved_inputs]), "input_unresolved_count": len(unresolved_inputs),
+        "conflicts": _capped([{**x, "reason": "build_conflict"} for x in conflicts]), "conflict_count": len(conflicts),
+        "dest_mismatch": _capped(mismatch), "dest_mismatch_count": len(mismatch),
         "no_definition": _capped(sorted(no_definition)), "no_definition_count": len(no_definition),
     }
     return res

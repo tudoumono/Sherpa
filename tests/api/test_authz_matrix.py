@@ -135,6 +135,7 @@ POLICY: dict[tuple[str, str], str] = {
     ("GET", "/ingest/preview"): "admin",
     ("GET", "/ingest/preview/graph"): "admin",
     ("GET", "/ingest/runs"): "admin",
+    ("GET", "/ingest/runs/mark"): "admin",
     ("GET", "/ingest/workers"): "admin",
     ("POST", "/ingest/rerun"): "admin",
     ("GET", "/worlds"): "admin",
@@ -166,7 +167,6 @@ POLICY: dict[tuple[str, str], str] = {
     ("POST", "/ext/v1/search"): "ext_key",
     ("GET", "/ext/v1/capabilities"): "ext_key",
     ("GET", "/ext/v1/doc"): "ext_key",
-    ("POST", "/ext/v1/answer"): "ext_key",
     ("POST", "/ext/v1/codex/jobs"): "ext_key",
     ("GET", "/ext/v1/codex/jobs/{job_id}"): "ext_key",
     ("GET", "/ext/v1/codex/jobs/{job_id}/result"): "ext_key",
@@ -365,13 +365,14 @@ def test_policy_covers_all_routes():
     # admin=取り込みワーカーの版の照合（GET /ingest/workers）で45、ディスク容量の見積もり（POST /worlds/disk-estimate）で46。
     # admin=ナレッジグラフ画面の廃止（GET /graph・/graph/facets・/graph/search）3件撤去で43、資料フォルダのグラフ（GET /ingest/preview/graph）で44。
     # admin=管理画面の Ollama 接続テスト（POST /admin/settings/ollama-test）1件追加で45。
-    # admin=管理画面の「つながりの確認」（POST /admin/connectivity/check）1件追加で46。
-    # admin=資料の優先と除外（GET/PUT /admin/path-rules・GET /admin/path-rules/files）3件追加で49。
-    # admin=フォルダの置き方の点検（GET /worlds/{wid}/folder-check）1件追加で50。
-    # admin=ファイルの状態を更新（POST /worlds/{wid}/file-state）1件追加で53。
-    assert len(ADMIN_ROUTES) == 53
+    # admin=フォルダの置き方の点検（GET /worlds/{wid}/folder-check）1件追加で46。
+    # admin=システム状態の「実際に送って確かめる」（POST /admin/connectivity/check）1件追加で47。
+    # admin=資料の優先と除外（GET/PUT /admin/path-rules・GET /admin/path-rules/files）3件追加で50。
+    # admin=ファイルの状態を更新（POST /worlds/{wid}/file-state）1件・ビルドの定義の印（GET/PUT /admin/build-marks）2件・取り込み run の確認（GET /ingest/runs/mark）1件追加で54。
+    assert len(ADMIN_ROUTES) == 54
     # ext_key=旧6＋Codex ジョブ API 4本（受付・状態・結果・取消・`C-EXT-CODEXJOB-*`）で10。
-    assert len(EXT_KEY_ROUTES) == 10
+    # 簡易チャットの POST /ext/v1/answer の撤去（回答は Codex のジョブへ統一）で9。
+    assert len(EXT_KEY_ROUTES) == 9
     assert len(SPECIAL_ROUTES) == 7
     # login=調査の記録のダウンロード（COD-18・`C-CONV-INVESTIGATION-01`）1件追加で50。
     # login=Gemini・Bedrock のモデル取得・検証の撤去で48。

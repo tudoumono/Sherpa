@@ -6,7 +6,7 @@
 `tests/unit/test_deprecation_marker_acceptance.py`（L6′）は構造（`EvidenceElement.visibility`／
 `.lifecycle`／`.extension`）だけを見る受け入れハーネスで、生成された自然文・rag.md の文字列表現には
 依存しないことを明言している（L4′ が直列化書式を key-value 化している最中だったため）。本ファイルは
-その続き＝**直列化そのもの**を実ファイル（`office_md.build_derived()` の実往復）で固定する。
+その続き＝**直列化そのもの**を実ファイル（`derived.publish.build_derived()` の実往復）で固定する。
 `tests/unit/test_evidence_render_kv.py` の合成要素（`EvidenceElement`を直接組み立てる）テストとは
 独立に、実際の xlsx/docx/pptx から抽出した構造がここまで期待どおりに rag.md へ出ることを見る。
 """
@@ -22,7 +22,9 @@ os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 import pytest
 
-from sherpa.ingest import office_md
+import _image_builders
+from sherpa.ingest.derived import publish
+from tests._replace_row import offline_row
 
 _ROOT = Path(__file__).resolve().parents[2]
 _DEP_INPUTS = _ROOT / "fixtures" / "eval" / "deprecation_markers" / "inputs"
@@ -44,10 +46,13 @@ def _derived_dir():
     d = tempfile.mkdtemp()
     wd = Path(d) / "world"
     wd.mkdir()
-    for name in ("DEP-XLSX-MARKERS.xlsx", "DEP-DOCX-MARKERS.docx", "DEP-PPTX-MARKERS.pptx"):
+    for name in ("DEP-DOCX-MARKERS.docx", "DEP-PPTX-MARKERS.pptx"):
         shutil.copy(_DEP_INPUTS / name, wd / name)
+    # 同梱のスタンプ画像は透過を含み覆いを確定させないので、画像による覆いの行は不透明の画像に差し替えた複製で確かめる。
+    _image_builders.replace_media(_DEP_INPUTS / "DEP-XLSX-MARKERS.xlsx", wd / "DEP-XLSX-MARKERS.xlsx",
+                                  _image_builders.opaque_png())
     dmd = Path(d) / "derived"
-    rep = office_md.build_derived(wd, dmd)
+    rep = publish.build_derived(wd, dmd, row=offline_row("w"))
     assert rep["rag_failed"] == 0, rep
     return dmd
 
@@ -144,9 +149,9 @@ def test_hidden_sheet_visibility_propagates_to_all_records_of_that_sheet():
     見分けられなくなる（検収是正）。ES が読むアンカー本文へ、そのシートの**全レコード**に付き
     （チャンクは断片単独で自己完結する契約）、可視シートには付かないことを固定する。"""
     import re
-    from sherpa.ingest import evidence_spike, evidence_render
-    ir = evidence_spike.extract("fixtures/eval/deprecation_markers/inputs/DEP-XLSX-MARKERS.xlsx")
-    r = evidence_render.render(ir, source_name="DEP-XLSX-MARKERS.xlsx")
+    from sherpa.ingest import evidence; from sherpa.ingest.rag_render import api
+    ir = evidence.extract("fixtures/eval/deprecation_markers/inputs/DEP-XLSX-MARKERS.xlsx")
+    r = api.render(ir, source_name="DEP-XLSX-MARKERS.xlsx")
     parts = re.split(r"<!-- chunk:(rag-chunk:[0-9a-f]+) -->", r.markdown)
     bodies = dict(zip(parts[1::2], parts[2::2]))
     for c in r.chunks:

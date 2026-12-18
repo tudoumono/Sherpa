@@ -79,6 +79,8 @@ def _sessions(users_dir: Path) -> None:
               {"ok": True, "id": "I-alpha"}),
         {"timestamp": _ts(18), "type": "compacted", "payload": {}},
         _tokens(20, [200, 150, 20, 10]),
+        *_mcp(30, "c5", "es_search", {"query": _QUERY}, {"hits": [{"doc_id": _DOC, "text_truncated": True}]}),
+        _tokens(31, [80, 0, 8, 2]),
         *_exec(40, "c6", "rg -n token secret.key:", 1, ""),
         *_mcp(50, "c7", "glob_search", {"pattern": 4711234}, {"count": 0, "paths": [], "truncated": False}),
         _ev(60, "event_msg", {"type": "task_started"}),
@@ -98,8 +100,8 @@ def _sessions(users_dir: Path) -> None:
         f.write(b'{"timestamp": "2026-10-01T00:00:14.000Z", "type": "event_msg", '
                 b'"payload": {"type": "agent_message", "message": "\xff\xfe"}}\n')
     (base / "rollout-broken.jsonl").write_text("読めないファイル\n", encoding="utf-8")
-    child = [*_mcp(30, "c5", "es_search", {"query": _QUERY}, {"hits": [{"doc_id": _DOC, "text_truncated": True}]}),
-             _tokens(31, [80, 0, 8, 2])]
+    # 古い記録に残る子（下調べ役）のスレッド: 段・道具の並び・トークンには出さない。
+    child = [*_mcp(32, "c9", "list_docs", {"prefix": "zz_child_only"}, {"docs": []}), _tokens(33, [9, 0, 9, 9])]
     _write(base / "rollout-child.jsonl", {"id": "c-1", "parent_thread_id": "p1", "thread_source": "subagent",
                                           "agent_role": "worker"}, child)
 
@@ -108,11 +110,7 @@ def _conv(**answer_over) -> dict:
     answer = {
         "duration_ms": 300000, "stop_kind": "completed",
         "usage": {"provider": "codex", "model": "gpt-x", "input_tokens": 730, "cached_input_tokens": 490,
-                  "output_tokens": 73, "reasoning_output_tokens": 32,
-                  "codex_usage_breakdown": {"parent": {"input_tokens": 650, "cached_input_tokens": 490,
-                                                       "output_tokens": 65, "reasoning_output_tokens": 30},
-                                            "children": {"input_tokens": 80, "cached_input_tokens": 0,
-                                                         "output_tokens": 8, "reasoning_output_tokens": 2}}},
+                  "output_tokens": 73, "reasoning_output_tokens": 32},
         "activity": {"v": 1, "source": "codex_rollout", "phases_ms": {"prepare": 1000, "agent": 290000, "post": 9000},
                      "settings": {"mode": "standard", "config": "openai", "depth": "standard", "reasoning": "medium",
                                   "review_rounds": 2, "multi_agent": True},
@@ -160,14 +158,14 @@ def test_stages_tools_hits_and_token_deltas_in_time_order(tmp_path):
     conv["messages"][0]["content"] += "（conf/app.key:12 と conf/app.key#L3 も見て）"
     out = CT.build_output([conv], CT.Masker(mask=False, salt=b"s" * 16), tmp_path)
 
-    assert "段1 本体" in out and "段2 下調べ役1（worker）" in out and "段3 台帳の続き1" in out and "段4 見直し1" in out
+    assert "段1 本体" in out and "段2 台帳の続き1" in out and "段3 見直し1" in out
+    assert "下調べ役1" not in out and "list_docs" not in out   # 古い記録の子のスレッド・活動記録は段にも集計にも出さない
     assert "圧縮 1 回" in next(ln for ln in out.splitlines() if "段1 本体" in ln)
-    # 活動記録の数字（設定・台帳の終端の件数・本体/下調べ役のトークン・往復・圧縮・道具ごとの集計）
-    assert "設定: review_rounds=2 multi_agent=True  版 0.14.40+abc1234" in out and "終端: unverified=1" in out
+    # 活動記録の数字（設定・台帳の終端の件数・本体のトークン・往復・圧縮・道具ごとの集計）
+    assert "設定: -  版 0.14.40+abc1234" in out and "終端: unverified=1" in out
     assert "[道具ごとの集計]（活動記録から）" in out
     assert "本体  モデル gpt-x  入力 650" in out and "往復 1  最大入力 650  圧縮 1 回 @1" in out
     assert "ripgrep_search 2 回 2KiB 最大 2KiB 計 1.0s 打切1" in out and "読めなかった記録 1 件" in out
-    assert "下調べ役1  モデル llama3:8b-q4_companysecret  入力 80" in out
     assert "目印と合わない" not in out
     tool_lines = [ln for ln in out.splitlines() if ln.startswith("  ") and "件数 " in ln]
     order = [next(t for t in ("ripgrep_search", "exec", "ledger_item_put", "es_search", "glob_search", "read_around")
@@ -177,7 +175,7 @@ def test_stages_tools_hits_and_token_deltas_in_time_order(tmp_path):
     assert "件数 3" in rg and "打ち切り: 件数の上限・続きあり" in rg and "[本体]" in rg
     assert "zz_secret_key" not in out and "社外秘の値" not in out and "他 1 項目" in rg
     assert "件数 2（出力行）" in tool_lines[1] and "exit 0" in tool_lines[1]
-    assert "[下調べ役1（worker）]" in tool_lines[3] and "本文の切詰め（ヒット内）" in tool_lines[3]
+    assert "[本体]" in tool_lines[3] and "本文の切詰め（ヒット内）" in tool_lines[3]   # 本体の es_search
     assert "[台帳の続き1]" in tool_lines[6] and "件数 11 行" in tool_lines[6] and "ファイルの切詰め" in tool_lines[6]
 
     assert "+入力 100（キャッシュ 50）" in out and "→ 累計入力 730" in out
@@ -191,6 +189,20 @@ def test_stages_tools_hits_and_token_deltas_in_time_order(tmp_path):
     assert "壊れた行（文字コードが壊れている・JSON として読めない・時刻が無い）を 2 行" in out
     assert "読めないセッションファイルを 1 本" in out
     assert "壊れたトークンの記録（数値でない値）を 2 件読み飛ばした" in out
+
+
+def test_old_record_with_parent_and_child_usage_compares_the_parent_part(tmp_path):
+    """古い記録の usage は親子合算。内訳の本体（codex_usage_breakdown.parent）があれば本体どうしを比べて誤報しない。
+    内訳が無ければ今までどおり usage と比べる。"""
+    _sessions(tmp_path)
+    usage = {"provider": "codex", "model": "gpt-x", "input_tokens": 739, "cached_input_tokens": 490,
+             "output_tokens": 82, "reasoning_output_tokens": 41}
+    parent = {"input_tokens": 730, "cached_input_tokens": 490, "output_tokens": 73, "reasoning_output_tokens": 32}
+    out = CT.build_output([_conv(usage={**usage, "codex_usage_breakdown": {"parent": parent}})],
+                          CT.Masker(mask=False, salt=b"s" * 16), tmp_path)
+    assert "食い違う" not in out
+    out = CT.build_output([_conv(usage=usage)], CT.Masker(mask=False, salt=b"s" * 16), tmp_path)
+    assert "トークンの合計がセッション記録と DB（usage）で食い違う" in out
 
 
 def test_mask_hides_values_with_stable_symbols_and_fails_closed_on_leak(tmp_path, monkeypatch):
@@ -218,7 +230,7 @@ def test_mask_hides_values_with_stable_symbols_and_fails_closed_on_leak(tmp_path
     assert "エラー: エラー#" in out and "pattern=数#" in out and "道具#" in out
     # モデル名は伏せ字でも出す（コスト計算用）。Azure は実際のモデルが記録に無いことを示す。
     assert "モデル: gpt-4o-company-prod（実際のモデル: 記録なし）" in out
-    assert "下調べ役1  モデル llama3:8b-q4_companysecret" in out and "伏せ字: あり（モデル名は出す）" in out
+    assert "伏せ字: あり（モデル名は出す）" in out
     for raw in ("zz_internal_failure_code", "4711234"):
         assert CT.find_leaks(out + f"\n{raw}\n", masker) > 0, raw
     # MASK_MODELS=1 のときだけ、公開のモデル名以外を伏せて自己検査に入れる。
@@ -258,12 +270,12 @@ def test_without_session_records_prints_db_only_and_names_the_gaps(tmp_path):
     nested_out = CT.build_output([nested], CT.Masker(mask=False, salt=b"s" * 16), tmp_path / "nothing")
     assert "秘匿資料を含むため本文は出さない" in nested_out and "app.key" not in nested_out
     broken = _conv()
-    broken["messages"][1]["answer"]["activity"]["agents"][1]["rounds"].append(["x", 0, 0, 0])
-    broken["messages"][1]["answer"]["activity"]["agents"][1]["tokens"] = "oops"
-    broken["usage_events"] = [{"ts": _A_AT, "kind": "intent", "input_tokens": "12", "output_tokens": 3}]
+    broken["messages"][1]["answer"]["activity"]["agents"][0]["rounds"].append(["x", 0, 0, 0])
+    broken["messages"][1]["answer"]["activity"]["agents"][0]["tokens"] = "oops"
+    broken["usage_events"] = [{"ts": _A_AT, "kind": "chat-plan", "input_tokens": "12", "output_tokens": 3}]
     broken_out = CT.build_output([broken], CT.Masker(mask=False, salt=b"s" * 16), tmp_path / "nothing")
     assert "数値でないトークンの値（DB・活動記録）を 3 件読み飛ばした" in broken_out
-    assert "intent  所要 -  トークン 記録なし" in broken_out
+    assert "chat-plan  所要 -  トークン 記録なし" in broken_out
 
     assert "セッション記録: なし" in out
     assert "Codex のセッション記録が無い" in out
@@ -379,7 +391,7 @@ def test_eval_fields_in_jsonl_and_text_from_session_records(tmp_path):
     t = next(r for r in rows if r["kind"] == "turn")
     assert t["asked_at"] == "2026-10-01T09:00:00+09:00" and t["at"] == "2026-10-01T09:05:00+09:00"
     assert t["tokens"]["input"] == 730 and t["tokens"]["uncached_input"] == 730 - 490
-    assert t["time"]["tools_ms"] == 4000 and t["time"]["shell_ms"] == 2000 and t["time"]["model_wait_ms"] >= 0
+    assert t["time"]["tools_ms"] == 5000 and t["time"]["shell_ms"] == 0 and t["time"]["code_ms"] == 2000 and t["time"]["model_wait_ms"] >= 0
     kinds = t["tool_kinds"]                                                            # アプリの記録（call_stats）を種類ごとに足しただけ
     assert kinds["string"] == {"calls": 1, "ms": 1000, "errors": 0, "truncated": 1}
     assert kinds["fulltext"] == {"calls": 2, "ms": 30, "errors": 1, "truncated": 0}
@@ -397,7 +409,7 @@ def test_eval_fields_in_jsonl_and_text_from_session_records(tmp_path):
     text = CT.build_output([conv], CT.Masker(mask=False, salt=b"s" * 16), tmp_path)
     head = next(ln for ln in text.splitlines() if ln.startswith("--- ターン 1"))
     assert "質問時刻" in head and "回答時刻" in head
-    assert "時間の内訳: 回答全体 300s／道具 4.0s／シェル 2.0s／モデルの応答待ち" in text
+    assert "時間の内訳: 回答全体 300s／道具 5.0s／シェル 0.0s／コードの実行 2.0s／モデルの応答待ち" in text
     assert "全文検索 2 回（計 " in text and "文字列検索 1 回（計 1.0s・失敗 0・打切 1）" in text
     assert "全文検索の方式: ハイブリッド 0／ベクトルのみ 0／キーワード指定 0／縮退・失敗 0／不明 1" in text
     assert "推論 32 実入力 240" in text
@@ -518,3 +530,40 @@ def test_text_scope_says_no_record_when_scope_paths_is_missing(tmp_path):
     conv["messages"][1]["answer"]["scope"] = {"world": "wld-sample"}
     text = CT.build_output([conv], CT.Masker(mask=False), tmp_path / "nothing")
     assert "（範囲の指定: 記録なし）" in text and "（全体）" not in text
+
+
+def test_tool_marks_count_from_detail_calls_and_fall_back_to_session_records():
+    ev, masker = CT._ev, CT.Masker(mask=False)
+    session = [_call("es_search", {"hits": [], "degrade_reason": "query_embed_failed"}),
+               _call("ripgrep_search", {"hits": [], "deadline_exceeded": True}),
+               _call("glob_search", {"error": "tool_deadline_exceeded"})]
+    old = ev.tool_marks({"route": [{"tool": "es_search"}]}, session, CT._parsed_result, masker)  # 印の無い形の記録
+    assert old == {"source": "session", "degraded": {"query_embed_failed": 1}, "deadline_partial": 1, "deadline_stopped": 1}
+    calls = {"outcome_marks": True, "route_omitted": 3, "route": [
+        {"tool": "es_search", "degrade_reason": "embedding_not_configured"},
+        {"tool": "ripgrep_search", "deadline": "partial"}, {"tool": "ripgrep_search", "deadline": "partial"},
+        {"tool": "doc_outline", "outer_clipped": True}, {"tool": "read_doc"}]}
+    got = ev.tool_marks(calls, session, CT._parsed_result, masker)  # 両方あるときは調査の記録を使う
+    assert got == {"source": "calls", "degraded": {"embedding_not_configured": 1}, "deadline_partial": 2,
+                   "deadline_stopped": 0, "outer_clipped": 1, "route_omitted": 3}
+    assert ev.tool_marks(None, [], CT._parsed_result, masker) is None
+    facts = ev.turn_facts(asked_at=None, answer={}, calls=session, threads=[], window=(0, 0), masker=masker,
+                          parsed=CT._parsed_result, record={"detail": {"calls": calls}})
+    assert facts["tool_marks"] == got
+    line = next(x for x in ev.fact_lines({"tool_marks": got}, 0, str) if "道具の結果の印" in x)
+    assert "調査の記録から" in line and "外側で切った 1" in line and "期限で途中まで 2" in line
+
+
+def test_tool_marks_note_missing_call_log_rows_only_when_there_are_some():
+    ev, masker = CT._ev, CT.Masker(mask=False)
+    route = [{"tool": "ripgrep_search", "deadline": "partial"}]
+    got = ev.tool_marks({"outcome_marks": True, "missing": 2, "route": route}, [], CT._parsed_result, masker)
+    assert got["missing"] == 2 and got["deadline_partial"] == 1
+    line = next(x for x in ev.fact_lines({"tool_marks": got}, 0, str) if "道具の結果の印" in x)
+    assert "記録の欠け 2 行は数えていない" in line
+    for missing in (0, None):
+        calls = {"outcome_marks": True, "route": route, **({} if missing is None else {"missing": missing})}
+        none = ev.tool_marks(calls, [], CT._parsed_result, masker)
+        assert "missing" not in none
+        line = next(x for x in ev.fact_lines({"tool_marks": none}, 0, str) if "道具の結果の印" in x)
+        assert "記録の欠け" not in line

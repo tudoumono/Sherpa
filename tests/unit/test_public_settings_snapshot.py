@@ -166,7 +166,7 @@ def test_effective_agent_unset_reads_once_via_default_agent_chain(monkeypatch):
 
     read_calls = []
     # openai の実キーが無い環境を模す＝ codex CLI はあるが認証も無い（_codex_auth_available が
-    # False）→ simple へフォールバックする経路。
+    # False）経路。
     sentinel = {"cloud_provider": "openai"}
 
     def _spy_get_system_settings():
@@ -202,7 +202,7 @@ def test_effective_agent_unset_reads_once_via_default_agent_chain(monkeypatch):
 
 
 def test_effective_agent_explicit_noncloud_agent_never_reads_system_settings(monkeypatch):
-    """明示的な agent（codex・simple）は system_settings を必要としないため、`effective_agent` は
+    """明示的な agent（codex）は system_settings を必要としないため、`effective_agent` は
     `store.get_system_settings()` を一切呼ばない（クラウド系 agent の未設定分岐だけが
     materialize する・非クラウド系はこの読取自体を経由しない最適化）。"""
     from sherpa import agent_constructs
@@ -216,49 +216,7 @@ def test_effective_agent_explicit_noncloud_agent_never_reads_system_settings(mon
     monkeypatch.setattr("sherpa.store.get_system_settings", _boom)
 
     assert agent_constructs.effective_agent({"agent": "codex"}) == "codex"
-    assert agent_constructs.effective_agent({"agent": "simple"}) == "simple"
     assert read_calls == []
-
-
-def test_select_provider_execution_path_shares_one_snapshot(monkeypatch):
-    """実行経路（`providers/__init__.py::_select_provider`）でも入口の `sys_s` が各分岐の
-    モデル解決（`model_catalog.resolve_model`）・キー解決（`keys.resolve_api_key`）へ一貫して
-    渡ることを固定する（`store.get_system_settings()` は1回だけ）。simple 分岐（`_resolve_llm` が
-    キー解決＋モデル解決の両方を通る）で検証する。"""
-    from sherpa.providers import _select_provider
-
-    read_calls = []
-    sentinel = {"cloud_provider": "openai", "openai_api_key": "sk-central",
-                "research_default_provider": "openai"}
-
-    def _spy_get_system_settings():
-        read_calls.append(1)
-        return sentinel
-
-    monkeypatch.setattr("sherpa.store.get_system_settings", _spy_get_system_settings)
-
-    seen_by_name: dict[str, list] = {}
-    from sherpa import keys as _keys_mod, model_catalog as _model_catalog_mod
-
-    monkeypatch.setattr(
-        _keys_mod, "resolve_api_key",
-        _spy("resolve_api_key", _keys_mod.resolve_api_key,
-             lambda a, kw: kw.get("system_settings", a[2] if len(a) > 2 else None), seen_by_name))
-    monkeypatch.setattr(
-        _model_catalog_mod, "resolve_model",
-        _spy("resolve_model", _model_catalog_mod.resolve_model,
-             lambda a, kw: kw.get("system_settings"), seen_by_name))
-
-    provider = _select_provider({"agent": "simple"})
-
-    assert provider.__class__.__name__ in ("SimpleProvider", "_UnwiredProvider")
-    assert read_calls == [1], f"store.get_system_settings() が {len(read_calls)} 回呼ばれた（期待は1回）"
-    required = {"resolve_model"}
-    missing = required - set(seen_by_name)
-    assert not missing, f"呼ばれなかったヘルパー: {missing}"
-    for name, snaps in seen_by_name.items():
-        assert all(snap is sentinel for snap in snaps), \
-            f"{name} が _select_provider と異なる system_settings オブジェクトを受け取った"
 
 
 def test_select_provider_codex_azure_branch_shares_one_snapshot(monkeypatch):

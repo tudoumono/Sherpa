@@ -21,10 +21,10 @@ def test_attempts_split_by_task_started(tmp_path: Path):
     res = tl.analyze(tl.read_threads(tmp_path / "u1" / "workspace" / ".codex-sessions" / "7"))
     assert len(res["attempts"]) == 3
     first = res["attempts"][0]
-    assert first["tool_calls"] == 5
-    assert first["tools"]["ripgrep_search"] == 1 and first["tools"]["exec"] == 2
-    assert first["rounds"] == 2 and first["input_tokens_resent"] == 300
-    assert first["mcp_ms"] == pytest.approx(3000.0)
+    assert first["tool_calls"] == 4 and first["code_calls"] == 2        # exec（コードの実行）は道具に入れない
+    assert first["tools"]["ripgrep_search"] == 1 and "exec" not in first["tools"]
+    assert first["rounds"] == 3 and first["input_tokens_resent"] == 380
+    assert first["mcp_ms"] == pytest.approx(4000.0)
     assert res["children"]["threads"] == 1 and res["children"]["tool_calls"] == 1
     text = tl.render(res)
     assert "attempts=3" in text and "架空" not in text  # 本文・検索語は出さない
@@ -37,7 +37,7 @@ def test_trace_time_breakdown_uses_the_same_counting(tmp_path: Path):
     total, sub = res["total"], res["children"]
     threads, _ = tct.CT.read_threads(conv_dir)
     got = tct.CT._ev.timing(threads, 0.0, 1e12)
-    assert got == {"tools_ms": round(total["mcp_ms"]), "shell_ms": round(total["exec_ms"]),
+    assert got == {"tools_ms": round(total["mcp_ms"]), "shell_ms": round(total["exec_ms"]), "code_ms": round(total["code_ms"]),
                    "model_wait_ms": round(total["model_wait_ms"]),
                    "sub_threads": sub["threads"], "sub_tools_ms": round(sub["mcp_ms"])}      # 下調べ役の分は別の欄
     assert sub["threads"] >= 1

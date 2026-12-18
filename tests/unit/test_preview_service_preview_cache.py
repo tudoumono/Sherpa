@@ -192,16 +192,16 @@ def test_documents_and_importance_are_never_served_from_a_cache(monkeypatch, tmp
 
 
 def _count_build_world(monkeypatch):
-    """グラフ構築の本体（`world_graph.build_world`）の呼び出し回数を数える（実体はそのまま実行する）。"""
-    from sherpa.ingest import world_graph
+    """グラフ構築の本体（`graph.build_world`）の呼び出し回数を数える（実体はそのまま実行する）。"""
+    from sherpa.ingest import graph
     calls: list[str] = []
-    real = world_graph.build_world
+    real = graph.build_world
 
     def _counting(*a, **kw):
         calls.append("call")
         return real(*a, **kw)
 
-    monkeypatch.setattr(world_graph, "build_world", _counting)
+    monkeypatch.setattr(graph, "build_world", _counting)
     return calls
 
 
@@ -328,7 +328,7 @@ def test_delete_race_with_in_flight_preview_build_does_not_resurrect_cache(monke
     ロック規律が保たれることの確認。"""
     _world(monkeypatch, tmp_path)
     from sherpa import store, worlds as worlds_mod
-    from sherpa.ingest import worker as worker_mod
+    from sherpa.ingest import wipe
 
     class _FakeLock:
         def __enter__(self):
@@ -339,7 +339,7 @@ def test_delete_race_with_in_flight_preview_build_does_not_resurrect_cache(monke
 
     monkeypatch.setattr(store, "world_lock", lambda world_id, **kw: _FakeLock())
     monkeypatch.setattr(store, "delete_world_row", lambda world_id: True)
-    monkeypatch.setattr(worker_mod, "_wipe_locked", lambda world_id, reflect=True: None)
+    monkeypatch.setattr(wipe, "wipe_locked", lambda world_id, reflect=True, **_kw: None)
     _patch_status(monkeypatch, _status("sig-a", "t1"))
 
     entered_build = threading.Event()

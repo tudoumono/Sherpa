@@ -9,13 +9,14 @@ import struct
 import subprocess
 import zlib
 from pathlib import Path
+from sherpa import scope_sel
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 import pytest
 
 from sherpa import codex_agents_md, mcp_server, store
-from sherpa import doc_readers as DR
+from sherpa.original_read import pdf_text
 from sherpa import pdf_page_image as P
 from sherpa import tool_dispatch as TD
 from sherpa import worlds as worlds_mod
@@ -107,7 +108,7 @@ def env(monkeypatch, tmp_path):
     return type("Env", (), {"world": world, "wd": wd, "rag": derived / world / "rag", "tmp": tmp_path})
 
 
-def _call(env, args: dict, scope=None, layer=None) -> dict:
+def _call(env, args: dict, scope=scope_sel.ALL, layer=None) -> dict:
     r, _docs, _c, _k = TD.run_tool("pdf_page_image", args, env.world, scope, layer=layer)
     return r
 
@@ -212,6 +213,72 @@ def test_cache_entry_from_another_original_is_not_returned(env):
     assert r2["cache"] == "miss" and _decode(r2["path"])[0] == 400
 
 
+def _write_png_from_bitmap(path: str, bitmap, meta: dict) -> None:
+    """ビットマップを受け取っていたときの PNG の書き方（書き出しを直す前の出力の基準）。"""
+    w, h, stride = bitmap.width, bitmap.height, bitmap.stride
+    buf = memoryview(bitmap.buffer).cast("B")
+    comp = zlib.compressobj(6)
+    with open(path, "wb") as out:
+        out.write(b"\x89PNG\r\n\x1a\n")
+        out.write(P._png_chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)))
+        out.write(P._png_chunk(b"tEXt", P._META_KEY + b"\0" + json.dumps(meta, ensure_ascii=True).encode("ascii")))
+        pending = bytearray()
+        for y in range(h):
+            pending += b"\x00"
+            pending += buf[y * stride:y * stride + w * 3]
+            if len(pending) > 1 << 20:
+                out.write(P._png_chunk(b"IDAT", comp.compress(bytes(pending))))
+                pending.clear()
+        out.write(P._png_chunk(b"IDAT", comp.compress(bytes(pending)) + comp.flush()))
+        out.write(P._png_chunk(b"IEND", b""))
+
+
+def test_png_of_a_page_is_byte_identical_to_the_bitmap_writer(env, tmp_path):
+    """描いたページの PNG が、ビットマップを受け取っていたときの書き方とバイトで一致する（1 行の余白つき・IDAT が複数に分かれる大きさも）。"""
+    import pypdfium2
+
+    _pdf(env.wd / "a.pdf", [{"ops": BLACK_TOP_LEFT, "text": "abc"}, {"box": (1001, 700), "ops": BLACK_TOP_LEFT}])
+    for page, dpi in ((1, 72), (2, 72)):
+        r = _call(env, {"doc_id": "a.pdf", "page": page, "dpi": dpi})
+        meta = P._read_png_meta(Path(r["path"]))["meta"]
+        pdf = pypdfium2.PdfDocument(str(env.wd / "a.pdf"))
+        bitmap = pdf[page - 1].render(scale=dpi / 72.0, crop=(0, 0, 0, 0), rev_byteorder=True, fill_color=(255, 255, 255, 255))
+        expected = tmp_path / f"expected{page}.png"
+        _write_png_from_bitmap(str(expected), bitmap, meta)
+        assert Path(r["path"]).read_bytes() == expected.read_bytes(), page
+    assert bitmap.height * (1 + bitmap.width * 3) > 1 << 20
+    # 1 行に余白（stride > 幅 × 3）があるバッファ
+    import types
+    w, h, stride = 5, 3, 20
+    buf = bytearray((i * 7) % 256 for i in range(stride * h))
+    P._write_png(str(tmp_path / "new.png"), w, h, stride, buf, {"k": 1})
+    _write_png_from_bitmap(str(tmp_path / "old.png"), types.SimpleNamespace(width=w, height=h, stride=stride, buffer=buf), {"k": 1})
+    assert (tmp_path / "new.png").read_bytes() == (tmp_path / "old.png").read_bytes()
+    assert _decode(str(tmp_path / "new.png"))[2] == [bytes(buf[y * stride:y * stride + w * 3]) for y in range(h)]
+
+
+def test_sheet_names_follow_the_cache_naming_rule_and_are_tidied(env, monkeypatch):
+    """縮小一覧の名前は片付けの名前の決まりに合う（原本が変われば消える・枚数の上限に数えられる）。並べ方が違えば別の名前。"""
+    pages = env.rag / "a.pdf.pages"
+    pages.mkdir()
+    name = P.sheet_cache_name(13, "0123456789abcdef", 400, [[13, 14, 15], 4, 400, 566])
+    m = P._NAME_RE.match(name)
+    assert m and (m.group(1), m.group(2)) == ("0013", "0123456789abcdef") and ".d400.sheet-" in name
+    assert name != P.sheet_cache_name(13, "0123456789abcdef", 400, [[13, 14, 16], 4, 400, 566])
+    (pages / name).write_bytes(b"old sheet")
+    keep = pages / P.cache_name(1, "f" * 16, 72, None)
+    keep.write_bytes(b"new")
+    P._tidy(pages, keep, "f" * 16)
+    assert sorted(p.name for p in pages.iterdir()) == [keep.name]
+    monkeypatch.setattr(P, "CACHE_KEEP_MAX", 2)
+    for first in (1, 13, 25):
+        sheet = pages / P.sheet_cache_name(first, "f" * 16, 400, [[first], 4, 400, 566])
+        sheet.write_bytes(b"sheet")
+        os.utime(sheet, (1_600_000_000 + first, 1_600_000_000 + first))
+    P._tidy(pages, keep, "f" * 16)
+    assert sorted(p.name for p in pages.iterdir()) == sorted([keep.name, sheet.name])
+
+
 # ===== 守り =====
 
 def test_guards_scope_sensitive_symlink_traversal_absolute_layer(env):
@@ -226,8 +293,11 @@ def test_guards_scope_sensitive_symlink_traversal_absolute_layer(env):
     (env.wd / "note.txt").write_text("x")
     denied = {"error": "doc_id が無効、または読み取り対象外です"}
     for bad in ("../outside.pdf", "4期/../../outside.pdf", str(outside), "credentials.pdf", "link.pdf",
-                "linkdir/outside.pdf", "missing.pdf", "note.txt", "", "4期\\a.pdf"):
+                "linkdir/outside.pdf", "note.txt", "", "4期\\a.pdf"):
         assert _call(env, {"doc_id": bad, "page": 1}) == denied, bad
+    missing = _call(env, {"doc_id": "missing.pdf", "page": 1})  # 無い資料の一覧は台帳の行からだけ作る（台帳の無いこの資料フォルダでは付かない）
+    assert missing == denied
+    assert "credentials" not in str(missing) and "outside" not in str(missing)
     assert _call(env, {"doc_id": "5期/b.pdf", "page": 1}, scope=["4期"]) == denied
     assert "error" not in _call(env, {"doc_id": "4期/a.pdf", "page": 1}, scope=["4期"])
     assert _call(env, {"doc_id": "4期/a.pdf", "page": 1}, layer="code") == {"error": "探す対象がソースに限定されています"}
@@ -268,7 +338,7 @@ def test_other_world_gets_its_own_images_and_never_the_first_ones(env, monkeypat
     r = _call(env, {"doc_id": "a.pdf", "page": 1})
     other = env.tmp / "derived" / "other" / "rag"
     other.mkdir(parents=True)
-    r2, _d, _c, _k = TD.run_tool("pdf_page_image", {"doc_id": "a.pdf", "page": 1}, "other", None)
+    r2, _d, _c, _k = TD.run_tool("pdf_page_image", {"doc_id": "a.pdf", "page": 1}, "other", scope_sel.ALL)
     assert Path(r["path"]).is_relative_to(env.rag) and Path(r2["path"]).is_relative_to(other)
     assert r2["cache"] == "miss"
 
@@ -297,12 +367,12 @@ def test_pdf_pages_points_to_page_image_for_image_drawing_and_no_text_pages(tmp_
              {"text": "flow", "ops": lines},                    # 3 図形が多い
              {"image": True},                                   # 4 文字層なし・画像のみ
              {}])                                               # 5 白紙
-    out = DR.pdf_pages(open(p, "rb"), pages="1-5")
+    out = pdf_text.pdf_pages(open(p, "rb"), pages="1-5")
     assert out["view_pages"] == [2, 3, 4] and "pdf_page_image" in out["view_hint"]
     assert out["pages"][2]["drawing_count"] >= 10 and out["pages"][4].get("blank") is True
     plain = tmp_path / "p.pdf"
     _pdf(plain, [{"text": "only text"}])
-    out2 = DR.pdf_pages(open(plain, "rb"), pages="1")
+    out2 = pdf_text.pdf_pages(open(plain, "rb"), pages="1")
     assert "view_pages" not in out2 and "view_hint" not in out2
 
 
@@ -316,7 +386,7 @@ def _tool_names_for(monkeypatch, layer):
     return {d["name"]: d for d in mcp_server._tool_defs()}
 
 
-def test_mcp_exposes_pdf_page_image_except_for_code_layer_and_counts_it_as_a_read(monkeypatch):
+def test_mcp_exposes_pdf_page_image_except_for_code_layer_and_counts_it_as_a_read(monkeypatch, all_reader_kinds):
     assert "pdf_page_image" in mcp_server.READ_DOC_TOOLS
     for layer in (None, "both", "docs"):
         d = _tool_names_for(monkeypatch, layer)["pdf_page_image"]
@@ -325,20 +395,18 @@ def test_mcp_exposes_pdf_page_image_except_for_code_layer_and_counts_it_as_a_rea
     assert "pdf_page_image" not in _tool_names_for(monkeypatch, "code")
 
 
-@pytest.mark.parametrize("style", ["json", "plan_gate", "plan_main"])
-def test_agents_md_of_all_three_ledger_styles_carries_the_page_image_and_output_rules(tmp_path, style):
-    codex_agents_md.write_agents_md(tmp_path, output_schema=True, output_schema_v2=True, ledger_style=style,
-                                    multi_agent=(style != "json"), review_rounds=1)
+@pytest.mark.parametrize("style", ["json", "plan_main"])
+def test_agents_md_of_both_ledger_styles_carries_the_page_image_and_output_rules(tmp_path, style):
+    codex_agents_md.write_agents_md(tmp_path, output_schema=True, output_schema_v2=True, ledger_style=style)
     text = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
     assert "pdf_page_image" in text and "tools.view_image({path})" in text and "image(r.image_url)" in text
     assert "推定で補わない" in text
     assert "必要な欄（件数・パス・ページ・該当箇所）だけ" in text and "next_text_offset" in text
 
 
-def test_mcp_call_replays_page_image_instead_of_rejecting_duplicate(env, monkeypatch):
+def test_mcp_call_returns_the_page_image_again_on_the_same_call(env, monkeypatch):
     _pdf(env.wd / "a.pdf", [{"ops": BLACK_TOP_LEFT}])
     monkeypatch.setenv("SHERPA_MCP_WORLD", env.world)
-    monkeypatch.setattr(mcp_server, "_seen_tool_calls", mcp_server.OrderedDict())
     req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
            "params": {"name": "pdf_page_image", "arguments": {"doc_id": "a.pdf", "page": 1}}}
     bodies = []
@@ -347,3 +415,20 @@ def test_mcp_call_replays_page_image_instead_of_rejecting_duplicate(env, monkeyp
         assert not resp["result"]["isError"]
         bodies.append(json.loads(resp["result"]["content"][0]["text"]))
     assert bodies[0]["cache"] == "miss" and bodies[1]["cache"] == "hit" and bodies[0]["path"] == bodies[1]["path"]
+
+
+# ===== 画像を読めない構成では、道具の側でも画像で確かめる案内を出さない =====
+
+def test_without_image_input_tools_drop_the_page_image_guidance(env, monkeypatch, tmp_path, all_reader_kinds):
+    from sherpa import image_input
+    assert image_input.mcp_env({}, ollama=True) == {image_input.MCP_ENV: "0"}      # Ollama 既定＝読めない
+    assert image_input.mcp_env({}, ollama=False) == {}                            # OpenAI 系既定＝今と同じ
+    monkeypatch.setenv(image_input.MCP_ENV, "0")
+    names = _tool_names_for(monkeypatch, None)
+    assert "pdf_page_image" not in names and "pdf_page_image" not in names["pdf_pages"]["description"]
+    p = tmp_path / "t.pdf"
+    _pdf(p, [{"text": "with image", "image": True}])
+    out = pdf_text.pdf_pages(open(p, "rb"), pages="1")
+    assert out["view_pages"] == [1] and "pdf_page_image" not in out["view_hint"]
+    _pdf(env.wd / "a.pdf", [{"ops": BLACK_TOP_LEFT}])
+    assert "view_image" not in _call(env, {"doc_id": "a.pdf", "page": 1})["next"]

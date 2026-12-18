@@ -1,0 +1,125 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "管理者が検索から外している資料です",
+     "error_code": "path_excluded"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "指定 doc_id は対象範囲外です"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "read_original: 秘匿名のため対象外にしました（ext=.env）"
+  ]
+ ]
+}

@@ -1,0 +1,70 @@
+{
+ "report": {
+  "arms_sig_drift": false,
+  "arms_sig_drift_empty_dir": false,
+  "convertible_exts": [
+   ".docx",
+   ".jpeg",
+   ".jpg",
+   ".pdf",
+   ".png",
+   ".pptx",
+   ".xlsx"
+  ],
+  "document_ir_sig_drift": false,
+  "evidence_ir_sig_drift": false,
+  "human_md_sig_drift": false,
+  "is_conversion_target": {
+   "画面/受注一覧_複写.xlsx": true,
+   "画面/画面イメージ.png": true,
+   "設計/受注一覧.xlsx": true,
+   "設計/受注手順書.docx": true,
+   "設計/受注手順書_別名.docx": true,
+   "設計/月次説明.pptx": true,
+   "設計/画面付きメモ.pdf": true,
+   "設計/運用メモ.pdf": true
+  },
+  "ocr_enabled": false,
+  "pdf_available": true,
+  "pdf_text_quality": {
+   "設計/画面付きメモ.pdf": "good",
+   "設計/運用メモ.pdf": "good"
+  },
+  "published_world_sig": null,
+  "rag_sig_drift": false,
+  "to_markdown": {
+   "画面/受注一覧_複写.xlsx": {
+    "len": 511,
+    "sha256": "458fd288155db46046d4fba523c3e6bc2753f04d38d2c3cc56e0bcd164db9cc8"
+   },
+   "画面/画面イメージ.png": {
+    "len": 459,
+    "sha256": "004e8a8fd84b06469b55aba99e4548a9431429b05b987c4da213e5d1c341d1b1"
+   },
+   "設計/受注一覧.xlsx": {
+    "len": 511,
+    "sha256": "458fd288155db46046d4fba523c3e6bc2753f04d38d2c3cc56e0bcd164db9cc8"
+   },
+   "設計/受注手順書.docx": {
+    "len": 305,
+    "sha256": "0b2f0ae31b708226b967ffbf7c6099cbb769a8a412613d4b99cf0e3b7b5ea26f"
+   },
+   "設計/受注手順書_別名.docx": {
+    "len": 311,
+    "sha256": "280075795c8812cb91f74223ecade3d780b4555bbb7274927f8bbccd27f6381b"
+   },
+   "設計/月次説明.pptx": {
+    "len": 84,
+    "sha256": "fb25981f1029746d20c5c4e15febeca8cd1e3b1ce0dc1e239fa6e22d69da4ed3"
+   },
+   "設計/画面付きメモ.pdf": {
+    "len": 43,
+    "sha256": "35b75a2c407c6c3c8a32175fd5bc5e801fad3d0af86d40bb38c4fcdc3e8b0dd7"
+   },
+   "設計/運用メモ.pdf": {
+    "len": 92,
+    "sha256": "6bdf0a33c5539518f1f52065b698f97666f38f7a94bc7ebe065293001bdbd51d"
+   }
+  }
+ }
+}

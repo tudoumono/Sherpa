@@ -1,0 +1,151 @@
+{
+ "calls": [
+  {
+   "ret": [
+    "path:<BASE>/kb/rt-golden",
+    "docs/手順.md",
+    "path:<BASE>/kb/rt-golden/docs/手順.md"
+   ]
+  },
+  {
+   "ret": [
+    "path:<BASE>/derived/rt-golden/md",
+    "docs/表.xlsx.md",
+    "path:<BASE>/derived/rt-golden/md/docs/表.xlsx.md"
+   ]
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": [
+    "path:<BASE>/kb/rt-golden",
+    "src/main.cbl",
+    "path:<BASE>/kb/rt-golden/src/main.cbl"
+   ]
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": [
+    "path:<BASE>/kb/rt-golden",
+    "src/main.cbl",
+    "path:<BASE>/kb/rt-golden/src/main.cbl"
+   ]
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": [
+    "path:<BASE>/kb/rt-golden",
+    "docs/表.xlsx",
+    "path:<BASE>/kb/rt-golden/docs/表.xlsx",
+    "<stat>"
+   ]
+  },
+  {
+   "ret": [
+    "path:<BASE>/kb/rt-golden",
+    "docs/手順.md",
+    "path:<BASE>/kb/rt-golden/docs/手順.md",
+    "<stat>"
+   ]
+  },
+  {
+   "ret": [
+    "path:<BASE>/kb/rt-golden",
+    "src/main.cbl",
+    "path:<BASE>/kb/rt-golden/src/main.cbl",
+    "<stat>"
+   ]
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": [
+    "path:<BASE>/kb/rt-golden",
+    "sysA/src/calc.cbl",
+    "path:<BASE>/kb/rt-golden/sysA/src/calc.cbl",
+    "<stat>"
+   ]
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": true
+  },
+  {
+   "ret": true
+  },
+  {
+   "ret": false
+  },
+  {
+   "ret": false
+  },
+  {
+   "ret": true
+  },
+  {
+   "ret": false
+  },
+  {
+   "ret": false
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

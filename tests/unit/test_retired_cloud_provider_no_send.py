@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from sherpa import embeddings, intent_llm, keys, llm, simple_chat
+from sherpa import embeddings, keys, llm
 from sherpa.ingest import graph_extract, llm_render
 from sherpa.ingest.arms import vision_arm
 
@@ -55,14 +55,10 @@ def test_every_sending_resolution_blocks_for_retired_cloud_provider(monkeypatch,
             assert keys.resolve_api_key("openai", {}, strict=strict) is None
         with _expect(strict):
             assert graph_extract.available({}, strict=strict, usage="render") is None
-    # (a) 個別の呼び出し元（成形・埋め込み・intent・画像）。
+    # (a) 個別の呼び出し元（成形・埋め込み・画像）。
     assert llm_render.available({}) is None
     assert embeddings.cfg({}, system_settings=sys_s) is None
-    assert intent_llm._cfg({}, system_settings=sys_s) is None
     assert vision_arm._openai_key_with_reason(sys_s) == (None, True)
-    # (a) 簡易チャット（外部 API）の OpenAI 接続準備。
-    with pytest.raises(simple_chat.ProviderUnavailable):
-        simple_chat._connect_openai(sys_s)
     # (a) Codex(OpenAI): auth.json 認証で keys.py を通らないため、プロセス境界（Popen）で確認する。
     import shutil
     import subprocess

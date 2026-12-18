@@ -1,5 +1,5 @@
 """読み取り部品: エンジン分離検索＋RRF 融合。keyword（ES BM25）／vector（ES 純 kNN）／graph（Neo4j 影響たどり）を分離し、融合は RRF 固定。
-共有 KB のみ（個人 workspace・personal テーブルは参照しない）。`sherpa.ext_api` から呼ぶ。
+共有 KB のみ（個人 workspace・personal テーブルは参照しない）。`sherpa.ext.search` から呼ぶ。
 `sherpa.api`・`sherpa.agents`・`sherpa.chat_service`・`sherpa.chat_router`・`sherpa.grep_tool` を import しない（プロセス分離可能な境界）。
 設計: docs/design/rag.md「融合検索（RRF）」
 """
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 
-from ... import documents, es_index, graph_coverage, path_rules, rag_parent_return
+from ... import documents, graph_coverage, path_rules, rag_parent_return; from ...es import reading, search as es_search, base
 from ... import scope as scope_mod
 from ...impact_service import IMPACT_MAX_DEPTH, run_impact
 from ...ingest import text_kind
@@ -15,7 +15,7 @@ from ...ingest import text_kind
 ENGINES = ("keyword", "vector", "graph")
 DEFAULT_ENGINES = ("keyword", "vector")  # 既定は ES 1 往復系のみ（graph は明示 opt-in）
 RRF_K = 60  # RRF 定数（固定）
-_SNIPPET_LEN = 240  # es_index の fragment_size と揃える
+_SNIPPET_LEN = 240  # es.search の fragment_size と揃える
 _JUDGEMENT_FACTOR = {"sure": 1.0, "review": 0.6, "presumed": 0.3}  # graph の RRF 寄与係数
 _MAX_PATHS_PER_HIT = 5  # 同一 key に複数 graph item が落ちた時の paths 上限
 _JUDGE_RANK = {"sure": 0, "review": 1, "presumed": 2}  # judgement の優劣（小さいほど良い）
@@ -65,13 +65,20 @@ def search(world: str, query: str, engines=None, k: int = 10,
       keyword／vector は ES の上位 `k` 件で、`k` を超える一致の件数が ES から返らないため `omitted` は null。
     - layer（`"docs"|"code"|"both"`・既定 both）: keyword／vector にのみ適用する。graph は言及エッジが木を跨ぐため非適用。
     - root: 呼び出し側が解決済みの資料フォルダ root を渡すと、実在フィルタ（`documents.existing_rels`）が再解決しない。
-    - strict: 受け取るだけで使わない（実在フィルタは木を歩かない）。
+    - strict: 真なら、実在の確認で原本が読めない（権限・I/O 障害）ときを「無い」にせず `OSError` を送出する（呼び出し側が失敗として知らせる）。
     - scope_paths は `scope_mod.normalize_scope_paths` で正規化（全エンジン共通のフォルダフィルタ）。
-    - 資料フォルダ・範囲の妥当性検証は呼び出し側（ext_api）の責務。
+    - 資料フォルダ・範囲の妥当性検証は呼び出し側（sherpa.ext.search）の責務。
     - 各エンジンは (hits, reason|None) を返す。reason ありなら degraded に積み、hits は空扱い。engines_used は degrade しなかったエンジン。
     - 実在フィルタ: doc_id 付きヒットのうち現資料フォルダに実在しないものを落とす（doc_id 無しは素通り）。
       パスの存在しか見ないため、rebind 後の再索引が未完了だと同じ相対パスの古いヒットが通りうる。
     """
+    return reading.one_index(world, lambda: _search(world, query, engines, k, scope_paths, weights, settings, depth,
+                                                      root, strict, layer, include_presumed, evidence_limit))
+
+
+def _search(world, query, engines, k, scope_paths, weights, settings, depth, root, strict, layer,
+            include_presumed, evidence_limit) -> dict:
+    """`search` の本体（融合検索 1 回＝1 つの索引へ送るまとまりの中身）。"""
     sel = [e for e in ENGINES if e in set(engines or DEFAULT_ENGINES)]  # 正規化（決定的順序）
     # 管理者の「範囲の外でも読む」を範囲に足す（keyword／vector／graph のどのエンジンにも同じ範囲を渡す。足し込み済みなら足し直さない）
     sp = scope_mod.normalize_scope_paths(path_rules.rules_for(world).extend_scope(scope_paths))
@@ -79,6 +86,9 @@ def search(world: str, query: str, engines=None, k: int = 10,
     runners = {"keyword": _search_keyword, "vector": _search_vector, "graph": _search_graph}
     raw = []  # (engine, hits, reason)
     for e in sel:
+        if scope_mod.is_none(sp):  # 未選択は共有資料をどのエンジンでも引かない
+            raw.append((e, [], None))
+            continue
         # graph だけ depth（と、既定と違うときの include_presumed）を渡し、keyword／vector は layer を渡す
         if e == "graph":
             extra = {} if include_presumed else {"include_presumed": False}
@@ -90,7 +100,7 @@ def search(world: str, query: str, engines=None, k: int = 10,
         raw.append((e, hits, reason))
     # 実在はヒットした doc だけを 1 回で確かめる（資料フォルダの木は歩かない）
     ids = [h.get("doc_id") for _e, hits, reason in raw if not reason for h in _hits_to_filter(hits)]
-    valid = documents.existing_rels(world, ids, root=root)
+    valid = documents.existing_rels(world, ids, root=root, strict=strict)
     per_engine, degraded, coverage = {}, [], {}
     for e, hits, reason in raw:
         if reason:
@@ -169,10 +179,10 @@ def _dedupe_by_key(hits: list) -> list:
 # - engine_score: エンジン固有スコア（参考値・融合には使わない）
 
 def _search_keyword(world, query, sp, k, settings, layer=None):
-    """ES BM25（kuromoji）。`es_index.search(vector=False)` を使う。BM25 自体の失敗は reason として呼び出し元の degraded へ伝える。"""
-    if not es_index.available():
+    """ES BM25（kuromoji）。`es.search.search(vector=False)` を使う。BM25 自体の失敗は reason として呼び出し元の degraded へ伝える。"""
+    if not base.available():
         return [], "es_unavailable"
-    hits, reason = es_index.search(world, query, scope_paths=sp, k=k, settings=settings, vector=False,
+    hits, reason = es_search.search(world, query, scope_paths=sp, k=k, settings=settings, vector=False,
                                    layer=layer)
     hits = _exclude_sensitive(hits)
     hits = rag_parent_return.apply_to_hits(world, hits)
@@ -180,8 +190,8 @@ def _search_keyword(world, query, sp, k, settings, layer=None):
 
 
 def _search_vector(world, query, sp, k, settings, layer=None):
-    """ES 純 kNN（BM25 を混ぜない・`es_index.search_knn_only`）。"""
-    hits, reason = es_index.search_knn_only(world, query, scope_paths=sp, k=k, settings=settings,
+    """ES 純 kNN（BM25 を混ぜない・`es.search.search_knn_only`）。"""
+    hits, reason = es_search.search_knn_only(world, query, scope_paths=sp, k=k, settings=settings,
                                             layer=layer)
     hits = _exclude_sensitive(hits)
     hits = rag_parent_return.apply_to_hits(world, hits)
@@ -237,7 +247,7 @@ def _search_graph(world, query, sp, k, depth=IMPACT_MAX_DEPTH, include_presumed=
         kw["evidence_limit"] = evidence_limit
     try:
         with _neo4j_session() as s:
-            result = run_impact(s, query, world, scope_prefixes=(sp or None), depth=depth, **kw)
+            result = run_impact(s, query, world, scope_prefixes=sp, depth=depth, **kw)
     except (ServiceUnavailable, AuthError, OSError):
         return [], DegradeReason("neo4j_unavailable", graph_coverage.KIND_GRAPH_UNAVAILABLE)
     except GraphSchemaEraError:

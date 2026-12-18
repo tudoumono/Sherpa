@@ -51,6 +51,13 @@ def _row(run_id: int) -> dict:
         return c.execute("SELECT * FROM ingest_runs WHERE id=%s", (run_id,)).fetchone()
 
 
+def _finish_running(run_id: int, **kw) -> None:
+    """積んだだけの依頼を実行中にしてから閉じる（完了の更新は実行中の回にしか効かない）。"""
+    with store_db._connect() as c:
+        c.execute("UPDATE ingest_runs SET status='extracting' WHERE id=%s", (run_id,))
+    store.finish_ingest_run(run_id, **kw)
+
+
 def _finish_op(world, payload, run_id):
     store.finish_ingest_run(run_id, status="auto_published")
 
@@ -107,7 +114,7 @@ def test_same_op_joins_other_op_conflicts_and_finished_run_frees_the_world():
     other, joined = background.submit("qtest-other", "refresh", "{}")      # 別の資料フォルダは独立
     assert joined is False and other != first
 
-    store.finish_ingest_run(first, status="auto_published")
+    _finish_running(first, status="auto_published")
     after, joined = background.submit("qtest-b", "rebind", '{"path":"/x"}', {"path": "/x"})
     assert joined is False and after != first                              # 終わった run には合流しない
 
@@ -243,11 +250,50 @@ def test_orphan_of_dead_worker_is_downgraded_but_live_worker_is_left_alone():
         lock.close()
 
 
+def test_orphan_downgrade_keeps_progress_stage_times_and_metrics_reader():
+    wid = "qtest-h4"
+    run_id = _extracting_run(wid, "qtest-dead-worker-2")
+    progress = {"stage": "office_md", "done": 3, "total": 10}
+    stage = {"started_at": "2026-10-24T00:00:00+00:00",
+             "observed_at": "2026-10-24T00:01:00+00:00",
+             "finished_at": None, "elapsed_ms": 60000}
+    store.update_ingest_run_progress(run_id, progress)
+    store.update_ingest_run_snapshot(
+        run_id, {"stage_timings": {"office_md": stage}, "counts": {"scan_passes": 1}})
+
+    assert store.downgrade_orphaned_extracting_runs(wid) == [run_id]
+
+    row = _row(run_id)
+    assert row["status"] == "failed" and row["progress"] == progress
+    assert row["extraction_snapshot"]["interrupted"] is True
+    assert row["extraction_snapshot"]["stage_timings"]["office_md"] == stage
+    assert row["extraction_snapshot"]["counts"] == {"scan_passes": 1}
+
+
+def test_worker_fail_close_keeps_last_progress_and_stage_observation():
+    wid = "qtest-h5"
+    run_id = _extracting_run(wid, "qtest-crashed-worker")
+    progress = {"stage": "es_index", "done": 100, "total": 500}
+    timing = {"started_at": "2026-10-24T00:00:00+00:00",
+              "observed_at": "2026-10-24T00:01:00+00:00",
+              "finished_at": None, "elapsed_ms": 60000}
+    store.update_ingest_run_progress(run_id, progress)
+    store.update_ingest_run_snapshot(run_id, {"stage_timings": {"es_index": timing}})
+
+    assert store.fail_close_if_extracting(run_id, reason="worker_exited") is True
+
+    row = _row(run_id)
+    assert row["progress"] == progress
+    assert row["extraction_snapshot"]["stage_timings"]["es_index"] == timing
+    assert row["extraction_snapshot"]["flags"] == [
+        {"doc": None, "action": "blocked", "reason": "worker_exited"}]
+
+
 def test_start_requests_resume_for_interrupted_world(tmp_path):
     wid = "qtest-r1"
     store.upsert_world(wid, str(tmp_path), label=wid)
     run = store.start_ingest_run(wid)
-    store.note_ingest_run_op(run["id"], "refresh")
+    store.update_ingest_run_snapshot(run["id"], {"op": "refresh"})
     store.downgrade_orphaned_extracting_runs(wid)                # 強制終了で中断へ格下げされた run
 
     assert resume.resume_interrupted() == [wid]
@@ -262,7 +308,7 @@ def test_start_does_not_resume_interrupted_delete(tmp_path):
     wid = "qtest-r2"
     store.upsert_world(wid, str(tmp_path), label=wid)
     run = store.start_ingest_run(wid)
-    store.note_ingest_run_op(run["id"], "delete")
+    store.update_ingest_run_snapshot(run["id"], {"op": "delete"})
     store.downgrade_orphaned_extracting_runs(wid)
     assert resume.resume_interrupted() == []
 

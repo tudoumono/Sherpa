@@ -1,0 +1,72 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397048644
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
+   [
+    "vlm_ollama_url_seed_version",
+    {
+     "$json": 1
+    },
+    "system",
+    "vlm_ollama_url_seed_version"
+   ]
+  ],
+  [
+   "sql.raise",
+   "op"
+  ],
+  [
+   "pg.exit",
+   "rollback"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "SHERPA_VLM_OLLAMA_URL は中央の Ollama 接続先と異なりますが、画像の読み取りは中央の接続先を使います。必要なら管理画面で中央の接続先を直してください。"
+  ],
+  [
+   "WARNING",
+   "起動時シード（VLM の Ollama 接続先）に失敗しました（DB 不達の可能性）: database unavailable (fake)"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

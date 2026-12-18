@@ -423,10 +423,10 @@ _EMBED_TRIAL_TIMEOUT_S = 10
 
 def _search_embed_cfg():
     """全文検索（`es_index.search`）が質問の埋め込みに使うのと同じ解決で、埋め込みの設定を返す（解決できなければ None）。"""
-    from sherpa import embeddings, es_index
+    from sherpa import embeddings; from sherpa.es import base as es_base
     try:
-        sys_s = es_index._embed_system_settings_snapshot()
-        return embeddings.cfg(es_index._settings(None), system_settings=sys_s)
+        sys_s = es_base._embed_system_settings_snapshot()
+        return embeddings.cfg(es_base._settings(None), system_settings=sys_s)
     except Exception:
         return None
 
@@ -442,16 +442,16 @@ def _same_embed_feature(meta: dict, ec) -> bool:
 
 def search_index_status(world: str) -> dict:
     """全文検索の索引（検索が見ている索引と作りかけの索引）の件数・作った時刻・ベクトルの無いチャンク数・埋め込みの設定が今と同じか（別のプロセスの中で動かす）。"""
-    from sherpa import embeddings, es_index, store
-    if not es_index.available():
+    from sherpa import embeddings, store; from sherpa.es import base as es_base, missing_vectors, indices
+    if not es_base.available():
         return {"es": "unavailable"}
-    alias = es_index._index(world)
+    alias = es_base._index(world)
     try:
-        rows = es_index._req("GET", f"/_cat/indices/{alias}*?format=json&h=index,creation.date,docs.count"
+        rows = es_base._req("GET", f"/_cat/indices/{alias}*?format=json&h=index,creation.date,docs.count"
                                     "&expand_wildcards=all")
     except Exception as e:
         return {"es": "error", "error": _code(type(e).__name__)}
-    targets = set(es_index._alias_targets(world) or [])
+    targets = set(indices._alias_targets(world) or [])
     out: dict = {"es": "ok", "indices": []}
     for r in rows if isinstance(rows, list) else []:
         name = r.get("index") if isinstance(r, dict) else None
@@ -465,14 +465,14 @@ def search_index_status(world: str) -> dict:
                                "made": made, "chunks": int(r["docs.count"]) if str(r.get("docs.count", "")).isdigit() else None})
     if not any(i["role"] == "current" for i in out["indices"]):
         return out
-    out["missing_vectors"] = es_index.count_missing_vectors(world)
+    out["missing_vectors"] = missing_vectors.count_missing_vectors(world)
     try:
-        got = es_index._req("POST", f"/{alias}/_search",
+        got = es_base._req("POST", f"/{alias}/_search",
                             {"size": 0, "aggs": {"docs": {"cardinality": {"field": "doc_id"}}}})
         out["docs"] = got["aggregations"]["docs"]["value"]
     except Exception:
         out["docs"] = None
-    meta = es_index._index_meta(world) or {}
+    meta = indices._index_meta(world) or {}
     out["index_embed"] = _code(meta.get("embed_provider")) if meta.get("embed_provider") else "none"
     ec = _search_embed_cfg()
     if not ec and not meta.get("embed_provider"):
@@ -488,13 +488,13 @@ def embed_trial() -> dict:
     out: dict = {"proxy_env": any(os.environ.get(k) for k in _PROXY_ENV_KEYS)}
     if os.environ.get("SHERPA_DISABLE_EMBED"):
         return {**out, "result": "disabled"}
-    from sherpa import es_index
+    from sherpa.es import base as es_base, search
     try:
-        sys_s = es_index._embed_system_settings_snapshot()
+        sys_s = es_base._embed_system_settings_snapshot()
     except Exception as e:
         return {**out, "result": "settings_error", "error_type": _code(type(e).__name__)}
     try:
-        ec = embeddings.cfg(es_index._settings(None), system_settings=sys_s)
+        ec = embeddings.cfg(es_base._settings(None), system_settings=sys_s)
     except Exception as e:
         return {**out, "result": "config_error", "error_type": _code(type(e).__name__)}
     if ec is None:
@@ -512,7 +512,7 @@ def embed_trial() -> dict:
     metering.acc_begin()
     try:
         t0 = time.monotonic()
-        vecs = embeddings._embed_batch([_EMBED_TRIAL_TEXT], ec, t0 + es_index._search_embed_timeout_s())
+        vecs = embeddings._embed_batch([_EMBED_TRIAL_TEXT], ec, t0 + search._search_embed_timeout_s())
         out["seconds"] = time.monotonic() - t0
         if isinstance(vecs, list) and len(vecs) == 1 and embeddings.is_valid_vector(vecs[0], ec["dim"]):
             out["result"] = "ok"
@@ -580,8 +580,8 @@ def degrade_counts(ct, calls, seen: set) -> dict:
 
 def mcp_env(world: str) -> dict:
     """回答のときに Codex が道具のサーバーへ渡すのと同じ環境変数（`providers/codex/sandbox.py` の設定ファイルの env）。"""
-    from sherpa.providers.codex import mcp as codex_mcp
-    menv = codex_mcp._mcp_env(world, None)
+    from sherpa import scope_sel; from sherpa.providers.codex import mcp as codex_mcp
+    menv = codex_mcp._mcp_env(world, scope_sel.ALL)
     menv.setdefault("PATH", os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"))
     menv.setdefault("PYTHONPATH", str(_ROOT))
     base = {k: os.environ[k] for k in _CODEX_MCP_BASE_ENV if k in os.environ}

@@ -40,6 +40,7 @@ def test_check_production_checks_max_map_count_read_only():
         assert "tee " not in line or "/etc/sysctl.d" not in line, f"line {lineno}: writes to sysctl.d: {raw}"
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("value,needles", [
     ("65530", ["vm.max_map_count=65530", "NG", "99-sherpa-vm-max-map-count.conf"]),
     ("1048576", ["OK: vm.max_map_count=1048576"]),

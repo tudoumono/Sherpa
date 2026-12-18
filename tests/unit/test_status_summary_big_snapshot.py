@@ -10,7 +10,7 @@ import pytest
 from _run_status_view import status_view
 
 from sherpa import corpus_docs, store
-from sherpa.routers import worlds as worlds_router
+from sherpa.routers.world_admin import run_summary
 
 pytestmark = pytest.mark.unit
 
@@ -69,9 +69,9 @@ def _reference(monkeypatch):
 
 
 def test_status_response_is_unchanged_with_tens_of_thousands_of_flags(big_world, monkeypatch):
-    new = worlds_router._ingest_summary(big_world, _row())
+    new = run_summary._ingest_summary(big_world, _row())
     _reference(monkeypatch)
-    old = worlds_router._ingest_summary(big_world, _row())
+    old = run_summary._ingest_summary(big_world, _row())
     assert new == old
     assert new["last_run_flags_total"] > _N_FLAGS and new["last_run_flags_truncated"] is True
     assert {"code": "graph_source_unparsed", "count": 250} in new["ingest_notices"]
@@ -86,7 +86,7 @@ def test_status_reads_far_less_data_into_python(big_world, monkeypatch, capsys):
     def peak():
         tracemalloc.start()
         try:
-            worlds_router._ingest_summary(big_world, _row())
+            run_summary._ingest_summary(big_world, _row())
             return tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()
@@ -101,13 +101,13 @@ def test_status_reads_far_less_data_into_python(big_world, monkeypatch, capsys):
 def test_run_state_is_remembered_only_for_a_few_seconds(monkeypatch):
     clock = {"t": 1000.0}
     calls = []
-    monkeypatch.setattr(worlds_router.time, "monotonic", lambda: clock["t"])
-    monkeypatch.setattr(worlds_router, "_RUN_STATE_TTL_SEC", 5.0)
-    monkeypatch.setattr(worlds_router, "_run_state", lambda wid: calls.append(wid) or {"n": len(calls)})
-    assert worlds_router._run_state_cached("w") == {"n": 1}
+    monkeypatch.setattr(run_summary.time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(run_summary, "_RUN_STATE_TTL_SEC", 5.0)
+    monkeypatch.setattr(run_summary, "_run_state", lambda wid: calls.append(wid) or {"n": len(calls)})
+    assert run_summary._run_state_cached("w") == {"n": 1}
     clock["t"] += 4.9
-    assert worlds_router._run_state_cached("w") == {"n": 1}
+    assert run_summary._run_state_cached("w") == {"n": 1}
     clock["t"] += 0.2
-    assert worlds_router._run_state_cached("w") == {"n": 2}
-    worlds_router._run_state_forget("w")
-    assert worlds_router._run_state_cached("w") == {"n": 3}
+    assert run_summary._run_state_cached("w") == {"n": 2}
+    run_summary._run_state_forget("w")
+    assert run_summary._run_state_cached("w") == {"n": 3}

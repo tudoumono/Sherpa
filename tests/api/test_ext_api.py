@@ -1,6 +1,6 @@
 """外部連携 API（/ext/v1）のテスト。要 Postgres（DB 不可は skip）。
 
-admin 操作はセッション Cookie 認証、convert/search/answer/capabilities/doc/openapi は X-API-Key 認証。
+admin 操作はセッション Cookie 認証、convert/search/capabilities/doc/openapi は X-API-Key 認証。
 融合ロジックは tests/unit/test_fused_search.py、fd 所有権は tests/unit/test_fd_response.py、
 CFB/ZIP の検証部品は tests/unit/test_ext_api_cfb.py。ここでは認証・world/scope・監査・配線を検証する。
 """
@@ -26,7 +26,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from _test_users import register_test_uid
-from sherpa import agentic_search, auth, documents, es_index, ext_api, store, worlds
+from sherpa import agentic_search, auth, documents, ext, scope_sel, store, worlds; from sherpa.es import base as es_base; from sherpa.ext import doc_magic, audit, common, auth as ext_auth, request_id, middleware; from sherpa.ingest.derived import convert as derived_convert
 from sherpa.api import app
 from sherpa.parts.read import fused_search
 
@@ -50,7 +50,7 @@ def _db():
 def _audit_writer_running():
     """このファイルは lifespan 無しの TestClient を使う。先行テストが lifespan を閉じると監査 writer が
     明示停止のまま残り監査行が書かれないため、各テストの前に起動し直す。"""
-    ext_api._audit_writer.start()
+    audit._audit_writer.start()
     yield
 
 
@@ -176,11 +176,9 @@ def _convert(filename, content, key=None, rid=None):
 
 
 def _search(payload, key=None, rid=None):
+    if "scope_paths" not in payload and "scope_all" not in payload:
+        payload = {**payload, "scope_all": True}   # 範囲の指定は必須（省略は 422）。指定の無い呼び出しは全体を明示して流す
     return client.post("/ext/v1/search", json=payload, headers=_h(key, rid))
-
-
-def _answer(payload, key=None):
-    return client.post("/ext/v1/answer", json=payload, headers=_h(key))
 
 
 def _capabilities(key=None, rid=None):
@@ -263,7 +261,7 @@ def test_admin_key_lifecycle():
 
 def test_key_hash_only_in_db():
     issued = _key("hashonly")
-    row = store.api_key_by_hash(ext_api._hash_key(issued["key"]))
+    row = store.api_key_by_hash(ext_auth._hash_key(issued["key"]))
     assert row is not None
     assert row["key_hash"] != issued["key"]
     assert issued["key"] not in row["key_hash"]
@@ -290,7 +288,7 @@ def test_convert_docx_roundtrip():
 ], ids=["extension", "size_limit", "zip_bomb"])
 def test_convert_rejects(monkeypatch, name, content, patch, status):
     for k, v in patch.items():
-        monkeypatch.setattr(ext_api, k, v)
+        monkeypatch.setattr(next(m for m in (ext.convert, ext.doc, ext.zipsafe) if hasattr(m, k)), k, v)  # 定数を読むモジュール
     r = _convert(name, content, _key("convrej")["key"])
     assert r.status_code == status, r.text
 
@@ -313,13 +311,13 @@ def test_convert_broken_file_is_unsupported_200_and_audited_as_failed_business_o
 
 def test_convert_tmpfile_cleaned(monkeypatch):
     created: list[Path] = []
-    orig_to_markdown = ext_api.office_md.to_markdown
+    orig_to_markdown = derived_convert.to_markdown
 
     def _spy(path):
         created.append(Path(path))
         return orig_to_markdown(path)
 
-    monkeypatch.setattr(ext_api.office_md, "to_markdown", _spy)
+    monkeypatch.setattr(derived_convert, "to_markdown", _spy)
     r = _convert("clean.docx", _make_docx_bytes(), _key("tmpclean")["key"])
     assert r.status_code == 200, r.text
     assert created, "to_markdown が呼ばれていない（スパイ未到達）"
@@ -347,7 +345,7 @@ def test_search_unknown_scope_422():
 def test_search_failure_audits_normalized_prefix(monkeypatch, patch, allowed, world, scope_in,
                                                  scope_audited, status, outcome, reason):
     if patch == "scope_oserror":
-        monkeypatch.setattr(ext_api.scope_mod, "valid_scope_paths", _raise(
+        monkeypatch.setattr(ext.search.scope_mod, "valid_scope_paths", _raise(
             OSError("simulated permission error during scope validation")))
     elif patch == "registry_down":
         monkeypatch.setattr(worlds, "resolve_external_world", _raise(
@@ -402,7 +400,7 @@ def test_search_degraded_all_engines_down(monkeypatch):
     """ES/Neo4j 不可はエンジン単位の degraded（200）で返る（黙ってすり替えない）。"""
     from neo4j.exceptions import ServiceUnavailable
 
-    monkeypatch.setattr(es_index, "available", lambda: False)
+    monkeypatch.setattr(es_base, "available", lambda: False)
 
     class _RaiseCtx:
         def __enter__(self):
@@ -591,7 +589,7 @@ def test_ext_openapi_subset():
 
     assert set(doc["paths"].keys()) == {
         "/ext/v1/convert", "/ext/v1/search", "/ext/v1/capabilities", "/ext/v1/doc",
-        "/ext/v1/answer", "/ext/v1/codex/jobs", "/ext/v1/codex/jobs/{job_id}",
+        "/ext/v1/codex/jobs", "/ext/v1/codex/jobs/{job_id}",
         "/ext/v1/codex/jobs/{job_id}/result", "/ext/v1/codex/jobs/{job_id}/cancel"}
     assert not any(p.startswith("/ext/v1/admin") for p in doc["paths"])
 
@@ -683,7 +681,7 @@ def test_capabilities_lists_worlds_and_capabilities():
     assert set(body) == {"worlds"}
     w = next(w for w in body["worlds"] if w["world"] == "v1")
     assert set(w) == {"world", "document_count", "last_updated", "capabilities"}
-    assert set(w["capabilities"]) == {"search", "answer", "codex_jobs", "embed", "convert"}
+    assert set(w["capabilities"]) == {"search", "codex_jobs", "embed", "convert"}
     for cap in w["capabilities"].values():
         assert isinstance(cap["configured"], bool) and isinstance(cap["available"], bool)
         # reason は configured/available のどちらかが偽のときだけ付く
@@ -756,31 +754,6 @@ def test_doc_download_roundtrip():
     assert r.headers["content-length"] == str(len(original))
 
 
-def test_search_boundary_drops_excluded_hits(monkeypatch):
-    """外部 API の検索の応答にも出口の濾過を通す（除外の資料のヒットは落ち、件数の欄は見える分で数え直す）。"""
-    import json as _json
-    from sherpa import path_rules
-    monkeypatch.setenv(path_rules.ENV_KEY, _json.dumps({"v1": [{"path": "4期/01_標準", "kind": "exclude", "outside_scope": False}]}))
-    hit = lambda d: {"doc_id": d, "path": d, "snippet": "s", "score": 1.0, "sources": {"keyword": 1}}  # noqa: E731
-    monkeypatch.setattr(fused_search, "search", lambda *a, **k: {
-        "hits": [hit(_TAX_DOC), hit("4期/04_運用/障害記録.md")], "engines_used": ["keyword"], "degraded": []})
-    r = _search({"world": "v1", "query": "税"}, _key("srchx")["key"])
-    assert r.status_code == 200, r.text
-    assert [h["doc_id"] for h in r.json()["hits"]] == ["4期/04_運用/障害記録.md"]
-
-
-def test_doc_refuses_admin_excluded_path(monkeypatch):
-    """管理者が検索から外した資料は、既知のパスでも配らない（404）。除外の設定を読めないときは 503。"""
-    import json as _json
-    from sherpa import path_rules
-    key = _key("docexcl")["key"]
-    monkeypatch.setenv(path_rules.ENV_KEY, _json.dumps({"v1": [{"path": "4期/01_標準", "kind": "exclude", "outside_scope": False}]}))
-    assert _doc("v1", _TAX_DOC, key).status_code == 404
-    assert _doc("v1", "4期/04_運用/../01_標準/消費税法.md", key).status_code == 404
-    monkeypatch.delenv(path_rules.ENV_KEY)
-    assert _doc("v1", _TAX_DOC, key).status_code == 200
-
-
 @pytest.mark.parametrize("world, path", [
     ("v1", "no/such/file.md"),
     ("v1", "semantic/l_extract.json"),          # doctype 対応種別外
@@ -792,7 +765,7 @@ def test_doc_not_found_404(world, path):
 
 
 def test_doc_size_limit(monkeypatch):
-    monkeypatch.setattr(ext_api, "_DOC_MAX_BYTES", 10)
+    monkeypatch.setattr(ext.doc, "_DOC_MAX_BYTES", 10)
     assert _doc("v1", _TAX_DOC, _key("docsize")["key"]).status_code == 413
 
 
@@ -837,7 +810,7 @@ def _symlinked_file(root, outside):
 def _cfb_header_bytes(*, major: int = 3, sector_shift: int = 9) -> bytes:
     import struct
     header = bytearray(512)
-    header[0:8] = ext_api._OLE2_MAGIC
+    header[0:8] = doc_magic._OLE2_MAGIC
     struct.pack_into("<HH", header, 24, 0, major)
     struct.pack_into("<H", header, 28, 0xFFFE)
     struct.pack_into("<H", header, 30, sector_shift)
@@ -904,7 +877,7 @@ def test_doc_serving_safety(tmp_path, monkeypatch, case):
     outside = tmp_path / "outside"
     outside.mkdir()
     for k, v in patch.items():
-        monkeypatch.setattr(ext_api, k, v)
+        monkeypatch.setattr(next(m for m in (ext.convert, ext.doc, ext.zipsafe) if hasattr(m, k)), k, v)  # 定数を読むモジュール
     content = setup(root, outside)
     _mock_external_world(monkeypatch, root, world_dir=world_dir)
 
@@ -1000,8 +973,8 @@ def test_doc_rejects_path_too_long_for_content_check_even_though_serving_would_s
     assert r.content == b"ok\n"
 
     for rel in leaves.values():
-        assert agentic_search.verify_doc_exists(rel, "docsafety") is False, rel
-    assert agentic_search.verify_doc_exists("normal.zzz", "docsafety") is True
+        assert agentic_search.verify_doc_exists(rel, "docsafety", scope_sel.ALL) is False, rel
+    assert agentic_search.verify_doc_exists("normal.zzz", "docsafety", scope_sel.ALL) is True
 
 
 # ===== API キーの world スコープ =====
@@ -1016,8 +989,7 @@ def test_scoped_key_enforces_world_scope_across_endpoints():
     assert _search({"world": "v1", "query": "税", "engines": ["keyword"]}, key).status_code == 200
     assert _doc("v1", _TAX_DOC, key).status_code == 200
     for r in (_search({"world": "other-world-xyz", "query": "x"}, key),
-              _doc("other-world-xyz", "a.md", key),
-              _answer({"world": "other-world-xyz", "query": "x"}, key)):
+              _doc("other-world-xyz", "a.md", key)):
         assert r.status_code == 403, r.text
     r = _capabilities(key)
     assert r.status_code == 200, r.text
@@ -1528,9 +1500,9 @@ def test_request_id_present_on_representative_error_statuses(monkeypatch):
         (422, _search({"world": "v1", "query": "x", "scope_paths": ["no-such-scope-xyz"]}, plain,
                            "probe-422")),
     ]
-    monkeypatch.setattr(ext_api, "_CONVERT_MAX_BYTES", 10)
+    monkeypatch.setattr(ext.convert, "_CONVERT_MAX_BYTES", 10)
     cases.append((413, _convert("big.docx", b"x" * 100, plain, "probe-413")))
-    monkeypatch.setattr(ext_api.ratelimit, "check_ext_api_rate_limit", lambda key_id: 3)
+    monkeypatch.setattr(ext.auth.ratelimit, "check_ext_api_rate_limit", lambda key_id: 3)
     cases.append((429, _capabilities(plain, "probe-429")))
     for status, r in cases:
         assert r.status_code == status, r.text
@@ -1620,7 +1592,7 @@ def _bare_ext_app():
     監査行が複数書かれる）。middleware 単体テスト専用。"""
     from fastapi import FastAPI
     bare = FastAPI()
-    bare.include_router(ext_api.router)
+    bare.include_router(common.router)
     return bare
 
 
@@ -1634,7 +1606,7 @@ def _run_through_middleware(api_key: str, rid: str, send, expect_exc):
             return {"type": "http.request", "body": b"", "more_body": False}
 
         with pytest.raises(expect_exc) as ei:
-            await ext_api.ExtRequestMiddleware(_bare_ext_app())(scope, _receive, send)
+            await middleware.ExtRequestMiddleware(_bare_ext_app())(scope, _receive, send)
         return ei.value
 
     return asyncio.run(_run())
@@ -1658,7 +1630,7 @@ def test_cancelled_request_still_writes_audit_and_resets_contextvar():
             raise asyncio.CancelledError()
 
     _run_through_middleware(_key("cancel")["key"], rid, _send, asyncio.CancelledError)
-    assert ext_api._request_id_ctx.get() is None, "ContextVar がリクエスト後にリセットされていない"
+    assert request_id._request_id_ctx.get() is None, "ContextVar がリクエスト後にリセットされていない"
     _assert_failed_delivery_audit(rid, "cancelled", 0)
 
 
@@ -1694,20 +1666,20 @@ def test_send_body_failure_after_start_succeeds_is_audited_as_delivery_failed():
 
 def test_audit_write_does_not_block_event_loop(monkeypatch):
     """監査 DB 書込は専用 writer スレッドへ逃がされ、書込みが遅延しても同じ event loop の他コルーチンは進む。"""
-    orig_write = ext_api._write_pending_audit
+    orig_write = audit._write_pending_audit
     release = threading.Event()
 
     def _slow_write(pending, *a, **kw):
         release.wait(timeout=5)
         return orig_write(pending, *a, **kw)
 
-    monkeypatch.setattr(ext_api, "_write_pending_audit", _slow_write)
+    monkeypatch.setattr(ext.audit, "_write_pending_audit", _slow_write)
     rid = f"probe-evloop-{_sfx()}"
 
     async def _run():
-        pending = ext_api._init_audit_pending("ext_api.search", "ext_search", "ext:evloop-test")
+        pending = audit._init_audit_pending("ext_api.search", "ext_search", "ext:evloop-test")
         write_task = asyncio.ensure_future(
-            ext_api._write_pending_audit_async(pending, 200, 1.0, "GET", "/x", rid))
+            audit._write_pending_audit_async(pending, 200, 1.0, "GET", "/x", rid))
         await asyncio.sleep(0.1)   # 書込みが release.wait() で止まっている間に…
 
         progressed = {"v": False}
@@ -1726,73 +1698,9 @@ def test_audit_write_does_not_block_event_loop(monkeypatch):
     assert _audit_one(rid, "actor_user_id")["actor_user_id"] == "ext:evloop-test"
 
 
-# ===== POST /ext/v1/answer（簡易チャットの同期応答・C-EXT-ANSWER-01）=====
-#
-# LLM は外部境界のため HTTP 層（`agentic_search._post`）で偽装し、ES/グラフを不可にして提示ツールを
-# ripgrep_search/read_around に絞る。
+# ===== 範囲の指定（未指定は 422・全体は scope_all=true） =====
 
-def _install_answer_post(monkeypatch, seq):
-    monkeypatch.setattr(agentic_search.es_index, "available", lambda: False)
-    monkeypatch.setattr(agentic_search, "_graph_available", lambda: False)
-    monkeypatch.setattr(agentic_search, "_tools_availability_cache", {"at": 0.0, "data": None})
-    monkeypatch.setattr(agentic_search, "_post", lambda url, headers, body, timeout=90: seq.pop(0))
-
-
-def _tool_call_round(call_id, name, arguments):
-    return {"choices": [{"message": {"content": "", "tool_calls": [
-        {"id": call_id, "function": {"name": name, "arguments": arguments}}]}}]}
-
-
-def test_ext_answer_sources_only_real_touched_verified_docs(monkeypatch):
-    """出典は、この回答中に実際に道具で触れ、かつ実在確認できた doc_id だけ。"""
-    _install_answer_post(monkeypatch, [
-        # 0 件ヒットのダミー語（read_around だけが唯一の「触れた doc_id」になる）。
-        _tool_call_round("c1", "ripgrep_search", '{"query":"該当なしのダミー語xyz99"}'),
-        _tool_call_round("c2", "read_around", f'{{"doc_id":"{_ANSWER_REAL_DOC}","line":1}}'),
-        {"choices": [{"message": {"content": "障害の記録を確認しました。"}, "finish_reason": "stop"}]},
-    ])
-    r = _answer({"world": "v1", "query": "税率改定の障害は？"}, _key("answerok")["key"])
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["answer"] == "障害の記録を確認しました。"
-    assert body["tool_calls"] == 2
-    assert body["unconfirmed"] is False
-    assert "unconfirmed_reason" not in body   # 確かめられた回答では添えない
-    assert [s["doc_id"] for s in body["sources"]] == [_ANSWER_REAL_DOC]
-
-
-def test_ext_answer_unconfirmed_when_no_verified_sources(monkeypatch):
-    """道具を一度も使わず回答した場合、出典 0 件のまま黙って消さず `unconfirmed=True` を明示する。"""
-    _install_answer_post(monkeypatch, [
-        {"choices": [{"message": {"content": "資料からは確認できませんでした。"}, "finish_reason": "stop"}]}])
-    r = _answer({"world": "v1", "query": "存在しない話題"}, _key("answernosrc")["key"])
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["sources"] == []
-    assert body["tool_calls"] == 0
-    assert body["unconfirmed"] is True
-    assert body["unconfirmed_reason"] is not None
-
-
-def test_ext_answer_round_trip_and_tool_call_limits_not_exceeded(monkeypatch):
-    """往復は最大 3 回・1 往復あたりの道具呼び出しは内部上限 4 回。毎回 5 件要求し一度も回答を終えなくても
-    実行は 3×4=12 件で頭打ちになり、往復が尽きれば `unconfirmed=True`（黙って打ち切らない）。"""
-    def _round_with_5_calls(n):
-        return {"choices": [{"message": {"content": "", "tool_calls": [
-            {"id": f"r{n}-{i}", "function": {"name": "ripgrep_search",
-             "arguments": '{"query":"該当なしのダミー語xyz"}'}} for i in range(5)]}}]}
-
-    _install_answer_post(monkeypatch, [_round_with_5_calls(1), _round_with_5_calls(2), _round_with_5_calls(3)])
-    r = _answer({"world": "v1", "query": "限界まで道具を呼ぶ"}, _key("answerlimits")["key"])
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["tool_calls"] == 12
-    assert body["unconfirmed"] is True
-    assert body["unconfirmed_reason"].startswith("round_trip_limit")
-
-
-def test_ext_answer_llm_unavailable_returns_503_no_fallback(monkeypatch):
-    """既定 AI が未接続（中央キー未設定）なら 503——黙って別プロバイダへフォールバックしない。"""
-    monkeypatch.setattr(store, "get_system_settings", lambda **kw: {"research_default_provider": "openai"})
-    r = _answer({"world": "v1", "query": "x"}, _key("answernokey")["key"])
-    assert r.status_code == 503, r.text
+def test_ext_search_without_scope_is_422():
+    r = client.post("/ext/v1/search", json={"world": "v1", "query": "税"}, headers=_h(_key("noscope")["key"]))
+    assert r.status_code == 422, r.text
+    assert "範囲" in r.text

@@ -1,0 +1,13 @@
+{
+ "calls": [
+  {
+   "raise": "ScopeWalkDeadlineExceeded: scope 走査がデッドラインを超えました"
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

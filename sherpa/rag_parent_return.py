@@ -7,13 +7,13 @@ ES のヒットを doc_id で束ね、返す本文を P3（全文）/P2（領域
 """
 from __future__ import annotations
 
-from . import es_index, worlds
+from . import worlds; from .es import rag_chunks, search
 
 # 非agentic 側専用の予算（チャット/外部検索APIの1呼び出し用。agentic 側の予算とは別）
 DEFAULT_BUDGET_BYTES = 256 * 1024
 # 1回の全文/領域読みの安全弁
 _READ_CAP_BYTES = 8 * 1024 * 1024
-# `es_index.chunk_ids_for_parent` の1クエリ取得上限
+# `es.search.chunk_ids_for_parent` の1クエリ取得上限
 _REGION_CHUNKS_MAX = 5000
 
 
@@ -78,7 +78,7 @@ def rag_md_region_text(world: str, doc_id: str, target_chunk_ids, byte_cap: int)
         with p.open("r", encoding="utf-8", errors="strict") as f:
             for raw_line in f:
                 line = raw_line.rstrip("\n")
-                anchor_id = es_index.rag_md_anchor_chunk_id(line)
+                anchor_id = rag_chunks.rag_md_anchor_chunk_id(line)
                 if anchor_id is not None:
                     if cur_id is not None and cur_id in remaining:
                         _close(cur_id, cur_buf)
@@ -135,7 +135,7 @@ def resolve_parent_return(world: str, rag_groups: dict, budget_for_rag: int) -> 
         if tier == "chunk":
             parent_ids = sorted({it["parent_id"] for it in items if it.get("parent_id")})
             if parent_ids:
-                target_ids = set(es_index.chunk_ids_for_parent(
+                target_ids = set(search.chunk_ids_for_parent(
                     world, doc_id, parent_ids, limit=_REGION_CHUNKS_MAX))
                 target_ids |= set(chunk_ids)
                 region_cap = baseline + remaining

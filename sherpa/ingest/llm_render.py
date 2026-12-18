@@ -4,8 +4,8 @@ LLM が書き換えてよいのは各レコード（`<!-- chunk:{chunk_id} -->` 
 本文だけ。アンカー行・可視性/状態の key-value 行・`出所:` 行・「」で囲まれた原値は変えない。
 機械検証で破れを検知したレコードは規則版のまま残す。
 ① 取り込み（sync）は規則版を即時生成し、`stamp_rule_only()` で `生成手段: 規則` を刻むだけ（LLM は呼ばない）。
-② LLM 成形は取り込み後に取り込みワーカーが実行する（`worker.sync()` が `request_followup()` で登録し、ワーカーが
-   run の後に `worker.llm_render_pass()` から `run_world_pass()` を呼ぶ）。
+② LLM 成形は取り込み後に取り込みワーカーが実行する（`runs.change_sync.sync()` が `request_followup()` で登録し、ワーカーが
+   run の後に `runs.rag_rewrite.llm_render_pass()` から `run_world_pass()` を呼ぶ）。
 ③ 結果はレコード本文の内容ハッシュでキャッシュし（`ir/` 層の JSON）、同一内容では LLM を呼ばない。
 プロバイダ選定・送信は `graph_extract.available()`/`complete_json()` を再利用する（用途セルは `render`・本文テキストのみ送る）。
 設計: docs/design/rag.md「人向け MD と RAG 正本の作り分け（マージの実際）」
@@ -61,13 +61,18 @@ def env_default_enabled() -> bool:
     return _DEFAULT_ON == "on"
 
 
+def admin_view(sysset: dict) -> dict:
+    """管理画面（GET /admin/settings）の `rag_llm_render`。`configured` は生値（未設定=None＝既定に従う）、`default` は未設定に戻したときの実効（コード既定）。"""
+    return {"configured": sysset.get("rag_llm_render"), "effective": rag_llm_render_enabled(),
+            "default": env_default_enabled(), "options": ["on", "off"]}
+
+
 # ---- LLM 設定解決 ---------------------------------------------------------------------------
 
 def available(settings: dict | None = None) -> dict | None:
     """rag.md 成形に使う LLM 設定（無ければ None）。`graph_extract.available()` を `usage="render"` で再利用する。
 
-    廃止済み・不正な cloud_provider は `strict=True` で None にする。`render` 未設定の環境は
-    `model_catalog._USAGE_FALLBACK` により旧 `extract` セルの解決結果を使う。
+    廃止済み・不正な cloud_provider は `strict=True` で None にする。
     """
     from . import graph_extract
     from .. import keys as _keys
@@ -134,7 +139,7 @@ _PROFILE_LINE_RE = re.compile(r"^変換プロファイル: .*$", re.MULTILINE)
 
 # AI観測レコードの本文はこの行で始まる（`kind` を持たないため本文マーカーで識別する）
 _AI_OBSERVATION_BODY_MARKER = "AI画像観測（原本確定値ではない）"
-# フロー図レコード（Mermaid コード）は決定的成果物＝成形対象外（`evidence_render.FLOW_DIAGRAM_BODY_MARKER`）
+# フロー図レコード（Mermaid コード）は決定的成果物＝成形対象外（`rag_render.figure_records.FLOW_DIAGRAM_BODY_MARKER`）
 _FLOW_DIAGRAM_BODY_MARKER = "フロー図（機械生成・Mermaid）"
 # メタファイル図から取り出した文字（元の値）も成形対象外
 _FIGURE_TEXT_BODY_MARKER = "図の中の文字（元の値）"
@@ -343,33 +348,40 @@ class RunResult:
         self.model: str | None = None
 
 
-def run_world_pass(world: str, *, settings: dict | None = None, should_stop=None) -> RunResult:
+def prepare(world: str, settings: dict | None = None) -> dict | None:
+    """書き換えを始めてよいか（トグル ON・LLM 接続済み・`rag` 層がある）。始めてよければ LLM の設定、でなければ None。"""
+    if not rag_llm_render_enabled():
+        return None
+    cfg = available(settings)
+    if not cfg or not worlds.derived_rag_dir(world).exists():
+        return None
+    return cfg
+
+
+def run_world_pass(world: str, *, settings: dict | None = None, should_stop=None, cfg: dict | None = None,
+                   row=None) -> RunResult:
     """資料フォルダ配下の未成形（`生成手段: 規則`）な `.rag.md` を LLM 成形する（背景処理の本体）。
 
     トグル OFF／LLM 未接続ならファイル I/O なしで即 return する。`should_stop()` が真なら次の文書へ進まずに止める（取り込みの依頼が待っているとき・停止要求のとき）。
-    ES への反映（`.rag_sig` の無効化・再索引・確定）は呼び出し元（`worker.py`）が `changed_rels` を見て行う。
-    ① 開始時の `last_sig` を保存し、`office_md.drop_rag_sig_marker` で `.rag_sig` を未確定に落とす。
+    ES への反映（`.rag_sig` の無効化・再索引・確定）は呼び出し元（`ingest/runs/`）が `changed_rels` を見て行う。
+    ① 開始時の `last_sig` を保存し、`derived.sigs.drop_rag_sig_marker` で `.rag_sig` を未確定に落とす。
     ② 書込の直前に `store.world_lock` 内で現行 `last_sig` と照合し、不一致なら書込を破棄してパスを打ち切る
        （キャッシュ剪定の `_save_cache` も呼ばない）。LLM 呼び出し中は world_lock を持たない。
     ③ `metering.acc_begin()`/`acc_end()` でパス全体を囲み、実際に LLM 応答を得たときだけ
        `kind='rag_render'` の集約1行を記録する（`user_id` は付けない）。
     """
     result = RunResult()
-    if not rag_llm_render_enabled():
-        return result
-    cfg = available(settings)
+    cfg = cfg or prepare(world, settings)
     if not cfg:
         return result
     result.provider = cfg.get("provider")
     result.model = cfg.get("model")
     rag_dir = worlds.derived_rag_dir(world)
-    if not rag_dir.exists():
-        return result
     from .. import metering, store
-    from . import office_md
+    from .derived import sigs
     saved_sig = (store.get_world(world) or {}).get("last_sig")
     # 開始前に一度だけ `.rag_sig` を未確定に落とす（失敗しても続行する）
-    office_md.drop_rag_sig_marker(worlds.derived_md_dir(world))
+    sigs.drop_rag_sig_marker(worlds.derived_md_dir(world))
     metering.acc_begin()
     try:
         cache = _load_cache(world)
@@ -433,7 +445,7 @@ _FOLLOWUPS_LOCK = threading.Lock()
 
 def request_followup(world: str) -> None:
     """この world の LLM 成形を、取り込みワーカーが今の run の後に行う対象として登録する（同じ world は 1 回にまとめる）。
-    `worker.sync()` が sync のたびに呼ぶ想定で、取りこぼしても次回 sync が再度契機になり収束する。
+    `runs.change_sync.sync()` が sync のたびに呼ぶ想定で、取りこぼしても次回 sync が再度契機になり収束する。
     """
     with _FOLLOWUPS_LOCK:
         if world not in _FOLLOWUPS:

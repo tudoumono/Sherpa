@@ -138,7 +138,7 @@ def test_usage_stat4_new_metrics_render_with_default_seed(page, web_base_url):
     expect(page.locator("#token-kind-card")).to_be_visible()
     kind_tbody = page.locator("#token-kind-tbody")
     expect(kind_tbody).to_contain_text("会話")
-    expect(kind_tbody).to_contain_text("依頼の仕分け")
+    expect(kind_tbody).to_contain_text("進め方の計画")
     chat_row = kind_tbody.locator("tr", has_text="会話").first
     expect(chat_row).to_contain_text("未計測")        # chat 行は所要時間を持たない（API 契約＝None）
     expect(chat_row).not_to_contain_text("秒")
@@ -160,10 +160,10 @@ def test_usage_stat4_new_metrics_render_with_default_seed(page, web_base_url):
 
     _tab(page, "トークン").click()
     expect(page.locator("#token-user-kind-card")).to_be_visible()
-    admin_intent_row = page.locator("#token-user-kind-tbody").locator("tr", has_text="依頼の仕分け").first
-    expect(admin_intent_row).to_contain_text("管理者")
-    expect(admin_intent_row).to_contain_text("0.9秒")   # elapsed_ms_total=900
-    expect(admin_intent_row).to_contain_text("0.3秒")   # elapsed_ms_avg=300.0
+    admin_plan_row = page.locator("#token-user-kind-tbody").locator("tr", has_text="進め方の計画").first
+    expect(admin_plan_row).to_contain_text("管理者")
+    expect(admin_plan_row).to_contain_text("0.9秒")   # elapsed_ms_total=900
+    expect(admin_plan_row).to_contain_text("0.3秒")   # elapsed_ms_avg=300.0
 
     expect(page.locator("#conversations-top-card")).to_be_visible()
     first_row = page.locator("#conversations-top-tbody tr").first   # トークン合計降順・admin の会話501
@@ -197,13 +197,13 @@ def test_usage_limits_table_renders_by_provider(page, web_base_url):
     assert codex_cells["履歴の整理"] == "未計測"
     assert codex_cells["清書の打ち切り"] == "未計測"
     assert codex_cells["自動で深く調べた"] == "未計測"
-    assert codex_cells["同じ条件の再検索を省略"] == "2件（計4回）"
+    assert codex_cells["同じ条件の調べ直し"] == "2件（計4回）"
     assert codex_cells["全文検索が使えなかった"] == "1件"
     assert codex_cells["グラフが使えなかった"] == "2件"
     assert codex_cells["グラフは再取り込み待ち"] == "1件"
     assert api_cells["履歴の整理"] == "1件（計1回）"
     assert api_cells["清書の打ち切り"] == "1件"
-    assert api_cells["同じ条件の再検索を省略"] == "未計測"
+    assert api_cells["同じ条件の調べ直し"] == "未計測"
     tooltip = page.locator(".chart-title", has_text="打ち切りの内訳").locator(".info-dot")
     expect(tooltip).to_have_attribute("title", re.compile(r"Codexで数える列.*API経路で数える列"))
 
@@ -399,7 +399,7 @@ def test_usage_limits_preserve_recorded_values_and_mark_unmeasured(page, web_bas
     stats = _stats()
     api = stats["limits"]["by_provider"][1]
     api.update(context_compactions_turns=0, context_compactions_total=0,
-               duplicate_tool_call_turns=None, duplicate_tool_call_total=None,
+               repeated_tool_call_turns=None, repeated_tool_call_total=None,
                tool_calls_exhausted_turns=None, auto_continues_turns=None)
     del api["total_budget_hit_turns"]
     unknown = dict(api)
@@ -415,7 +415,7 @@ def test_usage_limits_preserve_recorded_values_and_mark_unmeasured(page, web_bas
     assert codex_cells["清書の打ち切り"] == "未計測"
     assert codex_cells["自動で深く調べた"] == "未計測"
     assert api_cells["履歴の整理"] == "0件（計0回）"
-    for head in ("同じ条件の再検索を省略", "調査の回数上限に到達", "自動継続", "累計上限到達"):
+    for head in ("同じ条件の調べ直し", "調査の回数上限に到達", "自動継続", "累計上限・文脈の長さに到達"):
         assert api_cells[head] == "未計測"
     assert unknown_cells["経路"] == "不明"
     assert all(value == "未計測" for key, value in unknown_cells.items()

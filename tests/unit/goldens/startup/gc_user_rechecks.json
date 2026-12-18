@@ -1,0 +1,357 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "deleted": 1,
+    "failed": 0
+   }
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT uid, email, display_name, role, status, must_change_password FROM users WHERE uid=%s",
+   [
+    "u-alpha"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT rel_path FROM personal_workspace_files WHERE user_id=%s AND status='uploaded' AND deleted_at IS NULL AND (expires_at IS NULL OR expires_at > now())",
+   [
+    "u-alpha"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pg.connect",
+   {
+    "autocommit": true
+   }
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_lock(%s)",
+   [
+    3618480166634492025
+   ]
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM personal_workspace_files WHERE user_id = %s AND rel_path = %s AND status = 'uploaded' AND deleted_at IS NULL",
+   [
+    "u-alpha",
+    "a.txt"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT uid, email, display_name, role, status, must_change_password FROM users WHERE uid=%s",
+   [
+    "u-alpha"
+   ]
+  ],
+  [
+   "sql.raise",
+   "op"
+  ],
+  [
+   "pg.exit",
+   "rollback"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_unlock(%s)",
+   [
+    3618480166634492025
+   ]
+  ],
+  [
+   "pg.close"
+  ],
+  [
+   "pg.connect",
+   {
+    "autocommit": true
+   }
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_lock(%s)",
+   [
+    7149716433930152407
+   ]
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM personal_workspace_files WHERE user_id = %s AND rel_path = %s AND status = 'uploaded' AND deleted_at IS NULL",
+   [
+    "u-alpha",
+    "b.txt"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT uid, email, display_name, role, status, must_change_password FROM users WHERE uid=%s",
+   [
+    "u-alpha"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_unlock(%s)",
+   [
+    7149716433930152407
+   ]
+  ],
+  [
+   "pg.close"
+  ],
+  [
+   "pg.connect",
+   {
+    "autocommit": true
+   }
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_lock(%s)",
+   [
+    4614973088378545767
+   ]
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM personal_workspace_files WHERE user_id = %s AND rel_path = %s AND status = 'uploaded' AND deleted_at IS NULL",
+   [
+    "u-alpha",
+    "c.txt"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT uid, email, display_name, role, status, must_change_password FROM users WHERE uid=%s",
+   [
+    "u-alpha"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_unlock(%s)",
+   [
+    4614973088378545767
+   ]
+  ],
+  [
+   "pg.close"
+  ],
+  [
+   "pg.connect",
+   {
+    "autocommit": true
+   }
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_lock(%s)",
+   [
+    -6128994587253255739
+   ]
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM personal_workspace_files WHERE user_id = %s AND rel_path = %s AND status = 'uploaded' AND deleted_at IS NULL",
+   [
+    "u-alpha",
+    "d.txt"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT uid, email, display_name, role, status, must_change_password FROM users WHERE uid=%s",
+   [
+    "u-alpha"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_unlock(%s)",
+   [
+    -6128994587253255739
+   ]
+  ],
+  [
+   "pg.close"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "gc_orphan: deleted=1 failed=0"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": [],
+ "tree_before": [
+  [
+   "users",
+   "dir"
+  ],
+  [
+   "users/u-alpha",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace/files",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace/files/a.txt",
+   "file:A"
+  ],
+  [
+   "users/u-alpha/workspace/files/b.txt",
+   "file:B"
+  ],
+  [
+   "users/u-alpha/workspace/files/c.txt",
+   "file:C"
+  ],
+  [
+   "users/u-alpha/workspace/files/d.txt",
+   "file:D"
+  ]
+ ],
+ "tree_after": [
+  [
+   "users",
+   "dir"
+  ],
+  [
+   "users/u-alpha",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace/files",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace/files/a.txt",
+   "file:A"
+  ],
+  [
+   "users/u-alpha/workspace/files/b.txt",
+   "file:B"
+  ],
+  [
+   "users/u-alpha/workspace/files/c.txt",
+   "file:C"
+  ]
+ ]
+}

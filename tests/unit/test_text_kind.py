@@ -2,7 +2,7 @@
 
 ユーザー裁定 2026-09-02: 未登録拡張子のテキストファイルも台帳・出典・grep/glob・ES全文までは
 通す（ベクトル・グラフ・LLM は一切通さない）。本ファイルは `text_kind` モジュール単体（純関数）
-の判定を固定する——`corpus_docs`/`es_index` との結線は別ファイル（`test_corpus_docs_text_kind.py`）。
+の判定を固定する——`corpus_docs`/ES の部品との結線は別ファイル（`test_corpus_docs_text_kind.py`）。
 """
 from __future__ import annotations
 

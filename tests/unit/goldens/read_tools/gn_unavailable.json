@@ -1,0 +1,83 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "neighbors": [],
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "graph_unavailable"
+       }
+      ],
+      "omitted": null
+     },
+     "error_code": "graph_unavailable"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "neighbors": [],
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "graph_unavailable"
+       }
+      ],
+      "omitted": null
+     },
+     "error_code": "graph_unavailable"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "candidates": [],
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "graph_unavailable"
+       }
+      ],
+      "omitted": null
+     },
+     "error_code": "graph_unavailable"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": [
+  [
+   "WARNING",
+   "lens_service: neighbor_cards_graph_only 取得に失敗（回復可）: ServiceUnavailable errno=None"
+  ],
+  [
+   "WARNING",
+   "lens_service: neighbor_cards 取得に失敗（回復可）: ServiceUnavailable errno=None"
+  ],
+  [
+   "WARNING",
+   "graph_tools: graph_resolve の取得に失敗（回復可）: ServiceUnavailable errno=None"
+  ]
+ ]
+}

@@ -6,7 +6,7 @@ Evidence IR に載せる設計を扱う。本テストはその**受け入れ判
 `fixtures/eval/**` の実データにこれらの表現が実在するかどうかの一次事実（構造走査）を検証する。
 
 この走査（`fixtures/eval/deprecation_markers/scan_deprecation_markers.py`）は sherpa/ 側の取り込み
-パイプライン（`evidence_spike.py` 等・L3 レーンが並行して書き換え中）を一切経由しない。したがって
+パイプライン（`sherpa/ingest/evidence/` 等・L3 レーンが並行して書き換え中）を一切経由しない。したがって
 本ファイルは L3 の進捗に関わらず常に green（L3 の受け入れ判定は
 `test_deprecation_marker_acceptance.py` が担う）。
 
@@ -55,6 +55,7 @@ def inventory() -> dict:
     return _current_inventory()
 
 
+@pytest.mark.slow
 def test_real_fixture_hidden_sheet_and_rows_columns(inventory):
     """JPX-006.xlsx（実データ）: 非表示シート「旧版」・完全非表示シート「内部退避」・
     シート「現行」の非表示行3/非表示列Dが実在する。"""

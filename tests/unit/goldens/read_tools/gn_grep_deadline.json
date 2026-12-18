@@ -1,0 +1,339 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "neighbors": [
+      {
+       "name": "SUBPGM",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "SUBPGM"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "SUBPGM",
+         "doc": "sysA/src/calc.cbl",
+         "via": "call",
+         "line": 3,
+         "sources": [
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          },
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          },
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          }
+         ],
+         "sources_overflow_count": 3
+        }
+       ]
+      },
+      {
+       "name": "FEEREC",
+       "role": "近傍",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "FEEREC"
+       ],
+       "distance": 2,
+       "edges": [
+        {
+         "type": "COPIES",
+         "from": "CALCFEE",
+         "to": "FEEREC"
+        },
+        {
+         "type": "COPIES",
+         "from": "FEEREC",
+         "to": "SUBPGM",
+         "line": 2,
+         "unverified": true
+        },
+        {
+         "type": "INVOKES",
+         "from": "SUBPGM",
+         "to": "x",
+         "doc": "sysA/src/sub.cbl",
+         "line": 1
+        }
+       ]
+      },
+      {
+       "name": "TBL_FEE",
+       "role": "近傍",
+       "category": "テーブル",
+       "path": [
+        "CALCFEE",
+        "TBL_FEE"
+       ],
+       "distance": 2,
+       "edges": [
+        {
+         "type": "ACCESSES",
+         "from": "CALCFEE",
+         "to": "TBL_FEE",
+         "via": "sql"
+        }
+       ]
+      }
+     ],
+     "deadline_exceeded": true,
+     "notice": "時間内に全部を調べ終えていません。見つかった分だけを返しています。この結果を「該当なし」「見つからない」の根拠にしないでください。",
+     "unverified": {
+      "cards": 1,
+      "edges": 1
+     },
+     "excluded": {
+      "data_items": 1
+     },
+     "truncated": true,
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "timeout",
+        "stage": "docs"
+       }
+      ],
+      "omitted": null,
+      "depth": {
+       "requested": 4,
+       "truncated": null
+      }
+     }
+    },
+    [
+     "sysA/src/calc.cbl",
+     "sysA/src/sub.cbl"
+    ],
+    [],
+    [
+     {
+      "name": "SUBPGM",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "SUBPGM"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "SUBPGM",
+         "doc": "sysA/src/calc.cbl",
+         "line": 3,
+         "via": "call",
+         "sources": [
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          },
+          {
+           "doc_id": "消えた/旧.cbl",
+           "line": 1
+          },
+          {
+           "file": "sysA/docs/secret.env"
+          },
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          },
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          },
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          }
+         ],
+         "sources_overflow_count": 2
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:SUBPGM",
+      "_verified_doc_ids": [
+       "sysA/src/calc.cbl"
+      ]
+     },
+     {
+      "name": "FEEREC",
+      "label": "Copybook",
+      "category": "ソース",
+      "role": "近傍",
+      "distance": 2,
+      "path": [
+       "CALCFEE",
+       "FEEREC"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "COPIES",
+         "from": "CALCFEE",
+         "to": "FEEREC",
+         "doc": null,
+         "line": null
+        },
+        {
+         "type": "COPIES",
+         "from": "FEEREC",
+         "to": "SUBPGM",
+         "doc": "消えた/旧.cpy",
+         "line": 2
+        },
+        {
+         "type": "INVOKES",
+         "from": "SUBPGM",
+         "to": "x",
+         "doc": "sysA/src/sub.cbl",
+         "line": 1
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Copybook:FEEREC",
+      "_verified_doc_ids": [
+       "sysA/src/sub.cbl"
+      ]
+     },
+     {
+      "name": "TBL_FEE",
+      "label": "Table",
+      "category": "テーブル",
+      "role": "近傍",
+      "distance": 2,
+      "path": [
+       "CALCFEE",
+       "TBL_FEE"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "ACCESSES",
+         "from": "CALCFEE",
+         "to": "TBL_FEE",
+         "doc": null,
+         "line": null,
+         "via": "sql"
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Table:TBL_FEE"
+     }
+    ]
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…e369a631",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "text": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (a:Entity) …a5fd9627",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm MATCH (a:Enti…64916065",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "view": null,
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ]
+ ],
+ "logs": []
+}

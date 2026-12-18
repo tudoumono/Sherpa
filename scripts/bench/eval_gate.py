@@ -3,7 +3,7 @@
 使い方（手元で単独実行する場合）: python3 scripts/bench/eval_gate.py [--scale S|T] [--keep DIR]
 CI での固定は `tests/contract/test_impact_eval_gate.py`（同じ採点関数）。Neo4j 不要。Recall・Precision がどちらも 1.000
 でなければ非ゼロで終わり、落ちた問いごとに「漏れ（gold にあって結果に無い）」「余計（結果にあって gold に無い）」を架空名で列挙する。
-gold は `gen_corpus.py` が依存を作る側で書くので、解析器（`world_graph.build_world`）とは独立。
+gold は `gen_corpus.py` が依存を作る側で書くので、解析器（`graph.build_world`）とは独立。
 実 Neo4j の BFS 経路の採点は `tests/integration/test_impact_bfs_eval.py`（同じ問い・同じ採点関数）。
 """
 from __future__ import annotations
@@ -63,8 +63,8 @@ class Graph:
 
     @classmethod
     def build(cls, corpus: Path) -> Graph:
-        from sherpa.ingest import world_graph
-        nodes, edges, _flags = world_graph.build_world(corpus, "eval_gate")
+        from sherpa.ingest import graph
+        nodes, edges, _flags = graph.build_world(corpus, "eval_gate")
         return cls.of(nodes, edges)
 
     @classmethod

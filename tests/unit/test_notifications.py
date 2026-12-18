@@ -1,15 +1,14 @@
 """NOTIFY-1: 非同期処理の完了/要対応通知（`sherpa/notifications.py`）を DB/ES/Neo4j 無しで pin する。
 
-3種の通知源（取り込み run・LLM 成形・OCR 反映待ち）を個別に固定し、admin 限定の絞り込み・
-OCR 反映待ち検知時の自動追いつき（軽量 sync を1回だけ予約）を検証する。旧・グラフ drift 通知
-（`graph_stale`）は GRAPH-SRC（2026-09-04）で供給源ごと撤去済み。
+通知源（取り込み run・LLM 成形を知らせないこと・OCR の読み取りの一部失敗）を個別に固定し、admin 限定の絞り込みを検証する。
 """
 from __future__ import annotations
 
 from sherpa import notifications
-from sherpa.ingest import background as ingest_background
-from sherpa.ingest import office_md
-from sherpa.store import ocr_jobs, usage_events
+from sherpa.ingest import background
+from sherpa.ingest.derived import ocr_routes, sigs
+from sherpa.ingest.runs import ocr_catchup, stage_progress
+from sherpa.store import ocr_documents
 
 
 def _label(world_id="w1", label="資料フォルダ1"):
@@ -70,109 +69,81 @@ def test_ingest_run_missing_run_is_skipped(monkeypatch):
     assert notifications._ingest_run_notifications(_label()) == []
 
 
-# ---- b) LLM 成形パス完了（admin のみ） -------------------------------------------------------------
+# ---- 警告つきの取り込みは「完了しました」と言わない ------------------------------------------------
 
-def test_llm_render_notification_keeps_latest_per_world(monkeypatch):
-    rows = [
-        {"ts": "2026-09-03T02:00:00+00:00", "world": "w1", "calls": 3},
-        {"ts": "2026-09-03T01:00:00+00:00", "world": "w1", "calls": 1},   # 同じ world の古い方は無視
-    ]
-    monkeypatch.setattr(usage_events, "list_recent_events", lambda kind, limit=200: rows)
-    items = notifications._llm_render_notifications(_label())
-    assert len(items) == 1
-    assert items[0]["created_at"] == "2026-09-03T02:00:00+00:00"
-    assert items[0]["admin_only"] is True
+def test_ingest_run_with_flags_is_not_announced_as_completed(monkeypatch):
+    monkeypatch.setattr(notifications.store, "get_latest_run_summary",
+                        lambda wid: {"status": "auto_published_with_flags", "extraction_snapshot": {},
+                                     "created_at": "2026-09-03T01:00:00+00:00"})
+    items = notifications._ingest_run_notifications(_label())
+    assert items[0]["status"] == "warn"
+    assert "完了しました" not in items[0]["message"]
+    assert "取り込み状況をご確認ください" in items[0]["message"]
 
 
-def test_llm_render_notification_skips_unregistered_world(monkeypatch):
-    monkeypatch.setattr(usage_events, "list_recent_events",
-                        lambda kind, limit=200: [{"ts": "2026-09-03T02:00:00+00:00", "world": "gone"}])
-    assert notifications._llm_render_notifications(_label()) == []
+# ---- AI 整形は、利用量の記録から完了を作らない ---------------------------------------------------------
+
+def test_llm_render_usage_event_does_not_make_a_completion_notification(monkeypatch):
+    """利用量は整形の成否と独立に記録される。記録があっても、管理者への通知に AI 整形の完了を出さない。"""
+    monkeypatch.setattr(notifications, "_world_labels", lambda: _label())
+    monkeypatch.setattr(notifications.store, "get_latest_run_summary", lambda wid: None)
+    monkeypatch.setattr(ocr_routes, "ocr_enabled", lambda: False)
+    assert notifications.list_notifications(is_admin=True) == []
 
 
-# ---- c) OCR 反映待ち（admin のみ・自動追いつき） ----------------------------------------------------
+# ---- c) OCR の一部失敗（admin のみ） ----------------------------------------------------
 
-def _stub_ocr_ready(monkeypatch, *, drift=True, pending=0, targets=1):
-    monkeypatch.setattr(office_md, "ocr_enabled", lambda: True)
-    monkeypatch.setattr(notifications.worlds, "observation_current_dir", lambda wid: "/observations/w1/gen")
+def _counts(**values):
+    counts = dict.fromkeys((
+        "reading_jobs", "reading_documents", "processed", "failed", "awaiting_publication",
+    ), 0)
+    return {**counts, **values, "updated_at": "2026-09-03T03:00:00+00:00"}
+
+
+def _stub_ocr_ready(monkeypatch):
+    monkeypatch.setattr(ocr_routes, "ocr_enabled", lambda: True)
+    monkeypatch.setattr(notifications.worlds, "observation_tree_dir", lambda wid: "/observations/w1/md-observations")
     monkeypatch.setattr(notifications.worlds, "derived_md_dir", lambda wid: "/derived/w1/md")
-    monkeypatch.setattr(ocr_jobs, "status_summary",
-                        lambda wid: {"targets": targets, "pending": pending,
-                                     "updated_at": "2026-09-03T03:00:00+00:00"})
-    monkeypatch.setattr(office_md, "rag_sig_drift", lambda dmd, world=None: drift)
+    monkeypatch.setattr(ocr_documents, "progress_counts", lambda wid: _counts(processed=1))
     monkeypatch.setattr(notifications.store, "get_latest_run_summary", lambda wid: None)
 
 
-def test_ocr_pending_notification_triggers_catchup_once(monkeypatch):
+def test_ocr_partial_failure_is_reported_not_called_completed(monkeypatch):
+    """一部の画像の読み取りが失敗していたら、「完了しました」ではなく成功・失敗の件数を出す（待機 0 件を成功と見なさない）。"""
     _stub_ocr_ready(monkeypatch)
-    calls = []
-    monkeypatch.setattr(ingest_background, "submit",
-                        lambda world_id, op, fp, payload=None, **kw: calls.append(
-                            (world_id, op, fp)) or (1, False))
+    monkeypatch.setattr(ocr_documents, "progress_counts", lambda wid: _counts(processed=1, failed=1))
     items = notifications._ocr_notifications(_label())
     assert len(items) == 1
-    assert items[0]["admin_only"] is True
-    assert items[0]["action"]["path"] == "/worlds/w1/refresh"
-    assert calls == [("w1", "refresh", "{}")]   # 手動更新と同じ op/fingerprint に合流できる
+    assert "完了しました" not in items[0]["message"]
+    assert "1件成功、1件失敗" in items[0]["message"] and "反映には更新が必要" not in items[0]["message"]
+    assert items[0]["action"] is None
 
 
-def test_ocr_catchup_not_reserved_after_low_disk_stop(monkeypatch):
-    """空きの不足で止めた取り込みは、通知は出しても後追いの更新を自動で積み直さない。"""
+def test_ocr_completion_without_failure_is_not_notified(monkeypatch):
+    """失敗の無い OCR の完了は知らせない（読み終えた文字は反映の回が検索へ入れる）。"""
     _stub_ocr_ready(monkeypatch)
-    monkeypatch.setattr(notifications.store, "get_latest_run_summary",
-                        lambda wid: {"status": "failed", "extraction_snapshot": {"stop_reason": "low_disk"}})
-    calls = []
-    monkeypatch.setattr(ingest_background, "submit", lambda *a, **kw: calls.append(1))
-    items = notifications._ocr_notifications(_label())
-    assert len(items) == 1
-    assert calls == []
-
-
-def test_ocr_pending_skipped_when_not_drifted(monkeypatch):
-    _stub_ocr_ready(monkeypatch, drift=False)
-    calls = []
-    monkeypatch.setattr(ingest_background, "submit",
-                        lambda *a, **kw: calls.append(1))
     assert notifications._ocr_notifications(_label()) == []
-    assert calls == []                          # 反映済みなら sync を予約しない
 
 
 def test_ocr_pending_skipped_while_jobs_running(monkeypatch):
-    _stub_ocr_ready(monkeypatch, pending=2)
+    _stub_ocr_ready(monkeypatch)
+    monkeypatch.setattr(ocr_documents, "progress_counts", lambda wid: _counts(reading_jobs=2, failed=1))
     assert notifications._ocr_notifications(_label()) == []
 
 
 def test_ocr_pending_skipped_when_no_observation_published(monkeypatch):
-    monkeypatch.setattr(office_md, "ocr_enabled", lambda: True)
-    monkeypatch.setattr(notifications.worlds, "observation_current_dir", lambda wid: None)
+    monkeypatch.setattr(ocr_routes, "ocr_enabled", lambda: True)
+    monkeypatch.setattr(notifications.worlds, "observation_tree_dir", lambda wid: None)
     assert notifications._ocr_notifications(_label()) == []
 
 
 def test_ocr_notifications_short_circuit_when_ocr_disabled(monkeypatch):
-    monkeypatch.setattr(office_md, "ocr_enabled", lambda: False)
+    monkeypatch.setattr(ocr_routes, "ocr_enabled", lambda: False)
     called = []
-    monkeypatch.setattr(notifications.worlds, "observation_current_dir",
+    monkeypatch.setattr(notifications.worlds, "observation_tree_dir",
                         lambda wid: called.append(wid) or None)
     assert notifications._ocr_notifications(_label()) == []
     assert called == []                          # 無効時は world を一切走査しない
-
-
-def test_ocr_catchup_conflict_error_is_swallowed(monkeypatch):
-    """反映待ちを検知しても、他の操作が進行中（ConflictError）なら静かに諦める
-    （通知自体は返す・次回検知時に再試行すれば足りる）。"""
-    _stub_ocr_ready(monkeypatch)
-
-    def _raise(*a, **kw):
-        raise ingest_background.ConflictError("w1", "extract", 9)
-    monkeypatch.setattr(ingest_background, "submit", _raise)
-    items = notifications._ocr_notifications(_label())
-    assert len(items) == 1                       # 例外は外へ伝播しない
-
-
-def test_ocr_catchup_shares_fingerprint_with_manual_refresh():
-    """予約は手動の `POST /worlds/{wid}/refresh` と同じ操作名・同じ fingerprint で積む（積み済み・実行中の更新に合流させ、多重予約しない）。"""
-    from sherpa.routers import worlds as worlds_routes
-    assert notifications._REFRESH_FP == worlds_routes._fingerprint({})
 
 
 # ---- 全体の組み立て（役割による絞り込み・並び順） ---------------------------------------------------
@@ -182,15 +153,13 @@ def test_list_notifications_hides_admin_only_from_non_admin(monkeypatch):
     monkeypatch.setattr(notifications.store, "get_latest_run_summary",
                         lambda wid: {"status": "auto_published", "extraction_snapshot": {},
                                      "created_at": "2026-09-03T01:00:00+00:00"})
-    monkeypatch.setattr(usage_events, "list_recent_events",
-                        lambda kind, limit=200: [{"ts": "2026-09-03T02:00:00+00:00", "world": "w1"}])
-    monkeypatch.setattr(office_md, "ocr_enabled", lambda: False)
+    monkeypatch.setattr(ocr_routes, "ocr_enabled", lambda: False)
 
     non_admin = notifications.list_notifications(is_admin=False)
     admin = notifications.list_notifications(is_admin=True)
 
     assert [it["kind"] for it in non_admin] == ["ingest_run"]
-    assert {it["kind"] for it in admin} == {"ingest_run", "llm_render"}
+    assert {it["kind"] for it in admin} == {"ingest_run"}
 
 
 def test_list_notifications_sorts_newest_first(monkeypatch):
@@ -200,8 +169,7 @@ def test_list_notifications_sorts_newest_first(monkeypatch):
         ts = "2026-09-03T01:00:00+00:00" if wid == "w1" else "2026-09-03T05:00:00+00:00"
         return {"status": "auto_published", "extraction_snapshot": {}, "created_at": ts}
     monkeypatch.setattr(notifications.store, "get_latest_run_summary", _run)
-    monkeypatch.setattr(usage_events, "list_recent_events", lambda kind, limit=200: [])
-    monkeypatch.setattr(office_md, "ocr_enabled", lambda: False)
+    monkeypatch.setattr(ocr_routes, "ocr_enabled", lambda: False)
 
     items = notifications.list_notifications(is_admin=False)
     assert [it["world"] for it in items] == ["w2", "w1"]

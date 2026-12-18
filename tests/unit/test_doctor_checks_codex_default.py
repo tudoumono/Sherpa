@@ -1,5 +1,5 @@
 """doctor が Codex の接続先を実効値で見ることの確認。"""
-from scripts import doctor_checks
+from scripts.doctor_parts import ollama_probe
 from sherpa import agent_constructs
 
 
@@ -8,15 +8,14 @@ def test_resolve_ollama_usages_counts_unselected_codex_users_by_effective_provid
     from sherpa import required_tools
     monkeypatch.setenv("SHERPA_DISABLE_EMBED", "1")
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "empty"))
-    monkeypatch.setattr(agent_constructs.shutil, "which", lambda name: "/usr/bin/codex" if name == "codex" else None)
     monkeypatch.setattr(required_tools, "codex_cli_missing", lambda: False)
-    sys_s = {"research_default_provider": "openai", "openai_api_key": "sk-x",
+    sys_s = {"openai_api_key": "sk-x",
              "codex_default_model_provider": "ollama"}
 
     def _codex(usages):
         return [u for u in usages if "Codex(Ollama) 実行モデル" in u["purposes"]]
 
-    assert _codex(doctor_checks._resolve_ollama_usages(sys_s, [{"agent": "codex", "codex_model_provider": ""}]))
-    assert _codex(doctor_checks._resolve_ollama_usages(sys_s, [{"agent": None, "codex_model_provider": None}]))
-    assert not _codex(doctor_checks._resolve_ollama_usages({**sys_s, "codex_default_model_provider": "openai"},
+    assert _codex(ollama_probe._resolve_ollama_usages(sys_s, [{"agent": "codex", "codex_model_provider": ""}]))
+    assert _codex(ollama_probe._resolve_ollama_usages(sys_s, [{"agent": None, "codex_model_provider": None}]))
+    assert not _codex(ollama_probe._resolve_ollama_usages({**sys_s, "codex_default_model_provider": "openai"},
                                                              [{"agent": None, "codex_model_provider": None}]))

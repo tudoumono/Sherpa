@@ -2,7 +2,7 @@
 分類のために歩かず、グラフを組み立てない。要素・関係は「関係を確認」（`build_preview_graph`）だけが返す。
 
 資料フォルダがネットワーク共有（十数万ファイル）だと、開くたびの全走査とグラフの組み立てで画面が開かない。
-台帳の書き込みは取り込みと同じ `worker._ledger_rows`、DB は実物（差し替えは資料フォルダの場所・世代の記録・取り込みの記録だけ）。
+台帳の書き込みは取り込みと同じ `runs.ledger_rows._ledger_rows`、DB は実物（差し替えは資料フォルダの場所・世代の記録・取り込みの記録だけ）。
 """
 from __future__ import annotations
 
@@ -13,7 +13,8 @@ import pytest
 
 from sherpa import preview_service as ps
 from sherpa import scope_infer, store, worlds
-from sherpa.ingest import importance, worker
+from sherpa.ingest import importance; from sherpa.ingest.runs import ledger_rows
+from tests._replace_row import offline_row
 
 pytestmark = pytest.mark.unit
 
@@ -46,14 +47,14 @@ def world(monkeypatch, tmp_path):
     ps._SCAN_CACHE.clear()
     ps._GRAPH_VIEW_CACHE.clear()
     yield wid
-    store.replace_documents(wid, [])
+    store.replace_documents(wid, [], row=offline_row(wid))
     ps._LEDGER_VIEW_CACHE.clear()
     ps._SCAN_CACHE.clear()
     ps._GRAPH_VIEW_CACHE.clear()
 
 
 def _ingest(wid):
-    store.replace_documents(wid, worker._ledger_rows(wid))
+    store.replace_documents(wid, ledger_rows._ledger_rows(wid), row=offline_row(wid))
 
 
 def _generation(monkeypatch, sig="sig-1", synced_at="t1"):
@@ -99,8 +100,8 @@ def test_ledger_rows_are_reused_until_the_ledger_changes(world, monkeypatch):
     assert len(reads) == 1
 
     time.sleep(0.01)
-    rows = worker._ledger_rows(world)
-    store.replace_documents(world, rows[:2])
+    rows = ledger_rows._ledger_rows(world)
+    store.replace_documents(world, rows[:2], row=offline_row(world))
     out = ps.build_preview(world)
     assert len(reads) == 2 and len(out["documents"]) == 2
 

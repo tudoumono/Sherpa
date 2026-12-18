@@ -1,0 +1,54 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397048644
+   ]
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM system_settings WHERE key=%s",
+   [
+    "user_agent_seed_version"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

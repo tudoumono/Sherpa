@@ -16,7 +16,9 @@ import os
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
-from sherpa.ingest import office_md  # noqa: E402
+import pytest  # noqa: E402
+from sherpa.ingest.derived import publish, build, refresh as derived_refresh  # noqa: E402
+from tests._replace_row import offline_row
 
 
 def test_staging_is_used_and_published_dir_untouched_until_swap(tmp_path, monkeypatch):
@@ -29,17 +31,17 @@ def test_staging_is_used_and_published_dir_untouched_until_swap(tmp_path, monkey
     (source / "資料.txt").write_text("本文", encoding="utf-8")
 
     seen: list[list[str]] = []
-    real_publish = office_md._publish_staging
+    real_publish = publish._publish_staging
 
-    def _spy(staging, target):
+    def _spy(staging, target, **kw):
         # 差し替え直前まで公開中は旧内容のまま（＝検索が壊れない）。§8.1 三階層により
         # ir/rag/md の3層それぞれで独立に呼ばれる——ir/rag は今回の初回ビルドで公開先が
         # まだ存在しない（空扱い）。
         seen.append(sorted(p.name for p in target.iterdir()) if target.exists() else [])
-        return real_publish(staging, target)
+        return real_publish(staging, target, **kw)
 
-    monkeypatch.setattr(office_md, "_publish_staging", _spy)
-    rep = office_md.build_derived(str(source), str(published))
+    monkeypatch.setattr(publish, "_publish_staging", _spy)
+    rep = publish.build_derived(str(source), str(published), row=offline_row("w"))
 
     assert rep.get("error") is None, rep
     assert seen == [[], [], ["既存.md"]], "差し替え前に公開中を書き換えている（順序: ir→rag→md）"
@@ -55,7 +57,7 @@ def test_interrupted_swap_is_recovered(tmp_path):
     (retired / "前回.md").write_text("前回の内容", encoding="utf-8")
     assert not published.exists()
 
-    office_md._recover_interrupted_swap(published)
+    build._recover_interrupted_swap(published)
 
     assert published.is_dir() and (published / "前回.md").exists()
     assert not retired.exists()
@@ -70,7 +72,7 @@ def test_recover_does_not_touch_healthy_published(tmp_path):
     retired.mkdir()
     (retired / "古い.md").write_text("古い", encoding="utf-8")
 
-    office_md._recover_interrupted_swap(published)
+    build._recover_interrupted_swap(published)
 
     assert (published / "今の.md").exists() and not (published / "古い.md").exists()
 
@@ -85,17 +87,17 @@ def test_a_few_failed_documents_do_not_block_publishing(tmp_path, monkeypatch):
     (source / "資料.txt").write_text("本文", encoding="utf-8")
 
     called = {"publish": 0}
-    monkeypatch.setattr(office_md, "_publish_staging",
-                        lambda staging, target: called.__setitem__("publish", called["publish"] + 1))
-    real_build = office_md._build_derived_into_staging
+    monkeypatch.setattr(publish, "_publish_staging",
+                        lambda staging, target, **kw: called.__setitem__("publish", called["publish"] + 1))
+    real_build = build._build_derived_into_staging
 
     def _partial(wd, derived, *, progress=None, world=None):
         rep = real_build(wd, derived, progress=progress, world=world)
         rep.update(candidate_total=48000, rag_failed=3, evidence_ir_failed=1)   # 4 万 8000 件のうち 4 件だけ作れなかった
         return rep
 
-    monkeypatch.setattr(office_md, "_build_derived_into_staging", _partial)
-    rep = office_md.build_derived(str(source), str(published))
+    monkeypatch.setattr(build, "_build_derived_into_staging", _partial)
+    rep = publish.build_derived(str(source), str(published), row=offline_row("w"))
 
     assert not rep.get("error"), rep.get("error")
     assert rep["derived_partial"] == {"rag_failed": 3, "evidence_ir_failed": 1}
@@ -111,18 +113,68 @@ def test_many_failed_documents_still_publish_and_are_flagged(tmp_path, monkeypat
     (source / "資料.txt").write_text("本文", encoding="utf-8")
 
     called = {"publish": 0}
-    monkeypatch.setattr(office_md, "_publish_staging",
-                        lambda staging, target: called.__setitem__("publish", called["publish"] + 1))
-    real_build = office_md._build_derived_into_staging
+    monkeypatch.setattr(publish, "_publish_staging",
+                        lambda staging, target, **kw: called.__setitem__("publish", called["publish"] + 1))
+    real_build = build._build_derived_into_staging
 
     def _mostly_failed(wd, derived, *, progress=None, world=None):
         rep = real_build(wd, derived, progress=progress, world=world)
         rep.update(candidate_total=100, rag_failed=11)
         return rep
 
-    monkeypatch.setattr(office_md, "_build_derived_into_staging", _mostly_failed)
-    rep = office_md.build_derived(str(source), str(published))
+    monkeypatch.setattr(build, "_build_derived_into_staging", _mostly_failed)
+    rep = publish.build_derived(str(source), str(published), row=offline_row("w"))
 
     assert not rep.get("error"), rep.get("error")
     assert rep["derived_partial"] == {"rag_failed": 11} and rep["derived_partial_many"] is True
     assert called["publish"] > 0
+
+
+def test_publish_writes_the_number_into_every_layer_and_marks_the_items_cleaned(tmp_path):
+    """3 層を差し替えると、各層の直下に取り込みの番号と設定の値が入り、層ごとに「古いものを消した」になる。"""
+    from sherpa.ingest import derived_numbers
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "資料.txt").write_text("本文", encoding="utf-8")
+    published = tmp_path / "md"
+    row = offline_row("w", ingest_no=7)
+    assert publish.build_derived(str(source), str(published), row=row).get("error") is None
+    for layer in ("md", "rag", "ir"):
+        rec = derived_numbers.read(derived_numbers.layer_dir(published, layer))
+        assert rec is not None and rec["ingest_no"] == 7 and rec["settings_sig"]
+    assert row._offline == ["ir", "rag", "md"]
+
+
+def test_in_place_refresh_replaces_the_number_only_after_the_layer_is_written(tmp_path):
+    """その場で書き換える関数は、書き終えてから層の番号を置き換える。`error` で終わったときは置き換えない。"""
+    from sherpa.ingest import derived_numbers
+    layer = tmp_path / "rag"
+    layer.mkdir()
+    derived = tmp_path / "md"
+    derived.mkdir()
+    outcome = {"error": "setup"}
+
+    @derived_numbers.rewrites_layers("rag")
+    def refresh(wd, dmd, *, row):
+        derived_numbers.begin(row, "rag")
+        assert derived_numbers.read(layer) is None
+        return dict(outcome)
+
+    row = offline_row("w", ingest_no=9)
+    refresh(tmp_path, derived, row=row)
+    assert derived_numbers.read(layer) is None
+    outcome.clear()
+    refresh(tmp_path, derived, row=row)
+    assert derived_numbers.read(layer)["ingest_no"] == 9
+    with pytest.raises(TypeError):
+        refresh(tmp_path, derived)
+
+
+def test_refresh_that_refuses_before_writing_leaves_the_row_untouched(tmp_path):
+    """前提の確認で断った軽量再生成は、何も書き換えないので、行の項目を「入れ替えた」にしない。"""
+    src = tmp_path / "src"
+    src.mkdir()
+    row = offline_row("w")
+    rep = derived_refresh.refresh_rag(src, src / "md", row=row)
+    assert rep["error"] == "derived_overlaps_source"
+    assert row._offline == []

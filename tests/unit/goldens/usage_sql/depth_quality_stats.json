@@ -1,0 +1,33 @@
+{
+ "connections": 1,
+ "events": [
+  {
+   "op": "connect",
+   "conn": 1
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT condition, rounds, COUNT(*) AS runs, SUM(correct) AS correct, SUM(wrong_assertion) AS wrong_assertion, SUM(missing) AS missing, SUM(regressed) AS regressed, SUM(unrated) AS unrated,   SUM(cost_usd) AS cost_usd_total FROM depth_quality_runs WHERE executed_from >= %s AND executed_to <= %s GROUP BY condition, rounds ORDER BY condition, rounds",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "close",
+   "conn": 1,
+   "error": null
+  }
+ ],
+ "result": {
+  "period": {
+   "start": "2001-02-05",
+   "end": "2001-02-11",
+   "days": 7,
+   "from": "2001-02-05T00:00:00+09:00",
+   "to": "2001-02-12T00:00:00+09:00"
+  },
+  "by_rounds": []
+ }
+}

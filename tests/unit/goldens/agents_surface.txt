@@ -1,7 +1,6 @@
 AGENT_PROVIDERS
 CodexProvider
 Ctx
-SimpleProvider
 _UnwiredProvider
 _codex_sandbox_enabled
 _gather

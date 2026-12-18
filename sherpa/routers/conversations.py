@@ -11,14 +11,13 @@ from pydantic import BaseModel
 
 from sherpa import investigation_record_render, store
 from sherpa.deps import _current_user, _delete_codex_sessions_for_conversation
-from sherpa.providers.codex.turn_prepare import _conversation_lock
 from sherpa.store import investigation_records as store_investigation
 
 # router に tags を持たせない（各デコレータの tags と二重になりルート表 golden が一致しなくなる）。
 router = APIRouter()
 
 
-# GET /conversations には response_model を付けない。応答行は DB 列 `version` を含み、response_model を付けると OpenAPI に `version` が露出して `test_openapi_surface_has_no_version_parameter` に反する。応答形は `sherpa.schemas.ConversationSummary` の TypeAdapter 契約（`tests/api/test_mock_api_contract.py`）で固定する。
+# GET /conversations には response_model を付けない。応答行は DB 列 `version` を含み、response_model を付けると OpenAPI に `version` が露出して `test_openapi_surface_has_no_version_parameter` に反する。応答形は `sherpa.api_models.conv.ConversationSummary` の TypeAdapter 契約（`tests/api/test_mock_api_contract.py`）で固定する。
 @router.get("/conversations", tags=["会話管理"])
 def conversations_list(request: Request, q: str | None = None):
     """現在ユーザーの会話一覧（所有＋受領共有）を返す。`q`（trim 後 1〜100 字）を指定するとタイトル・本文検索に絞る（省略時は全件）。"""
@@ -44,20 +43,18 @@ def conversation_get(cid: int, request: Request):
 @router.delete("/conversations/{cid}", tags=["会話管理"])
 def conversation_delete(cid: int, request: Request):
     """会話を削除する（所有会話・受領ラッパーいずれも可）。
-    生きた受領ラッパーがこの会話を参照している場合は論理削除（自分の一覧からは消えるが受領側は引き続き読める）、無ければ物理削除する。どちらも Codex の継続セッションは即時に削除する。
-    Codex が実行中の会話は DB に触れず 409 を返す（Codex の実行と同じ会話単位のロックを、DB を変える前に待たずに取る）。
+    生きた受領ラッパーがこの会話を参照している場合は論理削除（自分の一覧からは消えるが受領側は引き続き読める）、無ければ物理削除する。どちらも Codex の継続セッションは即時に削除し、消せなかったときは `sessions_removed: false` で知らせる。
+    終わっていない回答（受け付けて始まる前・実行中）がある会話は、DB も継続セッションも変えずに 409 を返す（AI の種類によらない）。
     """
     u = _current_user(request)
-    lock = _conversation_lock(cid)
-    if not lock.acquire(blocking=False):
-        raise HTTPException(409, "この会話は調査の実行中のため削除できません。終了してから再度お試しください")
     try:
-        if not store.delete_conversation(cid, u["uid"]):
-            raise HTTPException(404, "会話が見つかりません")
-        _delete_codex_sessions_for_conversation(u["uid"], cid)
-    finally:
-        lock.release()
-    return {"ok": True, "id": cid}
+        deleted = store.delete_conversation(cid, u["uid"])
+    except store.ConversationBusy:
+        raise HTTPException(409, "この会話は調査の実行中のため削除できません。終了してから再度お試しください")
+    if not deleted:
+        raise HTTPException(404, "会話が見つかりません")
+    sessions_removed = _delete_codex_sessions_for_conversation(u["uid"], cid)
+    return {"ok": True, "id": cid, "sessions_removed": sessions_removed}
 
 
 class PinReq(BaseModel):

@@ -1,0 +1,42 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "error": "読み取りに失敗しました",
+     "error_code": "read_io_failed"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "読み取りに失敗しました"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "fault",
+   "os.open",
+   "fstat"
+  ],
+  [
+   "fault",
+   "os.open",
+   "fstat"
+  ]
+ ],
+ "logs": []
+}

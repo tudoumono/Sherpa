@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
-import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from . import evidence_ir
+from .. import json_io
+from ..canonical_json import canonical_json, stable_id as _stable_id
 
 
 AI_OBSERVATION_SCHEMA_VERSION = "ai-observation-set-v1alpha2"
@@ -88,10 +88,6 @@ def _tagged_sha256(value: bytes | str) -> str:
     return "sha256:" + hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def _canonical(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-
-
 def _content_payload(observation_set: AIObservationSet) -> dict:
     payload = asdict(observation_set)
     payload.pop("observation_set_hash", None)
@@ -102,11 +98,7 @@ def _content_payload(observation_set: AIObservationSet) -> dict:
 
 
 def content_hash(observation_set: AIObservationSet) -> str:
-    return _tagged_sha256(_canonical(_content_payload(observation_set)))
-
-
-def _stable_id(prefix: str, *parts: Any) -> str:
-    return f"{prefix}:" + hashlib.sha256(_canonical(parts).encode("utf-8")).hexdigest()[:24]
+    return _tagged_sha256(canonical_json(_content_payload(observation_set)))
 
 
 def evidence_binding_id(ir: evidence_ir.EvidenceIR) -> str:
@@ -201,7 +193,7 @@ def build(
         execution_mode=execution_mode.strip(),
         prompt_schema_version=prompt_schema_version.strip(),
         preprocessing_profile=preprocessing_profile.strip(),
-        engine_profile_hash=_tagged_sha256(engine_profile_hash or _canonical({
+        engine_profile_hash=_tagged_sha256(engine_profile_hash or canonical_json({
             "provider": provider.strip(),
             "model": model.strip(),
             "model_revision": model_revision,
@@ -218,79 +210,6 @@ def build(
     if errors:
         raise ValueError("invalid AI Observation Set: " + ",".join(errors))
     return result
-
-
-AI_OBSERVATION_MERGE_VERSION = "ai-observation-merge-v1"
-
-
-def merge_sets(
-    sets: list[AIObservationSet],
-    *,
-    ir: evidence_ir.EvidenceIR,
-) -> AIObservationSet:
-    """複数アーム（VLM・OCR 等）の観測 Set を、1 つの Set へ合流する（レンダラは Set を 1 つしか受けない）。
-
-    ① ``sets`` が 1 件ならそのまま返す。
-    ② 各観測の出所（元 Set の provider/model/model_revision/execution_mode/hash）を ``attributes["origin_*"]`` へ保持する。
-    ③ 同一 ``input_id`` は内容が一致する前提で 1 つへ畳み、不一致は例外にする。
-    ``source_content_hash`` が食い違う Set は合流できない。``canonical_generation_id`` は
-    アームごとに採番方式が違うため比較せず、合成 Set 側で ``ir`` から採番し直す。
-    """
-    if not sets:
-        raise ValueError("at least one AI Observation Set is required")
-    if len(sets) == 1:
-        return sets[0]
-    ordered = sorted(sets, key=lambda item: item.observation_set_hash)
-    source_content_hash = ordered[0].source_content_hash
-    if any(item.source_content_hash != source_content_hash for item in ordered):
-        raise ValueError("cannot merge AI Observation Sets bound to different source content")
-
-    merged_inputs: dict[str, dict[str, Any]] = {}
-    for item in ordered:
-        for observation_input in item.inputs:
-            payload = asdict(observation_input)
-            existing = merged_inputs.get(observation_input.input_id)
-            if existing is not None and existing != payload:
-                raise ValueError(f"conflicting observation input across Sets: {observation_input.input_id}")
-            merged_inputs[observation_input.input_id] = payload
-
-    merged_observations: list[dict[str, Any]] = []
-    seen_observation_ids: set[str] = set()
-    for item in ordered:
-        for observation in item.observations:
-            if observation.observation_id in seen_observation_ids:
-                raise ValueError(f"duplicate observation id across Sets: {observation.observation_id}")
-            seen_observation_ids.add(observation.observation_id)
-            payload = asdict(observation)
-            attributes = dict(payload.get("attributes") or {})
-            attributes["origin_provider"] = item.provider
-            attributes["origin_model"] = item.model
-            attributes["origin_model_revision"] = item.model_revision
-            attributes["origin_execution_mode"] = item.execution_mode
-            attributes["origin_observation_set_hash"] = item.observation_set_hash
-            payload["attributes"] = attributes
-            merged_observations.append(payload)
-
-    providers = sorted({item.provider for item in ordered})
-    execution_modes = {item.execution_mode for item in ordered}
-    engine_profile_hash = _tagged_sha256(_canonical({
-        "merge_version": AI_OBSERVATION_MERGE_VERSION,
-        "source_engine_profile_hashes": sorted(item.engine_profile_hash for item in ordered),
-    }))
-    return build(
-        ir=ir,
-        provider="+".join(providers),
-        model="+".join(sorted(f"{item.provider}:{item.model}" for item in ordered)),
-        model_revision="+".join(sorted({item.model_revision for item in ordered if item.model_revision})) or None,
-        execution_mode="external" if "external" in execution_modes else "local",
-        prompt_schema_version="+".join(sorted({item.prompt_schema_version for item in ordered})),
-        preprocessing_profile="+".join(sorted({item.preprocessing_profile for item in ordered})),
-        engine_profile_hash=engine_profile_hash,
-        canonical_generation_id=evidence_binding_id(ir),
-        raw_response=_canonical({item.provider: item.response_hash for item in ordered}),
-        inputs=list(merged_inputs.values()),
-        observations=merged_observations,
-    )
 
 
 def validation_errors(
@@ -396,7 +315,7 @@ def to_json_str(observation_set: AIObservationSet) -> str:
     errors = validation_errors(observation_set)
     if errors:
         raise ValueError("invalid AI Observation Set: " + ",".join(errors))
-    return _canonical(asdict(observation_set)) + "\n"
+    return canonical_json(asdict(observation_set)) + "\n"
 
 
 def from_json_str(raw: str, *, ir: evidence_ir.EvidenceIR | None = None) -> AIObservationSet:
@@ -429,16 +348,4 @@ def from_json_str(raw: str, *, ir: evidence_ir.EvidenceIR | None = None) -> AIOb
 
 
 def write_json_atomic(path: str | Path, observation_set: AIObservationSet) -> Path:
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(f"{target.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
-    try:
-        with temporary.open("w", encoding="utf-8", newline="") as stream:
-            stream.write(to_json_str(observation_set))
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, target)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
-    return target
+    return json_io.write_text_atomic_durable(path, to_json_str(observation_set))

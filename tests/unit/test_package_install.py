@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import shutil
 import stat
 import subprocess
@@ -37,7 +38,7 @@ def _write(path: Path, text: str, mode: int | None = None) -> None:
         path.chmod(mode)
 
 
-def make_source(tmp: Path, name: str, files: dict[str, str], requirements: str = "pkg-a\n") -> Path:
+def make_source(tmp: Path, name: str, files: dict[str, str], requirements: str = "pytest\n") -> Path:
     """実物のスクリプトに、版ごとに違う小さなアプリのファイルを足した「アプリのツリー」を作る。"""
     src = tmp / name / "Sherpa"
     for rel in REAL_FILES:
@@ -164,6 +165,7 @@ def _installed_v1(tmp_path: Path) -> Path:
     return root
 
 
+@pytest.mark.slow
 def test_update_removes_old_files_only_when_hash_matches(tmp_path: Path):
     root = _installed_v1(tmp_path)
     _write(root / "old-edited.txt", "edited by user")
@@ -186,9 +188,10 @@ def test_update_removes_old_files_only_when_hash_matches(tmp_path: Path):
     assert (root / ".venv" / "tag").read_text().strip() == "v1"       # アプリだけは依存に触れない
 
 
+@pytest.mark.slow
 def test_app_package_with_changed_dependency_stops_without_touching_deps(tmp_path: Path):
     root = _installed_v1(tmp_path)
-    src2 = make_source(tmp_path, "v2", {"keep.txt": "k2"}, requirements="pkg-a\npkg-b\n")
+    src2 = make_source(tmp_path, "v2", {"keep.txt": "k2"}, requirements="pytest\npackaging\n")
     app = build(tmp_path, src2, make_kit(tmp_path), "app", "2.0.0")
     extract(app, tmp_path / "work")
 
@@ -229,6 +232,7 @@ def _guard_ok(root: Path) -> subprocess.CompletedProcess:
                           cwd=root, capture_output=True, text=True)
 
 
+@pytest.mark.slow
 def test_extracted_but_not_installed_is_refused_until_install_succeeds(tmp_path: Path):
     root = _installed_v1(tmp_path)
     assert _guard_ok(root).returncode == 0
@@ -248,15 +252,16 @@ def test_extracted_but_not_installed_is_refused_until_install_succeeds(tmp_path:
     # 依存の記録（requirements）と今のファイルが違えば、インストール済みでも断る
     extract(app2, tmp_path / "work")
     assert run_install(root, tmp_path).returncode == 0
-    _write(root / "requirements.txt", "pkg-a\npkg-b\n")
+    _write(root / "requirements.txt", "pytest\npackaging\n")
     assert "依存の記録" in _guard_ok(root).stderr
 
 
+@pytest.mark.slow
 def test_previous_dependency_set_is_swapped_back_when_old_app_package_is_reinstalled(tmp_path: Path):
     root = _installed_v1(tmp_path)
     src1 = tmp_path / "v1" / "Sherpa"
     app1 = build(tmp_path, src1, make_kit(tmp_path), "app", "1.0.0")
-    full2 = build(tmp_path, make_source(tmp_path, "v2", {}, requirements="pkg-a\npkg-b\n"), make_kit(tmp_path), "full", "2.0.0")
+    full2 = build(tmp_path, make_source(tmp_path, "v2", {}, requirements="pytest\npackaging\n"), make_kit(tmp_path), "full", "2.0.0")
     extract(full2, tmp_path / "work")
     assert run_install(root, tmp_path, tag="v2").returncode == 0
     assert (root / ".venv" / "tag").read_text().strip() == "v2" and (root / ".venv.prev" / "tag").read_text().strip() == "v1"
@@ -283,11 +288,12 @@ def _app_root(tmp_path: Path, rels: tuple[str, ...]) -> Path:
 
 
 def test_start_runs_production_check_first_and_does_not_install_dependencies(tmp_path: Path):
-    root = _app_root(tmp_path, ("scripts/start.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh", "scripts/lib/req_hash.sh"))
+    root = _app_root(tmp_path, ("scripts/start.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh", "scripts/lib/req_hash.sh",
+                                "scripts/lib/restore_state.sh"))
     log = tmp_path / "calls.log"
     _write(root / "scripts" / "check-production.sh", f"#!/bin/sh\necho prod-check >> {log}\necho 'NG: fake' >&2\nexit 1\n", 0o755)
     _write(root / ".venv" / "bin" / "python", f'#!/bin/sh\necho "py $*" >> {log}\nexec "{sys.executable}" "$@"\n', 0o755)
-    _write(root / "requirements.txt", "pkg-a\n")
+    _write(root / "requirements.txt", "pytest\n")
     _write(root / "constraints.txt", "\n")
     _write(root / "data" / ".installed", "version=1\ncommit=c\n")
     _write(root / ".env", "SHERPA_ENV=production\n")
@@ -299,6 +305,7 @@ def test_start_runs_production_check_first_and_does_not_install_dependencies(tmp
     assert "prod-check" in calls and "pip" not in calls and "compose up" not in calls   # 依存を入れず・ストアも起動しない
 
 
+@pytest.mark.slow
 def test_stop_stops_active_systemd_unit_or_tells_how(tmp_path: Path):
     root = _app_root(tmp_path, ("scripts/stop.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh"))
     log = tmp_path / "systemctl.log"
@@ -322,6 +329,7 @@ def test_stop_stops_active_systemd_unit_or_tells_how(tmp_path: Path):
     assert r.returncode != 0 and "systemd で動いているユニット" in r.stderr and not (inst / ".venv").exists()
 
 
+@pytest.mark.slow
 def test_check_production_accepts_data_dir_inside_app_but_not_elsewhere_inside(tmp_path: Path):
     root = _app_root(tmp_path, ("scripts/check-production.sh", "scripts/run-common.sh", "scripts/lib/portable_tools.py"))
     _write(root / "scripts" / "check-ports.sh", "#!/bin/sh\nexit 0\n", 0o755)
@@ -340,6 +348,7 @@ def test_check_production_accepts_data_dir_inside_app_but_not_elsewhere_inside(t
     assert "outside its data/ directory" in out
 
 
+@pytest.mark.slow
 def test_late_failure_restores_parked_sets_and_keeps_the_older_set(tmp_path: Path):
     root = _installed_v1(tmp_path)
     kit = make_kit(tmp_path)
@@ -353,6 +362,7 @@ def test_late_failure_restores_parked_sets_and_keeps_the_older_set(tmp_path: Pat
     assert (root / "data" / ".installing").exists()
 
 
+@pytest.mark.slow
 def test_full_update_keeps_existing_tool_when_kit_has_no_material_for_it(tmp_path: Path):
     root = _installed_v1(tmp_path)
     _write(root / "tools" / "node" / "bin" / "node", '#!/bin/sh\necho v22.0.0\n', 0o755)
@@ -396,6 +406,7 @@ def test_package_version_file_carries_commit_once(tmp_path: Path):
     assert check.returncode == 0, check.stdout + check.stderr
 
 
+@pytest.mark.slow
 def test_export_public_version_is_version_only(tmp_path: Path):
     if not (ROOT / "scripts" / "export_public.sh").is_file():
         pytest.skip("公開の書き出しのスクリプトは内部リポだけにある")
@@ -492,12 +503,18 @@ def test_macos_parts_install_tools_side_and_system_side_parts(tmp_path: Path):
     assert "brew install --cask libreoffice" not in calls
 
 
-def test_macos_parts_stop_when_node_checksum_differs_or_brew_is_missing(tmp_path: Path):
+def test_macos_parts_stop_when_node_checksum_differs(tmp_path: Path):
     root, env = _macos_parts_root(tmp_path)
     shasums = next((tmp_path / "dist").glob("*/SHASUMS256.txt"))
     shasums.write_text("0" * 64 + "  other\n", encoding="utf-8")
     r = subprocess.run(["bash", str(root / "scripts" / "install_macos_parts.sh")], cwd=root, env=env, capture_output=True, text=True)
     assert r.returncode != 0 and "sha256" in r.stderr and not (root / "tools" / "node").exists()
+
+
+@pytest.mark.skipif(any(Path(p).exists() for p in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew")),
+                    reason="本物の Homebrew が決まった場所にある機械では「無いとき」を作れない")
+def test_macos_parts_stop_when_brew_is_missing(tmp_path: Path):
+    root, env = _macos_parts_root(tmp_path)
     (tmp_path / "fakebin" / "brew").unlink()
     env["PATH"] = f"{tmp_path / 'fakebin'}:/usr/bin:/bin"
     r = subprocess.run(["bash", str(root / "scripts" / "install_macos_parts.sh")], cwd=root, env=env, capture_output=True, text=True)
@@ -533,3 +550,67 @@ def test_package_build_places_precheck_and_sha256_next_to_archive(tmp_path: Path
     name = "sherpa-1.2.3-precheck-pub123456.sh"
     assert f"cp dist/package-stage/Sherpa/precheck.sh dist/{name}" in out
     assert f"sha256sum {name} > {name}.sha256" in out
+
+
+def test_chromium_fingerprint_reads_the_app_folder_first(tmp_path: Path, monkeypatch):
+    """Chromium の指紋は、アプリのフォルダの tools/ms-playwright を先に測る（無ければホームの既定の置き場）。"""
+    sys.path.insert(0, str(PKG_TOOL.parent))
+    import pkg_tool
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "home" / ".cache" / "ms-playwright" / "chromium-1000").mkdir(parents=True)
+    assert pkg_tool._measure_chromium(tmp_path, False, "linux_x86_64") == "chromium-1000"
+    (tmp_path / "tools" / "ms-playwright" / "chromium-1300").mkdir(parents=True)
+    assert pkg_tool._measure_chromium(tmp_path, False, "linux_x86_64") == "chromium-1300"
+
+
+_PW_PARTS = ("chromium-1228/chrome-linux64/chrome", "chromium_headless_shell-1228/chrome-linux/headless_shell",
+             "ffmpeg-1011/ffmpeg-linux")
+# 手順書を直す前の移し方（chromium-* だけ）。手順書の形と比べるために残す。
+_OLD_MOVE = "mkdir -p <作業フォルダ>/Sherpa/tools/ms-playwright\nmv ~/.cache/ms-playwright/chromium-* <作業フォルダ>/Sherpa/tools/ms-playwright/\n"
+
+
+def _manual_move_block() -> str:
+    """docs/manual/40-運用.md の、ホームの Chromium を tools/ms-playwright へ移すコードの塊。"""
+    text = (ROOT / "docs" / "manual" / "40-運用.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"```bash\n(.*?)```", text, re.DOTALL)
+    return next(b for b in blocks if "mv ~/.cache/ms-playwright/" in b)
+
+
+def _chromium_kit_fingerprint(tmp_path: Path) -> str:
+    sys.path.insert(0, str(PKG_TOOL.parent))
+    import pkg_tool
+    src = tmp_path / "pw-src"
+    for rel in _PW_PARTS:
+        _write(src / rel, "x", 0o755)
+    kit = tmp_path / "kit"
+    (kit / "chromium").mkdir(parents=True)
+    _write(kit / "wheels" / "COLLECTED-WITH-PYTHON-VERSION.txt", "3.12.3\n")
+    with tarfile.open(kit / "chromium" / "ms-playwright-chromium.tar.gz", "w:gz") as tf:
+        for top in sorted({rel.split("/", 1)[0] for rel in _PW_PARTS}):
+            tf.add(src / top, arcname=top)
+    return pkg_tool.derive_from_kit(ROOT, kit, "linux_x86_64", {"CODEX_PIN_VERSION": "0"})["chromium"]
+
+
+@pytest.mark.parametrize("how,matches", [("manual", True), ("kit", True), ("old_manual", False)])
+def test_chromium_moved_by_the_manual_matches_the_kit_fingerprint(tmp_path: Path, monkeypatch, how, matches):
+    """手順書どおりにホームから移した置き場・閉域キットで入れた置き場の指紋が、キットの指紋と同じになる（直す前の移し方では食い違う）。"""
+    sys.path.insert(0, str(PKG_TOOL.parent))
+    import pkg_tool
+    expected = _chromium_kit_fingerprint(tmp_path)
+    root, home = tmp_path / "Sherpa", tmp_path / "home"
+    root.mkdir()
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    monkeypatch.setenv("HOME", str(home))
+    if how == "kit":
+        (root / "tools" / "ms-playwright").mkdir(parents=True)
+        with tarfile.open(tmp_path / "kit" / "chromium" / "ms-playwright-chromium.tar.gz") as tf:
+            tf.extractall(root / "tools" / "ms-playwright", filter="data")
+    else:
+        for rel in _PW_PARTS:
+            _write(home / ".cache" / "ms-playwright" / rel, "x", 0o755)
+        block = (_manual_move_block() if how == "manual" else _OLD_MOVE).replace("<作業フォルダ>/Sherpa", str(root))
+        subprocess.run(["bash", "-euc", block], check=True, env={**os.environ, "HOME": str(home)})
+    got = pkg_tool._measure_chromium(root, False, "linux_x86_64")
+    bad = pkg_tool.mismatches({"chromium": expected}, {"chromium": got}, "今の環境")
+    assert (bad == []) is matches, (expected, got, bad)

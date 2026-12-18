@@ -1,0 +1,35 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "ERROR",
+   "起動時シード: OpenAI 接続先の env 設定が不正なため取り込みません。OpenAI 系の通信を停止します（env を修正して再起動してください）: 接続先が「OpenAI 本家」以外のときは、接続先 URL（openai_base_url）が必要です"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": "接続先が「OpenAI 本家」以外のときは、接続先 URL（openai_base_url）が必要です"
+ },
+ "env_changed": []
+}

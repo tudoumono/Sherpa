@@ -6,6 +6,7 @@ import pathlib
 import pty
 import shutil
 import subprocess
+import termios
 import time
 
 import pytest
@@ -45,6 +46,15 @@ def sandbox(tmp_path):
     return app, env, data
 
 
+def _open_pty():
+    """疑似端末を開く。打った字は端末へ返さない（返した字を誰も読まないと、macOS では終了時に端末を閉じる所で止まる）。"""
+    master, slave = pty.openpty()
+    attrs = termios.tcgetattr(slave)
+    attrs[3] &= ~termios.ECHO
+    termios.tcsetattr(slave, termios.TCSANOW, attrs)
+    return master, slave
+
+
 def _run(app, env, *, lines=None, **extra):
     """lines があれば疑似端末の標準入力へ打つ。無ければ標準入力は端末でない。"""
     env = {**env, **extra}
@@ -52,7 +62,7 @@ def _run(app, env, *, lines=None, **extra):
     if lines is None:
         return subprocess.run(cmd, cwd=app, env=env, stdin=subprocess.DEVNULL, capture_output=True,
                               text=True, timeout=60)
-    master, slave = pty.openpty()
+    master, slave = _open_pty()
     p = subprocess.Popen(cmd, cwd=app, env=env, stdin=slave, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, start_new_session=True)
     os.close(slave)
@@ -104,7 +114,7 @@ def test_nuke_skip_token_and_production(sandbox):
 
 def _interactive(app, env, first, answer_for):
     """疑似端末で対話する: first を打ち、プロンプトに出た語を answer_for(出力) で返信する。"""
-    master, slave = pty.openpty()
+    master, slave = _open_pty()
     p = subprocess.Popen(["bash", str(app / "scripts" / "nuke.sh")], cwd=app, env=env, stdin=slave,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     os.close(slave)
@@ -157,3 +167,21 @@ def test_nuke_env_file_production_fixed_countdown_and_random_code(sandbox, tmp_p
     assert "確認コード:" in out and re.search(r"確認コード: \d{6}", out) and not _alive(data), out
     rc, out = _interactive(app, env, "yes", lambda o: "sherpa")   # 固定語では通らない
     assert "名前が一致しません" in out
+
+
+@pytest.mark.parametrize("body", [
+    "COMPOSE_PROJECT_NAME=sherpa-new\nSHERPA_COMPOSE_PROJECT=sherpa-mvp\n",
+    "SHERPA_COMPOSE_PROJECT=sherpa-new\n",
+], ids=["compose-only-new", "sherpa-only-new"])
+def test_nuke_stops_when_volume_names_disagree(sandbox, tmp_path, body):
+    """箱の名前が食い違えば、確認を省く指定でも何も消さない（compose も呼ばない）。"""
+    app, env, data = sandbox
+    shutil.copy(ROOT / "docker-compose.yml", app / "docker-compose.yml")
+    log = tmp_path / "docker.log"
+    (tmp_path / "bin" / "docker").write_text(f'#!/bin/sh\necho "$*" >> "{log}"\nexit 0\n')
+    envfile = tmp_path / "named.env"
+    envfile.write_text(body)
+    env = {k: v for k, v in env.items() if k not in ("COMPOSE_PROJECT_NAME", "SHERPA_COMPOSE_PROJECT")}
+    r = _run(app, {**env, "SHERPA_ENV_FILE": str(envfile)}, YES=TOKEN)
+    assert r.returncode == 2 and _alive(data) and "食い違っています" in r.stderr and "何も消していません" in r.stderr
+    assert not log.exists() or "down" not in log.read_text()

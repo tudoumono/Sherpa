@@ -92,6 +92,7 @@ def _ports_block(p: list[int]) -> str:
 
 
 # (追記する設定, 追加 env, 期待 rc==0, stdout に含む, stderr に含む)
+@pytest.mark.slow
 @pytest.mark.parametrize("extra,env,ok,out_needles,err_needles", [
     (lambda p: f"ES_URL=http://localhost:{p[1]}\nNEO4J_URI=bolt://127.0.0.1:{p[2]}\n", {}, True, ["一致"], []),
     # compose は p[0]・アプリは別ポートの localhost ＝ 他人の PostgreSQL へ繋ぐ構成
@@ -114,6 +115,7 @@ def test_check_ports_consistency_and_remote_checks(tmp_path: Path, extra, env, o
     assert "Traceback" not in r.stderr   # 不正な URL でも traceback だけを残して落ちない
 
 
+@pytest.mark.slow
 def test_check_ports_invalid_port_and_occupied_ports(tmp_path: Path):
     p = _free_ports(5)
     r = _run_check(tmp_path, _ports_block(p).replace(f"PGPORT={p[0]}", "PGPORT=70000"))
@@ -151,7 +153,7 @@ def test_check_ports_remote_reachable_is_ok(tmp_path: Path):
 
 def test_default_targets_follow_port_variables(monkeypatch):
     """アプリ側の既定は「ポートは 1 変数」: PGPASSWORD＞POSTGRES_PASSWORD、ES/Neo4j は各ポート変数に追随・明示 URL が優先。"""
-    from sherpa import es_index
+    from sherpa import path_rules; from sherpa.es import base
     from sherpa.ingest import world_neo4j
     from sherpa.providers.codex import mcp
     from sherpa.store import db
@@ -164,16 +166,21 @@ def test_default_targets_follow_port_variables(monkeypatch):
     assert "password=explicit" in db._dsn()
     monkeypatch.setenv("PGPORT", "15432")
     assert "port=15432" in db._dsn()
-    assert es_index._url() == "http://localhost:9200" and world_neo4j.default_neo4j_uri() == "bolt://localhost:7687"
+    assert base._url() == "http://localhost:9200" and world_neo4j.default_neo4j_uri() == "bolt://localhost:7687"
     monkeypatch.setenv("SHERPA_ES_PORT", "19200")
     monkeypatch.setenv("SHERPA_NEO4J_BOLT_PORT", "17687")
-    assert es_index._url() == "http://localhost:19200" and world_neo4j._env()["uri"] == "bolt://localhost:17687"
-    env = mcp._mcp_env("test", None)   # Codex MCP サブプロセスも親と同じ ES/Neo4j へ繋ぐ
+    assert base._url() == "http://localhost:19200" and world_neo4j._env()["uri"] == "bolt://localhost:17687"
+    env = mcp._mcp_env("test", None, rules=path_rules.EMPTY)   # Codex MCP サブプロセスも親と同じ ES/Neo4j へ繋ぐ（除外の設定は DB から読ませない）
     assert env["ES_URL"] == "http://localhost:19200" and env["NEO4J_URI"] == "bolt://localhost:17687"
     monkeypatch.setenv("ES_URL", "http://search.example.local:9200/")
     monkeypatch.setenv("NEO4J_URI", "bolt://graph.example.local:7687")
-    assert es_index._url() == "http://search.example.local:9200"
+    assert base._url() == "http://search.example.local:9200"
     assert world_neo4j._env()["uri"] == "bolt://graph.example.local:7687"
+
+
+def _edit_in_place(expr: str, path: Path) -> str:
+    """ファイルを sed で書き換えるシェルの文（GNU と BSD で `-i` の書き方が違うので使わない）。"""
+    return f'sed -e "{expr}" "{path}" > "{path}.new" && cat "{path}.new" > "{path}"'
 
 
 @pytest.mark.parametrize("tool", ["ss", "lsof"])
@@ -185,11 +192,11 @@ def test_check_ports_recognizes_own_app_listener(tmp_path: Path, tool: str):
         (bin_dir / "ss").write_text(
             "#!/usr/bin/env bash\necho 'LISTEN 0 2048 127.0.0.1:18765 0.0.0.0:* users:((\"python3\",pid=4244,fd=3),"
             "(\"python3\",pid=4243,fd=3),(\"python3\",pid=4242,fd=3))'\n", encoding="utf-8")
-        edit = f'sed -e "s/pid=4242/pid=$$/" -i "{bin_dir}/ss"'
+        edit = _edit_in_place("s/pid=4242/pid=$$/", bin_dir / "ss")
     else:
         (bin_dir / "ss").write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
         (bin_dir / "lsof").write_text("#!/usr/bin/env bash\nprintf 'p4242\\ncbash\\nf3\\n'\n", encoding="utf-8")
-        edit = f'sed -e "s/p4242/p$$/" -i "{bin_dir}/lsof"'
+        edit = _edit_in_place("s/p4242/p$$/", bin_dir / "lsof")
     for f in bin_dir.iterdir():
         f.chmod(0o755)
     run_dir = tmp_path / "run"

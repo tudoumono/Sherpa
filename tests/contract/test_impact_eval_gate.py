@@ -24,6 +24,7 @@ def _scores(questions, graph):
     return eval_gate.score_all(questions, {q["id"]: graph.answer(q) for q in questions})
 
 
+@pytest.mark.slow
 def test_gold_is_meaningful(eval_set):
     questions, _ = eval_set
     assert len(questions) == 40

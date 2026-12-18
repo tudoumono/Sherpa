@@ -1,8 +1,8 @@
 """思考プロバイダの registry（頭脳選択）。
 
-`get_provider` / `provider_info` / `AGENT_PROVIDERS` / `_select_provider` / `_UnwiredProvider` を持つ。
+`get_provider` / `provider_info` / `AGENT_PROVIDERS` / `_select_provider` / `_UnwiredProvider` を持つ。回答は Codex だけ。
 各 Provider クラスは `from sherpa import agents as _facade` で呼び出し時に解決する（`sherpa.agents` の差し替えを効かせる・循環 import 回避）。
-  base.py＝共通土台、prompts.py＝プロンプト、simple.py＝簡易、codex/＝Codex 経路。
+  base.py＝共通土台、prompts.py＝プロンプト、codex/＝Codex 経路。
 設計: docs/design/chat.md「2つの頭脳と、頭脳の選び方」
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ import shutil
 from typing import Iterator
 
 from .. import layer as layer_mod
-from .base import Ctx, Provider, _node, _plain_run
+from .base import CODEX_CLI_MISSING_HOWTO, Ctx, Provider, _node
 
 
 class _UnwiredProvider(Provider):
@@ -20,12 +20,7 @@ class _UnwiredProvider(Provider):
     def __init__(self, name: str, howto: str):
         self.label, self.model, self.howto = name, "", howto
 
-    def _plain_text(self, message: str = "") -> str:
-        return f"{self.label} はまだ接続されていません。{self.howto}"
-
     def run(self, ctx: Ctx) -> Iterator[dict]:
-        if not ctx.knowledge:  # オフでも未接続を正直に返す（出典枠は出さない）
-            yield from _plain_run(self, ctx); return
         yield _node("connect", "think", f"{self.label} に接続", self.howto, "active")
         env = {"lens": "qa", "headline": f"{self.label} はまだ接続されていません。{self.howto}",
                "summary": {"total": 0}, "data": {}, "sources": [],
@@ -39,8 +34,8 @@ class _UnwiredProvider(Provider):
 
 # 有効な agent（頭脳）値の allowlist（PUT /settings の検証・chat.turn 監査の正規化で共有する）。
 # `heuristic`/`gemini`/`bedrock`/`openai`/`ollama` は選べない値で、履歴が自分の名前で残るよう置く（PUT では選べない）。
-# 実行側（`_select_provider`）は `codex`/`simple` 以外を `_UnwiredProvider`（選び直しの案内）にし、監査 detail ではここに無い非空の値を "unknown" にする。
-AGENT_PROVIDERS = frozenset({"heuristic", "codex", "simple", "openai", "ollama", "gemini", "bedrock"})
+# 実行側（`_select_provider`）は `codex` 以外を `_UnwiredProvider`（選び直しの案内）にし、監査 detail ではここに無い非空の値を "unknown" にする。
+AGENT_PROVIDERS = frozenset({"heuristic", "codex", "openai", "ollama", "gemini", "bedrock"})
 
 
 def _codex_openai_compat_block_reason(s: dict, *, explicit_openai_api_key: str | None = None,
@@ -48,7 +43,7 @@ def _codex_openai_compat_block_reason(s: dict, *, explicit_openai_api_key: str |
     """Codex(OpenAI) 構成で、実際の接続先（`llm.openai_endpoint_kind()`）が既定以外（Azure OpenAI 等）のときに実行できない理由を返す（`None`＝実行できる）。
     `_select_provider` と `routers/system.py::settings_test` が共有する。
     `explicit_openai_api_key`（接続テスト専用）は未保存の入力キーで試すための override（保存も監査ログもしない）。モデル名は常に `model_catalog.resolve_model` の解決値を使う。
-    判定順（早い者勝ち）: ① 接続先が既定なら対象外 ② サンドボックス無効なら拒否（fallback 経路は接続先リダイレクト未対応）③ base URL の妥当性（`llm.assert_openai_base_url_allowed`）④ 実キーが無ければ拒否 ⑤ `codex_model` が組み込み既定のままなら拒否（デプロイ名でなく既定名を送って 404 になるため）。
+    判定順（早い者勝ち）: ① 接続先が不正（`keys.openai_key_target` が None）なら拒否 ② 接続先が既定なら対象外 ③ サンドボックス無効なら拒否（fallback 経路は接続先リダイレクト未対応）④ 実キーが無ければ拒否 ⑤ `codex_model` が組み込み既定のままなら拒否（デプロイ名でなく既定名を送って 404 になるため）。
     `system_settings`（省略可）: 渡したスナップショットでキー・モデル両方を解決する（省略時は1回だけ読む）。
     """
     from sherpa import agent_constructs, llm, model_catalog
@@ -56,20 +51,14 @@ def _codex_openai_compat_block_reason(s: dict, *, explicit_openai_api_key: str |
     from .codex.sandbox import _codex_sandbox_enabled
     # 接続先の判定を含め、この判定全体を1回のスナップショット（`sys_s`）だけで行う。
     sys_s = system_settings if system_settings is not None else _store.get_system_settings()
-    # `openai_endpoint_kind()` は破損値で ValueError を送出しうる＝捕捉して「未接続」の理由として返す。
-    try:
-        eff_kind = llm.openai_endpoint_kind(sys_s)
-    except ValueError:
+    from sherpa import keys as _keys
+    # 接続先の判定は種別の分岐より前に `keys.openai_key_target` だけで行う。
+    if _keys.openai_key_target(sys_s) is None:
         return "接続先の設定が不正です。管理者に確認してください"
-    if eff_kind == "openai":
+    if llm.openai_endpoint_kind(sys_s) == "openai":
         return None
     if not _codex_sandbox_enabled():
         return "Azure OpenAI 等の接続先は Codex サンドボックス有効時のみ対応です"
-    try:
-        llm.assert_openai_base_url_allowed(llm.openai_base_url(sys_s))
-    except ValueError:
-        return "接続先 URL が不正です（https のみ）"
-    from sherpa import keys as _keys
     # codex は strict=True で解決する（不正な cloud_provider のまま既定 openai へ倒れてキーを送らない）。接続テストの未保存キーは strict 判定を経由しない。
     if explicit_openai_api_key:
         openai_api_key = explicit_openai_api_key
@@ -80,7 +69,7 @@ def _codex_openai_compat_block_reason(s: dict, *, explicit_openai_api_key: str |
             return str(e)
     if not agent_constructs.is_real_api_key(openai_api_key):
         return f"{_keys.NO_CENTRAL_KEY_MESSAGE}（Azure 等の接続先の認証にも使います）"
-    codex_model = model_catalog.resolve_model("codex", "codex", None, system_settings=sys_s)
+    codex_model = model_catalog.codex_model("openai", sys_s)
     if not codex_model or codex_model == model_catalog.hardcoded_fallback("codex", "codex"):
         return ("管理画面の「使えるモデル」で Codex に接続先（Azure 等）のデプロイ名を登録してください"
                 "（gpt-5.5 のままでは送信できません）")
@@ -92,11 +81,13 @@ def openai_direct_block_reason(key: str | None, system_settings: dict | None = N
     """「OpenAI 直結」構成（Codex を介さず OpenAI へ直接送る全消費者共通）の送信前チェック。ブロック理由を返す。問題無ければ `None`。
     `key` は解決済みの値、`usage`（既定 "chat"）は実際に送信するモデルカタログの用途（呼び出し側が送信するのと同じ用途を渡す）。
     モデルはキー検証に通った後でこの関数内で解決する（キー未設定時にモデル解決を経由させない）。
-    ① `key` が `is_real_api_key()` を満たさない（未設定・空白・プレースホルダ）なら拒否 ② 接続先が既定以外かつ `usage` のモデルが未解決/組み込み既定なら拒否 ③ 非文字列の破損値で `ValueError` なら未接続として拒否。
+    ① `key` が `is_real_api_key()` を満たさない（未設定・空白・プレースホルダ）なら拒否（中央キーがあり接続先の保存値が不正なら接続先の不正として） ② 接続先が既定以外かつ `usage` のモデルが未解決/組み込み既定なら拒否 ③ 非文字列の破損値で `ValueError` なら未接続として拒否。
     新しい消費者もここを経由させる（迂回経路を作らない）。
     """
     from sherpa import agent_constructs, keys as _keys, llm, model_catalog
     if not agent_constructs.is_real_api_key(key):
+        if _keys.central_key_on_invalid_endpoint(system_settings):
+            return "接続先の設定が不正です。管理者に確認してください"
         return _keys.NO_CENTRAL_KEY_MESSAGE
     model = model_catalog.resolve_model("openai", usage, None, system_settings=system_settings)
     try:
@@ -122,36 +113,6 @@ def _codex_ollama_sandbox_disabled_reason() -> str | None:
            "サンドボックスを有効に戻すか、頭脳の設定で「Ollama」単体を選んでください。")
 
 
-def _select_simple(sys_s: dict) -> Provider:
-    """簡易（検索して答える）の頭脳。使う AI は管理者設定「外部からの簡易回答に使う AI」。接続先の許可判定（SSRF）は `_resolve_llm` に集約。"""
-    from sherpa import agents as _facade
-    from sherpa import simple_chat
-    try:
-        llm_provider, llm_model, endpoint, headers = simple_chat._resolve_llm(sys_s)
-    except simple_chat.LLMUnavailable as e:
-        return _facade._UnwiredProvider("簡易（検索して答える）", str(e))
-    return _facade.SimpleProvider(llm_provider, llm_model, endpoint, headers, system_settings=sys_s)
-
-
-def plain_provider_for(settings: dict | None, system_settings: dict) -> Provider | None:
-    """資料参照オフのターンの頭脳。Codex 構成・簡易のとき、簡易と同じ AI を道具なしで呼ぶ `PlainChatProvider`（未接続なら `_UnwiredProvider`）を返す。それ以外の構成は `None`（呼び出し側が通常の `get_provider` を使う）。"""
-    from sherpa import agent_constructs
-    from sherpa import agents as _facade
-    from sherpa import simple_chat
-    try:
-        agent = agent_constructs.effective_agent(settings or {}, system_settings=system_settings)
-    except Exception:
-        return None
-    if agent not in ("codex", "simple"):
-        return None
-    try:
-        llm_provider, llm_model, endpoint, headers = simple_chat._resolve_llm(system_settings)
-    except simple_chat.LLMUnavailable as e:
-        return _facade._UnwiredProvider("通常チャット（資料参照オフ）", str(e))
-    from .simple import PlainChatProvider
-    return PlainChatProvider(llm_provider, llm_model, endpoint, headers, system_settings=system_settings)
-
-
 def _select_provider(s: dict, system_settings: dict | None = None) -> Provider:
     from sherpa import agent_constructs
     from sherpa import agents as _facade  # 実行時解決
@@ -167,8 +128,7 @@ def _select_provider(s: dict, system_settings: dict | None = None) -> Provider:
     if agent == "codex":
         # Codex CLI 不在は未接続として正直に返す。
         if not shutil.which("codex"):
-            return _facade._UnwiredProvider(
-                "Codex", "Codex CLI が見つかりません（閉域キットの tools/codex か npm で導入）")
+            return _facade._UnwiredProvider("Codex", CODEX_CLI_MISSING_HOWTO)
         # Codex(Ollama) は Codex CLI を Ollama へ向ける。接続先は `ollama_url` 設定を使う。
         # 宛先ポリシー（loopback または admin allowlist）をここで検証し、不許可なら未接続として返す。
         ollama_base_url = None
@@ -213,7 +173,7 @@ def _select_provider(s: dict, system_settings: dict | None = None) -> Provider:
                 except _keys.InvalidCloudProviderConfigError as e:
                     return _facade._UnwiredProvider("Codex（OpenAI 互換の接続先）", str(e))
         from sherpa import model_catalog
-        codex_model = model_catalog.resolve_model("codex", "codex", None, system_settings=sys_s)
+        codex_model = model_catalog.codex_model(codex_provider_choice, sys_s)
         # Codex(Ollama) で既定の OpenAI 向けの名前のままなら、実行前に理由を返す。
         if ollama_base_url is not None and (
                 not codex_model or codex_model == model_catalog.hardcoded_fallback("codex", "codex")):
@@ -229,10 +189,7 @@ def _select_provider(s: dict, system_settings: dict | None = None) -> Provider:
                                          openai_api_key=openai_api_key, system_settings=sys_s)
         except model_catalog.InvalidModelNameError as e:
             return _facade._UnwiredProvider("Codex", f"モデル名が不正です（{e}）")
-    if agent == "simple":
-        return _select_simple(sys_s)
-    return _facade._UnwiredProvider(
-        "AI の選択", "選べる AI は「簡易」か「Codex 調査」です。設定画面で選び直してください。")
+    return _facade._UnwiredProvider("AI の選択", f"agent の値が不正です（{agent!r}）。回答は Codex だけです。")
 
 
 def get_provider(settings: dict | None = None, system_settings: dict | None = None) -> Provider:

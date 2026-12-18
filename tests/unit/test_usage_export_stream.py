@@ -42,6 +42,11 @@ def _aux(i):
             "input_tokens": i, "calls": 1, "elapsed_ms": 3, "uid": "user1", "conversation_id": 1}
 
 
+def test_deleted_conversation_rows_keep_their_name_in_aux_calls():
+    assert UE._aux_row({**_aux(0), "kind": "chat-deleted"})[1] == "chat-deleted"
+    assert UE._aux_row({**_aux(0), "kind": "社内の名前"})[1] == "（その他）"
+
+
 def test_streamed_zip_matches_one_shot_encoding():
     turns = [_row(1, 11), _row(1, 12, codex=False), _row(2, 21), _row(7, 71), _row(7, 72)]
     aux = [_aux(i) for i in range(3)]
@@ -53,16 +58,15 @@ def test_streamed_zip_matches_one_shot_encoding():
                         retrieved_at=datetime(2026, 10, 2, tzinfo=timezone.utc), app_ver="0.19.5")
     zf = zipfile.ZipFile(buf)
 
-    agents, tools = [], []
+    tools = []
     for r in turns:
         act = r["answer"]["activity"]
         if act and act.get("source") == "codex_rollout":
             for label, agent in label_agents(act["agents"]):
-                agents.append(UE._agent_row(r["conversation_id"], r["message_id"], label, agent))
                 for name, t in merge_tools(agent.get("tools")).items():
                     tools.append(UE._tool_row(r["conversation_id"], r["message_id"], label, name, t))
     assert zf.read("turns.csv") == UE._csv_bytes(UE._TURNS_HEADER, [UE._turns_row(r, r["answer"]) for r in turns])
-    assert zf.read("agents.csv") == UE._csv_bytes(UE._AGENTS_HEADER, agents)
+    assert "agents.csv" not in zf.namelist()
     assert zf.read("tools.csv") == UE._csv_bytes(UE._TOOLS_HEADER, tools)
     assert zf.read("aux_calls.csv") == UE._csv_bytes(UE._AUX_HEADER, [UE._aux_row(r) for r in aux])
     assert zf.read("daily.csv") == UE._csv_bytes(UE._DAILY_HEADER, UE._daily_rows(summary))
@@ -87,5 +91,5 @@ def test_streamed_zip_with_no_rows_keeps_header_only_files():
                         retrieved_at=datetime(2026, 10, 2, tzinfo=timezone.utc), app_ver=None)
     zf = zipfile.ZipFile(buf)
     assert zf.read("turns.csv") == UE._csv_bytes(UE._TURNS_HEADER, [])
-    assert zf.read("agents.csv") == UE._csv_bytes(UE._AGENTS_HEADER, [])
+    assert "agents.csv" not in zf.namelist()
     assert not [n for n in zf.namelist() if n.startswith("activity/")]

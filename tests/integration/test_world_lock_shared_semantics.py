@@ -1,7 +1,7 @@
 """`store.db.world_lock_shared`（共有 advisory lock）の実 PostgreSQL 相互排他検証（要 Postgres）。
 
 読み取り専用処理（`sherpa/doc_ledger.py`・`sherpa/routers/documents.py` 等）が rebind
-（`sherpa.ingest.worker` の排他 `world_lock`）との TOCTOU を避けるために使う共有ロックの意味論
+（`sherpa.ingest.runs` の排他 `world_lock`）との TOCTOU を避けるために使う共有ロックの意味論
 そのものを、複数コネクションで実測する:
 
   1. 共有ロック同士は並行できる（読み取り専用処理同士がブロックし合わない）。

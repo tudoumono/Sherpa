@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from sherpa import answer_shape, investigation_summary, chat_service, stop_kind
+from sherpa import answer_shape, investigation_summary, chat_finalize, stop_kind
 from sherpa.providers.codex.continuation import _pick_codex_headline
 from sherpa.providers.codex.structured import split_review_preamble
 from sherpa.store.shares import _safe_share_answer
@@ -14,9 +14,9 @@ _DECISION = {"lens": "qa", "reason": "test"}
 def test_finalize_keeps_codex_body_and_puts_no_sources_into_notices():
     body = "原因は設定値の不一致です。\n\n参照した資料: なし"
     env = {"headline": body, "summary": {"total": 0}, "data": {"citations": []}, "sources": [],
-           "codex_multi_agent": True, "scope": {"scope_paths": [], "layer": "both", "layer_applied": True,
+           "codex_result": True, "scope": {"scope_paths": [], "layer": "both", "layer_applied": True,
                                                 "depth_profile": "max"}}
-    out = chat_service._finalize(env, _DECISION, "質問")
+    out = chat_finalize._finalize(env, _DECISION)
     assert out["body"] == body and out["answer_schema"] == 2
     assert [n["kind"] for n in out["notices"]] == ["no_sources"]
     assert out["headline"] == out["notices"][0]["text"] + "\n\n" + body
@@ -26,12 +26,12 @@ def test_finalize_keeps_codex_body_and_puts_no_sources_into_notices():
 @pytest.mark.parametrize("env", [
     {"limits": {"wall_clock_hit": True}},
     {"limits": {"ledger_incomplete": True}},
-    {"limits": {"wall_clock_hit": True}, "codex_multi_agent": True},
+    {"limits": {"wall_clock_hit": True}, "codex_result": True},
     {"codex_stopped_early": True},
 ])
 def test_timeout_and_unfinished_ledger_never_resolve_to_completed(env):
     env = {"headline": "回収済みの回答です。", "data": {}, **env}
-    out = chat_service._finalize(env, _DECISION, "質問")
+    out = chat_finalize._finalize(env, _DECISION)
     assert out["completion"] == "partial"
     assert out["stop_kind"] in ("timeout", "codex_partial") and out["stop_kind"] != "completed"
     assert out["body"] == "回収済みの回答です。"
@@ -67,7 +67,7 @@ def test_investigation_summary_lists_limits_unconfirmed_and_broken_items_in_plai
     """確認できた／できなかった項目（51 件目以降は「ほか N 件」）・壊れた項目が、利用者向けの文で並ぶ。道具の打ち切りと調べた量は回答に出さず、調査の記録に残す。"""
     unconfirmed = [{"item": f"項目{i}", "reason": "検索が失敗し、確認できませんでした"} for i in range(53)]
     env = {"headline": "回答です。", "data": {},
-           "limits": {"search_truncated": 2, "total_budget_hit": True, "wall_clock_hit": True, "duplicate_tool_call": 0},
+           "limits": {"search_truncated": 2, "total_budget_hit": True, "wall_clock_hit": True, "repeated_tool_call": 0},
            "investigation": {"counts": {"source_confirmed": 3, "unverified": 53}, "unconfirmed_items": unconfirmed,
                              "invalid": ["x1", "x2"], "effort": {"searches": 7, "docs_read": 4}}}
     items = answer_shape.seal(env)["investigation_summary"]["items"]
@@ -113,7 +113,8 @@ def test_summary_hides_sensitive_names_shows_broken_overflow_and_share_keeps_cou
 
 _NEW_SHAPE = {
     "referenced_docs": [{"path": "docs/a.md", "ranges": [[3, 9], [0, 1], "x"], "unopened": True},
-                        {"path": "src/secrets/.env", "ranges": [[1, 2]]}, {"path": 5}],
+                        {"path": "src/secrets/.env", "ranges": [[1, 2]]}, {"path": 5},
+                        {"path": "docs/m.md", "mentioned_only": True}, {"path": "docs/n.md", "mentioned_only": "yes"}],
     "referenced_docs_more": 2,
     "impact_list": {"v": 1, "traced": True, "reasons": ["深さの上限で打ち切りました"],
                     "rows": [{"name": "OrderBatch", "path": "src/OrderBatch.java", "role": "origin", "state": "used"},
@@ -126,7 +127,9 @@ _NEW_SHAPE = {
 def test_new_shape_fields_are_shared_with_names_and_survive_seal():
     shared = _safe_share_answer(answer_shape.seal({"lens": "qa", "headline": "本文", "sources": [], **_NEW_SHAPE}))
     assert shared["referenced_docs"] == [{"path": "docs/a.md", "ranges": [[3, 9]], "unopened": True},
-                                         {"path": "src/secrets/.env", "ranges": [[1, 2]], "unopened": False}]
+                                         {"path": "src/secrets/.env", "ranges": [[1, 2]], "unopened": False},
+                                         {"path": "docs/m.md", "ranges": [], "unopened": False, "mentioned_only": True},
+                                         {"path": "docs/n.md", "ranges": [], "unopened": False}]
     assert "referenced_docs_hidden" not in shared and shared["referenced_docs_more"] == 2
     il = shared["impact_list"]
     assert [r["name"] for r in il["rows"]] == ["OrderBatch", "src/secrets/.env"] and "hidden" not in il and il["traced"] is True
@@ -150,18 +153,25 @@ def test_old_answers_get_no_new_fields_and_stay_unfaked():
 def test_received_share_read_path_keeps_names_in_new_fields():
     from sherpa.store.shares import _strip_shared_message
     out = _strip_shared_message({"role": "assistant", "answer": {"headline": "本文", **_NEW_SHAPE}})["answer"]
-    assert [r["path"] for r in out["referenced_docs"]] == ["docs/a.md", "src/secrets/.env"]
+    assert [r["path"] for r in out["referenced_docs"]] == ["docs/a.md", "src/secrets/.env", "docs/m.md", "docs/n.md"]
     assert "referenced_docs_hidden" not in out and "found_docs_hidden" not in out
 
 
-def test_plan_style_summary_leaves_unconfirmed_items_to_the_body_and_keeps_quality_notes():
-    """計画書の方式（C-check）では、確認できなかった項目は本文の補足に出るので要約に重ねない。主張を推定に下げた知らせは残す。"""
+def test_plan_style_summary_shows_counts_and_unconfirmed_items_and_keeps_quality_notes():
+    """計画書の方式（C-check）でも、件数 1 項目と確認できなかった項目を要約に出す（秘匿名は件数だけ）。主張を推定に下げた知らせも残す。"""
     env = {"headline": "回答", "limits": {"claims_unmatched": 1, "search_truncated": 3},
-           "investigation": {"ledger": "plan", "unconfirmed_items": [{"item": "対象A", "reason": "範囲外"}]}}
+           "investigation": {"ledger": "plan", "plan_counts": {"total": 5, "confirmed": 2, "unconfirmed": 2, "unstarted": 1},
+                             "plan_unverified_items": [{"item": "対象A", "reason": "範囲外"}, {"item": "credentials.xlsx", "reason": "無い"},
+                                                       {"item": "対象F", "reason": "記載の形が読み取れず、確かめられませんでした"}],
+                             "unconfirmed_items": [{"item": "対象G", "reason": "別の一覧"}]}}
     texts = [(i["label"], i["text"]) for i in answer_shape.seal(env)["investigation_summary"]["items"]]
-    assert not any(label == "確認できなかった項目" for label, _t in texts)
+    assert ("調べた項目", "対象 5 件のうち、確かめた 2 件・確かめられなかった 2 件・未着手 1 件") in texts
+    assert ("確認できなかった項目", "対象A（範囲外）") in texts
+    assert ("確認できなかった項目", "名前を表示できない項目 1 件") in texts and not any("credentials" in t for _l, t in texts)
     assert ("打ち切り", "調べた記録と合わない主張があったため、「推定」に下げています。") in texts
     assert not any("検索の結果が多く" in t for _l, t in texts)
+    assert ("確認できなかった項目", "対象F（記載の形が読み取れず、確かめられませんでした）") in texts    # 記載の不備の行も出す
+    assert not any("対象G" in t for _l, t in texts)
 
 
 def test_search_cutoff_is_shown_with_what_to_do_only_for_exhaustive_requests():

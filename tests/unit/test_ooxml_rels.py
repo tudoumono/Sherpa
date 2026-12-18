@@ -10,7 +10,7 @@ import pytest
 
 pytestmark = pytest.mark.unit
 
-from sherpa.ingest import evidence_spike, metafile_text
+from sherpa.ingest import metafile_text; from sherpa.ingest.evidence import package
 from sherpa.ingest.ooxml import excel, word
 
 _REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -41,10 +41,10 @@ def test_internal_targets_resolved_and_external_dropped():
     entries = {_RELS_NAME: _RELS_XML}
     expected = {"rId1": "xl/media/a.png", "rId2": "xl/media/b.png", "rId4": "xl/drawings/c/d.xml", "rId5": "../up.png"}
     assert excel._load_rels(zf, _PART) == expected
-    assert evidence_spike._relationships(entries, _PART) == expected
-    assert evidence_spike._relationship_records(entries, _PART)["rId1"] == {"target": "xl/media/a.png", "type": _IMG}
-    assert set(evidence_spike._relationship_records(entries, _PART)) == set(expected)
-    # metafile_text は文書の外へ出る `..` を捨てる（`evidence_spike` の normpath は残す）
+    assert package._relationships(entries, _PART) == expected
+    assert package._relationship_records(entries, _PART)["rId1"] == {"target": "xl/media/a.png", "type": _IMG}
+    assert set(package._relationship_records(entries, _PART)) == set(expected)
+    # metafile_text は文書の外へ出る `..` を捨てる（`evidence` の normpath は残す）
     assert metafile_text._rels(zf, _PART) == {**expected, "rId5": "up.png"}
 
 
@@ -53,7 +53,7 @@ def test_raw_targets_kept_for_word_and_external_hashed_for_images():
     raw = word.load_rels(zf, _PART)
     assert raw["rId3"] == "https://example.test/x" and raw["rId1"] == "../media/a.png"
     assert raw["rId6"] is None and "noid.png" not in raw.values()
-    img = evidence_spike._image_relationship_records({_RELS_NAME: _RELS_XML}, _PART)
+    img = package._image_relationship_records({_RELS_NAME: _RELS_XML}, _PART)
     assert img["rId3"] == {
         "relationship_type": "t3", "target_mode": "External",
         "external_target_sha256": "sha256:" + hashlib.sha256(b"https://example.test/x").hexdigest(),
@@ -65,5 +65,5 @@ def test_raw_targets_kept_for_word_and_external_hashed_for_images():
 def test_missing_or_broken_rels_is_empty():
     zf = _zip()
     assert excel._load_rels(zf, "xl/none.xml") == {} and metafile_text._rels(zf, "xl/none.xml") == {}
-    assert evidence_spike._relationships({_RELS_NAME: b"<broken"}, _PART) == {}
+    assert package._relationships({_RELS_NAME: b"<broken"}, _PART) == {}
     assert word.load_rels(zf, "xl/none.xml") == {}

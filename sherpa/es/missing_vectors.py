@@ -1,0 +1,129 @@
+"""ベクトルの無い断片を後から足す（`fill_missing_vectors`）。"""
+from __future__ import annotations
+
+import json
+import time
+
+from .. import embeddings
+from ..ingest import substage
+from .. import es_publish
+from . import base, indices, checkpoints, embed_fill, embed_keep, bulk
+
+
+_MISSING_QUERY = {"term": {"vector_status": "missing"}}
+_FILL_SCROLL = "10m"  # 1 ページ（`_EMBED_FLUSH_CHUNKS` 件）の埋め込みが再送で長引いても切れない長さ
+
+
+def count_missing_vectors(world: str) -> int | None:
+    """ベクトル無し（`vector_status: missing`）のチャンク数。取れなければ None。"""
+    try:
+        return base._req("POST", f"/{base._index(world)}/_count", {"query": _MISSING_QUERY}).get("count")
+    except Exception:
+        return None
+
+
+def _vector_update_batches(ids: list, vecs: list) -> list:
+    """`_update` 用の NDJSON（ベクトルと `vector_status` だけを書く＝本文は触らない）。件数・バイト数で有界に分ける。"""
+    out: list = []
+    lines: list = []
+    n_bytes = 0
+    for cid, vec in zip(ids, vecs):
+        q = embeddings.vector_to_es_bytes(vec)
+        if q is None:
+            continue
+        action = json.dumps({"update": {"_id": cid}})
+        doc = json.dumps({"doc": {"embedding": q, "vector_status": "ok"}})
+        pair = len(action) + len(doc) + 2
+        if lines and (len(lines) >= 2 * bulk._ES_BULK_BATCH_MAX_DOCS or n_bytes + pair > bulk._ES_BULK_BATCH_MAX_BYTES):
+            out.append("\n".join(lines) + "\n")
+            lines, n_bytes = [], 0
+        lines += [action, doc]
+        n_bytes += pair
+    if lines:
+        out.append("\n".join(lines) + "\n")
+    return out
+
+
+def fill_missing_vectors(world: str, settings: dict | None = None, *, ingest_no: int) -> dict:
+    """ベクトル無しで入れたチャンク（`vector_status: missing`）の埋め込みを取り直し、ベクトルと `vector_status` だけを書き足す。取り込み（変更あり・なし）の最後に呼ぶ。
+    設計: docs/design/rag.md「ベクトルの無いチャンク」
+    ① 索引の埋め込み素性が今の設定と同じか確かめる（違えば何もしない＝再索引が作り直す） ② scroll で一度に `_EMBED_FLUSH_CHUNKS` 件ずつ読み、埋め込みを取る（キャッシュに入れる）
+    ③ 取れたものだけ `_update` で書く（同じ ID への部分更新なので二重にならない）。取れなかったものは missing のまま次回へ。区切り（ページごと）で停止要求を確かめる。
+    直近に埋め込みのまとまりが失敗していれば（`_EMBED_COOLDOWN_SEC`）送り先を叩き直さない。
+    `ingest_no` は呼び元が見ている索引の取り込みの番号。`_meta.ingest_no` と違えば（別の取り込みが入れ替えた索引へは）書かない。
+    返値 `{available, filled, missing, error?, skipped?}`（`missing`＝終了後に残っている件数・取れなければ None）。
+    """
+    if not base.available():
+        return {"available": False, "filled": 0, "missing": None}
+    before = count_missing_vectors(world)
+    if not before:
+        return {"available": True, "filled": 0, "missing": before}
+    sys_s = base._embed_system_settings_snapshot()
+    ec = embeddings.cfg(base._settings(settings), system_settings=sys_s)
+    if ec is None or ec.get("dim") is None:  # 次元が未実測なら埋め込めない
+        return {"available": True, "filled": 0, "missing": before, "skipped": "embedding_not_configured"}
+    meta = indices._index_meta(world)
+    if meta is None:
+        return {"available": True, "filled": 0, "missing": before, "error": "index_missing"}
+    if int(meta.get("ingest_no") or 0) != ingest_no:  # 別の取り込みが入れ替えた索引へは書かない
+        return {"available": True, "filled": 0, "missing": before, "skipped": "ingest_no_changed"}
+    if not es_publish.embed_feature_matches(ec, meta):  # 設定が変わった索引は再索引が作り直す
+        return {"available": True, "filled": 0, "missing": before, "skipped": "embed_config_changed"}
+    last_fail = embed_fill._embed_failed_at.get(world)
+    if last_fail is not None and time.monotonic() - last_fail < embed_fill._EMBED_COOLDOWN_SEC:
+        return {"available": True, "filled": 0, "missing": before, "skipped": "embed_recently_failed"}
+    guard = embed_fill._EmbedGuard(world)
+    filled = 0
+    idx = base._index(world)
+    scroll_id = None
+    es_publish.set_write_block(idx, False)  # 1 文書の入れ直しが書き込み禁止を外しそこねていても書けるようにする
+    fill_step = substage.begin("fill_vectors", "ベクトルを足し直しています", total=before, logger=base._embed_log)
+    try:
+        res = base._req("POST", f"/{idx}/_search?scroll={_FILL_SCROLL}",
+                   {"size": embed_fill._EMBED_FLUSH_CHUNKS, "query": _MISSING_QUERY, "_source": ["text", "vector_text"],
+                    "sort": ["_doc"]})
+        scroll_id = res.get("_scroll_id")
+        while True:
+            page = (res.get("hits") or {}).get("hits") or []
+            if not page:
+                break
+            checkpoints._stop_point()
+            rows = [(h["_id"], (h.get("_source") or {}).get("vector_text") or (h.get("_source") or {}).get("text"))
+                    for h in page]
+            rows = [(i, t) for i, t in rows if isinstance(t, str) and t]
+            vecs, _reused, _embedded = embed_fill._embed_fill(world, [t for _i, t in rows], ec, guard, stop_points=True)
+            got = [(i, v) for (i, _t), v in zip(rows, vecs) if v is not None]
+            for payload in _vector_update_batches([i for i, _v in got], [v for _i, v in got]):
+                r = base._req("POST", f"/{idx}/_bulk", payload, ndjson=True)
+                if r.get("errors"):  # 読んだ後に消えた・置き換わった文書（404）は無視する。それ以外は止める
+                    bad = [it for it in (r.get("items") or []) if (it.get("update") or {}).get("error")
+                           and (it.get("update") or {}).get("status") != 404]
+                    if bad:
+                        raise RuntimeError("bulk_errors")
+            filled += len(got)
+            fill_step.tick(filled)
+            if guard.gave_up:
+                break
+            res = base._req("POST", "/_search/scroll", {"scroll": _FILL_SCROLL, "scroll_id": scroll_id})
+            scroll_id = res.get("_scroll_id") or scroll_id
+    except Exception as exc:
+        from ..ingest import background
+        if isinstance(exc, background.StopRequested):
+            raise
+        if isinstance(exc, embed_keep.EmbedModelMismatch):
+            return {"available": True, "filled": filled, "missing": count_missing_vectors(world), "error": "embed_model_mismatch"}
+        base._log.warning("es_index: ベクトルの足し直しに失敗しました（次回 sync で再試行）: world=%s %s", world, type(exc).__name__)
+        return {"available": True, "filled": filled, "missing": count_missing_vectors(world), "error": "fill_failed"}
+    finally:
+        if scroll_id:
+            try:
+                base._req("DELETE", "/_search/scroll", {"scroll_id": scroll_id})
+            except Exception:
+                pass
+        if filled:
+            try:
+                base._req("POST", f"/{idx}/_refresh")
+            except Exception:
+                pass
+        fill_step.end()
+    return {"available": True, "filled": filled, "missing": count_missing_vectors(world)}

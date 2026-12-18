@@ -5,9 +5,7 @@
 配列）を、調査台帳の item が持つ `evidence`（`path`/`line`）と突き合わせ、1件も一致しない
 confirmed 主張は裏付けの実在を確認できないとして推定（inferred）へ格下げする。
 
-ここでは純関数（`_claims_vs_ledger`/`_parse_evidence_ref`/`_normalize_evidence_path`）だけを
-対象にする——provider.py への統合（envelope・codex.log への反映）は `test_codex_ledger_gate.py`
-の偽 codex 経由テストが対象。
+ここでは純関数（`_claims_vs_ledger`/`_parse_evidence_ref`/`_normalize_evidence_path`）だけを対象にする。
 """
 from __future__ import annotations
 

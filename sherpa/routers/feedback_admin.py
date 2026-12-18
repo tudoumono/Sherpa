@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from sherpa import improvement_log, store
 from sherpa.deps import _current_user, _require_admin
-from sherpa.schemas import AdminFeedbackItemsResponse, AdminFeedbackSummaryResponse
+from sherpa.api_models import feedback
 
 _log = logging.getLogger("sherpa")
 
@@ -18,7 +18,7 @@ feedback_admin_router = APIRouter()
 
 
 @feedback_admin_router.get("/admin/feedback/summary", tags=["管理者:回答への評価"],
-                           response_model=AdminFeedbackSummaryResponse)
+                           response_model=feedback.AdminFeedbackSummaryResponse)
 def admin_feedback_summary(request: Request, days: int = Query(30, ge=1, le=365)):
     """期間内の評価の集計（管理者のみ）。母集団は改善ログの書き出しと同じ。"""
     _require_admin(_current_user(request))
@@ -26,7 +26,7 @@ def admin_feedback_summary(request: Request, days: int = Query(30, ge=1, le=365)
 
 
 @feedback_admin_router.get("/admin/feedback/items", tags=["管理者:回答への評価"],
-                           response_model=AdminFeedbackItemsResponse)
+                           response_model=feedback.AdminFeedbackItemsResponse)
 def admin_feedback_items(
     request: Request,
     days: int = Query(30, ge=1, le=365),

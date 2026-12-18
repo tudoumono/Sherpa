@@ -181,6 +181,10 @@ class CheckResult:
     label: str
     ok: bool
     detail: str
+    unready: bool = False  # 準備不足（流す環境が整っていない。互換の NG とは分ける）
+
+
+_UNREADY_DETAIL = "準備不足: 道具のサーバー（HTTP の窓口）と DB が要ります。`make start` の後に流してください"
 
 
 def _system_settings(base_url: str, *, auth_header: str = "bearer",
@@ -190,7 +194,6 @@ def _system_settings(base_url: str, *, auth_header: str = "bearer",
         "openai_base_url": base_url,
         "openai_auth_header": auth_header,
         "openai_api_version": api_version,
-        "codex_worker_model": _FAKE_MODEL,
     }
 
 
@@ -229,21 +232,6 @@ def check_provider_lines_static() -> CheckResult:
                        "api-version/api-key ヘッダ行を含む" if ok else f"想定外の内容: {txt!r}")
 
 
-def check_developer_instructions_static() -> CheckResult:
-    """既定(OpenAI)接続先でも role config に developer_instructions が書かれるか（本スライスの修正）。"""
-    from sherpa.providers.codex.sandbox import _write_codex_authoring_config
-    with tempfile.TemporaryDirectory(prefix="codex-compat-static-") as tmp:
-        ch = Path(tmp) / "ch"
-        _write_codex_authoring_config(
-            ch, [], "low", False, "", None, web_search_enabled=False,
-            multi_agent=True, orchestrator_model=_FAKE_MODEL)
-        worker = (ch / "agent-roles" / "worker.toml").read_text(encoding="utf-8")
-        evaluator = (ch / "agent-roles" / "evaluator.toml").read_text(encoding="utf-8")
-    ok = "developer_instructions = " in worker and "developer_instructions = " in evaluator
-    return CheckResult("dev_instructions_static", "role config の developer_instructions（静的）",
-                       ok, "worker/evaluator とも含む" if ok else "欠落しています")
-
-
 # ---------------------------------------------------------------------------
 # 実接続確認（偽サーバー・http:// のみ・実 API は呼ばない）
 # ---------------------------------------------------------------------------
@@ -277,11 +265,14 @@ def check_codex_present() -> CheckResult:
 
 
 def check_provider_turn(*, auth_header: str, api_version: str, label_suffix: str) -> CheckResult:
-    """`CodexProvider.run(ctx)`（本番の実行経路＝サンドボックス・MCP・multi_agent・出力スキーマは
+    """`CodexProvider.run(ctx)`（本番の実行経路＝サンドボックス・MCP・出力スキーマは
     既定のまま）を、偽の接続先へ向けて 1 ターン走らせる。argv がプロンプト本文を持たない
     （標準入力経由）ことも、実 Popen 呼び出しを横取りして確認する。"""
     key = f"provider_turn_{label_suffix}"
     label = f"CodexProvider の 1 ターン（{label_suffix}）"
+    from sherpa.mcp_http import endpoint
+    if not endpoint.reachable(endpoint.port_from_env(), 1):
+        return CheckResult(key, label, False, _UNREADY_DETAIL, unready=True)
     with tempfile.TemporaryDirectory(prefix="codex-compat-users-") as users_dir:
         os.environ["SHERPA_USERS_DIR"] = users_dir
         with FakeEndpoint(json_answer=True) as fake, _patched_https_gate():
@@ -306,10 +297,8 @@ def check_provider_turn(*, auth_header: str, api_version: str, label_suffix: str
                     world="v1",
                     route=lambda msg: {"lens": "qa", "input": msg, "reason": "codex-compat",
                                       "confident": True},
-                    dispatch=lambda lens_, inp: {
-                        "lens": lens_, "headline": "dispatch-headline",
-                        "summary": {"total": 0}, "data": {}, "sources": []},
-                    knowledge=True, uid="codex-compat", conversation_id=None,
+                    scope_meta={"world": "v1", "scope_paths": [], "source": "all"},
+                    uid="codex-compat", conversation_id=None,
                 )
                 events = list(prov.run(ctx))
             finally:
@@ -357,83 +346,6 @@ def check_provider_turn(*, auth_header: str, api_version: str, label_suffix: str
                        f"stdin 経由・{auth_header}・model={req.get('model')}・headline={headline!r}・session ID/usage 捕捉")
 
 
-def check_role_files_live() -> CheckResult:
-    """multi_agent の role config（worker/evaluator）が実際の Codex CLI 0.162.1 に拒否されない
-    か（`--strict-config` で config 読込エラーにならない）を、非 ephemeral な codex_home で
-    直接 `codex exec` を走らせて確認する（役割ファイルの中身も実行後に検査できるように、
-    `CodexProvider` の ephemeral 経路は使わない）。stderr/stdout に
-    「malformed」等の役割拒否メッセージが出ていないことも確認する。"""
-    from sherpa.providers.codex import sandbox as codex_sandbox
-
-    with tempfile.TemporaryDirectory(prefix="codex-compat-roles-") as tmp, \
-         FakeEndpoint(json_answer=True) as fake, _patched_https_gate():
-        tmp_path = Path(tmp)
-        codex_home = tmp_path / "codex-home"
-        run_dir = tmp_path / "run"
-        tool_tmp = tmp_path / "tmp"
-        run_dir.mkdir(parents=True, exist_ok=True)
-        tool_tmp.mkdir(parents=True, exist_ok=True)
-        sysset = _system_settings(fake.base_url)
-        legacy = codex_home / "agents"
-        legacy.mkdir(parents=True)
-        for role in ("worker", "evaluator"):
-            (legacy / f"{role}.toml").write_text(
-                f'model = "{_FAKE_MODEL}"\ndeveloper_instructions = "role"\n', encoding="utf-8")
-        codex_sandbox._write_codex_authoring_config(
-            codex_home, [], "low", False, "", None, web_search_enabled=False,
-            system_settings=sysset, multi_agent=True, orchestrator_model=_FAKE_MODEL,
-            link_auth=False)
-        worker_toml = (codex_home / "agent-roles" / "worker.toml").read_text(encoding="utf-8")
-        evaluator_toml = (codex_home / "agent-roles" / "evaluator.toml").read_text(encoding="utf-8")
-        if "developer_instructions = " not in worker_toml or \
-           "developer_instructions = " not in evaluator_toml:
-            return CheckResult("role_files", "役割ファイル（worker/evaluator）", False,
-                               "developer_instructions が role config に書かれていません")
-
-        env = codex_sandbox._codex_clean_env(codex_home, tool_tmp, openai_api_key=_EXPECT_KEY)
-        last_message = tool_tmp / "last-message.txt"
-        argv = ["codex", "exec", "--json", "--strict-config", "--skip-git-repo-check",
-               "-o", str(last_message), "-C", str(run_dir), "-m", _FAKE_MODEL,
-               "-c", "model_reasoning_effort=low", "-c", "features.multi_agent=true", "-"]
-        try:
-            proc = subprocess.run(argv, env=env, cwd=str(run_dir),
-                                  input="短く答えてください。",
-                                  capture_output=True, text=True, timeout=30)
-        except subprocess.TimeoutExpired:
-            return CheckResult("role_files", "役割ファイル（worker/evaluator）", False,
-                               "codex exec がタイムアウトしました（30秒）")
-
-    combined = (proc.stdout or "") + (proc.stderr or "")
-    if "malformed" in combined.lower() or "ignoring" in combined.lower():
-        return CheckResult("role_files", "役割ファイル（worker/evaluator）", False,
-                           f"役割ファイルが拒否された形跡があります: {combined[-400:]!r}")
-    if proc.returncode != 0:
-        return CheckResult("role_files", "役割ファイル（worker/evaluator）", False,
-                           f"exit={proc.returncode} 出力末尾: {combined[-400:]!r}")
-    cli_events = []
-    for line in proc.stdout.splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(event, dict):
-            cli_events.append(event)
-    thread_ok = any(e.get("type") == "thread.started" and isinstance(e.get("thread_id"), str)
-                    and e["thread_id"] for e in cli_events)
-    message_ok = any(e.get("type") == "item.completed" and isinstance(e.get("item"), dict)
-                     and e["item"].get("type") == "agent_message"
-                     and "OK-FROM-FAKE-SERVER" in str(e["item"].get("text", "")) for e in cli_events)
-    usage_ok = any(e.get("type") == "turn.completed" and isinstance(e.get("usage"), dict)
-                   and e["usage"].get("input_tokens") == 12 and e["usage"].get("output_tokens") == 6
-                   for e in cli_events)
-    if not (thread_ok and message_ok and usage_ok):
-        return CheckResult("role_files", "役割ファイル（worker/evaluator）", False,
-                           f"CLI のイベント形式が想定外です: thread={bool(thread_ok)}・message={message_ok}・usage={usage_ok}")
-    return CheckResult("role_files", "役割ファイル（worker/evaluator）", True,
-                       "developer_instructions 付きで config 受理・拒否メッセージなし・thread/item/usage 形式一致・"
-                       f"exit={proc.returncode}")
-
-
 # ---------------------------------------------------------------------------
 # 実行
 # ---------------------------------------------------------------------------
@@ -443,12 +355,10 @@ def main() -> int:
         check_codex_present,
         check_https_gate_static,
         check_provider_lines_static,
-        check_developer_instructions_static,
         lambda: check_provider_turn(auth_header="bearer", api_version="",
                                     label_suffix="既定bearer"),
         lambda: check_provider_turn(auth_header="api-key", api_version="2024-10-21",
                                     label_suffix="api-key+api-version"),
-        check_role_files_live,
     ]
     results: list[CheckResult] = []
     for fn in checks:
@@ -459,16 +369,25 @@ def main() -> int:
             r = CheckResult(getattr(fn, "__name__", "unknown"), getattr(fn, "__name__", "?"),
                             False, f"想定外の例外: {type(e).__name__}: {e}")
         dt = time.monotonic() - t0
-        print(f"[{'OK ' if r.ok else 'NG '}] {r.label} ({dt:.1f}s)")
+        print(f"[{_mark(r)}] {r.label} ({dt:.1f}s)")
         print(f"       {r.detail}")
         results.append(r)
 
     print("\n== まとめ ==")
     for r in results:
-        print(f"[{'OK ' if r.ok else 'NG '}] {r.label}")
-    ok_all = all(r.ok for r in results)
-    print("\n" + ("全項目 OK" if ok_all else "NG があります（上記参照）"))
-    return 0 if ok_all else 1
+        print(f"[{_mark(r)}] {r.label}")
+    if any(not r.ok and not r.unready for r in results):
+        print("\nNG があります（上記参照）")
+        return 1
+    if any(r.unready for r in results):
+        print("\n準備不足の項目があります（互換の NG ではありません）。`make start` の後に流し直してください")
+        return 2
+    print("\n全項目 OK")
+    return 0
+
+
+def _mark(r: CheckResult) -> str:
+    return "OK " if r.ok else ("準備不足" if r.unready else "NG ")
 
 
 if __name__ == "__main__":

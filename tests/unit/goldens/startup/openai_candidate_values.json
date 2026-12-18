@@ -1,0 +1,19 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "openai_base_url": "https://gw-fake.test/v1",
+    "openai_endpoint_kind": "custom",
+    "openai_auth_header": "api-key",
+    "openai_api_version": "2024-01-01"
+   }
+  }
+ ],
+ "events": [],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

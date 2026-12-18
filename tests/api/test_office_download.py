@@ -5,9 +5,9 @@
 出典の doc_id は常に**原本の rel_path**（grep は派生 `.md` を剥がす・ES は原本 rel で索引）。
 `/documents/download?world&rel` は `documents.resolve`（パス基準・root 限定）で原本へ解決する。
 
-Neo4j/ES 不要（一時 KB に Office を作り、実 worker と同じ `office_md.build_derived` で写しを作る）。
+Neo4j/ES 不要（一時 KB に Office を作り、実 worker と同じ `derived.publish.build_derived` で写しを作る）。
 `/documents/download` は文書台帳（Postgres）の正準一致確認を持つため、`store.replace_documents`
-（`worker._ledger_rows` と同じ行組み立て）で台帳も揃える——DB 到達は必要（テスト用 DB 分離
+（`runs.ledger_rows._ledger_rows` と同じ行組み立て）で台帳も揃える——DB 到達は必要（テスト用 DB 分離
 （`tests/conftest.py`）により専用 `sherpa_test` を使う・fixtures/corpus は汚さない）。
 Office は openpyxl/zip で test 内生成する。DL エンドポイントの受け入れは**素の必須テスト**
 （import 失敗は skip せず落とす）。runner は各テストファイルを別プロセスで実行（Makefile）＋
@@ -25,9 +25,10 @@ import time
 import zipfile
 
 import pytest
+from sherpa import scope_sel
 
 # 一時 KB / 派生領域を指す（未登録 world → KB へ落ちる・registry/DB 不要）。env は呼び出し時参照なので import 前後不問。
-_KB = tempfile.mkdtemp(prefix="sherpa_kb_")
+_KB = os.path.realpath(tempfile.mkdtemp(prefix="sherpa_kb_"))   # 置き場の途中に symlink を挟まない（原本のダウンロードは symlink の段を通さない）
 _DER = tempfile.mkdtemp(prefix="sherpa_der_")
 os.environ["SHERPA_KB_DIR"] = _KB
 os.environ["SHERPA_DERIVED_DIR"] = _DER
@@ -35,7 +36,8 @@ os.environ["SHERPA_DISABLE_EMBED"] = "1"
 atexit.register(lambda: (shutil.rmtree(_KB, ignore_errors=True), shutil.rmtree(_DER, ignore_errors=True)))
 
 from sherpa import corpus_docs, doc_ledger, store, worlds   # noqa: E402
-from sherpa.ingest import office_md, worker                  # noqa: E402
+from sherpa.ingest.runs import ledger_rows; from sherpa.ingest.derived import publish                  # noqa: E402
+from tests._replace_row import offline_row   # noqa: E402
 
 W = f"dltest{os.getpid()}"          # PID 一意化＝registry/fixtures の同名 world と衝突しない（KB fallback を確実化）
 # 原本（深い階層＝basename 命名の検証も兼ねる）。中身に固有トークンを入れて grep でヒットさせる。
@@ -83,8 +85,8 @@ def _build_world():
     pptx.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(pptx, "w") as z:
         z.writestr("ppt/slides/slide1.xml", _PPTX_SLIDE)
-    rep = office_md.build_derived(worlds.world_dir(W), worlds.derived_md_dir(W))
-    store.replace_documents(W, worker._ledger_rows(W))   # /documents/download の台帳正準一致確認用
+    rep = publish.build_derived(worlds.world_dir(W), worlds.derived_md_dir(W), row=offline_row("w"))
+    store.replace_documents(W, ledger_rows._ledger_rows(W), row=offline_row(W))   # /documents/download の台帳正準一致確認用
     return rep
 
 
@@ -124,7 +126,7 @@ def test_grep_citation_doc_id_is_original_not_md():
     """検索は写し（MD）を読むが、出典 doc_id は**原本 rel**（末尾 .md は剥がす）＝DL キーと一致。"""
     from sherpa import grep_tool
     for rel, suf, token, _mime in OFFICE:
-        hits = grep_tool.grep_search(token, W)
+        hits = grep_tool.grep_search(token, W, scope_paths=scope_sel.ALL)
         assert hits and hits[0]["doc_id"] == rel and hits[0]["doc_id"].endswith(suf), rel
 
 
@@ -190,13 +192,13 @@ def test_download_endpoint_toctou_rejects_symlink_swapped_after_verification(mon
         link_path.symlink_to(secret)
     except OSError as e:
         pytest.skip(f"symlink 非対応の環境: {e}")
-    store.replace_documents(W, worker._ledger_rows(W) + [{"name": rel}])   # 台帳一致は素通しさせる
+    store.replace_documents(W, ledger_rows._ledger_rows(W) + [{"name": rel}], row=offline_row(W))   # 台帳一致は素通しさせる
     try:
         monkeypatch.setattr(doc_ledger, "original_path", lambda r, w: link_path)
         r = _CLIENT.get("/documents/download", params={"rel": rel, "world": W})
         assert r.status_code == 404
     finally:
-        store.replace_documents(W, worker._ledger_rows(W))
+        store.replace_documents(W, ledger_rows._ledger_rows(W), row=offline_row(W))
         link_path.unlink(missing_ok=True)
         shutil.rmtree(outside_dir, ignore_errors=True)
 
@@ -211,14 +213,14 @@ def test_download_endpoint_rejects_sensitive_named_rel_even_if_ledger_has_it():
     path = pathlib.Path(_KB) / W / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"PK\x03\x04FAKE")
-    rows = worker._ledger_rows(W) + [{"name": rel}]   # test_download_endpoint_rejects_rel_missing_from_ledger と同じ流儀
-    store.replace_documents(W, rows)
+    rows = ledger_rows._ledger_rows(W) + [{"name": rel}]   # test_download_endpoint_rejects_rel_missing_from_ledger と同じ流儀
+    store.replace_documents(W, rows, row=offline_row(W))
     try:
         assert doc_ledger.original_path(rel, W) is not None   # 実体は確かに在る（is_sensitive ガードだけを固定する前提）
         r = _CLIENT.get("/documents/download", params={"rel": rel, "world": W})
         assert r.status_code == 404
     finally:
-        store.replace_documents(W, worker._ledger_rows(W))   # 後続テストへ影響しないよう復元
+        store.replace_documents(W, ledger_rows._ledger_rows(W), row=offline_row(W))   # 後続テストへ影響しないよう復元
         path.unlink(missing_ok=True)
 
 

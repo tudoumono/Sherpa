@@ -1,0 +1,71 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "docs/手順書.md",
+     "text": "5: 5行目の本文です。\n6: 6行目の本文です。\n7: 7行目の本文です。\n8: 8行目の本文です。\n9: 9行目の本文です。\n10: 10行目の本文です。\n11: 11行目の本文です。\n12",
+     "text_truncated": true,
+     "next_line": 12
+    },
+    [
+     "docs/手順書.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "docs/手順書.md",
+     "text": "5: 5行目の本文です。\n6: ",
+     "text_truncated": true,
+     "next_line": 6
+    },
+    [
+     "docs/手順書.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "docs/一行.txt",
+     "text": "1: あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+     "text_truncated": true,
+     "next_line": 1,
+     "next_char": 99
+    },
+    [
+     "docs/一行.txt"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "docs/一行.txt",
+     "text": "",
+     "text_truncated": true,
+     "next_line": 1
+    },
+    [
+     "docs/一行.txt"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

@@ -142,19 +142,18 @@ dd_sum() {
 HAVE_DOCKER=0
 if have docker && tmo 20 docker info >/dev/null 2>&1; then HAVE_DOCKER=1; fi
 
-find_container() { # $1=イメージ名（postgres / neo4j）。Sherpa の compose が付ける env を優先する
-  [ "$HAVE_DOCKER" = 1 ] || return 1
-  local n env_hit="" first=""
+# 自分の compose のプロジェクト（起動の台本と同じ: COMPOSE_PROJECT_NAME ＞ docker-compose.yml の name）の $1（postgres / neo4j）のコンテナ。無ければ POSTGRES_DB=sherpa の物（postgres）・そのイメージが 1 つだけならそれ。守ること: 複数で決められないときは何も出さず 2 を返す。
+PROJECT="$(envget COMPOSE_PROJECT_NAME)"; [ -n "$PROJECT" ] || PROJECT="$(sed -n 's/^name:[[:space:]]*//p' "$ROOT/docker-compose.yml" 2>/dev/null | head -n 1)"
+find_container() { [ "$HAVE_DOCKER" = 1 ] || return 1
+  local n all="" env_hits=""
   for n in $(tmo 15 docker ps --format "{{.Names}}${TAB}{{.Image}}" 2>/dev/null | awk -F'\t' -v im="$1" '$2 ~ "^(docker.io/library/)?" im "(:|@|$)" { print $1 }'); do
-    [ -n "$first" ] || first="$n"
-    if [ "$1" = postgres ]; then
-      if tmo 15 docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$n" 2>/dev/null | grep -q '^POSTGRES_DB=sherpa$'; then env_hit="$n"; break; fi
-    fi
+    all="$all $n"; if [ "$(tmo 15 docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$n" 2>/dev/null)" = "${PROJECT:-sherpa-mvp}" ]; then printf '%s' "$n"; return 0; fi
+    if [ "$1" = postgres ] && tmo 15 docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$n" 2>/dev/null | grep -q '^POSTGRES_DB=sherpa$'; then env_hits="$env_hits $n"; fi
   done
-  if [ -n "$env_hit" ]; then printf '%s' "$env_hit"; else printf '%s' "$first"; fi
+  set -- $env_hits; [ "$#" = 0 ] && set -- $all; [ "$#" = 1 ] && { printf '%s' "$1"; return 0; }
+  [ "$#" = 0 ] && return 1; return 2
 }
-PGC="$(find_container postgres)"
-NEOC="$(find_container neo4j)"
+PGC="$(find_container postgres)"; PG_FIND=$?; NEOC="$(find_container neo4j)"; NEO_FIND=$?
 
 PGUSER_="$(envget PGUSER)"; [ -n "$PGUSER_" ] || PGUSER_=sherpa
 PGDB_="$(envget PGDATABASE)"; [ -n "$PGDB_" ] || PGDB_=sherpa
@@ -415,7 +414,7 @@ scan_worlds() {
   NW=$i
 }
 
-# 資料フォルダ名 → ES の索引名のもと（sherpa/es_index.py の _index と同じ規則）
+# 資料フォルダ名 → ES の索引名のもと（sherpa/es/base.py の _index と同じ規則）
 make_bases() {
   : >"$TMP/bases.tsv"
   [ "$NW" -gt 0 ] || return 0
@@ -739,7 +738,7 @@ sec_pg() {
   local size wal lg
   size="$(pgq "select pg_database_size(current_database())" 2>/dev/null | head -n 1)"
   if [ -z "$size" ]; then
-    if [ -z "$PGC" ] && ! have psql; then B "[PG] 調べられません（コンテナも psql も無い）"
+    if [ -z "$PGC" ] && ! have psql; then B "[PG] 調べられません（$(if [ "$PG_FIND" = 2 ]; then echo 'PostgreSQL のコンテナが複数あり、どれか決められません。.env の COMPOSE_PROJECT_NAME を確かめてください'; else echo 'コンテナも psql も無い'; fi)）"
     else B "[PG] 調べられません（つながらない・または止まっています）"; fi
     return 0
   fi
@@ -764,6 +763,7 @@ sec_neo() {
   prog "Neo4j"
   D ""
   D "================ Neo4j ================"
+  if [ -z "$NEOC" ] && [ "$NEO_FIND" = 2 ]; then D "Neo4j: 調べられません（Neo4j のコンテナが複数あり、どれか決められません）"; S "$(row '8:[Neo4j]' '-30:調べられません（コンテナが複数）')"; return 0; fi
   if [ -z "$NEOC" ]; then
     D "Neo4j: 調べられません（起動中のコンテナがありません）"
     S "$(row '8:[Neo4j]' '-30:調べられません（止まっています）')"

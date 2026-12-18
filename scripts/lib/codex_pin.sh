@@ -177,6 +177,8 @@ codex_pin_extract_package() {
     rm -rf "$stage"; return 1
   fi
   chmod -R u+rwX "$stage"
+  # 導入先は起動する利用者（systemd の sherpa-api など）からも読めて実行できること（mktemp -d の 0700 のままにしない）。
+  chmod go+rx "$stage"
   if ! codex_pin_package_complete "$key" "$stage"; then
     echo "codex_pin_extract_package: 必須の付属物がありません（bin/codex・bin/codex-code-mode-host・codex-path/rg・codex-resources/zsh・Linux は codex-resources/bwrap）: $tarball" >&2
     rm -rf "$stage"; return 1

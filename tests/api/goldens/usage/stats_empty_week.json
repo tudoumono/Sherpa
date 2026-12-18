@@ -1,0 +1,115 @@
+{
+ "users": [],
+ "totals": {
+  "turns": 0,
+  "active_users": 0,
+  "conversations": 0
+ },
+ "daily": [],
+ "period": {
+  "start": "d+14",
+  "end": "d+20",
+  "days": 7,
+  "from": "t+1209600s",
+  "to": "t+1814400s"
+ },
+ "zero_hit": {
+  "knowledge_turns": 0,
+  "zero_hit_turns": 0,
+  "rate": null
+ },
+ "worlds": [],
+ "providers": [],
+ "heatmap": [],
+ "retention": {
+  "weekly": [],
+  "revisit_rate": null
+ },
+ "downloads": {
+  "total": 0,
+  "daily": []
+ },
+ "tokens": {
+  "totals": {
+   "turns": 0,
+   "input": 0,
+   "cached_input": 0,
+   "cache_write": null,
+   "cache_write_unknown": 0,
+   "output": 0,
+   "reasoning_output": 0
+  },
+  "by_model": [],
+  "by_user": [],
+  "daily": [],
+  "by_kind": [],
+  "by_user_kind": []
+ },
+ "conversation_turns": {
+  "avg": null,
+  "median": null,
+  "max": null,
+  "p90": null,
+  "session_eligible": 0,
+  "session_recorded": 0
+ },
+ "resume_rate": null,
+ "stop_kinds": [],
+ "stopped_turns": 0,
+ "completions": [],
+ "response_time": {
+  "overall": {
+   "avg": null,
+   "median": null,
+   "max": null,
+   "p90": null,
+   "n": 0,
+   "provider": null
+  },
+  "by_provider": []
+ },
+ "limits": {
+  "by_provider": []
+ },
+ "tool_calls": {
+  "turns": 0,
+  "missing": 0,
+  "tools": [],
+  "nudged_turns": 0,
+  "nudged_then_used": 0,
+  "no_tool_use_turns": 0,
+  "opened_docs": 0,
+  "opened_unknown_turns": 0
+ },
+ "impact": {
+  "traced_turns": 0,
+  "untraced_turns": 0,
+  "candidate": 0,
+  "inspected": 0,
+  "used": 0,
+  "unmapped": 0,
+  "more": 0,
+  "hidden": 0
+ },
+ "conversations_top": [],
+ "rounds": {
+  "by_depth_provider": [],
+  "by_round": [],
+  "round_distribution": [],
+  "unmatched_rounds": 0,
+  "reason_codes": {
+   "final": [],
+   "rounds": []
+  }
+ },
+ "quality_runs": {
+  "period": {
+   "start": "d+14",
+   "end": "d+20",
+   "days": 7,
+   "from": "t+1209600s",
+   "to": "t+1814400s"
+  },
+  "by_rounds": []
+ }
+}

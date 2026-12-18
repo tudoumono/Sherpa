@@ -1,5 +1,5 @@
 """範囲の選択肢（`GET /scopes`）・範囲の検証が、資料フォルダごとに 1 回だけ台帳の全件を読んで使い回し、台帳が変わったら作り直すこと。
-DB は実物（台帳の書き込みは取り込みと同じ `worker._ledger_rows`／`store.replace_documents`）。差し替えは資料フォルダの場所の解決と、全件読みの回数を数える薄い包みだけ。
+DB は実物（台帳の書き込みは取り込みと同じ `runs.ledger_rows._ledger_rows`／`store.replace_documents`）。差し替えは資料フォルダの場所の解決と、全件読みの回数を数える薄い包みだけ。
 """
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 
 from sherpa import scope, store, worlds
 from sherpa.api import app
-from sherpa.ingest import worker
+from sherpa.ingest.runs import ledger_rows
+from tests._replace_row import offline_row
 
 _FILES = {
     "gen1/design/spec_a.md": "# spec A\n",
@@ -35,9 +36,9 @@ def world(monkeypatch, tmp_path, auth_disabled):
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: der)
     monkeypatch.setattr(worlds, "archives_dir", lambda w: arch)
-    store.replace_documents(wid, worker._ledger_rows(wid))
+    store.replace_documents(wid, ledger_rows._ledger_rows(wid), row=offline_row(wid))
     yield wid
-    store.replace_documents(wid, [])
+    store.replace_documents(wid, [], row=offline_row(wid))
     scope._INDEX_CACHE.pop(wid, None)
 
 
@@ -76,12 +77,12 @@ def test_second_call_does_not_read_the_whole_ledger(world, full_reads):
 
 def test_replacing_the_ledger_rebuilds_the_tree(world, full_reads):
     assert "extra" not in _paths(scope.scope_tree(world))
-    store.replace_document(world, "extra/new/memo.md", _row("extra/new/memo.md"))
+    store.replace_document(world, "extra/new/memo.md", _row("extra/new/memo.md"), row=offline_row(world))
     assert {"extra", "extra/new"} <= set(_paths(scope.scope_tree(world)))
-    store.replace_document(world, "extra/new/memo.md", None)
+    store.replace_document(world, "extra/new/memo.md", None, row=offline_row(world))
     assert "extra" not in _paths(scope.scope_tree(world))
-    rows = worker._ledger_rows(world)
-    store.replace_documents(world, [r for r in rows if not r["name"].startswith("gen2/")])
+    rows = ledger_rows._ledger_rows(world)
+    store.replace_documents(world, [r for r in rows if not r["name"].startswith("gen2/")], row=offline_row(world))
     tree = scope.scope_tree(world)
     assert "gen2" not in _paths(tree) and "gen1" in _paths(tree)
     assert scope.valid_scope_paths(world, ["gen2"]) is False
@@ -118,7 +119,7 @@ def test_etag_gives_304_until_the_ledger_changes(world, full_reads):
     r2 = c.get("/scopes", params={"world": world}, headers={"If-None-Match": etag})
     assert r2.status_code == 304 and r2.content == b"" and r2.headers["etag"] == etag
     assert full_reads["n"] == 1
-    store.replace_document(world, "extra/memo.md", _row("extra/memo.md"))
+    store.replace_document(world, "extra/memo.md", _row("extra/memo.md"), row=offline_row(world))
     r3 = c.get("/scopes", params={"world": world}, headers={"If-None-Match": etag})
     assert r3.status_code == 200 and r3.headers["etag"] != etag
     assert "extra" in _paths(r3.json())
@@ -131,20 +132,20 @@ def test_valid_scope_paths_uses_the_cache_and_keeps_its_answers(world, full_read
     expected = [True, True, True, True, True, False, False]
     assert [scope.valid_scope_paths(world, sp) for sp in sels] == expected
     assert [scope.valid_scope_paths(world, sp, root=worlds.world_dir(world), strict=True) for sp in sels] == expected
-    assert scope.known_scope_prefixes(world) == {"gen1", "gen1/design", "gen1/src", "gen2", "gen2/design"}
+    assert set(scope._prefix_index(world).known) == {"gen1", "gen1/design", "gen1/src", "gen2", "gen2/design"}
     assert full_reads["n"] == 1
 
 
 def test_returned_values_do_not_change_the_cache(world):
     tree = scope.scope_tree(world)
     tree["scopes"].clear()
-    known = scope.known_scope_prefixes(world)
+    known = set(scope._prefix_index(world).known)
     known.clear()
-    assert scope.scope_tree(world)["scopes"] and scope.known_scope_prefixes(world)
+    assert scope.scope_tree(world)["scopes"] and set(scope._prefix_index(world).known)
 
 
 def test_empty_ledger_is_not_cached(world):
-    store.replace_documents(world, [])
+    store.replace_documents(world, [], row=offline_row(world))
     assert scope.scope_tree_etag(world) is None
     walked = scope.scope_tree(world)                      # 台帳が無い＝歩いて答える
     assert "gen1" in _paths(walked) and world not in scope._INDEX_CACHE

@@ -1,0 +1,28 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "thread.start",
+   "sherpa-turn-metrics-backfill",
+   true
+  ],
+  [
+   "pool.getconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "turn_metrics 起動時補完に失敗しました（起動は続行・次回起動で再試行）: database unavailable (fake)"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

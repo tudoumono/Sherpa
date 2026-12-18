@@ -7,6 +7,7 @@ import pytest
 
 from sherpa import lens_service as L
 from sherpa import path_rules as PR
+from sherpa import scope_sel
 
 WORLD = "prrv2"
 
@@ -86,7 +87,7 @@ def test_graph_resolve_applies_exclusion_before_the_limit(monkeypatch):
                  "status": "active"} for i in range(kw["lim"])]
     monkeypatch.setattr(world_neo4j, "_run_read_capped", fake)
     monkeypatch.setattr(world_neo4j, "check_schema_era", lambda *a, **k: None)
-    res = graph_tools._resolve(None, WORLD, None, False, name="n", path="", kind="", limit=20)
+    res = graph_tools._resolve(None, WORLD, scope_sel.ALL, False, name="n", path="", kind="", limit=20)
     assert len(res["candidates"]) == 20 and res["count"] is None            # 上限超過を正しく申告
     cy = seen["cy"]
     assert "$x_exact" in cy and cy.index("$x_exact") < cy.index("LIMIT $lim")

@@ -50,8 +50,8 @@ def _clean_ratelimit_state():
 def _audit_writer_running():
     """このファイルは lifespan 無しの TestClient を使う。先行テストが lifespan を閉じると監査 writer が
     明示停止のまま残り監査行が書かれないため、各テストの前に起動し直す。"""
-    from sherpa import ext_api
-    ext_api._audit_writer.start()
+    from sherpa.ext import audit
+    audit._audit_writer.start()
     yield
 
 

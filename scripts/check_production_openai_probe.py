@@ -11,11 +11,8 @@ env（=初回シードの候補値）と system_settings（=起動後の実効�
   - `NO_MARKER`      : DB には到達できたが初回シード未実行（`openai_endpoint_seed_version` 無し）。
   - `MARKER_FOUND`   : 初回シード済み＝system_settings が唯一の真実源。続く4行が
                        `endpoint_kind` / `scheme` / `host` / `port`（`port` 未設定は `-`）。
-  - `DB_ENDPOINT_INVALID` : 初回シード済みだが、DB 実効の **kind または base URL** が不正
-                       （`openai_endpoint_kind` の生値が `openai`/`azure`/`custom` のいずれでもない、
-                       または base_url が runtime と同じ `llm.assert_openai_base_url_allowed()` を
-                       通らない＝userinfo/query 混入・不正 scheme/port 等）。理由・生の URL は
-                       出力しない。呼び出し元は env 候補モードへフォールバックせず fail として
+  - `DB_ENDPOINT_INVALID` : 初回シード済みだが、DB 実効の接続先がキーを送ってよい接続先でない
+                       （`keys.openai_key_target` が None）。理由・生の URL は出力しない。呼び出し元は env 候補モードへフォールバックせず fail として
                        扱う（DB が真実源のため）。
 
 `MARKER_FOUND`／`DB_ENDPOINT_INVALID` 以外（DB 未到達／マーカー無し／sherpa 未導入）の場合は、
@@ -74,55 +71,16 @@ def _scheme_host_port(base: str) -> tuple[str, str, str]:
 
 
 def validate_endpoint_settings(s: dict) -> tuple[str, str, str, str] | None:
-    """`s`（system_settings 相当の dict）の `openai_endpoint_kind`／`openai_base_url` が矛盾しない
-    かを検証し、妥当なら `(kind, scheme, host, port)`（`port` 未設定は `"-"`）を返す。不正なら
-    `None`。
-
-    kind は `sherpa.llm.openai_endpoint_kind()` をそのまま呼ぶ（自前で
-    `s.get("openai_endpoint_kind") or "openai"` のように再実装しない＝kind が未設定（admin が明示
-    選択していない・base_url だけ古い形で残っている等）のとき無条件で "openai" 扱いにしてしまうと、
-    runtime の「kind 未指定なら base_url の host から推定」（`.openai.azure.com` 等のサフィックス
-    判定）と食い違う）。
-
-    base_url は **`llm.openai_base_url()` の縮退後URLではなく `s` の生値**（`s.get("openai_base_url")`）
-    を検証する。`openai_base_url()` は kind!=openai なのに base が空の場合に本家既定へ黙って
-    fail-safe する契約（`assert_openai_endpoint_consistent` docstring 参照）を持つため、生値のまま
-    検証しないと「azure 選択・base_url 欠落」という不整合状態が本家既定へ縮退した後の値
-    （`https://api.openai.com/v1`）を通してしまう（実際の呼び出しは fail-safe で本家へ送られ、
-    Azure 向け資格情報が誤送信されうる）。
-
-    生の kind/base へ先に `llm.assert_openai_endpoint_consistent()` を適用し（kind!=openai なのに
-    base が空なら拒否）、kind!=openai なら生 base をさらに `llm.assert_openai_base_url_allowed()`
-    へ通す（userinfo/query 混入・不正 scheme/port 等）。
-
-    `probe()`（DB の実効値＝初回シード済みの `system_settings`）と、`sherpa.scripts.doctor_checks.
-    _openai_endpoint_status()`（初回シード前＝DB の既存値と env 候補を「DB 優先・欠損だけ env で
-    補完」で合成した後の実効値）の両方がこの同じ判定を共有する（判定条件を複製しない）。
+    """`s`（system_settings 相当の dict）の接続先が、保存済みのキーを送ってよい接続先なら
+    `(kind, scheme, host, port)`（`port` 未設定は `"-"`）を、そうでなければ `None` を返す。
+    判定は `keys.openai_key_target`（保存・通常の実行・接続テストと共有する唯一の判定）だけで決める。
+    `probe()` と `doctor_parts.consumption._openai_endpoint_status()` が共有する。
     """
-    # 非空の生 kind は先に openai/azure/custom の列挙として検証する（`llm.openai_endpoint_kind()`
-    # は既知の enum に含まれない文字列値でも黙って base host 推定へフォールバックするため、
-    # "bogus" のような破損値（文字列だが未知）を見逃してしまう）。空（未設定）のときだけ
-    # host 推定へ委ねる（管理者が明示選択していない・env シードの host 推定に委ねた状態は正当）。
-    # 非文字列（型そのものの破損）は `llm.openai_endpoint_kind()`/`llm.openai_base_url()` 自身が
-    # 判定分岐より先に検査し `ValueError` を送出する契約（`str(... or "")` のような素朴な
-    # falsy 潰しで先読みしない）ため、ここでは文字列である場合の enum チェックだけを行う。
-    raw_kind = s.get("openai_endpoint_kind")
-    if isinstance(raw_kind, str) and raw_kind.strip() and raw_kind.strip().lower() not in (
-            "openai", "azure", "custom"):
+    from sherpa import keys, llm
+    if keys.openai_key_target(s) is None:
         return None
-    from sherpa import llm
-    try:
-        kind = llm.openai_endpoint_kind(s)
-        raw_base = s.get("openai_base_url")
-        if raw_base is not None and not isinstance(raw_base, str):
-            raise ValueError("接続先 URL の保存値が不正です（文字列ではありません）")
-        raw_base = (raw_base or "").strip()
-        llm.assert_openai_endpoint_consistent(kind, raw_base)
-        if kind != "openai":
-            llm.assert_openai_base_url_allowed(raw_base)
-    except ValueError:
-        return None
-    base = raw_base if kind != "openai" else ""
+    kind = llm.openai_endpoint_kind(s)
+    base = llm.openai_base_url(s) if kind != "openai" else ""
     scheme, host, port = _scheme_host_port(base)
     return kind, scheme, host, port
 

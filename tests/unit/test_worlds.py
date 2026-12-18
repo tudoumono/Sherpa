@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 
 from sherpa import store, worlds
+from tests._replace_row import use_offline_rows
+from tests._ingest_stubs import stub_graph_load
 
 
 @pytest.fixture
@@ -208,8 +210,7 @@ def test_kb_explicit_relative_value_still_resolves_against_cwd(monkeypatch, _chd
 
 def test_world_dir_mcp_world_root_override_bypasses_registry_for_matching_world_only(monkeypatch, tmp_path):
     """SHERPA_MCP_WORLD_ROOT は SHERPA_MCP_WORLD と一致する world_id にだけ効き、registry 解決を
-    経由せず絶対パスをそのまま使う。`world_dir()` は `store.get_world_root()` の例外を自前で握るため、
-    「呼ばれなかった」は例外でなく呼び出し記録で検証する。"""
+    経由せず絶対パスをそのまま使う。「呼ばれなかった」は呼び出し記録で検証する。"""
     real_root = tmp_path / "real-root"
     real_root.mkdir()
     calls: list = []
@@ -300,7 +301,7 @@ def test_mcp_env_output_restores_office_docs_from_authoring_like_cwd(monkeypatch
 def test_mcp_env_world_root_survives_registry_outage_for_world_documents(monkeypatch, _office_world):
     """`_mcp_env()` が SHERPA_MCP_WORLD_ROOT を出し、その override があれば registry 完全不達
     （MCP サブプロセスのサンドボックスでネットワーク遮断）でも件数が変わらない。override を消すと
-    0 件になる対照も固定する。"""
+    registry 不達が `WorldRegistryError` になる対照も固定する。"""
     from sherpa import corpus_docs
     from sherpa.providers.codex import mcp
 
@@ -317,8 +318,36 @@ def test_mcp_env_world_root_survives_registry_outage_for_world_documents(monkeyp
     assert len(corpus_docs.world_documents("testworld")) == baseline_count
 
     monkeypatch.delenv("SHERPA_MCP_WORLD_ROOT", raising=False)
-    assert len(corpus_docs.world_documents("testworld")) == 0, \
-        "override が無ければ registry 不達時に world_dir が None になり 0 件になるはず（対照）"
+    with pytest.raises(worlds.WorldRegistryError):
+        corpus_docs.world_documents("testworld")
+
+
+def test_world_dir_registry_outage_is_an_error_not_the_fixtures_folder(monkeypatch):
+    """registry へ到達できないとき、同じ名前の fixtures の資料フォルダへ落ちず `WorldRegistryError` を出す
+    （DB の障害が「別の資料フォルダ」「資料フォルダが無い」に見えない）。"""
+    def _unreachable(world_id):
+        raise RuntimeError("simulated: Postgres unreachable")
+    monkeypatch.setenv("SHERPA_USE_FIXTURES", "1")
+    monkeypatch.setattr(store, "get_world_root", lambda world_id: None)
+    assert worlds.world_dir("v1") is not None, "前提: 未登録なら fixtures の v1 を返す"
+    monkeypatch.setattr(store, "get_world_root", _unreachable)
+    with pytest.raises(worlds.WorldRegistryError):
+        worlds.world_dir("v1")
+
+
+def test_api_answers_503_when_world_registry_is_unreachable(monkeypatch):
+    """資料フォルダを確かめる API は、registry 不達を 500 でも 404 でもなく 503 で返す。"""
+    from fastapi.testclient import TestClient
+    from sherpa import api
+    from sherpa.routers import path_rules_admin
+
+    def _unreachable(world_id):
+        raise RuntimeError("simulated: Postgres unreachable")
+    monkeypatch.setattr(path_rules_admin, "_current_user", lambda request: {"uid": "admin1", "role": "admin"})
+    monkeypatch.setattr(store, "get_world_root", _unreachable)
+    r = TestClient(api.app, raise_server_exceptions=False).get("/admin/path-rules", params={"world": "v1"})
+    assert r.status_code == 503
+    assert "資料フォルダの参照先を確認できませんでした" in r.json()["detail"]
 
 
 # ---- resolve_external_world の registry 引き ----
@@ -354,8 +383,9 @@ def test_resolve_external_world_registry_row_given_skips_store_get_world_entirel
 @pytest.fixture
 def _register_stubs(monkeypatch):
     """`worlds.register` の外部境界（ロック・DB・Neo4j・ES）を無害化する。個別テストが上書きする。"""
-    from sherpa import es_index
+    from sherpa import es_publish
     from sherpa.ingest import world_neo4j
+    from sherpa.store import ocr_jobs
 
     @contextlib.contextmanager
     def _noop_lock(*a, **kw):
@@ -366,19 +396,26 @@ def _register_stubs(monkeypatch):
     monkeypatch.setattr(store, "get_world", lambda w: None)
     monkeypatch.setattr(store, "world_by_root", lambda root: None)
     monkeypatch.setattr(store, "upsert_world", lambda *a, **kw: None)
-    monkeypatch.setattr(store, "replace_documents", lambda w, rows: 0)
+    monkeypatch.setattr(store, "replace_documents", lambda w, rows, **_kw: 0)
+    monkeypatch.setattr(store, "stage_ledger", lambda w, rows, names, **_kw: len(rows))
+    monkeypatch.setattr(store, "switch_ledger", lambda w, **_kw: None)
     monkeypatch.setattr(store, "delete_world_row", lambda w: None)
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
-    monkeypatch.setattr(world_neo4j, "delete_world", lambda w, uri, user, pw: 0)
-    monkeypatch.setattr(es_index, "delete_world", lambda w: True)
+    monkeypatch.setattr(world_neo4j, "delete_world", lambda w, uri, user, pw, **_kw: 0)
+    monkeypatch.setattr(es_publish, "delete_world", lambda w, **kw: True)
+    monkeypatch.setattr(store, "set_world_sig", lambda *a, **kw: None)
+    monkeypatch.setattr(store, "clear_failed_docs", lambda w: 0)
+    monkeypatch.setattr(ocr_jobs, "purge_world", lambda w, **kw: {})
+    monkeypatch.setattr(worlds, "observation_removal_target", lambda w: None)
+    use_offline_rows(monkeypatch)
 
 
 def _fail_run_locked(monkeypatch, message):
-    from sherpa.ingest import worker
+    from sherpa.ingest.runs import full_run
 
     def _boom(*a, **kw):
         raise RuntimeError(message)
-    monkeypatch.setattr(worker, "_run_locked", _boom)
+    monkeypatch.setattr(full_run, "_run_locked", _boom)
 
 
 def test_register_cleans_up_registry_row_when_run_locked_raises(monkeypatch, tmp_path, _register_stubs):
@@ -435,8 +472,8 @@ def test_register_cleanup_compensates_neo4j_documents_es_when_replace_documents_
     registry 行は無いのに Neo4j にはグラフが載ったままの孤児になりうる——cleanup は `DELETE /worlds`
     と同じ削除伝播（Neo4j 削除・台帳クリア・ES 削除）を補償的に実行し、元の worker 例外を書き換えない。
     `_run_locked` 自体はモックせず、Neo4j load→台帳更新の順で進めて台帳更新だけを失敗させる。"""
-    from sherpa import es_index
-    from sherpa.ingest import worker, world_neo4j
+    from sherpa import es_publish
+    from sherpa.ingest import world_neo4j; from sherpa.ingest.runs import full_run, graph_reflect
 
     wd = tmp_path / "world"
     wd.mkdir()
@@ -449,28 +486,31 @@ def test_register_cleanup_compensates_neo4j_documents_es_when_replace_documents_
     monkeypatch.setattr(store, "update_ingest_run_progress", lambda run_id, progress: None)
     monkeypatch.setattr(store, "start_ingest_run", lambda w, **kw: {"id": 1, "version": w, "status": "extracting"})
     monkeypatch.setattr(store, "finish_ingest_run", lambda run_id, **kw: {"id": run_id, **kw})
-    monkeypatch.setattr(worker, "build_world_graph", lambda w: ([], [], []))
-    monkeypatch.setattr(worker, "_build_derived",
+    monkeypatch.setattr(graph_reflect, "build_world_graph", lambda w: ([], [], []))
+    monkeypatch.setattr(full_run, "_build_derived",
                         lambda w, **kw: {"converted": 0, "failed": 0, "unsupported": 0, "by_ext": {}})
 
     neo4j_load_calls = []
-    monkeypatch.setattr(world_neo4j, "load_world",
-                        lambda nodes, edges, w, uri, user, pw, plugin_failures=None, unparsed_sources=None: neo4j_load_calls.append(w) or (0, 0))
+    stub_graph_load(monkeypatch,
+                        lambda nodes, edges, w, uri, user, pw, plugin_failures=None, unparsed_sources=None, **_kw: neo4j_load_calls.append(w) or (0, 0))
     neo4j_delete_calls = []
     monkeypatch.setattr(world_neo4j, "delete_world",
-                        lambda w, uri, user, pw: neo4j_delete_calls.append(w))
+                        lambda w, uri, user, pw, **_kw: neo4j_delete_calls.append(w))
 
     replace_calls = []
 
-    def _fake_replace(w, rows):
+    def _fake_replace(w, rows, **_kw):   # cleanup の補償クリア（空リスト）
         replace_calls.append((w, list(rows)))
-        if rows:   # `_run_locked` 自身の呼び出し（台帳を書こうとする）だけ失敗させる
-            raise RuntimeError("original worker failure: pg_replace")
-        return 0   # cleanup の補償クリア（空リスト）は成功させる
+        return 0
+
+    def _fail_switch(w, **_kw):   # `_run_locked` 自身の切り替え（Neo4j の入れ替えの後）だけ失敗させる
+        raise RuntimeError("original worker failure: pg_replace")
+    monkeypatch.setattr(store, "stage_ledger", lambda w, rows, names, **_kw: len(rows))
+    monkeypatch.setattr(store, "switch_ledger", _fail_switch)
     monkeypatch.setattr(store, "replace_documents", _fake_replace)
 
     es_delete_calls = []
-    monkeypatch.setattr(es_index, "delete_world", lambda w: es_delete_calls.append(w))
+    monkeypatch.setattr(es_publish, "delete_world", lambda w, **kw: es_delete_calls.append(w) or True)
     delete_row_calls = []
     monkeypatch.setattr(store, "delete_world_row", lambda w: delete_row_calls.append(w))
 
@@ -500,3 +540,43 @@ def test_rag_md_path_confines_and_rejects_symlinks(monkeypatch, tmp_path):
                 "link.xlsx", "dirlink/x.xlsx"):
         assert worlds.rag_md_path("w", bad) is None, bad
     assert worlds.rag_md_path("w", None) is None
+
+
+def test_kb_read_roots_does_not_widen_to_all_kb_when_registry_is_unreachable(monkeypatch):
+    """登録の表へ届かないとき、Codex の直読みの範囲が data/kb 全体（別の資料フォルダの原本）へ広がらない。"""
+    from sherpa.providers.codex import sandbox
+
+    def _unreachable(world_id):
+        raise RuntimeError("simulated: Postgres unreachable")
+    monkeypatch.setenv("SHERPA_USE_FIXTURES", "0")
+    monkeypatch.setattr(store, "get_world_root", _unreachable)
+    with pytest.raises(worlds.WorldRegistryError):
+        sandbox._kb_read_roots("w1")
+
+
+def test_kb_read_roots_does_not_widen_to_all_kb_when_world_root_is_gone(monkeypatch, tmp_path):
+    """登録先の root が消えた（world_dir が None）とき、Codex の直読みの範囲が data/kb 全体へ広がらない。"""
+    from sherpa.providers.codex import sandbox
+
+    monkeypatch.setenv("SHERPA_USE_FIXTURES", "0")
+    monkeypatch.setattr(store, "get_world_root", lambda world_id: {"root_path": str(tmp_path / "gone")})
+    assert worlds.world_dir("w1") is None, "前提: 登録先が無いと world_dir は None"
+    with pytest.raises(RuntimeError):
+        sandbox._kb_read_roots("w1")
+
+
+@pytest.mark.parametrize("personal_only", [True, False])
+def test_direct_read_plan_disables_direct_read_without_failing_when_world_root_is_gone(monkeypatch, tmp_path, personal_only):
+    """選んだ資料フォルダの root が決まらないとき、ターンは失敗せず直読みだけを止める（deny は data/kb 全体）。"""
+    from types import SimpleNamespace
+    from sherpa import path_rules
+    from sherpa.providers.codex import sandbox, turn_prepare
+
+    monkeypatch.setenv("SHERPA_USE_FIXTURES", "0")
+    monkeypatch.setattr(store, "get_world_root", lambda world_id: {"root_path": str(tmp_path / "gone")})
+    monkeypatch.setattr(path_rules, "rules_for", lambda world: path_rules.EMPTY)
+    st = SimpleNamespace(_personal=SimpleNamespace(only=personal_only), _rules=None)
+    read, deny, sensitive, ok = turn_prepare._direct_read_plan(SimpleNamespace(world="w1"), st, None)
+    assert (read, sensitive, ok) == ([], [], False)
+    assert deny == sandbox._kb_roots_for_deny("w1")
+    assert deny == [str((Path(sandbox.__file__).resolve().parents[3] / "data" / "kb").resolve())]

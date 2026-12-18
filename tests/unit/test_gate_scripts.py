@@ -124,6 +124,7 @@ def test_only_boundary(entry, only, expect_boundary_reject, needle):
 
 # ===== 同名レーンの cross-entry 排他（gate-lane.sh と gate-integration.sh が共有） ================
 
+@pytest.mark.slow
 def test_cross_entry_same_lane_lock_blocks_integration_while_held(tmp_path):
     """`/tmp/sherpa-gate-<lane>.lock` を外部で保持したまま gate-integration.sh --lane <同名> を 起動すると、レーン別ロック待ちでブロックし続ける（worktree/venv は本物・実サービスには 到達しない——ロック取得は DB reset より前で止まるため）。"""
     lane = f"rvtest{os.getpid()}"
@@ -148,6 +149,7 @@ def test_cross_entry_same_lane_lock_blocks_integration_while_held(tmp_path):
 
 # ===== 外部 TERM: テスト子プロセス停止・ロック解放・ログ保全 =====================================
 
+@pytest.mark.slow
 def test_term_signal_stops_running_test_releases_lock_and_preserves_log(tmp_path):
     """gate_run_group/gate_handle_signal の核（launcher 本体が setsid テスト子の直接の親になる・ 子のプロセスグループへの signal 転送・fd 非継承）を、実サービス無しの subprocess で検証する。"""
     slow_test = tmp_path / "test_slow_rv.py"
@@ -179,8 +181,18 @@ def test_term_signal_stops_running_test_releases_lock_and_preserves_log(tmp_path
         out = proc.stdout.read() if proc.stdout else ""
         assert elapsed < 6, f"停止に時間がかかりすぎている（自然完了8秒に近い＝殺せていない疑い）: {elapsed}s output={out}"
         assert "1 passed" not in out, f"自然完了してしまっている（TERM が効いていない）: {out}"
-        r = subprocess.run(["flock", "-n", str(lockfile), "-c", "true"])
-        assert r.returncode == 0, "named lock が解放されていない（fd 継承漏れ等の疑い）"
+        fd = os.open(lockfile, os.O_RDWR | os.O_CREAT)
+        try:
+            deadline = time.time() + 5       # flock コマンドの無い環境は、保持プロセスが親の終了に気づくまで少し間がある
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    assert time.time() < deadline, "named lock が解放されていない（fd 継承漏れ等の疑い）"
+                    time.sleep(0.1)
+        finally:
+            os.close(fd)
         log_content = logfile.read_text() if logfile.exists() else ""
         assert "exit=" in log_content, f"signal 処理後の要約がログに残っていない: {log_content!r}"
         assert "SCRIPT_EXIT" in log_content, f"SCRIPT_EXIT マーカーがログに残っていない: {log_content!r}"
@@ -196,6 +208,33 @@ def test_term_signal_stops_running_test_releases_lock_and_preserves_log(tmp_path
             proc.wait(timeout=5)
 
 
+def test_all_skipped_group_still_leaves_skip_count_and_reasons_in_the_log(tmp_path):
+    """全件 skip の群でも、skip の件数と理由がゲートの出力とログに残る（成功扱いの終了コードのまま）。"""
+    skipping = tmp_path / "test_all_skipped_rv.py"
+    skipping.write_text(
+        "import pytest\n"
+        "def test_a():\n    pytest.skip('ブラウザ未導入（検証用）')\n"
+        "def test_b():\n    pytest.skip('DB 不達（検証用）')\n")
+    logfile = tmp_path / "gate.log"
+    script = (
+        "set -u\n"
+        "cd " + str(ROOT) + "\n"
+        ". scripts/lib/gate_common.sh\n"
+        "GATE_LOG_FILE='" + str(logfile) + "'\n"
+        "PY=" + PY + "\n"
+        "GROUP_TIMEOUT=45m\n"
+        "gate_run_group skipping " + str(skipping) + "\n"
+    )
+    r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=120)
+    log = logfile.read_text()
+    assert r.returncode == 0, r.stdout + r.stderr
+    for text in (r.stdout, log):
+        assert "2 skipped" in text and "skip の理由 2 件" in text, text
+        assert "ブラウザ未導入（検証用）" in text and "DB 不達（検証用）" in text, text
+    assert "exit=0" in log
+
+
+@pytest.mark.slow
 def test_term_signal_does_not_let_next_group_start(tmp_path):
     """複数群を順に呼ぶ想定（gate-lane.sh の unit; contract; ...）を最小再現する——1群目を kill したら、2群目（マーカーファイル作成の直後）が起動しないことを確認する。"""
     marker = tmp_path / "second_group_started.marker"

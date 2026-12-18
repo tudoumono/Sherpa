@@ -1,37 +1,11 @@
 """citations.py の単体テスト（SEARCH-CUT-3: locator まわりの契約と RV 是正）。
 
-- from_es_hit: `locator`/`chunk_id` は**常に**付けない（citation dict は公開・保存される・RV MED-1）。
 - locator_hint: sheet+cell_range／page／slide／未知の組み合わせ→空文字。型検証・改行除去・引用符
   エスケープ・長さ上限（RV MED-3）。
-- dedupe_round_robin_by_doc_span: span が無効（rag_chunks 由来の `[None, None]`）でも quote が異なる
-  citation は潰さない（RV MED-2）。span が実値のときは従来どおり。
 """
 from __future__ import annotations
 
 from sherpa import citations
-
-
-def test_from_es_hit_never_adds_locator_or_chunk_id():
-    """rag_chunks 由来ヒット（locator/chunk_id あり）でも citation dict は従来形のまま（RV MED-1）。"""
-    loc = {"part": "xl/worksheets/sheet1.xml", "sheet": "明細", "cell_range": "A2"}
-    h = {"doc_id": "b.xlsx", "line": None, "text": "行", "ext": ".xlsx", "locator": loc, "chunk_id": "rc1"}
-    c = citations.from_es_hit(h, "query")
-    assert c == {"doc_id": "b.xlsx", "span": [None, None], "quote": "行", "ext": ".xlsx", "match": "query"}
-    assert "locator" not in c and "chunk_id" not in c
-
-
-def test_from_es_hit_without_locator_is_unchanged():
-    h = {"doc_id": "a.md", "line": 3, "text": "本文", "ext": ".md"}
-    c = citations.from_es_hit(h, "query")
-    assert c == {"doc_id": "a.md", "span": [3, 3], "quote": "本文", "ext": ".md", "match": "query"}
-
-
-def test_from_es_hit_chunk_id_only_is_still_byte_identical():
-    """chunk_id はあるが locator が無い rag チャンクでも、citation は chunk_id を持たない
-    （RV MED-1 が名指しした回帰ケース）。"""
-    h = {"doc_id": "c.docx", "line": None, "text": "y", "ext": ".docx", "chunk_id": "rc2"}
-    c = citations.from_es_hit(h, "q", include_match=False)
-    assert c == {"doc_id": "c.docx", "span": [None, None], "quote": "y", "ext": ".docx"}
 
 
 # ==== locator_hint（自然文整形・型/長さ安全化） ====
@@ -114,42 +88,6 @@ def test_locator_hint_strips_unicode_line_separators():
     hint = citations.locator_hint({"sheet": sheet, "cell_range": "A2"})
     assert hint == "シート「明細 注記 続き 末尾」A2"
     assert "\u2028" not in hint and "\u2029" not in hint and "\x0b" not in hint
-
-
-# ==== citation_dedupe_key（base.py の agentic 集約3箇所と共通の鍵規則） ====
-
-def test_citation_dedupe_key_uses_span_when_valid():
-    assert citations.citation_dedupe_key({"doc_id": "x.md", "span": [3, 3], "quote": "p"}) == ("x.md", (3, 3))
-
-
-def test_citation_dedupe_key_falls_back_to_quote_when_span_invalid():
-    key_a = citations.citation_dedupe_key({"doc_id": "b.xlsx", "span": [None, None], "quote": "単価100円"})
-    key_b = citations.citation_dedupe_key({"doc_id": "b.xlsx", "span": [None, None], "quote": "数量5個"})
-    assert key_a != key_b
-    assert key_a == ("b.xlsx", (None, None), "単価100円")
-
-
-# ==== dedupe_round_robin_by_doc_span（rag_chunks の複数ヒットを潰さない） ====
-
-def test_dedupe_keeps_valid_span_citations_unique_as_before():
-    a = {"doc_id": "x.md", "span": [1, 1], "quote": "p"}
-    b = {"doc_id": "x.md", "span": [1, 1], "quote": "q"}   # 同一 span＝従来どおり重複排除
-    assert citations.dedupe_round_robin_by_doc_span([a, b]) == [a]
-
-
-def test_dedupe_keeps_distinct_rag_chunks_with_null_span():
-    """RV MED-2: span=[None, None] の rag チャンクは quote が違えば別ヒットとして残す。"""
-    a = {"doc_id": "b.xlsx", "span": [None, None], "quote": "単価100円"}
-    b = {"doc_id": "b.xlsx", "span": [None, None], "quote": "数量5個"}
-    merged = citations.dedupe_round_robin_by_doc_span([a, b])
-    assert merged == [a, b]
-
-
-def test_dedupe_still_collapses_identical_null_span_quote():
-    """quote まで完全一致なら従来どおり重複排除（実質同一引用）。"""
-    a = {"doc_id": "b.xlsx", "span": [None, None], "quote": "単価100円"}
-    b = {"doc_id": "b.xlsx", "span": [None, None], "quote": "単価100円"}
-    assert citations.dedupe_round_robin_by_doc_span([a, b]) == [a]
 
 
 # ==== merge_overlapping_citations（同一 doc の重なる span を1件に統合）====

@@ -10,6 +10,7 @@ import pytest
 from sherpa import agentic_search as A
 from sherpa.providers.codex import structured as ST
 from sherpa.store import shares
+from sherpa import scope_sel
 
 pytestmark = pytest.mark.unit
 
@@ -40,7 +41,7 @@ def test_unverifiable_ref_lowers_verdict_and_sensitive_text_is_hidden(monkeypatc
             _row(item="端数", verdict="match", source_ref="src/GONE.cbl:3"),
             _row(item="鍵", verdict="spec_missing", spec_ref="", spec_text="",
                  source_ref="config/id_rsa:1", source_text="BEGIN PRIVATE KEY")]
-    out, meta = ST.verify_reconciliation(rows, "w", None)
+    out, meta = ST.verify_reconciliation(rows, "w", scope_sel.ALL)
     by = {r["item"]: r for r in out}
     assert by["割引率"]["verdict"] == "match" and by["割引率"]["source"]["line"] == 120
     assert by["端数"]["verdict"] == "unverified" and "doc_id" not in by["端数"]["source"]
@@ -68,7 +69,7 @@ def test_missing_side_is_always_blank_and_out_of_range_line_is_unverified(monkey
             _row(item="範囲", verdict="match", source_ref="src/CALC01.cbl:150-200"),
             _row(item="行なし", verdict="match", source_ref="src/CALC01.cbl"),
             _row(item="記述なし", verdict="match", spec_text="  ")]
-    by = {r["item"]: r for r in ST.verify_reconciliation(rows, "w", None)[0]}
+    by = {r["item"]: r for r in ST.verify_reconciliation(rows, "w", scope_sel.ALL)[0]}
     assert by["欠け"]["verdict"] == "spec_missing" and by["欠け"]["spec"] == {"text": ""}
     assert by["行外"]["verdict"] == "unverified" and by["行外"]["source"] == {"text": ""}
     assert by["範囲外"]["verdict"] == "unverified"
@@ -90,7 +91,7 @@ def test_office_ref_line_is_checked_against_converted_body(tmp_path, monkeypatch
     monkeypatch.setattr(ST, "_line_count", lambda d, w, sp=None: real(d, w, sp) if d.endswith(".xlsx") else 200)
     rows = [_row(item="内", verdict="match", spec_ref="設計/仕様.xlsx:6"),
             _row(item="外", verdict="match", spec_ref="設計/仕様.xlsx:7")]
-    by = {r["item"]: r for r in ST.verify_reconciliation(rows, "w", None)[0]}
+    by = {r["item"]: r for r in ST.verify_reconciliation(rows, "w", scope_sel.ALL)[0]}
     assert by["内"]["verdict"] == "match" and by["内"]["spec"]["line"] == 6
     assert by["外"]["verdict"] == "unverified"
 
@@ -100,7 +101,7 @@ def test_cap_is_applied_before_verification_and_docs_are_checked_once(monkeypatc
     monkeypatch.setattr(A, "verify_doc_exists", lambda d, w, sp=None: calls.append(d) or True)
     monkeypatch.setattr(ST, "_line_count", lambda d, w, sp=None: 500)
     rows = [_row(item=f"一致{i}", verdict="match") for i in range(60)] + [_row(item="差")]
-    out, meta = ST.verify_reconciliation(rows, "w", None)
+    out, meta = ST.verify_reconciliation(rows, "w", scope_sel.ALL)
     assert len(out) == 40 and meta["more"] == 21 and out[0]["item"] == "差"
     assert len(calls) == 2  # 資料ごとに 1 回（行・側ごとに確かめ直さない）
 
@@ -111,7 +112,7 @@ def test_office_and_pdf_positions_keep_the_verdict_and_carry_loc(monkeypatch):
     rows = [_row(item="表", verdict="match", spec_ref="設計/料金表.xlsx:料金!A1:G7"),
             _row(item="段落", verdict="match", spec_ref="設計/運用規程.docx:段落12"),
             _row(item="頁", verdict="match", spec_ref="設計/点検報告.pdf:4ページ")]
-    out, meta = ST.verify_reconciliation(rows, "w", None)
+    out, meta = ST.verify_reconciliation(rows, "w", scope_sel.ALL)
     by = {r["item"]: r for r in out}
     assert meta["unverified"] == 0
     assert by["表"]["spec"]["doc_id"] == "設計/料金表.xlsx" and by["表"]["spec"]["loc"] == "料金!A1:G7"
@@ -128,7 +129,7 @@ def test_line_list_is_checked_against_total_and_multiple_refs_are_all_checked(mo
             _row(item="複数", verdict="match", spec_ref="docs/詳細設計.md:12; 設計/料金表.xlsx:料金!A1:B2"),
             _row(item="続き", verdict="match", spec_ref="docs/詳細設計.md:12; src/GONE.cbl:5"),
             _row(item="秘匿", verdict="match", spec_ref="docs/詳細設計.md:12; config/id_rsa:1")]
-    out, meta = ST.verify_reconciliation(rows, "w", None)
+    out, meta = ST.verify_reconciliation(rows, "w", scope_sel.ALL)
     by = {r["item"]: r for r in out}
     assert by["列挙"]["verdict"] == "match" and by["列挙"]["source"]["loc"] == "3,7-10" and "line" not in by["列挙"]["source"]
     assert by["列挙外"]["verdict"] == "unverified"
@@ -144,9 +145,9 @@ def test_position_mixing_lines_and_other_text_is_unverified_but_free_text_list_i
     monkeypatch.setattr(A, "verify_doc_exists", lambda d, w, sp=None: d in docs)
     monkeypatch.setattr(ST, "_line_count", lambda d, w, sp=None: 200)
     for ref in ["src/CALC01.cbl:12; src/GONE.cbl:5", "src/CALC01.cbl:12、src/GONE.cbl", "src/CALC01.cbl:12, 初期化の段"]:
-        out, _ = ST.verify_reconciliation([_row(verdict="match", source_ref=ref)], "w", None)
+        out, _ = ST.verify_reconciliation([_row(verdict="match", source_ref=ref)], "w", scope_sel.ALL)
         assert out[0]["verdict"] == "unverified", ref
-    out, _ = ST.verify_reconciliation([_row(verdict="match", spec_ref="設計/料金表.xlsx:料金!A1:B2、料金!C1:D2")], "w", None)
+    out, _ = ST.verify_reconciliation([_row(verdict="match", spec_ref="設計/料金表.xlsx:料金!A1:B2、料金!C1:D2")], "w", scope_sel.ALL)
     assert out[0]["verdict"] == "match" and out[0]["spec"]["loc"] == "料金!A1:B2、料金!C1:D2" and "also" not in out[0]["spec"]
 
 
@@ -154,14 +155,14 @@ def test_sensitive_name_inside_position_text_blanks_the_side(monkeypatch):
     monkeypatch.setattr(A, "verify_doc_exists", lambda d, w, sp=None: True)
     monkeypatch.setattr(ST, "_line_count", lambda d, w, sp=None: 200)
     row = _row(verdict="match", source_ref="src/CALC01.cbl:10 and config/id_rsa:1", source_text="BEGIN PRIVATE KEY")
-    out, _ = ST.verify_reconciliation([row], "w", None)
+    out, _ = ST.verify_reconciliation([row], "w", scope_sel.ALL)
     assert out[0]["verdict"] == "unverified" and out[0]["source"] == {"text": ""}
 
 
 def _only(monkeypatch, **side):
     monkeypatch.setattr(A, "verify_doc_exists", lambda d, w, sp=None: d != "src/GONE.cbl" and not d.startswith("src/NONE"))
     monkeypatch.setattr(ST, "_line_count", lambda d, w, sp=None: 200)
-    out, _ = ST.verify_reconciliation([_row(verdict="match", **side)], "w", None)
+    out, _ = ST.verify_reconciliation([_row(verdict="match", **side)], "w", scope_sel.ALL)
     return out[0]
 
 
@@ -238,7 +239,7 @@ def _in_set(monkeypatch, ref, docs=_REAL_DOCS, counter=None):
         return d in docs
     monkeypatch.setattr(A, "verify_doc_exists", exists)
     monkeypatch.setattr(ST, "_line_count", lambda d, w, sp=None: 200)
-    out, _ = ST.verify_reconciliation([_row(verdict="match", source_ref=ref, source_text="x")], "w", None)
+    out, _ = ST.verify_reconciliation([_row(verdict="match", source_ref=ref, source_text="x")], "w", scope_sel.ALL)
     return out[0]
 
 
@@ -271,7 +272,7 @@ def test_world_root_is_resolved_once_per_call(tmp_path, monkeypatch):
     (tmp_path / "docs" / "詳細設計.md").write_text("y\n" * 200, encoding="utf-8")
     calls = []
     monkeypatch.setattr(store, "get_world_root", lambda w: calls.append(w) or {"root_path": str(tmp_path)})
-    rows, meta = ST.verify_reconciliation([_row(item=f"i{i}") for i in range(5)], "w", None)
+    rows, meta = ST.verify_reconciliation([_row(item=f"i{i}") for i in range(5)], "w", scope_sel.ALL)
     assert meta["unverified"] == 0 and len(rows) == 5
     assert calls == ["w"]
     assert worlds._pinned_root.get() is None

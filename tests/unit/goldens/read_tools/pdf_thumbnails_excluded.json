@@ -1,0 +1,70 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "error": "管理者が検索から外している資料です",
+     "error_code": "path_excluded"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "外/別.pdf",
+     "total_pages": 2,
+     "pages": [
+      1,
+      2
+     ],
+     "path": "<BASE>/derived/rt-golden/rag/外/別.pdf.pages/p0001.df90ea535d21e75a.d400.sheet-8438967522af.v1.png",
+     "width": 824,
+     "height": 606,
+     "layout": {
+      "cols": 2,
+      "rows": 1,
+      "cell": [
+       400,
+       566
+      ]
+     },
+     "cells": [
+      {
+       "page": 1,
+       "col": 1,
+       "row": 1
+      },
+      {
+       "page": 2,
+       "col": 2,
+       "row": 1
+      }
+     ],
+     "cache": "miss",
+     "size_bytes": 3803,
+     "next": "path を `tools.view_image({path})` で開き、`image(r.image_url)` で見る（コマの上の数字が物理ページ番号）"
+    },
+    [
+     "外/別.pdf"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "proc",
+   "<PYTHON> -m sherpa.pdf_page_image sheet --fd <FD> --out <BASE>/derived/rt-golden/rag/外/別.pdf.pages/.tmp-<R>.png --pages 1,2 --cell-width 400 --sha16 df90ea535d21e75a",
+   null
+  ]
+ ],
+ "logs": []
+}

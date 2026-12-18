@@ -321,7 +321,7 @@ $('ann-list').addEventListener('click', (e) => {
 });
 
 // ===== 通知（非同期処理の完了/要対応・掲示板とは別区画・既読管理なし） =====
-// 取り込み run の完了/失敗は誰でも見える。グラフ drift／LLM整形完了／OCR反映待ちは admin にだけサーバ側（GET /notifications）が返す。ここでは受け取った内容をそのまま出すだけで役割判定はしない。
+// 取り込み run の完了/失敗は誰でも見える。OCR の読み取りの一部失敗は admin にだけサーバ側（GET /notifications）が返す。ここでは受け取った内容をそのまま出すだけで役割判定はしない。
 const NOTIF_POLL_MS = 45000;   // status.js の健全性ポーリングと同じ間隔
 const NOTIF_STATUS_ICON = { done: '✅', failed: '⚠️', warn: '⚠️' };
 let _notifTimer = null;

@@ -1,0 +1,166 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT uid, email, display_name, role, status, must_change_password, password_hash FROM users WHERE uid=%s",
+   [
+    "admin"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "INSERT INTO users (uid, email, display_name, password_hash, role, status, must_change_password) VALUES (%s,%s,%s,%s,%s,%s,COALESCE(%s,FALSE)) ON CONFLICT (uid) DO UPDATE SET email=COALESCE(EXCLUDED.email, users.email), display_name=COALESCE(EXCLUDED.display_name, users.display_name), password_hash=COALESCE(EXCLUDED.password_hash, users.password_hash), role=EXCLUDED.role, status=EXCLUDED.status, must_change_password=COALESCE(%s, users.must_change_password), updated_at=now() RETURNING uid, email, display_name, role, status, must_change_password",
+   [
+    "admin",
+    "admin@sherpa.local",
+    "Administrator",
+    "pbkdf2_sha256$200000$000102030405060708090a0b0c0d0e0f$f159f37a5fe994b80355397758a68555c4c5fff2938e56683d41b8e67f5c49f6",
+    "admin",
+    "active",
+    true,
+    true
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397248577
+   ]
+  ],
+  [
+   "sql",
+   "SELECT last_hash, cnt FROM audit_chain_head WHERE singleton",
+   null
+  ],
+  [
+   "sql",
+   "INSERT INTO audit_log (actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, prev_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id, actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, created_at",
+   [
+    "system:bootstrap",
+    "admin.initial_created",
+    "user",
+    "user:admin",
+    {
+     "$json": {
+      "password_source": "env",
+      "must_change_password": true
+     }
+    },
+    "success",
+    null,
+    "critical",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  [
+   "sql",
+   "UPDATE audit_log SET entry_hash=%s WHERE id=%s",
+   [
+    "80ad661fd16b86ca1c1db5ece1793bca7d731a738623a7f024bf62d0cf86c4b4",
+    41
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO audit_chain_head (singleton, last_id, last_hash, cnt, chain_start_id) VALUES (TRUE,%s,%s,%s,%s) ON CONFLICT (singleton) DO UPDATE SET last_id=EXCLUDED.last_id, last_hash=EXCLUDED.last_hash, cnt=EXCLUDED.cnt, chain_start_id=COALESCE(audit_chain_head.chain_start_id, EXCLUDED.chain_start_id)",
+   [
+    41,
+    "80ad661fd16b86ca1c1db5ece1793bca7d731a738623a7f024bf62d0cf86c4b4",
+    1,
+    41
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT uid, email, display_name, role, status, must_change_password, password_hash FROM users WHERE uid=%s",
+   [
+    "admin"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": true,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": [],
+ "tree_before": [],
+ "tree_after": [
+  [
+   "users",
+   "dir"
+  ],
+  [
+   "users/admin",
+   "dir"
+  ],
+  [
+   "users/admin/workspace",
+   "dir"
+  ],
+  [
+   "users/admin/workspace/files",
+   "dir"
+  ],
+  [
+   "users/admin/workspace/outputs",
+   "dir"
+  ],
+  [
+   "users/admin/workspace/tmp",
+   "dir"
+  ]
+ ]
+}

@@ -5,7 +5,7 @@ env: `SHERPA_OCR_MAX_PAGES`（ページ数上限）。ラスタ化後の最長�
 """
 from __future__ import annotations
 
-import os
+from sherpa.env_int import env_positive
 
 _DEFAULT_MAX_PAGES = 20  # PDF のラスタ化対象ページ上限
 _MAX_PIXEL_SIDE = 4000  # ラスタ化後の最長辺の上限（px・巨大 MediaBox でのメモリ暴走防止）
@@ -23,14 +23,7 @@ def pdf_rasterize_available() -> bool:
 
 def _max_pages() -> int:
     """ラスタ化対象ページ上限（env `SHERPA_OCR_MAX_PAGES`・不正/未設定は既定 20）。"""
-    raw = os.environ.get("SHERPA_OCR_MAX_PAGES")
-    if not raw:
-        return _DEFAULT_MAX_PAGES
-    try:
-        v = int(raw)
-    except ValueError:
-        return _DEFAULT_MAX_PAGES
-    return v if v > 0 else _DEFAULT_MAX_PAGES
+    return env_positive("SHERPA_OCR_MAX_PAGES", _DEFAULT_MAX_PAGES, int)
 
 
 def _rasterize_page(page, dpi: int = _RASTERIZE_DPI):

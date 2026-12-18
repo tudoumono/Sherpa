@@ -1,0 +1,35 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "起動時シード（openai_endpoint）: マーカー確定済みを検知し、このプロセスのブロックを解除します"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

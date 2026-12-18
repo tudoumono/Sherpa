@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import inspect
 import io
 import os
 import pathlib
+import pkgutil
 import re
 import time
 
@@ -14,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import sherpa.api as api_mod
-import sherpa.es_index as esi
+import sherpa.es as es_part
 import sherpa.ingest.world_graph as wg
 from _test_users import register_test_uid
 from sherpa import auth, store
@@ -158,7 +160,9 @@ def test_invariant_workspace_not_documents_nor_rag_indexed():
     rel_path = _upload_ok(f"inv_check_{sfx}.txt", b"invariant test content")["rel_path"]
     assert not any(d["name"] == rel_path for d in store.list_documents("v1"))
 
-    for mod in (esi, wg):
+    es_modules = [es_part, *(importlib.import_module(f"sherpa.es.{m.name}") for m in pkgutil.iter_modules(es_part.__path__))]
+    assert len(es_modules) > 10
+    for mod in (*es_modules, wg):
         assert "personal_workspace_files" not in inspect.getsource(mod), mod.__name__
 
     code_only = "\n".join(ln for ln in inspect.getsource(api_mod.workspace_search).splitlines()
@@ -225,7 +229,7 @@ def test_upload_size_limit():
     assert r.status_code == 413, r.status_code
 
 
-@pytest.mark.parametrize("bad_ext", [".exe", ".dll", ".zip", ".pdf"])
+@pytest.mark.parametrize("bad_ext", [".exe", ".dll", ".zip", ".xls", ".doc", ".ppt"])
 def test_disallowed_extension(bad_ext):
     _new_login()
     r = _upload(f"badfile{bad_ext}", b"content", "application/octet-stream")
@@ -248,8 +252,79 @@ def test_ledger_based_search_excludes_fs_residue():
 
 def test_allowed_exts_are_the_searchable_exts():
     from sherpa.api import _WORKSPACE_ALLOWED_EXT, _WORKSPACE_SEARCHABLE_EXT
-    assert _WORKSPACE_SEARCHABLE_EXT is _WORKSPACE_ALLOWED_EXT
-    assert _WORKSPACE_ALLOWED_EXT == _WORKSPACE_SEARCHABLE_EXT
+    assert _WORKSPACE_ALLOWED_EXT <= _WORKSPACE_SEARCHABLE_EXT
+
+
+def _pdf_bytes(text: str) -> bytes:
+    """本文 1 行だけの 1 ページの PDF。"""
+    data = f"BT /F1 12 Tf 20 150 Td ({text}) Tj ET".encode("latin-1")
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Length %d >>\nstream\n" % len(data) + data + b"\nendstream",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 200] /Contents 4 0 R /Resources << /Font << /F1 3 0 R >> >> >>"]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for i, body in enumerate(objs, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    return bytes(out)
+
+
+def _office_bytes(marker: str) -> dict:
+    import docx
+    import openpyxl
+    import pptx
+    out = {}
+    wb = openpyxl.Workbook()
+    wb.active.title = "集計"
+    wb.active["B3"] = f"{marker} の表"
+    buf = io.BytesIO()
+    wb.save(buf)
+    out["xlsx"] = buf.getvalue()
+    doc = docx.Document()
+    doc.add_paragraph("はじめに")
+    doc.add_paragraph(f"{marker} の段落")
+    buf = io.BytesIO()
+    doc.save(buf)
+    out["docx"] = buf.getvalue()
+    prs = pptx.Presentation()
+    prs.slides.add_slide(prs.slide_layouts[1]).shapes.title.text = "表紙"
+    prs.slides.add_slide(prs.slide_layouts[1]).shapes.title.text = f"{marker} のスライド"
+    buf = io.BytesIO()
+    prs.save(buf)
+    out["pptx"] = buf.getvalue()
+    out["pdf"] = _pdf_bytes(f"{marker} page")
+    return out
+
+
+def test_office_and_pdf_uploads_are_searchable_and_readable_by_the_personal_tools():
+    """上げた Office・PDF を、画面の検索と個人ファイルの道具（区切り 1 の部品）が中の文字で探して読める。"""
+    from sherpa.parts.read import personal
+    from sherpa.providers.codex import personal_tools
+    sfx = _sfx()
+    uid, _ = _new_login(sfx)
+    marker = f"OFFICEMARK{sfx}"
+    for ext, data in _office_bytes(marker).items():
+        _upload_ok(f"doc{sfx}.{ext}", data)
+    where = {h["rel_path"]: h["where"] for h in _search_hits(marker)}
+    assert where == {f"doc{sfx}.xlsx": "シート「集計」の B3", f"doc{sfx}.docx": "2 段落目",
+                     f"doc{sfx}.pptx": "2 枚目のスライド", f"doc{sfx}.pdf": "1 ページ"}
+    ctx = personal.PersonalContext(pathlib.Path(os.path.realpath(_files_dir(uid))),
+                                   frozenset(personal_tools.allowed_files(uid)))
+    sheet, _, _, _ = personal.run_tool("personal_read", {"id": f"personal:doc{sfx}.xlsx", "sheet": "集計"}, ctx)
+    assert [c for row in sheet["rows"] for c in row if c] == [f"{marker} の表"]
+    page, _, _, _ = personal.run_tool("personal_read", {"id": f"personal:doc{sfx}.pdf"}, ctx)
+    assert page["pages"][0]["text"] == f"{marker} page"
+
+
+def test_search_masks_key_values_like_the_personal_tools():
+    sfx = _sfx()
+    _new_login(sfx)
+    _upload_ok(f"conf{sfx}.txt", f"KEYMARK{sfx}\napi_key = sk-{'a' * 24}\n".encode())
+    text = "\n".join(h["text"] for h in _search_hits(f"KEYMARK{sfx}"))
+    assert "sk-" + "a" * 24 not in text and "KEYMARK" in text
 
 
 @pytest.mark.parametrize("ext, tmpl", [
@@ -308,3 +383,55 @@ def test_download_symlinked_files_dir_rejected():
     finally:
         (ws / "files").unlink()
         moved.rename(real_files)
+
+
+def test_delete_reports_physical_delete_failure(monkeypatch):
+    """実体の削除に失敗したら ok:true・成功監査にせず、消せなかったことを応答と監査に残す。"""
+    sfx = _sfx()
+    uid, _ = _new_login(sfx)
+    up = _upload_ok(f"keep_{sfx}.txt", b"stay")
+
+    def _deny(self, missing_ok=False):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(pathlib.Path, "unlink", _deny)
+    r = client.delete(f"/workspace/files/{up['id']}")
+    monkeypatch.undo()
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["ok"] is False and body["physical_deleted"] is False
+    assert (_files_dir(uid) / up["rel_path"]).exists()
+    rows = store.list_audit(action="workspace.file_deleted", resource_id=f"pwf:{up['id']}")
+    assert rows and rows[0]["outcome"] == "error" and rows[0]["reason"] == "physical_delete_failed"
+
+
+def test_search_reports_unreadable_files():
+    """読めなかった個人ファイルは「一致なし」に混ぜず、検索できなかったファイルとして返す。"""
+    sfx = _sfx()
+    uid, _ = _new_login(sfx)
+    ok = _upload_ok(f"ok_{sfx}.txt", f"needle{sfx}".encode())
+    bad = _upload_ok(f"bad_{sfx}.txt", f"needle{sfx}".encode())
+    bad_path = _files_dir(uid) / bad["rel_path"]
+    bad_path.chmod(0)
+    try:
+        if os.access(bad_path, os.R_OK):
+            pytest.skip("権限を外しても読める環境（root）")
+        r = client.get("/workspace/search", params={"q": f"needle{sfx}"})
+    finally:
+        bad_path.chmod(0o600)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [h["rel_path"] for h in body["hits"]] == [ok["rel_path"]]
+    assert body["unsearched"] == [bad["rel_path"]]
+
+
+def test_search_reports_an_image_only_pdf_instead_of_no_match(tmp_path):
+    """文字の層が無いページ（画像だけ）の PDF は「一致なし」に混ぜず、読めなかった部分のあるファイルとして返す。"""
+    from tests._scan_pdf import book_pdf
+    sfx = _sfx()
+    _new_login(sfx)
+    book_pdf(tmp_path / "scan.pdf", 2, image=(40, 30))
+    scan = _upload_ok(f"scan_{sfx}.pdf", (tmp_path / "scan.pdf").read_bytes())
+    r = client.get("/workspace/search", params={"q": f"needle{sfx}"})
+    assert r.status_code == 200, r.text
+    assert r.json()["hits"] == [] and r.json()["unsearched"] == [scan["rel_path"]]

@@ -52,8 +52,8 @@ def test_saved_ollama_settings_reach_child_process_env(proxied_env, tmp_path, mo
 
 
 def test_unreadable_settings_do_not_stop_startup(proxied_env, monkeypatch):
-    from sherpa import es_index, proxy_bypass
-    monkeypatch.setattr(es_index, "_url", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
+    from sherpa import proxy_bypass; from sherpa.es import base
+    monkeypatch.setattr(base, "_url", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
     value = proxy_bypass.apply(SS)
     assert "neo.corp.example" in value.split(",") and "localhost" in value.split(",")
 
@@ -112,14 +112,20 @@ def test_ipv6_literals_match_urllib_bracket_form(proxied_env):
 
 def test_ingest_worker_applies_proxy_bypass_per_claimed_run(monkeypatch):
     from sherpa import proxy_bypass, store
-    from sherpa.ingest import background, ingest_worker, jobs
+    from sherpa.ingest import background, ingest_worker, jobs, replace_guard
+    from sherpa.store.replace_rows import ClaimedRun
     calls = []
+
+    class _Conn:
+        def close(self):
+            pass
     monkeypatch.setattr(proxy_bypass, "apply", lambda *a, **k: calls.append(1))
     monkeypatch.setattr(background, "bind_run", lambda run_id: None)
+    monkeypatch.setattr(replace_guard, "row_for_run", lambda world, run_id: None)
     monkeypatch.setattr(jobs, "run_job", lambda op, world, payload, run_id: None)
-    monkeypatch.setattr(store, "fail_close_if_extracting", lambda run_id, reason=None: False)
+    monkeypatch.setattr(store, "fail_close_if_extracting", lambda run_id, reason=None, **_kw: False)
     for i in (1, 2):
-        ingest_worker.run_claimed({"id": i, "version": "w", "op": "sync", "payload": None})
+        ingest_worker.run_claimed(ClaimedRun({"id": i, "version": "w", "op": "sync", "payload": None}, _Conn()))
     assert len(calls) == 2
 
 

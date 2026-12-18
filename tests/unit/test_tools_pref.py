@@ -1,7 +1,7 @@
 """検索経路トグル（`sherpa.tools_pref`）の単体テスト（調べ方ブロック §3.6・SC-6e）。
 
 - `normalize_tools_pref`: 省略（None）は全ON・未知キー/非bool値/3つとも False は ValueError（fail-loud）。
-- `is_default`: 出典0件案内（`chat_service._retry_hints`）が使うヘルパの契約。
+- `is_default`: 出典0件案内（`chat_finalize._retry_hints`）が使うヘルパの契約。
 """
 from __future__ import annotations
 

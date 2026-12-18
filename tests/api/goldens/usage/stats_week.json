@@ -1,0 +1,1458 @@
+{
+ "users": [
+  {
+   "uid": "user01",
+   "display_name": "架空の利用者一",
+   "turns": 5,
+   "conversations": 2,
+   "active_days": 3,
+   "last_active": "t+309900s",
+   "lens": {
+    "impact": 1,
+    "qa": 2,
+    "troubleshoot": 0,
+    "chat": 0,
+    "investigate": 1,
+    "author": 0
+   },
+   "personal_turns": 0,
+   "worlds": [
+    "架空の資料フォルダ一",
+    "架空の資料フォルダ二"
+   ],
+   "logins": 2,
+   "downloads": 3,
+   "uploads": 0,
+   "shares": 0,
+   "knowledge_turns": 5,
+   "zero_hit_turns": 2,
+   "zero_hit_rate": 0.4
+  },
+  {
+   "uid": "user02",
+   "display_name": "架空の利用者二",
+   "turns": 5,
+   "conversations": 2,
+   "active_days": 2,
+   "last_active": "t+604770s",
+   "lens": {
+    "impact": 0,
+    "qa": 2,
+    "troubleshoot": 1,
+    "chat": 1,
+    "investigate": 0,
+    "author": 0
+   },
+   "personal_turns": 0,
+   "worlds": [
+    "架空の資料フォルダ一"
+   ],
+   "logins": 1,
+   "downloads": 0,
+   "uploads": 1,
+   "shares": 1,
+   "knowledge_turns": 3,
+   "zero_hit_turns": 2,
+   "zero_hit_rate": 0.6666666666666666
+  },
+  {
+   "uid": "user03",
+   "display_name": "user03",
+   "turns": 2,
+   "conversations": 1,
+   "active_days": 1,
+   "last_active": "t+517200s",
+   "lens": {
+    "impact": 0,
+    "qa": 1,
+    "troubleshoot": 0,
+    "chat": 0,
+    "investigate": 0,
+    "author": 1
+   },
+   "personal_turns": 1,
+   "worlds": [
+    "架空の資料フォルダ二"
+   ],
+   "logins": 0,
+   "downloads": 0,
+   "uploads": 0,
+   "shares": 0,
+   "knowledge_turns": 2,
+   "zero_hit_turns": 1,
+   "zero_hit_rate": 0.5
+  }
+ ],
+ "totals": {
+  "turns": 12,
+  "active_users": 3,
+  "conversations": 5
+ },
+ "daily": [
+  {
+   "date": "d+0",
+   "turns": 1,
+   "active_users": 1
+  },
+  {
+   "date": "d+1",
+   "turns": 2,
+   "active_users": 1
+  },
+  {
+   "date": "d+2",
+   "turns": 4,
+   "active_users": 1
+  },
+  {
+   "date": "d+3",
+   "turns": 2,
+   "active_users": 1
+  },
+  {
+   "date": "d+5",
+   "turns": 2,
+   "active_users": 1
+  },
+  {
+   "date": "d+6",
+   "turns": 1,
+   "active_users": 1
+  }
+ ],
+ "period": {
+  "start": "d+0",
+  "end": "d+6",
+  "days": 7,
+  "from": "t+0s",
+  "to": "t+604800s"
+ },
+ "zero_hit": {
+  "knowledge_turns": 10,
+  "zero_hit_turns": 5,
+  "rate": 0.5
+ },
+ "worlds": [
+  {
+   "world": "架空の資料フォルダ一",
+   "turns": 8
+  },
+  {
+   "world": "架空の資料フォルダ二",
+   "turns": 4
+  }
+ ],
+ "providers": [
+  {
+   "provider": "openai",
+   "turns": 3
+  },
+  {
+   "provider": "codex",
+   "turns": 2
+  },
+  {
+   "provider": "unknown",
+   "turns": 1
+  }
+ ],
+ "heatmap": [
+  {
+   "weekday": 0,
+   "hour": 23,
+   "count": 1
+  },
+  {
+   "weekday": 1,
+   "hour": 0,
+   "count": 1
+  },
+  {
+   "weekday": 2,
+   "hour": 9,
+   "count": 1
+  },
+  {
+   "weekday": 2,
+   "hour": 10,
+   "count": 1
+  },
+  {
+   "weekday": 3,
+   "hour": 20,
+   "count": 3
+  },
+  {
+   "weekday": 3,
+   "hour": 21,
+   "count": 1
+  },
+  {
+   "weekday": 4,
+   "hour": 14,
+   "count": 2
+  },
+  {
+   "weekday": 6,
+   "hour": 23,
+   "count": 2
+  }
+ ],
+ "retention": {
+  "weekly": [
+   {
+    "week_start": "d+0",
+    "active_users": 3
+   }
+  ],
+  "revisit_rate": null
+ },
+ "downloads": {
+  "total": 3,
+  "daily": [
+   {
+    "date": "d+0",
+    "count": 1
+   },
+   {
+    "date": "d+1",
+    "count": 2
+   }
+  ]
+ },
+ "tokens": {
+  "totals": {
+   "turns": 10,
+   "input": 954,
+   "cached_input": 110,
+   "cache_write": 42,
+   "cache_write_unknown": 5,
+   "output": 123,
+   "reasoning_output": 12
+  },
+  "by_model": [
+   {
+    "provider": "codex",
+    "model": "架空のモデル甲",
+    "turns": 4,
+    "input": 890,
+    "cached_input": 110,
+    "cache_write": 30,
+    "cache_write_unknown": 1,
+    "output": 109,
+    "reasoning_output": 12
+   },
+   {
+    "provider": "openai",
+    "model": "架空のモデル乙",
+    "turns": 5,
+    "input": 55,
+    "cached_input": 0,
+    "cache_write": 12,
+    "cache_write_unknown": 3,
+    "output": 13,
+    "reasoning_output": 0
+   },
+   {
+    "provider": "ollama",
+    "model": "架空のモデル丙",
+    "turns": 1,
+    "input": 9,
+    "cached_input": 0,
+    "cache_write": null,
+    "cache_write_unknown": 1,
+    "output": 1,
+    "reasoning_output": 0
+   }
+  ],
+  "by_user": [
+   {
+    "uid": "user01",
+    "display_name": "架空の利用者一",
+    "turns": 5,
+    "input": 882,
+    "cached_input": 110,
+    "cache_write": 42,
+    "cache_write_unknown": 2,
+    "output": 112,
+    "reasoning_output": 12
+   },
+   {
+    "uid": "user03",
+    "display_name": "user03",
+    "turns": 2,
+    "input": 49,
+    "cached_input": 0,
+    "cache_write": 0,
+    "cache_write_unknown": 1,
+    "output": 5,
+    "reasoning_output": 0
+   },
+   {
+    "uid": "user02",
+    "display_name": "架空の利用者二",
+    "turns": 3,
+    "input": 23,
+    "cached_input": 0,
+    "cache_write": 0,
+    "cache_write_unknown": 2,
+    "output": 6,
+    "reasoning_output": 0
+   }
+  ],
+  "daily": [
+   {
+    "date": "d+0",
+    "input": 100,
+    "output": 20
+   },
+   {
+    "date": "d+1",
+    "input": 750,
+    "output": 85
+   },
+   {
+    "date": "d+2",
+    "input": 12,
+    "output": 4
+   },
+   {
+    "date": "d+3",
+    "input": 32,
+    "output": 7
+   },
+   {
+    "date": "d+5",
+    "input": 49,
+    "output": 5
+   },
+   {
+    "date": "d+6",
+    "input": 11,
+    "output": 2
+   }
+  ],
+  "by_kind": [
+   {
+    "kind": "chat",
+    "provider": "codex",
+    "model": "架空のモデル甲",
+    "calls": 4,
+    "input": 890,
+    "cached_input": 110,
+    "cache_write": 30,
+    "cache_write_unknown": 1,
+    "output": 109,
+    "reasoning_output": 12,
+    "elapsed_ms_total": null,
+    "elapsed_ms_avg": null,
+    "elapsed_n": 0
+   },
+   {
+    "kind": "chat",
+    "provider": "openai",
+    "model": "架空のモデル乙",
+    "calls": 5,
+    "input": 55,
+    "cached_input": 0,
+    "cache_write": 12,
+    "cache_write_unknown": 3,
+    "output": 13,
+    "reasoning_output": 0,
+    "elapsed_ms_total": null,
+    "elapsed_ms_avg": null,
+    "elapsed_n": 0
+   },
+   {
+    "kind": "chat",
+    "provider": "ollama",
+    "model": "架空のモデル丙",
+    "calls": 1,
+    "input": 9,
+    "cached_input": 0,
+    "cache_write": null,
+    "cache_write_unknown": 1,
+    "output": 1,
+    "reasoning_output": 0,
+    "elapsed_ms_total": null,
+    "elapsed_ms_avg": null,
+    "elapsed_n": 0
+   },
+   {
+    "kind": "chat-review",
+    "provider": "openai",
+    "model": "m-review-#",
+    "calls": 1,
+    "input": 1000,
+    "cached_input": null,
+    "cache_write": 7,
+    "cache_write_unknown": 0,
+    "output": 10,
+    "reasoning_output": null,
+    "elapsed_ms_total": 40,
+    "elapsed_ms_avg": 40.0,
+    "elapsed_n": 1
+   },
+   {
+    "kind": "chat-sub",
+    "provider": "openai",
+    "model": "m-sub-#",
+    "calls": 2,
+    "input": 100,
+    "cached_input": 0,
+    "cache_write": 0,
+    "cache_write_unknown": 0,
+    "output": 50,
+    "reasoning_output": 0,
+    "elapsed_ms_total": 20,
+    "elapsed_ms_avg": 20.0,
+    "elapsed_n": 1
+   },
+   {
+    "kind": "chat-sub",
+    "provider": "openai",
+    "model": "m-sub2-#",
+    "calls": 1,
+    "input": 80,
+    "cached_input": null,
+    "cache_write": null,
+    "cache_write_unknown": 1,
+    "output": 8,
+    "reasoning_output": null,
+    "elapsed_ms_total": 30,
+    "elapsed_ms_avg": 30.0,
+    "elapsed_n": 1
+   },
+   {
+    "kind": "embed",
+    "provider": "ollama",
+    "model": "m-embed-#",
+    "calls": 1,
+    "input": 300,
+    "cached_input": null,
+    "cache_write": null,
+    "cache_write_unknown": 1,
+    "output": 0,
+    "reasoning_output": null,
+    "elapsed_ms_total": 15,
+    "elapsed_ms_avg": 15.0,
+    "elapsed_n": 1
+   },
+   {
+    "kind": "vlm",
+    "provider": "openai",
+    "model": "m-intent2-#",
+    "calls": 1,
+    "input": 55,
+    "cached_input": null,
+    "cache_write": null,
+    "cache_write_unknown": 1,
+    "output": 5,
+    "reasoning_output": null,
+    "elapsed_ms_total": 12,
+    "elapsed_ms_avg": 12.0,
+    "elapsed_n": 1
+   },
+   {
+    "kind": "vlm",
+    "provider": "openai",
+    "model": "m-intent-#",
+    "calls": 1,
+    "input": null,
+    "cached_input": null,
+    "cache_write": null,
+    "cache_write_unknown": 1,
+    "output": null,
+    "reasoning_output": null,
+    "elapsed_ms_total": null,
+    "elapsed_ms_avg": null,
+    "elapsed_n": 0
+   }
+  ],
+  "by_user_kind": [
+   {
+    "uid": "user01",
+    "display_name": "架空の利用者一",
+    "kind": "chat",
+    "calls": 5,
+    "input": 882,
+    "cached_input": 110,
+    "cache_write": 42,
+    "cache_write_unknown": 2,
+    "output": 112,
+    "reasoning_output": 12,
+    "elapsed_ms_total": null,
+    "elapsed_ms_avg": null,
+    "elapsed_n": 0
+   },
+   {
+    "uid": "user01",
+    "display_name": "架空の利用者一",
+    "kind": "chat-sub",
+    "calls": 2,
+    "input": 100,
+    "cached_input": 0,
+    "cache_write": 0,
+    "cache_write_unknown": 0,
+    "output": 50,
+    "reasoning_output": 0,
+    "elapsed_ms_total": 20,
+    "elapsed_ms_avg": 20.0,
+    "elapsed_n": 1
+   },
+   {
+    "uid": "user01",
+    "display_name": "架空の利用者一",
+    "kind": "vlm",
+    "calls": 1,
+    "input": null,
+    "cached_input": null,
+    "cache_write": null,
+    "cache_write_unknown": 1,
+    "output": null,
+    "reasoning_output": null,
+    "elapsed_ms_total": null,
+    "elapsed_ms_avg": null,
+    "elapsed_n": 0
+   },
+   {
+    "uid": "user02",
+    "display_name": "架空の利用者二",
+    "kind": "chat",
+    "calls": 3,
+    "input": 23,
+    "cached_input": 0,
+    "cache_write": 0,
+    "cache_write_unknown": 2,
+    "output": 6,
+    "reasoning_output": 0,
+    "elapsed_ms_total": null,
+    "elapsed_ms_avg": null,
+    "elapsed_n": 0
+   },
+   {
+    "uid": "user02",
+    "display_name": "架空の利用者二",
+    "kind": "chat-review",
+    "calls": 1,
+    "input": 1000,
+    "cached_input": null,
+    "cache_write": 7,
+    "cache_write_unknown": 0,
+    "output": 10,
+    "reasoning_output": null,
+    "elapsed_ms_total": 40,
+    "elapsed_ms_avg": 40.0,
+    "elapsed_n": 1
+   },
+   {
+    "uid": "user02",
+    "display_name": "架空の利用者二",
+    "kind": "embed",
+    "calls": 1,
+    "input": 300,
+    "cached_input": null,
+    "cache_write": null,
+    "cache_write_unknown": 1,
+    "output": 0,
+    "reasoning_output": null,
+    "elapsed_ms_total": 15,
+    "elapsed_ms_avg": 15.0,
+    "elapsed_n": 1
+   },
+   {
+    "uid": "user03",
+    "display_name": "user03",
+    "kind": "chat",
+    "calls": 2,
+    "input": 49,
+    "cached_input": 0,
+    "cache_write": 0,
+    "cache_write_unknown": 1,
+    "output": 5,
+    "reasoning_output": 0,
+    "elapsed_ms_total": null,
+    "elapsed_ms_avg": null,
+    "elapsed_n": 0
+   },
+   {
+    "uid": "user03",
+    "display_name": "user03",
+    "kind": "chat-sub",
+    "calls": 1,
+    "input": 80,
+    "cached_input": null,
+    "cache_write": null,
+    "cache_write_unknown": 1,
+    "output": 8,
+    "reasoning_output": null,
+    "elapsed_ms_total": 30,
+    "elapsed_ms_avg": 30.0,
+    "elapsed_n": 1
+   }
+  ]
+ },
+ "conversation_turns": {
+  "avg": 2.4,
+  "median": 2.0,
+  "max": 4,
+  "p90": 4.0,
+  "session_eligible": 4,
+  "session_recorded": 2
+ },
+ "resume_rate": 0.5,
+ "stop_kinds": [
+  {
+   "stop_kind": "completed",
+   "turns": 4
+  },
+  {
+   "stop_kind": "unknown",
+   "turns": 3
+  },
+  {
+   "stop_kind": "timeout",
+   "turns": 2
+  }
+ ],
+ "stopped_turns": 1,
+ "completions": [
+  {
+   "completion": "complete",
+   "turns": 4
+  },
+  {
+   "completion": "unknown",
+   "turns": 3
+  },
+  {
+   "completion": "failed",
+   "turns": 2
+  },
+  {
+   "completion": "stopped",
+   "turns": 1
+  }
+ ],
+ "response_time": {
+  "overall": {
+   "avg": 2337.3636363636365,
+   "median": 1200.0,
+   "max": 9000,
+   "p90": 5000.0,
+   "n": 11,
+   "provider": null
+  },
+  "by_provider": [
+   {
+    "avg": 3562.2,
+    "median": 2500.0,
+    "max": 9000,
+    "p90": 9000.0,
+    "n": 5,
+    "provider": "codex"
+   },
+   {
+    "avg": 800.0,
+    "median": 700.0,
+    "max": 1500,
+    "p90": 1500.0,
+    "n": 4,
+    "provider": "openai"
+   },
+   {
+    "avg": 4000.0,
+    "median": 4000.0,
+    "max": 4000,
+    "p90": 4000.0,
+    "n": 1,
+    "provider": "ollama"
+   },
+   {
+    "avg": 700.0,
+    "median": 700.0,
+    "max": 700,
+    "p90": 700.0,
+    "n": 1,
+    "provider": "unknown"
+   }
+  ]
+ },
+ "limits": {
+  "by_provider": [
+   {
+    "provider": "codex",
+    "turns": 4,
+    "tool_result_clipped_turns": 1,
+    "tool_result_clipped_total": 2,
+    "total_budget_hit_turns": 1,
+    "search_truncated_turns": 1,
+    "search_truncated_total": 1,
+    "auto_continues_turns": 1,
+    "auto_continues_total": 2,
+    "repeated_tool_call_turns": 1,
+    "repeated_tool_call_total": 1,
+    "tool_calls_exhausted_turns": 1,
+    "backend_unavailable_fulltext_turns": 0,
+    "backend_unavailable_graph_turns": 0,
+    "graph_reingest_required_turns": 0,
+    "context_compactions_turns": null,
+    "context_compactions_total": null,
+    "synthesis_truncated_turns": null,
+    "depth_escalated_turns": null
+   },
+   {
+    "provider": "openai",
+    "turns": 4,
+    "tool_result_clipped_turns": 0,
+    "tool_result_clipped_total": 0,
+    "total_budget_hit_turns": 0,
+    "search_truncated_turns": 1,
+    "search_truncated_total": 3,
+    "auto_continues_turns": 0,
+    "auto_continues_total": 0,
+    "repeated_tool_call_turns": null,
+    "repeated_tool_call_total": null,
+    "tool_calls_exhausted_turns": null,
+    "backend_unavailable_fulltext_turns": 0,
+    "backend_unavailable_graph_turns": 1,
+    "graph_reingest_required_turns": 0,
+    "context_compactions_turns": 1,
+    "context_compactions_total": 1,
+    "synthesis_truncated_turns": 1,
+    "depth_escalated_turns": 0
+   },
+   {
+    "provider": "ollama",
+    "turns": 1,
+    "tool_result_clipped_turns": 0,
+    "tool_result_clipped_total": 0,
+    "total_budget_hit_turns": 0,
+    "search_truncated_turns": 0,
+    "search_truncated_total": 0,
+    "auto_continues_turns": 0,
+    "auto_continues_total": 0,
+    "repeated_tool_call_turns": null,
+    "repeated_tool_call_total": null,
+    "tool_calls_exhausted_turns": null,
+    "backend_unavailable_fulltext_turns": 1,
+    "backend_unavailable_graph_turns": 0,
+    "graph_reingest_required_turns": 0,
+    "context_compactions_turns": 0,
+    "context_compactions_total": 0,
+    "synthesis_truncated_turns": 0,
+    "depth_escalated_turns": 1
+   },
+   {
+    "provider": "unknown",
+    "turns": 1,
+    "tool_result_clipped_turns": null,
+    "tool_result_clipped_total": null,
+    "total_budget_hit_turns": null,
+    "search_truncated_turns": null,
+    "search_truncated_total": null,
+    "auto_continues_turns": null,
+    "auto_continues_total": null,
+    "repeated_tool_call_turns": null,
+    "repeated_tool_call_total": null,
+    "tool_calls_exhausted_turns": null,
+    "backend_unavailable_fulltext_turns": null,
+    "backend_unavailable_graph_turns": null,
+    "graph_reingest_required_turns": null,
+    "context_compactions_turns": null,
+    "context_compactions_total": null,
+    "synthesis_truncated_turns": null,
+    "depth_escalated_turns": null
+   }
+  ]
+ },
+ "tool_calls": {
+  "turns": 3,
+  "missing": 3,
+  "tools": [
+   {
+    "tool": "search",
+    "calls": 5,
+    "found": 6,
+    "ms": 70,
+    "errors": 1,
+    "truncated": 1,
+    "by_role": {
+     "child": {
+      "calls": 2,
+      "found": 1,
+      "ms": 30,
+      "errors": 1,
+      "truncated": 1
+     },
+     "parent": {
+      "calls": 3,
+      "found": 5,
+      "ms": 40,
+      "errors": 0,
+      "truncated": 0
+     }
+    }
+   },
+   {
+    "tool": "read",
+    "calls": 2,
+    "found": 2,
+    "ms": 14,
+    "errors": 0,
+    "truncated": 0,
+    "by_role": {
+     "parent": {
+      "calls": 1,
+      "found": 1,
+      "ms": 5,
+      "errors": 0,
+      "truncated": 0
+     },
+     "undetermined": {
+      "calls": 1,
+      "found": 1,
+      "ms": 9,
+      "errors": 0,
+      "truncated": 0
+     }
+    }
+   }
+  ],
+  "nudged_turns": 2,
+  "nudged_then_used": 1,
+  "no_tool_use_turns": 1,
+  "opened_docs": 6,
+  "opened_unknown_turns": 1
+ },
+ "impact": {
+  "traced_turns": 2,
+  "untraced_turns": 1,
+  "candidate": 2,
+  "inspected": 1,
+  "used": 2,
+  "unmapped": 1,
+  "more": 3,
+  "hidden": 2
+ },
+ "conversations_top": [
+  {
+   "conversation_id": "conv01",
+   "uid": "user01",
+   "world": "架空の資料フォルダ一",
+   "user_turns": 3,
+   "kinds": [
+    {
+     "kind": "chat",
+     "calls": 3,
+     "input": 850,
+     "cached_input": 110,
+     "cache_write": 30,
+     "cache_write_unknown": 1,
+     "output": 105,
+     "reasoning_output": 12,
+     "elapsed_ms_total": null,
+     "elapsed_ms_avg": null,
+     "elapsed_n": 0
+    },
+    {
+     "kind": "chat-sub",
+     "calls": 2,
+     "input": 100,
+     "cached_input": 0,
+     "cache_write": 0,
+     "cache_write_unknown": 0,
+     "output": 50,
+     "reasoning_output": 0,
+     "elapsed_ms_total": 20,
+     "elapsed_ms_avg": 20.0,
+     "elapsed_n": 1
+    },
+    {
+     "kind": "vlm",
+     "calls": 1,
+     "input": null,
+     "cached_input": null,
+     "cache_write": null,
+     "cache_write_unknown": 1,
+     "output": null,
+     "reasoning_output": null,
+     "elapsed_ms_total": null,
+     "elapsed_ms_avg": null,
+     "elapsed_n": 0
+    }
+   ],
+   "response_time_avg_ms": 5066.666666666667,
+   "display_name": "架空の利用者一"
+  },
+  {
+   "conversation_id": "conv03",
+   "uid": "user02",
+   "world": "架空の資料フォルダ一",
+   "user_turns": 4,
+   "kinds": [
+    {
+     "kind": "chat-review",
+     "calls": 1,
+     "input": 1000,
+     "cached_input": null,
+     "cache_write": 7,
+     "cache_write_unknown": 0,
+     "output": 10,
+     "reasoning_output": null,
+     "elapsed_ms_total": 40,
+     "elapsed_ms_avg": 40.0,
+     "elapsed_n": 1
+    },
+    {
+     "kind": "chat",
+     "calls": 2,
+     "input": 12,
+     "cached_input": 0,
+     "cache_write": null,
+     "cache_write_unknown": 2,
+     "output": 4,
+     "reasoning_output": 0,
+     "elapsed_ms_total": null,
+     "elapsed_ms_avg": null,
+     "elapsed_n": 0
+    }
+   ],
+   "response_time_avg_ms": 533.3333333333334,
+   "display_name": "架空の利用者二"
+  },
+  {
+   "conversation_id": "conv04",
+   "uid": "user03",
+   "world": "架空の資料フォルダ二",
+   "user_turns": 2,
+   "kinds": [
+    {
+     "kind": "chat-sub",
+     "calls": 1,
+     "input": 80,
+     "cached_input": null,
+     "cache_write": null,
+     "cache_write_unknown": 1,
+     "output": 8,
+     "reasoning_output": null,
+     "elapsed_ms_total": 30,
+     "elapsed_ms_avg": 30.0,
+     "elapsed_n": 1
+    },
+    {
+     "kind": "chat",
+     "calls": 2,
+     "input": 49,
+     "cached_input": 0,
+     "cache_write": 0,
+     "cache_write_unknown": 1,
+     "output": 5,
+     "reasoning_output": 0,
+     "elapsed_ms_total": null,
+     "elapsed_ms_avg": null,
+     "elapsed_n": 0
+    }
+   ],
+   "response_time_avg_ms": 3250.0,
+   "display_name": "user03"
+  },
+  {
+   "conversation_id": "conv02",
+   "uid": "user01",
+   "world": "架空の資料フォルダ二",
+   "user_turns": 2,
+   "kinds": [
+    {
+     "kind": "chat",
+     "calls": 2,
+     "input": 32,
+     "cached_input": 0,
+     "cache_write": 12,
+     "cache_write_unknown": 1,
+     "output": 7,
+     "reasoning_output": 0,
+     "elapsed_ms_total": null,
+     "elapsed_ms_avg": null,
+     "elapsed_n": 0
+    }
+   ],
+   "response_time_avg_ms": 800.0,
+   "display_name": "架空の利用者一"
+  },
+  {
+   "conversation_id": "conv05",
+   "uid": "user02",
+   "world": "架空の資料フォルダ一",
+   "user_turns": 1,
+   "kinds": [
+    {
+     "kind": "chat",
+     "calls": 1,
+     "input": 11,
+     "cached_input": 0,
+     "cache_write": 0,
+     "cache_write_unknown": 0,
+     "output": 2,
+     "reasoning_output": 0,
+     "elapsed_ms_total": null,
+     "elapsed_ms_avg": null,
+     "elapsed_n": 0
+    }
+   ],
+   "response_time_avg_ms": 1500.0,
+   "display_name": "架空の利用者二"
+  }
+ ],
+ "rounds": {
+  "by_depth_provider": [
+   {
+    "depth_profile": "deep",
+    "provider": "codex",
+    "rounds": 0,
+    "citations_delta_total": 0,
+    "elapsed_ms_total": 0,
+    "elapsed_n": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "tokens_n": 0,
+    "claims": {
+     "confirmed": 0,
+     "inferred": 0,
+     "unknown": 0
+    },
+    "reason_codes": {},
+    "limits": {},
+    "verdicts": {},
+    "stops": {},
+    "missing_codes": {},
+    "elapsed_ms_avg": null,
+    "citations_delta_avg": null
+   },
+   {
+    "depth_profile": "light",
+    "provider": "openai",
+    "rounds": 1,
+    "citations_delta_total": 0.5,
+    "elapsed_ms_total": 70,
+    "elapsed_n": 1,
+    "input_tokens": 7,
+    "output_tokens": 2,
+    "tokens_n": 1,
+    "claims": {
+     "confirmed": 1,
+     "inferred": 1,
+     "unknown": 0
+    },
+    "reason_codes": {},
+    "limits": {
+     "search_truncated": 1.5
+    },
+    "verdicts": {
+     "sufficient": 1
+    },
+    "stops": {
+     "sufficient": 1
+    },
+    "missing_codes": {},
+    "elapsed_ms_avg": 70.0,
+    "citations_delta_avg": 0.5
+   },
+   {
+    "depth_profile": "standard",
+    "provider": "codex",
+    "rounds": 6,
+    "citations_delta_total": 3.71,
+    "elapsed_ms_total": 310,
+    "elapsed_n": 5,
+    "input_tokens": 36,
+    "output_tokens": 17,
+    "tokens_n": 5,
+    "claims": {
+     "confirmed": 3,
+     "inferred": 4,
+     "unknown": 3
+    },
+    "reason_codes": {
+     "not_found": 1,
+     "out_of_scope": 2
+    },
+    "limits": {
+     "tool_result_clipped": 0,
+     "search_truncated": 1,
+     "total_budget_hit": 1,
+     "auto_continues": 1
+    },
+    "verdicts": {
+     "sufficient": 4,
+     "insufficient": 2
+    },
+    "stops": {
+     "budget": 1,
+     "sufficient": 1
+    },
+    "missing_codes": {
+     "design": 2,
+     "source": 3
+    },
+    "elapsed_ms_avg": 62.0,
+    "citations_delta_avg": 0.6183333333333333
+   },
+   {
+    "depth_profile": "unknown",
+    "provider": "ollama",
+    "rounds": 0,
+    "citations_delta_total": 0,
+    "elapsed_ms_total": 0,
+    "elapsed_n": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "tokens_n": 0,
+    "claims": {
+     "confirmed": 0,
+     "inferred": 0,
+     "unknown": 0
+    },
+    "reason_codes": {},
+    "limits": {},
+    "verdicts": {},
+    "stops": {},
+    "missing_codes": {
+     "source": 1
+    },
+    "elapsed_ms_avg": null,
+    "citations_delta_avg": null
+   },
+   {
+    "depth_profile": "unknown",
+    "provider": "openai",
+    "rounds": 1,
+    "citations_delta_total": 0,
+    "elapsed_ms_total": 40,
+    "elapsed_n": 1,
+    "input_tokens": 4,
+    "output_tokens": 1,
+    "tokens_n": 1,
+    "claims": {
+     "confirmed": 0,
+     "inferred": 0,
+     "unknown": 0
+    },
+    "reason_codes": {},
+    "limits": {},
+    "verdicts": {
+     "insufficient": 1
+    },
+    "stops": {},
+    "missing_codes": {},
+    "elapsed_ms_avg": 40.0,
+    "citations_delta_avg": 0.0
+   }
+  ],
+  "by_round": [
+   {
+    "depth_profile": "light",
+    "provider": "openai",
+    "rounds": 1,
+    "citations_delta_total": 0.5,
+    "elapsed_ms_total": 70,
+    "elapsed_n": 1,
+    "input_tokens": 7,
+    "output_tokens": 2,
+    "tokens_n": 1,
+    "claims": {
+     "confirmed": 1,
+     "inferred": 1,
+     "unknown": 0
+    },
+    "reason_codes": {},
+    "limits": {
+     "search_truncated": 1.5
+    },
+    "verdicts": {
+     "sufficient": 1
+    },
+    "stops": {
+     "sufficient": 1
+    },
+    "missing_codes": {},
+    "round_no": 3,
+    "elapsed_ms_avg": 70.0,
+    "citations_delta_avg": 0.5
+   },
+   {
+    "depth_profile": "standard",
+    "provider": "codex",
+    "rounds": 2,
+    "citations_delta_total": 2,
+    "elapsed_ms_total": 100,
+    "elapsed_n": 1,
+    "input_tokens": 10,
+    "output_tokens": 5,
+    "tokens_n": 1,
+    "claims": {
+     "confirmed": 1,
+     "inferred": 0,
+     "unknown": 3
+    },
+    "reason_codes": {
+     "not_found": 1,
+     "out_of_scope": 2
+    },
+    "limits": {
+     "tool_result_clipped": 0,
+     "search_truncated": 1,
+     "total_budget_hit": 1,
+     "auto_continues": 1
+    },
+    "verdicts": {
+     "insufficient": 2
+    },
+    "stops": {
+     "budget": 1
+    },
+    "missing_codes": {
+     "design": 1,
+     "source": 1
+    },
+    "round_no": 1,
+    "elapsed_ms_avg": 100.0,
+    "citations_delta_avg": 1.0
+   },
+   {
+    "depth_profile": "standard",
+    "provider": "codex",
+    "rounds": 1,
+    "citations_delta_total": 1,
+    "elapsed_ms_total": 150,
+    "elapsed_n": 1,
+    "input_tokens": 20,
+    "output_tokens": 6,
+    "tokens_n": 1,
+    "claims": {
+     "confirmed": 2,
+     "inferred": 1,
+     "unknown": 0
+    },
+    "reason_codes": {},
+    "limits": {},
+    "verdicts": {
+     "sufficient": 1
+    },
+    "stops": {
+     "sufficient": 1
+    },
+    "missing_codes": {},
+    "round_no": 2,
+    "elapsed_ms_avg": 150.0,
+    "citations_delta_avg": 1.0
+   },
+   {
+    "depth_profile": "standard",
+    "provider": "codex",
+    "rounds": 1,
+    "citations_delta_total": 0.3,
+    "elapsed_ms_total": 10,
+    "elapsed_n": 1,
+    "input_tokens": 1,
+    "output_tokens": 1,
+    "tokens_n": 1,
+    "claims": {
+     "confirmed": 0,
+     "inferred": 1,
+     "unknown": 0
+    },
+    "reason_codes": {},
+    "limits": {},
+    "verdicts": {
+     "sufficient": 1
+    },
+    "stops": {},
+    "missing_codes": {},
+    "round_no": 3,
+    "elapsed_ms_avg": 10.0,
+    "citations_delta_avg": 0.3
+   },
+   {
+    "depth_profile": "standard",
+    "provider": "codex",
+    "rounds": 1,
+    "citations_delta_total": 0.4,
+    "elapsed_ms_total": 20,
+    "elapsed_n": 1,
+    "input_tokens": 2,
+    "output_tokens": 2,
+    "tokens_n": 1,
+    "claims": {
+     "confirmed": 0,
+     "inferred": 1,
+     "unknown": 0
+    },
+    "reason_codes": {},
+    "limits": {},
+    "verdicts": {
+     "sufficient": 1
+    },
+    "stops": {},
+    "missing_codes": {},
+    "round_no": 4,
+    "elapsed_ms_avg": 20.0,
+    "citations_delta_avg": 0.4
+   },
+   {
+    "depth_profile": "standard",
+    "provider": "codex",
+    "rounds": 1,
+    "citations_delta_total": 0.01,
+    "elapsed_ms_total": 30,
+    "elapsed_n": 1,
+    "input_tokens": 3,
+    "output_tokens": 3,
+    "tokens_n": 1,
+    "claims": {
+     "confirmed": 0,
+     "inferred": 1,
+     "unknown": 0
+    },
+    "reason_codes": {},
+    "limits": {},
+    "verdicts": {
+     "sufficient": 1
+    },
+    "stops": {},
+    "missing_codes": {},
+    "round_no": 5,
+    "elapsed_ms_avg": 30.0,
+    "citations_delta_avg": 0.01
+   },
+   {
+    "depth_profile": "unknown",
+    "provider": "openai",
+    "rounds": 1,
+    "citations_delta_total": 0,
+    "elapsed_ms_total": 40,
+    "elapsed_n": 1,
+    "input_tokens": 4,
+    "output_tokens": 1,
+    "tokens_n": 1,
+    "claims": {
+     "confirmed": 0,
+     "inferred": 0,
+     "unknown": 0
+    },
+    "reason_codes": {},
+    "limits": {},
+    "verdicts": {
+     "insufficient": 1
+    },
+    "stops": {},
+    "missing_codes": {},
+    "round_no": 1,
+    "elapsed_ms_avg": 40.0,
+    "citations_delta_avg": 0.0
+   }
+  ],
+  "round_distribution": [
+   {
+    "depth_profile": "light",
+    "provider": "openai",
+    "rounds_reached": 3,
+    "turns": 1
+   },
+   {
+    "depth_profile": "standard",
+    "provider": "codex",
+    "rounds_reached": 1,
+    "turns": 1
+   },
+   {
+    "depth_profile": "standard",
+    "provider": "codex",
+    "rounds_reached": 2,
+    "turns": 1
+   },
+   {
+    "depth_profile": "standard",
+    "provider": "codex",
+    "rounds_reached": 5,
+    "turns": 1
+   }
+  ],
+  "unmatched_rounds": 1,
+  "reason_codes": {
+   "final": [
+    {
+     "depth_profile": "deep",
+     "provider": "codex",
+     "reason_code": "not_found",
+     "claims": 1
+    },
+    {
+     "depth_profile": "standard",
+     "provider": "codex",
+     "reason_code": "not_found",
+     "claims": 1
+    },
+    {
+     "depth_profile": "standard",
+     "provider": "codex",
+     "reason_code": "out_of_scope",
+     "claims": 1
+    },
+    {
+     "depth_profile": "standard",
+     "provider": "codex",
+     "reason_code": "unknown",
+     "claims": 1
+    }
+   ],
+   "rounds": [
+    {
+     "depth_profile": "standard",
+     "provider": "codex",
+     "reason_code": "not_found",
+     "claims": 1
+    },
+    {
+     "depth_profile": "standard",
+     "provider": "codex",
+     "reason_code": "out_of_scope",
+     "claims": 2
+    }
+   ]
+  }
+ },
+ "quality_runs": {
+  "period": {
+   "start": "d+0",
+   "end": "d+6",
+   "days": 7,
+   "from": "t+0s",
+   "to": "t+604800s"
+  },
+  "by_rounds": [
+   {
+    "condition": "depth2-standard",
+    "rounds": 2,
+    "runs": 2,
+    "correct": 7,
+    "wrong_assertion": 0,
+    "missing": 1,
+    "regressed": 1,
+    "unrated": 0,
+    "cost_usd_total": 0.5
+   },
+   {
+    "condition": "main",
+    "rounds": 0,
+    "runs": 1,
+    "correct": 5,
+    "wrong_assertion": 1,
+    "missing": 2,
+    "regressed": 0,
+    "unrated": 1,
+    "cost_usd_total": 1.25
+   }
+  ]
+ }
+}

@@ -35,9 +35,9 @@ PARTIAL_REASONS = ("review_reverted", "stopped_early", "invalid_output")
 # 版の指紋。metadata.json の条件のうち、違えば別の計測として扱う項目。
 FINGERPRINT_KEYS = ("commit", "cli", "cli_sha256", "model", "depth", "mode", "schema_level", "manifest_sha256",
                     "corpus_sha256", "review_caps", "es", "seed", "project", "database", "ports", "auth_mode", "diff_sha256",
-                    "fingerprint")
+                    "mcp_env", "fingerprint")
 SYSTEMS = ("code", "multihop", "jemhop")
-STYLES = ("json", "plan_gate", "plan_main")
+STYLES = ("json", "plan_main")
 
 
 class EvalError(RuntimeError):

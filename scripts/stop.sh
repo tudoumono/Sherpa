@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Sherpa を全部停止する: アプリ（pid）→ 取り込みワーカー（pid）→ Caddy（pid）→ ストア（docker compose down）の順。
+# Sherpa を全部停止する: アプリ（pid）→ 回答のワーカー（pid）→ 道具のサーバー（pid）→ 取り込みワーカー（pid）→ Caddy（pid）→ ストアと OCR ワーカー（docker compose --profile ocr down）の順。
 #
-#   ./scripts/stop.sh              # アプリ・取り込みワーカー・Caddy・ストアを全部停止
-#   KEEP_STORES=1 ./scripts/stop.sh  # ストア（DB/検索）は残し、アプリ・ワーカー・Caddy だけ停止
-#   STOP_ONLY=app ./scripts/stop.sh    # アプリ（Web）だけ停止（取り込みワーカーは動かしたまま＝取り込みは続く）
+#   ./scripts/stop.sh              # アプリ・回答のワーカー・道具のサーバー・取り込みワーカー・Caddy・ストア・OCR ワーカーを全部停止
+#   KEEP_STORES=1 ./scripts/stop.sh  # ストア（DB/検索）と OCR ワーカーは残し、アプリ・ワーカー・Caddy だけ停止
+#   STOP_ONLY=app ./scripts/stop.sh    # アプリ（Web）だけ停止（回答のワーカー・道具のサーバー・取り込みワーカーは動かしたまま＝実行中の回答と取り込みは続く）
 #   STOP_ONLY=worker ./scripts/stop.sh # 取り込みワーカーだけ停止
 #   FORCE=1 ./scripts/stop.sh        # 取り込み中でも待たず、短い猶予（10 秒）で強制終了
 #
@@ -29,6 +29,8 @@ case "$STOP_ONLY" in
 esac
 # 取り込み中に終了を待つ上限（秒）。取り込みが動いていないときの猶予は IDLE_WAIT 秒（従来どおり）。FORCE=1 は取り込み中でも IDLE_WAIT 秒。
 IDLE_WAIT=10
+# 回答のワーカーの終了を待つ上限（秒）。ワーカーは実行中の回答に止める合図を出して最大 10 秒待ち、終わらない分を中断として記録してから終わる。
+ANSWER_STOP_WAIT="${SHERPA_ANSWER_STOP_WAIT:-30}"
 if [ "$FORCE" = "1" ]; then STOP_WAIT="$IDLE_WAIT"; else STOP_WAIT="${SHERPA_STOP_WAIT:-1800}"; fi
 # 前の版（0.18.x）のアプリが書く処理状況。1 行目 pid=<アプリ>、以降 run<TAB>資料フォルダ<TAB>開始(epoch秒)<TAB>処理中ファイル
 # 取り込みワーカー（sherpa/ingest/ingest_worker.py）が書く処理状況（${WORKER_STATE_FILE}）も同じ形式。
@@ -154,8 +156,9 @@ report_leftovers() {  # $1=停止前に控えた pid の一覧（空白区切り
 # 終了したら 0、上限を超えたら 1（WAITED_INGEST=1 なら取り込み中だった）。$2=1 のときだけ取り込みの状況を見て表示する（アプリ・ワーカー用）。
 # $3=worker のときは取り込みワーカーの処理状況ファイルを見る（見張りの pid ではなく中の Python の pid が書かれるため pid は問わない）。
 WAITED_INGEST=0
-wait_for_exit() {  # $1=pid  $2=取り込みの状況を見るか(0/1)  $3=app|worker
-  local pid="$1" aware="$2" kind="${3:-app}" start now last_active active=1
+wait_for_exit() {  # $1=pid  $2=取り込みの状況を見るか(0/1)  $3=app|worker|answer
+  local pid="$1" aware="$2" kind="${3:-app}" start now last_active active=1 idle="$IDLE_WAIT"
+  if [ "$kind" = "answer" ]; then idle="$ANSWER_STOP_WAIT"; fi
   start="$(date +%s)"; last_active="$start"
   WAITED_INGEST=0; NOTICE_ANNOUNCED=0; NOTICE_LAST=0
   while kill -0 "$pid" 2>/dev/null; do
@@ -174,7 +177,7 @@ wait_for_exit() {  # $1=pid  $2=取り込みの状況を見るか(0/1)  $3=app|w
       WAITED_INGEST=1
       ingest_notice "$now"
     fi
-    if [ $(( now - start )) -ge "$STOP_WAIT" ] || [ $(( now - last_active )) -ge "$IDLE_WAIT" ]; then
+    if [ $(( now - start )) -ge "$STOP_WAIT" ] || [ $(( now - last_active )) -ge "$idle" ]; then
       return 1
     fi
     sleep 1
@@ -189,9 +192,10 @@ stop_systemd_units() {
   units="$(pkg_systemd_active_units)"
   [ -n "$units" ] || return 0
   for unit in $units; do
-    # 取り込みワーカーのユニット（sherpa-ingest*）かどうかで、STOP_ONLY の対象を分ける。
+    # 取り込みワーカー（sherpa-ingest*）・道具のサーバーと回答のワーカー（*mcp*・*answer*・全部を止めるときだけ）・それ以外（アプリ）で、STOP_ONLY の対象を分ける。
     case "$unit" in
       *ingest*) [ "$STOP_ONLY" != "app" ] || continue ;;
+      *mcp*|*answer*) [ "$STOP_ONLY" = "all" ] || continue ;;
       *) [ "$STOP_ONLY" != "worker" ] || continue ;;
     esac
     echo "systemd のユニット ${unit} を停止します..."
@@ -239,7 +243,7 @@ stop_systemd_units() {
 # それ以外と FORCE=1 は、setsid 起動＝PID がプロセスグループ長のため、まずグループ全体に送る（子も巻き取る）。
 # kill する前に pid の所有者を検証する（RV High-1）: 再起動等で pid が別プロセスに再利用されて
 # いた場合、無関係なプロセス（グループ）を誤って殺さないよう、pid ファイルの掃除だけに留める。
-stop_pid() {  # $1=表示名  $2=pidファイル  $3=コマンドライン照合用の部分文字列（needle）  $4=app|worker（アプリ・取り込みワーカーだけ指定）
+stop_pid() {  # $1=表示名  $2=pidファイル  $3=コマンドライン照合用の部分文字列（needle）  $4=app|worker|answer（アプリ・取り込みワーカー・回答のワーカーだけ指定）
   local label="$1" pf="$2" needle="$3" kind="${4:-}" pid rc graceful=0 aware=0 kids=""
   if [ "$kind" = "app" ] || [ "$kind" = "worker" ]; then aware=1; if [ "$FORCE" != "1" ]; then graceful=1; fi; fi
   # set -e 下では非0を返す代入は if の条件式として評価しないとスクリプトごと終了してしまう
@@ -292,6 +296,10 @@ stop_systemd_units
 if [ "$STOP_ONLY" != "worker" ]; then
   stop_pid "Slouch アプリ" "$APP_PID_FILE" "$APP_PROC_NEEDLE" app
 fi
+if [ "$STOP_ONLY" = "all" ]; then
+  stop_pid "回答のワーカー" "$ANSWER_PID_FILE" "$ANSWER_PROC_NEEDLE" answer
+  stop_pid "道具のサーバー" "$MCP_PID_FILE" "$MCP_PROC_NEEDLE"
+fi
 if [ "$STOP_ONLY" != "app" ]; then
   stop_pid "取り込みワーカー" "$WORKER_PID_FILE" "$WORKER_PROC_NEEDLE" worker
 fi
@@ -306,12 +314,12 @@ fi
 if [ "$STOP_ONLY" != "all" ]; then
   :
 elif [ "$KEEP_STORES" = "1" ]; then
-  echo "ストア（PostgreSQL / Neo4j / Elasticsearch）は KEEP_STORES=1 のため残します。"
+  echo "ストア（PostgreSQL / Neo4j / Elasticsearch）と OCR ワーカーは KEEP_STORES=1 のため残します。"
 elif ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
   echo "Docker が起動していません（Docker Desktop / dockerd を起動してください）。ストア停止をスキップします。" >&2
 else
-  echo "ストア（PostgreSQL / Neo4j / Elasticsearch）を停止します..."
-  sherpa_compose down
+  echo "ストア（PostgreSQL / Neo4j / Elasticsearch）と OCR ワーカーを停止します..."
+  sherpa_compose --profile ocr down
 fi
 
 echo "停止しました。"

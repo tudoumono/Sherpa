@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from sherpa.ingest import evidence_ir, evidence_render, evidence_spike, office_md, pdf_chunking
+from sherpa.ingest import evidence_ir, evidence, pdf_chunking; from sherpa.ingest.derived import sigs; from sherpa.ingest.rag_render import api, base
 
 _LINE = 14.0
 
@@ -44,9 +44,9 @@ def _lines(count: int, *, start_y: float = 500.0, prefix: str = "line") -> list[
 
 
 def _render(path: Path):
-    ir = evidence_spike.extract(path)
+    ir = evidence.extract(path)
     assert evidence_ir.validation_errors(ir) == []
-    return ir, evidence_render.render(ir, source_name=path.name)
+    return ir, api.render(ir, source_name=path.name)
 
 
 def _text_chunks(rendered) -> list[dict]:
@@ -167,10 +167,10 @@ def test_row_lines_block_longer_than_the_span_cap_is_left_to_the_existing_split(
 
 
 def test_chunker_version_change_makes_derived_files_stale(tmp_path):
-    current = office_md._current_rag_sig()
-    assert f"chunker={evidence_render.RAG_CHUNKER_VERSION}" in current
-    stale = current.replace(f"chunker={evidence_render.RAG_CHUNKER_VERSION}", "chunker=evidence-rag-chunker-v1alpha11")
-    (tmp_path / office_md._RAG_SIG_MARKER).write_text(stale, encoding="utf-8")
-    assert office_md.rag_sig_drift(tmp_path) is True
-    (tmp_path / office_md._RAG_SIG_MARKER).write_text(current, encoding="utf-8")
-    assert office_md.rag_sig_drift(tmp_path) is False
+    current = sigs._current_rag_sig()
+    assert f"chunker={base.RAG_CHUNKER_VERSION}" in current
+    stale = current.replace(f"chunker={base.RAG_CHUNKER_VERSION}", "chunker=evidence-rag-chunker-v1alpha11")
+    (tmp_path / sigs._RAG_SIG_MARKER).write_text(stale, encoding="utf-8")
+    assert sigs.rag_sig_drift(tmp_path) is True
+    (tmp_path / sigs._RAG_SIG_MARKER).write_text(current, encoding="utf-8")
+    assert sigs.rag_sig_drift(tmp_path) is False

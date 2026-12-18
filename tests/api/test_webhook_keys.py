@@ -259,7 +259,7 @@ def test_key_create_rejects_malformed_webhook_url():
 
 def test_ext_openapi_subset_excludes_admin_and_self_key_routes():
     """Dify 向け openapi サブセットには `/ext/v1/admin/*`・`/ext/v1/keys*` が出ない
-    （既存の線引き・`sherpa/ext_api.py::_ext_openapi_subset` docstring 参照）＝webhook_url/
+    （既存の線引き・`sherpa/ext/openapi.py::_ext_openapi_subset` docstring 参照）＝webhook_url/
     webhook_secret を含むスキーマもこのサブセットには出ない。"""
     if not _try_init():
         pytest.skip("DB down")

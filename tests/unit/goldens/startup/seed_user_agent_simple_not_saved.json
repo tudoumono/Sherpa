@@ -1,0 +1,35 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "起動時シード: SHERPA_AGENT='simple' は保存できる頭脳ではないため無視します"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

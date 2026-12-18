@@ -4,7 +4,7 @@
 - 純 Python 走査（`engine="python"`＝参照実装）と rg 経由の走査が、合成コーパスで同じヒット（文書集合・節単位の整形・順序）を返す。
 - `rg -i` と Python `lower()` の非 ASCII の畳み方の差は、Python に揃える（rg は候補を絞るだけで、確定は Python）。
 - キャッシュ（ファイル分類・read_doc の総行数・ページ送りの候補一覧）はファイルの状態が変われば古い値を返さない。
-- rg が無い・失敗するときは純 Python 走査に縮退し、結果は同じ。この検査は rg の有無にかかわらず走る（スキップしない）。
+- rg が無い・失敗するときは黙って純 Python 走査に縮退せず、`rg_search.RgUnavailable` で止まる（rg は必須の道具）。この検査は rg の有無にかかわらず走る（スキップしない）。
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import pytest
 
 from sherpa import corpus_docs, grep_tool as G, rg_search, search_cache, store, tool_dispatch as TD
 from sherpa import worlds as W
-from sherpa.parts.read import tools as RT
+from sherpa import scope_sel
 
 pytestmark = pytest.mark.usefixtures("upstream_only_registry")
 
@@ -79,10 +79,11 @@ def _isolated_world(monkeypatch, tmp_path, root, world="rgworld"):
 
 # ===== (1) 参照実装（純 Python）との同値 =====
 
+@pytest.mark.slow
 @pytest.mark.parametrize("term, expect_hits", _TERMS)
 def test_rg_and_python_engines_return_identical_hits(corpus_s, count_discover, term, expect_hits):
-    ref = G.grep_search(term, roots=[corpus_s], max_hits=1000, engine="python")
-    got = G.grep_search(term, roots=[corpus_s], max_hits=1000)
+    ref = G.grep_search(term, roots=[corpus_s], max_hits=1000, engine="python", scope_paths=scope_sel.ALL)
+    got = G.grep_search(term, roots=[corpus_s], max_hits=1000, scope_paths=scope_sel.ALL)
     assert got == ref
     assert bool(ref) is expect_hits
     if rg_search.find_rg() is not None:
@@ -91,20 +92,21 @@ def test_rg_and_python_engines_return_identical_hits(corpus_s, count_discover, t
 
 def test_md_section_hits_keep_section_level_formatting(corpus_s):
     """MD は該当見出し節ごとの 1 件（節の開始〜終了行を span とする）で、rg 経由でも同じ。"""
-    got = G.grep_search("手数料の計算", roots=[corpus_s], max_hits=1000)
+    got = G.grep_search("手数料の計算", roots=[corpus_s], max_hits=1000, scope_paths=scope_sel.ALL)
     md = [h for h in got if h["ext"] == ".md"]
     assert md and all(h["span"][0] <= h["line"] <= h["span"][1] for h in md)
     assert any(h["span"][1] > h["span"][0] for h in md)
-    assert got == G.grep_search("手数料の計算", roots=[corpus_s], max_hits=1000, engine="python")
+    assert got == G.grep_search("手数料の計算", roots=[corpus_s], max_hits=1000, engine="python", scope_paths=scope_sel.ALL)
 
 
 @pytest.mark.parametrize("term", ["CP0041", "WS-COUNT", "消費税率"])
 def test_paging_matches_python_engine_page_by_page(corpus_s, term):
     for offset in (0, 7, 14, 400):
-        ref = G.grep_search(term, roots=[corpus_s], max_hits=7, offset=offset, engine="python")
-        assert G.grep_search(term, roots=[corpus_s], max_hits=7, offset=offset) == ref
+        ref = G.grep_search(term, roots=[corpus_s], max_hits=7, offset=offset, engine="python", scope_paths=scope_sel.ALL)
+        assert G.grep_search(term, roots=[corpus_s], max_hits=7, offset=offset, scope_paths=scope_sel.ALL) == ref
 
 
+@pytest.mark.slow
 def test_world_path_with_importance_settings_matches_python_engine(monkeypatch, tmp_path, corpus_s, count_discover):
     """重要度（`_重要度.txt`）は使わない＝設定がある world も、順位・打切りは参照実装と同じ（発見順）。"""
     root = tmp_path / "world"
@@ -115,39 +117,22 @@ def test_world_path_with_importance_settings_matches_python_engine(monkeypatch, 
     world = _isolated_world(monkeypatch, tmp_path, root)
     for term in ("CP0041-ITEM-02", "WS-COUNT", "手数料の計算", "PG00014"):
         for max_hits, offset in ((5, 0), (5, 5), (1000, 0)):
-            ref = G.grep_search(term, world=world, max_hits=max_hits, offset=offset, engine="python")
-            got = G.grep_search(term, world=world, max_hits=max_hits, offset=offset)
+            ref = G.grep_search(term, world=world, max_hits=max_hits, offset=offset, engine="python", scope_paths=scope_sel.ALL)
+            got = G.grep_search(term, world=world, max_hits=max_hits, offset=offset, scope_paths=scope_sel.ALL)
             assert got == ref, (term, max_hits, offset)
-    top = G.grep_search("PG00014", world=world, max_hits=3)
+    top = G.grep_search("PG00014", world=world, max_hits=3, scope_paths=scope_sel.ALL)
     assert top and not any(k.startswith("importance") for h in top for k in h)
     if rg_search.find_rg() is not None:
         assert count_discover["n"] >= 1
 
 
-def test_grep_search_many_equals_per_term_search(corpus_s, count_discover):
+def test_grep_search_equals_python_search_per_term(corpus_s, count_discover):
     terms = ["CP0041-ITEM-02", "消費税率", "PG00014", "ZZZ-NOSUCH-TERM", "CP0041"]  # CP0041 は CP0041-ITEM-02 を含む語
-    many = G.grep_search_many(terms, roots=[corpus_s], max_hits=1000)
-    assert list(many) == terms
     for t in terms:
-        assert many[t] == G.grep_search(t, roots=[corpus_s], max_hits=1000, engine="python"), t
+        assert G.grep_search(t, roots=[corpus_s], max_hits=1000, scope_paths=scope_sel.ALL) == G.grep_search(
+            t, roots=[corpus_s], max_hits=1000, engine="python", scope_paths=scope_sel.ALL), t
     if rg_search.find_rg() is not None:
         assert count_discover["n"] >= 1
-
-
-def test_grep_search_many_scans_once_for_all_terms(corpus_s, monkeypatch):
-    runs = {"n": 0}
-    real = rg_search._run
-
-    def _spy(*a, **kw):
-        runs["n"] += 1
-        return real(*a, **kw)
-
-    monkeypatch.setattr(rg_search, "_run", _spy)
-    terms = ["CP0041-ITEM-02", "PG00014", "EXEC PGM", "WS-COUNT"]
-    many = G.grep_search_many(terms, roots=[corpus_s], max_hits=50)
-    # 語の数によらず原本の木を 1 回だけ走査する（ASCII の語だけなので CP932 の 2 回目も無い）。rg が無い環境は 0 回（純 Python 走査）。
-    assert runs["n"] == (1 if rg_search.find_rg() is not None else 0)
-    assert all(many[t] == G.grep_search(t, roots=[corpus_s], max_hits=50, engine="python") for t in terms)
 
 
 # ===== (2) rg -i と Python lower() の非 ASCII の畳み方の差 =====
@@ -158,8 +143,8 @@ def test_nonascii_case_folding_difference_is_aligned_to_python_lower(tmp_path):
     """
     (tmp_path / "final_sigma.txt").write_text("ς\n", encoding="utf-8")
     (tmp_path / "small_sigma.txt").write_text("σ\n", encoding="utf-8")
-    ref = G.grep_search("σ", roots=[tmp_path], engine="python")
-    got = G.grep_search("σ", roots=[tmp_path])
+    ref = G.grep_search("σ", roots=[tmp_path], engine="python", scope_paths=scope_sel.ALL)
+    got = G.grep_search("σ", roots=[tmp_path], scope_paths=scope_sel.ALL)
     assert [h["doc_id"] for h in ref] == ["small_sigma.txt"]
     assert got == ref
     if rg_search.find_rg() is not None:
@@ -172,9 +157,9 @@ def test_known_gap_dotted_capital_i_is_found_by_python_only(tmp_path):
     「i」で「İ」だけの行を探すと、参照実装はヒットし、rg 経由は候補に上がらずヒットしない。
     """
     (tmp_path / "dotted.txt").write_text("İ\n", encoding="utf-8")
-    assert [h["doc_id"] for h in G.grep_search("i", roots=[tmp_path], engine="python")] == ["dotted.txt"]
+    assert [h["doc_id"] for h in G.grep_search("i", roots=[tmp_path], engine="python", scope_paths=scope_sel.ALL)] == ["dotted.txt"]
     expected = ["dotted.txt"] if rg_search.find_rg() is None else []
-    assert [h["doc_id"] for h in G.grep_search("i", roots=[tmp_path])] == expected
+    assert [h["doc_id"] for h in G.grep_search("i", roots=[tmp_path], scope_paths=scope_sel.ALL)] == expected
 
 
 # ===== (3) キャッシュの無効化 =====
@@ -284,17 +269,17 @@ def test_read_doc_total_lines_cached_and_invalidated(monkeypatch, tmp_path):
             seen["n"] += 1
             yield line
 
-    monkeypatch.setattr(RT.grep_tool, "_logical_lines", _count)
-    r1, *_ = TD.run_tool("read_doc", {"doc_id": "doc.md"}, world, None, window_cap=5)
+    monkeypatch.setattr(G, "_logical_lines", _count)
+    r1, *_ = TD.run_tool("read_doc", {"doc_id": "doc.md"}, world, scope_sel.ALL, window_cap=5)
     assert r1["total_lines"] == 1000 and r1["end_line"] == 200 and seen["n"] == 1000  # 初回は末尾まで読んで数える
     seen["n"] = 0
-    r2, *_ = TD.run_tool("read_doc", {"doc_id": "doc.md", "start_line": 201}, world, None, window_cap=5)
+    r2, *_ = TD.run_tool("read_doc", {"doc_id": "doc.md", "start_line": 201}, world, scope_sel.ALL, window_cap=5)
     assert r2["total_lines"] == 1000 and r2["start_line"] == 201 and r2["end_line"] == 400
     assert r2["text"].splitlines()[0] == "201: line 201"
     assert seen["n"] == 400  # 2 ページ目はページの終端までだけ読む
     # 書き換え（行数が変わる）→ 古い総行数を返さない
     doc.write_text("\n".join(f"line {i}" for i in range(1, 1051)) + "\n", encoding="utf-8")
-    r3, *_ = TD.run_tool("read_doc", {"doc_id": "doc.md", "start_line": 201}, world, None, window_cap=5)
+    r3, *_ = TD.run_tool("read_doc", {"doc_id": "doc.md", "start_line": 201}, world, scope_sel.ALL, window_cap=5)
     assert r3["total_lines"] == 1050
 
 
@@ -306,58 +291,50 @@ def test_page_cache_reused_by_offset_calls_and_invalidated_by_new_file(monkeypat
         (root / f"f{i:02d}.md").write_text("# 見出し\nPAGEKEY を含む\n", encoding="utf-8")
     _backdate(root)
     world = _isolated_world(monkeypatch, tmp_path, root)
-    page0 = G.grep_search("PAGEKEY", world=world, max_hits=5, offset=0)
+    page0 = G.grep_search("PAGEKEY", world=world, max_hits=5, offset=0, scope_paths=scope_sel.ALL)
     assert count_discover["n"] == scans
-    page1 = G.grep_search("PAGEKEY", world=world, max_hits=5, offset=5)
+    page1 = G.grep_search("PAGEKEY", world=world, max_hits=5, offset=5, scope_paths=scope_sel.ALL)
     assert count_discover["n"] == scans  # 2 ページ目は保存済みの候補一覧から切り出す（rg を走らせない）
     assert [h["doc_id"] for h in page0 + page1] == [f"f{i:02d}.md" for i in range(10)]
-    assert page1 == G.grep_search("PAGEKEY", world=world, max_hits=5, offset=5, engine="python")
+    assert page1 == G.grep_search("PAGEKEY", world=world, max_hits=5, offset=5, engine="python", scope_paths=scope_sel.ALL)
     (root / "f99.md").write_text("# 見出し\nPAGEKEY も含む\n", encoding="utf-8")  # フォルダの状態が変わる
-    page2 = G.grep_search("PAGEKEY", world=world, max_hits=5, offset=10)
+    page2 = G.grep_search("PAGEKEY", world=world, max_hits=5, offset=10, scope_paths=scope_sel.ALL)
     assert count_discover["n"] == 2 * scans  # 署名が変わったので走査し直し、新しいファイルも拾う
     assert [h["doc_id"] for h in page2] == ["f10.md", "f11.md", "f99.md"]
 
 
 # ===== (4) rg が無いときの縮退 =====
 
-def test_degrades_to_python_scan_when_rg_is_missing(monkeypatch, caplog, corpus_s):
-    ref = G.grep_search("CP0041-ITEM-02", roots=[corpus_s], max_hits=1000, engine="python")
+def test_missing_rg_is_an_explicit_error_and_never_scans_with_python(monkeypatch, corpus_s):
     monkeypatch.setattr(rg_search, "find_rg", lambda: None)
-    monkeypatch.setattr(G, "_RG_FALLBACK_LOGGED", False)
     called = {"n": 0}
     monkeypatch.setattr(rg_search, "discover", lambda *a, **kw: called.__setitem__("n", called["n"] + 1) or {})
-    with caplog.at_level(logging.WARNING, logger="sherpa"):
-        got = G.grep_search("CP0041-ITEM-02", roots=[corpus_s], max_hits=1000)
-        again = G.grep_search("消費税率", roots=[corpus_s], max_hits=1000)
-    assert got == ref and called["n"] == 0
-    assert again == G.grep_search("消費税率", roots=[corpus_s], max_hits=1000, engine="python")
-    msgs = [r.getMessage() for r in caplog.records if "縮退" in r.getMessage()]
-    assert len(msgs) == 1 and "rg が見つかりません" in msgs[0]  # ログで知らせる（プロセスごとに 1 回）
+    monkeypatch.setattr(G, "_scan_tree", lambda *a, **kw: pytest.fail("純 Python 走査へ縮退した"))
+    with pytest.raises(rg_search.RgUnavailable, match="rg が見つかりません"):
+        G.grep_search("CP0041-ITEM-02", roots=[corpus_s], max_hits=1000, scope_paths=scope_sel.ALL)
+    assert called["n"] == 0
 
 
-def test_degrades_when_rg_fails_midway_and_keeps_world_semantics(monkeypatch, caplog, tmp_path, corpus_s):
+def test_rg_failing_midway_is_an_explicit_error(monkeypatch, tmp_path, corpus_s):
     root = tmp_path / "world"
     shutil.copytree(corpus_s, root)
     (root / "gold.json").unlink()
-    (root / "_重要度.txt").write_text("架空システム/03_開発/01_ソース/PG00014.cbl: 高\n", encoding="utf-8")
     world = _isolated_world(monkeypatch, tmp_path, root)
-    ref = G.grep_search("PG00014", world=world, max_hits=10, engine="python")
 
     def _boom(*a, **kw):
         raise rg_search.RgUnavailable("rg が正常に終わりませんでした (rc=2)")
 
     monkeypatch.setattr(rg_search, "discover", _boom)
-    monkeypatch.setattr(G, "_RG_FALLBACK_LOGGED", False)
-    with caplog.at_level(logging.WARNING, logger="sherpa"):
-        assert G.grep_search("PG00014", world=world, max_hits=10) == ref
-    assert any("縮退" in r.getMessage() for r in caplog.records)
+    with pytest.raises(rg_search.RgUnavailable):
+        G.grep_search("PG00014", world=world, max_hits=10, scope_paths=scope_sel.ALL)
 
 
-def test_degrades_when_rg_cannot_be_started(monkeypatch, tmp_path):
+def test_rg_that_cannot_be_started_is_an_explicit_error(monkeypatch, tmp_path):
     (tmp_path / "a.md").write_text("NEEDLE\n", encoding="utf-8")
     monkeypatch.setattr(rg_search, "find_rg", lambda: str(tmp_path / "no-such-rg"))
-    monkeypatch.setattr(G, "_RG_FALLBACK_LOGGED", False)
-    assert [h["doc_id"] for h in G.grep_search("NEEDLE", roots=[tmp_path])] == ["a.md"]
+    with pytest.raises(rg_search.RgUnavailable):
+        G.grep_search("NEEDLE", roots=[tmp_path], scope_paths=scope_sel.ALL)
+    assert [h["doc_id"] for h in G.grep_search("NEEDLE", roots=[tmp_path], engine="python", scope_paths=scope_sel.ALL)] == ["a.md"]
 
 
 def test_rg_lookup_prefers_codex_bundled_then_path(monkeypatch, tmp_path):
@@ -395,8 +372,8 @@ def test_unreadable_candidate_is_still_counted_as_unreadable(monkeypatch, tmp_pa
     locked.chmod(0)
     try:
         s_py, s_rg = {}, {}
-        ref = G.grep_search("NEEDLE", roots=[tmp_path], stats=s_py, engine="python")
-        got = G.grep_search("NEEDLE", roots=[tmp_path], stats=s_rg)
+        ref = G.grep_search("NEEDLE", roots=[tmp_path], stats=s_py, engine="python", scope_paths=scope_sel.ALL)
+        got = G.grep_search("NEEDLE", roots=[tmp_path], stats=s_rg, scope_paths=scope_sel.ALL)
         assert got == ref and s_rg == s_py == {"unreadable_files": 1}
     finally:
         locked.chmod(0o644)
@@ -408,8 +385,8 @@ def test_secret_named_files_are_dropped_after_rg_finds_them(tmp_path):
     (tmp_path / "id_rsa").write_text("NEEDLE\n", encoding="utf-8")
     (tmp_path / "prod.env").write_text("NEEDLE=1\n", encoding="utf-8")
     (tmp_path / "credentials.txt").write_text("NEEDLE\n", encoding="utf-8")
-    assert [h["doc_id"] for h in G.grep_search("NEEDLE", roots=[tmp_path])] == ["ok.txt"]
-    assert G.grep_search("NEEDLE", roots=[tmp_path]) == G.grep_search("NEEDLE", roots=[tmp_path], engine="python")
+    assert [h["doc_id"] for h in G.grep_search("NEEDLE", roots=[tmp_path], scope_paths=scope_sel.ALL)] == ["ok.txt"]
+    assert G.grep_search("NEEDLE", roots=[tmp_path], scope_paths=scope_sel.ALL) == G.grep_search("NEEDLE", roots=[tmp_path], engine="python", scope_paths=scope_sel.ALL)
 
 
 def test_vcs_dirs_hidden_files_and_ignore_files_do_not_change_the_candidate_set(tmp_path):
@@ -421,16 +398,16 @@ def test_vcs_dirs_hidden_files_and_ignore_files_do_not_change_the_candidate_set(
     (tmp_path / ".git" / "config.txt").write_text("NEEDLE\n", encoding="utf-8")
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "x.txt").write_text("NEEDLE\n", encoding="utf-8")
-    got = G.grep_search("NEEDLE", roots=[tmp_path])
-    assert got == G.grep_search("NEEDLE", roots=[tmp_path], engine="python")
+    got = G.grep_search("NEEDLE", roots=[tmp_path], scope_paths=scope_sel.ALL)
+    assert got == G.grep_search("NEEDLE", roots=[tmp_path], engine="python", scope_paths=scope_sel.ALL)
     assert {h["doc_id"] for h in got} == {"ignored.txt", ".hidden.txt", "sub/x.txt"}
 
 
-# ===== (5) 非 ASCII の語は UTF-8 と CP932 のバイト列を 1 回の走査で探す =====
+# ===== (5) 非 ASCII の語は UTF-8・CP932・EUC-JP のバイト列を 1 回の走査で探す =====
 
 _needs_rg = pytest.mark.skipif(rg_search.find_rg() is None, reason="rg が無い環境では候補の絞り込みを使わない")
 
-# (検索語, CP932 で書く行のバイト列)。大文字小文字の違い・JIS の符号の重複（NEC と IBM）・半角カナ・記号を含む。
+# (検索語, CP932 か EUC-JP で書く行のバイト列)。大文字小文字の違い・JIS の符号の重複（NEC と IBM）・半角カナ・記号・補助漢字を含む。
 _CP932_CASES = [
     ("テスト", "前テスト後".encode("cp932")),
     ("ＡＢＣ", "ａｂｃ".encode("cp932")),
@@ -443,45 +420,54 @@ _CP932_CASES = [
     ("～", "～".encode("cp932")),
     ("ⅰ", "Ⅰ".encode("cp932")),
     ("No.１", "no.１".encode("cp932")),
+    ("テスト", "前テスト後".encode("euc_jp")),
+    ("ＡＢＣ", "ａｂｃ".encode("euc_jp")),
+    ("ΑΒΓ", "αβγ".encode("euc_jp")),
+    ("ｱｲｳ", "ｱｲｳ".encode("euc_jp")),
+    ("①", b"\xad\xa1"),  # NEC 特殊文字（13 区）
+    ("髙橋", b"\xfc\xe2\xb6\xb6"),  # NEC 選定 IBM 拡張の髙
+    ("～", b"\x8f\xa2\xb7"),  # 補助漢字の面のチルダ
+    ("丂", "丂".encode("euc_jp")),  # 補助漢字（3 バイト）
 ]
 
 
 def _old_two_pass(term: str, root: pathlib.Path) -> set[str]:
-    """直す前の探し方（字面のまま 1 回目＋CP932 で解読する 2 回目）で当たるファイル。"""
+    """直す前の探し方（字面のまま 1 回目＋CP932・EUC-JP で解読する 2・3 回目）で当たるファイル。"""
     rg = rg_search.find_rg()
     found: set[str] = set()
-    for extra in ([], ["-E", "sjis"]):
+    for extra in ([], ["-E", "sjis"], ["-E", "euc-jp"]):
         r = subprocess.run([rg, "-l", "-0", "-F", "-i", "--no-config", "--hidden", "--no-ignore", *extra,
                             "-e", term, "--", str(root)], capture_output=True)
         found |= {os.fsdecode(p) for p in r.stdout.split(b"\0") if p}
     return found
 
 
+@pytest.mark.slow
 @_needs_rg
 @pytest.mark.parametrize("term, raw", _CP932_CASES, ids=[f"{i}" for i in range(len(_CP932_CASES))])
 def test_one_pass_finds_every_file_the_two_passes_found(tmp_path, term, raw):
-    (tmp_path / "sjis.txt").write_bytes(b"head\n" + raw + b"\ntail\n")
+    (tmp_path / "legacy.txt").write_bytes(b"head\n" + raw + b"\ntail\n")
     (tmp_path / "utf8.txt").write_text(f"x {term} y\n", encoding="utf-8")
     (tmp_path / "other.txt").write_text("関係のない行\n", encoding="utf-8")
     old = _old_two_pass(term, tmp_path)
-    assert str(tmp_path / "sjis.txt") in old and str(tmp_path / "utf8.txt") in old
+    assert str(tmp_path / "legacy.txt") in old and str(tmp_path / "utf8.txt") in old
     one = rg_search.discover([term], [tmp_path], derived=False, first_only=True)
     many = rg_search.discover([term, "ZZZ-NOSUCH"], [tmp_path], derived=False)
     assert old <= set(one)
     assert old <= {p for p, hit in many.items() if 0 in hit}  # 複数語のときも、この語に当たったファイルとして残る
-    assert G.grep_search(term, roots=[tmp_path]) == G.grep_search(term, roots=[tmp_path], engine="python")
+    assert G.grep_search(term, roots=[tmp_path], scope_paths=scope_sel.ALL) == G.grep_search(term, roots=[tmp_path], engine="python", scope_paths=scope_sel.ALL)
 
 
 @_needs_rg
-def test_many_terms_with_cp932_files_equal_per_term_python_search(tmp_path):
+def test_terms_with_cp932_files_equal_python_search(tmp_path):
     (tmp_path / "a.cbl").write_bytes("      * 髙橋の計算\n      MOVE A TO B.\n".encode("cp932"))
     (tmp_path / "b.cbl").write_bytes("      * テストの手順\n".encode("cp932"))
     (tmp_path / "c.md").write_text("# 見出し\nテストと髙橋\n", encoding="utf-8")
     terms = ["髙橋", "テスト", "MOVE", "ZZZ-NOSUCH"]
-    many = G.grep_search_many(terms, roots=[tmp_path], max_hits=50)
+    got = {t: G.grep_search(t, roots=[tmp_path], max_hits=50, scope_paths=scope_sel.ALL) for t in terms}
     for t in terms:
-        assert many[t] == G.grep_search(t, roots=[tmp_path], max_hits=50, engine="python"), t
-    assert {h["doc_id"] for h in many["髙橋"]} == {"a.cbl", "c.md"}
+        assert got[t] == G.grep_search(t, roots=[tmp_path], max_hits=50, engine="python", scope_paths=scope_sel.ALL), t
+    assert {h["doc_id"] for h in got["髙橋"]} == {"a.cbl", "c.md"}
 
 
 @_needs_rg
@@ -489,7 +475,7 @@ def test_term_with_replacement_char_still_matches_python_search(tmp_path):
     (tmp_path / "bad.txt").write_bytes(b"\x82\xa0\xff\n")
     (tmp_path / "ok.txt").write_text("� 化けた字\n", encoding="utf-8")
     for term in ("�", "� 化けた字"):
-        assert G.grep_search(term, roots=[tmp_path]) == G.grep_search(term, roots=[tmp_path], engine="python")
+        assert G.grep_search(term, roots=[tmp_path], scope_paths=scope_sel.ALL) == G.grep_search(term, roots=[tmp_path], engine="python", scope_paths=scope_sel.ALL)
 
 
 @_needs_rg
@@ -499,6 +485,6 @@ def test_candidates_open_in_the_same_order_as_python_scan(tmp_path):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text("NEEDLE\n", encoding="utf-8")
     for max_hits in (1, 2, 3):
-        ref = G.grep_search("NEEDLE", roots=[tmp_path], max_hits=max_hits, engine="python")
-        assert G.grep_search("NEEDLE", roots=[tmp_path], max_hits=max_hits) == ref
+        ref = G.grep_search("NEEDLE", roots=[tmp_path], max_hits=max_hits, engine="python", scope_paths=scope_sel.ALL)
+        assert G.grep_search("NEEDLE", roots=[tmp_path], max_hits=max_hits, scope_paths=scope_sel.ALL) == ref
 

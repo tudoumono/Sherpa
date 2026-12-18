@@ -1,0 +1,14 @@
+{
+ "calls": [
+  {
+   "raise": "ValueError: invalid_auth_header: SHERPA_OPENAI_AUTH_HEADER の値が不正です（bearer/api-key のいずれか）"
+  }
+ ],
+ "events": [],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

@@ -1,8 +1,8 @@
 """会話メッセージ → どのレンズ（impact / troubleshoot / qa）かを意図で判定し、必要な入力（影響なら起点語）を取り出す。
 設計: docs/design/chat.md「1ターンの流れ」
 
-意図語は汎用で、特定テーマの名前は持たない。ここは Tier1＝ヒューリスティック＋確信度。
-`confident=False`（曖昧）のときだけ chat_service が Tier2（LLM 分類）→ Tier3（ask_user で確認）へ進む。
+意図語は汎用で、特定テーマの名前は持たない。手がかり語の判定＋確信度。
+`confident=False`（曖昧）のときだけ chat_service が本人に確認する（ask_user と同経路）。
 確信度: 強い cue（障害/影響）が片方だけ＝確定／両方同居＝曖昧／弱い qa cue のみ・cue 無し＝qa 確定。
 clarify の回答は route が最初に解決し、選択ラベル→lens を直接マップする（再質問ループを防ぐ）。
 """
@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 import secrets
+
+from . import answer_kinds, scope_sel
 
 # 汎用の意図キュー（テーマ非依存）。順序は トラブル → 影響 → 作成 → 仕様問い合わせ。
 _TROUBLE = ("abend", "エラー", "障害", "失敗", "落ち", "異常", "止ま", "とま", "動かな",
@@ -21,13 +23,9 @@ _AUTHOR = ("作って", "作成して", "パワポ", "powerpoint", "excel", "エ
 _QA = ("仕様", "とは", "規定", "定義", "どうな", "教えて", "何ですか", "方法", "どういう", "ですか", "?", "？")
 
 # clarify（ask_user）の選択肢 ⇄ lens（1:1）。再開メッセージの「選択:」の解決にも使う（ループ回避）。
-_CLARIFY_OPTIONS = [
-    {"id": "impact", "label": "影響を調べる", "description": "変更したときの波及範囲（どこに影響するか）"},
-    {"id": "troubleshoot", "label": "原因を調べる", "description": "不具合・エラー・異常の原因候補"},
-    {"id": "qa", "label": "内容・仕様を調べる", "description": "仕様や定義など資料の記述を探す"},
-    {"id": "author", "label": "資料を作成する", "description": "調べた内容をもとにファイル（Excel/Word/PowerPoint等）を作る"},
-]
-_LABEL_LENS = (("影響", "impact"), ("原因", "troubleshoot"), ("仕様", "qa"), ("内容", "qa"), ("作成", "author"))
+_CLARIFY_OPTIONS = [{"id": k.name, "label": k.clarify_label, "description": k.clarify_description}
+                    for k in answer_kinds.KINDS if k.clarify_label is not None]
+_LABEL_LENS = tuple((word, k.name) for k in answer_kinds.KINDS for word in k.clarify_words)
 
 
 def _has(text: str, cues) -> bool:
@@ -75,7 +73,7 @@ def _resume_lens(message: str):
 
 
 def route(message: str, known_terms=None) -> dict:
-    """メッセージ → {lens, input, reason, confident}。`confident=False` は曖昧（chat_service が LLM/clarify へ進む）。
+    """メッセージ → {lens, input, reason, confident}。`confident=False` は曖昧（chat_service が clarify へ進む）。
     ① clarify の回答（`確認ID: ask-*` 付き）を最初に解決する。
     ② 強い cue（障害/影響/作成）が 2 カテゴリ以上同居するときだけ曖昧にする。
     ③ cue 無しは qa 既定（confident）。
@@ -85,7 +83,7 @@ def route(message: str, known_terms=None) -> dict:
     if lens:  # 確認の選択を尊重して確定（input は元の依頼から）
         return _decision(lens, original, known_terms, "確認の選択", confident=True)
     strong_t, strong_i, strong_a = _has(msg, _TROUBLE), _has(msg, _IMPACT), _has(msg, _AUTHOR)
-    if sum([strong_t, strong_i, strong_a]) >= 2:  # 強い cue が 2 カテゴリ以上同居＝曖昧 → Tier2(LLM)/Tier3(確認) へ
+    if sum([strong_t, strong_i, strong_a]) >= 2:  # 強い cue が 2 カテゴリ以上同居＝曖昧 → 確認へ
         return _decision("qa", msg, known_terms, "意図が曖昧（要確認）", confident=False)
     if strong_t:
         return _decision("troubleshoot", msg, known_terms, "症状・障害の語", confident=True)
@@ -98,9 +96,9 @@ def route(message: str, known_terms=None) -> dict:
     return _decision("qa", msg, known_terms, "既定（検索）", confident=True)  # cue 無し＝素の検索
 
 
-def decision_for(lens: str, message: str, known_terms=None, reason: str = "AI判定") -> dict:
-    """LLM 等（Tier2）が選んだ lens を decision に整える。不正な lens は qa。"""
-    if lens not in ("investigate", "impact", "troubleshoot", "qa", "author"):
+def decision_for(lens: str, message: str, known_terms=None, *, reason: str) -> dict:
+    """呼び元が決めた lens を decision に整える。不正な lens は qa。"""
+    if lens not in answer_kinds.REQUEST_LENSES:
         lens = "qa"
     return _decision(lens, message, known_terms, reason, confident=True)
 
@@ -167,7 +165,7 @@ def confirm_first_question(message: str, *, lens: str | None = None, layer: str 
             "prompt": "確認してから進めるよう指定されています。何を確認してから進めますか？",
             "options": list(_CONFIRM_FIRST_OPTIONS), "allow_free_text": True,
             "original_message": (message or "").strip(),
-            "lens": lens, "layer": layer, "scope_paths": list(scope_paths or []),
+            "lens": lens, "layer": layer, **scope_sel.to_wire(scope_paths),
             "lens_source": lens_source, "lens_block": lens_block, "tools": tools,
             "doc_focus": bool(doc_focus)}
 

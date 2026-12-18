@@ -13,6 +13,7 @@ import pytest
 from sherpa import tool_dispatch
 from sherpa import corpus_docs, worlds
 from sherpa.ingest.failure_reasons import REASON_CATALOG
+from sherpa import scope_sel
 
 # 上流限定のアナライザ登録簿に固定する（`test_corpus_docs_text_kind.py` と同じ理由・
 # フォークが `.py`/`.txt` 相当へ専用アナライザを足していても赤にならないようにする）。
@@ -27,7 +28,7 @@ def _world(monkeypatch, tmp_path):
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: der)
     monkeypatch.setattr(worlds, "derived_rag_dir", lambda w: der)
-    monkeypatch.setattr(worlds, "observation_current_dir", lambda w: None)
+    monkeypatch.setattr(worlds, "observation_tree_dir", lambda w: None)
     return wd, der
 
 
@@ -64,7 +65,7 @@ def test_undecodable_registered_extension_is_unreadable_with_encoding_undetermin
 
     # read_around の到達可否も同じ判定（`classify_document(..., text_quality=...)`）を
     # 共有する（§7 裁定10）——`_safe_doc_path` が `corpus_docs._text_quality_for` を渡す。
-    res = tool_dispatch.run_tool("read_around", {"doc_id": "guide.txt", "line": 1, "window": 1}, "w", None)[0]
+    res = tool_dispatch.run_tool("read_around", {"doc_id": "guide.txt", "line": 1, "window": 1}, "w", scope_sel.ALL)[0]
     assert "error" in res
 
 
@@ -102,7 +103,7 @@ def test_cp932_file_with_a_few_invalid_bytes_stays_ready_with_partial_caution(mo
     assert rep["unreachable_as_text"] == 0
     assert rep["unreachable_by_reason"] == {}
 
-    res = tool_dispatch.run_tool("read_doc", {"doc_id": "note.txt", "start_line": 1}, "w", None)[0]
+    res = tool_dispatch.run_tool("read_doc", {"doc_id": "note.txt", "start_line": 1}, "w", scope_sel.ALL)[0]
     assert "error" not in res
     assert res["encoding_caution"] == corpus_docs._ENCODING_CAUTION["partial"]
 
@@ -154,14 +155,14 @@ def test_plain_utf8_file_has_no_encoding_marks(monkeypatch, tmp_path):
     assert rep["unreachable_by_reason"] == {}
     assert rep["encoding_partial_count"] == 0
 
-    res_doc = tool_dispatch.run_tool("read_doc", {"doc_id": "app.py", "start_line": 1}, "w", None)[0]
+    res_doc = tool_dispatch.run_tool("read_doc", {"doc_id": "app.py", "start_line": 1}, "w", scope_sel.ALL)[0]
     assert "encoding_caution" not in res_doc
-    res_around = tool_dispatch.run_tool("read_around", {"doc_id": "app.py", "line": 1, "window": 1}, "w", None)[0]
+    res_around = tool_dispatch.run_tool("read_around", {"doc_id": "app.py", "line": 1, "window": 1}, "w", scope_sel.ALL)[0]
     assert "encoding_caution" not in res_around
 
     from sherpa import grep_tool, store
     monkeypatch.setattr(store, "get_world_status_row", lambda world: None)   # DB（外部境界）に依存しない
-    hits = grep_tool.grep_search("TARGETWORD", world="w")
+    hits = grep_tool.grep_search("TARGETWORD", world="w", scope_paths=scope_sel.ALL)
     assert hits and all("encoding_caution" not in h for h in hits)
 
 
@@ -185,11 +186,11 @@ def test_ripgrep_search_attaches_encoding_caution_for_partial_cp932_hit(monkeypa
     suffix = (_JA_PARAGRAPH * 3).encode("cp932")
     (wd / "memo.txt").write_bytes(prefix + bad + suffix)
 
-    hits = grep_tool.grep_search("TARGETWORD", world="w")
+    hits = grep_tool.grep_search("TARGETWORD", world="w", scope_paths=scope_sel.ALL)
     assert hits and hits[0]["doc_id"] == "memo.txt"
     assert hits[0]["encoding_caution"] == corpus_docs._ENCODING_CAUTION["partial"]
 
-    res = tool_dispatch.run_tool("ripgrep_search", {"query": "TARGETWORD"}, "w", None)[0]
+    res = tool_dispatch.run_tool("ripgrep_search", {"query": "TARGETWORD"}, "w", scope_sel.ALL)[0]
     assert res["hits"] and res["hits"][0]["doc_id"] == "memo.txt"
     assert res["hits"][0]["encoding_caution"] == corpus_docs._ENCODING_CAUTION["partial"]
 
@@ -202,7 +203,7 @@ def test_file_head_attaches_encoding_caution_for_partial_cp932_file(monkeypatch,
     raw[10], raw[11] = 0x81, 0xFF
     (wd / "note.txt").write_bytes(bytes(raw))
 
-    res = tool_dispatch.run_tool("file_head", {"doc_id": "note.txt"}, "w", None)[0]
+    res = tool_dispatch.run_tool("file_head", {"doc_id": "note.txt"}, "w", scope_sel.ALL)[0]
     assert "error" not in res
     assert res["encoding_caution"] == corpus_docs._ENCODING_CAUTION["partial"]
 

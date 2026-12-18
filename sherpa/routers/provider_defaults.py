@@ -1,18 +1,17 @@
-"""管理者の全体設定のうち「既定の提供元」を選ぶ 2 項目（簡易回答の AI・Codex 調査の接続先）の検証と実効値。
+"""管理者の全体設定のうち「既定の提供元」（Codex 調査の接続先）の検証と実効値。
 設計: docs/design/settings.md
 """
 from __future__ import annotations
 
 from fastapi import HTTPException
 
-from sherpa import agent_constructs, simple_chat
+from sherpa import agent_constructs
 
 _INVALID = "(不正な保存値)"
 
 
 def _options() -> dict[str, frozenset[str]]:
-    return {"research_default_provider": simple_chat.RESEARCH_PROVIDERS,
-            "codex_default_model_provider": agent_constructs.CODEX_MODEL_PROVIDERS}
+    return {"codex_default_model_provider": agent_constructs.CODEX_MODEL_PROVIDERS}
 
 
 def validate_choice(key: str, value, options) -> str | None:
@@ -30,17 +29,8 @@ def validate_choice(key: str, value, options) -> str | None:
 
 
 def validated(provided: dict) -> dict:
-    """PUT の `provided` のうちこの 2 項目だけを検証して `{キー: 保存値}` で返す。"""
+    """PUT の `provided` のうちこの項目だけを検証して `{キー: 保存値}` で返す。"""
     return {k: validate_choice(k, provided[k], opts) for k, opts in _options().items() if k in provided}
-
-
-def research_info(sysset: dict) -> dict:
-    """簡易回答の既定 AI。壊れた保存値があっても管理画面全体を 500 にしない。"""
-    try:
-        effective = simple_chat.default_research_provider(sysset)
-    except ValueError:
-        effective = _INVALID
-    return {"configured": sysset.get("research_default_provider"), "effective": effective, "default": "ollama"}
 
 
 def codex_info(sysset: dict) -> dict:

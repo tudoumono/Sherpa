@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from . import investigation_summary
+from . import answer_kinds, investigation_summary
 
 ANSWER_SCHEMA = 2
 COMPLETIONS = ("complete", "partial", "stopped", "failed")
@@ -22,10 +22,20 @@ NOTICE_KINDS = (
     "ledger_unfinished", "partial_followup", "truncated", "invalid_output", "answer_recovery", "review_reverted",
     "investigation_record_failed", "claims_omitted", "knowledge_off",
     "reconciliation_unverified", "reconciliation_more", "reconciliation_invalid", "scope_no_source",
-    "no_tool_use", "target_unresolved",
+    "no_tool_use",
+    "ledger_retire_failed", "run_files_failed", "skills_unavailable", "resume_restarted",
+    "session_unsaved", "personal_unreadable", "stats_unsaved", "ingest_incomplete", "mcp_http_unreachable",
+    "context_window", "write_stage", "listing_failed", "history_withheld",
 )
 
 STOPPED_NOTICE = "利用者の操作で停止しました。停止までに回収した部分回答です。"
+
+SHUTDOWN_STOPPED_NOTICE = "Slouch の停止で止まったため、ここまでの回答です。"
+
+
+def stop_notice(stop_event) -> str:
+    """止めた回答の注記。回答のワーカーの停止で立てた合図（`by_shutdown`）なら停止の文、それ以外（利用者の停止）は `STOPPED_NOTICE`。"""
+    return SHUTDOWN_STOPPED_NOTICE if getattr(stop_event, "by_shutdown", False) else STOPPED_NOTICE
 
 NO_TOOL_USE_NOTICE = "資料を調べずに答えています。"
 
@@ -67,7 +77,7 @@ def investigation_summary_of(answer) -> dict | None:
             "items": items}
 
 
-HOW_MODES = ("investigate", "author")
+HOW_MODES = answer_kinds.names("button")
 IMPACT_ROLES = ("origin", "affected")
 IMPACT_STATES = ("candidate", "inspected", "used", "unmapped")
 
@@ -87,7 +97,7 @@ def _is_line(v) -> bool:
 
 
 def referenced_docs_of(answer) -> list[dict]:
-    """参照した資料 `[{path, ranges:[[開始行, 終了行]], unopened, ranges_more?}]` を型の正しい形だけで返す。`unopened` は読み取り道具でしか読めない資料で開いた記録が無いもの・`ranges_more` は範囲の上限で省いた個数。無い・壊れていれば空リスト。"""
+    """参照した資料 `[{path, ranges:[[開始行, 終了行]], unopened, ranges_more?, mentioned_only?}]` を型の正しい形だけで返す。`unopened` は読み取り道具でしか読めない資料で開いた記録が無いもの・`ranges_more` は範囲の上限で省いた個数・`mentioned_only` は本文に名前が出ただけで「参照した資料:」の記載が無い資料。無い・壊れていれば空リスト。"""
     rows = answer.get("referenced_docs") if isinstance(answer, dict) else None
     if not isinstance(rows, list):
         return []
@@ -100,6 +110,8 @@ def referenced_docs_of(answer) -> list[dict]:
         row = {"path": r["path"], "ranges": ranges, "unopened": r.get("unopened") is True}
         if _is_count(r.get("ranges_more")):
             row["ranges_more"] = r["ranges_more"]
+        if r.get("mentioned_only") is True:
+            row["mentioned_only"] = True
         out.append(row)
     return out
 
@@ -121,7 +133,7 @@ def impact_list_of(answer) -> dict | None:
 
 
 def found_docs_of(answer) -> list[dict]:
-    """ほかに見つかった資料（Codex の読み取り記録なし）`[{path}]` を型の正しい形だけで返す。省いた件数は `found_docs_more`。"""
+    """ほかに見つかった資料（読み取り機能で開いた記録なし）`[{path}]` を型の正しい形だけで返す。省いた件数は `found_docs_more`。"""
     rows = answer.get("found_docs") if isinstance(answer, dict) else None
     if not isinstance(rows, list):
         return []
@@ -135,6 +147,17 @@ def how_of(answer) -> dict | None:
     if not isinstance(h, dict) or h.get("mode") not in HOW_MODES:
         return None
     return {"mode": h["mode"], "doc_focus": h.get("doc_focus") is True}
+
+
+INTERNAL_ANSWER_KEYS = ("citations",)  # 会話の持ち主だけの内部の欄（DB には残し、回答のイベント・履歴の応答・共有には出さない）
+
+
+def drop_internal_answer(m: dict) -> dict:
+    """読み手へ返すメッセージ（回答のイベント・履歴の応答）から回答の内部の欄を外す。外す欄が無ければ同じ物を返す。"""
+    a = m.get("answer") if isinstance(m, dict) else None
+    if not isinstance(a, dict) or not any(k in a for k in INTERNAL_ANSWER_KEYS):
+        return m
+    return {**m, "answer": {k: v for k, v in a.items() if k not in INTERNAL_ANSWER_KEYS}}
 
 
 NEW_SHAPE_KEYS = ("referenced_docs", "referenced_docs_hidden", "referenced_docs_more", "impact_list", "found_docs",

@@ -1,0 +1,208 @@
+{
+ "doc_outline": {
+  "chars": 5013,
+  "document_titles": 1,
+  "element_mentions": 5,
+  "element_sections": 5,
+  "modes": {
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 2,
+  "records": 4,
+  "regions": 2,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "65170bd1df12e057e3ac50c00f66cf5cf30603b56490896d9ee80129f6ae11c9",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "pdf_page": {
+  "chars": 3269,
+  "document_titles": 1,
+  "element_mentions": 3,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 2,
+  "records": 2,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "675efb216684558a5a1f7fecdf84601370b1110cd19807365f9e0821f5594f8b",
+  "versions": {
+   "analyzer_version": "pdf-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "ppt_title": {
+  "chars": 3031,
+  "document_titles": 1,
+  "element_mentions": 2,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 2,
+  "records": 2,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "0fd2928dcf8b033b3bfad68226d2c382e60f198188b9d1f1c65f23b6162190d2",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "txt_identifiers": {
+  "chars": 30982,
+  "document_titles": 0,
+  "element_mentions": 131,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "77bbf3f214b59b9d98e4ae39fc93104222bd9559b6d19af67cd511aef2acee50",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "xls_row_labels": {
+  "chars": 10903,
+  "document_titles": 1,
+  "element_mentions": 8,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 4
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 10,
+  "records": 7,
+  "regions": 4,
+  "related_links": 6,
+  "related_records": 3,
+  "sha256": "53a8e6fa806bf7806921531e7dbbda65d7cd9f32496cc72635a5bcbf4aabdd45",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "xlsx_header_edges": {
+  "chars": 14337,
+  "document_titles": 4,
+  "element_mentions": 7,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 3,
+   "header_record": 6
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 5,
+  "records": 18,
+  "regions": 9,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "65e9ca1317900053c7ac98f4b95b932026985322df43fea4ec026263abac5408",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "xlsx_identifier_overflow": {
+  "chars": 76775,
+  "document_titles": 0,
+  "element_mentions": 130,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 3,
+  "record_mentions": 133,
+  "records": 2,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "540a42131544900eb59349b5588aadf0b3107a0c4e3882d5aedfac96486a4e27",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "xlsx_many_rows": {
+  "chars": 1298514,
+  "document_titles": 1,
+  "element_mentions": 1200,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 1200,
+  "records": 1200,
+  "regions": 2,
+  "related_links": 1200,
+  "related_records": 1200,
+  "sha256": "13c05dbfdd59fefcc28d33ad23632781bdae0378079a6d51ec5295a48b8604b7",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "xlsx_related_limit": {
+  "chars": 43890,
+  "document_titles": 2,
+  "element_mentions": 41,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 4
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 41,
+  "records": 41,
+  "regions": 4,
+  "related_links": 20,
+  "related_records": 20,
+  "sha256": "8f68d7fcd939d4d0a53589809cd57d52afb6a3705940e05e39c9176f1cc17dfd",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ }
+}

@@ -1,0 +1,373 @@
+{
+ "search_bm25_scoped": {
+  "bodies": [
+   {
+    "body": {
+     "highlight": {
+      "fields": {
+       "labels": {
+        "fragment_size": 120,
+        "number_of_fragments": 1
+       },
+       "region_context": {
+        "fragment_size": 120,
+        "number_of_fragments": 1
+       },
+       "text": {
+        "fragment_size": 240,
+        "number_of_fragments": 1
+       }
+      }
+     },
+     "query": {
+      "bool": {
+       "filter": [
+        {
+         "terms": {
+          "scopes": [
+           "設計"
+          ]
+         }
+        },
+        {
+         "bool": {
+          "must_not": {
+           "term": {
+            "branch": "source"
+           }
+          }
+         }
+        }
+       ],
+       "must": [
+        {
+         "multi_match": {
+          "fields": [
+           "text^1.0",
+           "labels^0.3",
+           "region_context^0.3"
+          ],
+          "query": "手順 確認",
+          "tie_breaker": 0.1,
+          "type": "best_fields"
+         }
+        }
+       ]
+      }
+     },
+     "size": 3
+    },
+    "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_search"
+   }
+  ],
+  "hits": 0,
+  "reason": null
+ },
+ "search_exact": {
+  "bodies": [
+   {
+    "body": {
+     "query": {
+      "bool": {
+       "filter": [
+        {
+         "bool": {
+          "minimum_should_match": 1,
+          "should": [
+           {
+            "terms": {
+             "identifier_values": [
+              "ORD-0003",
+              "JOB-0042"
+             ]
+            }
+           },
+           {
+            "terms": {
+             "record_identity_values": [
+              "ORD-0003",
+              "JOB-0042"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ],
+       "should": [
+        {
+         "terms": {
+          "record_identity_values": [
+           "ORD-0003",
+           "JOB-0042"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "size": 6
+    },
+    "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_search"
+   }
+  ],
+  "hits": 0,
+  "reason": null
+ },
+ "search_hybrid": {
+  "bodies": [
+   {
+    "body": {
+     "highlight": {
+      "fields": {
+       "labels": {
+        "fragment_size": 120,
+        "number_of_fragments": 1
+       },
+       "region_context": {
+        "fragment_size": 120,
+        "number_of_fragments": 1
+       },
+       "text": {
+        "fragment_size": 240,
+        "number_of_fragments": 1
+       }
+      }
+     },
+     "query": {
+      "bool": {
+       "filter": [],
+       "must": [
+        {
+         "multi_match": {
+          "fields": [
+           "text^1.0",
+           "labels^0.3",
+           "region_context^0.3"
+          ],
+          "query": "受注番号 ORD-0003",
+          "tie_breaker": 0.1,
+          "type": "best_fields"
+         }
+        }
+       ]
+      }
+     },
+     "size": 5
+    },
+    "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_search"
+   },
+   {
+    "body": {
+     "query": {
+      "knn": {
+       "field": "embedding",
+       "filter": [],
+       "k": 5,
+       "num_candidates": 50,
+       "query_vector": [
+        117,
+        113,
+        57,
+        20,
+        114,
+        69,
+        38,
+        -127
+       ]
+      }
+     },
+     "size": 5
+    },
+    "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_search"
+   }
+  ],
+  "hits": 0,
+  "reason": null
+ },
+ "search_hybrid_exact": {
+  "bodies": [
+   {
+    "body": {
+     "highlight": {
+      "fields": {
+       "labels": {
+        "fragment_size": 120,
+        "number_of_fragments": 1
+       },
+       "region_context": {
+        "fragment_size": 120,
+        "number_of_fragments": 1
+       },
+       "text": {
+        "fragment_size": 240,
+        "number_of_fragments": 1
+       }
+      }
+     },
+     "query": {
+      "bool": {
+       "filter": [
+        {
+         "bool": {
+          "minimum_should_match": 1,
+          "should": [
+           {
+            "terms": {
+             "identifier_values": [
+              "ORD-0003",
+              "ITM-002"
+             ]
+            }
+           },
+           {
+            "terms": {
+             "record_identity_values": [
+              "ORD-0003",
+              "ITM-002"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ],
+       "must": [
+        {
+         "multi_match": {
+          "fields": [
+           "text^1.0",
+           "labels^0.3",
+           "region_context^0.3"
+          ],
+          "query": "品目 数量",
+          "tie_breaker": 0.1,
+          "type": "best_fields"
+         }
+        }
+       ]
+      }
+     },
+     "size": 4
+    },
+    "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_search"
+   },
+   {
+    "body": {
+     "query": {
+      "knn": {
+       "field": "embedding",
+       "filter": [
+        {
+         "bool": {
+          "minimum_should_match": 1,
+          "should": [
+           {
+            "terms": {
+             "identifier_values": [
+              "ORD-0003",
+              "ITM-002"
+             ]
+            }
+           },
+           {
+            "terms": {
+             "record_identity_values": [
+              "ORD-0003",
+              "ITM-002"
+             ]
+            }
+           },
+           {
+            "terms": {
+             "row_group_identifier_values": [
+              "ORD-0003",
+              "ITM-002"
+             ]
+            }
+           }
+          ]
+         }
+        }
+       ],
+       "k": 4,
+       "num_candidates": 50,
+       "query_vector": [
+        -98,
+        127,
+        -45,
+        44,
+        11,
+        -96,
+        -59,
+        -109
+       ]
+      }
+     },
+     "size": 4
+    },
+    "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_search"
+   }
+  ],
+  "hits": 0,
+  "reason": null
+ },
+ "search_knn_only": {
+  "bodies": [
+   {
+    "body": {
+     "knn": {
+      "field": "embedding",
+      "filter": [
+       {
+        "bool": {
+         "minimum_should_match": 1,
+         "should": [
+          {
+           "terms": {
+            "identifier_values": [
+             "JOB-0042"
+            ]
+           }
+          },
+          {
+           "terms": {
+            "record_identity_values": [
+             "JOB-0042"
+            ]
+           }
+          },
+          {
+           "terms": {
+            "row_group_identifier_values": [
+             "JOB-0042"
+            ]
+           }
+          }
+         ]
+        }
+       }
+      ],
+      "k": 5,
+      "num_candidates": 75,
+      "query_vector": [
+       98,
+       42,
+       -26,
+       127,
+       119,
+       -125,
+       88,
+       80
+      ]
+     },
+     "size": 5
+    },
+    "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_search"
+   }
+  ],
+  "hits": 0,
+  "reason": null
+ },
+ "stray": []
+}

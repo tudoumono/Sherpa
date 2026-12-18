@@ -1,0 +1,409 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "sheet": "一覧",
+     "range": "A1:F7",
+     "rows": [
+      [
+       "A1の値A1の値A1の値",
+       "B1の値B1の値B1の値",
+       "C1の値C1の値C1の値",
+       "D1の値D1の値D1の値",
+       "E1の値E1の値E1の値",
+       "F1の値F1の値F1の値"
+      ],
+      [
+       "A2の値A2の値A2の値",
+       "B2の値B2の値B2の値",
+       "C2の値C2の値C2の値",
+       "D2の値D2の値D2の値",
+       "E2の値E2の値E2の値",
+       ""
+      ],
+      [
+       "A3の値A3の値A3の値",
+       "B3の値B3の値B3の値",
+       "C3の値C3の値C3の値",
+       "D3の値D3の値D3の値",
+       "E3の値E3の値E3の値",
+       "F3の値F3の値F3の値"
+      ],
+      [
+       "A4の値A4の値A4の値",
+       "B4の値B4の値B4の値",
+       "C4の値C4の値C4の値",
+       "D4の値D4の値D4の値",
+       "E4の値E4の値E4の値",
+       "F4の値F4の値F4の値"
+      ],
+      [
+       "A5の値A5の値A5の値",
+       "B5の値B5の値B5の値",
+       "C5の値C5の値C5の値",
+       "D5の値D5の値D5の値",
+       "E5の値E5の値E5の値",
+       "F5の値F5の値F5の値"
+      ],
+      [
+       "A6の値A6の値A6の値",
+       "B6の値B6の値B6の値",
+       "C6の値C6の値C6の値",
+       "D6の値D6の値D6の値",
+       "E6の値E6の値E6の値",
+       "F6の値F6の値F6の値"
+      ],
+      [
+       "A7の値A7の値A7の値",
+       "B7の値B7の値B7の値",
+       "C7の値C7の値C7の値",
+       "D7の値D7の値D7の値",
+       "E7の値E7の値E7の値",
+       "F7の値F7の値F7の値"
+      ]
+     ],
+     "truncated": true,
+     "hidden_rows": [
+      3
+     ],
+     "hidden_cols": [
+      "E"
+     ],
+     "merged": [
+      "E2:F2"
+     ],
+     "next_range": "A8:F29",
+     "doc_id": "o/表.xlsx",
+     "locator": "一覧!A1:F7",
+     "byte_clipped": true
+    },
+    [
+     "o/表.xlsx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "1 行（または 1 セル）が大きすぎて返せません。max_cols を小さくするか、列を絞った range（例 'B2:C2'）で読んでください"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "1 行（または 1 セル）が大きすぎて返せません。max_cols を小さくするか、列を絞った range（例 'B2:C2'）で読んでください"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "sheets": [],
+     "note": "1 件が大きすぎて予算内に入らず 0 件で返した。範囲を絞って呼び直す",
+     "truncated": true,
+     "byte_clipped": true
+    },
+    [
+     "o/表.xlsx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 20,
+     "total_tables": 3,
+     "paragraphs": [
+      {
+       "i": 0,
+       "style": "Normal",
+       "text": "段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文"
+      },
+      {
+       "i": 1,
+       "style": "Normal",
+       "text": "段落1の本文段落1の本文段落1の本文段落1の本文段落1の本文段落1の本文段落1の本文段落1の本文段落1の本文段落1の本文"
+      },
+      {
+       "i": 2,
+       "style": "Normal",
+       "text": "段落2の本文段落2の本文段落2の本文段落2の本文段落2の本文段落2の本文段落2の本文段落2の本文段落2の本文段落2の本文"
+      },
+      {
+       "i": 3,
+       "style": "Normal",
+       "text": "段落3の本文段落3の本文段落3の本文段落3の本文段落3の本文段落3の本文段落3の本文段落3の本文段落3の本文段落3の本文"
+      },
+      {
+       "i": 4,
+       "style": "Normal",
+       "text": "段落4の本文段落4の本文段落4の本文段落4の本文段落4の本文段落4の本文段落4の本文段落4の本文段落4の本文段落4の本文"
+      },
+      {
+       "i": 5,
+       "style": "Normal",
+       "text": "段落5の本文段落5の本文段落5の本文段落5の本文段落5の本文段落5の本文段落5の本文段落5の本文段落5の本文段落5の本文"
+      },
+      {
+       "i": 6,
+       "style": "Normal",
+       "text": "段落6の本文段落6の本文段落6の本文段落6の本文段落6の本文段落6の本文段落6の本文段落6の本文段落6の本文段落6の本文"
+      },
+      {
+       "i": 7,
+       "style": "Normal",
+       "text": "段落7の本文段落7の本文段落7の本文段落7の本文段落7の本文段落7の本文段落7の本文段落7の本文段落7の本文段落7の本文"
+      },
+      {
+       "i": 8,
+       "style": "Normal",
+       "text": "段落8の本文段落8の本文段落8の本文段落8の本文段落8の本文段落8の本文段落8の本文段落8の本文段落8の本文段落8の本文"
+      },
+      {
+       "i": 9,
+       "style": "Normal",
+       "text": "段落9の本文段落9の本文段落9の本文段落9の本文段落9の本文段落9の本文段落9の本文段落9の本文段落9の本文段落9の本文"
+      }
+     ],
+     "tables": [],
+     "truncated": true,
+     "headers_footers": [
+      {
+       "section": 0,
+       "kind": "header",
+       "text": "ヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダー"
+      }
+     ],
+     "doc_id": "o/文書.docx",
+     "locator": "paragraphs[0-9]",
+     "byte_clipped": true
+    },
+    [
+     "o/文書.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 20,
+     "total_tables": 3,
+     "paragraphs": [
+      {
+       "i": 0,
+       "style": "Normal",
+       "text": "段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文段落0の本文"
+      }
+     ],
+     "tables": [],
+     "truncated": true,
+     "headers_footers": [
+      {
+       "section": 0,
+       "kind": "header",
+       "text": "ヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダーヘッダー"
+      }
+     ],
+     "doc_id": "o/文書.docx",
+     "locator": "paragraphs[0-0]",
+     "byte_clipped": true
+    },
+    [
+     "o/文書.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 20,
+     "total_tables": 3,
+     "paragraphs": [
+      {
+       "i": 0,
+       "style": "Normal",
+       "text": "",
+       "text_truncated": true
+      }
+     ],
+     "tables": [],
+     "truncated": true,
+     "extras_clipped": 1,
+     "doc_id": "o/文書.docx",
+     "locator": "paragraphs[0-0]",
+     "byte_clipped": true
+    },
+    [
+     "o/文書.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 0,
+     "total_tables": 1,
+     "paragraphs": [],
+     "tables": [
+      {
+       "i": 0,
+       "row_start": 0,
+       "total_rows": 10,
+       "rows": [
+        [
+         "行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0行0"
+        ]
+       ],
+       "row_truncated": true
+      }
+     ],
+     "truncated": true,
+     "doc_id": "o/表だけ.docx",
+     "locator": "tables[0-0]rows[0-0]",
+     "byte_clipped": true
+    },
+    [
+     "o/表だけ.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 6,
+     "slides": [
+      {
+       "no": 1,
+       "texts": [
+        "スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0スライド0"
+       ],
+       "tables": [],
+       "notes": null
+      }
+     ],
+     "truncated": true,
+     "doc_id": "o/資料.pptx",
+     "locator": "slides[1]",
+     "byte_clipped": true
+    },
+    [
+     "o/資料.pptx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 6,
+     "slides": [],
+     "truncated": true,
+     "note": "1 件が大きすぎて予算内に入らず 0 件で返した。範囲を絞って呼び直す",
+     "byte_clipped": true
+    },
+    [
+     "o/資料.pptx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 4,
+     "pages": [
+      {
+       "no": 1,
+       "text": "Page 0 line 0 text\nPage 0 line 1 text\nPage 0 line 2 text\nPage 0 line 3 text\nPage 0 line 4 text\nPage 0 line 5 text\nPage 0 line 6 text\nPage 0 line 7 text\nPage 0 line 8 text\nPage 0 line 9 text\nPage 0 line 10 text\nPage 0 line 11 text\nPage 0 line 12 text\nPage 0 line 13 text\nPage 0 line 14 text\nPage 0 line 15 text\nPage 0 line 16 text\nPage 0 line 17 text\nPage 0 line 18 text\nPage 0 line 19 text\nPage 0 line 20 text\nPage 0 line 21 text\nPage 0 line 22 text\nPage 0 line 23 text\nPage 0 line 24 text\nPage 0 line 25 text\nPage 0 line 26 text\nPage 0 line 27 text\nPage 0 line 28 text\nPage 0 line 29 text\nPage 0 line 30 text\nPage 0 line 31 text\nPage 0 line 32 text\nPage 0 line 33 text\nPage 0 line 34 text\nPage 0 line 35 text\nPage 0 line 36 text\nPage 0 line 37 text\nPage 0 line 38 text\nPage 0 line 39 text"
+      }
+     ],
+     "truncated": true,
+     "doc_id": "o/冊子.pdf",
+     "locator": "pages[1]",
+     "byte_clipped": true
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 4,
+     "pages": [
+      {
+       "no": 1,
+       "text": "Page 0 line 0 text\nPage 0 line 1 text\nPage 0 line 2 text\nPage 0 line 3 text\nPage 0 line 4 text\nPage 0 line 5 ",
+       "text_truncated": true,
+       "next_text_offset": 109
+      }
+     ],
+     "truncated": true,
+     "doc_id": "o/冊子.pdf",
+     "locator": "pages[1]",
+     "byte_clipped": true
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 4,
+     "pages": [
+      {
+       "no": 1,
+       "text": "",
+       "text_truncated": true,
+       "next_text_offset": 0
+      }
+     ],
+     "truncated": true,
+     "doc_id": "o/冊子.pdf",
+     "locator": "pages[1]",
+     "byte_clipped": true
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

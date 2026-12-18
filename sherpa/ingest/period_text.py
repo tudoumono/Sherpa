@@ -1,4 +1,4 @@
-"""期の読み取り（`periods.read_periods`）に渡す、変更一覧を読む関数の作り方。点検（folder-check）が使う。"""
+"""期の読み取り（`periods.read_periods`）に渡す、変更一覧を読む関数の作り方。点検（folder-check）と取り込み（graph）が同じものを使う。"""
 from __future__ import annotations
 
 import os

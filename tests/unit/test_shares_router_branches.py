@@ -208,6 +208,27 @@ def test_share_create_audit_failure_revokes_and_500(monkeypatch):
     assert revoke_calls == [(42, "u1")]      # fail-closed: 作成済み共有を取消す
 
 
+
+def test_share_create_deny_audit_failure_keeps_response_and_is_logged(monkeypatch, caplog):
+    """拒否の監査が書けなくても応答（422）は変わらず、失敗はログに残る（招待先の uid・detail は出さない）。"""
+    monkeypatch.setattr(shares_routes.store, "owns_conversation", lambda uid, cid: True)
+    monkeypatch.setattr(shares_routes.store, "get_conversation_for_read",
+                        lambda uid, cid: {"conversation": {"contains_personal_workspace": False}})
+    monkeypatch.setattr(shares_routes.store, "conversation_has_personal_message", lambda cid: False)
+    monkeypatch.setattr(shares_routes.store, "get_user", lambda uid: None)
+
+    def _boom(*a, **kw):
+        raise RuntimeError("audit down secret-detail")
+
+    monkeypatch.setattr(shares_routes.store, "audit", _boom)
+    with caplog.at_level("WARNING", logger="sherpa"), pytest.raises(HTTPException) as ei:
+        shares_routes.conversation_share_create(1, _share_req(invitee=("ghost-user",)), _req())
+    assert ei.value.status_code == 422
+    msgs = [r.getMessage() for r in caplog.records if "監査の記録に失敗しました" in r.getMessage()]
+    assert msgs and "share.created" in msgs[0] and "invitee_invalid" in msgs[0] and "RuntimeError" in msgs[0]
+    assert not any("ghost-user" in m or "secret-detail" in m for m in msgs)
+
+
 # ===== GET /share/conversations/{token} =====
 
 def test_share_click_no_cookie_redirects_to_login(monkeypatch):

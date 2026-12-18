@@ -1,0 +1,19 @@
+{
+ "calls": [
+  {
+   "raise": "RuntimeError: 設定ミス: SHERPA_ENV=production（本番）で SHERPA_CODEX_SANDBOX が無効です。Codex の読取封じ込めが外れたまま本番稼働しないよう起動を拒否します（SHERPA_CODEX_SANDBOX を未設定にするか有効値にしてください）。"
+  }
+ ],
+ "events": [],
+ "logs": [
+  [
+   "ERROR",
+   "\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n!! SHERPA_CODEX_SANDBOX が無効です（Codex sandbox off）。\n!!   Codex 実行時の読取封じ込め（permission profile・KB＋authoring 限定）が外れ、\n!!   旧 `-s workspace-write`（読取全開）へフォールバックします。\n!! これは緊急時専用の逃げ道です。通常運用・本番では有効にしてください。\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

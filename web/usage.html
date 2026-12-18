@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="fonts.css">
 <script>document.documentElement.dataset.theme = localStorage.getItem('sherpa-theme') || 'light';</script>
 <script src="common.js"></script>
+<script src="answer-kinds.js"></script>
 <script src="nav.js"></script>
 <style>
   .wrap2{max-width:none;margin:0}
@@ -40,12 +41,6 @@
   /* lens ミニバー（app.css の既存トーン＝teal/green/amber/gray。値ラベルは常設＝色のみに頼らない） */
   .lensbar{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:var(--border);margin-bottom:8px}
   .lensbar .seg{min-width:2px}
-  .seg-investigate{background:var(--accent)}
-  .seg-author{background:var(--ok)}
-  .seg-impact{background:var(--accent)}
-  .seg-qa{background:var(--ok)}
-  .seg-troubleshoot{background:var(--warn)}
-  .seg-chat{background:var(--ink-3)}
   .lenslegend{display:flex;flex-wrap:wrap;gap:12px;font-size:var(--text-caption);color:var(--ink-2);margin-bottom:12px}
   .lenslegend .item{display:inline-flex;align-items:center;gap:5px}
   .lenslegend .dot{width:8px;height:8px;border-radius:50%;flex:none}
@@ -174,7 +169,7 @@
     <dt>出典なし率</dt><dd>社内資料参照の回答があるターンを分母、その出典の一覧が空（欠落・不正な形式を含む）のターンを分子にします。素の会話と回答のない質問は対象外です。出典ありは正解、出典なしは資料不足という意味ではありません。出典の欠落・不正形式の件数は分離計測していません。</dd>
     <dt>Codexセッション保持率</dt><dd>期間内に2回以上やり取りした会話のうち、現在CodexセッションIDを持つ会話の割合です。品質タブの技術的な指標に表示します。再開成功率は計測していません。</dd>
     <dt>回答時間・終了理由</dt><dd>回答時間は記録された時間のある回答が対象です。表の件数が母数です。利用者停止は時間分布に含みません。終了理由の件数と利用者停止の件数は別に示します。</dd>
-    <dt>使用量・欠測</dt><dd>トークン合計と日別グラフはチャット分、用途別は補助AIも含みます。キャッシュは入力の内数、推論は出力の内数です。キャッシュへの書き込みは入力とは別の欄で、AIが返さなかった分は「不明」と表示して0と区別し、不明を含む合計には「（不明を含む）」を付けます。未計測・未取得・対象なしを0と区別します。ただし元のチャット集計で未記録を0として合算した値から欠測件数は復元できません。</dd>
+    <dt>使用量・欠測</dt><dd>トークン合計と日別グラフはチャット分（削除された会話の分を含む）、用途別は補助AIも含みます。キャッシュは入力の内数、推論は出力の内数です。キャッシュへの書き込みは入力とは別の欄で、AIが返さなかった分は「不明」と表示して0と区別し、不明を含む合計には「（不明を含む）」を付けます。未計測・未取得・対象なしを0と区別します。ただし元のチャット集計で未記録を0として合算した値から欠測件数は復元できません。</dd>
     <dt>一覧の上限</dt><dd>トークン利用の多いユーザーは上位10件、会話別は上位20件です。集計の保存も画面と同じ範囲（トークン利用の多いユーザーは上位10件）で、期間・定義を含めます。全会話の明細を保存する機能ではありません。</dd>
     <dt>明細を保存（ZIP）</dt><dd>今表示している期間の回答明細を1つのZIPファイルにまとめます。質問・回答の本文、会話の題名、参照した資料、ツールの引数は含みません。会話番号・回答番号を手がかりに、必要な範囲だけDBや個別の記録と突き合わせて調べられます。</dd>
   </dl>
@@ -364,7 +359,7 @@
 
       <div class="card" style="overflow-x:auto;margin-bottom:14px">
         <div class="chart-title">打ち切りの内訳
-          <span class="info-dot" tabindex="0" title="1回の調査〜回答で、内部の制限に実際に当たった回数です。Codexで数える列：結果切り詰め・累計上限到達・検索の打ち切り・自動継続・同じ条件の再検索を省略・調査の回数上限・全文検索/グラフが使えない・グラフ再取り込み待ち。API経路で数える列（簡易チャットの OpenAI・Ollama。過去に Gemini・Bedrock で記録された行は過去の記録として含まれます）：結果切り詰め・累計上限到達・履歴の整理・清書の打ち切り・自動で深く調べた・検索の打ち切り・自動継続・全文検索/グラフが使えない・グラフ再取り込み待ち。Codexの清書打ち切り・深さ引き上げ・文脈圧縮は未計測です。未知の経路も未計測です。右端3列は「そのターンで最初に気づいた回数」で、同じ不調が続いても1ターンにつき1回だけ数えます。制限そのものはここでは変えていません。">ⓘ</span>
+          <span class="info-dot" tabindex="0" title="1回の調査〜回答で、内部の制限に実際に当たった回数です。Codexで数える列：結果切り詰め・累計上限・文脈の長さに到達（Codex では文脈の長さを超えたターン）・検索の打ち切り・自動継続・同じ条件の調べ直し（同じ道具を同じ条件でもう一度呼んだ回数。調べ直しは断らずに動かす）・調査の回数上限・全文検索/グラフが使えない・グラフ再取り込み待ち。API経路で数える列（簡易チャットの OpenAI・Ollama。過去に Gemini・Bedrock で記録された行は過去の記録として含まれます）：結果切り詰め・累計上限・文脈の長さに到達（API 経路では累計の読取量）・履歴の整理・清書の打ち切り・自動で深く調べた・検索の打ち切り・自動継続・全文検索/グラフが使えない・グラフ再取り込み待ち。Codexの清書打ち切り・深さ引き上げ・文脈圧縮は未計測です。未知の経路も未計測です。右端3列は「そのターンで最初に気づいた回数」で、同じ不調が続いても1ターンにつき1回だけ数えます。制限そのものはここでは変えていません。">ⓘ</span>
         </div>
         <table>
           <thead>
@@ -372,13 +367,13 @@
               <th>経路</th>
               <th class="num">対象ターン数</th>
               <th class="num">結果切り詰め</th>
-              <th class="num">累計上限到達</th>
+              <th class="num">累計上限・文脈の長さに到達</th>
               <th class="num">履歴の整理</th>
               <th class="num">清書の打ち切り</th>
               <th class="num">自動で深く調べた</th>
               <th class="num">検索の打ち切り</th>
               <th class="num">自動継続</th>
-              <th class="num">同じ条件の再検索を省略</th>
+              <th class="num">同じ条件の調べ直し</th>
               <th class="num">調査の回数上限に到達</th>
               <th class="num">全文検索が使えなかった</th>
               <th class="num">グラフが使えなかった</th>
@@ -402,7 +397,6 @@
               <th class="num">失敗</th>
               <th class="num">打ち切り</th>
               <th class="num">本体の回数</th>
-              <th class="num">下調べ役の回数</th>
               <th class="num">判定できない回数</th>
             </tr>
           </thead>
@@ -433,7 +427,7 @@
       <div class="pagehead" style="margin-top:28px">
         <div><h2 style="font-size:var(--text-body);margin:0">トークン</h2>
           <!-- 合計タイル・日別グラフはチャット限定（用途別の内訳は別カード）。 -->
-          <div class="sub">チャットの入力・出力と、補助AIを含む用途別の内訳を確認できます。合計と日別グラフはチャット分です。</div>
+          <div class="sub">チャットの入力・出力と、補助AIを含む用途別の内訳を確認できます。合計と日別グラフはチャット分です。削除された会話の分を含みます。</div>
         </div>
       </div>
       <div class="card" style="margin-bottom:14px">
@@ -477,7 +471,7 @@
           <tbody id="token-model-tbody"></tbody>
         </table>
       </div>
-      <!-- 用途別: チャット以外の LLM 呼び出し（依頼の仕分け・ナレッジ抽出・埋め込み・admin グラフ質問・画像の読み取り）も含む内訳。tokens.by_kind が空/不在なら JS がカードごと隠す。 -->
+      <!-- 用途別: チャット以外の LLM 呼び出し（ナレッジ抽出・埋め込み・admin グラフ質問・画像の読み取り）も含む内訳。tokens.by_kind が空/不在なら JS がカードごと隠す。 -->
       <div class="card" id="token-kind-card" style="overflow-x:auto;margin-bottom:14px" hidden>
         <div class="chart-title">用途別</div>
         <table>
@@ -563,5 +557,9 @@
 
 <div class="toast" id="toast"></div>
 <script src="usage.js"></script>
+<script src="usage-charts.js"></script>
+<script src="usage-trends.js"></script>
+<script src="usage-tokens.js"></script>
+<script src="usage-load.js"></script>
 </body>
 </html>

@@ -1,0 +1,31 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "docs/手順書.md",
+     "start_line": 39,
+     "end_line": 40,
+     "total_lines": 40,
+     "text": "39: 39行目の本文です。\n40: 40行目の本文です。"
+    },
+    [
+     "docs/手順書.md"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "fault",
+   "sherpa.search_cache.read_meta_get"
+  ]
+ ],
+ "logs": []
+}

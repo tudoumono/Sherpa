@@ -1,0 +1,55 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "deleted": 0,
+    "failed": 0
+   }
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT f.id, f.user_id, f.rel_path, f.original_path FROM personal_workspace_files f JOIN users u ON u.uid = f.user_id WHERE f.status = 'uploaded' AND f.expires_at IS NOT NULL AND f.expires_at <= now() AND f.deleted_at IS NULL AND u.status != 'disabled'",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "UPDATE personal_workspace_files p SET status='expired', deleted_at=now() FROM users u WHERE p.id = %s AND p.user_id = u.uid AND p.status = 'uploaded' AND p.deleted_at IS NULL AND p.expires_at IS NOT NULL AND p.expires_at <= now() AND u.status <> 'disabled' RETURNING p.id, p.user_id, p.rel_path",
+   [
+    3
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "DEBUG",
+   "sweep_expired: claim not matched uid=u-alpha fid=3 (already handled or disabled)"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

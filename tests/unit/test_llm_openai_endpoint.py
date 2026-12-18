@@ -26,12 +26,6 @@ def test_default_base_url_and_urls():
     assert "?" not in llm.openai_url("chat/completions", {})
 
 
-def test_constant_openai_urls_unchanged():
-    # DB を読まない固定値（互換のため残す）。
-    assert llm.OPENAI_CHAT_URL == "https://api.openai.com/v1/chat/completions"
-    assert llm.OPENAI_EMBED_URL == "https://api.openai.com/v1/embeddings"
-
-
 @pytest.mark.parametrize("base", [AZURE + "/", AZURE])
 def test_azure_base_url_trailing_slash_normalized(base):
     sysset = {"openai_endpoint_kind": "azure", "openai_base_url": base}
@@ -161,6 +155,25 @@ def test_non_string_saved_values_raise_instead_of_degrading(sysset, calls):
     for name in calls:
         with pytest.raises(ValueError):
             _CALLS[name](sysset)
+
+
+@pytest.mark.parametrize("raw", ["/", "//", "  /  "])
+def test_slash_only_base_url_is_invalid_not_default(monkeypatch, raw):
+    """空白を除くと空でないのに末尾の / を除くと空になる URL は、既定（本家）ではなく不正として扱う。"""
+    with pytest.raises(ValueError):
+        llm.normalize_openai_base_url(raw)
+    with pytest.raises(ValueError):
+        llm.openai_base_url({"openai_endpoint_kind": "custom", "openai_base_url": raw})
+    with pytest.raises(ValueError):
+        llm.openai_endpoint_kind({"openai_base_url": raw})
+    monkeypatch.setenv("OPENAI_BASE_URL", raw)
+    with pytest.raises(ValueError):
+        llm.openai_endpoint_seed_candidate()
+
+
+@pytest.mark.parametrize("raw", [None, "", "   "])
+def test_empty_base_url_still_means_default(raw):
+    assert llm.normalize_openai_base_url(raw) == ""
 
 
 def test_none_saved_base_url_still_falls_back_to_openai_default():

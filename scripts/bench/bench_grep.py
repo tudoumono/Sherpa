@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 corpus = Path(sys.argv[1]); label = sys.argv[2]; out_dir = Path(sys.argv[3]); do_profile = len(sys.argv) > 4 and sys.argv[4] == "profile"
 os.environ["SHERPA_MCP_WORLD"] = "bench"; os.environ["SHERPA_MCP_WORLD_ROOT"] = str(corpus.resolve())
 os.environ["SHERPA_DERIVED_DIR"] = str(corpus.resolve().parent / f"derived-{label}")
-from sherpa import grep_tool, scope_infer, doc_ledger, documents
+from sherpa import grep_tool, scope_infer, scope_sel, doc_ledger, documents
 gold = json.loads((corpus / "gold.json").read_text(encoding="utf-8"))
 q = gold["questions"][0]; rare = q["start"]["item"]; cpyname = q["start"]["copybook"].rsplit("/",1)[-1][:-4]
 queries = [("rare_item", rare), ("copybook_name", cpyname), ("common_token", "WS-COUNT"), ("ja_term", "消費税率")]
@@ -30,7 +30,7 @@ for qname, query in queries:
     w, c, hits = timed(lambda: grep_tool.grep_search(query, roots=[str(corpus)], max_hits=50))
     rec(corpus=label, op="grep_search(roots)", q=qname, wall=round(w,3), cpu=round(c,3), hits=len(hits))
     # Sherpa 純Python（world 指定＝本番経路: classify + importance 解決を含む）
-    w, c, hits = timed(lambda: grep_tool.grep_search(query, world="bench", max_hits=50))
+    w, c, hits = timed(lambda: grep_tool.grep_search(query, world="bench", max_hits=50, scope_paths=scope_sel.ALL))
     rec(corpus=label, op="grep_search(world)", q=qname, wall=round(w,3), cpu=round(c,3), hits=len(hits))
     # ripgrep（固定文字列・大小無視・CP932 ファイルは UTF-8 のままだと ASCII 語は当たる）
     w, c, p = timed(lambda: subprocess.run(["rg", "-n", "-i", "-F", "--no-messages", "-j", "4", query, str(corpus)], capture_output=True, text=True, errors="replace"), cpu=cpu_child)
@@ -38,7 +38,7 @@ for qname, query in queries:
     w, c, p = timed(lambda: subprocess.run(["rg", "-n", "-i", "-F", "--no-messages", "-j", "1", query, str(corpus)], capture_output=True, text=True, errors="replace"), cpu=cpu_child)
     rec(corpus=label, op="rg -j1", q=qname, wall=round(w,3), cpu=round(c,3), hits=len(p.stdout.splitlines()))
 if do_profile:
-    pr = cProfile.Profile(); pr.enable(); grep_tool.grep_search(rare, world="bench", max_hits=50); pr.disable()
+    pr = cProfile.Profile(); pr.enable(); grep_tool.grep_search(rare, world="bench", max_hits=50, scope_paths=scope_sel.ALL); pr.disable()
     s = io.StringIO(); pstats.Stats(pr, stream=s).sort_stats("cumulative").print_stats(28); print(s.getvalue())
     s = io.StringIO(); pstats.Stats(pr, stream=s).sort_stats("tottime").print_stats(18); print(s.getvalue())
 json.dump(rows, open(out_dir / f"grep_{label}.json", "w"), ensure_ascii=False, indent=1)

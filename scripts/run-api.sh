@@ -59,6 +59,12 @@ done
 # を全変数に適用する（例: `LAN=1 ./scripts/start.sh` の SHERPA_HOST=0.0.0.0 は .env の 127.0.0.1 に負けない）。
 # shellcheck source=scripts/run-common.sh
 . "$ROOT/scripts/run-common.sh"
+# 復元が途中で止まっている箱では起動を断る（systemd もこのスクリプトを実行する）。
+# shellcheck source=scripts/lib/restore_state.sh
+. "$ROOT/scripts/lib/restore_state.sh"
+if ! restore_guard; then
+  exit 78
+fi
 ENV_FILE="$(sherpa_dotenv_file)"
 if [ -f "$ENV_FILE" ]; then
   sherpa_source_dotenv "$ENV_FILE"

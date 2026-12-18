@@ -1,7 +1,7 @@
 """MD化アーム・プラグイン基盤（A1）の単体テスト（DB不要）。
 
 - レジストリ: `SHERPA_MCP_ARMS` 解決（既定・カスタム・未知名無視・重複除去）。
-- ooxml_arm / pdf_text_arm の accepts / convert（office_md への委譲・バックエンド有無）。
+- ooxml_arm / pdf_text_arm の accepts / convert（部品 derived への委譲・バックエンド有無）。
 - arms_sig drift: 構成変更で True・同一で False。
 - 来歴サイドカー `{rel}.md.meta.json` の生成（内容・決定性）。
 """
@@ -14,8 +14,10 @@ import zipfile
 
 from pypdf import PdfWriter
 
-from sherpa.ingest import arms, office_md
+from sherpa.ingest import arms; from sherpa.ingest.derived import arms_state, pdf_md, publish
 from sherpa.ingest.arms import ooxml_arm, pdf_text_arm
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 # arms は system_settings > env > 既定 で解決する（S1）。tests/unit/conftest.py の autouse fixture が
 # 既定で `store.get_system_settings` を空 dict に固定する（DB 依存・他テスト残骸からの遮断・Low RV 対応）。
@@ -124,7 +126,7 @@ def test_known_and_env_default_arm_names(monkeypatch):
     assert arms.env_default_arm_names() == ["ooxml"]               # env を反映（system は見ない）
 
 
-# ---- ooxml_arm / pdf_text_arm（accepts / convert・office_md 委譲）----
+# ---- ooxml_arm / pdf_text_arm（accepts / convert・derived 委譲）----
 
 def test_ooxml_arm_accepts_and_convert():
     arm = ooxml_arm.OoxmlArm()
@@ -154,17 +156,17 @@ def test_pdf_text_arm_accepts_and_backend_gating():
     arm = pdf_text_arm.PdfTextArm()
     assert arm.name == "pdf_text" and arm.accepts(pathlib.Path("x.pdf"))
     assert not arm.accepts(pathlib.Path("x.docx"))
-    o_b, o_p = office_md._pdf_backend, office_md._pdf_pages
+    o_b, o_p = arms_state._pdf_backend, pdf_md._pdf_pages
     try:
-        office_md._pdf_backend = lambda: None                      # バックエンド無＝変換不可（None）
+        arms_state._pdf_backend = lambda: None                      # バックエンド無＝変換不可（None）
         assert arm.convert(pathlib.Path("x.pdf")) is None
-        office_md._pdf_backend = lambda: "pypdf"                    # バックエンド有＋本文あり＝変換成功
-        office_md._pdf_pages = lambda p: ["税率10%の説明"]
+        arms_state._pdf_backend = lambda: "pypdf"                    # バックエンド有＋本文あり＝変換成功
+        pdf_md._pdf_pages = lambda p: ["税率10%の説明"]
         res = arm.convert(pathlib.Path("x.pdf"))
         assert res is not None and res.method == "pdf_text" and res.confidence == 0.9
         assert "税率10%" in res.md and res.notes == ["backend=pypdf"]
     finally:
-        office_md._pdf_backend, office_md._pdf_pages = o_b, o_p
+        arms_state._pdf_backend, pdf_md._pdf_pages = o_b, o_p
 
 
 # ---- arms_sig drift（構成変更/同一/旧マーカー移行）----
@@ -172,39 +174,39 @@ def test_pdf_text_arm_accepts_and_backend_gating():
 def test_arms_sig_drift_same_config_false(monkeypatch):
     monkeypatch.delenv("SHERPA_MCP_ARMS", raising=False)
     d = pathlib.Path(tempfile.mkdtemp())
-    o_b = office_md._pdf_backend
+    o_b = arms_state._pdf_backend
     try:
-        office_md._pdf_backend = lambda: None
-        office_md._write_arms_sig_marker(d)                        # 現構成でマーカーを書く
-        assert office_md.arms_sig_drift(d) is False                # 同一構成＝drift 無し（無限ループしない）
+        arms_state._pdf_backend = lambda: None
+        arms_state._write_arms_sig_marker(d)                        # 現構成でマーカーを書く
+        assert arms_state.arms_sig_drift(d) is False                # 同一構成＝drift 無し（無限ループしない）
     finally:
-        office_md._pdf_backend = o_b
+        arms_state._pdf_backend = o_b
 
 
 def test_arms_sig_drift_on_backend_change(monkeypatch):
     monkeypatch.delenv("SHERPA_MCP_ARMS", raising=False)
     d = pathlib.Path(tempfile.mkdtemp())
-    o_b = office_md._pdf_backend
+    o_b = arms_state._pdf_backend
     try:
-        office_md._pdf_backend = lambda: None
-        office_md._write_arms_sig_marker(d)
-        office_md._pdf_backend = lambda: "pypdf"                   # 後からバックエンド導入
-        assert office_md.arms_sig_drift(d) is True                 # PDF 変換可否が変わった＝作り直す
+        arms_state._pdf_backend = lambda: None
+        arms_state._write_arms_sig_marker(d)
+        arms_state._pdf_backend = lambda: "pypdf"                   # 後からバックエンド導入
+        assert arms_state.arms_sig_drift(d) is True                 # PDF 変換可否が変わった＝作り直す
     finally:
-        office_md._pdf_backend = o_b
+        arms_state._pdf_backend = o_b
 
 
 def test_arms_sig_drift_on_arm_change(monkeypatch):
     d = pathlib.Path(tempfile.mkdtemp())
-    o_b = office_md._pdf_backend
+    o_b = arms_state._pdf_backend
     try:
-        office_md._pdf_backend = lambda: None
+        arms_state._pdf_backend = lambda: None
         monkeypatch.setenv("SHERPA_MCP_ARMS", "ooxml,pdf_text")
-        office_md._write_arms_sig_marker(d)
+        arms_state._write_arms_sig_marker(d)
         monkeypatch.setenv("SHERPA_MCP_ARMS", "ooxml")                 # 有効アーム構成を変更
-        assert office_md.arms_sig_drift(d) is True
+        assert arms_state.arms_sig_drift(d) is True
     finally:
-        office_md._pdf_backend = o_b
+        arms_state._pdf_backend = o_b
 
 
 def test_arms_sig_drift_no_marker_baseline(monkeypatch):
@@ -214,14 +216,14 @@ def test_arms_sig_drift_no_marker_baseline(monkeypatch):
     """
     monkeypatch.delenv("SHERPA_MCP_ARMS", raising=False)
     d = pathlib.Path(tempfile.mkdtemp())
-    o_b = office_md._pdf_backend
+    o_b = arms_state._pdf_backend
     try:
-        office_md._pdf_backend = lambda: None
-        assert office_md.arms_sig_drift(d) is False                # 既定＋バックエンド無し＝基準と一致
-        office_md._pdf_backend = lambda: "pypdf"
-        assert office_md.arms_sig_drift(d) is True
+        arms_state._pdf_backend = lambda: None
+        assert arms_state.arms_sig_drift(d) is False                # 既定＋バックエンド無し＝基準と一致
+        arms_state._pdf_backend = lambda: "pypdf"
+        assert arms_state.arms_sig_drift(d) is True
     finally:
-        office_md._pdf_backend = o_b
+        arms_state._pdf_backend = o_b
 
 
 def test_arms_sig_drift_unwritable_dir_does_not_loop(monkeypatch):
@@ -229,17 +231,17 @@ def test_arms_sig_drift_unwritable_dir_does_not_loop(monkeypatch):
     のループ防止）。書込 probe が失敗 → 警告して据え置き（False）。書ける dir では従来どおり True。"""
     monkeypatch.delenv("SHERPA_MCP_ARMS", raising=False)
     d = pathlib.Path(tempfile.mkdtemp())
-    o_b = office_md._pdf_backend
+    o_b = arms_state._pdf_backend
     try:
-        office_md._pdf_backend = lambda: "pypdf"                   # 基準（none）と不一致＝本来は drift
-        assert office_md.arms_sig_drift(d) is True                 # 書ける dir → True（再ビルドで marker が残る）
+        arms_state._pdf_backend = lambda: "pypdf"                   # 基準（none）と不一致＝本来は drift
+        assert arms_state.arms_sig_drift(d) is True                 # 書ける dir → True（再ビルドで marker が残る）
         d.chmod(0o555)                                             # 読み取り専用＝marker を永続できない
         try:
-            assert office_md.arms_sig_drift(d) is False            # ループ回避＝据え置き
+            assert arms_state.arms_sig_drift(d) is False            # ループ回避＝据え置き
         finally:
             d.chmod(0o755)
     finally:
-        office_md._pdf_backend = o_b
+        arms_state._pdf_backend = o_b
 
 
 def test_arms_sig_drift_existing_marker_mismatch_unwritable_dir_does_not_loop(monkeypatch):
@@ -248,20 +250,20 @@ def test_arms_sig_drift_existing_marker_mismatch_unwritable_dir_does_not_loop(mo
     なるケース）でも、dir が書けなければ drift=True を返し続けない（no-marker ケースと同じ fail-safe）。"""
     monkeypatch.delenv("SHERPA_MCP_ARMS", raising=False)                # 既定 ooxml,pdf_text
     d = pathlib.Path(tempfile.mkdtemp())
-    o_b = office_md._pdf_backend
+    o_b = arms_state._pdf_backend
     try:
-        office_md._pdf_backend = lambda: None
+        arms_state._pdf_backend = lambda: None
         # 旧フォーマット（;ocr= 付き）の marker を直接書く＝今の署名（;ocr= 無し）とは文字列不一致。
-        (d / office_md._ARMS_SIG_MARKER).write_text(
+        (d / arms_state._ARMS_SIG_MARKER).write_text(
             "arms=ooxml,pdf_text;pdf=none;legacy=none;md=none;ocr=none;vlm=none", encoding="utf-8")
-        assert office_md.arms_sig_drift(d) is True                  # 書ける dir → True（再ビルドで marker が更新される）
+        assert arms_state.arms_sig_drift(d) is True                  # 書ける dir → True（再ビルドで marker が更新される）
         d.chmod(0o555)                                              # 読み取り専用＝marker を更新できない
         try:
-            assert office_md.arms_sig_drift(d) is False             # ループ回避＝据え置き（no-marker と同じ fail-safe）
+            assert arms_state.arms_sig_drift(d) is False             # ループ回避＝据え置き（no-marker と同じ fail-safe）
         finally:
             d.chmod(0o755)
     finally:
-        office_md._pdf_backend = o_b
+        arms_state._pdf_backend = o_b
 
 
 def test_unknown_arm_warns_once(monkeypatch, caplog):
@@ -283,7 +285,7 @@ def test_provenance_sidecar_written_for_ooxml(monkeypatch):
     src = pathlib.Path(d) / "src"; src.mkdir()
     _docx(src, "doc.docx")
     der = pathlib.Path(d) / "derived"
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["converted"] == 1
     md = der / "doc.docx.md"
     side = der / "doc.docx.md.meta.json"
@@ -301,16 +303,16 @@ def test_provenance_sidecar_records_pdf_backend(monkeypatch):
     with (src / "doc.pdf").open("wb") as stream:
         writer.write(stream)
     der = pathlib.Path(d) / "derived"
-    o_b, o_p = office_md._pdf_backend, office_md._pdf_pages
+    o_b, o_p = arms_state._pdf_backend, pdf_md._pdf_pages
     try:
-        office_md._pdf_backend = lambda: "pypdf"
-        office_md._pdf_pages = lambda p: ["税率10%の説明"]
-        office_md.build_derived(src, der)
+        arms_state._pdf_backend = lambda: "pypdf"
+        pdf_md._pdf_pages = lambda p: ["税率10%の説明"]
+        publish.build_derived(src, der, row=offline_row("w"))
         meta = json.loads((der / "doc.pdf.md.meta.json").read_text(encoding="utf-8"))
         assert meta == {"arm": "pdf_text", "method": "pdf_text",
                         "confidence": 0.9, "notes": ["backend=pypdf"]}
     finally:
-        office_md._pdf_backend, office_md._pdf_pages = o_b, o_p
+        arms_state._pdf_backend, pdf_md._pdf_pages = o_b, o_p
 
 
 def test_provenance_sidecar_is_deterministic(monkeypatch):
@@ -320,9 +322,9 @@ def test_provenance_sidecar_is_deterministic(monkeypatch):
     src = pathlib.Path(d) / "src"; src.mkdir()
     _docx(src, "doc.docx")
     der = pathlib.Path(d) / "derived"
-    office_md.build_derived(src, der)
+    publish.build_derived(src, der, row=offline_row("w"))
     first = (der / "doc.docx.md.meta.json").read_bytes()
-    office_md.build_derived(src, der)                              # 全消去→再作成（鏡）でも同一 bytes
+    publish.build_derived(src, der, row=offline_row("w"))                              # 全消去→再作成（鏡）でも同一 bytes
     assert (der / "doc.docx.md.meta.json").read_bytes() == first
 
 
@@ -333,7 +335,7 @@ def test_sidecar_not_grepped_or_ledgered(monkeypatch):
     src = pathlib.Path(d) / "src"; src.mkdir()
     _docx(src, "doc.docx")
     der = pathlib.Path(d) / "derived"
-    office_md.build_derived(src, der)
+    publish.build_derived(src, der, row=offline_row("w"))
     # `.meta.json` はMarkdownではない。E3以降は通常MDと並行評価用RAG MDの2つが生成される
     # （§8.1 三階層のフォルダ分離により物理的には md/rag の別ディレクトリへ配置される）。
     from sherpa import grep_tool, worlds
@@ -349,5 +351,5 @@ def test_sidecar_not_grepped_or_ledgered(monkeypatch):
     monkeypatch.setattr(worlds, "derived_rag_dir", lambda _world: der_rag)
 
     # RAG MD にだけある語を RAG MD 側から拾う（doc_id は原本のまま＝派生名は露出しない）。
-    hits = grep_tool.grep_search("RAG_ONLY_MARKER", world="v1")
+    hits = grep_tool.grep_search("RAG_ONLY_MARKER", world="v1", scope_paths=scope_sel.ALL)
     assert len(hits) == 1 and hits[0]["doc_id"] == "doc.docx"

@@ -96,7 +96,7 @@ def in_followup() -> bool:
 
 @contextlib.contextmanager
 def followup_scope():
-    """run の後追い（LLM 成形の反映など）の間だけ、ディスクの空きの確認（`es_index._space_point`）を有効にする。"""
+    """run の後追い（LLM 成形の反映など）の間だけ、ディスクの空きの確認（`es.checkpoints._space_point`）を有効にする。"""
     _tls.followup = True
     try:
         yield

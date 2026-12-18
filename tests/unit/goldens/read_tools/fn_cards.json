@@ -1,0 +1,81 @@
+{
+ "calls": [
+  {
+   "ret": [
+    "a.md",
+    "b.cbl"
+   ]
+  },
+  {
+   "ret": []
+  },
+  {
+   "ret": [
+    "sysA/docs/料金設計.md"
+   ]
+  },
+  {
+   "ret": []
+  },
+  {
+   "ret": [
+    {
+     "type": "INVOKES",
+     "from": "A",
+     "to": "B",
+     "doc": "sysA/src/calc.cbl",
+     "rule": "r1",
+     "line": 0
+    }
+   ]
+  },
+  {
+   "ret": [
+    {
+     "type": "COPIES",
+     "sources": [
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 1
+      }
+     ],
+     "sources_overflow_count": 2,
+     "unverified": true
+    }
+   ]
+  },
+  {
+   "ret": []
+  },
+  {
+   "ret": [
+    [
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "line": 0
+     },
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "line": 1
+     }
+    ],
+    3
+   ]
+  },
+  {
+   "ret": false
+  },
+  {
+   "ret": false
+  },
+  {
+   "ret": false
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

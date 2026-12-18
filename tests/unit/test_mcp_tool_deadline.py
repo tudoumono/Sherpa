@@ -18,18 +18,13 @@ from sherpa import lens_service as ls
 from sherpa import mcp_server as M
 from sherpa import tool_dispatch
 from sherpa.ingest import world_neo4j
+from sherpa.parts.read.kb_tools import base as kb_base
+from sherpa import scope_sel
 
 _BIG_FILES = 30            # 全部を走査すると 10 秒以上かかる量（1 ファイル約 0.35 秒）
 _BIG_LINES = 1_000_000
 _DEADLINE_SEC = 0.5
 _WALL_LIMIT_SEC = 6.0      # 期限が効いていれば 1 秒前後で返る。効いていない旧動作はここを超える
-
-
-@pytest.fixture(autouse=True)
-def _reset_duplicate_call_cache():
-    M._seen_tool_calls.clear()
-    yield
-    M._seen_tool_calls.clear()
 
 
 @pytest.fixture
@@ -73,9 +68,7 @@ def test_serve_answers_both_calls_when_search_exceeds_deadline(slow_world):
     assert set(responses) == {1, 2}
     first = json.loads(responses[1]["result"]["content"][0]["text"])
     assert first["deadline_exceeded"] is True and first["truncated"] is True
-    assert first["notice"] == (
-        "時間内に全部を探し終えられませんでした。見つかった分だけを返しています。"
-        "検索語をより具体的な語に絞るか、es_search（path_prefix で範囲を絞れる）を使ってください")
+    assert first["notice"] == kb_base.DEADLINE_PARTIAL_NOTICE
     assert "next_offset" not in first
     assert responses[1]["result"]["isError"] is False
     second = json.loads(responses[2]["result"]["content"][0]["text"])
@@ -97,7 +90,7 @@ def test_ripgrep_search_returns_hits_found_before_deadline(slow_world):
 def test_grep_search_default_still_raises_on_deadline(slow_world):
     """既定の呼び出しは従来どおり、期限切れで例外（途中の結果は返さない）。"""
     with pytest.raises(grep_tool.GrepDeadlineExceeded):
-        grep_tool.grep_search("NEEDLE", "v1", deadline=time.monotonic() + _DEADLINE_SEC)
+        grep_tool.grep_search("NEEDLE", "v1", deadline=time.monotonic() + _DEADLINE_SEC, scope_paths=scope_sel.ALL)
 
 
 def test_tool_deadline_exceeded_becomes_tool_error_not_rpc_error(monkeypatch):
@@ -106,15 +99,13 @@ def test_tool_deadline_exceeded_becomes_tool_error_not_rpc_error(monkeypatch):
         raise grep_tool.GrepDeadlineExceeded("x")
 
     monkeypatch.setattr(M.tool_dispatch, "run_tool", _boom)
-    sidecar = []
-    monkeypatch.setattr(M, "_sidecar_append", sidecar.append)
     resp = M.handle({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
                      "params": {"name": "list_docs", "arguments": {}}})
     assert "error" not in resp
     assert resp["result"]["isError"] is True
     body = json.loads(resp["result"]["content"][0]["text"])
-    assert body["error"] == "tool_deadline_exceeded" and body["notice"]
-    assert {"kind": "limit", "field": "search_truncated"} == {k: sidecar[0][k] for k in ("kind", "field")}
+    assert body["error"] == "tool_deadline_exceeded" and body["notice"] == kb_base.DEADLINE_STOPPED_NOTICE
+    assert M.mcp_context.DEFAULT.call_facts == {"limits": ["search_truncated"]}
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -185,12 +176,12 @@ def test_graph_neighbors_anchor_grep_receives_deadline(slow_world, monkeypatch):
     monkeypatch.setattr(ls, "read_unresolved", lambda *a, **k: {"available": False, "items": [], "omitted": 0})
 
     t0 = time.monotonic()
-    result, *_ = tool_dispatch.run_tool("graph_neighbors", {"name": "NEEDLE"}, "v1", None,
+    result, *_ = tool_dispatch.run_tool("graph_neighbors", {"name": "NEEDLE"}, "v1", scope_sel.ALL,
                                         deadline=time.monotonic() + _DEADLINE_SEC, partial_on_deadline=True)
     assert time.monotonic() - t0 < _WALL_LIMIT_SEC
     assert result["deadline_exceeded"] is True
     assert result["truncated"] is True
-    assert "path_prefix" in result["notice"]
+    assert result["notice"] == kb_base.DEADLINE_PARTIAL_NOTICE
     assert any(lim["kind"] == "timeout" and lim.get("stage") == "docs" for lim in result["coverage"]["limits"])
 
 
@@ -217,7 +208,7 @@ def test_grep_search_passes_deadline_to_tree_signature_before_rg(slow_world, mon
 
     monkeypatch.setattr(search_cache, "tree_signature", _spy)
     deadline = time.monotonic() + 60
-    grep_tool.grep_search("a_small_marker_none", "v1", deadline=deadline)
+    grep_tool.grep_search("a_small_marker_none", "v1", deadline=deadline, scope_paths=scope_sel.ALL)
     assert seen and all(d == deadline for d in seen)
 
 
@@ -233,10 +224,10 @@ def test_grep_search_tree_signature_walk_raises_grep_deadline(tmp_path, monkeypa
     real = search_cache.tree_signature
     monkeypatch.setattr(search_cache, "tree_signature", lambda dirs, deadline=None: real(dirs, deadline=time.monotonic() - 1))
     with pytest.raises(grep_tool.GrepDeadlineExceeded):
-        grep_tool.grep_search("NEEDLE", "v1", deadline=time.monotonic() + 60)
+        grep_tool.grep_search("NEEDLE", "v1", deadline=time.monotonic() + 60, scope_paths=scope_sel.ALL)
     stats: dict = {}
     assert grep_tool.grep_search("NEEDLE", "v1", deadline=time.monotonic() + 60, stats=stats,
-                                 partial_on_deadline=True) == []
+                                 partial_on_deadline=True, scope_paths=scope_sel.ALL) == []
     assert stats["deadline_exceeded"] is True
 
 
@@ -246,7 +237,7 @@ def test_candidate_entries_checks_deadline_periodically(tmp_path):
         p = tmp_path / f"f{i:04d}.txt"
         p.write_text("x\n", encoding="utf-8")
         cand[str(p)] = {0: 1}
-    args = (cand, [(tmp_path, False)], None, None)
+    args = (cand, [(tmp_path, False)], None, scope_sel.ALL)
     assert len(list(grep_tool._candidate_entries(*args))) == len(cand)
     with pytest.raises(grep_tool.GrepDeadlineExceeded):
         list(grep_tool._candidate_entries(*args, deadline=time.monotonic() - 1))
@@ -282,17 +273,123 @@ def test_text_read_loops_stop_at_deadline(slow_world, monkeypatch, tool):
 
 
 def test_doc_reader_time_budget_honors_call_deadline():
-    from sherpa import doc_readers
-    assert doc_readers._TimeBudget().tick(every=1) is False
-    with doc_readers.call_deadline(time.monotonic() - 1):
-        assert doc_readers._TimeBudget().tick(every=1) is True
-    assert doc_readers._TimeBudget().tick(every=1) is False
+    from sherpa.original_read import base
+    assert base._TimeBudget().tick(every=1) is False
+    with base.call_deadline(time.monotonic() - 1):
+        assert base._TimeBudget().tick(every=1) is True
+    assert base._TimeBudget().tick(every=1) is False
 
 
-def test_deadline_notice_names_only_arguments_the_tools_accept():
-    """期限切れの案内は、ripgrep_search などに無い引数（path_prefix）を勧めず、勧める引数は実際にその道具が持つ。"""
-    from sherpa import agentic_search
-    notice = M._TOOL_DEADLINE_NOTICE
-    assert "path_prefix" not in notice
-    assert "name_pattern" in agentic_search._PARAMS_LIST_DOCS["properties"] and "list_docs" in notice
-    assert "path_prefix" not in agentic_search._PARAMS_SEARCH["properties"]
+def test_deadline_notices_name_no_tool_and_no_argument(monkeypatch):
+    """期限切れの案内（途中まで・止まった）は状態だけを言い、道具の名前と引数の名前を含まない。"""
+    monkeypatch.setattr(M.es_base, "available", lambda: True)
+    monkeypatch.setattr(M.mcp_personal, "_offered", lambda toolset: True)
+    defs = M._tool_defs()
+    names = {d["name"] for d in defs}
+    params = {p for d in defs for p in d["inputSchema"].get("properties", {})}
+    assert {"ripgrep_search", "graph_neighbors", "personal_search"} <= names and params
+    assert kb_base.DEADLINE_PARTIAL_NOTICE != kb_base.DEADLINE_STOPPED_NOTICE
+    for notice in (kb_base.DEADLINE_PARTIAL_NOTICE, kb_base.DEADLINE_STOPPED_NOTICE):
+        assert not [w for w in names | params if w in notice], notice
+
+
+# ===== グラフの道具の期限（簡易の頭脳・外部の簡易回答の道を含む） =====
+
+@pytest.fixture
+def small_world(monkeypatch, tmp_path):
+    root = tmp_path / "world"
+    root.mkdir()
+    (root / "a_small.txt").write_text("NEEDLE\n", encoding="utf-8")
+    monkeypatch.setenv("SHERPA_MCP_WORLD", "v1")
+    monkeypatch.setenv("SHERPA_MCP_WORLD_ROOT", str(root))
+    monkeypatch.setenv("SHERPA_DERIVED_DIR", str(tmp_path / "derived"))
+    monkeypatch.delenv("SHERPA_MCP_SCOPE", raising=False)
+    return root
+
+
+class _FakeResult:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def __iter__(self):
+        return iter(type("R", (), {"data": lambda self, d=d: dict(d)})() for d in self._rows)
+
+    def consume(self):
+        pass
+
+    def data(self):
+        return [dict(r) for r in self._rows]
+
+
+def _fake_neo4j(monkeypatch, rows, queries=None):
+    class _Session:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def run(self, query, **params):
+            if queries is not None:
+                queries.append(query)
+            return _FakeResult(rows)
+
+    class _Driver:
+        def session(self):
+            return _Session()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth: _Driver())
+    monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
+    monkeypatch.setattr(ls, "read_unresolved", lambda *a, **k: {"available": False, "items": [], "omitted": 0})
+
+
+def test_graph_neighbors_without_partial_raises_when_the_deadline_has_passed(small_world, monkeypatch):
+    rows = [{"cid": "module:v1:a#NEEDLE", "name": "NEEDLE", "label": "Module", "status": "active",
+             "path_names": ["ROOT", "NEEDLE"], "edges": [{"type": "USES", "doc": "a_small.txt"}], "dist": 1}]
+    _fake_neo4j(monkeypatch, rows)
+    with pytest.raises(grep_tool.GrepDeadlineExceeded):
+        tool_dispatch.run_tool("graph_neighbors", {"name": "NEEDLE"}, "v1", scope_sel.ALL, deadline=time.monotonic() - 1)
+
+
+@pytest.mark.parametrize("name,args", [("graph_resolve", {"name": "NEEDLE"}), ("graph_impact", {"canonical_id": "c0"})])
+def test_graph_resolve_and_impact_raise_when_the_deadline_has_passed(small_world, monkeypatch, name, args):
+    queries: list = []
+    _fake_neo4j(monkeypatch, [], queries)
+    with pytest.raises(grep_tool.GrepDeadlineExceeded):
+        tool_dispatch.run_tool(name, args, "v1", scope_sel.ALL, deadline=time.monotonic() - 1)
+    assert queries == []
+
+
+def test_a_graph_query_waits_no_longer_than_the_time_left(monkeypatch):
+    from sherpa.ingest import neo4j_deadline
+    queries: list = []
+
+    class _Session:
+        def run(self, query, **params):
+            queries.append(query)
+            return _FakeResult([])
+
+    with neo4j_deadline.query_deadline(time.monotonic() + 2):
+        world_neo4j._run_read_capped(_Session(), "RETURN 1", world="v1")
+    world_neo4j._run_read_capped(_Session(), "RETURN 1", world="v1")
+    assert 0 < queries[0].timeout <= 2 and queries[1].timeout == world_neo4j._NEO4J_QUERY_TIMEOUT_S
+
+
+def test_a_graph_query_that_times_out_past_the_deadline_is_a_deadline_error(monkeypatch):
+    from neo4j.exceptions import Neo4jError
+    from sherpa.ingest import neo4j_deadline
+
+    class _Session:
+        def run(self, query, **params):
+            time.sleep(0.05)
+            raise Neo4jError._hydrate_neo4j(
+                code="Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration", message="timed out")
+
+    with neo4j_deadline.query_deadline(time.monotonic() + 0.01):
+        with pytest.raises(grep_tool.GrepDeadlineExceeded):
+            world_neo4j._run_read_capped(_Session(), "RETURN 1", world="v1")
+    with pytest.raises(world_neo4j.GraphQueryOverloadError):
+        world_neo4j._run_read_capped(_Session(), "RETURN 1", world="v1")

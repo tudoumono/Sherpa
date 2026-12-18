@@ -1,5 +1,5 @@
 """symlink 差し替え（TOCTOU）耐性を持つファイル/ディレクトリ open の共通ヘルパ。stdlib のみに依存する葉ノード。
-`agentic_search.py` と `ext_api.py` が、検証を通った後の実ファイル open に使う。
+`agentic_search.py` と `ext/doc.py` が、検証を通った後の実ファイル open に使う。
 """
 from __future__ import annotations
 

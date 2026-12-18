@@ -28,14 +28,13 @@ golden の更新手順（**意図した増減のときだけ**実行し、差分
 
 `__file__` 由来値 snapshot（危険地雷1・計画書フェーズ5節）:
 
-agents.py には `Path(__file__).resolve().parents[1]`（＝リポジトリ root）由来の値が5箇所ある:
+agents.py には `Path(__file__).resolve().parents[1]`（＝リポジトリ root）由来の値が4箇所ある:
   1. `_kb_hint_abs`（線178付近）
   2. `_kb_read_roots`（線1110付近）
   3. `_marp_bin`（線1157付近）
-  4. `_write_codex_authoring_config` 内の MCP サブプロセス PYTHONPATH（線1267付近）
   5. `_run_authoring` フレーム内の marp テーマ探索 `skills_base`（線1904付近・`Path(__file__).resolve().parent`）
 
-このうち 1〜4 は本ファイルで関数呼び出しを通じて「実リポジトリ root を指す」ことを pin する。
+このうち 1〜3 は本ファイルで関数呼び出しを通じて「実リポジトリ root を指す」ことを pin する。
 5（skills_base）は元々 `_run_authoring` の巨大な生成器フレーム内でしか評価されず（呼び出しには
 codex サブプロセス起動一式が要る）、S1 の時点では単体で pin できなかった。**S10（codex/provider.py
 への移動スライス）で `_SKILLS_BASE` というモジュール定数に切り出し**（`_run_authoring` はこの定数を
@@ -68,7 +67,7 @@ REQUIRED_NAMES = (
     "AGENT_PROVIDERS", "Ctx", "CodexProvider", "get_provider", "provider_info",
     "_web_search_admin_allowed", "_codex_sandbox_enabled",
     # providers が実行時に facade 経由で解決する名前（テストで差し替える口）
-    "SimpleProvider", "_UnwiredProvider", "_gather",
+    "_UnwiredProvider", "_gather",
 )
 
 
@@ -112,17 +111,20 @@ def test_agents_surface_includes_names_referenced_by_tests_and_sherpa():
 # ===== `__file__` 由来値（危険地雷1）: repo root を指すことの pin =====
 
 def test_kb_read_roots_fallback_points_at_repo_data_kb(monkeypatch):
-    """`_kb_read_roots()` は fixtures でも登録 world でも解決できない時、`<repo>/data/kb` へ
-    フォールバックする（`Path(__file__).resolve().parents[1]` 由来）。
+    """`_kb_read_roots()` は fixtures の形で資料フォルダが無いときだけ `<repo>/data/kb` を返し、
+    実の資料フォルダの root が決まらないときは data/kb 全体へ広げず送出する。
 
     DB 状態に依存させない（unit テストは外部サービス不要の方針）ため、`worlds._fixtures`／
-    `worlds.world_dir` を直接 monkeypatch してフォールバック分岐を決定的に踏む。
+    `worlds.world_dir` を直接 monkeypatch して分岐を決定的に踏む。
     """
-    monkeypatch.setattr(W, "_fixtures", lambda: False)
-    monkeypatch.setattr(W, "world_dir", lambda world_id: None)
+    monkeypatch.setattr(W, "_fixtures", lambda: True)
     roots = SB._kb_read_roots("no-such-world-s1-pin")
     repo_root = pathlib.Path(A.__file__).resolve().parents[1]
     assert roots == [str((repo_root / "data" / "kb").resolve())]
+    monkeypatch.setattr(W, "_fixtures", lambda: False)
+    monkeypatch.setattr(W, "world_dir", lambda world_id: None)
+    with pytest.raises(RuntimeError):
+        SB._kb_read_roots("no-such-world-s1-pin")
 
 
 def test_marp_bin_search_root_matches_repo_root(monkeypatch):
@@ -150,27 +152,6 @@ def test_kb_hint_abs_contains_repo_root_path(monkeypatch):
     repo_root = pathlib.Path(A.__file__).resolve().parents[1]
     expected_base = repo_root / "fixtures" / "corpus" / "v1"
     assert str(expected_base) in text
-
-
-def test_write_codex_authoring_config_pythonpath_points_at_repo_root(tmp_path, monkeypatch):
-    """`_write_codex_authoring_config(mcp=True)` が書く MCP サブプロセス env の `PYTHONPATH` が
-    実リポジトリ root を指すことを、生成された config.toml を実際に TOML パースして pin する。
-
-    呼び出しパターンは既存 `tests/unit/test_codex_workspace_authoring.py` の
-    `test_codex_mcp_creds_in_config_file_not_cmdline` を踏襲（fixtures モード・world="test"）。
-    """
-    monkeypatch.setenv("SHERPA_USE_FIXTURES", "1")
-    try:
-        import tomllib
-    except ModuleNotFoundError:
-        pytest.skip("py<3.11 は tomllib 無し")
-    ch = tmp_path / "ch"
-    SB._write_codex_authoring_config(ch, ["/kb"], "low", True, "test", None)
-    cfg_text = (ch / "config.toml").read_text(encoding="utf-8")
-    parsed = tomllib.loads(cfg_text)
-    pythonpath = parsed["mcp_servers"]["sherpa"]["env"]["PYTHONPATH"]
-    repo_root = pathlib.Path(A.__file__).resolve().parents[1]
-    assert pythonpath == str(repo_root)
 
 
 def test_skills_base_points_at_repo_sherpa_dir():

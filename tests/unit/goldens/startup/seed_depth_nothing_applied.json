@@ -1,0 +1,164 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397048644
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
+   [
+    "depth_base_grep_max_hits",
+    {
+     "$json": 45
+    },
+    "system",
+    "depth_profile_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
+   [
+    "depth_base_read_window",
+    {
+     "$json": 60
+    },
+    "system",
+    "depth_profile_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
+   [
+    "depth_base_codex_reasoning",
+    {
+     "$json": "medium"
+    },
+    "system",
+    "depth_profile_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
+   [
+    "depth_profile_seed_version",
+    {
+     "$json": 1
+    },
+    "system",
+    "depth_profile_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "SELECT value FROM system_settings WHERE key=%s",
+   [
+    "depth_profile_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397248577
+   ]
+  ],
+  [
+   "sql",
+   "SELECT last_hash, cnt FROM audit_chain_head WHERE singleton",
+   null
+  ],
+  [
+   "sql",
+   "INSERT INTO audit_log (actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, prev_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id, actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, created_at",
+   [
+    "system",
+    "system_settings.env_seeded",
+    "system_settings",
+    null,
+    null,
+    "success",
+    null,
+    "info",
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "$json": {
+      "depth_base_grep_max_hits": 45,
+      "depth_base_read_window": 60,
+      "depth_base_codex_reasoning": "medium"
+     }
+    },
+    null
+   ]
+  ],
+  [
+   "sql",
+   "UPDATE audit_log SET entry_hash=%s WHERE id=%s",
+   [
+    "6080ec9bb6d1e81dd4c48afdeac7077a348905efbc832afc9af8a658c04e959e",
+    41
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO audit_chain_head (singleton, last_id, last_hash, cnt, chain_start_id) VALUES (TRUE,%s,%s,%s,%s) ON CONFLICT (singleton) DO UPDATE SET last_id=EXCLUDED.last_id, last_hash=EXCLUDED.last_hash, cnt=EXCLUDED.cnt, chain_start_id=COALESCE(audit_chain_head.chain_start_id, EXCLUDED.chain_start_id)",
+   [
+    41,
+    "6080ec9bb6d1e81dd4c48afdeac7077a348905efbc832afc9af8a658c04e959e",
+    1,
+    41
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "起動時シード: 調べる深さの基準値を system_settings へ取り込みました（depth_base_codex_reasoning, depth_base_grep_max_hits, depth_base_read_window）"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

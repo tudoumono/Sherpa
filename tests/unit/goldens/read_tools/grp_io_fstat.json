@@ -1,0 +1,51 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "f/次.txt",
+     "path": "<BASE>/kb/rt-golden/f/次.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      1
+     ],
+     "text": "FIND-ME 次のファイル",
+     "match": "FIND-ME",
+     "char": 0
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {
+    "unreadable_files": 1
+   },
+   "clock": 9,
+   "events": [
+    "t*4",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- <BASE>/kb/rt-golden",
+    "t*1",
+    "open kb:f/対象.txt",
+    "fstat kb:f/対象.txt",
+    "open kb:f/対象.txt",
+    "t*1",
+    "fstat kb:f/対象.txt",
+    "fault fstat 2",
+    "t*1",
+    "open kb:f/次.txt",
+    "fstat kb:f/次.txt",
+    "open kb:f/次.txt",
+    "t*1",
+    "fstat kb:f/次.txt",
+    "t*1"
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

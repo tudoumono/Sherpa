@@ -1,0 +1,48 @@
+{
+ "calls": [
+  {
+   "ret": false
+  },
+  {
+   "ret": true
+  },
+  {
+   "ret": false
+  }
+ ],
+ "events": [],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": [],
+ "tree_before": [
+  [
+   "fixtures",
+   "dir"
+  ],
+  [
+   "fixtures/corpus",
+   "dir"
+  ],
+  [
+   "fixtures/corpus/w1",
+   "dir"
+  ]
+ ],
+ "tree_after": [
+  [
+   "fixtures",
+   "dir"
+  ],
+  [
+   "fixtures/corpus",
+   "dir"
+  ],
+  [
+   "fixtures/corpus/w1",
+   "dir"
+  ]
+ ]
+}

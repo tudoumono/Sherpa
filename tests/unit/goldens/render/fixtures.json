@@ -1,0 +1,1179 @@
+{
+ "fixtures/eval/deprecation_markers/inputs/DEP-DOCX-MARKERS.docx": {
+  "chunks": 7,
+  "chunks_sha256": "84649e47599b09b6a8ab7ed26f4646f14ad6af19bbdb876b7599ca73d3c81313",
+  "content_types": {
+   "deleted_text": 1,
+   "hidden_text": 1,
+   "paragraph": 3,
+   "strike_text": 2
+  },
+  "coverage_summary": {
+   "extracted": 10,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1263,
+  "markdown_sha256": "521e1b7650a208a0aafb92d5b972fba50f555c6fc672af609457c8cf07c0fe5e"
+ },
+ "fixtures/eval/deprecation_markers/inputs/DEP-PPTX-MARKERS.pptx": {
+  "chunks": 79,
+  "chunks_sha256": "a835b7125ef5d6b5c988d94a3467ca254262d0d90c5b4253cad17e0c5235f9be",
+  "content_types": {
+   "presentation_template_text": 73,
+   "shape": 6
+  },
+  "coverage_summary": {
+   "extracted": 107,
+   "intentionally_ignored": 25
+  },
+  "markdown_chars": 14343,
+  "markdown_sha256": "748fd5088c1d1eb48f8769a475bd6a2bdf71ea8953f26542758343e6b4aa2514"
+ },
+ "fixtures/eval/deprecation_markers/inputs/DEP-XLSX-MARKERS.xlsx": {
+  "chunks": 8,
+  "chunks_sha256": "aeff14996ae4074c1e57445d226bc63f6a46ad922a9ec9cf9d54d91327cd2917",
+  "content_types": {
+   "context_summary": 1,
+   "coordinate_record": 2,
+   "picture": 1,
+   "strike_text": 1,
+   "table_record": 3
+  },
+  "coverage_summary": {
+   "extracted": 15,
+   "intentionally_ignored": 6,
+   "metadata_only": 2
+  },
+  "markdown_chars": 2108,
+  "markdown_sha256": "ce4abaa3d3e14f4507dda46bf289387f252efe1b8ad6350411a5f0e62a85a549"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-001.xlsx": {
+  "chunks": 3,
+  "chunks_sha256": "fd447bc69433c391f6f72c5f03c90f0bd3fd56afaabfde5258854bd8814ca6ae",
+  "content_types": {
+   "context_summary": 1,
+   "coordinate_record": 1,
+   "table_record": 1
+  },
+  "coverage_summary": {
+   "extracted": 8,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 603,
+  "markdown_sha256": "6ffa6d1f82752c06b23e4450a08b70a8d4df70217d453b513afa775b3a08306b"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-002.xlsx": {
+  "chunks": 3,
+  "chunks_sha256": "70b987899250e9ad642978e6e8c53778e8fea1fa8521cc0a6331336888d0f200",
+  "content_types": {
+   "context_summary": 1,
+   "table_record": 2
+  },
+  "coverage_summary": {
+   "extracted": 7,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 967,
+  "markdown_sha256": "7f24691c7a4a6516a4da87c41b0733baf43a3ee926d5b1cedc56dc51d9449a10"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-003.xlsx": {
+  "chunks": 10,
+  "chunks_sha256": "b0bdf128aecb0b1546a66022789287b6b053c445d73ef4973a3878304a92cdc2",
+  "content_types": {
+   "comment": 1,
+   "context_summary": 2,
+   "coordinate_record": 2,
+   "table_record": 4,
+   "vml_shape": 1
+  },
+  "coverage_summary": {
+   "extracted": 14,
+   "intentionally_ignored": 5
+  },
+  "markdown_chars": 1378,
+  "markdown_sha256": "0605b525124e55ea58102bd6beec52592775a3d0b004877cb4d51347b80a8cde"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-004.xlsx": {
+  "chunks": 2,
+  "chunks_sha256": "1344f8791f8a6eefe1287ffeaf9c90bd90cac2cc313d8cf7be97de52f58c33ba",
+  "content_types": {
+   "context_summary": 1,
+   "table_record": 1
+  },
+  "coverage_summary": {
+   "extracted": 7,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 555,
+  "markdown_sha256": "86c3a77e3b5a6db1072c4be868cd0cd7c3c9b505aa4cc1e4d04fdd8881564014"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-005.xlsx": {
+  "chunks": 3,
+  "chunks_sha256": "ae6e09fc1e423fac385111102ee512499716b2a6acf291ff4b5190e6800a580b",
+  "content_types": {
+   "coordinate_record": 1,
+   "formula": 2
+  },
+  "coverage_summary": {
+   "extracted": 11,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 602,
+  "markdown_sha256": "7099b7e076861e95ff1c235a36e2f051ccf7eccc3911a91b8a89d96c7cd5c723"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-006.xlsx": {
+  "chunks": 5,
+  "chunks_sha256": "0b7ac71815d9e0054dda4df39d6c59ef86dc884cbedb5d10c32844b4a087a8a5",
+  "content_types": {
+   "context_summary": 1,
+   "coordinate_record": 2,
+   "table_record": 2
+  },
+  "coverage_summary": {
+   "extracted": 13,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 1127,
+  "markdown_sha256": "cb336822871a711c7adb4efe9e1fa519c2ca736243a526a2d01dd3c0ad19e86b"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-007.xlsx": {
+  "chunks": 3,
+  "chunks_sha256": "d3ef02c6566b3820067ecbef4d24e6718d227bb7e06b55a65989f61ae9f2dd67",
+  "content_types": {
+   "coordinate_record": 3
+  },
+  "coverage_summary": {
+   "extracted": 9,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 570,
+  "markdown_sha256": "6dea7e299e9c1260e785851b8cf897e44c48ef36593943389648c4e2223124e3"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-008.xlsx": {
+  "chunks": 6,
+  "chunks_sha256": "79ef606ecc9eec8819e67c4f33c677c4f0d1083094f4588cd5764b7cf62f2e6e",
+  "content_types": {
+   "context_summary": 1,
+   "coordinate_record": 4,
+   "table_record": 1
+  },
+  "coverage_summary": {
+   "extracted": 9,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 1090,
+  "markdown_sha256": "6867525c0a14eeeec54156d15d9ee0bece000d92656eb5d65af1c95c2034f70c"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-009.xlsx": {
+  "chunks": 11,
+  "chunks_sha256": "c67a255f9f1c4149ee2740d101973ac22345ed7b135ee2460d3a4fd2443b956a",
+  "content_types": {
+   "context_summary": 1,
+   "table_record": 9,
+   "textbox": 1
+  },
+  "coverage_summary": {
+   "extracted": 9,
+   "intentionally_ignored": 5
+  },
+  "markdown_chars": 2287,
+  "markdown_sha256": "ab3063bfbb03f01e69b39920539463d7f7a261db9d848baf3680326cc9759e4f"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-010.xlsx": {
+  "chunks": 7,
+  "chunks_sha256": "414eab1d9a45c3a240322fa04d9f96ab2922de49647c5906a5c5a79cc1e3f26b",
+  "content_types": {
+   "context_summary": 1,
+   "shape_overlay_note": 1,
+   "table_record": 4,
+   "textbox": 1
+  },
+  "coverage_summary": {
+   "extracted": 9,
+   "intentionally_ignored": 5
+  },
+  "markdown_chars": 3022,
+  "markdown_sha256": "135cd6de48e417073c0f5417db713b4fa5a6de7cb436f88ad3c2f3783b2ec134"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-011.xlsx": {
+  "chunks": 5,
+  "chunks_sha256": "ace91f177d54274f7f024913b3ad17b8c8392a44241ea01ae49c408ff3f0815a",
+  "content_types": {
+   "context_summary": 1,
+   "picture": 1,
+   "table_record": 3
+  },
+  "coverage_summary": {
+   "extracted": 8,
+   "intentionally_ignored": 6,
+   "metadata_only": 2
+  },
+  "markdown_chars": 1719,
+  "markdown_sha256": "7b9815871fa5b7733e94a8e5a6879441b67420404b2e51f5b806f769b3739b3f"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-012.xlsx": {
+  "chunks": 7,
+  "chunks_sha256": "af897584f5bf50fcb7c676459de901d573201344c3799366fd6d89b6cd7f3a4e",
+  "content_types": {
+   "connector": 1,
+   "context_summary": 1,
+   "coordinate_record": 2,
+   "flow_diagram": 1,
+   "table_record": 2
+  },
+  "coverage_summary": {
+   "extracted": 10,
+   "intentionally_ignored": 5
+  },
+  "markdown_chars": 1260,
+  "markdown_sha256": "f02a25a436d9de63248a3ff48ffa90fe70440b93abec147147aa35d00294c19b"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-013.xlsx": {
+  "chunks": 5,
+  "chunks_sha256": "98ba944b94102c5a2011b08c29a9b02f64cea747e888fe57440e299c64b622e1",
+  "content_types": {
+   "coordinate_record": 2,
+   "shape": 1,
+   "textbox": 2
+  },
+  "coverage_summary": {
+   "extracted": 12,
+   "intentionally_ignored": 5
+  },
+  "markdown_chars": 1322,
+  "markdown_sha256": "309ad63504ac3d29bcf184dc0bb5035614f73aaec1fd4cf376010c2a45d55ba4"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-014.xlsx": {
+  "chunks": 5,
+  "chunks_sha256": "83eee5258c8d172118ca28c415e27820d9ec1d9d9484635a8f739c77142de6cb",
+  "content_types": {
+   "connector": 1,
+   "coordinate_record": 1,
+   "flow_diagram": 1,
+   "shape": 2
+  },
+  "coverage_summary": {
+   "extracted": 12,
+   "intentionally_ignored": 5
+  },
+  "markdown_chars": 1286,
+  "markdown_sha256": "2e4d6f1266365a72d3efc67d6e07f165a0be22a1e8bb675c676c41bc618489fd"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-015.xlsx": {
+  "chunks": 2,
+  "chunks_sha256": "69d22860430c972f64388fcceda6a36442e7b30b77c560bdb0e757f6cc1ee288",
+  "content_types": {
+   "picture": 1,
+   "textbox": 1
+  },
+  "coverage_summary": {
+   "extracted": 8,
+   "intentionally_ignored": 6,
+   "metadata_only": 2
+  },
+  "markdown_chars": 607,
+  "markdown_sha256": "11ab2b4db65efe08e86a11569434d7de54bf3c3ebd465d4465e9d8e3d20507bf"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-016.xlsx": {
+  "chunks": 14,
+  "chunks_sha256": "5eca8d1a58638416f756c139995620c42e32412c10d8478d28a97d331209df2d",
+  "content_types": {
+   "context_summary": 2,
+   "coordinate_record": 1,
+   "table_record": 6,
+   "textbox": 5
+  },
+  "coverage_summary": {
+   "extracted": 15,
+   "intentionally_ignored": 5
+  },
+  "markdown_chars": 3256,
+  "markdown_sha256": "96c25f8bd5595a450e226c124609565728b5eba7c1bee808671e283e54b692cb"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-017.xlsx": {
+  "chunks": 6,
+  "chunks_sha256": "a5c3f3919fced2794e662c7f62d79a72fb2598a2053b8b055b10de00e60a4024",
+  "content_types": {
+   "chart": 1,
+   "chart_data": 1,
+   "context_summary": 1,
+   "coverage_notice": 1,
+   "table_record": 2
+  },
+  "coverage_summary": {
+   "extracted": 11,
+   "intentionally_ignored": 6,
+   "unsupported": 1
+  },
+  "markdown_chars": 1334,
+  "markdown_sha256": "bf0227ef42311cc45a6d04c9bc390ecdaced166d6e43899182c33750c2578bf6"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-019.xlsx": {
+  "chunks": 2411,
+  "chunks_sha256": "7ac7a1f41afad46497d538380fcf7ac8fe6ef4341e12a91356936c2815832b45",
+  "content_types": {
+   "context_summary": 3,
+   "table_record": 2408
+  },
+  "coverage_summary": {
+   "extracted": 13,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 1432188,
+  "markdown_sha256": "ce28039b701a5dad261ded23f15a763648047f842a98d0f1e643dd69617249dc"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-020.xlsx": {
+  "chunks": 354,
+  "chunks_sha256": "d35db0a47d4fccb8db8deb1f2a277e730ded2ee149bac2971505266bd884a69a",
+  "content_types": {
+   "connector": 1,
+   "context_summary": 4,
+   "coordinate_record": 8,
+   "flow_diagram": 1,
+   "shape": 7,
+   "shape_overlay_note": 3,
+   "table_record": 329,
+   "textbox": 1
+  },
+  "coverage_summary": {
+   "extracted": 39,
+   "intentionally_ignored": 6
+  },
+  "markdown_chars": 183931,
+  "markdown_sha256": "ce406d64f44893326259378fd8cc91fdd071511c200cf66ea33fb6034cb849a3"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-021.xlsx": {
+  "chunks": 722,
+  "chunks_sha256": "171fa936557e03a2719f5f39273e2784583e242c2f96d76719ef9cdba5894bdf",
+  "content_types": {
+   "comment": 2,
+   "connector": 2,
+   "context_summary": 9,
+   "coordinate_record": 21,
+   "flow_diagram": 1,
+   "shape": 11,
+   "shape_overlay_note": 5,
+   "table_record": 668,
+   "textbox": 1,
+   "vml_shape": 2
+  },
+  "coverage_summary": {
+   "extracted": 57,
+   "intentionally_ignored": 5
+  },
+  "markdown_chars": 383240,
+  "markdown_sha256": "d7c29ceb43fe079827d04fc4b6817edca0f25c7a4aa13d78fcdd495f7bc9d7a0"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-022.xlsx": {
+  "chunks": 29,
+  "chunks_sha256": "91275556dae3b146332751a70c57b33ce53771c900e012318944a9ce0f24429e",
+  "content_types": {
+   "context_summary": 1,
+   "table_record": 28
+  },
+  "coverage_summary": {
+   "extracted": 7,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 37305,
+  "markdown_sha256": "4ffb598d11ddd9db0e7e13445f7d88cdeb2d50ef24a6cfb6196a78f7d44b83f4"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-023.xlsx": {
+  "chunks": 11,
+  "chunks_sha256": "54ec60b9169306be5ee680a328012e5ab3d0917b259b1c9b8f6a91a5af2e777e",
+  "content_types": {
+   "context_summary": 2,
+   "coordinate_record": 3,
+   "table_record": 6
+  },
+  "coverage_summary": {
+   "extracted": 10,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 3245,
+  "markdown_sha256": "686405d17fc5e7bb935b862cfa1d8cb0d86aa9fe2e1300e0e8d3f89d121a88d0"
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-099.xlsx": {
+  "chunks": 16,
+  "chunks_sha256": "55644fe082c1946e99399b4347131b7520ee86561e0ad45fc8616451ae9910f7",
+  "content_types": {
+   "connector": 1,
+   "context_summary": 2,
+   "coordinate_record": 3,
+   "flow_diagram": 1,
+   "formula": 2,
+   "shape": 2,
+   "table_record": 4,
+   "textbox": 1
+  },
+  "coverage_summary": {
+   "extracted": 24,
+   "intentionally_ignored": 6
+  },
+  "markdown_chars": 3571,
+  "markdown_sha256": "d7de2c82df318ad34caafea15f1f333a256167e2a01e8b4289ba28c525535b3d"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-DOCX-EASY.docx": {
+  "chunks": 6,
+  "chunks_sha256": "7fe0baed3f0432f6ecfea9aee89d46cc97afd69ba601330f52111c6c6e27d143",
+  "content_types": {
+   "context_summary": 1,
+   "heading": 1,
+   "paragraph": 2,
+   "table_record": 2
+  },
+  "coverage_summary": {
+   "extracted": 7,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1235,
+  "markdown_sha256": "87f0f676cca2cedf80e276b8827ef82cd4afab91021dde4b4a05732809f8abd2"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-DOCX-HARD.docx": {
+  "chunks": 1159,
+  "chunks_sha256": "a80d5f8ad3ea71bdaf217c5a5a9ef5ed24042407036ba5734c9b2c783ebce1ad",
+  "content_types": {
+   "comment": 1,
+   "context_summary": 1,
+   "heading": 2,
+   "paragraph": 640,
+   "picture": 1,
+   "table_record": 512,
+   "textbox": 2
+  },
+  "coverage_summary": {
+   "extracted": 652,
+   "intentionally_ignored": 14,
+   "metadata_only": 2
+  },
+  "markdown_chars": 255389,
+  "markdown_sha256": "055cefcad499b811ac37e4f41559c80749e097d57ea1b9e14af53bedb3e867a7"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-DOCX-LARGE-TABLE.docx": {
+  "chunks": 2401,
+  "chunks_sha256": "7d02b8dc886942825a703a286b77be127281ec7abe1d1894fd9f6c08d9faf6f6",
+  "content_types": {
+   "context_summary": 1,
+   "table_record": 2400
+  },
+  "coverage_summary": {
+   "extracted": 4,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 610139,
+  "markdown_sha256": "b6f97f0428211c8120d618456b3adee1e49751c2ecbe58d38eaa028888c31244"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-DOCX-LONG-DESIGN.docx": {
+  "chunks": 28,
+  "chunks_sha256": "0b529746fc61e14c4da60c0b6cc10d9b1691d04349cd474f03175c3cee7120cb",
+  "content_types": {
+   "coordinate_record": 28
+  },
+  "coverage_summary": {
+   "extracted": 4,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 37111,
+  "markdown_sha256": "83c6f779a26586311ca5ff386c2729aceaa19aa8a1628c5f22981b52d8f327e4"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-DOCX-MEDIUM.docx": {
+  "chunks": 11,
+  "chunks_sha256": "798d43a9a6bc22cd9f95e772cc0d18d28d4d629ffdfe01594681a4cd5e4e5f39",
+  "content_types": {
+   "context_summary": 2,
+   "heading": 1,
+   "paragraph": 3,
+   "table_record": 4,
+   "textbox": 1
+  },
+  "coverage_summary": {
+   "extracted": 11,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 2444,
+  "markdown_sha256": "63a04ed2adf60255ccc076b7edd664293711febaea60be92d9f08ac407c7254a"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PDF-EASY.pdf": {
+  "chunks": 7,
+  "chunks_sha256": "0400b732591b66fd800b88d3c29429c97c3dadb79e0911456b9bb3fc92174a3c",
+  "content_types": {
+   "context_summary": 1,
+   "positioned_text": 4,
+   "table_record": 2
+  },
+  "coverage_summary": {
+   "extracted": 11
+  },
+  "markdown_chars": 1365,
+  "markdown_sha256": "8accb70919633965ad5990a6622c43a23995e97940c29b7d6793c6271a23141f"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PDF-HARD.pdf": {
+  "chunks": 2,
+  "chunks_sha256": "1ec10669d7d317d76c109c413384d8decea5dfa13c9b6e4e78ebd66f286189fd",
+  "content_types": {
+   "image_xobject": 1,
+   "text_object": 1
+  },
+  "coverage_summary": {
+   "extracted": 3,
+   "metadata_only": 1
+  },
+  "markdown_chars": 732,
+  "markdown_sha256": "d828b97df78647dadd0c589708894f9baae822089477ed5f7113fb546bfcd72d"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PDF-LARGE-TABLE.pdf": {
+  "chunks": 2520,
+  "chunks_sha256": "6ad32a96b9dc09d30b88aaa693fc0b9534e98e45c7382e014ab8da2e0e23460a",
+  "content_types": {
+   "context_summary": 60,
+   "positioned_text": 60,
+   "table_record": 2400
+  },
+  "coverage_summary": {
+   "extracted": 300
+  },
+  "markdown_chars": 694717,
+  "markdown_sha256": "16f70bd1a20d8cb7528527942e278ce2eb80621005275fdef1192af36e261ab6"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PDF-LONG-DESIGN.pdf": {
+  "chunks": 334,
+  "chunks_sha256": "b4d93ec82e20b8481494783456e171aeefbdf63f30091d4264315f9edb85ef40",
+  "content_types": {
+   "positioned_text": 334
+  },
+  "coverage_summary": {
+   "extracted": 480
+  },
+  "markdown_chars": 67499,
+  "markdown_sha256": "924c1bb2140fb2c9da45d5dbdeb708eac7580879c7ba853cfa1edb193a73be13"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PDF-MEDIUM.pdf": {
+  "chunks": 1,
+  "chunks_sha256": "c288a723528fdd4b3b24a314093c1463097532d0c1747129222f7a9cfac2704a",
+  "content_types": {
+   "image_xobject": 1
+  },
+  "coverage_summary": {
+   "extracted": 2,
+   "metadata_only": 1
+  },
+  "markdown_chars": 532,
+  "markdown_sha256": "1d8d5ae9076a416cc2d3031153de53de1ba2ef067e68aefca1c3736581d79687"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PPTX-EASY.pptx": {
+  "chunks": 80,
+  "chunks_sha256": "82a538ac7b2088b39040dbec81ab4cf3eb68567030c651c7239b6fafaf8dbe17",
+  "content_types": {
+   "context_summary": 1,
+   "presentation_template_text": 73,
+   "shape": 4,
+   "table_record": 2
+  },
+  "coverage_summary": {
+   "extracted": 102,
+   "intentionally_ignored": 23
+  },
+  "markdown_chars": 14199,
+  "markdown_sha256": "5855e98be45b46a0f7bc637e452a62c1b1ea369992990f47efbd583b3197fd7b"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PPTX-HARD.pptx": {
+  "chunks": 95,
+  "chunks_sha256": "0db8f86a4055e82c3e863d96f9184ec3b744baadf25ed16a56b057ef55e36808",
+  "content_types": {
+   "connector": 1,
+   "flow_diagram": 1,
+   "notes": 1,
+   "picture": 1,
+   "presentation_template_text": 80,
+   "shape": 11
+  },
+  "coverage_summary": {
+   "extracted": 126,
+   "intentionally_ignored": 27,
+   "metadata_only": 2
+  },
+  "markdown_chars": 16818,
+  "markdown_sha256": "a2d6e13a30d5cb9c0769df8ad5ee1b538cabd6b1d09cee0f4e52437c5f7f3769"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PPTX-LARGE-TABLE.pptx": {
+  "chunks": 2713,
+  "chunks_sha256": "64e81688e48dc10238fde233ad1a76a82728ff4e33c079fc8991804505a9a773",
+  "content_types": {
+   "context_summary": 120,
+   "presentation_template_text": 73,
+   "shape": 120,
+   "table_record": 2400
+  },
+  "coverage_summary": {
+   "extracted": 808,
+   "intentionally_ignored": 141
+  },
+  "markdown_chars": 771557,
+  "markdown_sha256": "7784a1e7b0b38328da4327f2b38ee8c7321f0b6a87d8a692bff041db224a7777"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PPTX-LONG-DESIGN.pptx": {
+  "chunks": 103,
+  "chunks_sha256": "31f07bf3442f8b347b2b549f1d44facdf7e54a6658ade4bf7417badfe73a92ef",
+  "content_types": {
+   "presentation_template_text": 73,
+   "shape": 30
+  },
+  "coverage_summary": {
+   "extracted": 94,
+   "intentionally_ignored": 22
+  },
+  "markdown_chars": 50851,
+  "markdown_sha256": "ce960298bb5a72a2c25a2a8aa660ee11e350b9a8ccd0a864368c11a5e6e2c395"
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PPTX-MEDIUM.pptx": {
+  "chunks": 82,
+  "chunks_sha256": "6fb3d3c56b49d013f652d58f89e5bc6a522c349d0797bf710ac043b26f96a6f7",
+  "content_types": {
+   "context_summary": 2,
+   "presentation_template_text": 73,
+   "shape": 3,
+   "table_record": 4
+  },
+  "coverage_summary": {
+   "extracted": 100,
+   "intentionally_ignored": 22
+  },
+  "markdown_chars": 14772,
+  "markdown_sha256": "9fc6ac726233aec13fd9f2d9a14729dde5f61da6b7f94eb8fb8225f582a0d392"
+ },
+ "fixtures/eval/xlsx_shape_overlay/inputs/SHAPE-OVERLAY.xlsx": {
+  "chunks": 59,
+  "chunks_sha256": "bf2519ee6bd729a519ddc7d1f440ecdc61c63e5b50c5f11dae12bc0605ef3d95",
+  "content_types": {
+   "context_summary": 8,
+   "coordinate_record": 3,
+   "shape_overlay_note": 2,
+   "table_record": 30,
+   "textbox": 16
+  },
+  "coverage_summary": {
+   "extracted": 57,
+   "intentionally_ignored": 13
+  },
+  "markdown_chars": 12011,
+  "markdown_sha256": "01ad356a711e92898527574504037d9b1458f22e184e803a4cf1efdf975005da"
+ },
+ "fixtures/eval_v020/ポイント管理/02_設計/01_基本設計/ポイント付与仕様書.xlsx": {
+  "chunks": 16,
+  "chunks_sha256": "ea245ab8147d19df2e20470a4174ecd8caa99ac971c86814dd4fc585c21c1b94",
+  "content_types": {
+   "context_summary": 5,
+   "table_record": 11
+  },
+  "coverage_summary": {
+   "extracted": 17,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 2395,
+  "markdown_sha256": "5fa0e059e75c4f7aa46aa518cc01076165a88f33f703875a47ded095168ce372"
+ },
+ "fixtures/eval_v020/ポイント管理/02_設計/01_基本設計/ポイント失効設計書.docx": {
+  "chunks": 9,
+  "chunks_sha256": "e79fe99f097889c20354798ea9d2a0bda2300e7ad8ebb78ff13b1af88e98f13d",
+  "content_types": {
+   "heading": 5,
+   "paragraph": 4
+  },
+  "coverage_summary": {
+   "extracted": 12,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1628,
+  "markdown_sha256": "5df4e534926fc2831b2d9463f57102d11f6234dc47f23a5635a33eeaa9a96b69"
+ },
+ "fixtures/eval_v020/在庫管理/02_設計/01_基本設計/在庫引当設計書.docx": {
+  "chunks": 15,
+  "chunks_sha256": "01b75801125a6a6849b2c15011185fec7a88b860ee06834c2214bab4fcf6102f",
+  "content_types": {
+   "context_summary": 1,
+   "heading": 6,
+   "paragraph": 5,
+   "table_record": 3
+  },
+  "coverage_summary": {
+   "extracted": 15,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 2506,
+  "markdown_sha256": "a682289ba1f00b8e3d86100c587098bdddadb89e3686196f0d9faeddf751bf6b"
+ },
+ "fixtures/eval_v020/在庫管理/02_設計/01_基本設計/在庫引当設計書_旧.docx": {
+  "chunks": 8,
+  "chunks_sha256": "4b7f44df1a897f9cd2a22f6805d9d3d8710a197d4636f963183f36e46f7ef2c3",
+  "content_types": {
+   "heading": 4,
+   "paragraph": 4
+  },
+  "coverage_summary": {
+   "extracted": 11,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1471,
+  "markdown_sha256": "745a55fab1c926ec332de8e6105bd2f8ee37729e98a66562c3b4025014917d22"
+ },
+ "fixtures/eval_v020/在庫管理/02_設計/01_基本設計/在庫項目定義書.xlsx": {
+  "chunks": 13,
+  "chunks_sha256": "50835db4013e75081d0b849d57aa183bda7adb6f0d015e43daa16b5287cf83e1",
+  "content_types": {
+   "context_summary": 3,
+   "table_record": 10
+  },
+  "coverage_summary": {
+   "extracted": 13,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 2214,
+  "markdown_sha256": "6cc1a073691d2c2478d605f7db8d3717186429512e73b181080bf8f76b091507"
+ },
+ "fixtures/eval_v020/在庫管理_識別子置換/02_設計/01_基本設計/在庫引当設計書.docx": {
+  "chunks": 15,
+  "chunks_sha256": "c26662363cb4a2b4a293e42dad70dece23421e3e96898503ec08d2d19d6902bc",
+  "content_types": {
+   "context_summary": 1,
+   "heading": 6,
+   "paragraph": 5,
+   "table_record": 3
+  },
+  "coverage_summary": {
+   "extracted": 15,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 2512,
+  "markdown_sha256": "fde2a2b4bf6b87eb96f21024549c20724a7d4377864a579187a2b482b794ba19"
+ },
+ "fixtures/eval_v020/在庫管理_識別子置換/02_設計/01_基本設計/在庫引当設計書_旧.docx": {
+  "chunks": 8,
+  "chunks_sha256": "bd04d5b3c033a4f1415e534f223eb3adb1b862fee7fc50e4638a6dbccbf034b2",
+  "content_types": {
+   "heading": 4,
+   "paragraph": 4
+  },
+  "coverage_summary": {
+   "extracted": 11,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1477,
+  "markdown_sha256": "31abbde325b1ba08e1314ff1197b99a6554278a1500c865d3a78f32a17c43260"
+ },
+ "fixtures/eval_v020/在庫管理_識別子置換/02_設計/01_基本設計/在庫項目定義書.xlsx": {
+  "chunks": 13,
+  "chunks_sha256": "36dda6defb041e18a04b0839034341dd2301fdeb365fd7df04bccf7e4e5f4a46",
+  "content_types": {
+   "context_summary": 3,
+   "table_record": 10
+  },
+  "coverage_summary": {
+   "extracted": 13,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 2220,
+  "markdown_sha256": "f31f17521530106d39d11944300d0d985c60ab0aa3d831e5e250f3d4bbdc203a"
+ },
+ "fixtures/eval_v020/在庫管理_資料追加/02_設計/01_基本設計/勤怠集計設計書.docx": {
+  "chunks": 5,
+  "chunks_sha256": "9bdf082c6162c1e2db1e63104865aea8b2432508c352abed7827600b3dcea613",
+  "content_types": {
+   "heading": 3,
+   "paragraph": 2
+  },
+  "coverage_summary": {
+   "extracted": 8,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 959,
+  "markdown_sha256": "f15010a7d0eb941e94c66a8451c9a0b8525136d81eb9ab1a3cc9d4197025d430"
+ },
+ "fixtures/eval_v020/在庫管理_資料追加/02_設計/01_基本設計/勤怠項目定義書.xlsx": {
+  "chunks": 4,
+  "chunks_sha256": "39088cc0d1419bd35efd5779dab62cbb23b9636da8452469d48344b4c8bc615a",
+  "content_types": {
+   "context_summary": 1,
+   "table_record": 3
+  },
+  "coverage_summary": {
+   "extracted": 7,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 918,
+  "markdown_sha256": "a1f32b062aa537a35dfac12292eb1b9774fa0e968d2f0acf1998f9e463c88185"
+ },
+ "fixtures/eval_v020/在庫管理_資料追加/02_設計/01_基本設計/在庫引当設計書.docx": {
+  "chunks": 15,
+  "chunks_sha256": "97e7093982ee5d5eb94a1d2c479c0578c8e6033927add1bae76870e6d9309625",
+  "content_types": {
+   "context_summary": 1,
+   "heading": 6,
+   "paragraph": 5,
+   "table_record": 3
+  },
+  "coverage_summary": {
+   "extracted": 15,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 2511,
+  "markdown_sha256": "0c85c946aaf481faa8da346f28a0034853f423c58c95119f4f96750e357024c5"
+ },
+ "fixtures/eval_v020/在庫管理_資料追加/02_設計/01_基本設計/在庫引当設計書_旧.docx": {
+  "chunks": 8,
+  "chunks_sha256": "7448ae8ad0efa91496bce0acaaa7619f4d13c3ae4c6d727f35690da55163736e",
+  "content_types": {
+   "heading": 4,
+   "paragraph": 4
+  },
+  "coverage_summary": {
+   "extracted": 11,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1476,
+  "markdown_sha256": "61557034942b5a4786ebd6eeab36ac26101245e617f419f979f78a0243ca2a73"
+ },
+ "fixtures/eval_v020/在庫管理_資料追加/02_設計/01_基本設計/在庫項目定義書.xlsx": {
+  "chunks": 13,
+  "chunks_sha256": "bbe2260ffc1cf77c2da2975f787f4d2436235e533ec3c091c13fee7243fa784f",
+  "content_types": {
+   "context_summary": 3,
+   "table_record": 10
+  },
+  "coverage_summary": {
+   "extracted": 13,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 2219,
+  "markdown_sha256": "d18e922021c0f3c0b2ba4213e87e63692cd95380bbd4172b46865226e34cdfa6"
+ },
+ "fixtures/eval_v020/経費精算/02_設計/01_基本設計/経費承認フロー設計書.docx": {
+  "chunks": 7,
+  "chunks_sha256": "f981956bb5e4b1876f4cf44c82dc1a6897634610fa43ffc8fd95a7955812ae2d",
+  "content_types": {
+   "heading": 4,
+   "paragraph": 3
+  },
+  "coverage_summary": {
+   "extracted": 10,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1365,
+  "markdown_sha256": "ba2ae845a023109a9e0220b5a1d726c9fc2752f2d50ef8553a00b23367d49ec8"
+ },
+ "fixtures/eval_v020/経費精算/02_設計/01_基本設計/費目別限度額.xlsx": {
+  "chunks": 8,
+  "chunks_sha256": "bc83e54391f91b797dbc6216a8d62933f9d37d57a744e8f82d9c7ca2e61e4375",
+  "content_types": {
+   "context_summary": 2,
+   "table_record": 6
+  },
+  "coverage_summary": {
+   "extracted": 10,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 1363,
+  "markdown_sha256": "eb0611ac19c9c9e3b3e3ed2162aa5aa0ab1347fce45f8c9ca0da53b5ab208377"
+ },
+ "fixtures/eval_v020/配送料金/02_設計/01_基本設計/料金表.xlsx": {
+  "chunks": 9,
+  "chunks_sha256": "b23bf28d5977f884d6a158ac9cbadee40e4fee940eb3a438b9a72725656fd21f",
+  "content_types": {
+   "context_summary": 2,
+   "coordinate_record": 1,
+   "table_record": 6
+  },
+  "coverage_summary": {
+   "extracted": 11,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 1488,
+  "markdown_sha256": "c98c60c8310b6edb71d3f5f713b4e679e02b5433fb4a36870790f760c3464c15"
+ },
+ "fixtures/eval_v020/配送料金/02_設計/01_基本設計/配送料金計算設計書.docx": {
+  "chunks": 11,
+  "chunks_sha256": "f7c7d068e9b24930e99010da18515eaa90798d8f3091c7d3c95ffec05f3a549b",
+  "content_types": {
+   "heading": 6,
+   "paragraph": 5
+  },
+  "coverage_summary": {
+   "extracted": 14,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1956,
+  "markdown_sha256": "1cd154c6a660c22ee76e69a1858d0c34380e29123149e82562bec80d2d63099d"
+ },
+ "fixtures/eval_v020/配送料金_加算変更/02_設計/01_基本設計/料金表.xlsx": {
+  "chunks": 9,
+  "chunks_sha256": "e881d681c5226987613d876aff02c9a79f6580e381a29e7fe7ca6653066a648f",
+  "content_types": {
+   "context_summary": 2,
+   "coordinate_record": 1,
+   "table_record": 6
+  },
+  "coverage_summary": {
+   "extracted": 11,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 1483,
+  "markdown_sha256": "a7b6b50e34a86362e1c99d0e2f334abde26ba598593797ec2e77b37310d08242"
+ },
+ "fixtures/eval_v020/配送料金_加算変更/02_設計/01_基本設計/配送料金計算設計書.docx": {
+  "chunks": 11,
+  "chunks_sha256": "d1c1f9810c4d580a83ee604663a42dfc024eaa645ebf7d235b80ec26b7b9267a",
+  "content_types": {
+   "heading": 6,
+   "paragraph": 5
+  },
+  "coverage_summary": {
+   "extracted": 14,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1948,
+  "markdown_sha256": "e9e595c4b5301c2d44190fa1c1550a3fb54ac4f1f9334bbc818c9c4870fb4b29"
+ },
+ "fixtures/eval_v020/配送料金_単位変更/02_設計/01_基本設計/料金表.xlsx": {
+  "chunks": 9,
+  "chunks_sha256": "d021da1cf80d821b48dd393bde1fc8a9378b6179a590078d66d73990c2a13a96",
+  "content_types": {
+   "context_summary": 2,
+   "coordinate_record": 1,
+   "table_record": 6
+  },
+  "coverage_summary": {
+   "extracted": 11,
+   "intentionally_ignored": 4
+  },
+  "markdown_chars": 1500,
+  "markdown_sha256": "51f720443eb39eb0ea3079691fb5f037d574d7587c44692322c4b9fec24f028a"
+ },
+ "fixtures/eval_v020/配送料金_単位変更/02_設計/01_基本設計/配送料金計算設計書.docx": {
+  "chunks": 11,
+  "chunks_sha256": "ed62559cdb946dfcf3132fb93146d988c1917d81327a36c6834a937c08c3d28b",
+  "content_types": {
+   "heading": 6,
+   "paragraph": 5
+  },
+  "coverage_summary": {
+   "extracted": 14,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1964,
+  "markdown_sha256": "5b72daaedd929c28e99ec6431766d82110ee1954c1e99c8d35fafd88d26f4118"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/01_基本設計/貸出条件の改定案.pptx": {
+  "chunks": 76,
+  "chunks_sha256": "cfab9ffc45ed18a205b349df813ed20f339ec50638e5d9ace702ba96349baa76",
+  "content_types": {
+   "presentation_template_text": 73,
+   "shape": 3
+  },
+  "coverage_summary": {
+   "extracted": 96,
+   "intentionally_ignored": 22
+  },
+  "markdown_chars": 13079,
+  "markdown_sha256": "b52749db9cec50319295ef234d13e24a79d07fc52d1b70c339149729af7e5bfd"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/01_基本設計/貸出条件書.docx": {
+  "chunks": 10,
+  "chunks_sha256": "680e74ac282aa52f20c3abcbc4a38fa72e787c2acf8e48fd88f75bea3dded44a",
+  "content_types": {
+   "heading": 4,
+   "paragraph": 4,
+   "strike_text": 2
+  },
+  "coverage_summary": {
+   "extracted": 13,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1628,
+  "markdown_sha256": "b747a4a8d7bc5dbc196d6fa74f28583638ec7d8f414278426dd19780b42f53e3"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/02_運用/運用手引き.docx": {
+  "chunks": 13,
+  "chunks_sha256": "1479327287223939b2f5a72a1762ac2357aee05ce65325134261333af1bbb0bf",
+  "content_types": {
+   "heading": 4,
+   "paragraph": 6,
+   "strike_text": 3
+  },
+  "coverage_summary": {
+   "extracted": 12,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 10600,
+  "markdown_sha256": "94f48a2847a16f99aba027b28c147d625a48f54877792a557731fcd6fe45e3a6"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/03_画面/受付案内図.pptx": {
+  "chunks": 79,
+  "chunks_sha256": "fa5672c19ef69313c6e0be0b5c11f9fa6bf91982a4b98c842a2dcf548c59e9cd",
+  "content_types": {
+   "picture": 1,
+   "presentation_template_text": 73,
+   "shape": 5
+  },
+  "coverage_summary": {
+   "extracted": 101,
+   "intentionally_ignored": 23,
+   "metadata_only": 2
+  },
+  "markdown_chars": 13456,
+  "markdown_sha256": "df00bf400e77f84dab3b5adc2f9cbc9236d2773b389c1d60ce7f7520f68bd368"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/03_画面/承認画面の構成.pptx": {
+  "chunks": 77,
+  "chunks_sha256": "9b2f19c5b94e828e51da5b068501e77833ae370306ee79bd749dd814ed194dba",
+  "content_types": {
+   "presentation_template_text": 73,
+   "shape": 4
+  },
+  "coverage_summary": {
+   "extracted": 98,
+   "intentionally_ignored": 22
+  },
+  "markdown_chars": 13212,
+  "markdown_sha256": "f243884c6563eef88ad9e0503aeffd1a2703d0c5701c4cb7692489f6bdeacaec"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/04_添付/機器一覧と添付.docx": {
+  "chunks": 7,
+  "chunks_sha256": "3335f7b75b75d1c33fbe1bc32732e8155f47769c91a6d20ac3fb93ab9bca8394",
+  "content_types": {
+   "coverage_notice": 2,
+   "heading": 1,
+   "ole_object": 1,
+   "paragraph": 2,
+   "vml_shape": 1
+  },
+  "coverage_summary": {
+   "extracted": 7,
+   "intentionally_ignored": 14,
+   "metadata_only": 1,
+   "unsupported": 2
+  },
+  "markdown_chars": 1634,
+  "markdown_sha256": "0bf467e89a98d569ee84a88fad38d6fa3d95c67f33dc7aa0109f96cbfaa01c34"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/04_添付/貸出台帳の添付.pptx": {
+  "chunks": 77,
+  "chunks_sha256": "55a209eaa94ab91fa35666f75da1a9291cd901d03d5bdbdcc70061482356dba6",
+  "content_types": {
+   "coverage_notice": 1,
+   "ole_object": 1,
+   "presentation_template_text": 73,
+   "shape": 2
+  },
+  "coverage_summary": {
+   "extracted": 94,
+   "intentionally_ignored": 22,
+   "metadata_only": 2,
+   "unsupported": 1
+  },
+  "markdown_chars": 13379,
+  "markdown_sha256": "e561495ee836d0f73832ac983a042bd11b2090d368294872b69b616a343e1594"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/05_検証/品目別の値.xlsx": {
+  "chunks": 7,
+  "chunks_sha256": "b2e3a2dae8d0b5a2c9a9c014859a8abb6647cfbb39355a438b0dc6be1abc0b61",
+  "content_types": {
+   "context_summary": 1,
+   "shape": 4,
+   "table_record": 2
+  },
+  "coverage_summary": {
+   "extracted": 12,
+   "intentionally_ignored": 5
+  },
+  "markdown_chars": 1561,
+  "markdown_sha256": "457ace0f89087f4c89ef226a1c3f30c69e323144b3767e751663eddad295a687"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/05_検証/基準値の枠.docx": {
+  "chunks": 4,
+  "chunks_sha256": "3c70e1a0b03cadcd4a77990a257fa12fa80abb8df25dca387dba4316bb62ab3c",
+  "content_types": {
+   "heading": 1,
+   "paragraph": 2,
+   "textbox": 1
+  },
+  "coverage_summary": {
+   "extracted": 8,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 689,
+  "markdown_sha256": "1e6ef8fc3ffc4213884c5a6290e3603177c3f027a678c9af0eba31bfeadfb85e"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/05_検証/条件の比較図.docx": {
+  "chunks": 7,
+  "chunks_sha256": "f1e94819b5f502c6597f5d0ba5950eb699aa95f7a85d303c3f7541cc12bb0ec9",
+  "content_types": {
+   "coverage_notice": 1,
+   "heading": 1,
+   "paragraph": 2,
+   "textbox": 2,
+   "vml_shape": 1
+  },
+  "coverage_summary": {
+   "extracted": 11,
+   "intentionally_ignored": 14,
+   "unsupported": 1
+  },
+  "markdown_chars": 1367,
+  "markdown_sha256": "842e517e6327c51e64d7cc4b2907156bad0d5f2de34bfbd6ff3f650533b1215c"
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/05_検証/避難経路の案内.pptx": {
+  "chunks": 80,
+  "chunks_sha256": "d4446cc016ddfcff1b1287630af87708a37a96773d34f6d34728b7eee9a6dfa3",
+  "content_types": {
+   "presentation_template_text": 73,
+   "shape": 7
+  },
+  "coverage_summary": {
+   "extracted": 103,
+   "intentionally_ignored": 23
+  },
+  "markdown_chars": 13592,
+  "markdown_sha256": "897734c875f05f6f16ba9eca650bfa3312d3a548ade1abcbd95c8a75322e8457"
+ },
+ "fixtures/pdf_export/OJA-DOCX-EASY.pdf": {
+  "chunks": 1,
+  "chunks_sha256": "9d746a99ed8e84fedd4cc1d477043ff8e8037406337176ea77e8090ca874a1a0",
+  "content_types": {
+   "positioned_text": 1
+  },
+  "coverage_summary": {
+   "extracted": 15
+  },
+  "markdown_chars": 466,
+  "markdown_sha256": "95abb231c52a33ae8931e6e9f16f17725141558031855d026fc216c13119e58d"
+ },
+ "fixtures/pdf_export/PDFX-MERGED.docx": {
+  "chunks": 7,
+  "chunks_sha256": "3eaed9cb37e3a2e7772dfea71061e267b88f020bfdcfd91bb49bcccbebbe5d82",
+  "content_types": {
+   "context_summary": 1,
+   "heading": 1,
+   "paragraph": 1,
+   "table_record": 4
+  },
+  "coverage_summary": {
+   "extracted": 6,
+   "intentionally_ignored": 14
+  },
+  "markdown_chars": 1401,
+  "markdown_sha256": "35e39c3a45618ae3c5ebd001f1871b032c789319598e887e69385672d8f235cb"
+ },
+ "fixtures/pdf_export/PDFX-MERGED.pdf": {
+  "chunks": 7,
+  "chunks_sha256": "f0756d664413d95e325f545470b6054f4745c96acf4a9eaa1e98e3bce2596faf",
+  "content_types": {
+   "context_summary": 1,
+   "positioned_text": 2,
+   "table_record": 4
+  },
+  "coverage_summary": {
+   "extracted": 6
+  },
+  "markdown_chars": 1498,
+  "markdown_sha256": "402db46a082c94f6c5e0bc4ced56be78865eaaebcf76a608c420ac0d0f1232d2"
+ }
+}

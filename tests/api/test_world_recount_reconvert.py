@@ -228,10 +228,10 @@ def test_reconvert_non_target_returns_422(client, monkeypatch, tmp_path):
 
 
 def test_reconvert_accepts_202_and_the_worker_runs_one_file(client, monkeypatch, tmp_path):
-    """受け付けたら 202 ですぐ返し（依頼を積むだけ）、取り込みワーカーが 1 ファイルの再変換（`worker.reconvert`）を走らせて前後を監査する。"""
+    """受け付けたら 202 ですぐ返し（依頼を積むだけ）、取り込みワーカーが 1 ファイルの再変換（`runs.reconvert_one.reconvert`）を走らせて前後を監査する。"""
     from sherpa.ingest import jobs
-    from sherpa.ingest import worker as ingest_worker
-    from sherpa.routers import worlds as worlds_routes
+    from sherpa.ingest.runs import reconvert_one
+    from sherpa.routers.world_admin import dispatch
     _reconvert_env(monkeypatch, tmp_path)
     audits = _stub_audit(monkeypatch)
     dispatched = {}
@@ -240,9 +240,9 @@ def test_reconvert_accepts_202_and_the_worker_runs_one_file(client, monkeypatch,
         dispatched.update(wid=wid, op=op, fingerprint=fingerprint, payload=payload, **kw)
         return 7, False
 
-    monkeypatch.setattr(worlds_routes, "_dispatch", _fake_dispatch)
+    monkeypatch.setattr(dispatch, "_dispatch", _fake_dispatch)
     calls = []
-    monkeypatch.setattr(ingest_worker, "reconvert",
+    monkeypatch.setattr(reconvert_one, "reconvert",
                         lambda wid, rel, *, run_id: calls.append((wid, rel, run_id)) or {"status": "auto_published"})
     r = client.post("/worlds/w1/reconvert", json={"rel": "旧資料.xlsx"})
     assert r.status_code == 202, r.text
@@ -319,16 +319,16 @@ def test_status_unreachable_root_or_db_failure_returns_503(client, monkeypatch, 
 
 
 def test_status_success_does_not_walk_or_query_live_graph_es(client, monkeypatch, tmp_path):
-    """成功パスは `corpus_docs.scan_report`／`es_index.count`／`store.get_world`（`last_manifest` まで
+    """成功パスは `corpus_docs.scan_report`／`es.indices.count`／`store.get_world`（`last_manifest` まで
     持つ重い SELECT）を一切呼ばない（`worlds.world_dir` も呼ばない・stat のみ）。"""
-    from sherpa import corpus_docs, es_index, store
+    from sherpa import corpus_docs, store; from sherpa.es import indices
 
     def _must_not_call(name):
         def _boom(*a, **kw):
             raise AssertionError(f"world_status は {name} を呼んではいけない")
         return _boom
     monkeypatch.setattr(corpus_docs, "scan_report", _must_not_call("corpus_docs.scan_report"))
-    monkeypatch.setattr(es_index, "count", _must_not_call("es_index.count"))
+    monkeypatch.setattr(indices, "count", _must_not_call("es_index.count"))
     monkeypatch.setattr(store, "get_world", _must_not_call("store.get_world"))
     cached = {**corpus_docs.empty_scan_report(), "scanned": 5, "indexed": 5}
 
@@ -442,8 +442,8 @@ def test_status_es_chunks_survive_a_newer_pg_replace_failed_run(client, monkeypa
 def test_status_flags_are_capped_with_total_and_truncated(client, monkeypatch, tmp_path):
     """`extraction_snapshot.flags` は `_STATUS_FLAGS_LIMIT` 件で打ち切り、`last_run_flags_total`/
     `last_run_flags_truncated` で打切りの有無を明示する（`last_run_warnings` もこの打切り後の分だけ）。"""
-    from sherpa.routers import worlds as worlds_router
-    limit = worlds_router._STATUS_FLAGS_LIMIT
+    from sherpa.routers.world_admin import base as world_admin_base
+    limit = world_admin_base._STATUS_FLAGS_LIMIT
     many_flags = [{"doc": None, "action": "warn", "reason": f"warn_{i}"} for i in range(limit + 5)]
     r = _get_status(client, monkeypatch, tmp_path,
                     latest={"status": "auto_published_with_flags", "extraction_snapshot": {"flags": many_flags}})

@@ -11,7 +11,8 @@ import {
 } from './render.js';
 import { loadConversations, syncConvParam } from './history.js';
 import { updateScopeHeader } from './scope.js';
-import { isSimpleMode, normalizeLens, setInquiryOpen, toolsForSend, toolsExplicitForSend } from './inquiry.js';
+import { setInquiryOpen, toolsForSend, toolsExplicitForSend } from './inquiry.js';
+import { normalizeLens, hasDocFocus } from './kinds.js';
 import { updateShareButtonState } from '../chat.js';
 
 const $ = Sherpa.$, esc = Sherpa.esc, fmtDateTime = Sherpa.fmtDateTime, getJSON = Sherpa.getJSON;
@@ -303,14 +304,10 @@ async function stopStream() {
   pendingStopTraceTree = null;
   if (acknowledged) { $('send').disabled = false; return; }   // サーバの stopped イベントを待つ
   if (stopOnerrorFired) return;   // onerror が UI を戻し済み
-  // 停止要求が失敗/対象なしのときだけクライアント側で閉じる（成功時に閉じると stopped イベントを取りこぼす）
-  _stopThinkingTicker();
-  _finalizeLiveTraceTree(stopReasonInfo('error'));
-  if (S.es) { S.es.close(); S.es = null; }
-  S.turnId = null;
-  setRt('待機中', false);
-  setSendButtonStopping(false);
-  $('messages').setAttribute('aria-busy', 'false');
+  // 停止を確認できていない＝処理は続いている可能性がある。購読と turn ID を残し、もう一度停止できる状態に戻す。
+  stopState = null;
+  setRt('停止を確認できませんでした。処理は続いている可能性があります。もう一度「停止」を押してください', true);
+  $('send').disabled = false;
 }
 function onStopped(thinking) {
   turnConcluded = true;
@@ -422,32 +419,32 @@ export async function send(override) {
   const thinking = appendAssistantRaw('<div class="thinking loading-inline" role="status"><span class="spinner spinner-sm"></span><span>回答を準備しています...</span></div>');
   startThinkingTicker(thinking);
   startFlow(message);
-  const body = { message, world: $('version').value, knowledge: !!S.kb, personal: !!S.personal && !!S.kb };   // 社内資料オフでは個人ファイルも読まない
+  const body = { message, world: $('version').value, personal: !!S.personal };   // 範囲が未選択でも個人ファイルの指定は送る（個人ワークスペースだけで調べる）
   if (S.cid) body.conversation_id = S.cid;
   // Web 検索は true のときだけ載せる
-  if (S.kb && S.webSearch && !isSimpleMode()) body.web_search = true;
-  // 範囲・調べ方・資料中心・深さ・検索経路はナレッジ参照オンのときだけ送り、既定値は省略する。override のキーはこの1回だけ優先する
-  if (S.kb) {
+  const ov0 = override || {};
+  const sendAll = Object.prototype.hasOwnProperty.call(ov0, 'scope_all') ? ov0.scope_all === true : S.scopeAll;
+  const sendPaths = Object.prototype.hasOwnProperty.call(ov0, 'scope_paths') ? (ov0.scope_paths || []) : S.scope;
+  if (S.webSearch && (sendAll || sendPaths.length)) body.web_search = true;
+  // 範囲・調べ方・資料中心・深さ・検索経路は、共有資料の範囲（全体か部分選択）を選んだときだけ送り、既定値は省略する。override のキーはこの1回だけ優先する
+  if (sendAll || sendPaths.length) {
     const ov = override || {};
-    const scopePaths = Object.prototype.hasOwnProperty.call(ov, 'scope_paths') ? ov.scope_paths : S.scope;
     const lens = Object.prototype.hasOwnProperty.call(ov, 'lens') ? ov.lens : S.lens;
     const depthProfile = Object.prototype.hasOwnProperty.call(ov, 'depth_profile') ? ov.depth_profile : S.depthProfile;
     // override の tools は解決済みの値＝全軸明示扱いで省略せず渡す
     const isOverride = Object.prototype.hasOwnProperty.call(ov, 'tools');
     const tools = isOverride ? ov.tools : S.tools;
-    body.scope_paths = scopePaths || [];
-    // 簡易は調べ方・深さ・検索経路が効かない（画面でも隠している）＝送らない。
-    const simple = isSimpleMode();
-    // 調べ方は investigate／author だけを送る（保存済みの古い値は調べるに読み替える）。簡易は効かないため送らない。
-    if (!simple) {
+    if (sendAll) body.scope_all = true; else body.scope_paths = sendPaths;
+    // 調べ方は investigate／author だけを送る（保存済みの古い値は調べるに読み替える）。
+    {
       const mode = normalizeLens(lens);
       body.lens = mode;
       const docFocus = Object.prototype.hasOwnProperty.call(ov, 'doc_focus') ? ov.doc_focus : S.docFocus;
-      if (mode === 'investigate' && docFocus) body.doc_focus = true;
+      if (hasDocFocus(mode) && docFocus) body.doc_focus = true;
     }
-    if (!simple && depthProfile && depthProfile !== 'standard') body.depth_profile = depthProfile;
+    if (depthProfile && depthProfile !== 'standard') body.depth_profile = depthProfile;
     // 未操作の既定 ON だけを省略する（toolsForSend）。空になれば body.tools 自体を省く
-    if (tools && !simple) {
+    if (tools) {
       const sendTools = toolsForSend(tools, isOverride ? { grep: true, fulltext: true, graph: true } : undefined);
       if (Object.keys(sendTools).length) body.tools = sendTools;
       // 会話へ保存する明示状態は実際の操作履歴（S.toolsExplicit）だけ。override の全軸 true は保存しない

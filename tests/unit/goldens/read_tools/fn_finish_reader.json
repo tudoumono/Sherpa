@@ -1,0 +1,959 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "error": "e"
+   }
+  },
+  {
+   "ret": "not-a-dict"
+  },
+  {
+   "ret": {
+    "sheet": "一覧",
+    "range": "B3:D10",
+    "rows": [
+     [
+      "r0c0r0c0r0c0r0c0",
+      "r0c1r0c1r0c1r0c1",
+      "r0c2r0c2r0c2r0c2"
+     ],
+     [
+      "r1c0r1c0r1c0r1c0",
+      "r1c1r1c1r1c1r1c1",
+      "r1c2r1c2r1c2r1c2"
+     ],
+     [
+      "r2c0r2c0r2c0r2c0",
+      "r2c1r2c1r2c1r2c1",
+      "r2c2r2c2r2c2r2c2"
+     ],
+     [
+      "r3c0r3c0r3c0r3c0",
+      "r3c1r3c1r3c1r3c1",
+      "r3c2r3c2r3c2r3c2"
+     ],
+     [
+      "r4c0r4c0r4c0r4c0",
+      "r4c1r4c1r4c1r4c1",
+      "r4c2r4c2r4c2r4c2"
+     ],
+     [
+      "r5c0r5c0r5c0r5c0",
+      "r5c1r5c1r5c1r5c1",
+      "r5c2r5c2r5c2r5c2"
+     ],
+     [
+      "r6c0r6c0r6c0r6c0",
+      "r6c1r6c1r6c1r6c1",
+      "r6c2r6c2r6c2r6c2"
+     ],
+     [
+      "r7c0r7c0r7c0r7c0",
+      "r7c1r7c1r7c1r7c1",
+      "r7c2r7c2r7c2r7c2"
+     ]
+    ],
+    "truncated": false,
+    "hidden_rows": [
+     4,
+     9
+    ],
+    "hidden_cols": [
+     "C",
+     "D"
+    ],
+    "merged": [
+     "B4:C4",
+     "!!",
+     "D9:D10"
+    ],
+    "display": {
+     "B3": "1",
+     "D10": "2",
+     "zz": "3"
+    },
+    "display_format": {
+     "C5": "0.0"
+    },
+    "doc_id": "o/a.xlsx",
+    "locator": "一覧!B3:D10"
+   }
+  },
+  {
+   "ret": {
+    "sheet": "一覧",
+    "range": "B3:D10",
+    "rows": [
+     [
+      "r0c0r0c0r0c0r0c0",
+      "r0c1r0c1r0c1r0c1",
+      "r0c2r0c2r0c2r0c2"
+     ],
+     [
+      "r1c0r1c0r1c0r1c0",
+      "r1c1r1c1r1c1r1c1",
+      "r1c2r1c2r1c2r1c2"
+     ],
+     [
+      "r2c0r2c0r2c0r2c0",
+      "r2c1r2c1r2c1r2c1",
+      "r2c2r2c2r2c2r2c2"
+     ],
+     [
+      "r3c0r3c0r3c0r3c0",
+      "r3c1r3c1r3c1r3c1",
+      "r3c2r3c2r3c2r3c2"
+     ],
+     [
+      "r4c0r4c0r4c0r4c0",
+      "r4c1r4c1r4c1r4c1",
+      "r4c2r4c2r4c2r4c2"
+     ],
+     [
+      "r5c0r5c0r5c0r5c0",
+      "r5c1r5c1r5c1r5c1",
+      "r5c2r5c2r5c2r5c2"
+     ],
+     [
+      "r6c0r6c0r6c0r6c0",
+      "r6c1r6c1r6c1r6c1",
+      "r6c2r6c2r6c2r6c2"
+     ],
+     [
+      "r7c0r7c0r7c0r7c0",
+      "r7c1r7c1r7c1r7c1",
+      "r7c2r7c2r7c2r7c2"
+     ]
+    ],
+    "truncated": false,
+    "hidden_rows": [
+     4,
+     9
+    ],
+    "hidden_cols": [
+     "C",
+     "D"
+    ],
+    "merged": [
+     "B4:C4",
+     "!!",
+     "D9:D10"
+    ],
+    "display": {
+     "B3": "1",
+     "D10": "2",
+     "zz": "3"
+    },
+    "display_format": {
+     "C5": "0.0"
+    },
+    "doc_id": "o/a.xlsx",
+    "locator": "一覧!B3:D10"
+   }
+  },
+  {
+   "ret": {
+    "sheet": "一覧",
+    "range": "B3:D5",
+    "rows": [
+     [
+      "r0c0r0c0r0c0r0c0",
+      "r0c1r0c1r0c1r0c1",
+      "r0c2r0c2r0c2r0c2"
+     ],
+     [
+      "r1c0r1c0r1c0r1c0",
+      "r1c1r1c1r1c1r1c1",
+      "r1c2r1c2r1c2r1c2"
+     ],
+     [
+      "r2c0r2c0r2c0r2c0",
+      "r2c1r2c1r2c1r2c1",
+      "r2c2r2c2r2c2r2c2"
+     ]
+    ],
+    "truncated": true,
+    "hidden_rows": [
+     4
+    ],
+    "hidden_cols": [
+     "C",
+     "D"
+    ],
+    "merged": [
+     "B4:C4"
+    ],
+    "display": {
+     "B3": "1"
+    },
+    "display_format": {
+     "C5": "0.0"
+    },
+    "next_range": "B6:D10",
+    "doc_id": "o/a.xlsx",
+    "locator": "一覧!B3:D5",
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "error": "1 行（または 1 セル）が大きすぎて返せません。max_cols を小さくするか、列を絞った range（例 'B2:C2'）で読んでください"
+   }
+  },
+  {
+   "ret": {
+    "sheet": "s",
+    "range": "A1:B3",
+    "rows": [
+     [
+      "r0r0r0r0r0r0",
+      "xxxxxxxxxxxxxxxxxxxx"
+     ],
+     [
+      "r1r1r1r1r1r1",
+      "xxxxxxxxxxxxxxxxxxxx"
+     ],
+     [
+      "r2r2r2r2r2r2",
+      "xxxxxxxxxxxxxxxxxxxx"
+     ]
+    ],
+    "truncated": true,
+    "hidden_rows": [
+     1,
+     2,
+     3
+    ],
+    "merged": [
+     "A1:B1",
+     "A2:B2",
+     "A3:B3"
+    ],
+    "display": {
+     "A1": "1",
+     "A2": "2",
+     "A3": "3"
+    },
+    "next_range": "A4:B8",
+    "doc_id": "o/a.xlsx",
+    "locator": "s!A1:B3",
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "sheet": "一覧",
+    "range": "B3:B3",
+    "rows": [
+     [
+      "幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅幅"
+     ]
+    ],
+    "truncated": true,
+    "display": {
+     "B3": "1"
+    },
+    "next_range": "B4:D10",
+    "next_cols_range": "C3:D3",
+    "byte_clipped": true,
+    "cols_clipped": true,
+    "note": "1 行が大きいため先頭の列だけ返した。右の列は next_cols_range、下の行は next_range を range に渡して続きを取る",
+    "doc_id": "o/a.xlsx",
+    "locator": "一覧!B3:B3"
+   }
+  },
+  {
+   "ret": {
+    "sheets": "",
+    "truncated": true,
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "total": 3,
+    "pages": [
+     {
+      "no": 1,
+      "text": "本文本文本文本文本文本文本文本文本文本文本文本文本文本文本文本文本文本文本文本文",
+      "text_offset": 4,
+      "text_truncated": true,
+      "next_text_offset": 44
+     }
+    ],
+    "doc_id": "o/a.pdf",
+    "locator": "pages[1]",
+    "truncated": true,
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "pages": [],
+    "note": "1 件が大きすぎて予算内に入らず 0 件で返した。範囲を絞って呼び直す",
+    "truncated": true,
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "total": 2,
+    "slides": [],
+    "note": "1 件が大きすぎて予算内に入らず 0 件で返した。範囲を絞って呼び直す",
+    "truncated": true,
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "text": "本文本文本文本文本文本",
+    "size": 1,
+    "doc_id": "d/a.txt",
+    "locator": "head",
+    "truncated": true,
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "x": 1
+   }
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": "",
+      "text_truncated": true
+     }
+    ],
+    "tables": [
+     {
+      "i": 0,
+      "row_start": 0,
+      "total_rows": 6,
+      "rows": [
+       [
+        "t0",
+        "t0",
+        "t0"
+       ],
+       [
+        "t1",
+        "t1",
+        "t1"
+       ],
+       [
+        "t2",
+        "t2",
+        "t2"
+       ],
+       [
+        "t3",
+        "t3",
+        "t3"
+       ],
+       [
+        "t4",
+        "t4",
+        "t4"
+       ],
+       [
+        "t5",
+        "t5",
+        "t5"
+       ]
+      ]
+     },
+     {
+      "i": 1,
+      "row_start": 2,
+      "total_rows": 3,
+      "rows": [
+       [
+        "u"
+       ]
+      ]
+     }
+    ],
+    "headers_footers": [
+     {
+      "kind": "header",
+      "text": "頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭"
+     },
+     {
+      "kind": "footer",
+      "text": "足"
+     }
+    ],
+    "textboxes": [
+     "箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱"
+    ],
+    "footnotes": [
+     {
+      "id": 1,
+      "text": "脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚"
+     }
+    ],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ],
+    "doc_id": "o/a.docx",
+    "locator": "paragraphs[0-0];tables[0-1]rows[0-5]"
+   }
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": "段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0"
+     },
+     {
+      "i": 1,
+      "text": "段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1"
+     },
+     {
+      "i": 2,
+      "text": "段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2"
+     },
+     {
+      "i": 3,
+      "text": "段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3"
+     }
+    ],
+    "tables": [
+     {
+      "i": 0,
+      "row_start": 0,
+      "total_rows": 6,
+      "rows": [
+       [
+        "t0",
+        "t0",
+        "t0"
+       ],
+       [
+        "t1",
+        "t1",
+        "t1"
+       ],
+       [
+        "t2",
+        "t2",
+        "t2"
+       ],
+       [
+        "t3",
+        "t3",
+        "t3"
+       ],
+       [
+        "t4",
+        "t4",
+        "t4"
+       ],
+       [
+        "t5",
+        "t5",
+        "t5"
+       ]
+      ]
+     },
+     {
+      "i": 1,
+      "row_start": 2,
+      "total_rows": 3,
+      "rows": [
+       [
+        "u"
+       ]
+      ]
+     }
+    ],
+    "headers_footers": [
+     {
+      "kind": "header",
+      "text": "頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭"
+     },
+     {
+      "kind": "footer",
+      "text": "足"
+     }
+    ],
+    "textboxes": [
+     "箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱"
+    ],
+    "footnotes": [
+     {
+      "id": 1,
+      "text": "脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚"
+     }
+    ],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ]
+   }
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": "段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0"
+     },
+     {
+      "i": 1,
+      "text": "段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1"
+     },
+     {
+      "i": 2,
+      "text": "段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2"
+     },
+     {
+      "i": 3,
+      "text": "段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3"
+     }
+    ],
+    "tables": [
+     {
+      "i": 0,
+      "row_start": 0,
+      "total_rows": 6,
+      "rows": [
+       [
+        "t0",
+        "t0",
+        "t0"
+       ],
+       [
+        "t1",
+        "t1",
+        "t1"
+       ],
+       [
+        "t2",
+        "t2",
+        "t2"
+       ],
+       [
+        "t3",
+        "t3",
+        "t3"
+       ],
+       [
+        "t4",
+        "t4",
+        "t4"
+       ],
+       [
+        "t5",
+        "t5",
+        "t5"
+       ]
+      ]
+     },
+     {
+      "i": 1,
+      "row_start": 2,
+      "total_rows": 3,
+      "rows": [
+       [
+        "u"
+       ]
+      ]
+     }
+    ],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ],
+    "extras_clipped": 4,
+    "truncated": true
+   }
+  },
+  {
+   "ret": {
+    "paragraphs": []
+   }
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": "段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0"
+     },
+     {
+      "i": 1,
+      "text": "段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1"
+     },
+     {
+      "i": 2,
+      "text": "段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2段落2"
+     },
+     {
+      "i": 3,
+      "text": "段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3段落3"
+     }
+    ],
+    "tables": [
+     {
+      "i": 0,
+      "row_start": 0,
+      "total_rows": 6,
+      "rows": [
+       [
+        "t0",
+        "t0",
+        "t0"
+       ],
+       [
+        "t1",
+        "t1",
+        "t1"
+       ],
+       [
+        "t2",
+        "t2",
+        "t2"
+       ],
+       [
+        "t3",
+        "t3",
+        "t3"
+       ],
+       [
+        "t4",
+        "t4",
+        "t4"
+       ],
+       [
+        "t5",
+        "t5",
+        "t5"
+       ]
+      ]
+     },
+     {
+      "i": 1,
+      "row_start": 2,
+      "total_rows": 3,
+      "rows": [
+       [
+        "u"
+       ]
+      ]
+     }
+    ],
+    "headers_footers": [
+     {
+      "kind": "header",
+      "text": "頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭"
+     },
+     {
+      "kind": "footer",
+      "text": "足"
+     }
+    ],
+    "textboxes": [
+     "箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱"
+    ],
+    "footnotes": [
+     {
+      "id": 1,
+      "text": "脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚"
+     }
+    ],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ],
+    "doc_id": "o/a.docx",
+    "locator": "paragraphs[0-3];tables[0-1]rows[0-5]"
+   }
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": "段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0"
+     },
+     {
+      "i": 1,
+      "text": "段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1段落1"
+     }
+    ],
+    "tables": [
+     {
+      "i": 0,
+      "row_start": 0,
+      "total_rows": 6,
+      "rows": [
+       [
+        "t0",
+        "t0",
+        "t0"
+       ],
+       [
+        "t1",
+        "t1",
+        "t1"
+       ]
+      ],
+      "row_truncated": true
+     }
+    ],
+    "headers_footers": [
+     {
+      "kind": "header",
+      "text": "頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭頭"
+     },
+     {
+      "kind": "footer",
+      "text": "足"
+     }
+    ],
+    "textboxes": [
+     "箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱"
+    ],
+    "footnotes": [
+     {
+      "id": 1,
+      "text": "脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚"
+     }
+    ],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ],
+    "doc_id": "o/a.docx",
+    "locator": "paragraphs[0-1];tables[0-0]rows[0-1]",
+    "truncated": true,
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": "段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0"
+     }
+    ],
+    "tables": [
+     {
+      "i": 0,
+      "row_start": 0,
+      "total_rows": 6,
+      "rows": [
+       [
+        "t0",
+        "t0",
+        "t0"
+       ],
+       [
+        "t1",
+        "t1",
+        "t1"
+       ]
+      ],
+      "row_truncated": true
+     }
+    ],
+    "textboxes": [
+     "箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱箱"
+    ],
+    "footnotes": [
+     {
+      "id": 1,
+      "text": "脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚"
+     }
+    ],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ],
+    "extras_clipped": 2,
+    "truncated": true,
+    "doc_id": "o/a.docx",
+    "locator": "paragraphs[0-0];tables[0-0]rows[0-1]",
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": "段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段",
+      "text_truncated": true
+     }
+    ],
+    "tables": [],
+    "footnotes": [
+     {
+      "id": 1,
+      "text": "脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚"
+     }
+    ],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ],
+    "extras_clipped": 3,
+    "truncated": true,
+    "doc_id": "o/a.docx",
+    "locator": "paragraphs[0-0]",
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": "段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0段落0",
+      "text_truncated": true
+     }
+    ],
+    "tables": [],
+    "footnotes": [
+     {
+      "id": 1,
+      "text": "脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚脚"
+     }
+    ],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ],
+    "extras_clipped": 3,
+    "truncated": true,
+    "doc_id": "o/a.docx",
+    "locator": "paragraphs[0-0]",
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": "段落0段落0段落0段落0段落0段落0段落0段落0",
+      "text_truncated": true
+     }
+    ],
+    "tables": [],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ],
+    "extras_clipped": 4,
+    "truncated": true,
+    "doc_id": "o/a.docx",
+    "locator": "paragraphs[0-0]",
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": "",
+      "text_truncated": true
+     }
+    ],
+    "tables": [],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ],
+    "extras_clipped": 4,
+    "truncated": true,
+    "doc_id": "o/a.docx",
+    "locator": "paragraphs[0-0]",
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "total": 4,
+    "paragraphs": [
+     {
+      "i": 0,
+      "text": ""
+     }
+    ],
+    "tables": [],
+    "endnotes": [
+     {
+      "id": 2,
+      "text": "末"
+     }
+    ],
+    "extras_clipped": 4,
+    "truncated": true,
+    "doc_id": "o/a.docx",
+    "locator": "paragraphs[0-0]",
+    "byte_clipped": true
+   }
+  },
+  {
+   "ret": {
+    "paragraphs": [],
+    "tables": [],
+    "truncated": true,
+    "byte_clipped": true
+   }
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

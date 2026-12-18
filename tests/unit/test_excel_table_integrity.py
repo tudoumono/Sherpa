@@ -1,7 +1,7 @@
 """Excel の表が、見出しと値の対応を保ったまま rag.md／チャンクへ届くことの回帰テスト。
 
 原本は各テストの中で openpyxl／xlsxwriter により作る（fixtures の原本は使わない）。
-経路は `evidence_spike.extract` → `evidence_render.render`（本番の rag.md・rag_chunks と同じ関数）。
+経路は `evidence.extract` → `rag_render.api.render`（本番の rag.md・rag_chunks と同じ関数）。
 非表示の行・列・シートは `test_occ1_kv_visibility_rag_md.py`／`test_visibility_l3.py` が確かめている。
 """
 from __future__ import annotations
@@ -14,17 +14,18 @@ import pytest
 import xlsxwriter
 from openpyxl.styles import PatternFill
 
-from sherpa.ingest import context_ir, evidence_render, evidence_spike, excel_display, office_md
+from sherpa.ingest import evidence as ingest_evidence, excel_display; from sherpa.ingest.derived import sigs, publish; from sherpa.ingest.rag_render import api; from sherpa.ingest.doc_context import core
 from sherpa.ingest.arms import ooxml_arm
 from sherpa.ingest.ooxml import excel
+from tests._replace_row import offline_row
 
 _HEADER_FILL = PatternFill(fill_type="solid", fgColor="FFD9EAF7")
 
 
 def _render(path):
-    evidence = evidence_spike.extract(path)
+    evidence = ingest_evidence.extract(path)
     excel_display.enrich_evidence(evidence, path)
-    return evidence_render.render(evidence, source_name=path.name)
+    return api.render(evidence, source_name=path.name)
 
 
 def _kinds(chunks, kind):
@@ -198,6 +199,47 @@ def test_plain_table_stays_one_record_per_row(tmp_path):
     assert "名称: 金額" in chunks[2]["body"]
 
 
+@pytest.mark.parametrize("rows,pairs", [
+    ([["タイムアウト", "30秒"], ["再試行回数", "3回"], ["接続先", "サーバーA"]],
+     [("タイムアウト", "30秒"), ("再試行回数", "3回"), ("接続先", "サーバーA")]),
+    ([["桁数", "10桁"], ["区分", 2], ["備考", "任意"]],
+     [("桁数", "10桁"), ("区分", "2"), ("備考", "任意")]),
+], ids=["単位付きの値", "単位付きと数値"])
+def test_headerless_vertical_item_value_table_keeps_each_row_pair(tmp_path, rows, pairs):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for row in rows:
+        ws.append(row)
+    result = _render(_save(wb, tmp_path))
+    assert [rg.mode for rg in result.context.regions] == ["coordinate_fallback"]
+    assert result.context.regions[0].header_row is None
+    for label, value in pairs:
+        record = _chunk_with(result.chunks, label, value)
+        assert f"{label}: {value}" in record["body"]
+    bodies = "\n".join(c["body"] for c in result.chunks)
+    for label, _ in pairs:
+        for other, _ in pairs:
+            if other != label:
+                assert f"{label}: {other}" not in bodies
+    assert not _kinds(result.chunks, "table_record")
+
+
+@pytest.mark.parametrize("rows", [
+    [["項目", "1月", "2月"], ["売上", 100, 200]],
+    [["項目", "2025年度"], ["売上", 100], ["原価", 80]],
+    [["項目", "2025"], ["売上", 100], ["原価", 80]],
+    [["品名", "単価"], ["りんご", 100], ["みかん", 80]],
+], ids=["月の見出し", "年度の見出し", "年の見出し", "文字の見出し"])
+def test_header_led_tables_with_calendar_or_text_headers_stay_header_records(tmp_path, rows):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for row in rows:
+        ws.append(row)
+    result = _render(_save(wb, tmp_path))
+    assert [rg.mode for rg in result.context.regions] == ["header_record"]
+    assert result.context.regions[0].header_row == 1
+
+
 def _grid(rows, cols, values):
     grid = [[None] * cols for _ in range(rows)]
     for (r, c), v in values.items():
@@ -231,13 +273,13 @@ def test_regions_do_not_rejoin_when_most_header_columns_have_no_body():
 
 
 def test_xlsx_extractor_version_reaches_rag_signature_so_derived_files_are_rebuilt(tmp_path):
-    current = office_md._current_rag_sig()
+    current = sigs._current_rag_sig()
     assert f"xlsx={ooxml_arm.XLSX_EXTRACTOR_VERSION}" in current
     stale = current.replace(f"xlsx={ooxml_arm.XLSX_EXTRACTOR_VERSION}", "xlsx=xlsx-ooxml-v5")
-    (tmp_path / office_md._RAG_SIG_MARKER).write_text(stale, encoding="utf-8")
-    assert office_md.rag_sig_drift(tmp_path) is True
-    (tmp_path / office_md._RAG_SIG_MARKER).write_text(current, encoding="utf-8")
-    assert office_md.rag_sig_drift(tmp_path) is False
+    (tmp_path / sigs._RAG_SIG_MARKER).write_text(stale, encoding="utf-8")
+    assert sigs.rag_sig_drift(tmp_path) is True
+    (tmp_path / sigs._RAG_SIG_MARKER).write_text(current, encoding="utf-8")
+    assert sigs.rag_sig_drift(tmp_path) is False
 
 
 def test_rebuilt_derived_files_carry_joined_record_into_rag_md_and_chunks(tmp_path):
@@ -250,7 +292,7 @@ def test_rebuilt_derived_files_carry_joined_record_into_rag_md_and_chunks(tmp_pa
     ws["A2"], ws["C2"] = "顧客ID", "10桁"
     wb.save(world / "a.xlsx")
     derived = tmp_path / "derived"
-    office_md.build_derived(world, derived)
+    publish.build_derived(world, derived, row=offline_row("w"))
     rag_md = (tmp_path / "rag" / "a.xlsx.rag.md").read_text(encoding="utf-8")
     assert "項目名: 「顧客ID」\n\n説明: 「10桁」" in rag_md
     import gzip
@@ -381,11 +423,11 @@ def test_regions_unify_banded_table_with_sparse_last_column_and_absorb_islands()
 
 
 def test_context_analyzer_version_reaches_rag_signature(tmp_path):
-    current = office_md._current_rag_sig()
-    assert f"{context_ir.CONTEXT_IR_SCHEMA_VERSION}/{context_ir.CONTEXT_ANALYZER_VERSION}" in current
-    stale = current.replace(context_ir.CONTEXT_ANALYZER_VERSION, "xlsx-context-rules-v4")
-    (tmp_path / office_md._RAG_SIG_MARKER).write_text(stale, encoding="utf-8")
-    assert office_md.rag_sig_drift(tmp_path) is True
+    current = sigs._current_rag_sig()
+    assert f"{core.CONTEXT_IR_SCHEMA_VERSION}/{core.CONTEXT_ANALYZER_VERSION}" in current
+    stale = current.replace(core.CONTEXT_ANALYZER_VERSION, "xlsx-context-rules-v4")
+    (tmp_path / sigs._RAG_SIG_MARKER).write_text(stale, encoding="utf-8")
+    assert sigs.rag_sig_drift(tmp_path) is True
 
 
 def _block_book(path, *, gap=False, blocks=("北陸", "東海", "関西"), rows=6, short_block=None, blank_label_row=None):
@@ -479,7 +521,7 @@ def test_trailing_comma_in_number_format_scales_displayed_value(value, code, exp
 
 
 def test_extractor_version_reaches_evidence_signature_so_cached_display_values_are_rebuilt():
-    assert f"xlsx={ooxml_arm.XLSX_EXTRACTOR_VERSION}" in office_md._current_evidence_ir_sig()
+    assert f"xlsx={ooxml_arm.XLSX_EXTRACTOR_VERSION}" in sigs._current_evidence_ir_sig()
 
 
 def test_blocks_under_title_and_note_rows_get_row_labels_even_with_empty_middle_rows(tmp_path):

@@ -1,4 +1,4 @@
-"""`scripts/doctor_checks.py::run_all()` の統合契約テスト。
+"""`scripts/doctor_parts/runner.py::run_all()` の統合契約テスト。
 
 `tests/unit/test_doctor_checks.py` が各検査を個別に確かめるのに対し、ここでは `run_all()` を実モジュール
 のまま通し、外部 I/O 境界（psycopg・neo4j・ES の urllib・Ollama の `llm.urlopen_no_redirect`・
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-import scripts.doctor_checks as doctor_checks
+import shutil; from scripts.doctor_parts import cloud_probe, consumption, ollama_probe, runner, stores
 from sherpa import agent_constructs, health
 from sherpa.ingest import graph_extract
 
@@ -105,18 +105,22 @@ def _env(monkeypatch, *, settings=(), users=(), fail_on_tables=(), es_root=_ES_O
     monkeypatch.setattr("urllib.request.urlopen", lambda url, timeout=None: _FakeHttpResponse(
         _ES_OK_PLUGINS if "_cat/plugins" in url else es_root))
     if codex is None:
-        monkeypatch.setattr(doctor_checks.shutil, "which", lambda name: None)
+        monkeypatch.setattr(shutil, "which", lambda name: None)
     else:
         class _Proc:
             returncode = 0 if codex == "ok" else 1
             stdout = "codex-cli 0.144.1\n" if codex == "ok" else ""
             stderr = "" if codex == "ok" else "unexpected error"
-        monkeypatch.setattr(doctor_checks.shutil, "which", lambda name: "/usr/bin/codex")
-        monkeypatch.setattr(doctor_checks.subprocess, "run", lambda *a, **k: _Proc())
+        monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/codex")
+        monkeypatch.setattr(subprocess, "run", lambda *a, **k: _Proc())
     # 道具の導入状況は DB（OCR ワーカー）を引くため、この統合テストでは境界として空にする。
     monkeypatch.setattr("sherpa.required_tools.snapshot", lambda force=False: [])
+    # 回答のワーカー（別のプロセス）の心拍は、この統合テストでは境界として「動いている」にする。
+    from scripts.doctor_parts import base as doctor_base, codex_checks
+    monkeypatch.setattr(codex_checks, "check_answer_worker", lambda: doctor_base.CheckResult(
+        "answer_worker", "回答のワーカー（チャットの回答）", "ok", "動いています"))
     if ollama_ok:
-        monkeypatch.setattr(doctor_checks, "_probe_ollama_usage", lambda url, model, s: (True, "ok"))
+        monkeypatch.setattr(ollama_probe, "_probe_ollama_usage", lambda url, model, s: (True, "ok"))
     return executed
 
 
@@ -128,11 +132,11 @@ def _no_send(monkeypatch):
     def f(*a, **k):
         raise AssertionError("実送信してはいけない構成で送信された")
     monkeypatch.setattr(graph_extract, "complete_json", f)
-    monkeypatch.setattr(doctor_checks, "_run_raw_llm_probe", f)
+    monkeypatch.setattr(cloud_probe, "_run_raw_llm_probe", f)
 
 
 def _run(probe_cloud=False):
-    return {r.id: r for r in doctor_checks.run_all(probe_cloud=probe_cloud)}
+    return {r.id: r for r in runner.run_all(probe_cloud=probe_cloud)}
 
 
 def _kv(**kw):
@@ -185,7 +189,7 @@ def test_run_all_agent_resolution_failure_is_reported_on_own_items(monkeypatch):
     by_id = _run(probe_cloud=True)
     for cid in ("selected_provider_key", "llm_openai", "codex_cli"):
         assert by_id[cid].status == "ng"
-        assert by_id[cid].detail == doctor_checks._AGENT_RESOLUTION_FAILED_DETAIL
+        assert by_id[cid].detail == consumption._AGENT_RESOLUTION_FAILED_DETAIL
 
 
 def test_run_all_personal_keys_neither_ng_nor_probed(monkeypatch):
@@ -285,9 +289,10 @@ def test_run_all_stays_read_only_with_real_ollama_probe(monkeypatch):
         calls.append(1)
         raise AssertionError("get_system_settings() を呼んではいけない")
     monkeypatch.setattr(sherpa_store, "get_system_settings", _spy)
-    _agent_from_settings(monkeypatch, "simple")
+    _agent_from_settings(monkeypatch, "codex")
     executed = _env(monkeypatch, ollama_ok=False,
-                    settings=_kv(cloud_provider="openai", openai_endpoint_seed_version=1))
+                    settings=_kv(cloud_provider="openai", openai_endpoint_seed_version=1),
+                    users=[{"agent": "codex", "codex_model_provider": "ollama", "ollama_url": None, "search_helper": ""}])
     _ollama_unreachable(monkeypatch)
     assert _run()["llm_ollama"].status == "ng"
     assert calls == []
@@ -299,7 +304,7 @@ def test_run_all_stays_read_only_with_real_ollama_probe(monkeypatch):
 
 def test_read_active_user_configs_sql_contract(monkeypatch):
     executed = _env(monkeypatch)
-    doctor_checks._read_active_user_configs_readonly()
+    stores._read_active_user_configs_readonly()
     assert len(executed) == 1
     sql = executed[0].lower()
     assert "from users u left join user_settings" in sql and "status" in sql and "active" in sql   # 無効な利用者は除外・個人設定の行が無い利用者も含める
@@ -354,6 +359,7 @@ def _sh(env, timeout=10):
     return subprocess.run([str(DOCTOR_SH)], cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=timeout)
 
 
+@pytest.mark.slow
 def test_doctor_sh_runs_end_to_end_against_unreachable_hosts(tmp_path):
     env_file = tmp_path / "doctor_test.env"
     env_file.write_text("PGHOST=127.0.0.1\nPGPORT=1\nNEO4J_URI=bolt://127.0.0.1:1\nES_URL=http://127.0.0.1:1\n",

@@ -10,9 +10,9 @@ from typing import Any
 from psycopg import errors as pg_errors
 
 from sherpa import store
-from sherpa.ingest import derived_generation, failure_reasons
+from sherpa.ingest import failure_reasons
 from sherpa.store import ingest as ingest_store
-from sherpa.store import ocr_jobs
+from sherpa.store import ocr_documents
 
 _CONNECT_TIMEOUT_SEC = 3.0
 _DEFAULT_READ_TIMEOUT_SEC = 10.0
@@ -140,9 +140,7 @@ def _read_folder(row: dict[str, Any]) -> dict[str, Any]:
     finished = _bounded_read(
         ingest_store.get_last_finished_run_brief, world_id, _CLASSIFIED_REASONS, _CLASSIFIED_PREFIXES)
 
-    signature = str(row.get("last_sig") or "").strip()
-    generation = derived_generation.generation_id_for(signature) if signature else None
-    ocr = _bounded_read(ocr_jobs.get_progress_counts, world_id, generation)
+    ocr = _bounded_read(ocr_documents.progress_counts, world_id)
 
     failed_at: Any = None
     failed_reason: str | None = None
@@ -191,14 +189,15 @@ def main() -> int:
         ocr = folder["ocr"]
         if ocr is _UNREAD:
             print(f"  画像内文字の読み取り: {_UNREAD_TEXT}")
+            print(f"  画像内文字の grep 用の平文: {_UNREAD_TEXT}")
         else:
             print(
                 "  画像内文字の読み取り: "
-                f"待ち {ocr['pending']}件／"
+                f"残り {ocr['reading_jobs']}件（{ocr['reading_documents']}資料）／"
                 f"読み取り済み {ocr['processed']}件／"
-                f"失敗 {ocr['failed']}件／"
-                f"公開待ち {ocr['unpublished']}件"
+                f"失敗 {ocr['failed']}件"
             )
+            print(f"  画像内文字の grep 用の平文: 公開待ち {ocr['awaiting_publication']}資料")
     return 0
 
 

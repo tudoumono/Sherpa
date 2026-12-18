@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import stat
 import threading
 import time
@@ -15,7 +14,7 @@ from pathlib import Path
 import psycopg
 
 from . import corpus_docs, scope_infer, store, worlds
-from .ingest import archive_extract, importance, text_kind
+from .ingest import archive_extract, importance, name_rows, text_kind
 from .store import ingest as ingest_store
 
 _log = logging.getLogger("sherpa")
@@ -182,7 +181,8 @@ def _commit(wid: str, plan: _Plan, found: dict, job: _Job | None = None) -> dict
                     if job is not None and (_JOBS.get(wid) is not job or not _within_deadline(job, time.monotonic())):
                         raise FileStateError(409, MSG_CONFLICT)
                     if not store.apply_file_state_delta(
-                            wid, add_rows=found["add_rows"], remove_names=found["removed"], expected=plan.expected):
+                            wid, add_rows=found["add_rows"], remove_names=found["removed"], expected=plan.expected,
+                            add_names=name_rows.build_rows(found["add_rows"], [])):
                         raise FileStateError(409, MSG_CONFLICT)
     except psycopg.errors.LockNotAvailable as e:
         raise FileStateError(409, MSG_CONFLICT) from e

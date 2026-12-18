@@ -1,0 +1,33 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "deleted": 0,
+    "failed": 0
+   }
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT f.id, f.user_id, f.rel_path, f.original_path FROM personal_workspace_files f JOIN users u ON u.uid = f.user_id WHERE f.status = 'uploaded' AND f.expires_at IS NOT NULL AND f.expires_at <= now() AND f.deleted_at IS NULL AND u.status != 'disabled'",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

@@ -19,14 +19,6 @@ def test_demote_reason_for_missing_kinds_is_shared_wording():
            == "ソース・呼出関係を確認できていないため確定できません")
 
 
-def test_coverage_requested_detects_each_keyword_and_ignores_ordinary_or_non_string():
-    for kw in IS.COVERAGE_KEYWORDS:
-        assert IS.coverage_requested(f"{kw}の条件を教えて") is True
-    assert IS.coverage_requested("TAX-RATEは?") is False
-    assert IS.coverage_requested("") is False
-    assert IS.coverage_requested(None) is False
-
-
 def test_coverage_keywords_is_the_single_source_for_agents_md():
     """`codex_agents_md.py` の検知語一覧はこの定数から作られる（語の定義は1か所）。"""
     from sherpa import codex_agents_md

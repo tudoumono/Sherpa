@@ -8,8 +8,9 @@ os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 import pytest  # noqa: E402
 
 from sherpa import store  # noqa: E402
-from sherpa.ingest import ocr_switch, office_md  # noqa: E402
-from sherpa.store import ocr_jobs  # noqa: E402
+from sherpa.ingest import ocr_switch; from sherpa.ingest.derived import publish, ocr_routes, sigs, conv_cache, human_refresh  # noqa: E402
+from sherpa.store import ocr_jobs, ocr_refresh_runs  # noqa: E402
+from tests._replace_row import offline_row
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +25,7 @@ def _settings(monkeypatch, value):
 def test_default_is_off(monkeypatch):
     _settings(monkeypatch, {})
     assert ocr_switch.enabled() is False
-    assert office_md.ocr_enabled() is False
+    assert ocr_routes.ocr_enabled() is False
 
 
 def test_setting_turns_it_on_and_only_true_counts(monkeypatch):
@@ -55,11 +56,11 @@ def test_unset_and_one_follow_the_setting(monkeypatch, raw, setting):
 
 def test_six_way_table_of_key_output_reservation_and_worker(tmp_path, monkeypatch):
     """環境変数（未設定・0・1）× 全体設定（切・入）。鍵と出力は環境変数だけで決まり、予約とワーカーは入のときだけ動く。"""
-    from sherpa.ingest import worker
+    from sherpa.ingest.runs import ocr_catchup
     from sherpa.ingest import human_md
     monkeypatch.setattr(ocr_jobs, "lease_next", lambda *a, **kw: {"id": 1})
-    monkeypatch.setattr(ocr_jobs, "lease_refresh_run", lambda *a, **kw: {"id": 2})
-    monkeypatch.setattr(ocr_jobs, "enqueue_refresh_run", lambda *a, **kw: None)
+    monkeypatch.setattr(ocr_refresh_runs, "lease_refresh_run", lambda *a, **kw: {"id": 2})
+    monkeypatch.setattr(ocr_refresh_runs, "enqueue_refresh_run", lambda *a, **kw: None)
     on, off = f"{human_md.PDF_HUMAN_MD_VERSION};ocr=on", f"{human_md.PDF_HUMAN_MD_VERSION};ocr=off"
     rows = {}
     for env in (None, "0", "1"):
@@ -68,8 +69,8 @@ def test_six_way_table_of_key_output_reservation_and_worker(tmp_path, monkeypatc
             if env is not None:
                 monkeypatch.setenv("SHERPA_OCR_ENABLED", env)
             _settings(monkeypatch, {"ocr_enabled": setting})
-            rows[(env, setting)] = (office_md._current_pdf_human_md_sig(), ocr_switch.convert_mode_on(),
-                                    worker._enqueue_ocr_refresh("w", "sig") is True,
+            rows[(env, setting)] = (sigs._current_pdf_human_md_sig(), ocr_switch.convert_mode_on(),
+                                    ocr_catchup._enqueue_ocr_refresh("w", "sig") is True,
                                     ocr_switch.lease_next("w") is not None)
     assert rows == {
         (None, False): (on, True, False, False), (None, True): (on, True, True, True),
@@ -96,7 +97,7 @@ def test_unreadable_setting_is_an_error_not_off(monkeypatch):
 def test_worker_takes_no_job_while_off_and_resumes_when_on(monkeypatch):
     taken = []
     monkeypatch.setattr(ocr_jobs, "lease_next", lambda *a, **kw: taken.append("job") or {"id": 1})
-    monkeypatch.setattr(ocr_jobs, "lease_refresh_run", lambda *a, **kw: taken.append("run") or {"id": 2})
+    monkeypatch.setattr(ocr_refresh_runs, "lease_refresh_run", lambda *a, **kw: taken.append("run") or {"id": 2})
     _settings(monkeypatch, {})
     assert ocr_switch.lease_next("w") is None and ocr_switch.lease_refresh_run("w") is None
     assert taken == []
@@ -109,30 +110,14 @@ def test_pdf_cache_key_follows_only_the_environment_variable(monkeypatch):
     """鍵は環境変数だけで今までどおり決まる（未設定=on・0=off）。全体設定の入切では変わらない。"""
     from sherpa.ingest import human_md
     on, off = f"{human_md.PDF_HUMAN_MD_VERSION};ocr=on", f"{human_md.PDF_HUMAN_MD_VERSION};ocr=off"
-    assert on == "pdf-human-md-v3;ocr=on"
+    assert on == "pdf-human-md-v4;ocr=on"
     for setting in ({}, {"ocr_enabled": True}, {"ocr_enabled": False}):
         _settings(monkeypatch, setting)
-        assert office_md._current_pdf_human_md_sig() == on         # 未設定
+        assert sigs._current_pdf_human_md_sig() == on         # 未設定
         monkeypatch.setenv("SHERPA_OCR_ENABLED", "1")
-        assert office_md._current_pdf_human_md_sig() == on
+        assert sigs._current_pdf_human_md_sig() == on
         monkeypatch.setenv("SHERPA_OCR_ENABLED", "0")
-        assert office_md._current_pdf_human_md_sig() == off
-        monkeypatch.delenv("SHERPA_OCR_ENABLED")
-
-
-def test_published_observation_merge_follows_only_the_environment_variable(tmp_path, monkeypatch):
-    from sherpa import worlds
-    obs = tmp_path / "gen" / "cur"
-    obs.mkdir(parents=True)
-    monkeypatch.setattr(worlds, "observation_current_dir", lambda w: obs)
-    monkeypatch.setattr(worlds, "observation_latest_dir", lambda w: obs)
-    for setting in ({}, {"ocr_enabled": True}):
-        _settings(monkeypatch, setting)
-        assert office_md._resolve_ocr_observation_dir("w") == obs      # 未設定
-        monkeypatch.setenv("SHERPA_OCR_ENABLED", "1")
-        assert office_md._resolve_ocr_observation_dir("w") == obs
-        monkeypatch.setenv("SHERPA_OCR_ENABLED", "0")
-        assert office_md._resolve_ocr_observation_dir("w") is None     # 今までどおり
+        assert sigs._current_pdf_human_md_sig() == off
         monkeypatch.delenv("SHERPA_OCR_ENABLED")
 
 
@@ -143,23 +128,21 @@ def test_conversion_output_and_sigs_do_not_change_with_the_setting(tmp_path, mon
     (src / "a.txt").write_text("a", encoding="utf-8")
     md = tmp_path / "md"
     _settings(monkeypatch, {"ocr_enabled": True})
-    office_md.build_derived(str(src), str(md), world_sig="s1")
-    office_md.write_ocr_route_sig_marker(md)
-    keys_on = (office_md._current_pdf_human_md_sig(), office_md.current_ocr_observation_marker("w"),
-               office_md._current_conv_cache_pipeline_sig(ocr_observation_marker=None))
+    publish.build_derived(str(src), str(md), world_sig="s1", row=offline_row("w"))
+    ocr_routes.write_ocr_route_sig_marker(md)
+    keys_on = (sigs._current_pdf_human_md_sig(), conv_cache._current_conv_cache_pipeline_sig(), sigs._current_rag_sig())
     _settings(monkeypatch, {})
-    keys_off = (office_md._current_pdf_human_md_sig(), office_md.current_ocr_observation_marker("w"),
-                office_md._current_conv_cache_pipeline_sig(ocr_observation_marker=None))
+    keys_off = (sigs._current_pdf_human_md_sig(), conv_cache._current_conv_cache_pipeline_sig(), sigs._current_rag_sig())
     assert keys_on == keys_off
-    assert office_md.human_md_sig_drift(str(src), md) is False
-    assert office_md.ocr_route_refresh_needed(md) is False
+    assert human_refresh.human_md_sig_drift(str(src), md) is False
+    assert ocr_routes.ocr_route_refresh_needed(md) is False
 
 
 def test_scan_pdf_without_ocr_does_not_enqueue_or_confirm(monkeypatch):
     """切のあいだは再実行の予約をせず、ルート版の印も確定しない（入れ直したとき止めていた分から再開できる）。"""
-    from sherpa.ingest import worker
+    from sherpa.ingest.runs import ocr_catchup
     monkeypatch.setenv("SHERPA_OCR_ENABLED", "0")
-    assert worker._enqueue_ocr_refresh("w", "sig") is False
+    assert ocr_catchup._enqueue_ocr_refresh("w", "sig") is False
 
 
 def test_run_once_stays_idle_and_never_loads_the_engine_while_off(monkeypatch):
@@ -170,7 +153,7 @@ def test_run_once_stays_idle_and_never_loads_the_engine_while_off(monkeypatch):
     _settings(monkeypatch, {})
     engine = SimpleNamespace(engine_profile_hash="sha256:x")      # predict を持たない＝呼ばれたら落ちる
     result = ocr_worker.run_once(
-        "w", engine=engine, canonical_is_current=lambda *_: True, load_ir=lambda _j: None,
+        "w", engine=engine, job_is_current=lambda *_: True, load_ir=lambda _j: None,
         resolve_source=lambda _j: None, resolve_asset_root=lambda _j: None)
     assert result.status == "idle" and leased == []
 
@@ -182,37 +165,34 @@ def test_switching_back_on_rebuilds_routes_for_everything_made_while_off(tmp_pat
     (src / "a.txt").write_text("a", encoding="utf-8")
     md = tmp_path / "md"
     _settings(monkeypatch, {"ocr_enabled": True})
-    office_md.build_derived(str(src), str(md), world_sig="s1")
-    office_md.write_ocr_route_sig_marker(md)
-    assert office_md.ocr_route_refresh_needed(md) is False
+    publish.build_derived(str(src), str(md), world_sig="s1", row=offline_row("w"))
+    ocr_routes.write_ocr_route_sig_marker(md)
+    assert ocr_routes.ocr_route_refresh_needed(md) is False
 
     _settings(monkeypatch, {})
-    assert office_md.ocr_route_refresh_needed(md) is False         # 切のあいだは作り直しを求めない
+    assert ocr_routes.ocr_route_refresh_needed(md) is False         # 切のあいだは作り直しを求めない
     assert ocr_switch.routes_wanted(md) is False                   # 1 件の差し替えが対象づくりを飛ばす → 印を消す
     _settings(monkeypatch, {"ocr_enabled": True})
-    assert office_md.ocr_route_refresh_needed(md) is True
+    assert ocr_routes.ocr_route_refresh_needed(md) is True
 
-    office_md.write_ocr_route_sig_marker(md)
+    ocr_routes.write_ocr_route_sig_marker(md)
     (src / "b.txt").write_text("b", encoding="utf-8")
     _settings(monkeypatch, {})
-    office_md.build_derived(str(src), str(md), world_sig="s2")     # 切のまま全体を作り直す
+    publish.build_derived(str(src), str(md), world_sig="s2", row=offline_row("w"))     # 切のまま全体を作り直す
     _settings(monkeypatch, {"ocr_enabled": True})
-    assert office_md.ocr_route_refresh_needed(md) is True
+    assert ocr_routes.ocr_route_refresh_needed(md) is True
 
 
 def _publish_observation(monkeypatch, tmp_path, world, sig):
-    """`.world_sig`=sig の派生物に対して、実際の pointer 付きで観測を 1 世代公開する。"""
-    from sherpa.ingest import derived_generation, observation_render
+    """`.world_sig`=sig の派生物を置き、grep 用の平文の木を作る（文書を 1 件公開した後の形）。"""
+    from sherpa.ingest import ocr_text
     monkeypatch.setenv("SHERPA_DERIVED_DIR", str(tmp_path / "derived"))
     monkeypatch.setenv("SHERPA_OBSERVATION_DIR", str(tmp_path / "observations"))
     from sherpa import worlds
     md = worlds.derived_md_dir(world)
     md.mkdir(parents=True, exist_ok=True)
     (md / ".world_sig").write_text(sig + "\n", encoding="utf-8")
-    res = observation_render.publish_snapshot_stream(
-        worlds.observation_dir(world), canonical_generation_id=derived_generation.generation_id_for(sig),
-        records=[], canonical_is_current=lambda: True)
-    assert res.get("status") == "published", res
+    ocr_text.tree_dir(worlds.observation_dir(world)).mkdir(parents=True)
     return md
 
 
@@ -224,42 +204,66 @@ def _set_sig(world, sig):
 def test_off_keeps_published_observation_across_a_source_update(tmp_path, monkeypatch):
     """OCR が切のあいだに資料を更新（.world_sig が進む）しても、公開済みの観測は検索に残り、rag の印は食い違わない。"""
     from sherpa import worlds
-    from sherpa.ingest import worker
+    from sherpa.ingest.runs import ocr_catchup
     _settings(monkeypatch, {})
     md = _publish_observation(monkeypatch, tmp_path, "w", "sig-1")
-    before = office_md.current_ocr_observation_marker("w")
-    assert before is not None
-    office_md.write_rag_sig_marker(md, world="w")
-    assert office_md.rag_sig_drift(md, world="w") is False
+    sigs.write_rag_sig_marker(md)
+    assert sigs.rag_sig_drift(md) is False
 
     _set_sig("w", "sig-2")
-    assert worker._enqueue_ocr_refresh("w", "sig-2") is False
-    assert worlds.observation_current_dir("w") is None            # 世代が食い違う厳密な見方は入のときだけ
-    assert office_md._resolve_ocr_observation_dir("w") is not None
-    assert office_md.current_ocr_observation_marker("w") == before
-    assert office_md.rag_sig_drift(md, world="w") is False
+    assert ocr_catchup._enqueue_ocr_refresh("w", "sig-2") is False
+    assert worlds.observation_tree_dir("w") is not None
+    assert sigs.rag_sig_drift(md) is False
 
 
-def test_switching_does_not_change_the_marker_or_drift_while_the_pointer_is_stale(tmp_path, monkeypatch):
-    """pointer の世代が古いまま（切で 1 件更新した後など）でも、入切の切り替えだけで rag の印は変わらず、全件の作り直しにならない。"""
+def test_switching_does_not_change_the_marker_or_drift_after_a_source_update(tmp_path, monkeypatch):
+    """資料を更新した後（切で 1 件更新した後など）でも、入切の切り替えだけで rag の印は変わらず、全件の作り直しにならない。"""
     md = _publish_observation(monkeypatch, tmp_path, "w", "sig-1")
     for first, second in (({}, {"ocr_enabled": True}), ({"ocr_enabled": True}, {})):
         _settings(monkeypatch, first)
         _set_sig("w", "sig-1")
-        office_md.write_rag_sig_marker(md, world="w")
+        sigs.write_rag_sig_marker(md)
         _set_sig("w", "sig-2")
-        marker = office_md.current_ocr_observation_marker("w")
-        assert marker is not None and office_md.rag_sig_drift(md, world="w") is False
+        assert sigs.rag_sig_drift(md) is False
         _settings(monkeypatch, second)
-        assert office_md.current_ocr_observation_marker("w") == marker
-        assert office_md.rag_sig_drift(md, world="w") is False
+        assert sigs.rag_sig_drift(md) is False
 
 
-def test_on_keeps_the_last_published_observation_until_a_new_generation_is_published(tmp_path, monkeypatch):
-    """入のときも、新しい世代の観測が公開されるまでは最後に公開した観測を返す（文書ごとのハッシュ照合は読む側）。"""
+def test_route_version_change_re_expands_a_finished_refresh_run(tmp_path, monkeypatch):
+    """ルートの版が変わって書き直したら、終わった refresh run も先頭から展開し直す（新しく選ばれた入力を積み、読む順を上げる）。"""
+    from sherpa.ingest.runs import ocr_catchup
+    (tmp_path / publish._WORLD_SIG_MARKER).write_text("sig\n", encoding="utf-8")
+    monkeypatch.setattr(ocr_routes, "ocr_enabled", lambda: True)
+    monkeypatch.setattr(ocr_routes, "refresh_ocr_routes", lambda *a, **kw: {"ocr_routes_failed": 0})
+    calls: list = []
+    marked: list = []
+    monkeypatch.setattr(ocr_routes, "write_ocr_route_sig_marker", lambda d: marked.append(d))
+    runs = iter([{"status": "queued", "cursor_rel_path": None}, {"status": "queued", "cursor_rel_path": "a.pdf"}])
+    monkeypatch.setattr(ocr_refresh_runs, "enqueue_refresh_run",
+                        lambda *a, **kw: calls.append(kw.get("force", False)) or next(runs))
+    ocr_catchup._refresh_ocr_routes("w", tmp_path, row=offline_row("w"))
+    assert calls == [True] and len(marked) == 1
+    # 展開の途中の run が残っていれば、版のマーカーを確定せず次の同期でやり直す
+    ocr_catchup._refresh_ocr_routes("w", tmp_path, row=offline_row("w"))
+    assert calls == [True, True] and len(marked) == 1
+
+
+def test_full_rebuild_forces_the_refresh_run_only_when_the_route_version_changed(tmp_path, monkeypatch):
+    """取り込み全体のやり直しでも、ルートの版が変わったときだけ終わった refresh run を展開し直す（版は作る前の公開中のルートで見る）。"""
     from sherpa import worlds
-    _settings(monkeypatch, {"ocr_enabled": True})
-    _publish_observation(monkeypatch, tmp_path, "w", "sig-1")
-    _set_sig("w", "sig-2")
-    assert worlds.observation_current_dir("w") is None
-    assert office_md._resolve_ocr_observation_dir("w") == worlds.observation_latest_dir("w") is not None
+    from types import SimpleNamespace
+
+    from sherpa.ingest.runs import ocr_catchup, full_run
+    monkeypatch.setattr(worlds, "world_dir", lambda w: tmp_path)
+    monkeypatch.setattr(worlds, "derived_md_dir", lambda w: tmp_path / "md")
+    monkeypatch.setattr(full_run, "_build_derived", lambda world, **kw: {"converted": 1})
+    monkeypatch.setattr(ocr_routes, "write_ocr_route_sig_marker", lambda d: None)
+    forces: list = []
+    monkeypatch.setattr(ocr_catchup, "_enqueue_ocr_refresh", lambda world, sig, **kw: forces.append(kw.get("force")) or True)
+    for drift in (True, False):
+        monkeypatch.setattr(ocr_routes, "ocr_route_refresh_needed", lambda d, drift=drift: drift)
+        rs = SimpleNamespace(world="w", sig="sig", replace_row=offline_row("w"), walk=None, archive_errors=[], stage_state={},
+                             progress=lambda *a, **k: None, office_progress=None)
+        assert full_run._stage_derived(rs) is None
+        full_run._stage_ocr_enqueue(rs)
+    assert forces == [True, False]

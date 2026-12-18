@@ -1,0 +1,212 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "s/前置き.md",
+     "path": "<BASE>/kb/rt-golden/s/前置き.md",
+     "ext": ".md",
+     "line": 6,
+     "span": [
+      1,
+      7
+     ],
+     "text": "埋め草の本文の行です。\n埋め草の本文の行です。\n埋め草の本文の行です。\n前置きの FIND-ME\n前置きの続き",
+     "match": "FIND-ME",
+     "section_truncated": true,
+     "char": 5
+    },
+    {
+     "doc_id": "s/幅.py",
+     "path": "<BASE>/kb/rt-golden/s/幅.py",
+     "ext": ".py",
+     "line": 4,
+     "span": [
+      2,
+      6
+     ],
+     "text": "…文の行です。埋め草の本文の行です。埋め草の本文の行です。 FIND-ME\n⋯（5行目以降を省略）⋯",
+     "match": "FIND-ME",
+     "section_truncated": true,
+     "char": 34
+    },
+    {
+     "doc_id": "s/幅.py",
+     "path": "<BASE>/kb/rt-golden/s/幅.py",
+     "ext": ".py",
+     "line": 9,
+     "span": [
+      7,
+      11
+     ],
+     "text": "…文の行です。埋め草の本文の行です。埋め草の本文の行です。 FIND-ME\n⋯（10行目以降を省略）⋯",
+     "match": "FIND-ME",
+     "section_truncated": true,
+     "char": 34
+    },
+    {
+     "doc_id": "s/節.md",
+     "path": "<BASE>/kb/rt-golden/s/節.md",
+     "ext": ".md",
+     "line": 7,
+     "span": [
+      1,
+      10
+     ],
+     "text": "本文の後ろに FIND-ME\n⋯（8行目以降を省略）⋯",
+     "match": "FIND-ME",
+     "section_truncated": true,
+     "char": 7
+    },
+    {
+     "doc_id": "s/節.md",
+     "path": "<BASE>/kb/rt-golden/s/節.md",
+     "ext": ".md",
+     "line": 12,
+     "span": [
+      11,
+      12
+     ],
+     "text": "# 短い節\n短い本文 FIND-ME",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "s/節.md",
+     "path": "<BASE>/kb/rt-golden/s/節.md",
+     "ext": ".md",
+     "line": 14,
+     "span": [
+      13,
+      20
+     ],
+     "text": "# 次の長い節\nFIND-ME 先頭近く\n埋め草の本文の行です。\n⋯（16行目以降を省略）⋯",
+     "match": "FIND-ME",
+     "section_truncated": true,
+     "char": 0
+    },
+    {
+     "doc_id": "s/節.md",
+     "path": "<BASE>/kb/rt-golden/s/節.md",
+     "ext": ".md",
+     "line": 26,
+     "span": [
+      21,
+      26
+     ],
+     "text": "# 後ろの近い節\n⋯（22〜24行目を省略）⋯\n埋め草の本文の行です。\nFIND-ME 見出しの直前",
+     "match": "FIND-ME",
+     "section_truncated": true,
+     "char": 0
+    },
+    {
+     "doc_id": "s/節.md",
+     "path": "<BASE>/kb/rt-golden/s/節.md",
+     "ext": ".md",
+     "line": 34,
+     "span": [
+      27,
+      37
+     ],
+     "text": "# 前後の短い節\n⋯（28〜30行目を省略）⋯\n埋め草の本文の行です。\n短1\n短2\nFIND-ME 後ろ\n短3\n短4\n短5",
+     "match": "FIND-ME",
+     "section_truncated": true,
+     "char": 0
+    },
+    {
+     "doc_id": "s/節.md",
+     "path": "<BASE>/kb/rt-golden/s/節.md",
+     "ext": ".md",
+     "line": 58,
+     "span": [
+      38,
+      60
+     ],
+     "text": "# 境目\n⋯（39〜54行目を省略）⋯\nabcdefg\nabcdefg\nabcdefg\nFIND-ME 境目の次\n後1\n後2",
+     "match": "FIND-ME",
+     "section_truncated": true,
+     "char": 0
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 11,
+   "events": [
+    "t*4",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- <BASE>/kb/rt-golden",
+    "t*1",
+    "open kb:s/前置き.md",
+    "fstat kb:s/前置き.md",
+    "open kb:s/前置き.md",
+    "t*1",
+    "fstat kb:s/前置き.md",
+    "t*1",
+    "open kb:s/幅.py",
+    "fstat kb:s/幅.py",
+    "open kb:s/幅.py",
+    "t*1",
+    "fstat kb:s/幅.py",
+    "t*1",
+    "open kb:s/節.md",
+    "fstat kb:s/節.md",
+    "open kb:s/節.md",
+    "t*1",
+    "fstat kb:s/節.md",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "s/幅.py",
+     "path": "<BASE>/kb/rt-golden/s/幅.py",
+     "ext": ".py",
+     "line": 4,
+     "span": [
+      2,
+      6
+     ],
+     "text": "…文の行です。埋め草の本文の行です。埋め草の本文の行です。 FIND-ME\n⋯（5行目以降を省略）⋯",
+     "match": "FIND-ME",
+     "section_truncated": true,
+     "char": 34
+    },
+    {
+     "doc_id": "s/幅.py",
+     "path": "<BASE>/kb/rt-golden/s/幅.py",
+     "ext": ".py",
+     "line": 9,
+     "span": [
+      7,
+      11
+     ],
+     "text": "…文の行です。埋め草の本文の行です。埋め草の本文の行です。 FIND-ME\n⋯（10行目以降を省略）⋯",
+     "match": "FIND-ME",
+     "section_truncated": true,
+     "char": 34
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 9,
+   "events": [
+    "t*5",
+    "open kb:s/前置き.md",
+    "t*1",
+    "fstat kb:s/前置き.md",
+    "t*1",
+    "open kb:s/幅.py",
+    "t*1",
+    "fstat kb:s/幅.py",
+    "t*1"
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

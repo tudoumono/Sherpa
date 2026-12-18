@@ -1,0 +1,251 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "指定 doc_id は対象範囲外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "src/main.cbl",
+     "text": "1:        PROGRAM-ID. MAINPGM.\n2:        DISPLAY 'X'."
+    },
+    [
+     "src/main.cbl"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "read_around: 秘匿名のため対象外にしました（ext=.key）"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ]
+ ]
+}

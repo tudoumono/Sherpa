@@ -1,59 +1,11 @@
-"""OCR 観測は rag.md へ統合済み・観測専用ツリーは grep の対象外（O1・§8.1 一本化・2026-09-03）。
-
-観測（画像の中の文字）は Canonical（決定的に変換した MD/Evidence）とは**別の木**（隔離 OCR worker が
-書く別成果物）に置く。2026-08-16 時点では grep がこの別の木を直接走査して検索対象化していたが、
-O1（2026-09-03）で OCR 観測を VLM と合流して `rag.md`（RAG 正本）自体へ「AI観測」レコードとして
-含める経路に統合した（`sherpa/ingest/office_md.py::_build_observation_set`／
-`sherpa/ingest/ai_observation.py::merge_sets`）。検索は `rag.md` 経由で足りるため、grep は
-観測専用ツリー（`worlds.observation_current_dir`）をもう別ルートとして走査しない
-（`sherpa/grep_tool.py::grep_search` 参照・二重ヒットを避ける）。
-
-このファイルは今、その「もう走査しない」契約を固定する。観測専用ツリーへ書いた文字列だけでは
-grep から見えないこと（＝rag.md への統合を経由しない限り検索できないこと）を確認する。
-"""
+"""OCR の結果は grep 用の平文の木（`worlds.observation_tree_dir`）にだけ置く。平文がまだ無い資料フォルダでも検索は普通に動く。"""
 from __future__ import annotations
 
-import json
 import os
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
-from pathlib import Path  # noqa: E402
-
 from sherpa import worlds  # noqa: E402
-from sherpa.ingest import observation_render  # noqa: E402
-
-CANONICAL = "a" * 64
-OBSERVATION = "b" * 64
-
-
-def _publish_observation(base: Path, rel: str, body: str) -> Path:
-    """観測領域に「公開済みの1世代」を最小構成で作る。"""
-    target = base / observation_render.OBSERVATION_GENERATIONS_NAME / CANONICAL / OBSERVATION
-    doc = target / (rel + ".rag_observations.md")
-    doc.parent.mkdir(parents=True, exist_ok=True)
-    doc.write_text(body, encoding="utf-8")
-    (base / observation_render.OBSERVATION_POINTER_NAME).write_text(json.dumps({
-        "schema": observation_render.OBSERVATION_POINTER_SCHEMA,
-        "canonical_generation_id": CANONICAL,
-        "observation_generation_id": OBSERVATION,
-    }), encoding="utf-8")
-    return doc
-
-
-def test_stale_observations_are_not_searched(tmp_path, monkeypatch):
-    """取り込みが進んで Canonical が変わったら、古い観測は読まない（fail-safe）。"""
-    observations = tmp_path / "obs"
-    _publish_observation(observations, "資料.docx", "画像内文字（補正なし）:\n古い内容\n")
-
-    monkeypatch.setenv("SHERPA_OBSERVATION_DIR", str(observations.parent / "obs-base"))
-    monkeypatch.setattr(worlds, "observation_dir", lambda _w, **_kw: observations)
-    # Canonical が別世代＝pointer と一致しない
-    monkeypatch.setattr(worlds, "derived_dir", lambda _w: tmp_path / "derived")
-    from sherpa.ingest import derived_generation
-    monkeypatch.setattr(derived_generation, "active_generation_id", lambda _root: "c" * 64)
-
-    assert worlds.observation_current_dir("test") is None
 
 
 def test_no_observations_is_not_an_error(tmp_path, monkeypatch):
@@ -61,4 +13,4 @@ def test_no_observations_is_not_an_error(tmp_path, monkeypatch):
     monkeypatch.setattr(worlds, "observation_dir", lambda _w, **_kw: tmp_path / "empty")
     monkeypatch.setattr(worlds, "derived_dir", lambda _w: tmp_path / "derived")
 
-    assert worlds.observation_current_dir("test") is None
+    assert worlds.observation_tree_dir("test") is None

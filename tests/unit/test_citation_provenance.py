@@ -82,22 +82,6 @@ def test_sources_unresolvable_doc_keeps_generation_only(tree):
     assert out[0]["generation"] == "4期" and "modified_at" not in out[0]
 
 
-def test_answer_qa_citations_gain_provenance_and_keep_existing_keys(tree):
-    c1 = {"doc_id": "4期/設計/仕様書.md", "span": [3, 4], "quote": "本文", "ext": ".md", "match": "税"}
-    c2 = {"doc_id": "直下.md", "span": [1, 1], "quote": "直下の本文", "ext": ".md", "excerpt_source": "rag"}
-    env = CS._answer_qa({"type": "qa", "citations": [c1, c2]}, _W)
-    got = env["data"]["citations"]
-    assert got[0] == {**c1, "generation": "4期", "modified_at": _iso(_T_OLD)}
-    assert got[1] == {**c2, "modified_at": _iso(_T_NEW)}
-    assert env["summary"] == {"total": 2}
-    assert [s["doc_id"] for s in env["sources"]] == ["4期/設計/仕様書.md", "直下.md"]
-
-
-def test_answer_qa_without_citations_is_unchanged(tree):
-    env = CS._answer_qa({"type": "qa", "citations": []}, _W)
-    assert env["data"]["citations"] == [] and env["sources"] == []
-
-
 def test_share_keeps_generation_and_modified_at_only_when_strings():
     answer = {"lens": "qa", "headline": "h", "scope": {"world": "w"},
               "sources": [

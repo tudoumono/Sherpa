@@ -1,0 +1,41 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "o/横長.pdf",
+     "page": 1,
+     "total_pages": 1,
+     "printed_page": null,
+     "path": "<BASE>/derived/rt-golden/rag/o/横長.pdf.pages/p0001.55e774bbb66cc25d.d150.full.v1.png",
+     "width": 3997,
+     "height": 40,
+     "dpi": 28.8,
+     "rotation": 0,
+     "region": null,
+     "cache": "miss",
+     "size_bytes": 798,
+     "next": "path を `tools.view_image({path})` で開き、`image(r.image_url)` で見る",
+     "downscaled": true
+    },
+    [
+     "o/横長.pdf"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "proc",
+   "<PYTHON> -m sherpa.pdf_page_image --fd <FD> --out <BASE>/derived/rt-golden/rag/o/横長.pdf.pages/.tmp-<R>.png --page 1 --dpi 150 --sha16 55e774bbb66cc25d --region ",
+   null
+  ]
+ ],
+ "logs": []
+}

@@ -1,0 +1,19 @@
+{
+ "calls": [
+  {
+   "raise": "RuntimeError: 設定ミス: SHERPA_ENV=prod（本番）で SHERPA_UVICORN_WORKERS=4（複数 worker）です。チャットターンのバックグラウンド実行・ratelimit はプロセス内レジストリのため複数 worker 構成は非対応です。起動を拒否します（workers=1 で運用してください）。"
+  }
+ ],
+ "events": [],
+ "logs": [
+  [
+   "ERROR",
+   "\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n!! SHERPA_UVICORN_WORKERS=4（複数 worker）が設定されています。\n!! チャットターンのバックグラウンド実行（背景実行・覗き窓方式）はプロセス内レジストリのため\n!! 複数 worker 構成は非対応です（ターンの購読/停止が別 worker に届くと 404 になり得ます）。\n!! workers=1 での運用を推奨します（将来 Redis 等の共有レジストリ導入まで）。\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

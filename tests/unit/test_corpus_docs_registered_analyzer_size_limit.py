@@ -23,7 +23,7 @@ def _world(monkeypatch, tmp_path):
     der.mkdir()
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: der)
-    monkeypatch.setattr(worlds, "observation_current_dir", lambda w: None)
+    monkeypatch.setattr(worlds, "observation_tree_dir", lambda w: None)
     return wd, der
 
 

@@ -53,9 +53,8 @@ def test_resume_and_review_metrics_preserve_actual_counts_and_missing_values():
         {"role": "parent", "tool": "es_search", "calls": 1}, {"role": "child", "tool": "es_search", "calls": 2},
         {"role": "child", "tool": "read_around", "calls": 2}]}
     answer = {"activity": activity, "call_stats": call_stats,
-              "investigation": {"rows": 4, "unconfirmed_items": [{"id": "i2"}]}}
-    stats = {"style": "plan_gate", "attempts": 5, "resume_count": 3,
-             "plan": {"review_requests": 1, "review_rounds": 0}}
+              "investigation": {"rows": 4, "unconfirmed_items": [{"id": "i2"}], "review": {"rounds": 0}}}
+    stats = {"style": "json", "attempts": 5, "resume_count": 3, "ledger_review_requests": 1}
     result = measure(answer, stats, None)
     assert result["resume_count"] == 3
     assert result["review_requests"] == 1
@@ -112,7 +111,7 @@ def test_output_credentials_cannot_be_written_inside_the_registered_corpus(tmp_p
 def test_plan_trials_reject_json_fallback_and_missing_stats_but_keep_missing_plans():
     answer = {"activity": {"settings": {"model": "gpt-5.6-sol", "depth": "standard",
                                         "mode": "standard", "schema_level": 2}}}
-    for style in ("plan_gate", "plan_main"):
+    for style in ("plan_main",):
         for stats in (None, {}, {"style": "json"}):
             with pytest.raises(EvalError, match="台帳構成"):
                 validate_run_conditions(answer, stats, style)
@@ -435,6 +434,7 @@ def _read(port, tmp_path, stall, timeout=30):
         return list(stream_events(stream, out, started, timeout, stall))
 
 
+@pytest.mark.slow
 def test_stream_stops_when_only_keepalives_arrive(tmp_path: Path):
     script = [(0, b'data: {"type": "a"}\n\n')] + [(.2, b": keepalive\n\n")] * 20
     with _Server(script) as port:
@@ -443,12 +443,14 @@ def test_stream_stops_when_only_keepalives_arrive(tmp_path: Path):
     assert (tmp_path / "e.jsonl").read_text().count("\n") == 1  # 止めるまでのイベントは残る
 
 
+@pytest.mark.slow
 def test_stream_stops_when_nothing_arrives(tmp_path: Path):
     with _Server([(0, b'data: {"type": "a"}\n\n'), (5, b"data: {}\n\n")]) as port:
         with pytest.raises(StallTimeout):
             _read(port, tmp_path, stall=.5)
 
 
+@pytest.mark.slow
 def test_stream_keeps_going_while_events_keep_arriving(tmp_path: Path):
     script = [(.3, b'data: {"type": "a"}\n\n')] * 4
     with _Server(script) as port:
@@ -558,3 +560,9 @@ def test_extra_metrics_copies_target_check_gate_log_and_normalizations(tmp_path:
     (tmp_path / "stats.json").write_text(json.dumps({"target_check": "x", "gate_log": {}}), encoding="utf-8")
     bad = extra_metrics(tmp_path, {}, CORPUS)
     assert bad["target_check"] is None and bad["gate_log"] is None and bad["plan_normalizations"] is None
+
+
+def test_the_eval_does_not_pass_a_review_cap_to_the_servers():
+    """見直しの回数の上限は Sherpa が読まないので、評価も環境変数に渡さない。"""
+    runner = SimpleNamespace(args=SimpleNamespace(review_cap=3, mcp_port=1, mcp_env=[]), env={})
+    assert "SHERPA_LEDGER_REVIEW_CAP" not in ledger_eval.Runner.base_env(runner)

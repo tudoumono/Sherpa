@@ -4,9 +4,10 @@
 'use strict';
 
 import { S, setChatExamples } from './state.js';
-import { setSimpleMode, setWebSearchEligible } from './inquiry.js';
-import { refreshWelcomeExamples, answerBody, answerNotices, unverifiedSourceRows, reconciliationRows, referencedDocRows, rangeText, impactListView, foundDocRows, howText, budgetNoteText, clipPersonalQuote } from './render.js';
+import { setWebSearchEligible } from './inquiry.js';
+import { refreshWelcomeExamples, answerBody, answerNotices, unverifiedSourceRows, reconciliationRows, referencedDocRows, mentionedOnlyNote, rangeText, impactListView, foundDocRows, howText, budgetNoteText, clipPersonalQuote } from './render.js';
 import { toast } from '../chat.js';
+import { ANSWER_LABELS } from './kinds.js';
 
 const $ = Sherpa.$, esc = Sherpa.esc, getJSON = Sherpa.getJSON;
 
@@ -29,7 +30,6 @@ function _syncWebSearchEligibility() {
 function setBrainBadge(c) {
   if (!c) return;
   _agent = c.agent || _agent;
-  setSimpleMode(_agent === 'simple');    // 簡易は調べ方・深さ・検索経路の行を隠す
   _syncWebSearchEligibility();
   $('brain-label').textContent = c.label || '…';
   $('brain-model').textContent = (c.model && c.model !== '—') ? '· ' + c.model : '';
@@ -59,9 +59,8 @@ export async function loadConfig() {
 }
 // 頭脳バッジのメニュー（AI・実行環境の切替）。モデルは管理画面で決まる。
 function renderBrainMenu() {
-  const isSimple = _agent === 'simple';
-  const showModelNote = _agent === 'codex' || isSimple;
-  const note = isSimple ? 'モデルは管理画面（簡易回答に使う AI）で選びます。' : 'モデルは管理画面（管理者設定）で選びます。';
+  const showModelNote = _agent === 'codex';
+  const note = 'モデルは管理画面（管理者設定）で選びます。';
   const modelBlock = showModelNote
     ? `<div class="bm-model">${note}</div>`
     : '';
@@ -184,12 +183,12 @@ function _exportName(title, ext) {
   const safe = (title || 'chat').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || 'chat';
   return `${safe}_${_stamp().file}.${ext}`;
 }
-const LENS_FULL = { investigate: '調べる', impact: '影響範囲分析', troubleshoot: 'トラブルシュート', qa: '仕様問い合わせ', chat: '通常チャット', author: '資料を作成' };
+const LENS_FULL = { ...ANSWER_LABELS };
 const COMPLETION_TEXT = { partial: '途中までの回答', stopped: '停止した時点までの回答', failed: '回答できませんでした' };
 function _scopeText(ans) {   // 参照範囲を1行にする
   const sc = ans.scope || {};
-  if (sc.source === 'off') return '社内資料参照オフ';
-  const r = (sc.scope_paths && sc.scope_paths.length) ? sc.scope_paths.join('、') : '全体';
+  if (sc.source === 'off' || sc.source === 'none') return '共有資料は見ていません';
+  const r = (sc.source === 'all') ? '全体' : (sc.scope_paths && sc.scope_paths.length) ? sc.scope_paths.join('、') : '全体';
   return (sc.world ? (S.verLabels[sc.world] || '名称未設定の資料フォルダ') + ' / ' : '') + r;
 }
 // shared=true は共有された会話の書き出し（個人の出典は出さない）。
@@ -250,14 +249,14 @@ function _answerLines(ans, md, shared) {
   if (newRefs) {
     L.push(md ? '**参照した資料**' : '参照した資料');
     if (!ref.rows.length && !ref.hidden && !ref.more) L.push('参照した資料はありません');
-    const rangeNote = (r) => (r.ranges.length || r.rangesMore ? '（' + [r.ranges.length ? rangeText(r) : '', r.rangesMore ? `ほか ${r.rangesMore} か所` : ''].filter(Boolean).join('、') + '）' : '');
-    ref.rows.forEach((r) => L.push(`${bullet}${r.path}${rangeNote(r)}${r.unopened ? '（Codex の読み取り記録なし）' : ''}`));
+    const rangeNote = (r) => (r.ranges.length || r.rangesMore ? '（読み取り機能で開いた: ' + [r.ranges.length ? rangeText(r) : '', r.rangesMore ? `ほか ${r.rangesMore} か所` : ''].filter(Boolean).join('、') + '）' : '');
+    ref.rows.forEach((r) => L.push(`${bullet}${r.path}${rangeNote(r)}${r.unopened && !r.mentionedOnly ? '（読み取り機能で開いた記録なし）' : ''}${r.mentionedOnly ? mentionedOnlyNote(r) : ''}`));
     if (ref.more) L.push(`${bullet}ほか ${ref.more} 件`);
     if (ref.hidden) L.push(`${bullet}名前を表示できない資料 ${ref.hidden} 件`);
   }
   const fnd = foundDocRows(ans);
   if (fnd.rows.length || fnd.hidden || fnd.more) {
-    L.push(md ? '**ほかに見つかった資料（Codex の読み取り記録なし）**' : 'ほかに見つかった資料（Codex の読み取り記録なし）');
+    L.push(md ? '**ほかに見つかった資料（読み取り機能で開いた記録なし）**' : 'ほかに見つかった資料（読み取り機能で開いた記録なし）');
     fnd.rows.forEach((p) => L.push(`${bullet}${p}`));
     if (fnd.more) L.push(`${bullet}ほか ${fnd.more} 件（上限で省略）`);
     if (fnd.hidden) L.push(`${bullet}名前を表示できない資料 ${fnd.hidden} 件`);

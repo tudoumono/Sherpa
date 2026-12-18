@@ -1,6 +1,7 @@
 """取り込みのメモリの守り。LibreOffice（soffice）1 本のメモリの上限と、空きメモリを見て待つ処理。
 
 - soffice の上限: Linux だけ、子に `RLIMIT_AS` を付ける（macOS は効かないので何もしない）。値は `RUN_DIR/mem_budget.json` の `libreoffice_bytes`（または `libreoffice_mb`）があればそれ、無ければホストの全体のメモリの 15%（3GB〜4GB）。
+- soffice の本数と 1 回に渡す原本の合計: 同じファイルの `libreoffice_workers`・`libreoffice_batch_mb`（旧形式の先変換が読む）。
 - 空きメモリ: Linux は `/proc/meminfo` の MemAvailable、macOS は `vm_stat`。下限（全体の 1 割か 1.5GB の大きい方）を下回る間は、先読みの子と旧形式の先変換が短く待つ。
 設計: docs/design/rag.md「アーム一覧」
 """
@@ -15,7 +16,7 @@ import sys
 import time
 from typing import Callable
 
-from . import substage
+from . import mem_free, substage
 
 _log = logging.getLogger("sherpa.ingest.convert")
 
@@ -25,11 +26,10 @@ _LIMIT_FRACTION = 0.15
 _LIMIT_MIN = 3 * _GB
 _LIMIT_MAX = 4 * _GB
 _BUDGET_MIN = 2 * _GB
-_FREE_FRACTION = 0.10
-_FREE_MIN = int(1.5 * _GB)
 _POLL_SEC = 2.0
 _WAIT_MAX_SEC = 120.0
 _BUDGET_FILE = "mem_budget.json"
+_BATCH_DEFAULT_MB = 64
 
 # soffice がメモリ不足で落ちたときに stderr に出る語
 _MEMORY_MARKERS = (b"bad_alloc", b"MemoryError", b"Cannot allocate memory", b"out of memory", b"Out of memory")
@@ -49,11 +49,7 @@ def available_bytes() -> int | None:
     """OS が新しいプロセスに渡せる空きメモリ。Linux は MemAvailable、macOS は vm_stat の空き＋再利用できる分。取れなければ None。"""
     try:
         if sys.platform.startswith("linux"):
-            with open("/proc/meminfo", encoding="ascii") as f:
-                for line in f:
-                    if line.startswith("MemAvailable:"):
-                        return int(line.split()[1]) * 1024
-            return None
+            return mem_free.meminfo_bytes("MemAvailable")
         if sys.platform == "darwin":
             out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
             page = re.search(r"page size of (\d+) bytes", out)
@@ -69,8 +65,8 @@ def available_bytes() -> int | None:
     return None
 
 
-def _budget_bytes() -> int | None:
-    """`RUN_DIR/mem_budget.json` の LibreOffice 1 本あたりの割り当て（バイト）。無い・読めない・不正は None。"""
+def _budget_number(*keys: str) -> tuple[str, float] | None:
+    """`RUN_DIR/mem_budget.json` の `keys` のうち、最初に正の数が入っている項目の `(名前, 値)`。無い・読めない・不正は None。"""
     from .. import log_setup
     try:
         data = json.loads((log_setup.run_dir() / _BUDGET_FILE).read_text(encoding="utf-8"))
@@ -78,11 +74,32 @@ def _budget_bytes() -> int | None:
         return None
     if not isinstance(data, dict):
         return None
-    for key, unit in (("libreoffice_bytes", 1), ("libreoffice_mb", _MB)):
+    for key in keys:
         v = data.get(key)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
-            return max(_BUDGET_MIN, int(v * unit))
+            return key, v
     return None
+
+
+def _budget_bytes() -> int | None:
+    """`RUN_DIR/mem_budget.json` の LibreOffice 1 本あたりの割り当て（バイト）。無い・読めない・不正は None。"""
+    found = _budget_number("libreoffice_bytes", "libreoffice_mb")
+    if found is None:
+        return None
+    key, v = found
+    return max(_BUDGET_MIN, int(v * (1 if key == "libreoffice_bytes" else _MB)))
+
+
+def soffice_workers_budget() -> int | None:
+    """割り振りで同時に立ててよい soffice の本数（`libreoffice_workers`）。記録が無い・読めないときは None（本数で縛らない）。"""
+    found = _budget_number("libreoffice_workers")
+    return max(1, int(found[1])) if found is not None else None
+
+
+def soffice_batch_bytes() -> int:
+    """旧形式の先変換が 1 回の起動に渡す原本の合計の上限（バイト）。割り振りの `libreoffice_batch_mb`、無ければ 64MB。"""
+    found = _budget_number("libreoffice_batch_mb")
+    return int((found[1] if found is not None else _BATCH_DEFAULT_MB) * _MB)
 
 
 def soffice_limit_bytes() -> int | None:
@@ -126,9 +143,9 @@ def looks_memory_exceeded(returncode: int, stderr: bytes | None) -> bool:
 
 
 def free_floor_bytes() -> int | None:
-    """空きメモリの下限（全体の 1 割か 1.5GB の大きい方）。全体が分からなければ None。"""
+    """空きメモリの下限＝回答用に残す線（全体の 1 割か 1.5GB の大きい方）。全体が分からなければ None。"""
     total = total_bytes()
-    return max(int(total * _FREE_FRACTION), _FREE_MIN) if total else None
+    return mem_free.answer_reserve_bytes(total) if total else None
 
 
 def memory_ok() -> bool:

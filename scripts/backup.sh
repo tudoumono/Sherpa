@@ -30,7 +30,9 @@ cd "$ROOT"
 # .env の読み方は run-common.sh に一本化（明示指定 ＞ .env ＞ 既定・SHERPA_ENV_FILE 対応）。
 # shellcheck source=scripts/run-common.sh
 . "$ROOT/scripts/run-common.sh"
-sherpa_env_default SHERPA_USERS_DIR SHERPA_DERIVED_DIR SHERPA_BACKUP_DIR SHERPA_COMPOSE_PROJECT COMPOSE_PROJECT_NAME
+# shellcheck source=scripts/lib/restore_space.sh
+. "$ROOT/scripts/lib/restore_space.sh"
+sherpa_env_default SHERPA_BACKUP_DIR SHERPA_COMPOSE_PROJECT COMPOSE_PROJECT_NAME
 
 note()  { echo "・ $*"; }
 ok()    { echo "OK: $*"; }
@@ -43,7 +45,8 @@ usage() {
   --stop          ストア（＋アプリ）が動いていれば止めてから取る（make stop 相当）
   --with-derived  派生物（SHERPA_DERIVED_DIR）も含める（再取り込みで再生成できるので既定は含めない）
   --dry-run       計画だけ表示して何も書かない
-環境変数: SHERPA_BACKUP_DIR（既定 data/backups）/ SHERPA_COMPOSE_PROJECT（既定 sherpa-mvp＝ボリューム名の接頭辞）
+環境変数: SHERPA_BACKUP_DIR（既定 data/backups）/ COMPOSE_PROJECT_NAME（箱の名前。無ければ docker-compose.yml の name）
+          SHERPA_COMPOSE_PROJECT（書くなら COMPOSE_PROJECT_NAME と同じ値。食い違えば何もせずに止まる）
           SHERPA_USERS_DIR / SHERPA_DERIVED_DIR / SHERPA_ENV_FILE（.env の場所）
 EOF
 }
@@ -74,20 +77,33 @@ path_contains() {  # $1 が $2 と同じ、またはその祖先
   [ "$1" = "$2" ] || case "$2" in "$1"/*) return 0 ;; *) return 1 ;; esac
 }
 paths_overlap() { path_contains "$1" "$2" || path_contains "$2" "$1"; }
+effective_dir() {  # $1=変数名 $2=既定。起動と同じ読み方で決めた実効の置き場（絶対パス）
+  local v
+  if ! v="$(sherpa_effective_env "$1")"; then
+    fail "設定ファイルを起動と同じ読み方で読めないため、$1 の実効の値を決められません（どこかで未定義の変数を参照しているなど）: $(sherpa_dotenv_file)"
+    return 1
+  fi
+  abspath "${v:-$2}"
+}
 
-PROJECT="${SHERPA_COMPOSE_PROJECT:-${COMPOSE_PROJECT_NAME:-sherpa-mvp}}"
+if [ -n "${SHERPA_ENV_FILE:-}" ] && [ ! -f "$(sherpa_dotenv_file)" ]; then
+  fail "指定された SHERPA_ENV_FILE がありません: $(sherpa_dotenv_file)（env を欠いた不完全なバックアップは作りません）"
+  exit 1
+fi
+# 置き場の実効の値は、台本の中の変数を代入する前に決める（起動時と同じ環境で読むため）
+# 設定に書かれた置き場（*_SET が空でない）が無ければ、控えを作らずに止める。書かれていない既定の置き場が無いのは、まだ使っていない環境として空で取る。
+USERS_SET="$(sherpa_effective_env SHERPA_USERS_DIR || true)"
+DERIVED_SET="$(sherpa_effective_env SHERPA_DERIVED_DIR || true)"
+USERS="$(effective_dir SHERPA_USERS_DIR data/users)" || { fail "バックアップを中止します（何も書いていません）。"; exit 1; }
+DERIVED="$(effective_dir SHERPA_DERIVED_DIR data/derived)" || { fail "バックアップを中止します（何も書いていません）。"; exit 1; }
+# 控える箱は起動と同じ名前の箱。食い違えば何もせずに止まる。
+sherpa_project || { fail "バックアップを中止します（何も書いていません）。"; exit 2; }
+PROJECT="$SHERPA_PROJECT"
 BACKUP_DIR="$(abspath "${SHERPA_BACKUP_DIR:-data/backups}")"
-USERS="$(abspath "${SHERPA_USERS_DIR:-data/users}")"
-DERIVED="$(abspath "${SHERPA_DERIVED_DIR:-data/derived}")"
 ENV_FILE="$(sherpa_dotenv_file)"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DEST="$BACKUP_DIR/$STAMP"
 VOLUMES=("${PROJECT}_pg" "${PROJECT}_neo4j" "${PROJECT}_es")
-
-if [ -n "${SHERPA_ENV_FILE:-}" ] && [ ! -f "$ENV_FILE" ]; then
-  fail "指定された SHERPA_ENV_FILE がありません: ${ENV_FILE}（env を欠いた不完全なバックアップは作りません）"
-  exit 1
-fi
 
 [[ "$PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || {
   fail "compose project 名が不正です: ${PROJECT}（小文字英数字で始まる英数字・_・- のみ）"; exit 1;
@@ -141,11 +157,7 @@ if { [ -n "$RUNNING" ] || [ -n "$APP_RUNNING" ]; } && [ "$STOP" = 1 ] && [ "$DRY
     # 直後の restore が `volume is in use` で失敗する・RV 実測）。compose 管理下なら down（ボリュームは残る）、
     # それ以外は stop→rm。
     # shellcheck disable=SC2086
-    if [ "$PROJECT" = "${COMPOSE_PROJECT_NAME:-sherpa-mvp}" ] || [ "$PROJECT" = sherpa-mvp ]; then
-      sherpa_compose --profile ocr down >/dev/null 2>&1 || { _docker stop $RUNNING >/dev/null; _docker rm $RUNNING >/dev/null; }
-    else
-      _docker stop $RUNNING >/dev/null; _docker rm $RUNNING >/dev/null
-    fi
+    sherpa_compose --profile ocr down >/dev/null 2>&1 || { _docker stop $RUNNING >/dev/null; _docker rm $RUNNING >/dev/null; }
   fi
   RUNNING="$(running_containers)"
   APP_RUNNING="$(live_matching_pid "$APP_PID_FILE" "$APP_PROC_NEEDLE" 2>/dev/null || true)"
@@ -189,13 +201,17 @@ echo "出力先:        $DEST"
 echo "プロジェクト:  $PROJECT"
 echo "ボリューム:    ${VOLUMES[*]}"
 [ ${#MISSING_VOL[@]} -gt 0 ] && echo "  （存在しないため飛ばす: ${MISSING_VOL[*]}）"
-echo "個人領域:      $USERS$( [ -d "$USERS" ] || echo '  (無し→空の状態として取得)')"
+place_note() {  # $1=置き場 $2=設定に書かれた値
+  [ -d "$1" ] && return 0
+  if [ -n "$2" ]; then echo '  (設定に書かれた置き場が無い→控えを作らずに止まる)'; else echo '  (無し→まだ使っていない置き場として空で取得)'; fi
+}
+echo "個人領域:      $USERS$(place_note "$USERS" "$USERS_SET")"
 if [ "$WITH_DERIVED" = 1 ]; then
-  echo "派生物:        $DERIVED$( [ -d "$DERIVED" ] || echo '  (無し→空の状態として取得)')"
+  echo "派生物:        $DERIVED$(place_note "$DERIVED" "$DERIVED_SET")"
 else
   echo "派生物:        含めない（--with-derived で含める。再取り込みで再生成可）"
 fi
-echo ".env:          $ENV_FILE$( [ -f "$ENV_FILE" ] || echo '  (無し→飛ばす)')"
+echo ".env:          $ENV_FILE$( [ -f "$ENV_FILE" ] || echo '  (無し→控えを作らずに止まる)')"
 echo "ワークイメージ: $IMAGE"
 echo ""
 
@@ -204,7 +220,25 @@ if [ ${#MISSING_VOL[@]} -gt 0 ]; then
     warn "必要な3 volumeが揃っていないため、実行時は失敗します: ${MISSING_VOL[*]}"
   else
     fail "必要な3 volumeが揃っていません: ${MISSING_VOL[*]}"
-    fail "  project 名（SHERPA_COMPOSE_PROJECT / COMPOSE_PROJECT_NAME）を確認してください。不完全なバックアップは作りません。"
+    fail "  箱の名前（COMPOSE_PROJECT_NAME・docker-compose.yml の name）を確認してください。不完全なバックアップは作りません。"
+    exit 1
+  fi
+fi
+
+# 設定ファイルが無い・設定に書かれた置き場が無いときは、中身の無い控えを「完成」にしない。
+PLACE_PROBLEMS=()
+[ -f "$ENV_FILE" ] || PLACE_PROBLEMS+=("設定ファイルがありません: $ENV_FILE")
+if [ -n "$USERS_SET" ] && [ ! -d "$USERS" ]; then PLACE_PROBLEMS+=("設定に書かれた個人領域の置き場がありません（SHERPA_USERS_DIR）: $USERS"); fi
+if [ "$WITH_DERIVED" = 1 ] && [ -n "$DERIVED_SET" ] && [ ! -d "$DERIVED" ]; then
+  PLACE_PROBLEMS+=("設定に書かれた派生物の置き場がありません（SHERPA_DERIVED_DIR）: $DERIVED")
+fi
+if [ ${#PLACE_PROBLEMS[@]} -gt 0 ]; then
+  for p in "${PLACE_PROBLEMS[@]}"; do
+    if [ "$DRY_RUN" = 1 ]; then warn "${p}（実行時は失敗します）"; else fail "$p"; fi
+  done
+  if [ "$DRY_RUN" = 0 ]; then
+    fail "  中身の無い控えになるため作りません（何も書いていません）。設定ファイルの場所（SHERPA_ENV_FILE）と置き場の設定を確かめてください。"
+    fail "  まだ一度も使っていない新しい環境の置き場なら、mkdir -p で空の置き場を作ってから再実行してください。"
     exit 1
   fi
 fi
@@ -238,7 +272,7 @@ MANIFEST="$DEST/MANIFEST"
   echo "project=$PROJECT"
   echo "work_image=$IMAGE"
   echo "users_dir=$USERS"
-  [ "$WITH_DERIVED" = 1 ] && echo "derived_dir=$DERIVED"
+  echo "derived_dir=$DERIVED"
   echo "env_file=$ENV_FILE"
   # 復元先のイメージ版が変わっていると DB ファイル形式が合わないことがあるので、取得時点のイメージ ID を残す。
   for ref in $(grep -E '^\s+image:' "$ROOT/docker-compose.yml" 2>/dev/null | awk '{print $2}'); do
@@ -251,6 +285,7 @@ MANIFEST="$DEST/MANIFEST"
 # 出来た tar は root 所有になり得るので、自分の uid に chown してから 0600 にする（rootless docker
 # なら最初から自分の所有）。--numeric-owner: 復元先で uid/名前の対応が違っても元の uid をそのまま戻す。
 UID_GID="$(id -u):$(id -g)"
+UNPACKED=()   # 展開した後の大きさ（KiB）。復元が空きを比べるのに使う
 for v in "${VOLUMES[@]}"; do
   case " ${MISSING_VOL[*]:-} " in *" $v "*) continue ;; esac
   note "ボリューム $v を退避中..."
@@ -261,20 +296,23 @@ for v in "${VOLUMES[@]}"; do
   fi
   chmod 600 "$DEST/volumes/$v.tar.gz"
   ok "volumes/$v.tar.gz ($(du -h "$DEST/volumes/$v.tar.gz" | cut -f1))"
+  if kb="$(restore_volume_kb "$v")"; then UNPACKED+=("unpacked_kb_${v#"${PROJECT}_"}=$kb"); fi
 done
 
 if [ -d "$USERS" ]; then
   note "個人領域を退避中: $USERS"
   tar czf "$DEST/users.tar.gz" -C "$USERS" .
+  if kb="$(restore_dir_kb "$USERS")"; then UNPACKED+=("unpacked_kb_users=$kb"); fi
   ok "users.tar.gz ($(du -h "$DEST/users.tar.gz" | cut -f1))"
 else
-  warn "個人領域が見つかりません: ${USERS}（SHERPA_USERS_DIR が未設定／別の場所にありませんか？）。空の状態として退避します。"
+  warn "個人領域の既定の置き場がまだありません: ${USERS}（SHERPA_USERS_DIR は設定に書かれていません）。まだ使っていない置き場として空で退避します。"
   tar czf "$DEST/users.tar.gz" --files-from /dev/null
   ok "users.tar.gz（空）"
 fi
 if [ "$WITH_DERIVED" = 1 ] && [ -d "$DERIVED" ]; then
   note "派生物を退避中: $DERIVED"
   tar czf "$DEST/derived.tar.gz" -C "$DERIVED" .
+  if kb="$(restore_dir_kb "$DERIVED")"; then UNPACKED+=("unpacked_kb_derived=$kb"); fi
   ok "derived.tar.gz ($(du -h "$DEST/derived.tar.gz" | cut -f1))"
 elif [ "$WITH_DERIVED" = 1 ]; then
   note "派生物は未作成のため、空の状態として退避します: $DERIVED"
@@ -286,6 +324,8 @@ if [ -f "$ENV_FILE" ]; then
   chmod 600 "$DEST/env"
   ok "env（$ENV_FILE のコピー・0600）"
 fi
+
+if [ ${#UNPACKED[@]} -gt 0 ]; then printf '%s\n' "${UNPACKED[@]}" >> "$MANIFEST"; fi
 
 # sha256 は MANIFEST の末尾に sha256sum 互換形式で並べる（restore が sherpa_sha256_hex で照合する）。
 # BSD xargs に -r が無いので xargs は使わず、配列に集めて空でないときだけ呼ぶ。

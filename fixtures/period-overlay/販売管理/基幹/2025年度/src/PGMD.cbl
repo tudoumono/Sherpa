@@ -1,0 +1,9 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PGMD.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       COPY CPYZ.
+       PROCEDURE DIVISION.
+           CALL 'PGMB'.
+           DISPLAY 'D 2025'.
+           GOBACK.

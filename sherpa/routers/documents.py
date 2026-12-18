@@ -1,6 +1,6 @@
 """文書台帳・原本ダウンロードのエンドポイント: `GET /documents/download`（`download_router`）・`GET /documents` と `GET /admin/es/search`（`documents_router`）。
 `sherpa.api` を import しない。モジュール名が `sherpa/documents.py` と衝突するため、api.py 側は `from sherpa.routers import documents as documents_routes` と別名で import する。
-`doc_download` の fd ベース配信は共有モジュール `sherpa.fd_response`（`sherpa.ext_api` の `/ext/v1/doc` と共用）を使う。
+`doc_download` の fd ベース配信は共有モジュール `sherpa.fd_response`（`sherpa.ext.doc` の `/ext/v1/doc` と共用）を使う。
 設計: docs/design/data.md「秘匿ファイルの扱い」
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from sherpa import doc_ledger, doc_reach, safe_open, scope_infer, store, worlds
 from sherpa import scope as scope_mod
-from sherpa.deps import SCOPE_WALK_TIMEOUT_MESSAGE, _DEFAULT_WORLD, _WORLD_PATTERN, _current_user, _require_admin, _resolve_world, validated_scope
+from sherpa.deps import SCOPE_WALK_TIMEOUT_MESSAGE, _DEFAULT_WORLD, _WORLD_PATTERN, _current_user, _require_admin, _resolve_world, reject_excluded, validated_scope
 from sherpa.fd_response import FdFileResponse, FdOwner, content_disposition
 from sherpa.ingest import text_kind
 
@@ -41,17 +41,6 @@ def _swap_read(world: str):
         yield
 
 
-def _reject_excluded(world: str, rel: str) -> None:
-    """管理者が検索から外している資料は、台帳にあっても配らない（存在を示さず 404）。除外の設定を読めないときは 503。"""
-    from sherpa import path_rules
-    try:
-        hidden = path_rules.rules_for(world).excluded(rel)
-    except path_rules.PathRulesUnavailable:
-        raise HTTPException(503, path_rules.UNAVAILABLE_MESSAGE)
-    if hidden:
-        raise HTTPException(404, "原本が見つかりません（パス不一致／未実在）")
-
-
 @download_router.get("/documents/download", tags=["文書"])
 def doc_download(request: Request, rel: str = Query(...), world: str = Query(_DEFAULT_WORLD, pattern=_WORLD_PATTERN)):
     """根拠の原本をダウンロードする。doc_id＝rel_path（world root 相対）。
@@ -59,7 +48,7 @@ def doc_download(request: Request, rel: str = Query(...), world: str = Query(_DE
     ダウンロードは監査に記録され、記録できなければ許可しない。
     """
     u = _current_user(request)
-    _reject_excluded(world, rel)
+    reject_excluded(world, rel, "原本が見つかりません（パス不一致／未実在）")
     # world_swap_lock_shared は台帳確認の直前から fd の fstat 完了まで保持し、root は取得後に一度だけ解決する
     with _swap_read(world):
         # ① 台帳に完全一致で載っているか、出典の確かめと同じ条件を満たすか（別名は落ちる）・秘匿名を塞ぐ
@@ -138,13 +127,13 @@ def _admin_es_search_endpoint(request: Request,
                                scope_paths: list[str] = Query(default_factory=list),
                                k: int = Query(20, ge=1, le=50)):
     """管理者向けの ES 検索（読み取り専用）。クエリ param `world` は他の API と同じ取込ディレクトリ（world id）。"""
-    from sherpa import documents, es_index
+    from sherpa import documents, es_priority; from sherpa.es import search
     _require_admin(_current_user(request))
     w = _resolve_world(world)
-    sp = validated_scope(w, scope_paths) or None
+    sp = validated_scope(w, scope_paths) or scope_mod.ALL  # 管理者の診断用: フォルダの指定が無ければ全体（明示）
     hits = []
-    es_hits, reason = es_index.search(w, query, scope_paths=sp, k=k, vector=False)
-    if reason in es_index._ES_QUERY_FAILURES:
+    es_hits, reason = search.search(w, query, scope_paths=sp, k=k, vector=False)
+    if reason in es_priority._ES_QUERY_FAILURES:
         raise HTTPException(503, "全文検索のサービスを使えません。システム状態を確認してから、もう一度お試しください")
     from sherpa import path_rules
     sp_eff = path_rules.rules_for(w).extend_scope(sp)  # 「範囲の外でも読む」を足した範囲（ES が足したヒットを落とし直さない）
@@ -166,4 +155,4 @@ def _admin_es_search_endpoint(request: Request,
             if h.get(key) is not None:
                 hit[key] = h[key]
         hits.append(hit)
-    return {"world": w, "query": query, "scope_paths": sp or [], "hits": hits}
+    return {"world": w, "query": query, "scope_paths": [] if scope_mod.is_all(sp) else sp, "hits": hits}

@@ -58,8 +58,8 @@ def test_acc_cache_write_unknown_is_sticky_and_record_passes_null(monkeypatch):
     metering.acc_add({"input_tokens": 5, "cache_write_tokens": 3})
     known, _ = metering.acc_end()
     assert known["cache_write_tokens"] == 10
-    metering.record("intent", "openai", "m", mixed)
-    metering.record("intent", "openai", "m", known)
+    metering.record("chat-plan", "openai", "m", mixed)
+    metering.record("chat-plan", "openai", "m", known)
     assert [c["cache_write_tokens"] for c in got] == [None, 10]
 
 
@@ -123,12 +123,12 @@ def test_record_gating_and_safety(monkeypatch):
     monkeypatch.setattr(ue, "add_usage_event", spy)
 
     # 常時記録: kind/provider/model/tokens/calls/user_id/world 付きで1回（TOGGLE-RM・2026-09-03）。
-    metering.record("intent", "openai", "gpt-4o-mini",
+    metering.record("chat-plan", "openai", "gpt-4o-mini",
                     {"input_tokens": 10, "cached_input_tokens": 3, "output_tokens": 5,
                      "reasoning_output_tokens": 1}, user_id="u1", world="v1", calls=2)
     assert len(calls) == 1
     c = calls[0]
-    assert c["kind"] == "intent" and c["provider"] == "openai" and c["model"] == "gpt-4o-mini"
+    assert c["kind"] == "chat-plan" and c["provider"] == "openai" and c["model"] == "gpt-4o-mini"
     assert c["input_tokens"] == 10 and c["cached_input_tokens"] == 3
     assert c["output_tokens"] == 5 and c["reasoning_output_tokens"] == 1
     assert c["calls"] == 2 and c["user_id"] == "u1" and c["world"] == "v1"
@@ -154,7 +154,7 @@ def test_record_gating_and_safety(monkeypatch):
         raise RuntimeError("insert failed")
 
     monkeypatch.setattr(ue, "add_usage_event", boom)
-    metering.record("intent", "openai", "gpt-4o-mini", {"input_tokens": 1}, calls=1)   # raise しないこと
+    metering.record("chat-plan", "openai", "gpt-4o-mini", {"input_tokens": 1}, calls=1)   # raise しないこと
 
 
 # ---- STAT-3 S2（2026-09-11-利用統計の拡充.md T2）: elapsed_ms ----
@@ -223,7 +223,7 @@ def test_record_conversation_id_defaults_to_none(monkeypatch):
     calls = []
     monkeypatch.setattr(ue, "add_usage_event", lambda **kwargs: calls.append(kwargs))
 
-    metering.record("intent", "openai", "m", {"input_tokens": 1}, calls=1)
+    metering.record("chat-plan", "openai", "m", {"input_tokens": 1}, calls=1)
     assert calls[0]["conversation_id"] is None
 
 
@@ -257,7 +257,7 @@ def test_record_clamp_preserves_none_and_short_values(monkeypatch):
     monkeypatch.setattr(metering, "record", _real_record)   # autouse no-op を戻す
     calls = []
     monkeypatch.setattr(ue, "add_usage_event", lambda **kwargs: calls.append(kwargs))
-    metering.record("intent", "openai", "gpt-4o-mini", {"input_tokens": 1})   # user_id/world 省略＝None
+    metering.record("chat-plan", "openai", "gpt-4o-mini", {"input_tokens": 1})   # user_id/world 省略＝None
     c = calls[0]
     assert c["user_id"] is None and c["world"] is None
     assert c["model"] == "gpt-4o-mini"   # 短い値はそのまま
@@ -310,7 +310,7 @@ def test_suppress_blocks_record_and_restores(monkeypatch):
         metering.record("extract", "openai", "m", {"input_tokens": 1})
         with metering.suppress():   # ネスト再入
             metering.record("propose", "openai", "m", {"input_tokens": 1})
-        metering.record("intent", "openai", "m", {"input_tokens": 1})   # 内側を抜けても外側の抑止が生きる
+        metering.record("chat-plan", "openai", "m", {"input_tokens": 1})   # 内側を抜けても外側の抑止が生きる
     assert calls == []
     metering.record("extract", "openai", "m", {"input_tokens": 2})      # スコープ外＝通常どおり記録
     assert len(calls) == 1 and calls[0]["kind"] == "extract"
@@ -359,7 +359,7 @@ def test_record_omits_world_when_absent(monkeypatch, caplog):
     monkeypatch.setattr(metering, "record", _real_record)
     monkeypatch.setattr(metering._ue, "add_usage_event", lambda **kw: None)
     with caplog.at_level("INFO", logger="sherpa.usage"):
-        metering.record("intent", "openai", "m", {"input_tokens": 1}, calls=1)   # world 省略
+        metering.record("chat-plan", "openai", "m", {"input_tokens": 1}, calls=1)   # world 省略
     msg = caplog.records[0].message
     assert "world=" not in msg
 
@@ -374,7 +374,7 @@ def test_record_usage_log_never_raises_even_if_logger_broken(monkeypatch, caplog
         raise RuntimeError("logging exploded")
 
     monkeypatch.setattr(metering._usage_log, "info", boom)
-    metering.record("intent", "openai", "m", {"input_tokens": 1}, calls=1)   # raise しないこと
+    metering.record("chat-plan", "openai", "m", {"input_tokens": 1}, calls=1)   # raise しないこと
     assert len(calls) == 1   # DB 記録自体は行われている
 
 

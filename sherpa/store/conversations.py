@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from psycopg.types.json import Json
 
+from . import chat_runs, usage_deleted
 from .db import _connect, _ensure
 from .turn_metrics import upsert_best_effort as _turn_metrics_upsert_best_effort
 
@@ -27,22 +28,28 @@ def create_conversation(user_id="admin", world="v1", title=None) -> dict:
 
 
 def add_message(conversation_id, role, content="", lens=None,
-                route=None, trace=None, answer=None, personal=False) -> dict:
+                route=None, trace=None, answer=None, personal=False, sent_to=None, drop_session=False) -> dict:
     """メッセージを1件追加し、会話の updated_at を進める。personal=True はそのターンが個人利用（sanitized share 用）。
+    `sent_to` は質問の送り先の印（`sherpa/send_target.py`）。`drop_session=True` なら、同じトランザクションで前のセッションの番号を消す。
     role='assistant' かつ answer が dict のとき、同じトランザクションで `turn_metrics`/`turn_tool_stats` へも書く。この書込は `upsert_best_effort` が savepoint で保護するため、失敗してもメッセージ保存は失敗させない。
+    守ること: 実行中のターンに結び付いたスレッド（`chat_runs.bind_turn`）からは、そのターンがまだ自分の実行中のときだけ書く（違えば `chat_runs.TurnNotOwned`・何も書かない）。
     """
     _ensure()
     with _connect() as c:
+        chat_runs.lock_own_turn(c)
         row = c.execute(
-            "INSERT INTO messages (conversation_id, role, content, lens, route, trace, answer, personal) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+            "INSERT INTO messages (conversation_id, role, content, lens, route, trace, answer, personal, sent_to) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
             "RETURNING id, conversation_id, role, content, lens, route, trace, answer, personal, created_at",
             (conversation_id, role, content, lens,
              Json(route) if route is not None else None,
              Json(trace) if trace is not None else None,
-             Json(answer) if answer is not None else None, personal),
+             Json(answer) if answer is not None else None, personal, sent_to),
         ).fetchone()
         c.execute("UPDATE conversations SET updated_at=now() WHERE id=%s", (conversation_id,))
+        if drop_session:
+            c.execute("UPDATE conversations SET codex_session_id=NULL, codex_session_sent_to=NULL WHERE id=%s",
+                      (conversation_id,))
         if role == "assistant" and isinstance(answer, dict):
             _turn_metrics_upsert_best_effort(
                 c, message_id=row["id"], conversation_id=conversation_id,
@@ -78,12 +85,14 @@ def append_answer_notice(message_id, kind: str, text: str, *, unrecorded: bool =
 
 
 def recent_messages(conversation_id, limit) -> list:
-    """直近 `limit` 件のメッセージを軽量に返す（id/role/content のみ・時系列昇順・履歴の読み込み用）。"""
+    """直近 `limit` 件のメッセージを軽量に返す（時系列昇順・履歴の読み込み用）。`sent_to` は質問の送り先の印、
+    `answered_by` は印の無い前の版の回答に残る接続先の種類（`activity.settings.config`）。
+    """
     _ensure()
     with _connect() as c:
         rows = c.execute(
-            "SELECT id, role, content FROM messages WHERE conversation_id=%s "
-            "ORDER BY id DESC LIMIT %s", (conversation_id, limit),
+            "SELECT id, role, content, sent_to, answer->'activity'->'settings'->>'config' AS answered_by "
+            "FROM messages WHERE conversation_id=%s ORDER BY id DESC LIMIT %s", (conversation_id, limit),
         ).fetchall()
     return list(reversed(rows))
 
@@ -184,26 +193,30 @@ def search_conversations(user_id, q) -> list:
     with _connect() as c:
         rows = _visible_conversations_rows(c, user_id, _DEFAULT_LIST_LIMIT)
         msg_src_by_cid: dict = {}  # 可視行 id -> 本文を読みに行く先（own は自分自身・received_share は元会話）。
+        shared_src_ids: set = set()
         for r in rows:
             if r["origin"] == "received_share":
                 resolved, _status = _resolve_received_share_msg_src(
                     c, user_id, r["share_id"], r["source_conversation_id"])
                 if resolved is not None:
                     msg_src_by_cid[r["id"]] = resolved
+                    shared_src_ids.add(resolved)
             else:
                 msg_src_by_cid[r["id"]] = r["id"]
         content_hits: dict = {}  # 本文所在 id -> 抜粋（複数一致は id が最大＝最新を採用）。
         msg_src_ids = sorted(set(msg_src_by_cid.values()))
+        own_src_ids = sorted(set(msg_src_ids) - shared_src_ids)
         if msg_src_ids:
             # ILIKE の `%`/`_` とエスケープ文字自身をリテラル化する。
             escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             like = f"%{escaped}%"
+            # 守ること: 受領共有の元会話は個人の行を本文と同じ 1 つの文で除く。
             msg_rows = c.execute(
                 "SELECT conversation_id, content, answer->>'headline' AS headline FROM messages "
-                "WHERE conversation_id = ANY(%s) "
+                "WHERE (conversation_id = ANY(%s) OR (conversation_id = ANY(%s) AND personal IS NOT TRUE)) "
                 "  AND (content ILIKE %s ESCAPE '\\' OR answer->>'headline' ILIKE %s ESCAPE '\\') "
                 "ORDER BY id DESC",
-                (msg_src_ids, like, like),
+                (own_src_ids, sorted(shared_src_ids), like, like),
             ).fetchall()
             for mr in msg_rows:
                 cid = mr["conversation_id"]
@@ -228,17 +241,27 @@ def search_conversations(user_id, q) -> list:
         return out
 
 
+class ConversationBusy(RuntimeError):
+    """削除しようとした会話に、終わっていないチャットのターン（予約・公開済み・実行中）がある。"""
+
+
 def delete_conversation(conversation_id, user_id="admin") -> bool:
     """会話を削除する（所有者一致のみ）。
     生きた受領共有ラッパー（origin='received_share' AND deleted_at IS NULL）が `source_conversation_id` として参照している場合は soft delete（deleted_at=now()）にとどめ、無ければ物理削除する（messages は FK CASCADE）。取消・期限切れのアクセス遮断には影響しない。
-    `accept_share` との競合防止のため、対象行を `SELECT ... FOR UPDATE` でロックしてから wrapper 有無の判定と削除を行う。
+    ① 受付の lock（`chat_runs._lock_admission`）② 対象行を `SELECT ... FOR UPDATE`（`accept_share` と直列化）③ 自分の会話に終わっていないターンがあれば何も変えずに `ConversationBusy` ④ wrapper 有無の判定と削除。
+    物理削除では、終わったチャットの実行記録を同じトランザクションで消し、連鎖削除の前に会話の利用量の合計を `usage_events` へ残す（`usage_deleted`・書けなければ例外で会話も消さない）。
+    守ること: lock は受付と同じ順（受付の lock → 会話の行）で取る。
     """
     _ensure()
+    chat_runs._ensure_table()
     with _connect() as c:
+        chat_runs._lock_admission(c)
         locked = c.execute(
-            "SELECT id FROM conversations WHERE id=%s FOR UPDATE", (conversation_id,)).fetchone()
+            "SELECT id, user_id FROM conversations WHERE id=%s FOR UPDATE", (conversation_id,)).fetchone()
         if not locked:
             return False
+        if locked["user_id"] == user_id and chat_runs.has_unfinished_of_conversation(c, conversation_id):
+            raise ConversationBusy(f"終わっていないターンがあります: conversation_id={conversation_id}")
         has_live_wrapper = c.execute(
             "SELECT 1 FROM conversations WHERE source_conversation_id=%s "
             "  AND origin='received_share' AND deleted_at IS NULL LIMIT 1",
@@ -258,6 +281,9 @@ def delete_conversation(conversation_id, user_id="admin") -> bool:
                 c.execute("DELETE FROM investigation_records WHERE conversation_id=%s",
                           (conversation_id,))
         else:
+            if locked["user_id"] == user_id:
+                chat_runs.delete_finished_of_conversation(c, conversation_id)
+                usage_deleted.keep_usage_before_delete(c, conversation_id)
             n = c.execute("DELETE FROM conversations WHERE id=%s AND user_id=%s",
                           (conversation_id, user_id)).rowcount
     return n > 0
@@ -283,11 +309,35 @@ def rename_conversation(conversation_id, title, user_id="admin") -> bool:
     return n > 0
 
 
-def set_session_id(conversation_id, session_id) -> None:
+def set_session_id(conversation_id, session_id, sent_to=None) -> None:
+    """会話に Codex のセッションの番号と、その送り先の印を一緒に保存する。"""
     _ensure()
     with _connect() as c:
-        c.execute("UPDATE conversations SET codex_session_id=%s WHERE id=%s",
-                  (session_id, conversation_id))
+        c.execute("UPDATE conversations SET codex_session_id=%s, codex_session_sent_to=%s WHERE id=%s",
+                  (session_id, sent_to, conversation_id))
+
+
+def get_session(conversation_id) -> tuple[str | None, str | None]:
+    """会話に紐づく直近の `(セッションの番号, その送り先の印)`。無ければ `(None, None)`。"""
+    _ensure()
+    with _connect() as c:
+        row = c.execute("SELECT codex_session_id, codex_session_sent_to FROM conversations WHERE id=%s",
+                        (conversation_id,)).fetchone()
+        return (row["codex_session_id"], row["codex_session_sent_to"]) if row else (None, None)
+
+
+def question_targets(conversation_id) -> list[dict]:
+    """会話の全部の質問の送り先の手掛かり（時系列昇順）。`sent_to` は質問の印、`answered_by` は直後の回答に残る接続先の種類（回答が無ければ None）。
+    印の無い前の版のセッションを続けてよいかの判定に使う。
+    """
+    _ensure()
+    with _connect() as c:
+        return c.execute(
+            "SELECT m.sent_to, CASE WHEN m.next_role='assistant' THEN m.next_config END AS answered_by FROM ("
+            "  SELECT id, role, sent_to, LEAD(role) OVER w AS next_role, "
+            "    LEAD(answer->'activity'->'settings'->>'config') OVER w AS next_config "
+            "  FROM messages WHERE conversation_id=%s WINDOW w AS (ORDER BY id)) m "
+            "WHERE m.role='user' ORDER BY m.id", (conversation_id,)).fetchall()
 
 
 def get_session_id(conversation_id) -> str | None:

@@ -1,0 +1,66 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "neighbors": [],
+     "error_code": "graph_internal_error"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "neighbors": [],
+     "error_code": "graph_internal_error"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…c849aebe",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…e369a631",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "text": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "lens_service: neighbor_cards_graph_only 取得に失敗（回復不可）: ClientError errno=None"
+  ],
+  [
+   "WARNING",
+   "lens_service: neighbor_cards 取得に失敗（回復不可）: ClientError errno=None"
+  ]
+ ]
+}

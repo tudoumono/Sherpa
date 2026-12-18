@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import pytest
+
 from sherpa import model_catalog
 
 
@@ -188,81 +190,49 @@ def test_resolve_model_embed_covers_ollama_too(monkeypatch):
     """OpenAI だけでなく Ollama の埋め込みもカタログへ配線されている
     （`sherpa/embeddings.py::cfg` の L() が使う）。"""
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {})
-    assert model_catalog.resolve_model("ollama", "embed", None) == "nomic-embed-text"
+    assert model_catalog.resolve_model("ollama", "embed", None) == "bge-m3"
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {
         "model_catalog": {"ollama": {"embed": {"allowed": ["custom-embed"], "default": "custom-embed"}}}})
     assert model_catalog.resolve_model("ollama", "embed", None) == "custom-embed"
 
 
-# ---- render 用途（L5 残課題の是正: LLM 成形＝llm_render.py が extract セルを共用していた件）---------
+# ---- render 用途（rag.md の LLM 成形）---------
 
-def test_render_usage_is_registered_but_absent_from_default_catalog():
-    """`render` は `USAGES` に登録するが、openai/codex は `route` と同型で `_DEFAULT_CATALOG`
-    に持たせない（静的な既定値を置くと、admin が extract 側だけ変更した場合にフォールバックが
-    追随しなくなるため・`resolve_model` が動的に extract の解決結果へフォールバックする設計）。
-
-    ollama だけは**空セル**（`allowed=[]`／`default=""`）を持つ（#48 是正）: 管理画面の
-    「使えるモデル」表は、対象セルが `_DEFAULT_CATALOG` に無い（＝`effective` に無い）と
-    「一覧を編集」ボタン自体が出ず、admin が一度も触れないセルを永遠に編集できない
-    （route と同じ扱いのまま放置すると Ollama 構成で render 用途を設定する手段が無くなる）。
-    空セルなら `resolve_model` の動的フォールバックは変わらない（下の
-    `test_resolve_model_render_falls_back_to_extract_when_unset` が固定）まま、UI からだけ編集可能になる。"""
-    assert "render" in model_catalog.USAGES
-    for provider, provider_cells in model_catalog._DEFAULT_CATALOG.items():
-        if provider == "ollama":
-            assert provider_cells["render"] == {"allowed": [], "default": ""}
-        else:
-            assert "render" not in provider_cells
-
-
-def test_resolve_model_render_falls_back_to_extract_when_unset(monkeypatch):
-    """render を一度も設定していなければ、extract の解決結果と完全に同一の値になる
-    （組み込み既定・管理者上書きのどちらでも追随する）。"""
+def test_render_has_its_own_builtin_default_and_extract_is_gone(monkeypatch):
+    """`render` は openai・ollama に自分の組み込み既定を持ち、旧 `extract` の用途は無い。"""
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {})
-    for provider in ("openai", "ollama"):
-        assert (model_catalog.resolve_model(provider, "render", None)
-                == model_catalog.resolve_model(provider, "extract", None))
-
-    monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {
-        "model_catalog": {"openai": {"extract": {"allowed": ["custom-extract"], "default": "custom-extract"}}}})
-    assert model_catalog.resolve_model("openai", "render", None) == "custom-extract"
+    assert "render" in model_catalog.USAGES and "extract" not in model_catalog.USAGES
+    assert model_catalog.resolve_model("openai", "render", None) == "gpt-5.5"
+    assert model_catalog.resolve_model("ollama", "render", None) == "qwen2.5"
+    assert all("extract" not in cells for cells in model_catalog._DEFAULT_CATALOG.values())
 
 
 def test_resolve_model_render_uses_its_own_cell_when_configured(monkeypatch):
-    """管理者が render を明示的に設定すれば、extract とは独立した値を使う（分離できる）。"""
+    """管理者が render を設定すればその値を使う。"""
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {
-        "model_catalog": {"openai": {
-            "extract": {"allowed": ["custom-extract"], "default": "custom-extract"},
-            "render": {"allowed": ["custom-render"], "default": "custom-render"},
-        }}})
+        "model_catalog": {"openai": {"render": {"allowed": ["custom-render"], "default": "custom-render"}}}})
     assert model_catalog.resolve_model("openai", "render", None) == "custom-render"
-    assert model_catalog.resolve_model("openai", "extract", None) == "custom-extract"
 
 
-def test_ollama_render_can_be_configured_from_the_empty_builtin_cell(monkeypatch):
-    """#48: Ollama 構成でも render 用途のモデルを管理画面から設定できる（`_DEFAULT_CATALOG` の
-    空セルが `validate_catalog` の保存対象になり、`resolve_model` がその値をそのまま使う）。"""
+def test_ollama_render_can_be_configured(monkeypatch):
+    """Ollama 構成でも render 用途のモデルを管理画面から設定できる（`validate_catalog` の保存対象になり、`resolve_model` がその値を使う）。"""
     saved = model_catalog.validate_catalog(
         {"ollama": {"render": {"allowed": ["gemma3:latest"], "default": "gemma3:latest"}}})
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {"model_catalog": saved})
     assert model_catalog.resolve_model("ollama", "render", None) == "gemma3:latest"
-    # extract 側は無関係のまま（render を設定しても extract の解決には影響しない）。
-    assert model_catalog.resolve_model("ollama", "extract", None) == "qwen2.5"
 
 
-def test_hardcoded_fallback_render_is_empty_by_design():
-    """`render` は組み込み既定を持たない＝`hardcoded_fallback` 単体では空文字（フォールバック連鎖は
-    `resolve_model` 側の責務）。"""
-    assert model_catalog.hardcoded_fallback("openai", "render") == ""
+@pytest.mark.parametrize("usage", ["extract", "intent"])
+def test_validate_catalog_rejects_retired_usage_cells(usage):
+    """撤去した用途（`extract`・`intent`）のセルは保存の検証で拒否する。"""
+    with pytest.raises(ValueError):
+        model_catalog.validate_catalog({"openai": {usage: {"allowed": ["gpt-5.5"], "default": "gpt-5.5"}}})
 
 
-def test_validate_catalog_accepts_legacy_extract_cell_passthrough():
-    """GRAPH-SRC 是正（2026-09-05）: 既存 DB の extract セル（レガシー）を含むカタログを
-    保存し直しても拒否しない（拒否すると管理画面の設定保存が全滅する・実環境で観測）。
-    値は素通し＝render→extract フォールバックの読み取り元として保持される。"""
-    from sherpa import model_catalog as mc
-    cat = {"openai": {"extract": {"allowed": ["gpt-5.5"], "default": "gpt-5.5"}}}
-    out = mc.validate_catalog(cat)
-    assert out["openai"]["extract"]["default"] == "gpt-5.5"
-
-
+def test_retired_usage_cell_saved_in_db_is_not_in_effective_catalog_nor_wanted_by_ollama_probe():
+    from sherpa.routers import ollama_probe
+    sys_s = {"model_catalog": {"ollama": {"intent": {"allowed": ["only-retired:7b"], "default": "only-retired:7b"},
+                                          "chat": {"allowed": ["llama3"], "default": "llama3"}}}}
+    cat = model_catalog.get_catalog(sys_s)
+    assert "intent" not in cat["ollama"] and "intent" not in cat["openai"]
+    assert "only-retired:7b" not in ollama_probe.wanted_models(sys_s, ("127.0.0.1", 11434))

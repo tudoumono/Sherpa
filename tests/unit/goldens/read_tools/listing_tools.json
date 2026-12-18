@@ -1,0 +1,284 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "count": 3,
+     "offset": 0,
+     "docs": [
+      {
+       "rel_path": "sysA/docs/料金設計.md",
+       "doctype": "設計書",
+       "state": "ready"
+      },
+      {
+       "rel_path": "sysA/src/calc.cbl",
+       "doctype": "cobol",
+       "state": "unknown"
+      },
+      {
+       "rel_path": "sysB/docs/運用手順.md",
+       "doctype": "設計書",
+       "state": "ready"
+      }
+     ],
+     "truncated": false,
+     "next_offset": null
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysA/src/calc.cbl",
+     "sysB/docs/運用手順.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "count": 2,
+     "offset": 0,
+     "docs": [
+      {
+       "rel_path": "sysA/docs/料金設計.md",
+       "doctype": "設計書",
+       "state": "ready"
+      }
+     ],
+     "truncated": true,
+     "next_offset": 1
+    },
+    [
+     "sysA/docs/料金設計.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "raise": "OperationalError: database unavailable (fake)"
+  },
+  {
+   "ret": [
+    {
+     "count": 2,
+     "offset": 0,
+     "paths": [
+      "sysA/docs/料金設計.md",
+      "sysB/docs/運用手順.md"
+     ],
+     "truncated": false,
+     "next_offset": null,
+     "generation": "walk",
+     "notice": "資料フォルダを歩いて出した一覧なので、ページの間で一覧が変わることがある。"
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysB/docs/運用手順.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "path_prefix": "",
+     "depth": 3,
+     "count": 5,
+     "offset": 0,
+     "folders": [
+      {
+       "path": "sysA",
+       "depth": 1,
+       "direct_files": 0,
+       "total_files": 2,
+       "subfolders": 2,
+       "truncated": false
+      },
+      {
+       "path": "sysA/docs",
+       "depth": 2,
+       "direct_files": 1,
+       "total_files": 1,
+       "subfolders": 0,
+       "truncated": false
+      },
+      {
+       "path": "sysA/src",
+       "depth": 2,
+       "direct_files": 1,
+       "total_files": 1,
+       "subfolders": 0,
+       "truncated": false
+      },
+      {
+       "path": "sysB",
+       "depth": 1,
+       "direct_files": 0,
+       "total_files": 1,
+       "subfolders": 1,
+       "truncated": false
+      },
+      {
+       "path": "sysB/docs",
+       "depth": 2,
+       "direct_files": 1,
+       "total_files": 1,
+       "subfolders": 0,
+       "truncated": false
+      }
+     ],
+     "folders_truncated": false,
+     "next_offset": null
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "path_prefix": "",
+     "depth": 3,
+     "count": 3,
+     "offset": 0,
+     "folders": [
+      {
+       "path": "sysA",
+       "depth": 1,
+       "direct_files": 0,
+       "total_files": 2,
+       "subfolders": 2,
+       "truncated": false
+      },
+      {
+       "path": "sysA/docs",
+       "depth": 2,
+       "direct_files": 1,
+       "total_files": 1,
+       "subfolders": 0,
+       "truncated": false
+      },
+      {
+       "path": "sysA/src",
+       "depth": 2,
+       "direct_files": 1,
+       "total_files": 1,
+       "subfolders": 0,
+       "truncated": false
+      }
+     ],
+     "folders_truncated": false,
+     "next_offset": null
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "iter_world_documents: 秘匿名のため対象外にしました（doctype=対象外 ext=.env）"
+  ],
+  [
+   "WARNING",
+   "last_run_flags: world=rt-golden 直近 ingest run の取得に失敗しました: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "iter_world_documents: 秘匿名のため対象外にしました（doctype=対象外 ext=.env）"
+  ],
+  [
+   "WARNING",
+   "last_run_flags: world=rt-golden 直近 ingest run の取得に失敗しました: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "iter_world_documents: 秘匿名のため対象外にしました（doctype=対象外 ext=.env）"
+  ],
+  [
+   "WARNING",
+   "last_run_flags: world=rt-golden 直近 ingest run の取得に失敗しました: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "iter_world_documents: 秘匿名のため対象外にしました（doctype=対象外 ext=.env）"
+  ],
+  [
+   "WARNING",
+   "last_run_flags: world=rt-golden 直近 ingest run の取得に失敗しました: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "iter_world_documents: 秘匿名のため対象外にしました（doctype=対象外 ext=.env）"
+  ],
+  [
+   "WARNING",
+   "last_run_flags: world=rt-golden 直近 ingest run の取得に失敗しました: database unavailable (fake)"
+  ]
+ ]
+}

@@ -56,12 +56,34 @@ def initial_admin_password() -> str:
     return os.environ.get("SHERPA_ADMIN_PASSWORD") or DEFAULT_ADMIN_PASSWORD
 
 
+AUTH_MODES = ("cookie", "disabled", "front_header")
+
+
+def auth_mode_setting() -> str:
+    """`SHERPA_AUTH_MODE` の値（前後の空白を除いて小文字）。未設定は空文字。3 つの値以外もそのまま返す。"""
+    return os.environ.get("SHERPA_AUTH_MODE", "").strip().lower()
+
+
+def legacy_disabled_flag() -> bool:
+    """`SHERPA_AUTH_DISABLED` が真（1/true/yes）か。"""
+    return os.environ.get("SHERPA_AUTH_DISABLED", "").lower() in ("1", "true", "yes")
+
+
 def auth_disabled() -> bool:
-    """開発・テスト互換モード。`SHERPA_AUTH_DISABLED=1` の明示時だけ合成 admin を返す。
+    """開発・テスト互換モード（合成 admin を返す形）か。
 
     本番プロファイル（`SHERPA_ENV` が prod/production）では常に False（毎リクエスト呼ばれるためログは出さない）。
+    `SHERPA_AUTH_MODE` が空なら `SHERPA_AUTH_DISABLED` で決め、そうでなければ `disabled` のときだけ True。
     """
     env = os.environ.get("SHERPA_ENV", "").strip().lower()
     if env in ("prod", "production"):
         return False
-    return os.environ.get("SHERPA_AUTH_DISABLED", "").lower() in ("1", "true", "yes")
+    mode = auth_mode_setting()
+    if not mode:
+        return legacy_disabled_flag()
+    return mode == "disabled"
+
+
+def front_header_mode() -> bool:
+    """前段のサーバーが付けたヘッダーで本人を決める形（`SHERPA_AUTH_MODE=front_header`）か。本番プロファイルでも有効。"""
+    return auth_mode_setting() == "front_header"

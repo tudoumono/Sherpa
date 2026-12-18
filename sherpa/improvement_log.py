@@ -2,9 +2,11 @@
 
 所要時間（`messages.answer.duration_ms`）以外は、既存の Execution Event（`messages.trace`）と `messages.answer`（出典・Evidence Packet・
 usage）を集計するだけ。管理者向けエクスポート（`routers/improvement_log.py`）が集計関数を使う。
-個人 workspace 参照ターン・sanitized share の複製・論理削除済み会話は `fetch_export_rows` の時点で除外済み。
+個人 workspace 参照ターン・sanitized share の複製・論理削除済み会話は `ExportScan` の時点で除外済み。
 """
 from __future__ import annotations
+
+from . import answer_kinds
 
 # 無条件に honest failure（答えられなかった／根拠不足で断った）とみなす stop_reason の2値。それ以外は evidence_selected/investigation_status の条件で判定する
 HONEST_FAILURE_STOP_REASONS = ("evidence_verification_failed", "evaluation_blocked")
@@ -14,7 +16,7 @@ _INVESTIGATION_STATUS_COMPLETED = "sufficient"
 # evidence_selected==0 のフォールバック判定（`is_honest_failure`）からも除外する
 INCOMPLETE_STOP_REASONS = ("truncated", "content_filtered", "unknown", "refusal", "tools_per_turn_exceeded")
 # 検索を伴うレンズだけを honest_failure 判定の対象にする
-_KNOWLEDGE_LENSES = ("investigate", "qa", "impact", "troubleshoot")
+_KNOWLEDGE_LENSES = answer_kinds.names("honest_failure", order=("investigate", "qa", "impact", "troubleshoot"))
 # 現在コードが生成しうる stop_reason の閉じた語彙。`_resolve_stop_reason` は語彙に無い値・非文字列を `"unknown"` へ正規化する
 _KNOWN_STOP_REASONS = frozenset(HONEST_FAILURE_STOP_REASONS) | frozenset(INCOMPLETE_STOP_REASONS) | {
     "no_tool_calls", "evaluation_sufficient", "turns_exhausted", "budget_exceeded",
@@ -25,13 +27,14 @@ _KNOWN_STOP_REASONS = frozenset(HONEST_FAILURE_STOP_REASONS) | frozenset(INCOMPL
 _TOOL_CALL_LABELS = frozenset({
     "資料の一覧を確認", "資料を検索（語句そのまま）", "資料を検索（全文/日本語）", "資料を検索（全文）",
     "資料を検索（grep）",
-    "ファイル名で検索", "フォルダ構成を確認",
+    "ファイル名で検索", "フォルダ構成を確認", "名前からソースを探す",
     "該当箇所を精読", "文書を通読", "見出し構造を確認", "関係グラフをたどる", "影響調査の起点を探す", "影響先をたどる", "世代間の差分を比較",
     # 原本読取ツールのラベル（`agentic_search._ORIGINAL_READ_LABELS`/`providers/codex/provider.py` の tlabel 辞書と同じ文言）。
     # 「原本のシート一覧を確認」は本文を読まないため `_FILES_READ_LABEL` には含めない
     "原本のシート一覧を確認",
     "原本を読む（Excel）", "原本を読む（Word）", "原本を読む（PowerPoint）", "原本を読む（PDF）",
     "原本を読む（先頭）",
+    "個人ファイルを検索", "個人ファイルを読む",
     "調査台帳に項目を登録", "調査台帳の項目を更新", "調査台帳の状態を確認",
     "回答前に中間の見直しを記録",
     "ユーザに確認",
@@ -40,7 +43,7 @@ _TOOL_CALL_LABELS = frozenset({
 _FILES_READ_LABEL = frozenset({
     "該当箇所を精読", "文書を通読",
     "原本を読む（Excel）", "原本を読む（Word）", "原本を読む（PowerPoint）", "原本を読む（PDF）",
-    "原本を読む（先頭）",
+    "原本を読む（先頭）", "個人ファイルを読む",
 })
 # v1 trace の要約ノードの id（保存済みの過去メッセージを読むために残す）
 _V1_TRACE_OMITTED_NODE_ID = "trace-omitted"
@@ -243,7 +246,7 @@ _EXPORT_PAGE = 500
 
 
 def _has_more_clean_rows(time_from, cursor_id) -> bool:
-    """`cursor_id` より古い側に、個人情報除外を通過する行が1件でも残っているか（`fetch_export_rows` の上限到達時の probe 用）。"""
+    """`cursor_id` より古い側に、個人情報除外を通過する行が1件でも残っているか（`ExportScan` の上限到達時の probe 用）。"""
     from sherpa import store
 
     while True:
@@ -261,7 +264,7 @@ class ExportScan:
     """`time_from` 以降の改善ログ対象メッセージを新しい順（id 降順）に、1ページ分ずつ返す走査。
 
     `store.list_export_messages` をキーセット方式でページングし、個人情報由来の行を除外する。`batches()` を読み切ったあとの `truncated` は、
-    `output_cap` に達し、除外後も後続候補が残っているか（`_has_more_clean_rows`）を表す。全行をメモリに持たないための入口で、`fetch_export_rows` はこれを束ねた一括版。
+    `output_cap` に達し、除外後も後続候補が残っているか（`_has_more_clean_rows`）を表す。全行をメモリに持たないための入口。
     """
 
     def __init__(self, *, time_from, output_cap: int):
@@ -294,15 +297,6 @@ class ExportScan:
             cursor_id = batch[-1]["id"]
             if len(batch) < _EXPORT_PAGE:
                 return
-
-
-def fetch_export_rows(*, time_from, output_cap: int) -> tuple[list[dict], bool]:
-    """`ExportScan` を読み切って `(rows, truncated)` を返す一括版。`truncated` は `output_cap` に達したうえで後続候補が残るとき True。"""
-    scan = ExportScan(time_from=time_from, output_cap=output_cap)
-    rows = [r for batch in scan.batches() for r in batch]
-    return rows, scan.truncated
-
-
 
 
 # 評価画面（`routers/feedback_admin.py`）が使う。母集団は改善ログの書き出しと同じ除外（個人由来・共有の複製・削除済み会話）。

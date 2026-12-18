@@ -9,7 +9,7 @@ xlsx/docx/pptx を zip+XML として直接読み、次のマーカーが実在�
 - pptx: 非表示スライド（``p:sld/@show="0"``）／スライド内シェイプの位置・塗り・テキスト有無
   （前面図形による覆い・スライド外配置の判定材料）
 
-``sherpa/`` の取り込みパイプライン（``evidence_spike.py``・``arms/ooxml_arm.py``。L3 レーンが並行して
+``sherpa/`` の取り込みパイプライン（``sherpa/ingest/evidence/``・``arms/ooxml_arm.py``。L3 レーンが並行して
 書き換え中）には一切依存しない。ここで扱うのは「原本にその表現が存在するか」という一次事実のみで、
 sherpa 側がそれを Evidence IR にどう取り込むかの検証は ``tests/unit/test_deprecation_marker_acceptance.py``
 の役割（責務分離）。

@@ -1,0 +1,799 @@
+{
+ "bulk_batches": [
+  {
+   "ctype": "application/x-ndjson",
+   "docs": 20,
+   "first_id": "4期/01_標準/消費税法.md#1",
+   "refresh": true
+  }
+ ],
+ "bulk_docs": [
+  {
+   "_id": "4期/01_標準/消費税法.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/01_標準/消費税法.md",
+    "embedding": [
+     124,
+     86,
+     -38,
+     60,
+     11,
+     3,
+     127,
+     -120
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/01_標準"
+    ],
+    "text": "# 消費税法\n\n税率に関する法令上の規約。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/01_標準/経理コーディング規約.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/01_標準/経理コーディング規約.md",
+    "embedding": [
+     83,
+     51,
+     51,
+     4,
+     -127,
+     17,
+     -4,
+     -49
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/01_標準"
+    ],
+    "text": "# 経理コーディング規約\n\n経理システムのコーディング規約。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/01_標準/設計標準.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/01_標準/設計標準.md",
+    "embedding": [
+     -26,
+     -124,
+     -15,
+     -52,
+     -127,
+     -10,
+     83,
+     -78
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/01_標準"
+    ],
+    "text": "# 設計標準\n\n設計の標準。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_保守/03_運用手順/月次手数料バッチ運用手順.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_保守/03_運用手順/月次手数料バッチ運用手順.md",
+    "embedding": [
+     117,
+     124,
+     74,
+     127,
+     80,
+     -10,
+     -118,
+     99
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_保守",
+     "4期/02_保守/03_運用手順"
+    ],
+    "text": "# 月次手数料バッチ運用手順\n\n> Office 由来文書の決定的MD（テスト用サンプル文書・正解つき）。月次手数料バッチ MONTHLY の運用・障害一次対応を定める。\n\n## 1. 対象ジョブ\n\n月次手数料バッチ MONTHLY は代理店支払（AGENTPAY）と手数料計算（COMMISUP）を順に実行する。\nAGENTPAY は COMMISUP を呼び出し、COMMISUP が手数料計算（FEECALC, COPY FEE-CPY）を呼び出すため、\n手数料率改定の直後は特に注意する。\n\n## 2. 実行手順\n\n1. 前月の実績集計が完了していることを確認する。\n2. MONTHLY をサブミットする。\n3. STEP1（COMMISUP）→ STEP2（AGENTPAY）の正常終了を確認する。\n\n## 3. 障害一次対応（ABEND）\n\n- MONTHLY の手数料計算ステップで ABEND した場合、まず FEE-CPY の改版有無と FEE-RATE の値を確認する。\n- 過去に手数料率改定起因の同種障害（手数料率改定障害記録）が発生している。類似時はその対処記録を参照する。\n- 切り分け後、FEECALC の COMPUTE 桁あふれを疑い、手数料計算仕様書の該当節を確認する。\n- 復旧不能時は当該ステップから再実行する。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_保守/03_運用手順/締めバッチ運用手順.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_保守/03_運用手順/締めバッチ運用手順.md",
+    "embedding": [
+     115,
+     118,
+     -78,
+     -82,
+     -127,
+     92,
+     -23,
+     100
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_保守",
+     "4期/02_保守/03_運用手順"
+    ],
+    "text": "# 締めバッチ運用手順\n\n> Office 由来文書の決定的MD（テスト用サンプル文書・正解つき）。夜間締めジョブ NIGHTLY の運用・障害一次対応を定める。\n\n## 1. 対象ジョブ\n\n夜間締めバッチ NIGHTLY は請求生成（BILLGEN）と売上集計（SALESUP）を順に実行する。\n両ステップは税額計算（TAXCALC, COPY TAX-CPY）を呼び出すため、税率改定の直後は特に注意する。\n\n## 2. 実行手順\n\n1. 前日の取込が完了していることを確認する。\n2. NIGHTLY をサブミットする。\n3. STEP1（BILLGEN）→ STEP2（SALESUP）の正常終了を確認する。\n\n## 3. 障害一次対応（ABEND）\n\n- NIGHTLY の税額計算ステップで ABEND した場合、まず TAX-CPY の改版有無と TAX-RATE の値を確認する。\n- 過去に税率改定起因の同種障害（税率改定障害記録）が発生している。類似時はその対処記録を参照する。\n- 切り分け後、TAXCALC の COMPUTE 桁あふれ・端数処理を疑い、税計算仕様書の該当節を確認する。\n- 復旧不能時は当該ステップから再実行する。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/代理店手数料機能設計書.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/代理店手数料機能設計書.md",
+    "embedding": [
+     -88,
+     41,
+     102,
+     127,
+     -18,
+     10,
+     -124,
+     -92
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 代理店手数料機能 設計書\n\n代理店手数料機能は COMMISUP で実装し、手数料明細書を出力する。販売手数料率を用いる。\n月次手数料バッチ MONTHLY から AGENTPAY 経由で呼び出される。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/売上計上機能設計書.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/売上計上機能設計書.md",
+    "embedding": [
+     127,
+     -28,
+     36,
+     68,
+     -127,
+     -86,
+     94,
+     -69
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 売上計上機能 設計書\n\n売上計上機能は SALESUP で実装し、売上日報を出力する。消費税率を用いる。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/帳票定義_売上日報.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/帳票定義_売上日報.md",
+    "embedding": [
+     110,
+     55,
+     25,
+     80,
+     127,
+     84,
+     -109,
+     91
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 帳票定義 売上日報\n\n売上日報は売上計上機能が出力する帳票。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/帳票定義_手数料明細書.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/帳票定義_手数料明細書.md",
+    "embedding": [
+     -1,
+     -119,
+     127,
+     109,
+     -50,
+     -28,
+     10,
+     -104
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 帳票定義 手数料明細書\n\n手数料明細書は代理店手数料機能が出力する帳票。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/帳票定義_旧売上.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/帳票定義_旧売上.md",
+    "embedding": [
+     71,
+     -30,
+     74,
+     -109,
+     -48,
+     -127,
+     85,
+     -42
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 帳票定義 旧売上帳票\n\n旧売上帳票（隠し候補）。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/帳票定義_納品書.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/帳票定義_納品書.md",
+    "embedding": [
+     127,
+     81,
+     -114,
+     -97,
+     65,
+     122,
+     7,
+     56
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 帳票定義 納品書\n\n納品書は請求機能が出力する帳票。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/帳票定義_請求書.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/帳票定義_請求書.md",
+    "embedding": [
+     -9,
+     83,
+     -36,
+     -83,
+     17,
+     -18,
+     -127,
+     28
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 帳票定義 請求書\n\n請求書は請求機能が出力する帳票。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/手数料計算仕様書.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/手数料計算仕様書.md",
+    "embedding": [
+     -17,
+     -19,
+     -5,
+     -20,
+     88,
+     -127,
+     53,
+     -7
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 手数料計算仕様書\n\n> Office 由来文書の決定的MD（テスト用サンプル文書・正解つき）。L 意味層の `doc:手数料計算仕様書` の原文に対応する。\n\n## 1. 適用範囲\n\n本仕様は代理店手数料機能が用いる販売手数料額の算出方法を定める。\n手数料率パラメータ（販売手数料率）は手数料計算ルールに従い、実装は FEECALC モジュールが担う。\n\n## 2. 手数料率\n\n- 現行の手数料率は 3.0%（0.030）とする。値はコード（FEE-CPY の FEE-RATE）に固定し、本書は参照のみ。\n- 手数料率改定時は FEE-CPY を改版し、影響範囲分析で波及先を確認すること。\n\n## 3. 計算経路\n\n- 月次手数料バッチ MONTHLY は代理店支払（AGENTPAY）を起点に COMMISUP を呼び出し、\n  COMMISUP が FEECALC を呼び出して手数料額を確定する（CALL の多段連鎖）。\n  改定時の波及範囲はこのコード経路（AGENTPAY → COMMISUP → FEECALC）で確認する。\n- 共有コピーブック棚（00_共通/標準コピーブック）の FEE-CPY を FEECALC・COMMISUP が共有参照する。\n\n## 4. 関連\n\n- 関連ルール: 手数料計算ルール\n- 実装: FEECALC（COPY FEE-CPY）",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/税計算仕様書.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/税計算仕様書.md",
+    "embedding": [
+     3,
+     -18,
+     9,
+     21,
+     -70,
+     5,
+     -72,
+     -127
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 税計算仕様書\n\n> Office 由来文書の決定的MD（テスト用サンプル文書・正解つき）。L 意味層の `doc:税計算仕様書` の原文に対応する。\n\n## 1. 適用範囲\n\n本仕様は売上・請求・見積の各機能が用いる消費税額の算出方法を定める。\n税率パラメータ（消費税率）は税計算ルールに従い、実装は TAXCALC モジュールが担う。\n本仕様は消費税法に準拠する。\n\n## 2. 消費税率\n\n- 現行の消費税率は 10%（0.100）とする。値はコード（TAX-CPY の TAX-RATE）に固定し、本書は参照のみ。\n- 税率改定時は TAX-CPY を改版し、影響範囲分析で波及先を確認すること。\n\n## 3. 端数処理\n\n消費税額の端数処理は次のとおり規定する。\n\n- 計算式: 税額 = 課税対象額 × 消費税率。\n- 端数処理は **切り捨て（小数点以下を切り捨て、円未満を生じさせない）** を既定とする。\n- 請求書・納品書では伝票単位で端数処理を行う。売上日報では明細合算後に端数処理を行う。\n- 端数処理の丸め方向を変更する場合は、税計算ルールおよび本節を改版し、関連帳票の再検証を行う。\n\n## 4. 関連\n\n- 関連ルール: 消費税計算ルール\n- 関連法令: 消費税法\n- 実装: TAXCALC（COPY TAX-CPY）",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/見積機能設計書.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/見積機能設計書.md",
+    "embedding": [
+     -110,
+     68,
+     -127,
+     -35,
+     -66,
+     -50,
+     -2,
+     39
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 見積機能 設計書\n\n見積機能は税率を参照して見積金額を算出する。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/請求機能設計書.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/請求機能設計書.md",
+    "embedding": [
+     49,
+     67,
+     110,
+     127,
+     -36,
+     -123,
+     -84,
+     107
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 請求機能 設計書\n\n請求機能は BILLGEN で実装し、請求書を出力する。消費税率を用いる。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/請求機能設計書_旧.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/請求機能設計書_旧.md",
+    "embedding": [
+     119,
+     -84,
+     5,
+     11,
+     62,
+     127,
+     111,
+     -47
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 請求機能 設計書（旧）\n\n旧請求機能。現行は請求機能設計書を参照。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/02_設計/01_基本設計/顧客マスタ機能設計書.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/02_設計/01_基本設計/顧客マスタ機能設計書.md",
+    "embedding": [
+     67,
+     88,
+     108,
+     80,
+     -127,
+     5,
+     99,
+     63
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/02_設計",
+     "4期/02_設計/01_基本設計"
+    ],
+    "text": "# 顧客マスタ機能 設計書\n\n顧客マスタ機能は CUSTMNT で実装する。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/04_運用/手数料改定障害記録.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/04_運用/手数料改定障害記録.md",
+    "embedding": [
+     54,
+     12,
+     -55,
+     -50,
+     97,
+     113,
+     11,
+     -127
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/04_運用"
+    ],
+    "text": "# 手数料改定障害記録\n\n手数料率改定に伴う障害の記録。代理店手数料機能・FEECALC が関連。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  },
+  {
+   "_id": "4期/04_運用/障害記録.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "4期/04_運用/障害記録.md",
+    "embedding": [
+     62,
+     63,
+     106,
+     -26,
+     -106,
+     -127,
+     -123,
+     0
+    ],
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "4期",
+     "4期/04_運用"
+    ],
+    "text": "# 障害記録\n\n税率改定に伴う障害の記録。請求機能・TAXCALC が関連。",
+    "top_scope": "4期"
+   },
+   "index": "/sherpa-kb-v1-5a6df72054-g<GEN>/_bulk"
+  }
+ ],
+ "embed_metrics_available": true,
+ "requests": [
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/sherpa-kb-v1-5a6df72054/_mapping"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/sherpa-kb-v1-5a6df72054/_mapping"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-v1-5a6df72054"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-v1-5a6df72054*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-v1-5a6df72054*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "body": {
+    "mappings": {
+     "_meta": {
+      "analyzer_config_sig": "<SIG>",
+      "arms_sig": "<SIG>",
+      "dim": 8,
+      "embed_algo": "utf8-window-mean-l2-v2",
+      "embed_model": "golden-8",
+      "embed_provider": "golden",
+      "human_md_sig": "<SIG>",
+      "mapping_version": "15",
+      "quant": "byte_maxabs_v1",
+      "source_excluded": true,
+      "world_id": "v1"
+     },
+     "_source": {
+      "excludes": [
+       "embedding"
+      ]
+     },
+     "properties": {
+      "branch": {
+       "type": "keyword"
+      },
+      "chunk_id": {
+       "type": "keyword"
+      },
+      "confidence": {
+       "type": "float"
+      },
+      "doc_id": {
+       "type": "keyword"
+      },
+      "embedding": {
+       "dims": 8,
+       "element_type": "byte",
+       "index": true,
+       "similarity": "cosine",
+       "type": "dense_vector"
+      },
+      "ext": {
+       "type": "keyword"
+      },
+      "extraction_method": {
+       "type": "keyword"
+      },
+      "has_conflicts": {
+       "type": "boolean"
+      },
+      "identifier_values": {
+       "type": "keyword"
+      },
+      "importance": {
+       "type": "keyword"
+      },
+      "importance_reason": {
+       "index": false,
+       "type": "keyword"
+      },
+      "labels": {
+       "analyzer": "kuromoji",
+       "type": "text"
+      },
+      "line": {
+       "type": "integer"
+      },
+      "locator": {
+       "enabled": false,
+       "type": "object"
+      },
+      "logical_record_id": {
+       "type": "keyword"
+      },
+      "next_chunk_id": {
+       "type": "keyword"
+      },
+      "parent_id": {
+       "type": "keyword"
+      },
+      "previous_chunk_id": {
+       "type": "keyword"
+      },
+      "record_identity_values": {
+       "type": "keyword"
+      },
+      "region_context": {
+       "analyzer": "kuromoji",
+       "type": "text"
+      },
+      "row_group": {
+       "enabled": false,
+       "type": "object"
+      },
+      "row_group_head_chunk_id": {
+       "type": "keyword"
+      },
+      "row_group_identifier_rows": {
+       "enabled": false,
+       "type": "object"
+      },
+      "row_group_identifier_values": {
+       "type": "keyword"
+      },
+      "scopes": {
+       "type": "keyword"
+      },
+      "section_path": {
+       "type": "keyword"
+      },
+      "text": {
+       "analyzer": "kuromoji",
+       "type": "text"
+      },
+      "top_scope": {
+       "type": "keyword"
+      },
+      "vector_status": {
+       "type": "keyword"
+      },
+      "vector_text": {
+       "index": false,
+       "type": "text"
+      }
+     }
+    },
+    "settings": {
+     "index": {
+      "merge.policy.max_merge_at_once": 4,
+      "merge.policy.segments_per_tier": 4,
+      "refresh_interval": "-1",
+      "translog.flush_threshold_size": "256mb"
+     }
+    }
+   },
+   "method": "PUT",
+   "path": "/sherpa-kb-v1-5a6df72054-g<GEN>"
+  },
+  {
+   "body": {
+    "index": {
+     "refresh_interval": null
+    }
+   },
+   "method": "PUT",
+   "path": "/sherpa-kb-v1-5a6df72054-g<GEN>/_settings"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/sherpa-kb-v1-5a6df72054-g<GEN>/_count"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/sherpa-kb-v1-5a6df72054-g<GEN>/_mapping"
+  },
+  {
+   "body": {
+    "_meta": {
+     "analyzer_config_sig": "<SIG>",
+     "arms_sig": "<SIG>",
+     "content_sig": "golden-content-sig",
+     "dim": 8,
+     "doc_count": 20,
+     "embed_algo": "utf8-window-mean-l2-v2",
+     "embed_model": "golden-8",
+     "embed_provider": "golden",
+     "human_md_sig": "<SIG>",
+     "ingest_no": 1,
+     "mapping_version": "15",
+     "quant": "byte_maxabs_v1",
+     "settings_sig": "44136fa355b3678a",
+     "source_excluded": true,
+     "world_id": "v1"
+    }
+   },
+   "method": "PUT",
+   "path": "/sherpa-kb-v1-5a6df72054-g<GEN>/_mapping"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-v1-5a6df72054"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-v1-5a6df72054*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "body": {
+    "actions": [
+     {
+      "add": {
+       "alias": "sherpa-kb-v1-5a6df72054",
+       "index": "sherpa-kb-v1-5a6df72054-g<GEN>"
+      }
+     }
+    ]
+   },
+   "method": "POST",
+   "path": "/_aliases"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-v1-5a6df72054"
+  }
+ ],
+ "result": {
+  "available": true,
+  "chunks": 20,
+  "embedded": 20,
+  "indexed": 20,
+  "rag_degraded": 0,
+  "reused": 0,
+  "vectors": true
+ },
+ "stray": []
+}

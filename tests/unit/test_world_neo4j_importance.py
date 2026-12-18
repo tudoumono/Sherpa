@@ -5,6 +5,7 @@ Neo4j 不要——`world_impact`/`resolve_world_entity`（いずれも Neo4j セ
 from __future__ import annotations
 
 from sherpa.ingest import world_neo4j as wn
+from sherpa import scope_sel
 
 
 def _item(name, path=None, category="c", **extra):
@@ -20,6 +21,6 @@ def test_run_world_impact_orders_by_category_and_name_even_when_items_carry_impo
     monkeypatch.setattr(wn, "read_unparsed_sources", lambda *a, **k: None)
     monkeypatch.setattr(wn, "world_impact", lambda *a, **k: items)
 
-    out = wn.run_world_impact(session=None, term="t", world_id="w")
+    out = wn.run_world_impact(session=None, term="t", world_id="w", scope_prefixes=scope_sel.ALL)
     assert [i["name"] for i in out["items"]] == ["gamma", "alpha", "beta", "zeta"]
 

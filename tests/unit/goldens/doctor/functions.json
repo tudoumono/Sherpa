@@ -1,0 +1,1419 @@
+{
+ "sanitize_text": {
+  "calls": [
+   {"return": "plain text"},
+   {"return": "Authorization: Bearer [REDACTED]"},
+   {"return": "line1RED line2 tabbed nul"},
+   {"return": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…（省略）"},
+   {"return": "spaced out"},
+   {"return": "db.example.invalid:5432"},
+   {"return": "api-key: [REDACTED]"},
+   {"return": "42"},
+   {"return": "None"},
+   {"return": "ok sk-short"}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "truthy": {
+  "calls": [
+   {"return": false},
+   {"return": false},
+   {"return": false},
+   {"return": true},
+   {"return": true},
+   {"return": true},
+   {"return": true},
+   {"return": false},
+   {"return": true},
+   {"return": false}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "probe_cloud_enabled_on": {
+  "return": true,
+  "events": [],
+  "logs": []
+ },
+ "probe_cloud_enabled_off": {
+  "return": false,
+  "events": [],
+  "logs": []
+ },
+ "first_line_or": {
+  "calls": [
+   {"return": "first"},
+   {"return": "bytes line"},
+   {"return": "fb"},
+   {"return": "fb"},
+   {"return": "fb"},
+   {"return": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"},
+   {"return": "�� bad"}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "format_report": {
+  "calls": [
+   {"return": "[OK  ] A: d1\n[NG  ] B: d2 with newline\n[SKIP] C: d3\n\n合計: OK=1 NG=1 SKIP=1\nNG の項目を確認してください（閉域LAN等で意図的に到達できない項目は SKIP と区別されます）。"},
+   {"return": "[OK  ] A: fine\n\n合計: OK=1 NG=0 SKIP=0"},
+   {"return": "\n合計: OK=0 NG=0 SKIP=0"}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "second_path_purposes": {
+  "calls": [
+   {"return": ["render", "embed"]},
+   {"return": []}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "second_path_purposes_embed_off": {
+  "calls": [
+   {"return": ["render"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "endpoint_status_none": {
+  "return": {"status": "skip", "detail": "system_settings を読み取れないため確認できません（「system_settings 読み取り」の項目を確認してください）", "effective_sys_s": null},
+  "events": [],
+  "logs": []
+ },
+ "endpoint_status_marker": {
+  "return": {"status": "ok", "detail": "妥当です（接続先種別: openai）", "effective_sys_s": {"cloud_provider": "openai", "openai_api_key": "sk-test-FAKE-central-0000000000000000", "openai_endpoint_seed_version": 1}},
+  "events": [],
+  "logs": []
+ },
+ "endpoint_status_marker_azure": {
+  "return": {"status": "ok", "detail": "妥当です（接続先種別: azure）", "effective_sys_s": {"cloud_provider": "openai", "openai_api_key": "sk-test-FAKE-central-0000000000000000", "openai_endpoint_seed_version": 1, "openai_endpoint_kind": "azure", "openai_base_url": "https://fake-resource.openai.azure.com/openai/v1"}},
+  "events": [],
+  "logs": []
+ },
+ "endpoint_status_db_invalid": {
+  "return": {"status": "ng", "detail": "接続先の設定が不正です（管理画面の「接続先」欄を確認してください）", "effective_sys_s": null},
+  "events": [],
+  "logs": []
+ },
+ "endpoint_status_no_marker_no_env": {
+  "return": {"status": "ok", "detail": "初回起動前です（次回起動時に環境変数から自動設定されます・環境変数の候補も妥当です）", "effective_sys_s": {"cloud_provider": "openai"}},
+  "events": [],
+  "logs": []
+ },
+ "endpoint_status_no_marker_env_azure": {
+  "return": {"status": "ok", "detail": "初回起動前です（次回起動時に環境変数から自動設定されます・環境変数の候補も妥当です）", "effective_sys_s": {"openai_api_key": "sk-test-FAKE-central-0000000000000000", "openai_base_url": "https://fake-resource.openai.azure.com/openai/v1", "openai_auth_header": "api-key"}},
+  "events": [],
+  "logs": []
+ },
+ "endpoint_status_no_marker_db_wins": {
+  "return": {"status": "ok", "detail": "初回起動前です（次回起動時に環境変数から自動設定されます・環境変数の候補も妥当です）", "effective_sys_s": {"openai_base_url": "https://llm.example.invalid/v1", "openai_endpoint_kind": "azure"}},
+  "events": [],
+  "logs": []
+ },
+ "endpoint_status_no_marker_env_bad_url": {
+  "return": {"status": "ng", "detail": "初回起動前です。次回起動時に取り込まれる環境変数の接続先候補が不正です: 接続先 URL にユーザー情報（user:pass@）を含められません: 'x.example.invalid'", "effective_sys_s": null},
+  "events": [],
+  "logs": []
+ },
+ "endpoint_status_no_marker_env_bad_kind": {
+  "return": {"status": "ng", "detail": "初回起動前です。次回起動時に取り込まれる環境変数の接続先候補が不正です: invalid_endpoint_kind: SHERPA_OPENAI_ENDPOINT_KIND の値が不正です（openai/azure/custom のいずれか）", "effective_sys_s": null},
+  "events": [],
+  "logs": []
+ },
+ "endpoint_status_no_marker_merge_invalid": {
+  "return": {"status": "ng", "detail": "初回起動前です。既存の system_settings と環境変数の接続先候補を合成した結果が不正です（管理画面の「接続先」欄・環境変数の両方を確認してください）", "effective_sys_s": null},
+  "events": [],
+  "logs": []
+ },
+ "selected_key_none": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "skip",
+   "system_settings を読み取れないため確認できません（「system_settings 読み取り」の項目を確認してください）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_central": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "ok",
+   "選択中の openai は認証情報が確認できます"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_personal": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "ok",
+   "中央キーは未設定ですが個人キーの利用が許可されており、有効な利用者のうち 2 人が個人キーを保存済みです（値は確認しません。中央キーが無い他の利用者は動きません）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_personal_rows_none": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "ng",
+   "選択中のクラウドプロバイダ（openai）のキーが未設定です（管理画面で設定してください）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_explicit_missing": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "ng",
+   "選択中のクラウドプロバイダ（openai）のキーが未設定です（管理画面で設定してください）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_consumed_missing": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "ng",
+   "選択中のクラウドプロバイダ（openai）のキーが未設定です（管理画面で設定してください）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_unused": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "skip",
+   "選択中のクラウドプロバイダ（openai）は現在の構成では使われていません（既定値が残っているだけの可能性があります）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_codex_azure_consumes": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "ng",
+   "選択中のクラウドプロバイダ（openai）のキーが未設定です（管理画面で設定してください）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_codex_bad_kind_consumes": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "skip",
+   "選択中のクラウドプロバイダ（openai）は現在の構成では使われていません（既定値が残っているだけの可能性があります）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_non_string_key": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "ng",
+   "選択中のクラウドプロバイダ（openai）のキーが未設定です（管理画面で設定してください）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_indeterminate": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "ng",
+   "設定の解決に失敗しました（利用者設定から実効頭脳を判定できません）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_blocked_check_fails": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "skip",
+   "選択中のクラウドプロバイダ（openai）は現在の構成では使われていません（既定値が残っているだけの可能性があります）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "selected_key_gemini_default_blocked": {
+  "return": [
+   "selected_provider_key",
+   "選択中クラウドプロバイダの認証情報",
+   "skip",
+   "選択中のクラウドプロバイダ（openai）は現在の構成では使われていません（既定値が残っているだけの可能性があります）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "disabled_agents_none": {
+  "return": [
+   "disabled_agent_configs",
+   "無効化された頭脳構成（チャットで閉じた頭脳）",
+   "skip",
+   "system_settings／user_settings を読み取れないため確認できません"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "disabled_agents_counts": {
+  "return": [
+   "disabled_agent_configs",
+   "無効化された頭脳構成（チャットで閉じた頭脳）",
+   "ng",
+   "2 件の構成（システム既定または有効な利用者）が gemini/bedrock を選んでいますが、現在の環境では無効です（チャットで閉じている）。実行時はエラー表示になります（鍵の有無とは無関係）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "disabled_agents_resolution_fails": {
+  "return": [
+   "disabled_agent_configs",
+   "無効化された頭脳構成（チャットで閉じた頭脳）",
+   "ok",
+   "該当する構成はありません"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "disabled_agents_none_found": {
+  "return": [
+   "disabled_agent_configs",
+   "無効化された頭脳構成（チャットで閉じた頭脳）",
+   "ok",
+   "該当する構成はありません"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "agent_indeterminate": {
+  "calls": [
+   {"return": false},
+   {"return": true}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "agent_indeterminate_default": {
+  "calls": [
+   {"return": true}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "consumed_purposes": {
+  "calls": [
+   {"return": ["chat", "render", "embed"]},
+   {"return": ["render", "embed"]},
+   {"return": []},
+   {"return": ["chat", "render", "embed"]},
+   {"return": ["render", "embed"]},
+   {"return": ["chat"]},
+   {"return": ["chat"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "consumed_purposes_unresolvable": {
+  "calls": [
+   {"return": ["chat"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "consumed_purposes_blocked_check_fails": {
+  "calls": [
+   {"return": ["chat"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "personal_key_holders": {
+  "calls": [
+   {"return": 0},
+   {"return": 0},
+   {"return": 1},
+   {"return": 2}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "agent_actually_used": {
+  "calls": [
+   {"return": true},
+   {"return": false},
+   {"return": true},
+   {"return": false}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "agent_actually_used_unresolvable": {
+  "calls": [
+   {"return": true}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "agent_actually_used_default_unresolvable": {
+  "calls": [
+   {"return": true}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "agent_actually_used_blocked_check_fails": {
+  "calls": [
+   {"return": true}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "consumed_purposes_rows_unresolvable": {
+  "calls": [
+   {"return": ["chat"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "log_redaction_nested": {
+  "steps": [
+   ["before", true],
+   ["outer", false],
+   ["inner", false],
+   ["outer_again", false],
+   ["after", true]
+  ],
+  "events": [],
+  "logs": [
+   ["sherpa.health", "WARNING", "probe before password=sk-test-FAKE-arg-00000000", true, false],
+   ["sherpa", "WARNING", "probe before password=sk-test-FAKE-arg-00000000", true, false],
+   ["httpx.client", "WARNING", "probe before password=sk-test-FAKE-arg-00000000", true, false],
+   ["httpcore", "WARNING", "probe before password=sk-test-FAKE-arg-00000000", true, false],
+   ["sherpaish", "WARNING", "probe before password=sk-test-FAKE-arg-00000000", true, false],
+   ["other.lib", "WARNING", "probe before password=sk-test-FAKE-arg-00000000", true, false],
+   ["sherpa.health", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["sherpa", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["httpx.client", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["httpcore", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["sherpaish", "WARNING", "probe outer password=sk-test-FAKE-arg-00000000", true, false],
+   ["other.lib", "WARNING", "probe outer password=sk-test-FAKE-arg-00000000", true, false],
+   ["sherpa.health", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["sherpa", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["httpx.client", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["httpcore", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["sherpaish", "WARNING", "probe inner password=sk-test-FAKE-arg-00000000", true, false],
+   ["other.lib", "WARNING", "probe inner password=sk-test-FAKE-arg-00000000", true, false],
+   ["sherpa.health", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["sherpa", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["httpx.client", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["httpcore", "WARNING", "（doctor 実行中のため詳細は省略。レポート本文の該当項目を確認してください）", false, false],
+   ["sherpaish", "WARNING", "probe outer_again password=sk-test-FAKE-arg-00000000", true, false],
+   ["other.lib", "WARNING", "probe outer_again password=sk-test-FAKE-arg-00000000", true, false],
+   ["sherpa.health", "WARNING", "probe after password=sk-test-FAKE-arg-00000000", true, false],
+   ["sherpa", "WARNING", "probe after password=sk-test-FAKE-arg-00000000", true, false],
+   ["httpx.client", "WARNING", "probe after password=sk-test-FAKE-arg-00000000", true, false],
+   ["httpcore", "WARNING", "probe after password=sk-test-FAKE-arg-00000000", true, false],
+   ["sherpaish", "WARNING", "probe after password=sk-test-FAKE-arg-00000000", true, false],
+   ["other.lib", "WARNING", "probe after password=sk-test-FAKE-arg-00000000", true, false]
+  ]
+ },
+ "cloud_probes_none": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "skip", "system_settings を読み取れないため確認できません"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_retired": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ng", "保存されているクラウドの選択は廃止されました。管理画面で選び直してください"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_unknown_selected": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ng", "接続に失敗しました: error（ValueError）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_retired_before_selection": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ng", "保存されているクラウドの選択は廃止されました。管理画面で選び直してください"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_indeterminate": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ng", "設定の解決に失敗しました（利用者設定から実効頭脳を判定できません）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_gate_closed": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "skip", "課金される可能性があるため既定でスキップしました（make doctor PROBE_CLOUD=1 で実行）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_chat_direct_ok": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ok", "最小リクエストで疎通確認できました"]
+  ],
+  "events": [
+   ["http", "opener", "POST", "https://api.openai.com/v1/chat/completions", "gpt-5.5", ["authorization", "content-type"], 10.0],
+   ["http", "opener", "POST", "https://api.openai.com/v1/chat/completions", "gpt-5.5", ["authorization", "content-type"], 10.0]
+  ],
+  "logs": []
+ },
+ "cloud_probes_stops_at_first_failure": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ng", "接続に失敗しました: http_5xx status=500（HTTPError）"]
+  ],
+  "events": [
+   ["http", "opener", "POST", "https://api.openai.com/v1/chat/completions", "gpt-5.5", ["authorization", "content-type"], 10.0]
+  ],
+  "logs": []
+ },
+ "cloud_probes_personal_allowed_refused": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ng", "接続に失敗しました: connection_refused（OSError）"]
+  ],
+  "events": [
+   ["http", "opener", "POST", "https://api.openai.com/v1/chat/completions", "gpt-5.5", ["authorization", "content-type"], 10.0]
+  ],
+  "logs": []
+ },
+ "cloud_probes_azure_embed_unregistered": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ng", "管理画面の「使えるモデル」で OpenAI に接続先（Azure 等）の埋め込み用デプロイ名を登録してください（text-embedding-3-small のままでは送信できません）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_azure_chat_unregistered": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ng", "管理画面の「使えるモデル」で OpenAI に接続先（Azure 等）のチャット用デプロイ名を登録してください（gpt-5.5 のままでは送信できません）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_azure_catalog_broken": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ng", "埋め込み用モデル設定を確認できませんでした（管理画面の「使えるモデル」を確認してください）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_personal_holders": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "skip", "個人キー利用中の利用者が 1 人います（値は確認しないためdoctor からは実接続できません）・中央検査は対象外です"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_unused": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "skip", "選択中のクラウドプロバイダ（openai）は現在の構成では使われていません（既定値が残っているだけの可能性があります）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_codex_indirect": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ok", "この用途は Codex 経由でのみ間接的に消費されています（実接続の確認は「Codex 認証・設定の整合」の項目を参照してください）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_missing_key_not_sent": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ng", "接続に失敗しました: auth（MissingApiKey）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "run_raw_probe_codex_purpose": {
+  "return": null,
+  "events": [
+   ["http", "opener", "POST", "https://fake-resource.openai.azure.com/openai/v1/chat/completions", "dep-codex", ["authorization", "content-type"], 10.0]
+  ],
+  "logs": []
+ },
+ "run_raw_probe_strict_retired": {
+  "return": "<InvalidCloudProviderConfigError>",
+  "events": [],
+  "logs": []
+ },
+ "classify_probe_failure": {
+  "calls": [
+   {"return": "auth（MissingApiKey）"},
+   {"return": "auth status=401（HTTPError）"},
+   {"return": "auth status=403（HTTPError）"},
+   {"return": "http_4xx status=404（HTTPError）"},
+   {"return": "http_4xx status=429（HTTPError）"},
+   {"return": "http_5xx status=500（HTTPError）"},
+   {"return": "http_5xx status=599（HTTPError）"},
+   {"return": "http_other status=302（HTTPError）"},
+   {"return": "auth status=401（UnknownError）"},
+   {"return": "http_4xx status=499（UnknownError）"},
+   {"return": "error（UnknownError）"},
+   {"return": "error（UnknownError）"},
+   {"return": "error（UnknownError）"},
+   {"return": "error（UnknownError）"},
+   {"return": "auth status=401（RuntimeError）"},
+   {"return": "http_5xx status=502（ValueError）"},
+   {"return": "timeout（TimeoutError）"},
+   {"return": "timeout（TimeoutError）"},
+   {"return": "dns（DNSError）"},
+   {"return": "connection_refused（ConnectionRefusedError）"},
+   {"return": "dns（OSError）"},
+   {"return": "connection_refused（OSError）"},
+   {"return": "timeout（OSError）"},
+   {"return": "connection_refused（RuntimeError）"},
+   {"return": "error（ConnectionError）"},
+   {"return": "error（OSError）"},
+   {"return": "error（RuntimeError）"},
+   {"return": "error（ValueError）"},
+   {"return": "error（UnknownError）"},
+   {"return": "error（UnknownError）"},
+   {"return": "error"}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "exc_type_label": {
+  "calls": [
+   {"return": "ValueError"},
+   {"return": "UnknownError"}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "azure_deployment_reason": {
+  "calls": [
+   {"return": null},
+   {"return": "管理画面の「使えるモデル」で OpenAI に接続先（Azure 等）のチャット用デプロイ名を登録してください（gpt-5.5 のままでは送信できません）"},
+   {"return": null},
+   {"return": "管理画面の「使えるモデル」で OpenAI に接続先（Azure 等）の検索用文書の整形用デプロイ名を登録してください（gpt-5.5 のままでは送信できません）"},
+   {"return": null}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "azure_deployment_reason_catalog_broken": {
+  "calls": [
+   {"return": "OpenAI 接続先の検索用文書の整形用モデル設定を確認できませんでした（管理画面の「使えるモデル」を確認してください）"}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "embed_static_check": {
+  "calls": [
+   {"return": null},
+   {"return": "管理画面の「使えるモデル」で OpenAI に接続先（Azure 等）の埋め込み用デプロイ名を登録してください（text-embedding-3-small のままでは送信できません）"},
+   {"return": null},
+   {"return": null}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "embed_static_check_empty_model": {
+  "calls": [
+   {"return": "埋め込み用モデル設定を確認できませんでした（管理画面の「使えるモデル」を確認してください）"},
+   {"return": "埋め込み用モデル設定を確認できませんでした（管理画面の「使えるモデル」を確認してください）"}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_required": {
+  "calls": [
+   {"return": [true, true, "（構成を読み取れないため安全側で必須扱い）"]},
+   {"return": [true, true, "（構成を読み取れないため安全側で必須扱い）"]},
+   {"return": [true, true, "（有効な利用者設定 0 件を確認）"]},
+   {"return": [true, false, "（有効な利用者設定 1 件を確認）"]},
+   {"return": [true, false, "（有効な利用者設定 2 件を確認）"]},
+   {"return": [true, false, "（有効な利用者設定 2 件を確認）"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_required_default_codex": {
+  "calls": [
+   {"return": [true, true, "（有効な利用者設定 1 件を確認）"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_required_default_fails": {
+  "calls": [
+   {"return": [true, true, "（設定解決が例外を投げたため安全側で必須扱い）"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_required_rows_fail": {
+  "calls": [
+   {"return": [true, true, "（設定解決が例外を投げたため安全側で必須扱い）"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_unknown": {
+  "calls": [
+   {"return": null},
+   {"return": null}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_default": {
+  "return": [
+   {"url": "http://localhost:11434", "model": "bge-m3", "purposes": ["埋め込み（ベクトル検索）"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_codex_personal": {
+  "return": [
+   {"url": "http://localhost:11434", "model": "bge-m3", "purposes": ["埋め込み（ベクトル検索）"]},
+   {"url": "http://127.0.0.1:11500", "model": "gpt-5.5", "purposes": ["Codex(Ollama) 実行モデル"]},
+   {"url": "http://localhost:11434", "model": "gpt-5.5", "purposes": ["Codex(Ollama) 実行モデル"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_embed_on_ollama": {
+  "return": [
+   {"url": "http://127.0.0.1:11700", "model": "bge-m3", "purposes": ["埋め込み（ベクトル検索）"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_embed_disabled": {
+  "return": [],
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_url_not_string": {
+  "return": null,
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_model_not_string": {
+  "return": [
+   {"url": "http://localhost:11434", "model": "bge-m3", "purposes": ["埋め込み（ベクトル検索）"]},
+   {"url": "http://localhost:11434", "model": "gpt-5.5", "purposes": ["Codex(Ollama) 実行モデル"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_catalog_broken": {
+  "return": null,
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_embed_cfg_broken": {
+  "return": null,
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_url_resolution_broken": {
+  "return": null,
+  "events": [],
+  "logs": []
+ },
+ "ollama_usages_agent_broken": {
+  "return": null,
+  "events": [],
+  "logs": []
+ },
+ "normalize_ollama_ref": {
+  "calls": [
+   {"return": ["registry.ollama.ai", "library", "qwen2.5", "latest"]},
+   {"return": ["registry.ollama.ai", "library", "qwen2.5", "7b"]},
+   {"return": ["registry.ollama.ai", "library", "qwen2.5", "latest"]},
+   {"return": ["registry.ollama.ai", "library", "qwen2.5", "latest"]},
+   {"return": ["registry.ollama.ai", "acme", "qwen2.5", "1b"]},
+   {"return": ["registry.ollama.ai", "library", "qwen2.5", "latest"]},
+   {"return": null},
+   {"return": ["host.example.invalid:5000", "team", "model", "tag"]},
+   {"return": ["registry.ollama.ai", "library", "qwen2.5", "latest"]},
+   {"return": ["host.example.invalid", "ns", "model", "v1"]},
+   {"return": null},
+   {"return": null},
+   {"return": null},
+   {"return": null},
+   {"return": null},
+   {"return": null},
+   {"return": null},
+   {"return": null},
+   {"return": null},
+   {"return": null},
+   {"return": null},
+   {"return": ["registry.ollama.ai", "library", "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm", "latest"]},
+   {"return": null},
+   {"return": ["hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh", "ns", "m", "latest"]},
+   {"return": null},
+   {"return": null},
+   {"return": null},
+   {"return": ["registry.ollama.ai", "_under", "score_", "t-1.2"]},
+   {"return": null},
+   {"return": ["registry.ollama.ai", "library", "42", "latest"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "ollama_ref_display": {
+  "calls": [
+   {"return": "m:latest"},
+   {"return": "team/m:t"},
+   {"return": "h.example.invalid:1/ns/m:t"}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "probe_ollama_found": {
+  "return": [
+   true,
+   "localhost:11434: モデル qwen2.5:latest を確認できました"
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "probe_ollama_same_repo_other_tags": {
+  "return": [
+   false,
+   "localhost:11434: モデル qwen2.5:3b は見つかりませんが、モデル名一致・タグ違いがあります（qwen2.5:7b, qwen2.5:latest）。ollama pull library/qwen2.5:3b で qwen2.5:3b を取得してください"
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "probe_ollama_missing": {
+  "return": [
+   false,
+   "localhost:11434: モデル llama3:latest が見つかりません（ollama pull llama3 が必要な可能性）"
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "probe_ollama_bad_ref": {
+  "return": [
+   false,
+   "localhost:11434: モデル参照 'bad ref:' が不正です（管理画面の設定を確認してください）"
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "probe_ollama_models_null": {
+  "return": [
+   false,
+   "localhost:11434: モデル qwen2.5:latest が見つかりません（ollama pull qwen2.5 が必要な可能性）"
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "probe_ollama_not_object": {
+  "return": [
+   false,
+   "localhost:11434 に接続できません: エラー（ValueError）"
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "probe_ollama_not_json": {
+  "return": [
+   false,
+   "localhost:11434 に接続できません: エラー（JSONDecodeError）"
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "probe_ollama_refused": {
+  "return": [
+   false,
+   "localhost:11434 に接続できません: 接続拒否（サービス停止の可能性）（URLError）"
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "probe_ollama_blocked_host": {
+  "return": [
+   false,
+   "ollama.example.invalid:11434 に接続できません: エラー（SsrfBlocked）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "probe_ollama_allowlisted_host": {
+  "return": [
+   true,
+   "ollama.example.invalid:11434: モデル qwen2.5:latest を確認できました"
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://ollama.example.invalid:11434/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "probe_ollama_url_not_string": {
+  "return": [
+   false,
+   "（解析できません） に接続できません: エラー（AttributeError）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "ollama_probes_unknown": {
+  "return": [
+   ["llm_ollama", "ローカルLLM（Ollama） 最小プローブ", "ng", "構成を読み取れないため Ollama の要否を確認できません（安全側で失敗扱い）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "ollama_probes_unused": {
+  "return": [
+   ["llm_ollama", "ローカルLLM（Ollama）（埋め込み（ベクトル検索））", "ng", "localhost:11434 に接続できません: 接続拒否（サービス停止の可能性）（URLError）"]
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "ollama_probes_many": {
+  "return": [
+   ["llm_ollama_1", "ローカルLLM（Ollama）（埋め込み（ベクトル検索））", "ng", "localhost:11434: モデル bge-m3:latest が見つかりません（ollama pull bge-m3 が必要な可能性）"],
+   ["llm_ollama_2", "ローカルLLM（Ollama）（Codex(Ollama) 実行モデル）", "ng", "127.0.0.1:11500: モデル gpt-5.5:latest が見つかりません（ollama pull gpt-5.5 が必要な可能性）"]
+  ],
+  "events": [
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 5.0],
+   ["http", "opener", "GET", "http://127.0.0.1:11500/api/tags", null, [], 5.0]
+  ],
+  "logs": []
+ },
+ "codex_indeterminate": {
+  "return": [
+   ["codex_cli", "Codex CLI 導入", "ng", "設定の解決に失敗しました（利用者設定から実効頭脳を判定できません）"],
+   ["codex_version", "Codex CLI バージョン", "ng", "設定の解決に失敗しました（利用者設定から実効頭脳を判定できません）"],
+   ["codex_auth", "Codex 認証・設定の整合", "ng", "設定の解決に失敗しました（利用者設定から実効頭脳を判定できません）"]
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_missing_required": {
+  "return": [
+   ["codex_cli", "Codex CLI 導入", "ng", "codex コマンドが見つかりません（PATH を確認してください）"],
+   ["codex_version", "Codex CLI バージョン", "skip", "CLI が無いため確認できません"],
+   ["codex_auth", "Codex 認証・設定の整合", "skip", "CLI が無いため確認できません"]
+  ],
+  "events": [
+   ["which", "codex", null]
+  ],
+  "logs": []
+ },
+ "codex_missing_optional": {
+  "return": [
+   ["codex_cli", "Codex CLI 導入", "skip", "codex コマンドが見つかりません（現在の構成では Codex を使わないため問題ありません（n））"],
+   ["codex_version", "Codex CLI バージョン", "skip", "CLI が無いため確認できません"],
+   ["codex_auth", "Codex 認証・設定の整合", "skip", "CLI が無いため確認できません"]
+  ],
+  "events": [
+   ["which", "codex", null]
+  ],
+  "logs": []
+ },
+ "codex_version_empty_optional": {
+  "return": [
+   ["codex_cli", "Codex CLI 導入", "ok", "codex コマンドが見つかりました"],
+   ["codex_version", "Codex CLI バージョン", "skip", "バージョンを取得できませんでした（現在の構成では Codex を使わないため問題ありません（n））"],
+   ["codex_auth", "Codex 認証・設定の整合", "skip", "Codex は Ollama 構成でのみ使われています（OpenAI/Azure 側の認証は不要・Ollama 側の疎通は「ローカルLLM」の項目を確認してください）"]
+  ],
+  "events": [
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["subprocess.run", ["codex", "--version"], {"capture_output": true, "text": true, "timeout": 10.0}, false]
+  ],
+  "logs": []
+ },
+ "codex_version_stderr_required": {
+  "return": [
+   ["codex_cli", "Codex CLI 導入", "ok", "codex コマンドが見つかりました"],
+   ["codex_version", "Codex CLI バージョン", "ng", "boom on stderr"],
+   ["codex_auth", "Codex 認証・設定の整合", "ok", "ログイン済み、または鍵で接続できます"]
+  ],
+  "events": [
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["subprocess.run", ["codex", "--version"], {"capture_output": true, "text": true, "timeout": 10.0}, false],
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["subprocess.run", ["codex", "login", "status"], {"capture_output": true, "text": true, "timeout": 8.0}, false]
+  ],
+  "logs": []
+ },
+ "codex_version_timeout": {
+  "return": [
+   ["codex_cli", "Codex CLI 導入", "ok", "codex コマンドが見つかりました"],
+   ["codex_version", "Codex CLI バージョン", "ng", "TimeoutExpired"],
+   ["codex_auth", "Codex 認証・設定の整合", "skip", "Codex は Ollama 構成でのみ使われています（OpenAI/Azure 側の認証は不要・Ollama 側の疎通は「ローカルLLM」の項目を確認してください）"]
+  ],
+  "events": [
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["subprocess.run", ["codex", "--version"], {"capture_output": true, "text": true, "timeout": 10.0}, false]
+  ],
+  "logs": []
+ },
+ "codex_sys_none": {
+  "return": [
+   ["codex_cli", "Codex CLI 導入", "ok", "codex コマンドが見つかりました"],
+   ["codex_version", "Codex CLI バージョン", "ok", "codex-cli 0.0.0-fake"],
+   ["codex_auth", "Codex 認証・設定の整合", "skip", "接続先設定が確認できないため確認できません（「接続先設定」の項目を確認してください）"]
+  ],
+  "events": [
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["subprocess.run", ["codex", "--version"], {"capture_output": true, "text": true, "timeout": 10.0}, false]
+  ],
+  "logs": []
+ },
+ "codex_login_ok": {
+  "return": [
+   ["codex_cli", "Codex CLI 導入", "ok", "codex コマンドが見つかりました"],
+   ["codex_version", "Codex CLI バージョン", "ok", "codex-cli 0.0.0-fake"],
+   ["codex_auth", "Codex 認証・設定の整合", "ok", "ログイン済み、または鍵で接続できます"]
+  ],
+  "events": [
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["subprocess.run", ["codex", "--version"], {"capture_output": true, "text": true, "timeout": 10.0}, false],
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["subprocess.run", ["codex", "login", "status"], {"capture_output": true, "text": true, "timeout": 8.0}, false]
+  ],
+  "logs": []
+ },
+ "codex_auth_bad_kind": {
+  "calls": [
+   {"return": ["codex_auth", "Codex 認証・設定の整合", "ng", "codex CLI が見つかりません"]},
+   {"return": ["codex_auth", "Codex 認証・設定の整合", "skip", "未ログインの可能性があります（現在の構成では Codex を使わないため問題ありません）: codex CLI が見つかりません"]}
+  ],
+  "events": [
+   ["which", "codex", null],
+   ["which", "codex", null]
+  ],
+  "logs": []
+ },
+ "codex_auth_login_fails_optional": {
+  "return": [
+   "codex_auth",
+   "Codex 認証・設定の整合",
+   "skip",
+   "未ログインの可能性があります（現在の構成では Codex を使わないため問題ありません（n 件））: Not logged in"
+  ],
+  "events": [
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["subprocess.run", ["codex", "login", "status"], {"capture_output": true, "text": true, "timeout": 8.0}, false]
+  ],
+  "logs": []
+ },
+ "codex_auth_login_fails_required": {
+  "return": [
+   "codex_auth",
+   "Codex 認証・設定の整合",
+   "ng",
+   "未ログイン（codex login が必要）"
+  ],
+  "events": [
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["subprocess.run", ["codex", "login", "status"], {"capture_output": true, "text": true, "timeout": 8.0}, false]
+  ],
+  "logs": []
+ },
+ "codex_auth_retired_strict": {
+  "return": [
+   "codex_auth",
+   "Codex 認証・設定の整合",
+   "ng",
+   "Codex 用の Ollama に届きません（接続拒否（サービス停止の可能性））"
+  ],
+  "events": [
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["http", "opener", "GET", "http://localhost:11434/api/tags", null, [], 8.0]
+  ],
+  "logs": []
+ },
+ "codex_azure_missing_key_optional": {
+  "return": [
+   "codex_auth",
+   "Codex 認証・設定の整合",
+   "skip",
+   "管理者が AI プロバイダのキーを設定してください（Azure 等の接続先の認証にも使います）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_azure_non_key_reason": {
+  "return": [
+   "codex_auth",
+   "Codex 認証・設定の整合",
+   "ng",
+   "管理画面の「使えるモデル」で Codex に接続先（Azure 等）のデプロイ名を登録してください（gpt-5.5 のままでは送信できません）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_azure_sandbox_off": {
+  "return": [
+   "codex_auth",
+   "Codex 認証・設定の整合",
+   "ng",
+   "Azure OpenAI 等の接続先は Codex サンドボックス有効時のみ対応です"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_azure_probe_off": {
+  "return": [
+   "codex_auth",
+   "Codex 認証・設定の整合",
+   "skip",
+   "設定形式は妥当です（実接続は課金の可能性があるため既定スキップ・make doctor PROBE_CLOUD=1 で確認）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_azure_probe_ok": {
+  "return": [
+   "codex_auth",
+   "Codex 認証・設定の整合",
+   "ok",
+   "接続OK"
+  ],
+  "events": [
+   ["http", "opener", "POST", "https://fake-resource.openai.azure.com/openai/v1/chat/completions", "dep-codex", ["authorization", "content-type"], 10.0]
+  ],
+  "logs": []
+ },
+ "codex_azure_guarded": {
+  "return": [
+   "codex_auth",
+   "Codex 認証・設定の整合",
+   "ng",
+   "この検査自体が予期しないエラーで失敗しました（設定を確認してください）"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "personal_key_holders_other_provider": {
+  "calls": [
+   {"return": 0}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "consumed_purposes_endpoint_kind_broken": {
+  "calls": [
+   {"return": ["chat"]},
+   {"return": []}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "cloud_probes_blocked_check_fails": {
+  "return": [
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ok", "最小リクエストで疎通確認できました"]
+  ],
+  "events": [
+   ["http", "opener", "POST", "https://api.openai.com/v1/chat/completions", "gpt-5.5", ["authorization", "content-type"], 10.0],
+   ["http", "opener", "POST", "https://api.openai.com/v1/chat/completions", "gpt-5.5", ["authorization", "content-type"], 10.0]
+  ],
+  "logs": []
+ },
+ "azure_deployment_reason_kind_broken": {
+  "calls": [
+   {"return": null}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "embed_static_check_model_empty": {
+  "calls": [
+   {"return": "埋め込み用モデルが設定されていません（管理画面の「使えるモデル」を確認してください）"},
+   {"return": "埋め込み用モデルが設定されていません（管理画面の「使えるモデル」を確認してください）"}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_azure_retired_after_gate": {
+  "return": [
+   "codex_auth",
+   "Codex 認証・設定の整合",
+   "ng",
+   "cloud_provider に廃止済みのプロバイダ（'gemini'）が保存されています。選べる値: openai。設定画面で選び直してください。"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "codex_auth_kind_broken": {
+  "calls": [
+   {"return": ["codex_auth", "Codex 認証・設定の整合", "ng", "接続先の設定が不正です（管理画面で確認してください）"]},
+   {"return": ["codex_auth", "Codex 認証・設定の整合", "skip", "接続先の設定が不正です（管理画面で確認してください）"]}
+  ],
+  "events": [],
+  "logs": []
+ },
+ "sandbox_not_required": {
+  "return": [
+   "codex_sandbox",
+   "Codex のサンドボックス",
+   "skip",
+   "現在の構成では Codex を使わないため確認できません"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "sandbox_no_codex": {
+  "return": [
+   "codex_sandbox",
+   "Codex のサンドボックス",
+   "skip",
+   "codex コマンドが見つからないため確認できません（「Codex CLI 導入」の項目を確認してください）"
+  ],
+  "events": [
+   ["which", "codex", null]
+  ],
+  "logs": []
+ },
+ "sandbox_ok": {
+  "return": [
+   "codex_sandbox",
+   "Codex のサンドボックス",
+   "ok",
+   "サンドボックスでコマンドを実行できました（rg あり）"
+  ],
+  "events": [
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["store.get_system_settings"],
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["store.get_system_settings"],
+   ["subprocess.run", ["codex", "sandbox", "-P", "sherpa-authoring", "-C", "<tmp>/run", "--", "/bin/sh", "-c", "echo SANDBOX_OK; if command -v rg >/dev/null 2>&1; then echo RG_OK; else echo RG_MISSING; fi; if ( : > \"$1/.sherpa-write-probe\" ) 2>/dev/null; then echo KB_WRITABLE; else echo KB_READONLY; fi", "sh", "<tmp>/kb"], {"capture_output": true, "text": true, "timeout": 60.0}, true]
+  ],
+  "logs": []
+ },
+ "sandbox_nonzero_with_ok_marker": {
+  "return": [
+   "codex_sandbox",
+   "Codex のサンドボックス",
+   "ng",
+   "サンドボックスでコマンドを実行できませんでした: (詳細不明)"
+  ],
+  "events": [
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["store.get_system_settings"],
+   ["which", "codex", "/nonexistent-fake-codex/bin/codex"],
+   ["store.get_system_settings"],
+   ["subprocess.run", ["codex", "sandbox", "-P", "sherpa-authoring", "-C", "<tmp>/run", "--", "/bin/sh", "-c", "echo SANDBOX_OK; if command -v rg >/dev/null 2>&1; then echo RG_OK; else echo RG_MISSING; fi; if ( : > \"$1/.sherpa-write-probe\" ) 2>/dev/null; then echo KB_WRITABLE; else echo KB_READONLY; fi", "sh", "<tmp>/kb"], {"capture_output": true, "text": true, "timeout": 60.0}, true]
+  ],
+  "logs": []
+ },
+ "mcp_http_ok": {
+  "return": [
+   "mcp_http",
+   "道具のサーバー（Codex の調べもの）",
+   "ok",
+   "応答しています（127.0.0.1:8765）"
+  ],
+  "events": [
+   ["mcp.http", "GET", "/mcp", 1.0],
+   ["mcp.http", "POST", "/close", 1.0]
+  ],
+  "logs": []
+ },
+ "mcp_http_down": {
+  "return": [
+   "mcp_http",
+   "道具のサーバー（Codex の調べもの）",
+   "ng",
+   "応答しません（127.0.0.1:18765）。道具のサーバーを起こしてください（make start、systemd なら sudo systemctl start sherpa-mcp.service）。動いていない間は Codex の回答が失敗します"
+  ],
+  "events": [
+   ["mcp.http", "GET", "/mcp", 1.0]
+  ],
+  "logs": []
+ },
+ "mcp_http_port_taken": {
+  "return": [
+   "mcp_http",
+   "道具のサーバー（Codex の調べもの）",
+   "ng",
+   "そのポート（127.0.0.1:8765）を道具のサーバーでない別のものが使っています。そのプログラムを止めるか、SHERPA_MCP_HTTP_PORT を変えてください"
+  ],
+  "events": [
+   ["mcp.http", "GET", "/mcp", 1.0]
+  ],
+  "logs": []
+ },
+ "mcp_http_not_required": {
+  "return": [
+   "mcp_http",
+   "道具のサーバー（Codex の調べもの）",
+   "skip",
+   "現在の構成では Codex を使わないため確認できません"
+  ],
+  "events": [],
+  "logs": []
+ },
+ "answer_worker_ok": {
+  "return": [
+   "answer_worker",
+   "回答のワーカー（チャットの回答）",
+   "ok",
+   "動いています（同じ版の心拍があります）"
+  ],
+  "events": [
+   ["pg.connect", {"connect_timeout": 1, "options": "-c statement_timeout=1000"}],
+   ["pg.execute", "SELECT 1 FROM ingest_workers WHERE role='answer' AND state<>'stopping' AND beat_at > now() - make_interval(secs => %s) AND app_version IS NOT DISTINCT FROM %s LIMIT 1"]
+  ],
+  "logs": []
+ },
+ "answer_worker_down": {
+  "return": [
+   "answer_worker",
+   "回答のワーカー（チャットの回答）",
+   "ng",
+   "動いていない（同じ版の心拍が無い）（_WorkerMissing）。回答のワーカーを起こしてください（make start、systemd なら sudo systemctl start sherpa-answer.service）。動いていない間はチャットの回答を受け付けません"
+  ],
+  "events": [
+   ["pg.connect", {"connect_timeout": 1, "options": "-c statement_timeout=1000"}],
+   ["pg.execute", "SELECT 1 FROM ingest_workers WHERE role='answer' AND state<>'stopping' AND beat_at > now() - make_interval(secs => %s) AND app_version IS NOT DISTINCT FROM %s LIMIT 1"]
+  ],
+  "logs": [
+   ["sherpa.health", "WARNING", "health check failed: answer_worker: answer worker", false, false]
+  ]
+ },
+ "answer_worker_db_refused": {
+  "return": [
+   "answer_worker",
+   "回答のワーカー（チャットの回答）",
+   "ng",
+   "接続拒否（サービス停止の可能性）（URLError）。回答のワーカーを起こしてください（make start、systemd なら sudo systemctl start sherpa-answer.service）。動いていない間はチャットの回答を受け付けません"
+  ],
+  "events": [
+   ["pg.connect", {"connect_timeout": 1, "options": "-c statement_timeout=1000"}]
+  ],
+  "logs": [
+   ["sherpa.health", "WARNING", "health check failed: answer_worker: <urlopen error [Errno 61] Connection refused>", false, false]
+  ]
+ },
+ "required_tools_rows": {
+  "return": [
+   ["tool_libreoffice", "道具: LibreOffice", "ok", "入っています 7.6.0-fake（古い形式の変換）"],
+   ["tool_office_com", "道具: Office 連携", "ok", "入っています（変換）"],
+   ["tool_ocr_worker", "道具: OCR ワーカー", "skip", "確認できません（DB が未初期化）"],
+   ["tool_ripgrep", "道具: ripgrep", "skip", "入っていません［部品が見つかりません］。入れ方: 同梱"],
+   ["tool_marp", "道具: marp", "skip", "入っていません（スライド・PDFが使えません）。入れ方: npm"]
+  ],
+  "events": [
+   ["required_tools.snapshot", true]
+  ],
+  "logs": []
+ },
+ "required_tools_empty": {
+  "return": [],
+  "events": [
+   ["required_tools.snapshot", true]
+  ],
+  "logs": []
+ },
+ "required_tools_raise": {
+  "return": [
+   ["required_tools", "必要な道具", "skip", "導入状況を確認できませんでした"]
+  ],
+  "events": [
+   ["required_tools.snapshot", true]
+  ],
+  "logs": []
+ },
+ "load_system_settings": {
+  "calls": [
+   {"return": [["system_settings_read", "system_settings 読み取り（読み取り専用 SELECT・DDL なし）", "skip", "PostgreSQL に接続できないため確認できません"], null]},
+   {"return": [["system_settings_read", "system_settings 読み取り（読み取り専用 SELECT・DDL なし）", "ok", "読み取れました"], {"a": 1}]}
+  ],
+  "events": [
+   ["pg.connect", {"connect_timeout": 5.0, "options": "-c statement_timeout=5000"}],
+   ["pg.execute", "SELECT key, value FROM system_settings"]
+  ],
+  "logs": []
+ },
+ "load_system_settings_fails": {
+  "calls": [
+   {"return": [["system_settings_read", "system_settings 読み取り（読み取り専用 SELECT・DDL なし）", "ng", "接続拒否（サービス停止の可能性）（URLError）。DDL 権限が無い構成、またはアプリを一度も起動していない（スキーマ未作成）可能性があります"], null]}
+  ],
+  "events": [
+   ["pg.connect", {"connect_timeout": 5.0, "options": "-c statement_timeout=5000"}]
+  ],
+  "logs": []
+ },
+ "load_users": {
+  "calls": [
+   {"return": [["user_settings_read", "user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）", "skip", "PostgreSQL に接続できないため確認できません"], null]},
+   {"return": [["user_settings_read", "user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）", "ok", "読み取れました（1 件）"], [{"agent": "openai", "codex_model_provider": null, "ollama_url": null, "has_openai_key": false}]]}
+  ],
+  "events": [
+   ["pg.connect", {"connect_timeout": 5.0, "options": "-c statement_timeout=5000"}],
+   ["pg.execute", "SELECT us.agent, us.codex_model_provider, us.ollama_url, (us.openai_api_key IS NOT NULL AND us.openai_api_key <> '') AS has_openai_key FROM users u LEFT JOIN user_settings us ON us.user_id = u.uid WHERE u.status = 'active'"]
+  ],
+  "logs": []
+ },
+ "load_users_fails": {
+  "calls": [
+   {"return": [["user_settings_read", "user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）", "ng", "認証失敗（RuntimeError）。Codex/Ollama の要否判定は安全側（必須扱い）に倒します"], null]}
+  ],
+  "events": [
+   ["pg.connect", {"connect_timeout": 5.0, "options": "-c statement_timeout=5000"}],
+   ["pg.execute", "SELECT us.agent, us.codex_model_provider, us.ollama_url, (us.openai_api_key IS NOT NULL AND us.openai_api_key <> '') AS has_openai_key FROM users u LEFT JOIN user_settings us ON us.user_id = u.uid WHERE u.status = 'active'"]
+  ],
+  "logs": []
+ },
+ "es_kuromoji_skip": {
+  "return": [
+   "es_kuromoji",
+   "Elasticsearch 日本語検索プラグイン（analysis-kuromoji）",
+   "skip",
+   "Elasticsearch に接続できないため確認できません"
+  ],
+  "events": [],
+  "logs": []
+ }
+}

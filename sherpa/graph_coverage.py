@@ -1,7 +1,7 @@
 """グラフ読み取りの未完了・打ち切りの申告（`coverage`）。
 
-「関連なし」と「調べきれなかった」を区別するための共通の欄で、Codex の道具（`graph_neighbors`）・原因調査のレンズ
-（`lens_service.run_troubleshoot`）・影響レンズ（`impact_service.run_impact`）・外部 API の graph 検索が同じ語彙を使う。
+「関連なし」と「調べきれなかった」を区別するための共通の欄で、Codex の道具（`graph_neighbors`）・影響レンズ
+（`impact_service.run_impact`）・外部 API の graph 検索が同じ語彙を使う。
 契約: docs/design/interfaces.md「coverage（未完了・打ち切りの申告）」・docs/design/external-api.md（C-EXT-SEARCH-01）。
 このモジュールは他のモジュールを import しない（読み取り部品 `parts/read` からも使える）。
 """

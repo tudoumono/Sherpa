@@ -68,7 +68,7 @@ services:
       discovery.type: single-node
       xpack.security.enabled: "false"
       ES_JAVA_OPTS: "-Xms${SHERPA_ES_HEAP_RESOLVED:-512m} -Xmx${SHERPA_ES_HEAP_RESOLVED:-512m}"   # scripts/lib/mem_budget.sh が決めた値
-    mem_limit: ${SHERPA_ES_MEM_LIMIT_RESOLVED:-1536m}   # ヒープ×2＋余裕
+    mem_limit: ${SHERPA_ES_MEM_LIMIT_RESOLVED:-2048m}   # ヒープ×2＋余裕
     ports: ["127.0.0.1:${SHERPA_ES_PORT:-9200}:9200"]   # localhost のみ（ESは無認証＝外部公開しない・RV High）。変更時は ES_URL も対で合わせる
     volumes:
       - es:/usr/share/elasticsearch/data
@@ -102,11 +102,25 @@ services:
       SHERPA_OBSERVATION_DIR: /observations
       # worker起動時に必須検査する。未設定時は空のまま渡し、sentinel mountから処理へ進ませない。
       SHERPA_OCR_WORLD_ROOT: ${SHERPA_OCR_WORLD_ROOT:-}
+      SHERPA_OCR_MAX_IMAGE_SIDE: ${SHERPA_OCR_MAX_IMAGE_SIDE:-}
+      SHERPA_OCR_MAX_IMAGE_PIXELS: ${SHERPA_OCR_MAX_IMAGE_PIXELS:-}
+      SHERPA_OCR_IDLE_UNLOAD_SECONDS: ${SHERPA_OCR_IDLE_UNLOAD_SECONDS:-}
+      SHERPA_OCR_MIN_FREE_MB: ${SHERPA_OCR_MIN_FREE_MB:-}
+      SHERPA_OCR_MODEL: ${SHERPA_OCR_MODEL:-}
+      SHERPA_OCR_ONEDNN: ${SHERPA_OCR_ONEDNN:-}
       SHERPA_OCR_ENABLED: ${SHERPA_OCR_ENABLED:-}
+      # 1 本あたりの推論スレッド数。scripts/lib/mem_budget.sh が CPU の数から決める（compose 単体で起動したときは空＝Paddle の既定）
+      SHERPA_OCR_THREADS: ${SHERPA_OCR_THREADS_RESOLVED:-}
       PADDLE_PDX_CACHE_HOME: /models
       HOME: /tmp/ocr-home
       PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "True"
       FLAGS_use_mkldnn: "0"
+      # 検出・推論の資源と入力の上限（既定は小さい資源向け）。アプリ本体と同じ値でないと投入側と profile が食い違う
+      SHERPA_OCR_DET_LIMIT_TYPE: ${SHERPA_OCR_DET_LIMIT_TYPE:-}
+      SHERPA_OCR_DET_LIMIT_SIDE_LEN: ${SHERPA_OCR_DET_LIMIT_SIDE_LEN:-}
+      SHERPA_OCR_REC_BATCH_SIZE: ${SHERPA_OCR_REC_BATCH_SIZE:-}
+      SHERPA_OCR_MAX_PIXELS: ${SHERPA_OCR_MAX_PIXELS:-}
+      SHERPA_OCR_MAX_INPUT_BYTES: ${SHERPA_OCR_MAX_INPUT_BYTES:-}
     command: ["python", "-m", "sherpa.ingest.ocr_worker", "--paddle-cache", "/models"]
     volumes:
       # Registryに保存したhost絶対pathをcontainerでも同じpathとして解決する。
@@ -138,6 +152,8 @@ services:
     security_opt: ["no-new-privileges:true"]
     pids_limit: 512
     mem_limit: ${SHERPA_OCR_MEMORY_LIMIT:-8g}
+    # 1 本あたりの CPU の上限（mem_budget.sh が決める。ホストの CPU の数を超える値は compose が拒むため既定は最小）
+    cpus: ${SHERPA_OCR_CPUS_RESOLVED:-1}
     # dependency/model不備はheartbeatへ記録してexit 2。無限restart loopにせず有界再試行で停止する。
     restart: "on-failure:3"
     networks: [ocr-internal]

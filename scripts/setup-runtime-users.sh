@@ -136,5 +136,5 @@ echo ""
 echo "== 適用後の点検 =="
 if [ "$DRY_RUN" != 1 ]; then verify || echo "(verify に NG あり・上を確認)"; else echo "DRY: verify skipped"; fi
 echo ""
-echo "次: FastAPI を $U_API:$G_WORKSPACE で動かす（deploy/systemd/sherpa-api.service）。"
+echo "次: FastAPI・道具のサーバー・回答のワーカーを $U_API:$G_WORKSPACE で動かす（deploy/systemd/sherpa-api.service・sherpa-mcp.service・sherpa-answer.service）。"
 echo "     SHERPA_USERS_DIR=$ROOT/users, KB は $ROOT/kb（read-only）。"

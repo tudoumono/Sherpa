@@ -11,6 +11,8 @@ import pytest
 from _world_registry import register_test_world
 
 from sherpa.ingest import world_neo4j
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 WORLD = "impact_bfs_test_a"          # 使い捨て（テスト後に削除）
 LAYERS, WIDTH = 6, 4
@@ -45,7 +47,7 @@ START = _cid("L0N0", "in/l0/n0.cbl")
 
 def _load(nodes, edges):
     env = world_neo4j._env()
-    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"])
+    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"], row=offline_row(WORLD))
     register_test_world(WORLD)
 
 
@@ -92,7 +94,7 @@ def test_set_and_shortest_route_match_a_reference_bfs(session, depth):
     nodes, edges = _graph()
     _load(nodes, edges)
     info: dict = {}
-    items = world_neo4j.world_impact(session, [START], WORLD, depth=depth, info=info, detail=True)
+    items = world_neo4j.world_impact(session, [START], WORLD, depth=depth, info=info, detail=True, scope_prefixes=scope_sel.ALL)
     ref = _reference(edges, START, depth)
     assert {i["canonical_id"]: len(i["trace_cids"]) - 1 for i in items} == ref
     deeper = _reference(edges, START, depth + 1)
@@ -115,5 +117,5 @@ def test_out_of_scope_and_deprecated_are_not_waypoints(session):
         return by_cid[cid]["status"] == "active" and by_cid[cid]["path"].startswith("in/")
     items = world_neo4j.world_impact(session, [START], WORLD, scope_prefixes=["in"], depth=10, detail=True)
     assert {i["canonical_id"]: len(i["trace_cids"]) - 1 for i in items} == _reference(edges, START, 10, keep)
-    everything = world_neo4j.world_impact(session, [START], WORLD, depth=10, include_deprecated=True)
+    everything = world_neo4j.world_impact(session, [START], WORLD, depth=10, include_deprecated=True, scope_prefixes=scope_sel.ALL)
     assert len(everything) > len(items)

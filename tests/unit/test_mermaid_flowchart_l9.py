@@ -2,8 +2,8 @@
 `docs/archive/2026-09-02-RAG表現の全形式展開と文脈保持.md`§8.4/§8.5）の契約を pin する。
 
 対象: `mermaid_render.py`（純関数のノードID・ラベル優先順位・prst→形状マッピング・未接続コネクタの
-注記）と、`evidence_render._flow_diagram_records`（コンテナ単位recordのcitation完全性）。
-`evidence_spike.py`側（xlsxコネクタのrelation化・prst抽出）は実データ（fixtures/eval配下の実
+注記）と、`rag_render.figure_records._flow_diagram_records`（コンテナ単位recordのcitation完全性）。
+`sherpa/ingest/evidence/`側（xlsxコネクタのrelation化・prst抽出）は実データ（fixtures/eval配下の実
 xlsx/pptx）で固定する——L1スパイク時点の観測値ではなく、現在のコードで実際に抽出した結果を見る。
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ import pathlib
 import pytest
 
 from sherpa.ingest import evidence_ir as IR
-from sherpa.ingest import evidence_render, evidence_spike, mermaid_render
+from sherpa.ingest import evidence, mermaid_render; from sherpa.ingest.rag_render import api, figure_records; from sherpa.ingest.evidence import builder as evidence_builder
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _EXCEL_JA_INPUTS = _ROOT / "fixtures/eval/excel_ja/inputs"
@@ -181,17 +181,17 @@ def test_escape_label_neutralizes_mermaid_shape_delimiters():
     assert "\n" not in escaped     # 改行は空白へ畳む（1行ラベル）
 
 
-# ---- evidence_render: citation完全性・レコード生成 ------------------------------------------------
+# ---- rag_render: citation完全性・レコード生成 ------------------------------------------------
 
 
 def test_flow_diagram_record_citation_completeness_synthetic():
     """図を構成する全ノード/コネクタのevidence_idがcitationに含まれる（過去のpptx束ね事故の再発防止）。
 
-    `_Builder`（`evidence_spike.py`の内部組み立てヘルパー）経由で組み立てる——`add_element`が
+    `_Builder`（`sherpa/ingest/evidence/`の内部組み立てヘルパー）経由で組み立てる——`add_element`が
     coverageも同時に登録するため、手組みの`EvidenceElement`より`evidence_ir.validation_errors`の
     参照整合性（coverage_id）を壊しにくい。
     """
-    builder = evidence_spike._Builder(IR.EvidenceSource(file_type="xlsx", content_hash="sha256:" + "0" * 64))
+    builder = evidence_builder._Builder(IR.EvidenceSource(file_type="xlsx", content_hash="sha256:" + "0" * 64))
     sheet_id = builder.add_element(
         "sheet", IR.Locator(part="xl/workbook.xml", sheet="処理フロー", object_id="sheet:1"),
         parent_id=None, order=1, value=None,
@@ -214,8 +214,8 @@ def test_flow_diagram_record_citation_completeness_synthetic():
         extension={"connector_element_id": connector_id, "directed": True},
     )
     ir = builder.ir
-    result = evidence_render.render(ir, source_name="synthetic.xlsx")
-    errors = evidence_render.validation_errors(ir, result)
+    result = api.render(ir, source_name="synthetic.xlsx")
+    errors = api.validation_errors(ir, result)
     assert errors == []
     flow_chunks = [chunk for chunk in result.chunks if chunk["content_type"] == "flow_diagram"]
     assert len(flow_chunks) == 1
@@ -227,10 +227,10 @@ def test_flow_diagram_record_citation_completeness_synthetic():
 def test_flow_diagram_body_starts_with_dedicated_marker():
     """llm_render.pyの`_is_ai_observation_body`と同型の本文マーカー方式に接続できる形——
     本文の先頭行が固定文言で始まる（llm_render.py側の配線はL9のスコープ外・残課題として報告）。"""
-    assert evidence_render.FLOW_DIAGRAM_BODY_MARKER == "フロー図（機械生成・Mermaid）"
+    assert figure_records.FLOW_DIAGRAM_BODY_MARKER == "フロー図（機械生成・Mermaid）"
 
 
-# ---- evidence_spike: 実データでの固定（xlsx側の対称化・prst抽出） --------------------------------
+# ---- evidence: 実データでの固定（xlsx側の対称化・prst抽出） --------------------------------
 
 
 @pytest.mark.parametrize("filename,sheet,expected_edges", [
@@ -239,7 +239,7 @@ def test_flow_diagram_body_starts_with_dedicated_marker():
 ])
 def test_xlsx_connector_resolves_to_connects_to_relation_real_data(filename, sheet, expected_edges):
     """xlsxコネクタのrelation化（pptxとの対称化）。実データで確認した現在の抽出結果を固定する。"""
-    ir = evidence_spike.extract(_EXCEL_JA_INPUTS / filename)
+    ir = evidence.extract(_EXCEL_JA_INPUTS / filename)
     by_id = {e.element_id: e for e in ir.elements}
     relations = [r for r in ir.relations if r.type == "connects_to"]
     edges = sorted(
@@ -256,7 +256,7 @@ def test_xlsx_connector_resolves_to_connects_to_relation_real_data(filename, she
 def test_xlsx_connector_with_missing_endpoints_stays_unresolved_real_data():
     """JPX-012.xlsx: コネクタは存在するが`stCxn`/`endCxn`が無く、`connects_to`関係は作られない
     （端点情報自体はextensionに残る＝黙って消えない）。"""
-    ir = evidence_spike.extract(_EXCEL_JA_INPUTS / "JPX-012.xlsx")
+    ir = evidence.extract(_EXCEL_JA_INPUTS / "JPX-012.xlsx")
     connectors = [e for e in ir.elements if e.type == "connector"]
     assert len(connectors) == 1
     assert connectors[0].extension.get("start_object_id") is None
@@ -265,20 +265,20 @@ def test_xlsx_connector_with_missing_endpoints_stays_unresolved_real_data():
 
 
 def test_xlsx_prst_extraction_real_data():
-    ir = evidence_spike.extract(_EXCEL_JA_INPUTS / "JPX-014.xlsx")
+    ir = evidence.extract(_EXCEL_JA_INPUTS / "JPX-014.xlsx")
     shapes = {e.value: e.extension.get("prst") for e in ir.elements if e.type == "shape"}
     assert shapes["顧客ID入力"] == "roundRect"
     assert shapes["顧客登録処理"] == "roundRect"
 
 
 def test_pptx_prst_extraction_real_data():
-    ir = evidence_spike.extract(_OFFICE_JA_INPUTS / "OJA-PPTX-HARD.pptx")
+    ir = evidence.extract(_OFFICE_JA_INPUTS / "OJA-PPTX-HARD.pptx")
     shapes = [e for e in ir.elements if e.type == "shape" and e.value == "A01 入力検証"]
     assert shapes and shapes[0].extension.get("prst") == "rect"
 
 
 def test_pptx_connector_resolves_to_connects_to_relation_real_data():
-    ir = evidence_spike.extract(_OFFICE_JA_INPUTS / "OJA-PPTX-HARD.pptx")
+    ir = evidence.extract(_OFFICE_JA_INPUTS / "OJA-PPTX-HARD.pptx")
     relations = [r for r in ir.relations if r.type == "connects_to"]
     assert len(relations) == 1
     by_id = {e.element_id: e for e in ir.elements}
@@ -290,28 +290,28 @@ def test_pptx_connector_resolves_to_connects_to_relation_real_data():
 
 
 def test_no_flow_diagram_when_container_has_no_connector_real_data():
-    ir = evidence_spike.extract(_EXCEL_JA_INPUTS / "JPX-001.xlsx")
+    ir = evidence.extract(_EXCEL_JA_INPUTS / "JPX-001.xlsx")
     assert not [e for e in ir.elements if e.type == "connector"]
-    result = evidence_render.render(ir, source_name="JPX-001.xlsx")
+    result = api.render(ir, source_name="JPX-001.xlsx")
     assert not [c for c in result.chunks if c["content_type"] == "flow_diagram"]
-    assert evidence_render.validation_errors(ir, result) == []
+    assert api.validation_errors(ir, result) == []
 
 
 @pytest.mark.parametrize("filename", ["JPX-014.xlsx", "JPX-021.xlsx", "JPX-012.xlsx"])
 def test_flow_diagram_end_to_end_real_data_no_validation_errors(filename):
     """実xlsxのextract→render往復で、フロー図recordを含めcitation完全性が破れないことを固定する。"""
-    ir = evidence_spike.extract(_EXCEL_JA_INPUTS / filename)
-    result = evidence_render.render(ir, source_name=filename)
-    assert evidence_render.validation_errors(ir, result) == []
+    ir = evidence.extract(_EXCEL_JA_INPUTS / filename)
+    result = api.render(ir, source_name=filename)
+    assert api.validation_errors(ir, result) == []
     flow_chunks = [c for c in result.chunks if c["content_type"] == "flow_diagram"]
     assert len(flow_chunks) == 1
     assert flow_chunks[0]["citations"]
 
 
 def test_flow_diagram_end_to_end_real_pptx_no_validation_errors():
-    ir = evidence_spike.extract(_OFFICE_JA_INPUTS / "OJA-PPTX-HARD.pptx")
-    result = evidence_render.render(ir, source_name="OJA-PPTX-HARD.pptx")
-    assert evidence_render.validation_errors(ir, result) == []
+    ir = evidence.extract(_OFFICE_JA_INPUTS / "OJA-PPTX-HARD.pptx")
+    result = api.render(ir, source_name="OJA-PPTX-HARD.pptx")
+    assert api.validation_errors(ir, result) == []
     flow_chunks = [c for c in result.chunks if c["content_type"] == "flow_diagram"]
     assert len(flow_chunks) == 1
     assert "```mermaid" in result.markdown

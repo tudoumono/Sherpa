@@ -57,21 +57,10 @@ def merge_tools(tools) -> dict:
 
 
 def label_agents(agents) -> list[tuple[str, dict]]:
-    """`activity.agents` へ表示用ラベル（本体／下調べ役N）を振る。非 dict は読み飛ばす。"""
-    labeled: list[tuple[str, dict]] = []
+    """`activity.agents` のうち本体（`role == "parent"`）へ表示用ラベル「本体」を振る。それ以外の役割と非 dict は読み飛ばす。"""
     if not isinstance(agents, list):
-        return labeled
-    child_no = 0
-    for agent in agents:
-        if not isinstance(agent, dict):
-            continue
-        if agent.get("role") == "parent":
-            label = "本体"
-        else:
-            child_no += 1
-            label = f"下調べ役{child_no}"
-        labeled.append((label, agent))
-    return labeled
+        return []
+    return [("本体", a) for a in agents if isinstance(a, dict) and a.get("role") == "parent"]
 
 
 def _agent_lines(agent: dict, label: str) -> list[str]:
@@ -133,8 +122,8 @@ def format_turn(row: dict) -> list[str]:
                 return str(v)
             return _safe(v, _WORD)
         lines.append("  設定: " + " ".join(f"{k}={_setting(st[k])}" for k in (
-            "provider", "mode", "config", "model", "reasoning", "depth", "review_rounds",
-            "schema_level", "multi_agent", "budget_per_result", "max_hits", "window_cap") if k in st)
+            "provider", "mode", "config", "model", "reasoning", "depth",
+            "schema_level", "budget_per_result", "max_hits", "window_cap") if k in st)
                      + f" 版={_version(act.get('app_version'))}")
     inv = row.get("investigation") if isinstance(row.get("investigation"), dict) else None
     if inv is not None and inv.get("ledger") == "plan":

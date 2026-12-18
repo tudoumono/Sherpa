@@ -1,0 +1,78 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "deleted": 1,
+    "failed": 0
+   }
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "sweep_expired_codex_sessions: deleted=1 failed=0"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": [],
+ "tree_before": [
+  [
+   "users",
+   "dir"
+  ],
+  [
+   "users/u-alpha",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace/.codex-sessions",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace/.codex-sessions/c-mid",
+   "dir"
+  ]
+ ],
+ "tree_after": [
+  [
+   "users",
+   "dir"
+  ],
+  [
+   "users/u-alpha",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace/.codex-sessions",
+   "dir"
+  ]
+ ]
+}

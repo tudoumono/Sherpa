@@ -169,7 +169,7 @@ def test_resolve_agentic_failure_typed_transport_values_pass_through():
 def _plain_ctx():
     from sherpa.providers.base import Ctx
     return Ctx(message="こんにちは", world="w", route=lambda m: {"lens": "chat"},
-               dispatch=lambda *a, **k: None, knowledge=False)
+               )
 
 
 class _EmptyPlain:
@@ -182,7 +182,7 @@ class _EmptyPlain:
 
 def _plain_env(provider):
     from sherpa.providers import base
-    res = [ev for ev in base._plain_run(provider, _plain_ctx()) if ev.get("type") == "_result"]
+    res = [ev for ev in base._refuse_run(provider, _plain_ctx(), provider._plain_text()) if ev.get("type") == "_result"]
     return res[0]["env"]
 
 

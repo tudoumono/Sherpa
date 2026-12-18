@@ -20,6 +20,7 @@ import io
 import json
 import os
 import re
+import select
 import shlex
 import shutil
 import subprocess
@@ -46,8 +47,6 @@ KIT_SKIP_TOP = ("app",)
 PLATFORMS = ("linux_x86_64", "darwin_arm64", "darwin_x86_64")
 # 値が「複数の名前の集合」の部品。期待の集合が実際の集合に含まれていれば合う。
 SET_COMPONENTS = frozenset({"chromium", "libreoffice", "fonts", "docker_engine"})
-# 退避と測定で扱う tools/ の実行物（tools/ からの相対パス）。
-TOOL_DIRS = ("node", "codex", "marp/node_modules")
 
 DEFAULT_DARWIN_PYTHON = "3.12"
 
@@ -65,17 +64,6 @@ def sha256_file(path: Path) -> str:
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def platform_key() -> str:
-    """uname に相当する値から、指紋のプラットフォーム名（scripts/lib/codex_pin.sh と同じ写像）を返す。"""
-    system, machine = os.uname().sysname, os.uname().machine
-    if system == "Linux":
-        return {"x86_64": "linux_x86_64", "amd64": "linux_x86_64",
-                "aarch64": "linux_aarch64", "arm64": "linux_aarch64"}.get(machine, "")
-    if system == "Darwin":
-        return {"arm64": "darwin_arm64", "x86_64": "darwin_x86_64"}.get(machine, "")
-    return ""
 
 
 def parse_env_pins(path: Path) -> dict[str, str]:
@@ -300,17 +288,95 @@ def _measure_python(root: Path, prev: bool, _p: str) -> str | None:
     return out.strip() if out else None
 
 
+# 導入先の venv の python で動かす。要求（requirements.txt）から依存をたどり、固定ごとの値を JSON で出す。
+_PKG_PROBE = r"""
+import sys, json, re
+from importlib import metadata
+try:
+    from packaging.requirements import Requirement
+except ImportError:
+    try:
+        from pip._vendor.packaging.requirements import Requirement
+    except ImportError:
+        print("null"); sys.exit(0)
+def norm(n): return re.sub(r"[-_.]+", "-", n).lower()
+arg = json.loads(sys.argv[1])
+pins, reqs = arg["pins"], arg["requirements"]
+want = {}
+queue = []
+for line in reqs.splitlines():
+    line = line.split(" #")[0].strip()
+    if not line or line.startswith(("#", "-")):
+        continue
+    r = Requirement(line)
+    if r.marker is not None and not r.marker.evaluate({"extra": ""}):
+        continue
+    queue.append((norm(r.name), set(r.extras)))
+while queue:
+    name, extras = queue.pop()
+    known = want.get(name)
+    if known is not None and extras <= known:
+        continue
+    want[name] = (known or set()) | extras
+    try:
+        dist = metadata.distribution(name)
+    except metadata.PackageNotFoundError:
+        continue
+    for text in dist.requires or []:
+        r = Requirement(text)
+        if r.marker is not None and not any(r.marker.evaluate({"extra": e}) for e in (want[name] or {""})):
+            continue
+        queue.append((norm(r.name), set(r.extras)))
+def installed(n):
+    try: return metadata.version(n)
+    except Exception: return None
+out = {}
+for n, v in pins.items():
+    got = installed(n)
+    out[n] = got if got is not None else ("-" if n in want else v)
+missing = sorted(n for n in want if n not in pins and installed(n) is None)
+print(json.dumps({"pins": out, "missing": missing}))
+"""
+
+
+def requirement_lines(path: Path, seen: set[Path] | None = None) -> list[str]:
+    """requirements のファイルから要求の行を集める（行末の \\ の継続・コメント・-r で読む別ファイルを pip と同じに扱う）。"""
+    seen = set() if seen is None else seen
+    real = path.resolve()
+    if real in seen:
+        return []
+    seen.add(real)
+    out: list[str] = []
+    text = re.sub(r"\\\r?\n", "", path.read_text(encoding="utf-8"))
+    for raw in text.splitlines():
+        line = re.sub(r"(^|\s)#.*$", "", raw).strip()
+        if not line:
+            continue
+        m = re.match(r"^(?:-r|--requirement)(?:\s+|=)?(.+)$", line)
+        if m:
+            out += requirement_lines(path.parent / m.group(1).strip(), seen)
+        elif not line.startswith("-"):
+            out.append(re.split(r"\s--", line, maxsplit=1)[0].strip())
+    return out
+
+
 def _measure_python_packages(root: Path, prev: bool, _p: str) -> str | None:
+    """requirements.txt から実際に要る集まりを求め、固定ごとに入っている版（要るのに無ければ -）で指紋を作る。"""
     pins = constraint_pins(root / "constraints.txt")
-    code = ("import sys,json\nfrom importlib import metadata\nr={}\n"
-            "for n in json.loads(sys.argv[1]):\n"
-            "    try: r[n]=metadata.version(n)\n"
-            "    except Exception: r[n]='-'\n"
-            "print(json.dumps(r))")
-    out = run_text([str(venv_python(root, prev)), "-c", code, json.dumps(sorted(pins))], timeout=120)
+    payload = json.dumps({"pins": pins, "requirements": "\n".join(requirement_lines(root / "requirements.txt"))})
+    out = run_text([str(venv_python(root, prev)), "-c", _PKG_PROBE, payload], timeout=120)
     if not out:
         return None
-    return pins_digest({normalize_name(k): v for k, v in json.loads(out).items()})
+    data = json.loads(out)
+    if data is None:
+        return None
+    got = {normalize_name(k): v for k, v in data["pins"].items()}
+    for name in data["missing"]:
+        got[normalize_name(name)] = "-"
+    for name in sorted(got):
+        if got[name] != pins.get(name):
+            print(f"python_packages: {name} 固定={pins.get(name, '(固定なし)')} / 環境={got[name]}", file=sys.stderr)
+    return pins_digest(got)
 
 
 def _measure_codex_version(root: Path, prev: bool, _p: str) -> str | None:
@@ -347,12 +413,18 @@ def _measure_marp(root: Path, prev: bool, _p: str) -> str | None:
         return None
 
 
-def _measure_chromium(_root: Path, _prev: bool, _p: str) -> str | None:
-    base = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / ".cache" / "ms-playwright")
-    if not base.is_dir():
-        return None
-    names = sorted(p.name for p in base.iterdir() if p.name.startswith("chromium"))
-    return ",".join(names) if names else None
+def _measure_chromium(root: Path, _prev: bool, _p: str) -> str | None:
+    """Chromium の置き場（`sherpa/providers/codex/sandbox.py::_playwright_dirs` と同じ順）で最初に見つかった部品の名前。"""
+    env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    bases = [Path(env)] if env else [root / "tools" / "ms-playwright", Path.home() / ".cache" / "ms-playwright"]
+    for base in bases:
+        try:
+            names = sorted(p.name for p in base.iterdir() if p.name.startswith("chromium"))
+        except OSError:
+            continue
+        if names:
+            return ",".join(names)
+    return None
 
 
 def _dpkg_tokens(names: list[str]) -> str | None:
@@ -403,10 +475,103 @@ def _measure_debs(expected: str) -> str | None:
     return _dpkg_tokens(names) if names else None
 
 
-def _measure_docker_image(ref: str) -> str | None:
+DOCKER_SAVE_TIMEOUT = 1800
+CHILD_STOP_WAIT = 10
+
+
+class _DeadlineReader:
+    """子プロセスの出力を全体の期限つきで読む（期限を過ぎたら TimeoutError）。"""
+
+    def __init__(self, fd: int, deadline: float) -> None:
+        self.fd, self.deadline = fd, deadline
+
+    def read(self, n: int = -1) -> bytes:
+        chunks: list[bytes] = []
+        left = n
+        while left != 0:
+            wait = self.deadline - time.monotonic()
+            if wait <= 0 or not select.select([self.fd], [], [], wait)[0]:
+                raise TimeoutError("docker save の読み取りが期限を過ぎました")
+            data = os.read(self.fd, min(left, 1 << 20) if left > 0 else 1 << 20)
+            if not data:
+                break
+            chunks.append(data)
+            if left > 0:
+                left -= len(data)
+        return b"".join(chunks)
+
+
+def _stop_child(proc: subprocess.Popen) -> None:
+    """子プロセスを止めて回収する。守ること: 待ちは必ず上限つき（止まらない子で照合を止めない）。"""
+    if proc.stdout:
+        proc.stdout.close()
+    for stop in (proc.terminate, proc.kill):
+        if proc.poll() is not None:
+            return
+        try:
+            stop()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=CHILD_STOP_WAIT)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def _docker_save_config_digest(docker: list[str], ref: str) -> str | None:
+    """docker save の出力を流し読みし、Config の blob の SHA-256 が名前と同じなら sha256:<hex> を返す。ディスクには置かない。"""
+    proc = subprocess.Popen([*docker, "save", ref], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        reader = _DeadlineReader(proc.stdout.fileno(), time.monotonic() + DOCKER_SAVE_TIMEOUT)
+        manifest = None
+        hashes: dict[str, str] = {}
+        with tarfile.open(fileobj=reader, mode="r|") as tf:
+            for m in tf:
+                if not m.isfile():
+                    continue
+                name = m.name.lstrip("./")
+                f = tf.extractfile(m)
+                if f is None:
+                    continue
+                if name == "manifest.json":
+                    manifest = json.loads(f.read())
+                else:
+                    h = hashlib.sha256()
+                    for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                        h.update(chunk)
+                    hashes[name] = h.hexdigest()
+                if manifest is not None and _docker_config_member(manifest, ref) in hashes:
+                    break
+        if not manifest:
+            return None
+        config = _docker_config_member(manifest, ref)
+        hex_id = os.path.basename(config)
+        hex_id = hex_id[:-5] if hex_id.endswith(".json") else hex_id
+        return f"sha256:{hex_id}" if hashes.get(config) == hex_id else None
+    except (OSError, ValueError, KeyError, tarfile.TarError):
+        return None
+    finally:
+        _stop_child(proc)
+
+
+def _docker_config_member(manifest: list[dict], ref: str) -> str:
+    for entry in manifest:
+        if any(t == ref or t.endswith("/" + ref) for t in entry.get("RepoTags") or []):
+            return entry.get("Config", "").lstrip("./")
+    return manifest[0].get("Config", "").lstrip("./") if manifest else ""
+
+
+def _measure_docker_image(ref: str, expected: str = "") -> str | None:
+    """① inspect の .Id が期待値と同じならそれを返す ② 違えば docker save の Config の digest を返す。"""
     docker = shlex.split(os.environ.get("SHERPA_DOCKER", "docker"))
     out = run_text([*docker, "image", "inspect", "--format", "{{.Id}}", ref])
-    return out.strip() if out and out.strip() else None
+    image_id = out.strip() if out else ""
+    if not image_id:
+        return None
+    if image_id == expected:
+        return image_id
+    return _docker_save_config_digest(docker, ref)
 
 
 def _measure_ocr_models(root: Path, _prev: bool, _p: str) -> str | None:
@@ -434,7 +599,7 @@ SIMPLE_MEASURES: dict[str, Callable[[Path, bool, str], str | None]] = {
 def measure_component(root: Path, platform: str, prev: bool, name: str, expected: str) -> str | None:
     try:
         if name.startswith("docker_image/"):
-            return _measure_docker_image(name[len("docker_image/"):])
+            return _measure_docker_image(name[len("docker_image/"):], expected)
         if platform.startswith("darwin_") and name in DARWIN_CASKS:
             return _measure_casks([t for t in expected.split(",") if t])
         if name == "fonts":

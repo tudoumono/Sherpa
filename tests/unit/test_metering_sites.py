@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import pathlib
 import tempfile
+
+import pytest
 import types
 
-from sherpa import agentic_search, embeddings, intent_llm as I, llm, metering
+from sherpa import agentic_search, embeddings, llm, metering
 from sherpa.ingest import graph_extract as GE
 from sherpa.ingest.arms import vision_arm
 from sherpa.store import usage_events as ue
@@ -74,43 +76,6 @@ def test_complete_json_feeds_acc_per_provider(monkeypatch):
     assert n == 1
     assert tokens == {"input_tokens": 4, "cached_input_tokens": 0, "output_tokens": 2,
                       "reasoning_output_tokens": 0}
-
-
-# ---- intent_llm.classify ----
-
-def test_intent_classify_records(monkeypatch):
-    monkeypatch.setattr(I, "_cfg", lambda settings, **kw: {"provider": "openai", "key": "k", "model": "gpt-4o-mini"})
-    monkeypatch.setattr(llm, "post_json", lambda *a, **k: {
-        "choices": [{"message": {"content": '{"lens":"qa","confident":true}'}}],
-        "usage": {"prompt_tokens": 20, "completion_tokens": 4}})
-    _enable(monkeypatch)
-    calls = _spy(monkeypatch)
-    r = I.classify("消費税率は？", {}, user_id="u1", world="v1")
-    assert r == {"lens": "qa", "confident": True}
-    assert len(calls) == 1
-    c = calls[0]
-    assert c["kind"] == "intent" and c["provider"] == "openai" and c["model"] == "gpt-4o-mini"
-    assert c["input_tokens"] == 20 and c["output_tokens"] == 4
-    assert c["user_id"] == "u1" and c["world"] == "v1" and c["calls"] == 1
-
-
-def test_intent_classify_records_even_on_json_parse_failure(monkeypatch):
-    monkeypatch.setattr(I, "_cfg", lambda settings, **kw: {"provider": "openai", "key": "k", "model": "gpt-4o-mini"})
-    monkeypatch.setattr(llm, "post_json", lambda *a, **k: {
-        "choices": [{"message": {"content": "not json"}}],
-        "usage": {"prompt_tokens": 8, "completion_tokens": 1}})
-    _enable(monkeypatch)
-    calls = _spy(monkeypatch)
-    assert I.classify("なにか", {}) is None
-    assert len(calls) == 1 and calls[0]["input_tokens"] == 8
-
-
-def test_intent_classify_records_nothing_when_cfg_none(monkeypatch):
-    monkeypatch.setattr(I, "_cfg", lambda settings, **kw: None)
-    _enable(monkeypatch)
-    calls = _spy(monkeypatch)
-    assert I.classify("なにか", {}) is None
-    assert calls == []
 
 
 # ---- embeddings.embed ----
@@ -200,7 +165,7 @@ def test_vlm_convert_records_aggregated(monkeypatch):
 
 
 def test_vlm_convert_pdf_records_calls_equal_pages(monkeypatch):
-    from sherpa.ingest import office_md
+    from sherpa.ingest.derived import arms_state, pdf_md
 
     monkeypatch.setenv("SHERPA_MCP_ARMS", "ooxml,pdf_text,vision")
     monkeypatch.setattr(llm, "post_json", lambda url, headers, body, timeout=90: {
@@ -245,13 +210,13 @@ def test_vlm_convert_pdf_records_calls_equal_pages(monkeypatch):
     d = tempfile.mkdtemp()
     pdf = pathlib.Path(d) / "scan.pdf"
     pdf.write_bytes(b"%PDF-1.4 dummy")
-    o_b, o_p = office_md._pdf_backend, office_md._pdf_pages
+    o_b, o_p = arms_state._pdf_backend, pdf_md._pdf_pages
     try:
-        office_md._pdf_backend = lambda: "pypdf"
-        office_md._pdf_pages = lambda p: ["", ""]   # テキスト層ゼロ＝vision 担当
+        arms_state._pdf_backend = lambda: "pypdf"
+        pdf_md._pdf_pages = lambda p: ["", ""]   # テキスト層ゼロ＝vision 担当
         res = vision_arm.VisionArm().convert(pdf)
     finally:
-        office_md._pdf_backend, office_md._pdf_pages = o_b, o_p
+        arms_state._pdf_backend, pdf_md._pdf_pages = o_b, o_p
     assert res is not None
     assert len(calls) == 1 and calls[0]["calls"] == 2   # 1ファイル1行に集約（2ページ分）
 
@@ -259,7 +224,7 @@ def test_vlm_convert_pdf_records_calls_equal_pages(monkeypatch):
 # ---- 既定 OFF は byte-identical（読み取り専用計装の証明）----
 
 def test_default_off_byte_identical(monkeypatch):
-    """メータリング既定（無効・conftest の autouse スタブのまま）で、classify/complete_json/embed/
+    """メータリング既定（無効・conftest の autouse スタブのまま）で、complete_json/embed/
     ask_graph/convert のリクエストボディが計装の有無で変わらないことを確認する。"""
     bodies_off: list = []
 
@@ -274,8 +239,6 @@ def test_default_off_byte_identical(monkeypatch):
     monkeypatch.setattr(llm, "post_json", _post_capture)
     calls_off = _spy(monkeypatch)   # 既定 OFF
 
-    monkeypatch.setattr(I, "_cfg", lambda settings, **kw: {"provider": "openai", "key": "k", "model": "gpt-4o-mini"})
-    r_off = I.classify("消費税率は？", {})
     cfg_o = {"provider": "openai", "key": "k", "model": "text-embedding-3-small", "dim": 8}
     v_off = embeddings.embed(["a", "b"], cfg_o)
 
@@ -294,11 +257,9 @@ def test_default_off_byte_identical(monkeypatch):
     monkeypatch.setattr(llm, "post_json", _post_capture2)
     _enable(monkeypatch)
     calls_on = _spy(monkeypatch)
-    r_on = I.classify("消費税率は？", {})
     v_on = embeddings.embed(["a", "b"], cfg_o)
 
-    assert len(calls_on) == 2   # intent 1行 + embed 1行
-    assert r_off == r_on
+    assert len(calls_on) == 1   # embed 1行
     assert v_off == v_on
     assert bodies_off == bodies_on   # 送信リクエストボディは有効/無効で完全に同一
 
@@ -350,6 +311,6 @@ def test_metering_record_without_timeout_kwargs_passes_none(monkeypatch):
         captured.update(kw)
 
     monkeypatch.setattr(ue, "add_usage_event", _capture)
-    metering.record("intent", "openai", "gpt-4o-mini", {"input_tokens": 1}, calls=1)
+    metering.record("chat-plan", "openai", "gpt-4o-mini", {"input_tokens": 1}, calls=1)
     assert captured["connect_timeout"] is None
     assert captured["statement_timeout_ms"] is None

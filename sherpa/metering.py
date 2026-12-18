@@ -1,4 +1,4 @@
-"""チャット以外の LLM 呼び出し（intent 分類・埋め込み・VLM 視覚読み取り・rag.md の LLM 成形 等）の利用量を記録する。
+"""チャット以外の LLM 呼び出し（埋め込み・VLM 視覚読み取り・rag.md の LLM 成形 等）の利用量を記録する。
 
 チャット本回答の usage は `messages.answer->'usage'` に残る（本モジュールとは別・二重計上なし）。記録は常時 DB に書く。
 `suppress()` は読み取り専用経路（評価ハーネス等）が記録しないためのスコープ。
@@ -25,9 +25,10 @@ _usage_log = logging.getLogger("sherpa.usage")  # 専用ファイル（usage.log
 # 'chat-sub'＝下調べ役のツールループ／'chat-plan'＝複数プロファイル自動選択の計画呼び出し／'chat-review'＝メイン査読／
 # 'rag_render'＝rag.md の LLM 成形（world 単位の集約1行）／'answer'＝`POST /ext/v1/answer`（user_id は `ext:{key_id}`）／
 # 'chat-round'＝査読の巡ごとの表示・分析用の記録（集計から除外し、消費の正本とは二重に足さない。内訳は `meta`）。
-# 'usage_chat'/'graph_ask'/'research' は退役済みで新規には書かないが、過去の usage_events 行を読めるよう KINDS から外さない。
-KINDS = ("intent", "embed", "graph_ask", "vlm", "chat-sub", "chat-plan",
-        "usage_chat", "research", "answer", "chat-review", "chat-round", "rag_render")
+# 'usage_chat'/'graph_ask'/'research'/'intent'（依頼の仕分け）は退役済みで新規には書かないが、過去の usage_events 行を読めるよう KINDS から外さない。
+# 'chat-deleted'＝物理削除した会話の回答の利用量の合計（書き手は `store/usage_deleted.py`・集計ではチャットに足す）。
+KINDS = ("embed", "graph_ask", "vlm", "chat-sub", "chat-plan",
+        "usage_chat", "research", "intent", "answer", "chat-review", "chat-round", "rag_render", "chat-deleted")
 
 _TOKEN_FIELDS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens")
 # キャッシュへの書き込み量。プロバイダが返さない場合は 0 ではなく不明（辞書では項目ごと欠落・DB では NULL）で持つため `_TOKEN_FIELDS` とは別に扱う。
@@ -271,7 +272,7 @@ def acc_elapsed() -> float | None:
 
 # ---- プロバイダ別・例外安全な usage パーサ群 ----
 # 各々 `{input_tokens, cached_input_tokens, output_tokens, reasoning_output_tokens}`（キャッシュ書き込み量 `cache_write_tokens` は返された場合だけ・無ければ欠落＝不明）の辞書、または usage が無ければ None を返す（例外は出さない）。
-# `agentic_search.py`（es_index を引き込む）を ingest 経路に持ち込まないため意図的に重複させている
+# `agentic_search.py`（ES の部品を引き込む）を ingest 経路に持ち込まないため意図的に重複させている
 
 def usage_from_openai_chat(resp) -> dict | None:
     """OpenAI Chat Completions の usage（`providers/openai.py::_openai_usage` と同式）。"""

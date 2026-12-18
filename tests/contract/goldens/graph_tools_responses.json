@@ -14,63 +14,51 @@
    "limits": [],
    "omitted": 0
   },
+  "edges": [
+   {
+    "doc": "mention/src/Invoicer.java",
+    "from": "module:ana_s6_gt_test:mention/src/Invoicer.java#Invoicer",
+    "line": 4,
+    "rule": "same_package",
+    "sources": [
+     {
+      "from_def": {
+       "file": "mention/src/Invoicer.java",
+       "key": null
+      },
+      "rule": "same_package",
+      "via": "call"
+     },
+     {
+      "from_def": {
+       "file": "mention/src/Invoicer.java",
+       "key": null
+      },
+      "rule": "same_package",
+      "via": "field_type"
+     }
+    ],
+    "to": "module:ana_s6_gt_test:mention/src/Billing.java#Billing",
+    "type": "INVOKES",
+    "via": "call"
+   }
+  ],
   "exploration": {
    "complete": true,
    "depth_truncated": false,
    "limits": []
   },
   "flow_candidates": [],
-  "generation": "<世代>.fe558c05",
+  "generation": "<世代>.4f302fd9",
   "impact": [
    {
     "canonical_id": "module:ana_s6_gt_test:mention/src/Invoicer.java#Invoicer",
     "distance": 1,
-    "evidence": [
-     {
-      "from": "module:ana_s6_gt_test:mention/src/Invoicer.java#Invoicer",
-      "line": 4,
-      "rule": "same_package",
-      "sources": [
-       {
-        "doc_id": "mention/src/Invoicer.java",
-        "file": "mention/src/Invoicer.java",
-        "from_def": {
-         "file": "mention/src/Invoicer.java",
-         "key": null
-        },
-        "line": 4,
-        "rule": "same_package",
-        "via": "call"
-       },
-       {
-        "doc_id": "mention/src/Invoicer.java",
-        "file": "mention/src/Invoicer.java",
-        "from_def": {
-         "file": "mention/src/Invoicer.java",
-         "key": null
-        },
-        "line": 4,
-        "rule": "same_package",
-        "via": "field_type"
-       }
-      ],
-      "sources_overflow_count": 0,
-      "to": "module:ana_s6_gt_test:mention/src/Billing.java#Billing",
-      "via": "call"
-     }
-    ],
-    "evidence_available": true,
     "kind": "Module",
     "name": "Invoicer",
     "path": "mention/src/Invoicer.java",
     "route": [
-     {
-      "doc": "mention/src/Invoicer.java",
-      "from": "module:ana_s6_gt_test:mention/src/Invoicer.java#Invoicer",
-      "line": 4,
-      "to": "module:ana_s6_gt_test:mention/src/Billing.java#Billing",
-      "type": "INVOKES"
-     }
+     0
     ],
     "trace": [
      "Invoicer",
@@ -133,6 +121,35 @@
    ],
    "omitted": null
   },
+  "edges": [
+   {
+    "doc": "chain/Link2.java",
+    "from": "module:ana_s6_gt_test:chain/Link2.java#Link2",
+    "line": 4,
+    "rule": "same_package",
+    "sources": [
+     {
+      "from_def": {
+       "file": "chain/Link2.java",
+       "key": null
+      },
+      "rule": "same_package",
+      "via": "call"
+     },
+     {
+      "from_def": {
+       "file": "chain/Link2.java",
+       "key": null
+      },
+      "rule": "same_package",
+      "via": "field_type"
+     }
+    ],
+    "to": "module:ana_s6_gt_test:chain/Link3.java#Link3",
+    "type": "INVOKES",
+    "via": "call"
+   }
+  ],
   "exploration": {
    "complete": false,
    "depth_truncated": true,
@@ -144,57 +161,16 @@
    ]
   },
   "flow_candidates": [],
-  "generation": "<世代>.2c8873fa",
+  "generation": "<世代>.96e84725",
   "impact": [
    {
     "canonical_id": "module:ana_s6_gt_test:chain/Link2.java#Link2",
     "distance": 1,
-    "evidence": [
-     {
-      "from": "module:ana_s6_gt_test:chain/Link2.java#Link2",
-      "line": 4,
-      "rule": "same_package",
-      "sources": [
-       {
-        "doc_id": "chain/Link2.java",
-        "file": "chain/Link2.java",
-        "from_def": {
-         "file": "chain/Link2.java",
-         "key": null
-        },
-        "line": 4,
-        "rule": "same_package",
-        "via": "call"
-       },
-       {
-        "doc_id": "chain/Link2.java",
-        "file": "chain/Link2.java",
-        "from_def": {
-         "file": "chain/Link2.java",
-         "key": null
-        },
-        "line": 4,
-        "rule": "same_package",
-        "via": "field_type"
-       }
-      ],
-      "sources_overflow_count": 0,
-      "to": "module:ana_s6_gt_test:chain/Link3.java#Link3",
-      "via": "call"
-     }
-    ],
-    "evidence_available": true,
     "kind": "Module",
     "name": "Link2",
     "path": "chain/Link2.java",
     "route": [
-     {
-      "doc": "chain/Link2.java",
-      "from": "module:ana_s6_gt_test:chain/Link2.java#Link2",
-      "line": 4,
-      "to": "module:ana_s6_gt_test:chain/Link3.java#Link3",
-      "type": "INVOKES"
-     }
+     0
     ],
     "trace": [
      "Link2",
@@ -254,62 +230,50 @@
    "limits": [],
    "omitted": 0
   },
+  "edges": [
+   {
+    "doc": "mention/src/Sec2.java",
+    "from": "module:ana_s6_gt_test:mention/src/Sec2.java#Sec2",
+    "line": 3,
+    "rule": "same_package",
+    "sources": [
+     {
+      "doc_id": "other/Out.java",
+      "file": "other/Out.java",
+      "line": 1,
+      "rule": "same_package",
+      "via": "call"
+     },
+     {
+      "doc_id": "mention/src/Last.java",
+      "file": "mention/src/Last.java",
+      "line": 7,
+      "rule": "same_package",
+      "via": "call"
+     }
+    ],
+    "sources_overflow_count": 2,
+    "to": "module:ana_s6_gt_test:mention/src/Tgt.java#Tgt",
+    "type": "INVOKES",
+    "via": "call"
+   }
+  ],
   "exploration": {
    "complete": true,
    "depth_truncated": false,
    "limits": []
   },
   "flow_candidates": [],
-  "generation": "<世代>.2bca279f",
+  "generation": "<世代>.5187ddcd",
   "impact": [
    {
     "canonical_id": "module:ana_s6_gt_test:mention/src/Sec2.java#Sec2",
     "distance": 1,
-    "evidence": [
-     {
-      "from": "module:ana_s6_gt_test:mention/src/Sec2.java#Sec2",
-      "line": 3,
-      "rule": "same_package",
-      "sources": [
-       {
-        "doc_id": "mention/src/Sec2.java",
-        "file": "mention/src/Sec2.java",
-        "line": 3,
-        "rule": "same_package",
-        "via": "call"
-       },
-       {
-        "doc_id": "other/Out.java",
-        "file": "other/Out.java",
-        "line": 1,
-        "rule": "same_package",
-        "via": "call"
-       },
-       {
-        "doc_id": "mention/src/Last.java",
-        "file": "mention/src/Last.java",
-        "line": 7,
-        "rule": "same_package",
-        "via": "call"
-       }
-      ],
-      "sources_overflow_count": 2,
-      "to": "module:ana_s6_gt_test:mention/src/Tgt.java#Tgt",
-      "via": "call"
-     }
-    ],
-    "evidence_available": true,
     "kind": "Module",
     "name": "Sec2",
     "path": "mention/src/Sec2.java",
     "route": [
-     {
-      "doc": "mention/src/Sec2.java",
-      "from": "module:ana_s6_gt_test:mention/src/Sec2.java#Sec2",
-      "line": 3,
-      "to": "module:ana_s6_gt_test:mention/src/Tgt.java#Tgt",
-      "type": "INVOKES"
-     }
+     0
     ],
     "trace": [
      "Sec2",
@@ -372,63 +336,78 @@
    ],
    "omitted": 3
   },
+  "edges": [
+   {
+    "doc": "cap/User1.java",
+    "from": "module:ana_s6_gt_test:cap/User1.java#User1",
+    "line": 4,
+    "rule": "same_package",
+    "sources": [
+     {
+      "from_def": {
+       "file": "cap/User1.java",
+       "key": null
+      },
+      "rule": "same_package",
+      "via": "call"
+     },
+     {
+      "from_def": {
+       "file": "cap/User1.java",
+       "key": null
+      },
+      "rule": "same_package",
+      "via": "field_type"
+     }
+    ],
+    "to": "module:ana_s6_gt_test:cap/Hub.java#Hub",
+    "type": "INVOKES",
+    "via": "call"
+   },
+   {
+    "doc": "cap/User2.java",
+    "from": "module:ana_s6_gt_test:cap/User2.java#User2",
+    "line": 4,
+    "rule": "same_package",
+    "sources": [
+     {
+      "from_def": {
+       "file": "cap/User2.java",
+       "key": null
+      },
+      "rule": "same_package",
+      "via": "call"
+     },
+     {
+      "from_def": {
+       "file": "cap/User2.java",
+       "key": null
+      },
+      "rule": "same_package",
+      "via": "field_type"
+     }
+    ],
+    "to": "module:ana_s6_gt_test:cap/Hub.java#Hub",
+    "type": "INVOKES",
+    "via": "call"
+   }
+  ],
   "exploration": {
    "complete": true,
    "depth_truncated": false,
    "limits": []
   },
   "flow_candidates": [],
-  "generation": "<世代>.39ee5c87",
+  "generation": "<世代>.4977dfc8",
   "impact": [
    {
     "canonical_id": "module:ana_s6_gt_test:cap/User1.java#User1",
     "distance": 1,
-    "evidence": [
-     {
-      "from": "module:ana_s6_gt_test:cap/User1.java#User1",
-      "line": 4,
-      "rule": "same_package",
-      "sources": [
-       {
-        "doc_id": "cap/User1.java",
-        "file": "cap/User1.java",
-        "from_def": {
-         "file": "cap/User1.java",
-         "key": null
-        },
-        "line": 4,
-        "rule": "same_package",
-        "via": "call"
-       },
-       {
-        "doc_id": "cap/User1.java",
-        "file": "cap/User1.java",
-        "from_def": {
-         "file": "cap/User1.java",
-         "key": null
-        },
-        "line": 4,
-        "rule": "same_package",
-        "via": "field_type"
-       }
-      ],
-      "sources_overflow_count": 0,
-      "to": "module:ana_s6_gt_test:cap/Hub.java#Hub",
-      "via": "call"
-     }
-    ],
-    "evidence_available": true,
     "kind": "Module",
     "name": "User1",
     "path": "cap/User1.java",
     "route": [
-     {
-      "doc": "cap/User1.java",
-      "from": "module:ana_s6_gt_test:cap/User1.java#User1",
-      "line": 4,
-      "to": "module:ana_s6_gt_test:cap/Hub.java#Hub",
-      "type": "INVOKES"
-     }
+     0
     ],
     "trace": [
      "User1",
@@ -438,52 +417,11 @@
    {
     "canonical_id": "module:ana_s6_gt_test:cap/User2.java#User2",
     "distance": 1,
-    "evidence": [
-     {
-      "from": "module:ana_s6_gt_test:cap/User2.java#User2",
-      "line": 4,
-      "rule": "same_package",
-      "sources": [
-       {
-        "doc_id": "cap/User2.java",
-        "file": "cap/User2.java",
-        "from_def": {
-         "file": "cap/User2.java",
-         "key": null
-        },
-        "line": 4,
-        "rule": "same_package",
-        "via": "call"
-       },
-       {
-        "doc_id": "cap/User2.java",
-        "file": "cap/User2.java",
-        "from_def": {
-         "file": "cap/User2.java",
-         "key": null
-        },
-        "line": 4,
-        "rule": "same_package",
-        "via": "field_type"
-       }
-      ],
-      "sources_overflow_count": 0,
-      "to": "module:ana_s6_gt_test:cap/Hub.java#Hub",
-      "via": "call"
-     }
-    ],
-    "evidence_available": true,
     "kind": "Module",
     "name": "User2",
     "path": "cap/User2.java",
     "route": [
-     {
-      "doc": "cap/User2.java",
-      "from": "module:ana_s6_gt_test:cap/User2.java#User2",
-      "line": 4,
-      "to": "module:ana_s6_gt_test:cap/Hub.java#Hub",
-      "type": "INVOKES"
-     }
+     1
     ],
     "trace": [
      "User2",
@@ -549,7 +487,7 @@
    "limits": []
   },
   "flow_candidates": [],
-  "generation": "<世代>.2d9cdb85",
+  "generation": "<世代>.57b07d1c",
   "impact": [],
   "related_documents": [],
   "start": {
@@ -609,63 +547,51 @@
    "limits": [],
    "omitted": 0
   },
+  "edges": [
+   {
+    "doc": "mention/src/Invoicer.java",
+    "from": "module:ana_s6_gt_test:mention/src/Invoicer.java#Invoicer",
+    "line": 4,
+    "rule": "same_package",
+    "sources": [
+     {
+      "from_def": {
+       "file": "mention/src/Invoicer.java",
+       "key": null
+      },
+      "rule": "same_package",
+      "via": "call"
+     },
+     {
+      "from_def": {
+       "file": "mention/src/Invoicer.java",
+       "key": null
+      },
+      "rule": "same_package",
+      "via": "field_type"
+     }
+    ],
+    "to": "module:ana_s6_gt_test:mention/src/Billing.java#Billing",
+    "type": "INVOKES",
+    "via": "call"
+   }
+  ],
   "exploration": {
    "complete": true,
    "depth_truncated": false,
    "limits": []
   },
   "flow_candidates": [],
-  "generation": "<世代>.3a356f14",
+  "generation": "<世代>.3a05b1cf",
   "impact": [
    {
     "canonical_id": "module:ana_s6_gt_test:mention/src/Invoicer.java#Invoicer",
     "distance": 1,
-    "evidence": [
-     {
-      "from": "module:ana_s6_gt_test:mention/src/Invoicer.java#Invoicer",
-      "line": 4,
-      "rule": "same_package",
-      "sources": [
-       {
-        "doc_id": "mention/src/Invoicer.java",
-        "file": "mention/src/Invoicer.java",
-        "from_def": {
-         "file": "mention/src/Invoicer.java",
-         "key": null
-        },
-        "line": 4,
-        "rule": "same_package",
-        "via": "call"
-       },
-       {
-        "doc_id": "mention/src/Invoicer.java",
-        "file": "mention/src/Invoicer.java",
-        "from_def": {
-         "file": "mention/src/Invoicer.java",
-         "key": null
-        },
-        "line": 4,
-        "rule": "same_package",
-        "via": "field_type"
-       }
-      ],
-      "sources_overflow_count": 0,
-      "to": "module:ana_s6_gt_test:mention/src/Billing.java#Billing",
-      "via": "call"
-     }
-    ],
-    "evidence_available": true,
     "kind": "Module",
     "name": "Invoicer",
     "path": "mention/src/Invoicer.java",
     "route": [
-     {
-      "doc": "mention/src/Invoicer.java",
-      "from": "module:ana_s6_gt_test:mention/src/Invoicer.java#Invoicer",
-      "line": 4,
-      "to": "module:ana_s6_gt_test:mention/src/Billing.java#Billing",
-      "type": "INVOKES"
-     }
+     0
     ],
     "trace": [
      "Invoicer",
@@ -676,14 +602,16 @@
   "related_documents": [
    {
     "canonical_id": "document:ana_s6_gt_test:mention/docs/spec.md",
-    "line": 0,
+    "mentions": [
+     {
+      "line": 0,
+      "target": "Billing",
+      "target_id": "module:ana_s6_gt_test:mention/src/Billing.java#Billing",
+      "via": "mention"
+     }
+    ],
     "name": "mention/docs/spec.md",
-    "path": "mention/docs/spec.md",
-    "target": {
-     "canonical_id": "module:ana_s6_gt_test:mention/src/Billing.java#Billing",
-     "name": "Billing"
-    },
-    "via": "mention"
+    "path": "mention/docs/spec.md"
    }
   ],
   "start": {

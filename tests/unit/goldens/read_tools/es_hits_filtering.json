@@ -1,0 +1,539 @@
+{
+ "calls": [
+  {
+   "raise": "ValueError: invalid layer value: 'keyword_ignored'"
+  },
+  {
+   "ret": {
+    "scores": [],
+    "ranks": []
+   }
+  },
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "税率 TAX-RATE を掛ける。",
+       "keyword_match": true,
+       "fragment": true
+      },
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "line": null,
+       "text": "夜間バッチで <em>TAX-RATE</em>",
+       "keyword_match": true,
+       "matched_fields": [
+        "text",
+        "labels"
+       ],
+       "fragment": true
+      },
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 3,
+       "text": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CALCFEE.\n       COMPUTE X = Y * TAX-RATE.\n（位置: シート「表1」A1:B2）",
+       "keyword_match": true,
+       "fragment": true
+      }
+     ],
+     "truncated": true,
+     "fetched_chunks": 6,
+     "returned_docs": 3,
+     "fetch_cap": 3,
+     "mode_used": "keyword",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す",
+     "degrade_reason": "embedding_not_configured",
+     "excluded_hits": {
+      "not_current": 2,
+      "withheld": 1
+     }
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysA/src/calc.cbl",
+     "sysB/docs/運用手順.md"
+    ],
+    [
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       7,
+       7
+      ],
+      "quote": "税率 TAX-RATE を掛ける。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysB/docs/運用手順.md",
+      "span": [
+       null,
+       null
+      ],
+      "quote": "夜間バッチで <em>TAX-RATE</em>",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "span": [
+       3,
+       3
+      ],
+      "quote": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CALCFEE.\n       COMPUTE X = Y * TAX-RATE.\n",
+      "ext": ".cbl"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": {
+    "scores": [
+     9.0,
+     5.0,
+     4.0
+    ],
+    "ranks": [
+     1,
+     5,
+     6
+    ]
+   }
+  },
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "税率 TAX-RATE を掛ける。",
+       "keyword_match": true,
+       "fragment": true
+      },
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "line": null,
+       "text": "夜間バッチで <em>TAX-RATE</em>",
+       "keyword_match": true,
+       "matched_fields": [
+        "text",
+        "labels"
+       ],
+       "fragment": true
+      },
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 3,
+       "text": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CALCFEE.\n       COMPUTE X = Y * TAX-RATE.\n（位置: シート「表1」A1:B2）",
+       "keyword_match": true,
+       "fragment": true
+      }
+     ],
+     "truncated": true,
+     "fetched_chunks": 6,
+     "returned_docs": 3,
+     "fetch_cap": 6,
+     "mode_used": "keyword",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す",
+     "degrade_reason": "embedding_not_configured",
+     "excluded_hits": {
+      "not_current": 2,
+      "withheld": 1
+     }
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysA/src/calc.cbl",
+     "sysB/docs/運用手順.md"
+    ],
+    [
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       7,
+       7
+      ],
+      "quote": "税率 TAX-RATE を掛ける。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysB/docs/運用手順.md",
+      "span": [
+       null,
+       null
+      ],
+      "quote": "夜間バッチで <em>TAX-RATE</em>",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "span": [
+       3,
+       3
+      ],
+      "quote": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CALCFEE.\n       COMPUTE X = Y * TAX-RATE.\n",
+      "ext": ".cbl"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "税率 TAX-RATE を掛ける。",
+       "keyword_match": true,
+       "fragment": true
+      },
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "line": null,
+       "text": "夜間バッチで <em>TAX-RATE</em>",
+       "keyword_match": true,
+       "matched_fields": [
+        "text",
+        "labels"
+       ],
+       "fragment": true
+      },
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 3,
+       "text": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CALCFEE.\n       COMPUTE X = Y * TAX-RATE.\n（位置: シート「表1」A1:B2）",
+       "keyword_match": true,
+       "fragment": true
+      }
+     ],
+     "mode_used": "keyword",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す",
+     "degrade_reason": "embedding_not_configured",
+     "excluded_hits": {
+      "not_current": 2,
+      "withheld": 1
+     }
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysA/src/calc.cbl",
+     "sysB/docs/運用手順.md"
+    ],
+    [
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       7,
+       7
+      ],
+      "quote": "税率 TAX-RATE を掛ける。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysB/docs/運用手順.md",
+      "span": [
+       null,
+       null
+      ],
+      "quote": "夜間バッチで <em>TAX-RATE</em>",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "span": [
+       3,
+       3
+      ],
+      "quote": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CALCFEE.\n       COMPUTE X = Y * TAX-RATE.\n",
+      "ext": ".cbl"
+     }
+    ],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [
+   9.0,
+   5.0,
+   4.0
+  ],
+  "ranks": [
+   1,
+   5,
+   6
+  ]
+ },
+ "events": [
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "bm25",
+   {
+    "size": 3,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ],
+      "filter": []
+     }
+    },
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "bm25",
+   {
+    "size": 6,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ],
+      "filter": []
+     }
+    },
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "bm25",
+   {
+    "size": 7,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ],
+      "filter": []
+     }
+    },
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "es_search: 秘匿名のため対象外にしました（ext=.env）"
+  ],
+  [
+   "WARNING",
+   "es_search: 秘匿名のため対象外にしました（ext=.env）"
+  ],
+  [
+   "WARNING",
+   "es_search: 秘匿名のため対象外にしました（ext=.env）"
+  ]
+ ]
+}

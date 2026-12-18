@@ -1,0 +1,739 @@
+{
+ "table_rules_mixed": {
+  "selected": [
+   "tests/api/test_chat_api.py",
+   "tests/api/test_worlds_api.py",
+   "tests/contract",
+   "tests/e2e/test_chat_ui.py",
+   "tests/e2e/test_settings_ui.py",
+   "tests/unit/test_agents_seams.py",
+   "tests/unit/test_check_sizes.py",
+   "tests/unit/test_codex_mcp.py",
+   "tests/unit/test_docs_gates.py",
+   "tests/unit/test_world_graph.py",
+   "tests/unit/test_worlds.py"
+  ],
+  "escalated": false,
+  "escalation_reasons": [],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "CLAUDE.md": [
+    "a:対応表"
+   ],
+   "docs/09-x.md": [
+    "a:対応表"
+   ],
+   "scripts/check_sizes.py": [
+    "a:対応表"
+   ],
+   "scripts/size_baseline.txt": [
+    "a:対応表"
+   ],
+   "sherpa/ingest/world_graph.py": [
+    "a:対応表"
+   ],
+   "sherpa/providers/codex/mcp.py": [
+    "a:対応表"
+   ],
+   "sherpa/routers/chat.py": [
+    "a:対応表"
+   ],
+   "sherpa/worlds.py": [
+    "a:対応表"
+   ],
+   "web/chat/render.js": [
+    "a:対応表"
+   ],
+   "web/settings.js": [
+    "a:対応表"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "router_without_own_test": {
+  "selected": [
+   "tests/contract",
+   "tests/unit"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "対応表にも import 逆引きにも実在するテストが無い変更ファイル: sherpa/routers/documents.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "sherpa/routers/documents.py": [
+    "a:対応表",
+    "c:未知の場所"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "web_page_without_test": {
+  "selected": [
+   "tests/contract",
+   "tests/e2e/test_settings_ui.py",
+   "tests/unit"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "対応表にも import 逆引きにも実在するテストが無い変更ファイル: web/home.js"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "web/home.js": [
+    "c:未知の場所"
+   ],
+   "web/settings.css": [
+    "a:対応表"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "docs_without_gate_test": {
+  "selected": [
+   "tests/contract",
+   "tests/unit"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "対応表にも import 逆引きにも実在するテストが無い変更ファイル: README.MD, docs/a.md"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "README.MD": [
+    "c:未知の場所"
+   ],
+   "docs/a.md": [
+    "c:未知の場所"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "golden_tables": {
+  "selected": [
+   "tests/api/test_usage_golden.py",
+   "tests/api/test_usage_stats.py",
+   "tests/unit/test_derived_golden.py",
+   "tests/unit/test_render_golden.py",
+   "tests/unit/test_usage_sql_golden.py",
+   "tests/unit/test_world_graph_golden.py"
+  ],
+  "escalated": false,
+  "escalation_reasons": [],
+  "areas": [
+   "api",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "scripts/derived_golden.py": [
+    "a:対応表"
+   ],
+   "scripts/graph_golden.py": [
+    "a:対応表"
+   ],
+   "scripts/usage_golden.py": [
+    "a:対応表"
+   ],
+   "sherpa/ingest/rag_render/chunks.py": [
+    "a:対応表"
+   ],
+   "sherpa/store/usage_agg/rounds.py": [
+    "a:対応表"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "import_reverse_lookup": {
+  "selected": [
+   "tests/api/test_bar_api.py",
+   "tests/unit/test_es_meta.py",
+   "tests/unit/test_uses_helper.py",
+   "tests/unit/test_uses_multiline.py",
+   "tests/unit/test_uses_star.py"
+  ],
+  "escalated": false,
+  "escalation_reasons": [],
+  "areas": [
+   "api",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "sherpa/es/bulk.py": [
+    "b:import逆引き"
+   ],
+   "sherpa/foo/bar.py": [
+    "b:import逆引き"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "component_reverse_lookup": {
+  "selected": [
+   "tests/contract",
+   "tests/unit",
+   "tests/unit/test_es_bulk.py",
+   "tests/unit/test_es_search.py",
+   "tests/unit/test_es_top.py"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "対応表にも import 逆引きにも実在するテストが無い変更ファイル: sherpa/es/__init__.py",
+   "registry/__init__.py の変更: sherpa/es/__init__.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "sherpa/es/__init__.py": [
+    "e:部品の逆引き",
+    "c:未知の場所"
+   ],
+   "sherpa/es/bulk.py": [
+    "a:対応表",
+    "b:import逆引き",
+    "e:部品の逆引き"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "changed_test_selects_importers": {
+  "selected": [
+   "tests/api/test_convert_api.py",
+   "tests/unit/test_convert.py",
+   "tests/unit/test_convert_image.py",
+   "tests/unit/test_convert_pages.py",
+   "tests/unit/test_convert_slow.py"
+  ],
+  "escalated": false,
+  "escalation_reasons": [],
+  "areas": [
+   "api",
+   "slow"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "tests/unit/test_convert.py": [
+    "a:対応表",
+    "b:import逆引き"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "reverse_lookup_hits_shared_helpers": {
+  "selected": [
+   "tests/api",
+   "tests/contract",
+   "tests/unit"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "逆引きが共通フィクスチャ tests/_world_registry.py に当たった",
+   "逆引きが共通フィクスチャ tests/conftest.py に当たった",
+   "逆引きが共通フィクスチャ tests/_world_registry.py に当たった"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "sherpa/es_publish.py": [
+    "b:import逆引き"
+   ],
+   "sherpa/worlds.py": [
+    "b:import逆引き"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "shared_fixture_changed": {
+  "selected": [
+   "tests/contract",
+   "tests/unit"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "共通フィクスチャ（tests/conftest.py・tests/_*.py）の変更: tests/_world_setup.py, tests/conftest.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "tests/_world_setup.py": [
+    "d:共通フィクスチャ"
+   ],
+   "tests/conftest.py": [
+    "d:共通フィクスチャ"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "subdir_conftest_helper_goldens": {
+  "selected": [
+   "tests/api",
+   "tests/contract",
+   "tests/unit"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "対応表にも import 逆引きにも実在するテストが無い変更ファイル: tests/unit/helper_notest.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "tests/api/_common.py": [
+    "a:対応表"
+   ],
+   "tests/api/conftest.py": [
+    "a:対応表"
+   ],
+   "tests/unit/goldens/some.json": [
+    "a:対応表"
+   ],
+   "tests/unit/helper_notest.py": [
+    "c:未知の場所"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "registry_config_infra": {
+  "selected": [
+   "tests/api/test_system_api.py",
+   "tests/contract",
+   "tests/unit",
+   "tests/unit/test_settings.py",
+   "tests/unit/test_system.py"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "対応表にも import 逆引きにも実在するテストが無い変更ファイル: .env.example, Makefile, pyproject.toml, requirements-dev.txt, sherpa/ingest/analyzers/registry.py, sherpa/ingest/derived/arms_state.py, sherpa/providers/__init__.py, sherpa/startup/env_seed.py, sherpa/x/MyRegistry.py, tools/requirements.txt",
+   "registry/__init__.py の変更: sherpa/ingest/analyzers/registry.py, sherpa/providers/__init__.py, sherpa/x/MyRegistry.py",
+   "動的登録・設定キー定義ファイルの変更: sherpa/ingest/derived/arms_state.py, sherpa/routers/system.py, sherpa/startup/env_seed.py, sherpa/store/settings.py",
+   ".env.example/pyproject.toml/Makefile/requirements*.txt の変更: .env.example, Makefile, pyproject.toml, requirements-dev.txt, tools/requirements.txt"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   ".env.example": [
+    "c:未知の場所"
+   ],
+   "Makefile": [
+    "c:未知の場所"
+   ],
+   "pyproject.toml": [
+    "c:未知の場所"
+   ],
+   "requirements-dev.txt": [
+    "c:未知の場所"
+   ],
+   "sherpa/ingest/analyzers/registry.py": [
+    "c:未知の場所"
+   ],
+   "sherpa/ingest/derived/arms_state.py": [
+    "c:未知の場所"
+   ],
+   "sherpa/providers/__init__.py": [
+    "c:未知の場所"
+   ],
+   "sherpa/routers/system.py": [
+    "a:対応表"
+   ],
+   "sherpa/startup/env_seed.py": [
+    "c:未知の場所"
+   ],
+   "sherpa/store/settings.py": [
+    "a:対応表"
+   ],
+   "sherpa/x/MyRegistry.py": [
+    "c:未知の場所"
+   ],
+   "tools/requirements.txt": [
+    "c:未知の場所"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "every_reason_in_order": {
+  "selected": [
+   "tests/contract",
+   "tests/unit"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "逆引きが共通フィクスチャ tests/_shared.py に当たった",
+   "対応表にも import 逆引きにも実在するテストが無い変更ファイル: Makefile, scripts/new_tool.py, sherpa/a/__init__.py, sherpa/store/settings.py",
+   "共通フィクスチャ（tests/conftest.py・tests/_*.py）の変更: tests/conftest.py",
+   "registry/__init__.py の変更: sherpa/a/__init__.py",
+   "動的登録・設定キー定義ファイルの変更: sherpa/store/settings.py",
+   ".env.example/pyproject.toml/Makefile/requirements*.txt の変更: Makefile",
+   "テストファイルの削除（理由の有無に関わらず全件へ昇格）: tests/unit/test_old_thing.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "Makefile": [
+    "c:未知の場所"
+   ],
+   "scripts/new_tool.py": [
+    "c:未知の場所"
+   ],
+   "sherpa/a/__init__.py": [
+    "c:未知の場所"
+   ],
+   "sherpa/store/settings.py": [
+    "c:未知の場所"
+   ],
+   "sherpa/worlds.py": [
+    "b:import逆引き"
+   ],
+   "tests/conftest.py": [
+    "d:共通フィクスチャ"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "retirement_committed_without_reason": {
+  "selected": [
+   "tests/contract",
+   "tests/unit",
+   "tests/unit/test_worlds.py"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "テストファイルの削除（理由の有無に関わらず全件へ昇格）: tests/unit/test_b.py, tests/unit/test_old_thing.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": true,
+  "retirement_reason": "削除コミットの本文に「退役」「撤去」のいずれも含まれません: tests/unit/test_b.py, tests/unit/test_old_thing.py",
+  "file_reasons": {
+   "sherpa/worlds.py": [
+    "a:対応表"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "retirement_bodies_and_uncommitted": {
+  "selected": [
+   "tests/contract",
+   "tests/unit",
+   "tests/unit/test_worlds.py"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "テストファイルの削除（理由の有無に関わらず全件へ昇格）: tests/unit/test_a.py, tests/unit/test_b.py, tests/unit/test_c.py, tests/unit/test_wip.py, tests/unit/test_wip2.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": true,
+  "retirement_reason": "削除コミットの本文に「退役」「撤去」のいずれも含まれません: tests/unit/test_c.py / 未コミットの削除は削除コミットが無く理由を確認できません（コミットしてから通してください）: tests/unit/test_a.py, tests/unit/test_wip.py, tests/unit/test_wip2.py",
+  "file_reasons": {
+   "sherpa/worlds.py": [
+    "a:対応表"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "retirement_empty_body_does_not_fall_back": {
+  "selected": [
+   "tests/contract",
+   "tests/unit",
+   "tests/unit/test_worlds.py"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "テストファイルの削除（理由の有無に関わらず全件へ昇格）: tests/unit/test_old_thing.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": true,
+  "retirement_reason": "削除コミットの本文に「退役」「撤去」のいずれも含まれません: tests/unit/test_old_thing.py",
+  "file_reasons": {
+   "sherpa/worlds.py": [
+    "a:対応表"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "retirement_ok_only": {
+  "selected": [
+   "tests/contract",
+   "tests/unit",
+   "tests/unit/test_worlds.py"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "テストファイルの削除（理由の有無に関わらず全件へ昇格）: tests/unit/test_old_thing.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "sherpa/worlds.py": [
+    "a:対応表"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "retirement_uncommitted_only": {
+  "selected": [
+   "tests/contract",
+   "tests/unit",
+   "tests/unit/test_worlds.py"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "テストファイルの削除（理由の有無に関わらず全件へ昇格）: tests/unit/test_wip.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": true,
+  "retirement_reason": "未コミットの削除は削除コミットが無く理由を確認できません（コミットしてから通してください）: tests/unit/test_wip.py",
+  "file_reasons": {
+   "sherpa/worlds.py": [
+    "a:対応表"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "nothing_changed": {
+  "selected": [],
+  "escalated": false,
+  "escalation_reasons": [],
+  "areas": [],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {},
+  "import_scan_syntax_errors": []
+ },
+ "nothing_changed_but_deleted": {
+  "selected": [
+   "tests/contract",
+   "tests/unit"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "テストファイルの削除（理由の有無に関わらず全件へ昇格）: tests/unit/test_gone.py"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {},
+  "import_scan_syntax_errors": []
+ },
+ "syntax_error_test": {
+  "selected": [
+   "tests/unit/test_ok.py"
+  ],
+  "escalated": false,
+  "escalation_reasons": [],
+  "areas": [],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "sherpa/foo/bar.py": [
+    "b:import逆引き"
+   ]
+  },
+  "import_scan_syntax_errors": [
+   "tests/unit/test_broken.py"
+  ]
+ },
+ "slow_area": {
+  "selected": [
+   "tests/integration/test_store_real.py",
+   "tests/unit/test_scope.py",
+   "tests/unit/test_stop_script.py"
+  ],
+  "escalated": false,
+  "escalation_reasons": [],
+  "areas": [
+   "integration",
+   "slow"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "sherpa/scope.py": [
+    "a:対応表",
+    "b:import逆引き"
+   ],
+   "tests/unit/test_stop_script.py": [
+    "a:対応表"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "slow_area_through_escalation": {
+  "selected": [
+   "tests/contract",
+   "tests/unit"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "対応表にも import 逆引きにも実在するテストが無い変更ファイル: scripts/stop.sh"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration",
+   "slow"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "scripts/stop.sh": [
+    "c:未知の場所"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "areas_from_selected_suites": {
+  "selected": [
+   "tests/api/test_read_api.py",
+   "tests/e2e/test_ui_only.py",
+   "tests/integration/test_store_real.py"
+  ],
+  "escalated": false,
+  "escalation_reasons": [],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "sherpa/parts/read/kb_tools/dispatch.py": [
+    "b:import逆引き"
+   ],
+   "sherpa/store/name_ledger.py": [
+    "b:import逆引き"
+   ],
+   "tests/e2e/test_ui_only.py": [
+    "a:対応表"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "no_tests_root": {
+  "selected": [
+   "tests/contract",
+   "tests/unit"
+  ],
+  "escalated": true,
+  "escalation_reasons": [
+   "対応表にも import 逆引きにも実在するテストが無い変更ファイル: sherpa/x.py, web/x.js"
+  ],
+  "areas": [
+   "api",
+   "e2e",
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "sherpa/x.py": [
+    "c:未知の場所"
+   ],
+   "web/x.js": [
+    "c:未知の場所"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ },
+ "tests_root_outside_repo": {
+  "selected": [
+   "<tmp>/outside_tests/unit/test_uses.py",
+   "<tmp>/outside_tests/unit/test_worlds.py"
+  ],
+  "escalated": false,
+  "escalation_reasons": [],
+  "areas": [
+   "integration"
+  ],
+  "retirement_violation": false,
+  "retirement_reason": null,
+  "file_reasons": {
+   "sherpa/worlds.py": [
+    "a:対応表",
+    "b:import逆引き"
+   ]
+  },
+  "import_scan_syntax_errors": []
+ }
+}

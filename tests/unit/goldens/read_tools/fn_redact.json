@@ -1,0 +1,144 @@
+{
+ "calls": [
+  {
+   "ret": ""
+  },
+  {
+   "ret": ""
+  },
+  {
+   "ret": "設定 api_key=[REDACTED] の行"
+  },
+  {
+   "ret": "Authorization: [REDACTED]"
+  },
+  {
+   "ret": "passwd = [REDACTED]"
+  },
+  {
+   "ret": "[REDACTED] と [REDACTED]"
+  },
+  {
+   "ret": "[REDACTED]"
+  },
+  {
+   "ret": "[REDACTED]"
+  },
+  {
+   "ret": "jwt [REDACTED]"
+  },
+  {
+   "ret": "[REDACTED]\n後ろ"
+  },
+  {
+   "ret": "前\n-----BEGIN RSA PRIVATE KEY-----\nMIIEow"
+  },
+  {
+   "ret": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=\n-----END RSA PRIVATE KEY-----\n後ろ"
+  },
+  {
+   "ret": "普通の文"
+  },
+  {
+   "ret": ""
+  },
+  {
+   "ret": ""
+  },
+  {
+   "ret": "設定 api_key=[REDACTED] の行"
+  },
+  {
+   "ret": "Authorization: [REDACTED]"
+  },
+  {
+   "ret": "passwd = [REDACTED]"
+  },
+  {
+   "ret": "[REDACTED] と [REDACTED]"
+  },
+  {
+   "ret": "[REDACTED]"
+  },
+  {
+   "ret": "[REDACTED]"
+  },
+  {
+   "ret": "jwt [REDACTED]"
+  },
+  {
+   "ret": "[REDACTED]\n後ろ"
+  },
+  {
+   "ret": "前\n[REDACTED]"
+  },
+  {
+   "ret": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=\n-----END RSA PRIVATE KEY-----\n後ろ"
+  },
+  {
+   "ret": "普通の文"
+  },
+  {
+   "ret": ""
+  },
+  {
+   "ret": ""
+  },
+  {
+   "ret": "設定 api_key=[REDACTED] の行"
+  },
+  {
+   "ret": "Authorization: [REDACTED]"
+  },
+  {
+   "ret": "passwd = [REDACTED]"
+  },
+  {
+   "ret": "[REDACTED] と [REDACTED]"
+  },
+  {
+   "ret": "[REDACTED]"
+  },
+  {
+   "ret": "[REDACTED]"
+  },
+  {
+   "ret": "jwt [REDACTED]"
+  },
+  {
+   "ret": "[REDACTED]\n[REDACTED]\n[REDACTED]\n後ろ"
+  },
+  {
+   "ret": "前\n[REDACTED]\n[REDACTED]"
+  },
+  {
+   "ret": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=\n-----END RSA PRIVATE KEY-----\n後ろ"
+  },
+  {
+   "ret": "普通の文"
+  },
+  {
+   "ret": {
+    "a": [
+     "前 [REDACTED]",
+     "[REDACTED]",
+     {
+      "b": "[REDACTED] 後"
+     }
+    ],
+    "n": 3,
+    "f": null,
+    "t": true
+   }
+  },
+  {
+   "ret": "token=[REDACTED]"
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

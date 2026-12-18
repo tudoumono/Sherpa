@@ -38,6 +38,8 @@ CHILD_DIR = "_metafile"
 RENDER_NAME = "render.png"                    # 図全体を LibreOffice で描いた PNG（``_metafile/{親hash}/`` の下）
 RENDER_STATE_SUFFIX = ".render.json"          # ``_metafile/{親hash}.render.json``: 描画できなかった理由の記録
 RENDER_CACHE_DIR = "_metafile_render_cache"    # 派生領域直下: {親sha256}.png（描画）／{親sha256}.failed（失敗の理由）
+# False の間は図全体を LibreOffice で描かない（EMF・WMF の中身は OCR で読まず、図の文字は XML・図の記録から取る）。
+RENDER_ENABLED = False
 MAX_RENDER_PIXELS = 25_000_000
 MIN_TEXT_CHARS_FOR_SKIP = 20                  # 埋込ビットマップがあり、文字がこれ以上取れた図は描画しない
 
@@ -509,7 +511,10 @@ def _render_wanted(content: MetafileContent) -> bool:
     """全体描画をするか。埋込ビットマップが無い図、または文字がほとんど取れなかった図だけ描く。
 
     ビットマップがあり文字も十分取れた図は、描画しても同じ内容の OCR が重なるだけなので描かない。
+    ``RENDER_ENABLED`` が False なら常に描かない。
     """
+    if not RENDER_ENABLED:
+        return False
     if not content.bitmaps:
         return True
     return sum(len(line) for line in content.lines) < MIN_TEXT_CHARS_FOR_SKIP
@@ -613,9 +618,9 @@ def _materialize_render(root: Path, name: str, kind: str, parent_hex: str, *, ke
     if failure is not None:
         _write_state(root, parent_hex, f"failed:{failure}")
         return 0
-    from .arms import legacy_convert
+    from .arms.legacy_convert import soffice
 
-    _write_state(root, parent_hex, "pending" if legacy_convert.soffice_available() else "unavailable", name)
+    _write_state(root, parent_hex, "pending" if soffice.soffice_available() else "unavailable", name)
     return 0
 
 

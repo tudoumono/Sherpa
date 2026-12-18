@@ -11,9 +11,9 @@
 外部 LLM（Codex／OpenAI API）は外部ネットワークへの HTTP 呼び出しを伴います
 （[08-実行権限と隔離.md §4](../08-実行権限と隔離.md)）。閉域の構成は2通りに分けて考えます。
 
-- **完全閉域（外へ一切出ない）**: 使える「頭脳」は、ローカルLLM（Ollama）を使うもの——**簡易**（管理画面の「簡易回答に使う AI」をローカル（Ollama）にする。既定）と、接続先を Ollama にした **Codex 調査（Ollama）**——だけです（AI を使わない定型応答はチャットでは廃止しました）。
+- **完全閉域（外へ一切出ない）**: 使える「頭脳」は、接続先を Ollama にした **Codex 調査（Ollama）** だけです（回答は Codex だけで、簡易回答と AI を使わない定型応答は廃止しました）。
 - **閉域＋OpenAI または Azure OpenAI へだけ穴あけ**（本製品の標準想定・既定は `api.openai.com` への到達だけを
-  許可）: 上に加えて、**簡易（OpenAI を選んだとき）** と **Codex 調査（OpenAI）** が使えます。**Azure OpenAI**（Private Link
+  許可）: 上に加えて、**Codex 調査（OpenAI）** が使えます。**Azure OpenAI**（Private Link
   経由を含む）を使う場合は、到達先ホストが `<リソース名>.openai.azure.com` になるため、プロキシ/
   ファイアウォールの許可先をそちらに変えてください（`OPENAI_BASE_URL` の設定方法は
   「[24. システム管理](24-システム管理.md#接続先を-azure-openai-にする)」参照）。Codex CLI はキットが
@@ -32,7 +32,7 @@ Marp（スライド PDF/PPTX 出力）と LibreOffice（旧形式 Office 変換�
   同梱した場合のみ**動きます（[sherpa/providers/codex/sandbox.py](../../sherpa/providers/codex/sandbox.py) の `_detect_chrome_path()` が
   自動検出）。同梱しなければ HTML のみのフォールバックになります（marp スキルの仕様どおり）。
 - **LibreOffice**: 旧形式 Office（`.doc`/`.xls`/`.ppt`）→ 新形式変換の**選択肢の一つ**
-  （[sherpa/ingest/arms/legacy_convert.py](../../sherpa/ingest/arms/legacy_convert.py)）。同梱して
+  （[sherpa/ingest/arms/legacy_convert/](../../sherpa/ingest/arms/legacy_convert/)）。同梱して
   `legacy_backend=libreoffice` を設定した場合のみ有効。未同梱／未設定では「変換できない（未対応）」に
   fail-safe で倒れます（他のバックエンドである `office_com` は Windows 側の別ワーカーが必要で、この
   配布キットの対象外）。
@@ -90,7 +90,7 @@ apt 系の資材（python3 系・Docker Engine・フォント・Chromium のシ�
 | フォント：Noto Sans CJK JP | 素の対象OSコンテナで `apt-get install --download-only`（SIL OFL 1.1・バンドル可） | `dist/offline-kit/fonts/noto-cjk-debs/` |
 | フォント：HackGen | GitHub releases API から最新 zip（通常版優先）を解決してダウンロード（SIL OFL 1.1・バンドル可） | `dist/offline-kit/fonts/hackgen/` |
 | Node.js 本体（v22 系・marp 実行に必須） | 公式 tarball を curl 取得＋`SHASUMS256.txt` で sha256 検証 | `dist/offline-kit/node/` |
-| marp-cli 本体 | `tools/marp/node_modules` を tar 化（無ければ `npm install` 後に tar 化） | `dist/offline-kit/marp/tools-marp-node_modules.tar.gz` |
+| marp-cli 本体 | `tools/marp/node_modules` を tar 化（無ければ `npm ci` で `package-lock.json` の固定の版を入れてから tar 化） | `dist/offline-kit/marp/tools-marp-node_modules.tar.gz` |
 | Playwright Chromium 本体（Marp の PDF/PPTX 出力に必須） | 一時 venv で `playwright install chromium`（`chromium-*`系ディレクトリのみ tar 化） | `dist/offline-kit/chromium/ms-playwright-chromium.tar.gz` |
 | Playwright Chromium のシステム依存（libnss3 等） | playwright 公式の依存リスト（ubuntu24.04-x64・全21個）を素の対象OSコンテナで download-only | `dist/offline-kit/chromium/deps-debs/` |
 | LibreOffice（旧形式 Office 変換の選択肢の一つ） | 素の対象OSコンテナで `apt-get install --download-only`（依存込み・数百MB） | `dist/offline-kit/libreoffice/debs/` |
@@ -98,7 +98,7 @@ apt 系の資材（python3 系・Docker Engine・フォント・Chromium のシ�
 | OCR の Python 依存（wheel一式） | `pip download -r requirements-ocr.txt`（コアとは**別**＝numpy の要求が両立しない） | `dist/offline-kit/ocr/wheels/`（+`SHA256SUMS`） |
 | **土台の閉包 .deb**（libc6/perl-base/zlib1g 等・収集コンテナに導入済みの全パッケージ） | 素の対象OSコンテナで `apt-get install --download-only --reinstall $(dpkg-query -W …)`（`--skip-base` で除外可）。収集イメージの土台は再ビルドで更新済みのことがあり、閉域ホスト（リリース版）より新しい＝依存が土台で満たされる前提が崩れるため同梱する | `dist/offline-kit/base/debs/` |
 | **repo 索引＋BASELINE**（`Packages`/`Packages.gz`/`Release`・`BASELINE`・各グループの `debs/PACKAGES`） | 素のコンテナで `apt-utils` を入れ `apt-ftparchive packages/release`。BASELINE は収集元の OS/版/arch/収集日/イメージ digest | `dist/offline-kit/` 直下 |
-| OCR モデル（PP-OCRv6 det/rec・Apache-2.0） | `scripts/fetch_ocr_models.sh` で取得し `docker/ocr-models.lock.json` と照合（約134MB） | `dist/offline-kit/ocr/models/` |
+| OCR モデル（small・medium=PP-OCRv6 と mobile=PP-OCRv5 の det/rec・Apache-2.0） | `scripts/fetch_ocr_models.sh` で取得し `docker/ocr-models.lock.json` と照合（約190MB） | `dist/offline-kit/ocr/models/` |
 | **Codex CLI**（Apache-2.0・固定版の package 一式＝本体＋bwrap・rg 等） | GitHub の公式リリースから固定版（`scripts/codex-version.env`）を取得し sha256 を照合（既定 Linux x86_64・`CODEX_PIN_KIT_PLATFORM` で変更・`--skip-codex` で除外） | `dist/offline-kit/codex/`（導入先 `tools/codex/`・実行ファイルは `bin/codex`） |
 
 ### なぜ apt 系の資材を「素のコンテナ内」で収集するか
@@ -156,7 +156,7 @@ PostgreSQL / Neo4j は素の公式イメージのままで日本語（UTF-8）�
 | 要るもの | 理由 |
 |---|---|
 | ワーカーのイメージ | 依存がアプリ本体と**両立しない**ため別プロセスで動かす（コア=numpy 2.5系／paddlex=numpy&lt;2.4 必須） |
-| モデル（約134MB） | 配布物に同梱していない（法務確認前・`docker/ocr-models.lock.json` の `distribution_policy`） |
+| モデル（約190MB） | 配布物に同梱していない（法務確認前・`docker/ocr-models.lock.json` の `distribution_policy`） |
 | 資料フォルダの読み取り専用マウント | ワーカーへ渡す範囲を `SHERPA_OCR_WORLD_ROOT` で明示する |
 
 モデルは**内容を固定してあり、起動時に照合**します。上流が更新して中身が変わると
@@ -342,9 +342,9 @@ Docker が使えない収集マシンの場合は `--skip-docker` を付けて D
    3. 管理「資料フォルダ」で資料を登録し、取り込みが終わる。
    4. 新しい会話で 1 つ依頼し、回答と出典が返る。
 
-systemd で常駐化する場合は、同梱の `deploy/systemd/sherpa-api.service`（Web アプリ）と
-`deploy/systemd/sherpa-ingest.service`（取り込みワーカー）の両方を、置き場に合わせてパスを直して使います。
-ワーカーを入れないと、資料フォルダを登録しても取り込みが進みません（[40-運用.md](40-運用.md) の「常駐起動（systemd）」）。
+systemd で常駐化する場合は、同梱の `deploy/systemd/sherpa-api.service`（Web アプリ）・
+`deploy/systemd/sherpa-mcp.service`（道具のサーバー）・`deploy/systemd/sherpa-answer.service`（回答のワーカー）・`deploy/systemd/sherpa-ingest.service`（取り込みワーカー）の 4 つを、置き場に合わせてパスを直して使います。
+道具のサーバーを入れないと Codex の回答が失敗し、回答のワーカーを入れないとチャットの送信が受け付けられず、取り込みワーカーを入れないと資料フォルダを登録しても取り込みが進みません（[40-運用.md](40-運用.md) の「常駐起動（systemd）」）。
 
 ### 更新
 
@@ -376,6 +376,9 @@ Node／marp・Chromium・LibreOffice・OCR・フォントなど）の版が変�
    前の `.venv`／`tools/` か、そのパッケージの資材から、合う組を戻します。
 3. データの形が変わる版のときは、更新前のバックアップから `make restore FROM=<バックアップの dir>` でデータを戻します
    （DB は前進のみのため、アプリだけ戻しても多くは動きますが、保証はされません）。
+   0.20.0 以降の道具では、箱が既にあるので、復元のときに箱の名前を打ちます（台本なら `YES=1 REPLACE=<箱の名前>`）。
+
+DB・索引・グラフを作り直す大きな版の入れ替えで、前の置き場とデータを残して切り戻す手順は、[41-運用Runbook.md](41-運用Runbook.md) の「版の入れ替え（導入と切り戻し）」にあります。
 
 ### 途中で失敗したとき
 
@@ -427,9 +430,11 @@ tar -xJf dist/offline-kit/node/node-v*.tar.xz -C tools/node --strip-components=1
 mkdir -p tools/marp
 tar -xzf dist/offline-kit/marp/tools-marp-node_modules.tar.gz -C tools/marp
 
-# 8) Playwright Chromium（本体を ~/.cache/ms-playwright/ へ展開・_detect_chrome_path が自動検出。
+# 8) Playwright Chromium（本体を Sherpa の tools/ms-playwright/ へ展開・_detect_chrome_path が自動検出。
+#    ホームの外に置くのは、systemd の unit の利用者（ホームを見せない）からも読めるようにするため。
 #    システム依存 .deb も必ず導入する＝無いと Chromium が起動せず PDF/PPTX 出力が失敗する）
-tar -xzf dist/offline-kit/chromium/ms-playwright-chromium.tar.gz -C ~/.cache/ms-playwright/
+mkdir -p tools/ms-playwright
+tar -xzf dist/offline-kit/chromium/ms-playwright-chromium.tar.gz -C tools/ms-playwright/
 bash scripts/lib/apt_offline.sh install "chromium/deps-debs" "$PWD/dist/offline-kit" "$PWD/dist/offline-kit/chromium/deps-debs"   # -s 先行・--no-remove・カーネル残存確認（生の apt-get install -y ./*.deb は使わない）
 
 # 9) LibreOffice（旧形式 Office 変換の選択肢の一つ。導入後は system_settings/env の
@@ -456,11 +461,11 @@ sudo editor /etc/sherpa/sherpa.env   # まず冒頭「0. 本番チェックリ�
 ```
 
 `/etc/sherpa/sherpa.env` の頭脳（AI）の設定は、閉域での構成によって実際には2通りです
-（AI を使わない定型応答はチャットでは廃止しました）。頭脳は自動選択され、チャットで選び直せます（選べるのは `codex`／`simple`）。以前は Codex CLI の有無だけで
+（AI を使わない定型応答はチャットでは廃止しました）。回答は Codex だけで、チャットで選べるのは接続先（OpenAI／Ollama）だけです。以前は Codex CLI の有無だけで
 判断していましたが、キットが Codex CLI を同梱するようになり「CLI はあるが認証は無い」ホストが
 現実的になったため、条件を「CLI があり、かつ使える認証（実 `OPENAI_API_KEY` か `codex login`
 済みの `~/.codex/auth.json`）がある」へ変更しました（2026-08-18 Codex RV 2巡目 指摘2）。満たさなければ
-簡易が選ばれます。簡易が使う AI は管理画面の「簡易回答に使う AI」の設定で、未設定ならローカル（Ollama）です）。
+Codex 調査は使えず、チャットは「Codex が使えない」と案内して止まります）。
 
 ```bash
 SHERPA_ENV=production
@@ -471,7 +476,7 @@ OPENAI_API_KEY=
 # Azure OpenAI を使う場合だけ、加えて以下を設定する（モデル欄には Azure の「デプロイ名」を入れる）。
 # OPENAI_BASE_URL=https://<リソース名>.openai.azure.com/openai/v1/
 
-# 2) 外へ出られない・ローカルLLM（Ollama）がある: 以下を設定する（頭脳は簡易が選ばれる）。
+# 2) 外へ出られない・ローカルLLM（Ollama）がある: 以下を設定する（Codex 調査の接続先を Ollama にする）。
 OLLAMA_URL=http://127.0.0.1:11434
 
 ```
@@ -533,7 +538,6 @@ SHERPA_ENV_FILE=/etc/sherpa/sherpa.env make start          # 既定＝社内 LAN
 - [ ] `curl -fsS http://127.0.0.1:8000/healthz` が成功する。
 - [ ] `/health/summary`（画面右上の状態ドット）で PostgreSQL / Neo4j / Elasticsearch が緑になる。
 - [ ] ログインでき、資料フォルダ（world）を登録・取り込みできる（[20-管理-取り込み](20-管理-取り込み.md)）。
-- [ ] チャットで「簡易（検索して答える）」を選び（簡易回答に使う AI がローカル（Ollama））、検索した回答と出典が返る（Ollama 同梱時）。
 - [ ] チャットで「Codex 調査（Ollama）」を選び、応答が返る（Codex CLI と Ollama 同梱時）。
 - [ ] 影響分析（Neo4j）・全文検索（Elasticsearch）・利用統計・掲示板（トップ画面）が動く。
 - [ ] Marp スライドの HTML 出力ができる（Node.js/marp-cli 同梱時）。
@@ -550,14 +554,10 @@ SHERPA_ENV_FILE=/etc/sherpa/sherpa.env make start          # 既定＝社内 LAN
 
 **外部到達が無いこと**
 
-サーバ env にも利用者の個人設定にも API キーが無い状態が、閉域での正しい状態です。この状態では
-OpenAI は**そもそもネットワークへ出ません**（`sherpa/providers/__init__.py` の `_select_provider` が
-キー未解決を検出した時点で `_UnwiredProvider` に倒し、「未接続」の応答を即返す実装のため）。Codex だけは
-キー有無に関係なく Codex CLI を実際に起動するため、閉域では到達できずタイムアウト/接続エラーで失敗します。
+サーバ env にも利用者の個人設定にも API キーが無い状態が、閉域での正しい状態です。回答は Codex だけで、
+Codex はキー有無に関係なく Codex CLI を実際に起動するため、接続先が OpenAI だと閉域では到達できず
+タイムアウト/接続エラーで失敗します。
 
-- [ ] 「簡易回答に使う AI」を OpenAI にした状態で、チャットの頭脳に「簡易」を選んで質問すると、接続を試みず
-      即座に「（頭脳名）はまだ接続されていません」という**設定不足の応答**になること（＝キーが無ければ
-      ネットワークに出ないことの確認。固定回答が「未接続」の正直な文言であり、嘘の正常回答でないことも確認）。
 - [ ] チャットの頭脳選択で「Codex 調査（OpenAI）」を選んで質問すると、成功はせず**タイムアウトまたは接続エラーで失敗する**こと
       （＝外部に出ようとして到達できず落ちる。Codex は key gate が無いため必ず接続を試みる）。
 - [ ] 利用者の個人設定（設定画面）に、移行前などに登録した古い OpenAI の API キーが
@@ -579,10 +579,9 @@ OpenAI は**そもそもネットワークへ出ません**（`sherpa/providers/
 | グラフ（Neo4j 影響分析） | ○ | 静的解析＋辞書突合（言及エッジ）だけで完結。AI は使いません |
 | 統計（管理者向け利用統計） | ○ | 画面表示はローカル集計のみ。外部送信なし |
 | 掲示板（トップ画面・お知らせ） | ○ | ローカル DB のみ |
-| チャット応答（簡易・ローカルLLM／Ollama） | △ | 動くがモデル次第で応答品質が変わる。事前にモデルを閉域へ搬入する必要あり |
 | チャット応答（Codex 調査（Ollama）） | △ | Codex CLI（同梱）が接続先の Ollama へつなぐ。モデル次第で応答品質が変わる。Ollama 0.13.3 以降が必要 |
 | Codex 調査（OpenAI）（調査・作成系） | △ | 完全閉域は ×（接続先を Ollama にした構成は上の行）。**OpenAI または Azure OpenAI へだけ穴あけ**した閉域なら ○（Codex CLI はキット同梱・認証は通信不要。Azure OpenAI 接続時は Web 検索は使えません） |
-| 外部頭脳（OpenAI を使う簡易） | × | 外部エンドポイントへの HTTP 呼び出しが必須（OpenAI API は Azure OpenAI 経由も含む・接続先設定は「[24. システム管理](24-システム管理.md#接続先を-azure-openai-にする)」） |
+| 外部頭脳（OpenAI の Codex 調査） | × | 外部エンドポイントへの HTTP 呼び出しが必須（OpenAI API は Azure OpenAI 経由も含む・接続先設定は「[24. システム管理](24-システム管理.md#接続先を-azure-openai-にする)」） |
 | エージェント検索（agentic grep 反復） | △ | 仕組み自体はローカルで動くが、判断する頭脳がローカルLLMに限られるため精度はその頭脳次第 |
 | Marp スライド（HTML 出力） | ○ | Node.js＋marp-cli の同梱が必要。未同梱なら marp スキル自体が使えない |
 | Marp スライド（PDF/PPTX 出力） | △ | 上記に加え Playwright Chromium 本体＋システム依存 .deb（libnss3 等）と日本語フォントの同梱が必要。未同梱なら HTML のみへ縮退 |

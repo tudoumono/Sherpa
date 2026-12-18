@@ -9,7 +9,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 import _usage_reference as _usage_ref
-from sherpa.store import usage as _usage_store
+from sherpa.store.usage_agg import base
 
 
 def _round_row(*, ts=None, provider="openai", input_tokens=10, output_tokens=5,
@@ -120,12 +120,12 @@ def test_compute_round_stats_aggregates_limits_verdicts_stops_and_by_round():
     assert not _re.search(r'"missing"\s*:', _json.dumps(out))
 
 
-def test_compute_round_stats_aggregates_duplicate_tool_call_limit():
-    """`duplicate_tool_call`（同一クエリの重複実行の抑止・件数）も他の limits 増分と同じ経路で
+def test_compute_round_stats_aggregates_repeated_tool_call_limit():
+    """`repeated_tool_call`（同じ呼び出しの調べ直しの件数）も他の limits 増分と同じ経路で
     巡内合算される（`_USAGE_LIMIT_INT_FIELDS`/`_ROUND_LIMIT_KEYS` への追加を確認する回帰）。"""
-    rows = [_round_row(meta={"round": 1, "limits": {"duplicate_tool_call": 2}}, turn_message_id=1)]
+    rows = [_round_row(meta={"round": 1, "limits": {"repeated_tool_call": 2}}, turn_message_id=1)]
     out = _usage_ref._compute_round_stats(rows)
-    assert out["by_depth_provider"][0]["limits"] == {"duplicate_tool_call": 2}
+    assert out["by_depth_provider"][0]["limits"] == {"repeated_tool_call": 2}
 
 
 def test_compute_round_stats_aggregates_missing_codes_without_free_text():
@@ -254,8 +254,8 @@ def test_merge_final_missing_codes_merges_into_existing_bucket():
 def test_usage_period_days_keeps_existing_shape_and_adds_from_to():
     """`days` 指定の `start`/`end`/`days`（JST 暦日・`end` は含む終了日）は従来どおり。
     そこへ実際に使った半開区間 `from`/`to` が加わる（画面の日別チャートの描画範囲は不変）。"""
-    start_ts, end_ts, period = _usage_store._usage_period(30)
-    b_start, b_start_date, b_end_date, b_end = _usage_store._usage_period_bounds(30)
+    start_ts, end_ts, period = base._usage_period(30)
+    b_start, b_start_date, b_end_date, b_end = base._usage_period_bounds(30)
     assert (start_ts, end_ts) == (b_start, b_end)
     assert period["start"] == b_start_date.isoformat()
     assert period["end"] == b_end_date.isoformat()
@@ -265,7 +265,7 @@ def test_usage_period_days_keeps_existing_shape_and_adds_from_to():
 
 
 def test_usage_period_from_to_uses_exact_bounds():
-    start_ts, end_ts, period = _usage_store._usage_period(
+    start_ts, end_ts, period = base._usage_period(
         30, time_from="2026-09-18T13:30:00+09:00", time_to="2026-09-18T18:00:00+09:00")
     assert start_ts.isoformat() == "2026-09-18T13:30:00+09:00"
     assert end_ts.isoformat() == "2026-09-18T18:00:00+09:00"
@@ -278,9 +278,9 @@ def test_usage_period_from_to_uses_exact_bounds():
 
 def test_usage_period_utc_and_jst_spellings_are_equivalent():
     """同じ瞬間を UTC で書いても JST で書いても同じ境界になる（オフセットを解釈している）。"""
-    jst = _usage_store._usage_period(30, time_from="2026-09-18T09:00:00+09:00",
+    jst = base._usage_period(30, time_from="2026-09-18T09:00:00+09:00",
                                      time_to="2026-09-19T09:00:00+09:00")
-    utc = _usage_store._usage_period(30, time_from="2026-09-18T00:00:00+00:00",
+    utc = base._usage_period(30, time_from="2026-09-18T00:00:00+00:00",
                                      time_to="2026-09-19T00:00:00+00:00")
     assert jst[0] == utc[0] and jst[1] == utc[1]
 
@@ -290,8 +290,8 @@ def test_usage_period_utc_and_jst_spellings_are_equivalent():
     (None, "2026-09-18T00:00:00+09:00"),
 ])
 def test_usage_period_requires_both_from_and_to(time_from, time_to):
-    with pytest.raises(_usage_store.UsagePeriodError):
-        _usage_store._usage_period(30, time_from=time_from, time_to=time_to)
+    with pytest.raises(base.UsagePeriodError):
+        base._usage_period(30, time_from=time_from, time_to=time_to)
 
 
 @pytest.mark.parametrize("value", [
@@ -301,26 +301,26 @@ def test_usage_period_requires_both_from_and_to(time_from, time_to):
     "",
 ])
 def test_usage_period_rejects_values_without_offset_or_unparsable(value):
-    with pytest.raises(_usage_store.UsagePeriodError):
-        _usage_store._usage_period(30, time_from=value, time_to="2026-09-19T00:00:00+09:00")
+    with pytest.raises(base.UsagePeriodError):
+        base._usage_period(30, time_from=value, time_to="2026-09-19T00:00:00+09:00")
 
 
 def test_usage_period_rejects_reversed_and_empty_range():
-    with pytest.raises(_usage_store.UsagePeriodError):
-        _usage_store._usage_period(30, time_from="2026-09-19T00:00:00+09:00",
+    with pytest.raises(base.UsagePeriodError):
+        base._usage_period(30, time_from="2026-09-19T00:00:00+09:00",
                                    time_to="2026-09-18T00:00:00+09:00")
-    with pytest.raises(_usage_store.UsagePeriodError):   # from == to（空区間）
-        _usage_store._usage_period(30, time_from="2026-09-18T00:00:00+09:00",
+    with pytest.raises(base.UsagePeriodError):   # from == to（空区間）
+        base._usage_period(30, time_from="2026-09-18T00:00:00+09:00",
                                    time_to="2026-09-18T00:00:00+09:00")
 
 
 def test_usage_period_rejects_span_over_upper_limit():
     """上限は `days` と同じ365日。ちょうど365日は通り、超えると拒否する。"""
-    ok = _usage_store._usage_period(30, time_from="2026-01-01T00:00:00+09:00",
+    ok = base._usage_period(30, time_from="2026-01-01T00:00:00+09:00",
                                     time_to="2027-01-01T00:00:00+09:00")
     assert ok[2]["from"] == "2026-01-01T00:00:00+09:00"
-    with pytest.raises(_usage_store.UsagePeriodError):
-        _usage_store._usage_period(30, time_from="2026-01-01T00:00:00+09:00",
+    with pytest.raises(base.UsagePeriodError):
+        base._usage_period(30, time_from="2026-01-01T00:00:00+09:00",
                                    time_to="2027-01-02T00:00:00+09:00")
 
 

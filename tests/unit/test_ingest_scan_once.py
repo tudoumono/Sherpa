@@ -10,8 +10,16 @@ import contextlib
 import zipfile
 from pathlib import Path
 
-from sherpa import corpus_docs, es_index, reconcile, scope_infer, store, worlds
-from sherpa.ingest import scan_pdf_ocr_status, worker, world_neo4j
+from sherpa import corpus_docs, reconcile, scope_infer, store, worlds; from sherpa.es import build, freshness
+from sherpa.ingest import scan_pdf_ocr_status, source_scan, world_neo4j; from sherpa.ingest.runs import graph_reflect, ledger_rows, change_sync, full_run; from sherpa.ingest.derived import sigs
+import pytest
+from tests._replace_row import use_offline_rows
+from tests._ingest_stubs import stub_es_index, stub_graph_load
+
+
+@pytest.fixture(autouse=True)
+def _offline_rows(monkeypatch):
+    use_offline_rows(monkeypatch)
 
 _DOCX_XML = (
     '<?xml version="1.0"?>\n'
@@ -24,14 +32,14 @@ def _stub_external(monkeypatch, tmp_path):
     wd = tmp_path / "wd"
     (wd / "sub").mkdir(parents=True)
     with zipfile.ZipFile(wd / "sub" / "a.docx", "w") as z:
-        z.writestr("word/document.xml", _DOCX_XML)
+        # 時刻を固定する（作るたびに同じバイト列にする）
+        z.writestr(zipfile.ZipInfo("word/document.xml", date_time=(2000, 1, 1, 0, 0, 0)), _DOCX_XML)
     (wd / "sub" / "b.txt").write_text("text", encoding="utf-8")
     (wd / "c.txt").write_text("text", encoding="utf-8")
     monkeypatch.setenv("SHERPA_OCR_ENABLED", "0")
     monkeypatch.setenv("SHERPA_MD_WORKERS", "1")
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
-    monkeypatch.setattr(worlds, "derived_md_dir", lambda w: tmp_path / "derived" / "md")
-    monkeypatch.setattr(worlds, "derived_dir", lambda w: tmp_path / "derived")
+    monkeypatch.setattr(worlds, "derived_dir", lambda w: tmp_path / "derived")   # md／rag／ir の層（公開前のステージングも）はこの下
     monkeypatch.setattr(worlds, "archives_dir", lambda w: tmp_path / "archives")
     monkeypatch.setattr(worlds, "archives_work_dir", lambda w: tmp_path / "archives_work")
     monkeypatch.setattr(worlds, "archive_manifest_path", lambda w: tmp_path / "archives.json")
@@ -43,21 +51,23 @@ def _stub_external(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "world_lock", _noop_lock)
     monkeypatch.setattr(store, "start_ingest_run", lambda w, **kw: {"id": 1, "status": "extracting"})
     monkeypatch.setattr(store, "update_ingest_run_progress", lambda run_id, progress: None)
+    monkeypatch.setattr(store, "update_ingest_run_snapshot", lambda run_id, snapshot: None)
     monkeypatch.setattr(store, "downgrade_orphaned_extracting_runs", lambda world=None: [])
     monkeypatch.setattr(store, "set_world_sig", lambda *a, **kw: None)
     monkeypatch.setattr(store, "set_scan_report", lambda world, report: None)
-    monkeypatch.setattr(store, "replace_documents", lambda world, rows: 0)
+    monkeypatch.setattr(store, "stage_ledger", lambda world, rows, names, **_kw: len(rows))
+    monkeypatch.setattr(store, "switch_ledger", lambda world, **_kw: None)
     monkeypatch.setattr(store, "finish_ingest_run", lambda run_id, **kw: {"id": run_id, **kw})
     monkeypatch.setattr(store, "finish_ingest_run_and_confirm_world", lambda run_id, world, **kw: {"id": run_id})
     monkeypatch.setattr(corpus_docs, "scan_report", lambda world, expected_rels=None: {"document_count": 0})
     monkeypatch.setattr(scan_pdf_ocr_status, "settle", lambda *a, **kw: None)
-    monkeypatch.setattr(worker, "build_world_graph", lambda world: ([], [], []))
-    monkeypatch.setattr(worker, "_ledger_rows", lambda world, *, sig: [])
+    monkeypatch.setattr(graph_reflect, "build_world_graph", lambda world: ([], [], []))
+    monkeypatch.setattr(ledger_rows, "_ledger_rows", lambda world, *, sig: [])
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
-    monkeypatch.setattr(world_neo4j, "load_world", lambda *a, **kw: (0, 0))
-    monkeypatch.setattr(es_index, "index_world", lambda world, content_sig=None, **kw: {"available": True})
-    monkeypatch.setattr(worker.office_md, "confirm_human_md_es_sig", lambda *a, **kw: True)   # ES 反映の確定（変換より後の段）
-    monkeypatch.setattr(es_index, "confirm_human_md_meta", lambda world: True)
+    stub_graph_load(monkeypatch, lambda *a, **kw: (0, 0))
+    stub_es_index(monkeypatch, lambda world, content_sig=None, **kw: {"available": True})
+    monkeypatch.setattr(sigs, "confirm_human_md_es_sig", lambda *a, **kw: True)   # ES 反映の確定（変換より後の段）
+    monkeypatch.setattr(freshness, "confirm_human_md_meta", lambda world: True)
     monkeypatch.setattr(reconcile, "reconcile_derivatives", lambda reflect=True: None)
     monkeypatch.setenv("SHERPA_TEST_DB_ISOLATED", "1")
     return wd
@@ -82,7 +92,7 @@ def test_sync_walks_world_body_once_before_conversion(monkeypatch, tmp_path):
     wd = _stub_external(monkeypatch, tmp_path)
     calls = _count_body_walks(monkeypatch, wd)
 
-    res = worker.sync("w", reflect=True)
+    res = change_sync.sync("w", reflect=True)
 
     assert res["status"] in ("auto_published", "auto_published_with_flags"), res
     assert calls["body"] == 1
@@ -93,7 +103,7 @@ def test_run_without_scan_still_walks_itself_once(monkeypatch, tmp_path):
     wd = _stub_external(monkeypatch, tmp_path)
     calls = _count_body_walks(monkeypatch, wd)
 
-    res = worker.run("w")
+    res = full_run.run("w")
 
     assert res["status"] in ("auto_published", "auto_published_with_flags"), res
     assert calls["body"] == 1
@@ -117,7 +127,7 @@ def test_walk_snapshot_matches_safe_files(tmp_path):
     (tmp_path / "d" / "z.txt").write_text("x", encoding="utf-8")
     (tmp_path / "a.txt").write_text("x", encoding="utf-8")
 
-    scan = worker._scan_walk(tmp_path)
+    scan = source_scan._scan_walk(tmp_path)
 
     assert scan.walk.files == list(scope_infer.safe_files(tmp_path))
-    assert scan.parts == worker._scan_dir(tmp_path)
+    assert scan.parts == source_scan._scan_dir(tmp_path)

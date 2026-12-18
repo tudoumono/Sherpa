@@ -87,7 +87,7 @@ def cleanup_worlds(world_ids: list[str]) -> dict:
     denylist・base Postgres 実レジストリは呼び出し経路に関わらず常に除外する
     （多層防御の2層目・register 側のチェックをすり抜けても最終防波堤になる。ここは
     キャッシュせずその場で再照会する＝登録時から時間が経っていても最新の実レジストリで判定）。
-    Neo4j/ES 不到達は best-effort で握る（既存の `world_neo4j.delete_world`/`es_index.delete_world`
+    Neo4j/ES 不到達は best-effort で握る（既存の `world_neo4j.delete_world`/`es_publish.delete_world`
     と同じ・失敗しても後続の起動時 reconcile が backstop）。
     """
     real_ids = _query_real_registered_world_ids()
@@ -95,15 +95,16 @@ def cleanup_worlds(world_ids: list[str]) -> dict:
     if not world_ids:
         return {"deleted_worlds": [], "neo4j_nodes": 0}
 
-    from sherpa import es_index
+    from sherpa import es_publish
     from sherpa.ingest import world_neo4j
+    from tests._replace_row import offline_row
 
     total_nodes = 0
     try:
         env = world_neo4j._env()
         for w in world_ids:
             try:
-                total_nodes += world_neo4j.delete_world(w, env["uri"], env["user"], env["pw"])
+                total_nodes += world_neo4j.delete_world(w, env["uri"], env["user"], env["pw"], row=offline_row(w))
             except Exception:
                 pass   # Neo4j 不到達等は best-effort（起動時 reconcile が backstop）
     except Exception:
@@ -111,7 +112,7 @@ def cleanup_worlds(world_ids: list[str]) -> dict:
 
     for w in world_ids:
         try:
-            es_index.delete_world(w)
+            es_publish.delete_world(w, row=offline_row(w))
         except Exception:
             pass
 

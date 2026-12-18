@@ -1,0 +1,77 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "l/長い行.md",
+     "path": "<BASE>/kb/rt-golden/l/長い行.md",
+     "ext": ".md",
+     "line": 2,
+     "span": [
+      1,
+      2
+     ],
+     "text": "# 見出し\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa FIND-ME bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "match": "FIND-ME"
+    },
+    {
+     "doc_id": "l/長い行.md",
+     "path": "<BASE>/kb/rt-golden/l/長い行.md",
+     "ext": ".md",
+     "line": 4,
+     "span": [
+      3,
+      4
+     ],
+     "text": "# 次\nFIND-ME",
+     "match": "FIND-ME",
+     "char": 0
+    },
+    {
+     "doc_id": "l/長い行.txt",
+     "path": "<BASE>/kb/rt-golden/l/長い行.txt",
+     "ext": ".txt",
+     "line": 2,
+     "span": [
+      1,
+      3
+     ],
+     "text": "短い行\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa FIND-ME bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nFIND-ME 短い",
+     "match": "FIND-ME"
+    }
+   ],
+   "truncated_docs": [
+    "l/区切り.txt"
+   ],
+   "stats": {},
+   "clock": 10,
+   "events": [
+    "t*4",
+    "open kb:l/区切り.txt",
+    "fstat kb:l/区切り.txt",
+    "open kb:l/区切り.txt",
+    "t*1",
+    "fstat kb:l/区切り.txt",
+    "t*1",
+    "open kb:l/長い行.md",
+    "fstat kb:l/長い行.md",
+    "open kb:l/長い行.md",
+    "t*1",
+    "fstat kb:l/長い行.md",
+    "t*1",
+    "open kb:l/長い行.txt",
+    "fstat kb:l/長い行.txt",
+    "open kb:l/長い行.txt",
+    "t*1",
+    "fstat kb:l/長い行.txt",
+    "t*1"
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

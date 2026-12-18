@@ -4,7 +4,7 @@
 `NO_PROXY` に重複なく足して `os.environ` を更新する。urllib はプロキシの例外を要求のたびに環境から読み、
 子プロセス（Codex・MCP）は更新後の環境を受け継ぐ。プロキシの設定そのもの（`HTTP_PROXY` など）は触らない。
 呼ぶ時機は ① プロセスの起動時（API・取り込みワーカー・MCP の道具のサーバー） ② system_settings の保存時
-③ Codex と MCP の子プロセスを起こす直前 ④ 取り込みワーカーが依頼を 1 件拾うたび ⑤ 取り込みワーカーの中のつながりの確認の前。設定を読めなくても例外を出さず、足せた分だけ足す。
+③ Codex と MCP の子プロセスを起こす直前 ④ 取り込みワーカーが依頼を 1 件拾うたび・回答のワーカーがターンを 1 件実行する前 ⑤ 取り込みワーカーの中のつながりの確認の前。設定を読めなくても例外を出さず、足せた分だけ足す。
 設計: docs/design/operations.md「起動・停止・状態」
 """
 from __future__ import annotations
@@ -82,8 +82,8 @@ def internal_hosts(system_settings: dict | None = None) -> list[str]:
         return store.get_system_settings()
 
     def es():
-        from sherpa import es_index
-        return [es_index._url()]
+        from sherpa.es import base
+        return [base._url()]
 
     def neo4j():
         from sherpa.ingest import world_neo4j
@@ -98,7 +98,7 @@ def internal_hosts(system_settings: dict | None = None) -> list[str]:
 
     def ollama():
         ss = settings()
-        hosts = (host_of(x) for x in (ss.get("ollama_url") or "", *(ss.get("ollama_allowlist") or [])))
+        hosts = (host_of(x) for x in (ss.get("ollama_url") or "", ss.get("ollama_embed_url") or "", *(ss.get("ollama_allowlist") or [])))
         return [f"[{h}]" if ":" in h else h for h in hosts if h and _is_plain_host(h)]
 
     hosts: list[str] = []

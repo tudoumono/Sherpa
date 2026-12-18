@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from sherpa import auth, ratelimit, store
 from sherpa.deps import _COOKIE, _client_ip_hash, _current_user, _ensure_initial_admin, _validate_new_password
-from sherpa.schemas import AuthLoginResponse, AuthMeResponse, OkResponse
+from sherpa.api_models import auth as api_models_auth
 
 _log = logging.getLogger("sherpa")
 
@@ -70,7 +70,7 @@ def _is_secure(request: Request | None = None) -> bool:
     return request.url.scheme == "https"
 
 
-@auth_router.post("/auth/login", tags=["認証"], response_model=AuthLoginResponse)
+@auth_router.post("/auth/login", tags=["認証"], response_model=api_models_auth.AuthLoginResponse)
 def auth_login(req: LoginReq, request: Request, response: Response):
     """ユーザー名＋パスワードでログインし、成功で cookie を発行する。失敗は汎用 401。"""
     ip_hash = _client_ip_hash(request)
@@ -160,7 +160,7 @@ def auth_login(req: LoginReq, request: Request, response: Response):
             "next": "/ui/change-password.html" if must_change else None}
 
 
-@auth_router.get("/auth/me", tags=["認証"], response_model=AuthMeResponse)
+@auth_router.get("/auth/me", tags=["認証"], response_model=api_models_auth.AuthMeResponse)
 def auth_me(request: Request):
     """現在のログインユーザー情報を返す。
     `auth_disabled` は互換モード（`SHERPA_AUTH_DISABLED=1`）かどうか。合成 admin と実ログイン admin は uid/role が同一のため、トップバーのログアウト/パスワード変更導線の出し分けに使う。
@@ -171,7 +171,7 @@ def auth_me(request: Request):
             "auth_disabled": auth.auth_disabled()}
 
 
-@auth_router.post("/auth/logout", tags=["認証"], response_model=OkResponse)
+@auth_router.post("/auth/logout", tags=["認証"], response_model=api_models_auth.OkResponse)
 def auth_logout(request: Request, response: Response):
     """セッションを失効させ cookie をクリアする。"""
     if auth.auth_disabled():

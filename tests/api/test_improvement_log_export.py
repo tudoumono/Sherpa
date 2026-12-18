@@ -15,7 +15,7 @@
 - days で期間を絞り込む。
 - CSV インジェクション対策（=+-@・全角＝＋－＠・タブ/CR/LF）。
 - 出力上限到達時の truncated 通知（ヘッダ/JSONL末尾/監査）。上限到達後の probe が個人情報の行を
-  無視することは tests/unit 側（`fetch_export_rows` を決定的なデータセットで直接呼ぶ）で固定する
+  無視することは tests/unit 側（`ExportScan` を決定的なデータセットで直接呼ぶ）で固定する
   （共有 dev DB に対する実 API 呼び出しでは「これ以上の行が無い」という否定条件を決定的に
   再現できないため）。
 
@@ -36,7 +36,7 @@ from _test_users import register_test_uid
 from _store_helpers import get_conversation
 from sherpa import auth, store
 from sherpa.api import app
-from sherpa.routers import chat as chat_router_mod
+from sherpa import chat_run
 
 
 def _sfx() -> str:
@@ -241,7 +241,7 @@ def test_improvement_log_export_excludes_turns_without_chat_turn_audit_pairing()
 
 
 def test_improvement_log_export_excludes_personal_turn_via_real_crash_recovery_path():
-    """クラッシュ復旧経路（`routers/chat.py::_persist_turn_crash`）を実際に通し、personal
+    """クラッシュ復旧経路（`chat_run.py::_persist_turn_crash`）を実際に通し、personal
     参照ターンがエクスポートから正しく除外されることを確認する。assistant は user の personal を
     継承し（列に固定 False ではない）、chat.turn 監査にも message_id_user/message_id_assistant が
     残ることも併せて検証する。
@@ -256,7 +256,7 @@ def test_improvement_log_export_excludes_personal_turn_via_real_crash_recovery_p
 
     conv = store.create_conversation(user_id=user_uid, world="v1")
     message_text = f"個人ファイルに関する質問（クラッシュ実経路）-{sfx}"
-    chat_router_mod._persist_turn_crash(conv["id"], message_text, user_uid, "v1", True,
+    chat_run._persist_turn_crash(conv["id"], message_text, user_uid, "v1", True,
                                         RuntimeError("boom"))
 
     msgs = get_conversation(conv["id"])["messages"]
@@ -306,7 +306,7 @@ def test_improvement_log_export_crash_recovery_does_not_misattribute_to_stale_sa
     # 「旧行より新しい id」を見分けるための基準点として、直前に保存した old_assistant の id を
     # 使う（テスト自身の都合・会話内で最後に保存した行の id と一致する）。
     before_id = old_assistant["id"]
-    chat_router_mod._persist_turn_crash(conv["id"], same_text, user_uid, "v1", True,
+    chat_run._persist_turn_crash(conv["id"], same_text, user_uid, "v1", True,
                                         RuntimeError("boom"))
 
     msgs = get_conversation(conv["id"])["messages"]
@@ -515,7 +515,7 @@ def test_improvement_log_export_truncation_sets_header_trailer_and_audit(monkeyp
 
 
 # 「上限到達後の probe も taint 判定を通す（残りが個人情報の行だけなら truncated を立てない）」の
-# 検証は tests/unit/test_improvement_log.py（`fetch_export_rows` を直接・決定的なデータセットで
+# 検証は tests/unit/test_improvement_log.py（`ExportScan` を直接・決定的なデータセットで
 # 呼ぶ）側で行う。このファイルは共有 dev DB に対する実 API 呼び出しのため、`truncated=False`
 # （＝「この時点でこれ以上の行が無い」）という否定条件は、同時に動く他テスト/他セッションが
 # 同じ期間内に別の行を書き込みうる環境では決定的に再現できない。

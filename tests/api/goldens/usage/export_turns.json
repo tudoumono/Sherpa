@@ -1,0 +1,522 @@
+[
+ {
+  "conversation_id": "conv01",
+  "message_id": "msg02",
+  "message_created_at": "t+20s",
+  "uid": "user01",
+  "lens": "qa",
+  "answer": {
+   "usage": {
+    "model": "架空のモデル甲",
+    "provider": "codex",
+    "input_tokens": 100,
+    "output_tokens": 20,
+    "cache_write_tokens": 0,
+    "cached_input_tokens": 10,
+    "reasoning_output_tokens": 5
+   },
+   "limits": {
+    "auto_continues": 0,
+    "depth_escalated": false,
+    "search_truncated": 1,
+    "total_budget_hit": true,
+    "repeated_tool_call": 1,
+    "context_compactions": 0,
+    "synthesis_truncated": false,
+    "tool_result_clipped": 2,
+    "tool_calls_exhausted": false,
+    "graph_reingest_required": false,
+    "backend_unavailable_graph": false,
+    "backend_unavailable_fulltext": false
+   },
+   "activity": null,
+   "stop_kind": "completed",
+   "duration_ms": 1200,
+   "investigation": {
+    "counts": {
+     "done": 2
+    },
+    "complete": true,
+    "continuations": 1
+   },
+   "codex_error_code": null
+  }
+ },
+ {
+  "conversation_id": "conv01",
+  "message_id": "msg04",
+  "message_created_at": "t+120620s",
+  "uid": "user01",
+  "lens": "impact",
+  "answer": {
+   "usage": {
+    "model": "架空のモデル甲",
+    "provider": "codex",
+    "input_tokens": 250,
+    "output_tokens": 35,
+    "cache_write_tokens": null,
+    "cached_input_tokens": 0,
+    "reasoning_output_tokens": 0
+   },
+   "limits": {
+    "auto_continues": 2,
+    "depth_escalated": false,
+    "search_truncated": 0,
+    "total_budget_hit": false,
+    "repeated_tool_call": 0,
+    "context_compactions": 0,
+    "synthesis_truncated": false,
+    "tool_result_clipped": 0,
+    "tool_calls_exhausted": true,
+    "graph_reingest_required": false,
+    "backend_unavailable_graph": false,
+    "backend_unavailable_fulltext": false
+   },
+   "activity": {
+    "v": 1,
+    "agents": [
+     {
+      "role": "parent",
+      "model": "架空のモデル甲",
+      "tools": {
+       "search": {
+        "bytes": 10,
+        "calls": 1
+       }
+      },
+      "rounds": [
+       {}
+      ],
+      "tokens": {
+       "input_tokens": 200,
+       "output_tokens": 30,
+       "cache_write_tokens": 5,
+       "cached_input_tokens": 0,
+       "reasoning_output_tokens": 0
+      }
+     },
+     {
+      "role": "child",
+      "model": "架空のモデル甲",
+      "tools": {
+       "search": {
+        "bytes": 10,
+        "calls": 1
+       }
+      },
+      "rounds": [
+       {}
+      ],
+      "tokens": {
+       "input_tokens": 50,
+       "output_tokens": 5,
+       "cached_input_tokens": 0,
+       "reasoning_output_tokens": 0
+      }
+     }
+    ]
+   },
+   "stop_kind": "completed",
+   "duration_ms": 5000,
+   "investigation": {
+    "counts": null,
+    "complete": null,
+    "continuations": null
+   },
+   "codex_error_code": null
+  }
+ },
+ {
+  "conversation_id": "conv01",
+  "message_id": "msg06",
+  "message_created_at": "t+122420s",
+  "uid": "user01",
+  "lens": "qa",
+  "answer": {
+   "usage": {
+    "model": "架空のモデル甲",
+    "provider": "codex",
+    "input_tokens": 500,
+    "output_tokens": 50,
+    "cache_write_tokens": 30,
+    "cached_input_tokens": 100,
+    "reasoning_output_tokens": 7
+   },
+   "limits": {
+    "auto_continues": 0,
+    "depth_escalated": false,
+    "search_truncated": 0,
+    "total_budget_hit": false,
+    "repeated_tool_call": 0,
+    "context_compactions": 0,
+    "synthesis_truncated": false,
+    "tool_result_clipped": 0,
+    "tool_calls_exhausted": false,
+    "graph_reingest_required": false,
+    "backend_unavailable_graph": false,
+    "backend_unavailable_fulltext": false
+   },
+   "activity": {
+    "v": 1,
+    "agents": [
+     {
+      "role": "parent",
+      "model": "架空のモデル甲",
+      "tools": {
+       "search": {
+        "bytes": 10,
+        "calls": 1
+       }
+      },
+      "rounds": [
+       {}
+      ],
+      "tokens": {
+       "input_tokens": 500,
+       "output_tokens": 50,
+       "cache_write_tokens": 30,
+       "cached_input_tokens": 100,
+       "reasoning_output_tokens": 7
+      }
+     }
+    ]
+   },
+   "stop_kind": "timeout",
+   "duration_ms": 9000,
+   "investigation": {
+    "counts": null,
+    "complete": null,
+    "continuations": null
+   },
+   "codex_error_code": "E_TIMEOUT"
+  }
+ },
+ {
+  "conversation_id": "conv02",
+  "message_id": "msg08",
+  "message_created_at": "t+309620s",
+  "uid": "user01",
+  "lens": "clarify",
+  "answer": {
+   "usage": {
+    "model": "架空のモデル乙",
+    "provider": "openai",
+    "input_tokens": 2,
+    "output_tokens": 1,
+    "cache_write_tokens": null,
+    "cached_input_tokens": 0,
+    "reasoning_output_tokens": 0
+   },
+   "limits": {
+    "auto_continues": null,
+    "depth_escalated": null,
+    "search_truncated": null,
+    "total_budget_hit": null,
+    "repeated_tool_call": null,
+    "context_compactions": null,
+    "synthesis_truncated": null,
+    "tool_result_clipped": null,
+    "tool_calls_exhausted": null,
+    "graph_reingest_required": null,
+    "backend_unavailable_graph": null,
+    "backend_unavailable_fulltext": null
+   },
+   "activity": null,
+   "stop_kind": "completed",
+   "duration_ms": 100,
+   "investigation": {
+    "counts": null,
+    "complete": null,
+    "continuations": null
+   },
+   "codex_error_code": null
+  }
+ },
+ {
+  "conversation_id": "conv02",
+  "message_id": "msg10",
+  "message_created_at": "t+309920s",
+  "uid": "user01",
+  "lens": "investigate",
+  "answer": {
+   "usage": {
+    "model": "架空のモデル乙",
+    "provider": "openai",
+    "input_tokens": 30,
+    "output_tokens": 6,
+    "cache_write_tokens": 12,
+    "cached_input_tokens": 0,
+    "reasoning_output_tokens": 0
+   },
+   "limits": {
+    "auto_continues": 0,
+    "depth_escalated": false,
+    "search_truncated": 3,
+    "total_budget_hit": false,
+    "repeated_tool_call": 0,
+    "context_compactions": 1,
+    "synthesis_truncated": false,
+    "tool_result_clipped": 0,
+    "tool_calls_exhausted": false,
+    "graph_reingest_required": false,
+    "backend_unavailable_graph": true,
+    "backend_unavailable_fulltext": false
+   },
+   "activity": null,
+   "stop_kind": "completed",
+   "duration_ms": 800,
+   "investigation": {
+    "counts": null,
+    "complete": null,
+    "continuations": null
+   },
+   "codex_error_code": null
+  }
+ },
+ {
+  "conversation_id": "conv03",
+  "message_id": "msg12",
+  "message_created_at": "t+244820s",
+  "uid": "user02",
+  "lens": "chat",
+  "answer": {
+   "usage": {
+    "model": "架空のモデル乙",
+    "provider": "openai",
+    "input_tokens": 7,
+    "output_tokens": 3,
+    "cache_write_tokens": null,
+    "cached_input_tokens": 0,
+    "reasoning_output_tokens": 0
+   },
+   "limits": {
+    "auto_continues": null,
+    "depth_escalated": null,
+    "search_truncated": null,
+    "total_budget_hit": null,
+    "repeated_tool_call": null,
+    "context_compactions": null,
+    "synthesis_truncated": null,
+    "tool_result_clipped": null,
+    "tool_calls_exhausted": null,
+    "graph_reingest_required": null,
+    "backend_unavailable_graph": null,
+    "backend_unavailable_fulltext": null
+   },
+   "activity": null,
+   "stop_kind": "架空の終わり方",
+   "duration_ms": 600,
+   "investigation": {
+    "counts": null,
+    "complete": null,
+    "continuations": null
+   },
+   "codex_error_code": null
+  }
+ },
+ {
+  "conversation_id": "conv03",
+  "message_id": "msg14",
+  "message_created_at": "t+245420s",
+  "uid": "user02",
+  "lens": "troubleshoot",
+  "answer": {
+   "usage": {
+    "model": null,
+    "provider": null,
+    "input_tokens": null,
+    "output_tokens": null,
+    "cache_write_tokens": null,
+    "cached_input_tokens": null,
+    "reasoning_output_tokens": null
+   },
+   "limits": {
+    "auto_continues": 0,
+    "depth_escalated": false,
+    "search_truncated": 4,
+    "total_budget_hit": false,
+    "repeated_tool_call": 0,
+    "context_compactions": 0,
+    "synthesis_truncated": false,
+    "tool_result_clipped": 0,
+    "tool_calls_exhausted": false,
+    "graph_reingest_required": true,
+    "backend_unavailable_graph": false,
+    "backend_unavailable_fulltext": false
+   },
+   "activity": null,
+   "stop_kind": null,
+   "duration_ms": 700,
+   "investigation": {
+    "counts": null,
+    "complete": null,
+    "continuations": null
+   },
+   "codex_error_code": null
+  }
+ },
+ {
+  "conversation_id": "conv03",
+  "message_id": "msg16",
+  "message_created_at": "t+246020s",
+  "uid": "user02",
+  "lens": "qa",
+  "answer": {
+   "usage": {
+    "model": "架空のモデル乙",
+    "provider": "openai",
+    "input_tokens": 5,
+    "output_tokens": 1,
+    "cache_write_tokens": null,
+    "cached_input_tokens": 0,
+    "reasoning_output_tokens": 0
+   },
+   "limits": {
+    "auto_continues": 0,
+    "depth_escalated": false,
+    "search_truncated": 0,
+    "total_budget_hit": false,
+    "repeated_tool_call": 0,
+    "context_compactions": 0,
+    "synthesis_truncated": true,
+    "tool_result_clipped": 0,
+    "tool_calls_exhausted": false,
+    "graph_reingest_required": false,
+    "backend_unavailable_graph": false,
+    "backend_unavailable_fulltext": false
+   },
+   "activity": null,
+   "stop_kind": "stopped_by_user",
+   "duration_ms": 300,
+   "investigation": {
+    "counts": null,
+    "complete": null,
+    "continuations": null
+   },
+   "codex_error_code": null
+  }
+ },
+ {
+  "conversation_id": "conv04",
+  "message_id": "msg19",
+  "message_created_at": "t+516620s",
+  "uid": "user03",
+  "lens": "author",
+  "answer": {
+   "usage": {
+    "model": "架空のモデル甲",
+    "provider": "codex",
+    "input_tokens": 40,
+    "output_tokens": 4,
+    "cache_write_tokens": 0,
+    "cached_input_tokens": 0,
+    "reasoning_output_tokens": 0
+   },
+   "limits": {
+    "auto_continues": null,
+    "depth_escalated": null,
+    "search_truncated": null,
+    "total_budget_hit": null,
+    "repeated_tool_call": null,
+    "context_compactions": null,
+    "synthesis_truncated": null,
+    "tool_result_clipped": null,
+    "tool_calls_exhausted": null,
+    "graph_reingest_required": null,
+    "backend_unavailable_graph": null,
+    "backend_unavailable_fulltext": null
+   },
+   "activity": null,
+   "stop_kind": "completed",
+   "duration_ms": 2500,
+   "investigation": {
+    "counts": null,
+    "complete": null,
+    "continuations": null
+   },
+   "codex_error_code": null
+  }
+ },
+ {
+  "conversation_id": "conv04",
+  "message_id": "msg21",
+  "message_created_at": "t+517220s",
+  "uid": "user03",
+  "lens": "qa",
+  "answer": {
+   "usage": {
+    "model": "架空のモデル丙",
+    "provider": "ollama",
+    "input_tokens": 9,
+    "output_tokens": 1,
+    "cache_write_tokens": null,
+    "cached_input_tokens": 0,
+    "reasoning_output_tokens": 0
+   },
+   "limits": {
+    "auto_continues": 0,
+    "depth_escalated": true,
+    "search_truncated": 0,
+    "total_budget_hit": false,
+    "repeated_tool_call": 0,
+    "context_compactions": 0,
+    "synthesis_truncated": false,
+    "tool_result_clipped": 0,
+    "tool_calls_exhausted": false,
+    "graph_reingest_required": false,
+    "backend_unavailable_graph": false,
+    "backend_unavailable_fulltext": true
+   },
+   "activity": null,
+   "stop_kind": "timeout",
+   "duration_ms": 4000,
+   "investigation": {
+    "counts": null,
+    "complete": null,
+    "continuations": null
+   },
+   "codex_error_code": null
+  }
+ },
+ {
+  "conversation_id": "conv05",
+  "message_id": "msg23",
+  "message_created_at": "t+604790s",
+  "uid": "user02",
+  "lens": "qa",
+  "answer": {
+   "usage": {
+    "model": "架空のモデル乙",
+    "provider": "openai",
+    "input_tokens": 11,
+    "output_tokens": 2,
+    "cache_write_tokens": 0,
+    "cached_input_tokens": 0,
+    "reasoning_output_tokens": 0
+   },
+   "limits": {
+    "auto_continues": null,
+    "depth_escalated": null,
+    "search_truncated": null,
+    "total_budget_hit": null,
+    "repeated_tool_call": null,
+    "context_compactions": null,
+    "synthesis_truncated": null,
+    "tool_result_clipped": null,
+    "tool_calls_exhausted": null,
+    "graph_reingest_required": null,
+    "backend_unavailable_graph": null,
+    "backend_unavailable_fulltext": null
+   },
+   "activity": null,
+   "stop_kind": null,
+   "duration_ms": 1500,
+   "investigation": {
+    "counts": null,
+    "complete": null,
+    "continuations": null
+   },
+   "codex_error_code": null
+  }
+ }
+]

@@ -21,11 +21,13 @@ from unittest.mock import patch
 
 import pytest
 
+import _call_facts_fake
 from sherpa import agents as A
-from sherpa import codex_agents_md
+from sherpa import codex_agents_md, scope_sel
 from sherpa import providers as providers_pkg
 from sherpa.providers import base as BASE
 from sherpa.providers.codex import process as PROC
+from sherpa.providers.codex import mcp_http_turn as MT
 from sherpa.providers.codex import sandbox as SB
 
 
@@ -43,9 +45,14 @@ def _codex_cli_present(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/codex" if name == "codex" else None)
 
 
+_TURN = MT.HttpTurn(MT.STATE_HTTP, 8765)   # 道具を足す設定に要る窓口の鍵の代わり（鍵の値は config.toml に出ない）
+
+
 def _cfg(tmp_path, kb_roots=("/kb",), mcp=True, name="ch", **kw) -> str:
     """config.toml を生成してその本文を返す（同一テスト内の複数生成は name で分ける）。"""
     ch = tmp_path / name
+    if mcp:
+        kw.setdefault("mcp_http", _TURN)
     SB._write_codex_authoring_config(ch, list(kb_roots), "low", mcp, "test", None, **kw)
     return (ch / "config.toml").read_text()
 
@@ -167,70 +174,23 @@ def test_config_disables_external_features(tmp_path):
     assert all(f"features.{f}=false" in args for f in SB.EXTERNAL_FEATURES_OFF)
 
 
-def test_config_forwards_mcp_env_items(tmp_path, monkeypatch):
-    """extra_mcp_env・sidecar_path・layer は MCP サーバの env として書かれ、省略時や mcp=False では出ない。"""
-    monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)
-    cfg = _cfg(tmp_path, extra_mcp_env={"SHERPA_MCP_TOOL_BUDGET_BYTES": "65536"}, name="a")
-    assert "SHERPA_DISABLE_EMBED" not in tomllib.loads(cfg)["mcp_servers"]["sherpa"]["env"]
-    assert "SHERPA_MCP_TOOL_BUDGET_BYTES" in cfg and "65536" in cfg
-    assert "SHERPA_MCP_SIDECAR" not in cfg and "SHERPA_MCP_LAYER" not in _cfg(tmp_path, name="b")
-    assert "/tmp/run-x/.mcp_sidecar.jsonl" in _cfg(tmp_path, sidecar_path="/tmp/run-x/.mcp_sidecar.jsonl", name="c")
-    assert 'SHERPA_MCP_LAYER = "code"' in _cfg(tmp_path, layer="code", name="d")
-    off = _cfg(tmp_path, mcp=False, sidecar_path="/tmp/run-x/.mcp_sidecar.jsonl", name="e")
-    assert "mcp_servers" not in off and "SHERPA_MCP_SIDECAR" not in off
-
-
-def test_config_mcp_child_inherits_disabled_embeddings_without_database_reads(tmp_path, monkeypatch):
-    monkeypatch.setenv("SHERPA_DISABLE_EMBED", "1")
-    monkeypatch.setenv("PGPASSWORD", "fixture-db-key")
-    monkeypatch.setenv("OPENAI_API_KEY", "fixture-api-key")
-    server = tomllib.loads(_cfg(tmp_path))["mcp_servers"]["sherpa"]
-    clean = SB._codex_clean_env(tmp_path / "ch", tmp_path / "tmp")
-    assert "SHERPA_DISABLE_EMBED" not in clean
-    assert not any(k.startswith("PG") or k == "OPENAI_API_KEY" for k in clean | server["env"])
-    child = subprocess.run([server["command"], "-c", """
-import json
-from sherpa import embeddings, es_index, store
-
-def forbid_database():
-    raise AssertionError("embedding disable must avoid database reads")
-
-store.get_system_settings = forbid_database
-print(json.dumps([es_index._embed_system_settings_snapshot(), embeddings.cfg(),
-                  embeddings.cloud_selected_but_unavailable()]))
-"""], env={**clean, **server["env"], "PYTHONDONTWRITEBYTECODE": "1"},
-                           cwd=tmp_path, text=True, capture_output=True, timeout=10)
-    assert child.returncode == 0, child.stderr
-    assert json.loads(child.stdout) == [None, None, False]
-
-
-def test_config_mcp_creds_in_config_file_not_cmdline(tmp_path, monkeypatch):
-    monkeypatch.setenv("NEO4J_PASSWORD", "creds_here")
-    cfg = _cfg(tmp_path, ["/kb"], name="ch")
-    assert "[mcp_servers.sherpa]" in cfg
-    assert "creds_here" in cfg
-    assert "PYTHONPATH" in cfg
-
-
 def test_codex_home_and_config_perms_and_fail_closed_on_existing(tmp_path):
     """CODEX_HOME は 0700・config.toml は 0600。既存 config.toml があれば raise（古い config での起動を防ぐ）。"""
     ch = tmp_path / "ch"
-    SB._write_codex_authoring_config(ch, ["/kb"], "low", True, "t", None)
+    SB._write_codex_authoring_config(ch, ["/kb"], "low", True, "t", None, mcp_http=_TURN)
     assert stat.S_IMODE(ch.stat().st_mode) == 0o700
     assert stat.S_IMODE((ch / "config.toml").stat().st_mode) == 0o600
     with pytest.raises(FileExistsError):
-        SB._write_codex_authoring_config(ch, ["/kb"], "low", True, "t", None)
+        SB._write_codex_authoring_config(ch, ["/kb"], "low", True, "t", None, mcp_http=_TURN)
 
 
-@pytest.mark.parametrize("root,layer,mcp", [
-    ("/kb/world-root", None, True), ("/kb/world-root", "both", True),
-    ("/kb/world-root", "code", True), ("/kb/world-root", "docs", True),
-    ("/kb/world-root", "code", False),
-    ("/usr/share/sherpa-kb/some-world", "code", True),   # `:minimal` 配下でも deny されない
+@pytest.mark.parametrize("root,mcp", [
+    ("/kb/world-root", True), ("/kb/world-root", False),
+    ("/usr/share/sherpa-kb/some-world", True),   # `:minimal` 配下でも deny されない
 ])
-def test_config_keeps_kb_root_read_regardless_of_layer(tmp_path, root, layer, mcp):
-    """層（探す対象）は Codex に強制しない: 層限定でも MCP 有無でも KB ルートは read のまま（層フィルタは MCP 側が担う）。"""
-    cfg = _cfg(tmp_path, [root], mcp=mcp, **({"layer": layer} if layer else {}))
+def test_config_keeps_kb_root_read_regardless_of_layer(tmp_path, root, mcp):
+    """層（探す対象）は Codex に強制しない: MCP 有無でも KB ルートは read のまま（層フィルタは MCP 側が担う）。"""
+    cfg = _cfg(tmp_path, [root], mcp=mcp)
     assert f'"{root}" = "read"' in cfg
     assert f'"{root}" = "deny"' not in cfg
     assert ("[mcp_servers.sherpa]" in cfg) is mcp
@@ -300,98 +260,23 @@ def test_config_root_denied_by_scope_has_no_read_line(tmp_path, monkeypatch):
     assert f'"{kb.resolve()}" = "read"' in cfg
 
 
-# ===== multi_agent の config・AGENTS.md =====
+# ===== 下調べ役を使わない config・AGENTS.md =====
 
-def test_config_writes_agents_sections_when_multi_agent(tmp_path):
-    off = _cfg(tmp_path, name="off")
-    assert "[agents]" not in off and "[agents.worker]" not in off
-
-    ch = tmp_path / "on"
-    legacy = ch / "agents"
-    legacy.mkdir(parents=True)
-    for role in ("worker", "evaluator"):
-        (legacy / f"{role}.toml").write_text('model = "gpt-5.5"\n')
-    (legacy / "keep.txt").write_text("keep")
-    SB._write_codex_authoring_config(ch, ["/kb"], "low", True, "test", None,
-                                    multi_agent=True, orchestrator_model="gpt-5.5")
-    cfg = (ch / "config.toml").read_text()
-    assert "[agents]" in cfg and "[agents.worker]" in cfg and "[agents.evaluator]" in cfg
-    assert f'default_subagent_model = "{SB._CODEX_WORKER_MODEL_FALLBACK}"' in cfg
-    assert "max_concurrent_threads_per_session" in cfg
-    worker_path, evaluator_path = ch / "agent-roles" / "worker.toml", ch / "agent-roles" / "evaluator.toml"
-    assert not (legacy / "worker.toml").exists() and not (legacy / "evaluator.toml").exists()
-    assert (legacy / "keep.txt").read_text() == "keep"
-    assert f'config_file = "{worker_path}"' in cfg and f'config_file = "{evaluator_path}"' in cfg
-    assert worker_path.is_file() and evaluator_path.is_file()
-    assert ch.resolve() in worker_path.resolve().parents   # 子 config は codex_home 配下（model-shell から不可視）
-    worker_toml = worker_path.read_text()
-    assert f'model = "{SB._CODEX_WORKER_MODEL_FALLBACK}"' in worker_toml
-    assert 'model_reasoning_effort = "medium"' in worker_toml
-    evaluator_toml = evaluator_path.read_text()
-    assert 'model = "gpt-5.5"' in evaluator_toml and 'model_reasoning_effort = "low"' in evaluator_toml
-    parsed = tomllib.loads(cfg)
-    assert parsed["agents"]["default_subagent_model"] == SB._CODEX_WORKER_MODEL_FALLBACK
-    assert parsed["agents"]["default_subagent_reasoning_effort"] == "medium"
-    assert parsed["agents"]["worker"]["config_file"] == str(worker_path)
-    assert parsed["agents"]["evaluator"]["config_file"] == str(evaluator_path)
-
-    # orchestrator_model 省略: evaluator は worker と同じモデル
-    ch2 = tmp_path / "no-orch"
-    SB._write_codex_authoring_config(ch2, ["/kb"], "low", True, "test", None, multi_agent=True)
-    assert f'model = "{SB._CODEX_WORKER_MODEL_FALLBACK}"' in (ch2 / "agent-roles" / "evaluator.toml").read_text()
+def test_config_has_no_agents_sections(tmp_path):
+    cfg = _cfg(tmp_path)
+    assert "[agents" not in cfg and "default_subagent" not in cfg
+    assert not (tmp_path / "ch" / "agent-roles").exists()
 
 
-def test_role_migration_does_not_follow_an_agents_directory_symlink(tmp_path):
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    for name in ("worker.toml", "evaluator.toml", "keep.txt"):
-        (outside / name).write_text(name)
-    ch = tmp_path / "codex-home"
-    ch.mkdir()
-    (ch / "agents").symlink_to(outside, target_is_directory=True)
-    try:
-        with pytest.raises(OSError):
-            SB._write_codex_agent_role_configs(
-                ch, worker_model="gpt-5.5", worker_reasoning="medium",
-                evaluator_model="gpt-5.5", evaluator_reasoning="low")
-    finally:
-        assert {p.name: p.read_text() for p in outside.iterdir()} == {
-            name: name for name in ("worker.toml", "evaluator.toml", "keep.txt")}
+def test_agents_md_has_no_subagent_paragraphs(tmp_path):
+    for name, kw in (("std", {}), ("plan", dict(output_schema=True, output_schema_v2=True, ledger_style="plan_main")),
+                     ("docs", dict(direct_read=False, layer="docs"))):
+        txt = _agents_md(tmp_path, name, **kw)
+        for banned in ("spawn_agent", "worker", "evaluator", "サブエージェント", "下調べ役"):
+            assert banned not in txt, (name, banned)
 
 
-def test_codex_worker_model_configurable_via_system_settings(tmp_path):
-    fb = SB._CODEX_WORKER_MODEL_FALLBACK
-    assert SB._codex_worker_model(None) == fb and SB._codex_worker_model({}) == fb
-    assert SB._codex_worker_model({"codex_worker_model": "  "}) == fb
-    assert SB._codex_worker_model({"codex_worker_model": "gpt-5.9-custom"}) == "gpt-5.9-custom"
-    ch = tmp_path / "ch"
-    SB._write_codex_authoring_config(ch, ["/kb"], "low", True, "test", None, multi_agent=True,
-                                    system_settings={"codex_worker_model": "gpt-5.9-custom"})
-    assert 'default_subagent_model = "gpt-5.9-custom"' in (ch / "config.toml").read_text()
-    assert 'model = "gpt-5.9-custom"' in (ch / "agent-roles" / "worker.toml").read_text()
-
-
-def test_agents_md_multi_agent_rounds_and_worker_usage(tmp_path):
-    assert "spawn_agent(worker)" not in _agents_md(tmp_path, "off")
-    std = _agents_md(tmp_path, "std", multi_agent=True, review_rounds=0)
-    assert "spawn_agent(worker)" in std and "0 回＝evaluator は使わない" in std
-    assert "spawn_agent(evaluator) は" not in std
-    assert "見直しの回数は 2 回まで" in _agents_md(tmp_path, "deep", multi_agent=True, review_rounds=2)
-    assert "0 回＝evaluator は使わない" not in _agents_md(tmp_path, "deep2", multi_agent=True, review_rounds=2)
-    assert "見直しの回数は 7 回まで" in _agents_md(tmp_path, "max", multi_agent=True, review_rounds=7)
-    # worker は観点ごとに必ず使う・同時起動数の上限・観点の分け方だけが委ねられる（クイックでも同じ）
-    for rounds in (0, 2):
-        txt = _agents_md(tmp_path, f"mand-{rounds}", multi_agent=True, review_rounds=rounds)
-        assert "観点ごとに spawn_agent(worker) を必ず使う" in txt
-        assert f"同時に {SB._CODEX_MAX_CONCURRENT_SUBAGENTS} 体まで起動してよい" in txt
-        assert "worker には観点を1つだけ渡し" in txt
-        assert "観点の分け方はあなた自身の" in txt and "判断でよい" in txt
-        assert "何体をどう使うか（観点の分け方・worker の数）はあなた自身の判断でよい" not in txt
-    assert "観点ごとに spawn_agent(worker) を必ず使う" in _agents_md(
-        tmp_path, "docs-only", direct_read=False, multi_agent=True, review_rounds=2, layer="docs")
-
-
-def test_agents_md_two_stage_coverage_and_escalation(tmp_path):
+def test_agents_md_two_stage_coverage(tmp_path):
     txt = _agents_md(tmp_path, "cov")
     for kw in ("「ごと」", "「各」", "「それぞれ」", "「漏れなく」", "「全件」"):
         assert kw in txt
@@ -399,52 +284,37 @@ def test_agents_md_two_stage_coverage_and_escalation(tmp_path):
     assert "まず親項目 X の集合を確定し、件数を明示する" in txt
     assert "欠けている親があれば具体的に明示する" in txt
 
-    on = _agents_md(tmp_path, "esc-on", multi_agent=True, review_rounds=2, review_rounds_escalation=True)
-    assert "もう 1 回だけ追加してよい" in on and "合計 3 回まで" in on
-    for name, kw in (("esc-off", dict(review_rounds=2, review_rounds_escalation=False)),
-                     ("esc-quick", dict(review_rounds=0, review_rounds_escalation=True))):
-        assert "もう 1 回だけ追加してよい" not in _agents_md(tmp_path, name, multi_agent=True, **kw)
 
-
-@pytest.mark.parametrize("rounds", [0, 2, 7])
-def test_agents_md_source_confirmation_required_at_every_depth(tmp_path, rounds):
-    txt = _agents_md(tmp_path, f"d{rounds}", multi_agent=True, review_rounds=rounds)
-    assert "自分（本体）が" in txt
+def test_agents_md_source_confirmation_required(tmp_path):
+    txt = _agents_md(tmp_path, "d")
     assert "グラフ" in txt and "ripgrep" in txt and "直接読" in txt
     assert "根拠の**件数**では判定しない" in txt
     flat = txt.replace("\n  ", "")
     assert "設計書と実装（ソース）の" in flat and "『食い違い』と書く" in flat
     assert "実装に関する主張は必ず自分でソース" not in txt
-    if rounds <= 0:
-        assert "根拠として示された箇所（ファイル:行）を自分で開いて突き合わせる" in txt
 
 
 def test_source_verification_paragraph_switches_wording_by_direct_read():
     direct = codex_agents_md._source_verification_paragraph(True)
     mcp_only = codex_agents_md._source_verification_paragraph(False)
-    assert "直接開いて" in direct and "直接読んで確認する" in direct
+    assert "直接読んで確認する" in direct
     assert "MCP の読取ツール" in mcp_only and "直接" not in mcp_only
     for txt in (direct, mcp_only):
-        assert "worker" in txt and "ファイル:行" in txt
-        assert "根拠として示された箇所" in txt and "突き合わせる" in txt
-        assert "全文を読み直す必要はなく" in txt
-        assert "根拠（ファイル:行）が示されていない主張は事実と断定せず" in txt and "未確認" in txt
         assert "採らない" not in txt and "捨てる" not in txt
         assert "グラフ検索・全文検索（ES）が空・不調・未構築のときは、それを理由に回答を止めない" in txt
 
 
 def test_agents_md_direct_read_false_avoids_direct_read_wording(tmp_path):
-    txt = _agents_md(tmp_path, direct_read=False, multi_agent=True, review_rounds=2)
+    txt = _agents_md(tmp_path, direct_read=False)
     for banned in ("直接開いて", "直接読んで確認する", "直接読む", "investigate-*"):
         assert banned not in txt
     assert "MCP の読取ツール" in txt
-    assert "spawn_agent(worker)" in txt
 
 
 @pytest.mark.parametrize("direct_read,layer", [
     (True, None), (True, "docs"), (True, "code"), (False, None), (False, "code"), (False, "both")])
 def test_agents_md_requires_source_except_docs_only(tmp_path, direct_read, layer):
-    txt = _agents_md(tmp_path, direct_read=direct_read, multi_agent=True, review_rounds=2, layer=layer)
+    txt = _agents_md(tmp_path, direct_read=direct_read, layer=layer)
     assert "ソースを確認していないため確定できません" not in txt
     assert "根拠の**件数**では判定しない" in txt
     assert "グラフ検索・全文検索（ES）が空・不調・未構築のときは、それを理由に回答を止めない" in txt
@@ -452,116 +322,32 @@ def test_agents_md_requires_source_except_docs_only(tmp_path, direct_read, layer
 
 def test_agents_md_docs_only_special_case(tmp_path):
     """直読不可かつ資料のみ（layer=docs）だけは、ソース確認を要求せず確定不可の告知＋部分回答を指示する。"""
-    txt = _agents_md(tmp_path, "d2", direct_read=False, multi_agent=True, review_rounds=2, layer="docs")
+    txt = _agents_md(tmp_path, "d2", direct_read=False, layer="docs")
     assert "ソースを確認していないため確定できません" in txt
     assert "今回の探す対象は資料のみ" in txt and "部分回答" in txt
-    assert "実装に関する主張は、自分（本体）が" not in txt
     assert "根拠の**件数**では判定しない" in txt
-    std = _agents_md(tmp_path, "d3", direct_read=False, multi_agent=True, review_rounds=0, layer="docs")
-    assert "ソースを確認していないため確定できません" in std
-    assert "0 回＝evaluator は使わない" in std
-    assert "必ず自分でソースを確認" not in std and "実装に関する主張は、自分（本体）が" not in std
+    assert "必ず自分でソースを確認" not in txt
 
 
-_COMBOS = [(dr, layer, ma, rr) for dr in (True, False) for layer in (None, "docs", "code", "both")
-           for ma in (False, True) for rr in ((0, 2) if ma else (0,))]
+_COMBOS = [(dr, layer) for dr in (True, False) for layer in (None, "docs", "code", "both")]
 
 
-@pytest.mark.parametrize("direct_read,layer,multi_agent,review_rounds", _COMBOS)
-def test_agents_md_discard_wording_removed_and_classification_present(
-        tmp_path, direct_read, layer, multi_agent, review_rounds):
+@pytest.mark.parametrize("direct_read,layer", _COMBOS)
+def test_agents_md_discard_wording_removed_and_classification_present(tmp_path, direct_read, layer):
     """全組合せで「採らない」「捨てる」「だけを採る」「採否」が出ず、4 分類の語が出る。"""
-    txt = _agents_md(tmp_path, direct_read=direct_read, layer=layer,
-                     multi_agent=multi_agent, review_rounds=review_rounds)
+    txt = _agents_md(tmp_path, direct_read=direct_read, layer=layer)
     for banned in ("採らない", "捨てる", "だけを採る", "採否"):
         assert banned not in txt
     for term in ("ソース確認済み", "設計書のみ", "設計書とソースが不一致", "未確認"):
         assert term in txt
 
 
-_LEDGER_REQUIRED = (
-    "ledger_manifest_set", "ledger_item_put", "ledger_status", "ファイルを直接書かない", "`problems` を読み",
-    "pending", "source_confirmed", "not_found_in_scope", "台帳に無い新しい主張", "最初からやり直さず")
-_LEDGER_BANNED = ("items/<id>.json", "`manifest.json` は親だけが書く", "manifest.json を書く",
-                  "一時ファイルに書いてから置換", "manifest.json が既に存在するか")
-
-
-@pytest.mark.parametrize("direct_read,layer,multi_agent,review_rounds", _COMBOS)
-def test_agents_md_ledger_paragraph_present_in_all_schema_v2_combos(
-        tmp_path, direct_read, layer, multi_agent, review_rounds):
-    txt = _agents_md(tmp_path, direct_read=direct_read, layer=layer, multi_agent=multi_agent,
-                     review_rounds=review_rounds, output_schema=True, output_schema_v2=True)
-    for term in _LEDGER_REQUIRED:
-        assert term in txt, term
-    for term in _LEDGER_BANNED:
-        assert term not in txt, term
-
-
-@pytest.mark.parametrize("output_schema,output_schema_v2", [(False, False), (False, True), (True, False)])
-@pytest.mark.parametrize("multi_agent", [False, True])
-def test_agents_md_ledger_paragraph_absent_without_schema_v2(tmp_path, output_schema, output_schema_v2, multi_agent):
-    txt = _agents_md(tmp_path, output_schema=output_schema, output_schema_v2=output_schema_v2,
-                     multi_agent=multi_agent, review_rounds=2 if multi_agent else 0)
-    for banned in ("manifest.json", ".tmp/investigation/", "台帳に無い新しい主張",
-                   "ledger_manifest_set", "ledger_item_put", "ledger_status"):
+@pytest.mark.parametrize("output_schema,output_schema_v2", [(False, False), (False, True), (True, False), (True, True)])
+def test_agents_md_has_no_investigation_ledger_paragraph(tmp_path, output_schema, output_schema_v2):
+    txt = _agents_md(tmp_path, output_schema=output_schema, output_schema_v2=output_schema_v2)
+    for banned in ("manifest.json", ".tmp/investigation/", "台帳に無い新しい主張", "割り当てられた item id",
+                   "ledger_manifest_set", "ledger_item_put", "ledger_status", "ledger_review_put"):
         assert banned not in txt
-
-
-def test_agents_md_ledger_docs_only_population_wording(tmp_path):
-    """docs_only は母集団・初期状態・列挙元をすべて設計書側に書き分け、ソース側の文言を残さない。
-    それ以外は設計書と実装の両方から確定する。source_required は渡したときだけ必須文が出る。"""
-    docs_only = _agents_md(tmp_path, "do", direct_read=False, layer="docs", output_schema=True, output_schema_v2=True)
-    assert "設計書から確定" in docs_only
-    for banned in ("母集団をソースから", "`pending` で `ledger_item_put`", "ソースから発見", "ソースから確定"):
-        assert banned not in docs_only
-    assert "設計書から発見した項目" in docs_only
-    assert "`spec_only` で `ledger_item_put` に登録" in docs_only
-    for direct_read, layer in ((True, None), (True, "docs"), (False, None), (False, "code")):
-        txt = _agents_md(tmp_path, f"s-{direct_read}-{layer}", direct_read=direct_read, layer=layer,
-                         output_schema=True, output_schema_v2=True)
-        assert "母集団を設計書と実装（ソース）の" in txt
-        assert "`pending` で `ledger_item_put` に登録" in txt
-        assert "ソースから発見" in txt
-    need = "required_checks` に `source` を必ず含める"
-    assert need not in _agents_md(tmp_path, "nsr", direct_read=True, layer=None, output_schema=True, output_schema_v2=True)
-    assert need in _agents_md(tmp_path, "sr", direct_read=True, layer=None, output_schema=True,
-                              output_schema_v2=True, source_required=True)
-
-
-def test_agents_md_ledger_claim_mapping_scope_and_zero_population(tmp_path):
-    txt = _agents_md(tmp_path, "m", output_schema=True, output_schema_v2=True)
-    # 証拠を持たない終端（not_found_in_scope/unreadable/unavailable）は unknown 主張へ対応づける
-    assert "evidence` を持たない終端" in txt and "`unknown` にし" in txt and "`unavailable`→`insufficient`" in txt
-    # 「claims は item に対応」「全 item 終端まで final を返さない」は台帳を作った依頼に限る
-    assert "台帳を作った依頼では、最終回答" in txt
-    assert "台帳を作らなかった依頼（作成系・単純な質問）ではこの対応関係は適用せず" in txt
-    assert "台帳を作らなかった依頼は、この段落の残り" in txt
-    for direct_read, layer in ((True, None), (False, "docs")):
-        t = _agents_md(tmp_path, f"z-{direct_read}", direct_read=direct_read, layer=layer,
-                       output_schema=True, output_schema_v2=True)
-        label = f"direct_read={direct_read} layer={layer!r}"
-        # 母集団ゼロ件の逃げ道
-        assert "母集団がゼロ件のとき" in t and "scope-check" in t, label
-        # 復元済みの台帳を初期化しない
-        assert "まず親が `ledger_status`" in t, label
-        assert "`manifest_invalid` が true かつ `items` が 0" in t, label
-        assert "非終端の item から調査を再開" in t and "作り直しをしない" in t, label
-        # 差し戻し後に見つけた新しい対象を未登録のまま放置しない
-        assert "manifest に追加" in t and "未登録のまま放置しない" in t, label
-        assert "見つかった辺は都度 manifest に追加する" in t and "item から調査を再開する" in t, label
-        assert "item だけを進める" not in t, label
-
-
-def test_agents_md_ledger_worker_note_and_mcp_off(tmp_path):
-    txt = _agents_md(tmp_path, "w", multi_agent=True, review_rounds=2, output_schema=True, output_schema_v2=True)
-    assert "割り当てられた item id" in txt
-    assert "worker が使う台帳ツールは `ledger_item_put` だけ" in txt
-    assert "`ledger_manifest_set` は親だけが呼ぶ" in txt
-    assert "割り当てられた item id" not in _agents_md(tmp_path, "w2", multi_agent=True, review_rounds=2)
-    # MCP 無効では台帳段落を出さない（「直接書かない」と「台帳を作る」が両立しない指示になる）
-    no_mcp = _agents_md(tmp_path, "nm", output_schema=True, output_schema_v2=True, mcp=False)
-    assert "ledger_item_put" not in no_mcp and "調査台帳" not in no_mcp
-    assert "ledger_item_put" in _agents_md(tmp_path, "m2", output_schema=True, output_schema_v2=True, mcp=True)
 
 
 # ===== 範囲（scope）・直読 root・秘匿列挙 =====
@@ -595,7 +381,8 @@ def test_scope_deny_entries_denies_root_when_scope_absent_and_skips_symlinks(tmp
     assert SB._scope_deny_entries([str(kb)], ["escape"]) == [str(kb.resolve())]
     assert SB._scope_deny_entries([str(kb)], ["../outside"]) == [str(kb.resolve())]
     assert SB._scope_deny_entries([str(kb)], ["A"]) == []
-    assert SB._scope_deny_entries([str(kb)], None) == []
+    assert SB._scope_deny_entries([str(kb)], scope_sel.ALL) == []                  # 全体は deny なし
+    assert SB._scope_deny_entries([str(kb)], None) == [str(kb.resolve())]          # 未選択は root ごと deny
 
 
 def test_scope_deny_entries_max_entries_raises(tmp_path):
@@ -751,13 +538,11 @@ def _install_codex(tmp_path, monkeypatch, body: str, *, sandbox: str | None = No
         monkeypatch.setenv("SHERPA_CODEX_SANDBOX", sandbox)
 
 
-def _ctx(uid: str, make_sources=None, lens: str = "qa", message: str = "消費税率について教えて", **kw):
+def _ctx(uid: str, make_sources=None, lens: str = "qa", message: str = "消費税率について教えて", scope_meta=None, **kw):
     return A.Ctx(
         message=message, world="v1",
         route=lambda msg: {"lens": lens, "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "lens": lens_, "headline": "dispatch-headline", "summary": {"total": 0}, "data": {}, "sources": []},
-        knowledge=True, uid=uid, make_sources=make_sources, **kw)
+        scope_meta=scope_meta or {"world": "v1", "scope_paths": [], "source": "all"}, uid=uid, make_sources=make_sources, **kw)
 
 
 def _result_env(events: list) -> dict:
@@ -1027,10 +812,9 @@ def test_restore_removable_permissions_recovers_when_root_itself_is_mode_000(tmp
 
 # ===== multi_agent フラグ・窓・停止監視 =====
 
-@pytest.mark.parametrize("sandbox,expect_flag", [(None, True), ("0", False)])
-def test_codex_run_argv_multi_agent_flag(tmp_path, monkeypatch, sandbox, expect_flag):
-    """既定（OpenAI＋サンドボックス）は `features.multi_agent=true` と env["codex_multi_agent"]=True。
-    サンドボックス無効（config 無し）は false を明示し、AGENTS.md にも役割段落を出さない。"""
+@pytest.mark.parametrize("sandbox", [None, "0"])
+def test_codex_run_argv_multi_agent_flag(tmp_path, monkeypatch, sandbox):
+    """サンドボックスの有無に関わらず `agents.enabled=false`・`features.multi_agent=false` を明示し、AGENTS.md へ役割の指定を渡さない。"""
     log = tmp_path / "argv.log"
     captured: dict = {}
     orig_write = codex_agents_md.write_agents_md
@@ -1044,10 +828,9 @@ def test_codex_run_argv_multi_agent_flag(tmp_path, monkeypatch, sandbox, expect_
     events = list(A.CodexProvider().run(_ctx("multi-agent-argv-u1")))
     calls = _argv_calls(log)
     assert len(calls) == 1
-    assert ("features.multi_agent=true" in calls[0]) is expect_flag
-    assert ("features.multi_agent=false" in calls[0]) is (not expect_flag)
-    assert captured.get("multi_agent") is expect_flag
-    assert _result_env(events)["codex_multi_agent"] is expect_flag
+    assert "features.multi_agent=true" not in calls[0] and {"features.multi_agent=false", "agents.enabled=false", "analytics.enabled=false"} <= set(calls[0])
+    assert "multi_agent" not in captured and "review_rounds" not in captured
+    assert _result_env(events)["codex_result"] is True
 
 
 @pytest.mark.parametrize("model", [None, "gpt-4.1"])
@@ -1093,7 +876,7 @@ def test_ctx_fields_and_compat_mode_uid_admin():
     assert fields["stop_event"].default is None
     from sherpa import auth, chat_service
     assert auth.auth_disabled()
-    assert "uid=user_id" in inspect.getsource(chat_service.stream_message)
+    assert "uid=user_id" in inspect.getsource(chat_service._build_turn_ctx)
 
 
 def test_office_libs_importable():
@@ -1170,8 +953,9 @@ def test_personal_scope_invariants_by_source():
     assert "layer" not in inspect.signature(chat_service._personal_grep_hits).parameters
     assert "layer" not in grep_src
     stream_src = inspect.getsource(chat_service.stream_message)
-    assert "if personal:" in stream_src
-    assert "personal_hits = []" in stream_src or "personal_hits: list[dict] = []" in stream_src
+    ctx_src = inspect.getsource(chat_service._build_turn_ctx)
+    assert "if personal:" in stream_src and "if personal and not personal_only and presearch:" in ctx_src
+    assert "personal_hits: list[dict] = []" in ctx_src
 
 
 def test_personal_workspace_flag_wiring_by_source():
@@ -1180,23 +964,18 @@ def test_personal_workspace_flag_wiring_by_source():
     from sherpa import chat_service, store
     store_src = inspect.getsource(store.set_contains_personal_workspace)
     assert "contains_personal_workspace=TRUE" in store_src
-    for fn in (chat_service.stream_message,):
-        src = inspect.getsource(fn)
-        assert "set_contains_personal_workspace" in src and "codex_wrote_files" in src
-        idx_flag = src.find("set_contains_personal_workspace")
-        idx_msg2 = src.find("add_message", src.find("add_message") + 1)
-        assert idx_msg2 != -1 and idx_flag < idx_msg2, fn.__name__
-    assert "_used_personal" in inspect.getsource(chat_service.stream_message)
-    # ナレッジ参照オフの素の会話でも、個人ファイルの事実は回答 env の個人由来の印（`_personal_facts`）として運ばれる。
+    from sherpa import chat_finish
+    assert "codex_wrote_files" in inspect.getsource(chat_finish.resolve_used_personal)
+    src = inspect.getsource(chat_service._persist_result)
+    assert "resolve_used_personal" in src and "set_contains_personal_workspace" in src
+    assert 0 <= src.find("set_contains_personal_workspace") < src.find("add_message")
+    # Codex を起動せず定型文で終えるターンでも、個人ファイルの事実は回答 env の個人由来の印（`_personal_facts`）として運ばれる。
     class _Plain:
         label = "test"
 
-        def _plain_text(self, message=""):
-            return "本文"
-
     ctx = A.Ctx(message="こんにちは", world="w", route=lambda m: {"lens": "chat"},
-                dispatch=lambda *a, **k: None, knowledge=False, personal_facts="個人ヒット")
-    res = [e for e in BASE._plain_run(_Plain(), ctx) if e.get("type") == "_result"][0]
+                personal_facts="個人ヒット")
+    res = [e for e in BASE._refuse_run(_Plain(), ctx, "本文") if e.get("type") == "_result"][0]
     assert res["env"]["_personal_facts"] == "個人ヒット" and res["env"]["headline"] == "本文"
 
 
@@ -1295,8 +1074,8 @@ def test_agents_md_investigate_guidance_only_when_direct_read(tmp_path):
 # ===== プロンプト（_prompt_mcp） =====
 
 def test_prompts_slimmed_and_retain_defense_in_depth_and_wording_contract(tmp_path):
-    """スタイル系の共通ルールは AGENTS.md のみ。containment／grounding は AGENTS.md が fail-open のため
-    プロンプトにも短縮形を残す。「簡潔に回答」等は撤去し「推定」「全件」「省略しない」を含む。"""
+    """スタイル系・一覧の規則・調査スキルの案内は AGENTS.md のみ。containment／grounding は AGENTS.md が fail-open のため
+    プロンプトにも短縮形を残す。「簡潔に回答」等は撤去し、AGENTS.md は「推定」「全件」「省略しない」を含む。"""
     from sherpa.providers import prompts as S
     p = A.CodexProvider()
     q = "消費税率を変えたい"
@@ -1309,20 +1088,21 @@ def test_prompts_slimmed_and_retain_defense_in_depth_and_wording_contract(tmp_pa
 
     assert "原本は直接読んでよい" in mcp and "秘匿名のファイル" in mcp
     assert "確定した事実と推定は分けて書く" in mcp
-    assert "一覧を求められたら該当する全件を各項目のパス付きで列挙する" in mcp
+    assert "一覧を求められたら該当する全件を各項目のパス付きで列挙する" not in mcp
     assert "今回は原本の直接読み取りは使えない" in mcp_no_direct
     assert "資料の本文は MCP のツールで読む" in mcp_no_direct
     assert "確定した事実と推定は分けて書く" in mcp_no_direct
 
-    assert "investigate-" in mcp and "investigate-" not in mcp_no_direct
+    assert "investigate-" not in mcp and "investigate-" not in mcp_no_direct
 
     agents_md_txt = _agents_md(tmp_path)
+    assert "一覧を求められたら該当する全件を各項目の" in agents_md_txt and "investigate-" in agents_md_txt
     for text, name in ((agents_md_txt, "AGENTS.md"), (mcp, "_prompt_mcp"),
                        (S.ANSWER_POLICY, "ANSWER_POLICY")):
         for phrase in ("簡潔に回答", "出典の列挙は不要", "推測しない", "結論・理由・補足", "不明は不明と"):
             assert phrase not in text, (name, phrase)
     for phrase in ("推定", "全件", "省略しない"):
-        assert phrase in agents_md_txt and phrase in mcp, phrase
+        assert phrase in agents_md_txt, phrase
     assert "推定" in S.ANSWER_POLICY
 
 
@@ -1377,13 +1157,20 @@ def test_referenced_docs_block_promotes_verified_docs_to_sources(tmp_path, monke
     assert env["sources_verified"] == [_DOC]
 
 
-def test_referenced_docs_block_keeps_body_when_zero_verified(tmp_path, monkeypatch):
+def test_referenced_docs_block_is_removed_from_body_even_when_zero_verified(tmp_path, monkeypatch):
     answer = "消費税率は10%です。\n\n参照した資料:\n- 存在しない1.md\n- 存在しない2.md\n"
     _, env = _run_fake(tmp_path, monkeypatch, _PY + _msg(answer), "citation-zero-u1", make_sources=_make_sources)
     assert env["codex_referenced_docs"] == {"listed": 2, "verified": 0}
-    assert env["body"].strip() == answer.strip()         # 本文は書き換えず、確認できなかった旨は注記に出る
+    assert env["body"].strip() == "消費税率は10%です。"   # 参照の欄は本文から外し、通らなかった行は「確認できなかった資料」に出る
+    assert [r["path"] for r in env["sources_unverified"]] == ["存在しない1.md", "存在しない2.md"]
     assert [n["kind"] for n in env["notices"]] == ["sources_unverified"] and "2 件" in env["notices"][0]["text"]
     assert not env.get("sources") and "sources_verified" not in env
+
+
+def test_referenced_docs_block_stays_when_removing_it_would_empty_the_body(tmp_path, monkeypatch):
+    answer = "参照した資料:\n- 存在しない1.md\n"
+    _, env = _run_fake(tmp_path, monkeypatch, _PY + _msg(answer), "citation-empty-u1", make_sources=_make_sources)
+    assert env["body"].strip() == answer.strip()
 
 
 @pytest.mark.parametrize("tool,extra,verified", [
@@ -1413,24 +1200,20 @@ def test_failed_mcp_read_is_not_a_source(tmp_path, monkeypatch):
     assert not env.get("sources") and "sources_verified" not in env
 
 
-# ===== サイドカー（子エージェントの観測） =====
+# ===== 呼び出しの記録の事実（子エージェントの観測） =====
 
-def _sidecar_snippet(entries: list, var: str = "CODEX_HOME") -> str:
-    """サイドカーへ JSONL を書く偽 codex 断片。var=CODEX_HOME は codex_home 配下、
-    SHERPA_MCP_SIDECAR は非サンドボックス経路（env が指すパスへ直接書く）。"""
-    lines = ", ".join(json.dumps(json.dumps(e, ensure_ascii=False)) for e in entries)
-    target = ("pathlib.Path(os.environ['CODEX_HOME']) / '.mcp_sidecar.jsonl'" if var == "CODEX_HOME"
-              else "pathlib.Path(os.environ['SHERPA_MCP_SIDECAR'])")
-    return f"import os, pathlib\n({target}).write_text(chr(10).join([{lines}]) + chr(10))\n"
+def _facts_snippet(rows: list, **kw) -> str:
+    """呼び出しの記録へ事実つきの行を書く偽 codex 断片（子の道具のサーバーの代わり）。サンドボックスありは codex_home の中、なしは `.tmp/` の中。"""
+    return _call_facts_fake.snippet(rows, **kw)
 
 
 @pytest.mark.parametrize("same_doc", [False, True])
-def test_sidecar_read_doc_promoted_to_sources_verified_without_duplication(tmp_path, monkeypatch, same_doc):
+def test_child_read_fact_promoted_to_sources_verified_without_duplication(tmp_path, monkeypatch, same_doc):
     """子だけが読んだ doc_id は sources_verified に入り、親が観測した同じ doc_id と二重に数えない。"""
     child = _DOC if same_doc else _DOC2
-    body = (_PY + _sidecar_snippet([{"kind": "read", "tool": "read_doc", "doc_id": child, "ts": 1.0}])
+    body = (_PY + _facts_snippet([{"tool": "read_doc", "facts": {"read": [child]}}])
             + _mcp_call("read_doc", {"doc_id": _DOC}) + _msg("消費税率は10%です。", "2"))
-    _, env = _run_fake(tmp_path, monkeypatch, body, f"sidecar-read-{same_doc}-u1", make_sources=_make_sources)
+    _, env = _run_fake(tmp_path, monkeypatch, body, f"facts-read-{same_doc}-u1", make_sources=_make_sources)
     expected = sorted({_DOC, child})
     assert env["codex_referenced_docs"] == {"listed": len(expected), "verified": len(expected)}
     assert sorted(env["sources_verified"]) == expected
@@ -1438,50 +1221,32 @@ def test_sidecar_read_doc_promoted_to_sources_verified_without_duplication(tmp_p
     assert all(doc_ids.count(d) == 1 for d in expected)
 
 
-def test_sidecar_ask_user_becomes_confirmation_card_once(tmp_path, monkeypatch):
-    """子だけが呼んだ ask_user は run 終了後にサイドカーから確認カードを一度だけ出し、回答（_result）は保存しない。"""
+def test_child_ask_fact_becomes_confirmation_card_once(tmp_path, monkeypatch):
+    """子だけが呼んだ ask_user は run 終了後に記録の事実から確認カードを一度だけ出し、回答（_result）は保存しない。"""
     question = {"type": "question", "interaction_id": "child-q1", "mode": "single",
                 "prompt": "この資料で合っていますか", "allow_free_text": False,
                 "options": [{"id": "yes", "label": "はい", "description": ""},
                             {"id": "no", "label": "いいえ", "description": ""}]}
-    body = _PY + _sidecar_snippet([{"kind": "ask_user", "ts": 1.0, "question": question}]) + _msg(
+    body = _PY + _facts_snippet([{"tool": "ask_user", "facts": {"ask": question}}]) + _msg(
         "確認した結果、影響はありません。")
     _install_codex(tmp_path, monkeypatch, body)
-    events = list(A.CodexProvider().run(_ctx("sidecar-ask-u1", _make_sources)))
+    events = list(A.CodexProvider().run(_ctx("facts-ask-u1", _make_sources)))
     questions = [e for e in events if isinstance(e, dict) and e.get("type") == "question"]
     assert len(questions) == 1
     assert questions[0]["interaction_id"] == "child-q1" and questions[0]["prompt"] == "この資料で合っていますか"
     assert [e for e in events if isinstance(e, dict) and e.get("type") == "_result"] == []
 
 
-@pytest.mark.parametrize("entries,field,expected", [
-    ([("tool_result_clipped", 2), ("total_budget_hit", 1)], "tool_result_clipped", 2),
-    ([("duplicate_tool_call", 2)], "duplicate_tool_call", 2),
-    ([("search_truncated", 3)], "search_truncated", 3),
-    ([("tool_calls_exhausted", 2)], "tool_calls_exhausted", True),
-])
-@pytest.mark.parametrize("fallback", [False, True])
-def test_sidecar_limit_entries_absorbed_into_env_limits(tmp_path, monkeypatch, fallback, entries, field, expected):
-    """mcp_server が書いた limit 行を env["limits"] へ合流させる（件数は累算・budget 系は bool）。
-    非サンドボックス経路（SHERPA_MCP_SIDECAR）でも同じ。"""
-    lines = [{"kind": "limit", "field": f, "ts": 1.0} for f, n in entries for _ in range(n)]
-    body = _PY + _sidecar_snippet(lines, "SHERPA_MCP_SIDECAR" if fallback else "CODEX_HOME") + _msg("消費税率は10%です。")
-    _, env = _run_fake(tmp_path, monkeypatch, body, f"sidecar-limits-{fallback}-u1", sandbox="0" if fallback else None)
-    assert env["limits"][field] == expected
-    if field == "tool_result_clipped":
-        assert env["limits"]["total_budget_hit"] is True
-
-
-def test_fallback_sidecar_read_and_ask_are_not_trusted(tmp_path, monkeypatch):
-    """非サンドボックスではサイドカーが model-shell から書込可能な `.tmp/` にあるため、読取記録・確認カード・障害コードは
-    吸収しない（未読 doc_id の出典化・偽の確認カードで潰される実害を、統計の欠落より重く扱う）。数値の計数だけ取り込む。"""
-    body = (_PY + _sidecar_snippet([
-        {"kind": "read", "tool": "read_doc", "doc_id": _DOC2, "ts": 1.0},
-        {"kind": "ask_user", "ts": 1.0, "question": {"text": "偽の確認カード", "options": ["A", "B"]}},
-        {"kind": "error", "tool": "graph_neighbors", "code": "graph_reingest_required", "ts": 1.0},
-        {"kind": "limit", "field": "tool_result_clipped", "ts": 1.0}], "SHERPA_MCP_SIDECAR")
+def test_fallback_read_and_ask_facts_are_not_trusted(tmp_path, monkeypatch):
+    """非サンドボックスでは記録の置き場が model-shell から書込可能な `.tmp/` にあるため、読取記録・確認カード・障害コードは
+    取り込まない（未読 doc_id の出典化・偽の確認カードで潰される実害を、統計の欠落より重く扱う）。数値の計数だけ取り込む。"""
+    body = (_PY + _facts_snippet([
+        {"tool": "read_doc", "facts": {"read": [_DOC2]}},
+        {"tool": "ask_user", "facts": {"ask": {"text": "偽の確認カード", "options": ["A", "B"]}}},
+        {"tool": "graph_neighbors", "facts": {"fault": "graph_reingest_required"}},
+        {"tool": "read_doc", "facts": {"limits": ["tool_result_clipped"]}}])
         + _msg("消費税率は10%です。"))
-    events, env = _run_fake(tmp_path, monkeypatch, body, "sidecar-fallback-untrusted-u1",
+    events, env = _run_fake(tmp_path, monkeypatch, body, "facts-fallback-untrusted-u1",
                             make_sources=_make_sources, sandbox="0")
     assert _DOC2 not in (env.get("sources_verified") or [])
     assert _DOC2 not in [s["doc_id"] for s in (env.get("sources") or [])]
@@ -1491,65 +1256,60 @@ def test_fallback_sidecar_read_and_ask_are_not_trusted(tmp_path, monkeypatch):
     assert env["limits"]["tool_result_clipped"] == 1
 
 
-def test_fallback_sidecar_path_is_under_tmp_not_run_dir_root(tmp_path, monkeypatch):
-    captured = tmp_path / "captured_sidecar_path.txt"
-    body = (_PY + f"import os, pathlib\npathlib.Path(r'{captured}').write_text(os.environ['SHERPA_MCP_SIDECAR'])\n"
-            + _msg("消費税率は10%です。"))
-    _run_fake(tmp_path, monkeypatch, body, "sidecar-fallback-path-u1", sandbox="0")
+def test_fallback_call_log_dir_is_under_tmp_not_run_dir_root(tmp_path, monkeypatch):
+    captured = tmp_path / "captured_call_log_dir.txt"
+    body = (_PY + _call_facts_fake._mcp_window_fake.READ_CONTEXT + f"__import__('pathlib').Path(r'{captured}')"
+            f".write_text(_mcp_key_context()['SHERPA_MCP_CALL_LOG_DIR'])\n" + _msg("消費税率は10%です。"))
+    _run_fake(tmp_path, monkeypatch, body, "facts-fallback-path-u1", sandbox="0")
     path = captured.read_text().strip()
     assert path and "/.tmp/" in path.replace("\\", "/")
 
 
-def test_sidecar_missing_is_fail_open_and_forged_run_dir_sidecar_is_not_absorbed(tmp_path, monkeypatch):
-    """サイドカー無しは親のみ観測に落ちる。run_dir 直下（model-shell が書ける）に同名ファイルを置いても取り込まない。"""
-    _, env = _run_fake(tmp_path, monkeypatch, _PY + _msg("消費税率は10%です。"), "sidecar-missing-u1",
+def test_missing_facts_are_fail_open_and_forged_run_dir_call_log_is_not_absorbed(tmp_path, monkeypatch):
+    """記録が無いときは親のみ観測に落ちる。run_dir の中（model-shell が書ける）に同じ形の記録を置いても取り込まない。"""
+    _, env = _run_fake(tmp_path, monkeypatch, _PY + _msg("消費税率は10%です。"), "facts-missing-u1",
                        make_sources=_make_sources)
     assert env["headline"] == "消費税率は10%です。"
     assert not env.get("sources") and "sources_verified" not in env
 
-    forged = json.dumps({"kind": "read", "tool": "read_doc", "doc_id": _DOC2, "ts": 1.0}, ensure_ascii=False)
-    body = (_PY + f"import pathlib\npathlib.Path('.mcp_sidecar.jsonl').write_text({json.dumps(forged)} + '\\n')\n"
+    body = (_PY + _facts_snippet([{"tool": "read_doc", "facts": {"read": [_DOC2]}}], directory=".tmp/toolcalls")
             + _msg("消費税率は10%です。"))
-    _, env2 = _run_fake(tmp_path, monkeypatch, body, "sidecar-forged-run-dir-u1", make_sources=_make_sources)
+    _, env2 = _run_fake(tmp_path, monkeypatch, body, "facts-forged-run-dir-u1", make_sources=_make_sources)
     assert env2["headline"] == "消費税率は10%です。"
     assert not env2.get("sources") and "sources_verified" not in env2
 
 
-def test_sidecar_path_not_within_codex_write_permitted_roots(tmp_path):
-    """サイドカー（codex_home 配下）は書込許可ルート（cwd=run_dir）と包含関係を持たない。"""
-    from sherpa.providers.codex.turn_consts import _MCP_SIDECAR_NAME
+def test_call_log_dir_not_within_codex_write_permitted_roots(tmp_path):
+    """呼び出しの記録の置き場（codex_home 配下・ターンごとの名前）は書込許可ルート（cwd=run_dir）と包含関係を持たない。"""
     run_dir = tmp_path / "users" / "u1" / "workspace" / "authoring" / "run-deadbeef"
     run_dir.mkdir(parents=True)
     codex_home = tmp_path / "users" / "u1" / "workspace" / ".codexhome-deadbeef"
-    sidecar_path = codex_home / _MCP_SIDECAR_NAME
-    SB._write_codex_authoring_config(codex_home, ["/kb"], "low", True, "test", None, sidecar_path=str(sidecar_path))
+    call_dir = codex_home / "toolcalls-t1"
+    SB._write_codex_authoring_config(codex_home, ["/kb"], "low", True, "test", None, mcp_http=_TURN)
     cfg = (codex_home / "config.toml").read_text()
-    assert '"." = "write"' in cfg and str(sidecar_path) in cfg
+    assert '"." = "write"' in cfg
     with pytest.raises(ValueError):
-        sidecar_path.resolve().relative_to(run_dir.resolve())
+        call_dir.resolve().relative_to(run_dir.resolve())
     with pytest.raises(ValueError):
-        run_dir.resolve().relative_to(sidecar_path.parent.resolve())
+        run_dir.resolve().relative_to(call_dir.parent.resolve())
 
 
-def test_sidecar_corrupt_lines_skipped_and_not_registered_as_created_file(tmp_path, monkeypatch):
-    """壊れた行（不正 JSON・非 dict）があっても正しい行は拾い（fail-open）、サイドカー自体は成果物登録の対象にならない。"""
-    good = json.dumps({"kind": "read", "tool": "read_doc", "doc_id": _DOC2, "ts": 1.0}, ensure_ascii=False)
-    body = (_PY + "import os, pathlib\n(pathlib.Path(os.environ['CODEX_HOME']) / '.mcp_sidecar.jsonl')"
-            f".write_text('not-json\\n' + {json.dumps(good)} + '\\n' + '[]\\n')\n" + _msg("消費税率は10%です。"))
-    _, env = _run_fake(tmp_path, monkeypatch, body, "sidecar-corrupt-u1", make_sources=_make_sources)
+def test_corrupt_call_log_lines_skipped_and_not_registered_as_created_file(tmp_path, monkeypatch):
+    """壊れた行（不正 JSON・非 dict）があっても正しい行の事実は拾い（fail-open）、記録自体は成果物登録の対象にならない。"""
+    body = (_PY + _facts_snippet(["not-json", {"tool": "read_doc", "facts": {"read": [_DOC2]}}, "[]"])
+            + _msg("消費税率は10%です。"))
+    _, env = _run_fake(tmp_path, monkeypatch, body, "facts-corrupt-u1", make_sources=_make_sources)
     assert env["codex_referenced_docs"] == {"listed": 1, "verified": 1}
     assert env["sources_verified"] == [_DOC2]
     assert not env.get("codex_wrote_files") and not env.get("created_files")
 
 
-def test_read_mcp_sidecar_invalid_utf8_bytes_is_fail_open(tmp_path):
-    from sherpa.providers.codex import usage as US
-    path = tmp_path / ".mcp_sidecar.jsonl"
-    path.write_bytes(b"\xff\n")
-    reads, listed, ask, error_codes, limits = US._read_mcp_sidecar(path)
-    assert reads == [] and listed == [] and ask is None and error_codes == []
-    assert limits == {"tool_result_clipped": 0, "total_budget_hit": False, "duplicate_tool_call": 0,
-                      "search_truncated": 0, "tool_calls_exhausted": False, "coverage_write_failed": 0}
+def test_call_facts_invalid_utf8_bytes_is_fail_open(tmp_path):
+    from sherpa import tool_call_log
+    (tmp_path / "calls-1-1.jsonl").write_bytes(b"\xff\n")
+    facts = tool_call_log.call_facts(tmp_path, "t1")
+    assert facts.reads == [] and facts.listed == [] and facts.ask is None and facts.faults == []
+    assert facts.limits == dict.fromkeys(tool_call_log.FACT_LIMITS, 0)
 
 
 # ===== 書込・失敗・分類 =====
@@ -1637,7 +1397,7 @@ def test_non_authoring_turn_does_not_keep_files_codex_created(tmp_path, monkeypa
 
 
 def test_author_lens_keeps_its_own_reasoning_under_quick(tmp_path, monkeypatch):
-    """作成系は専用の推論設定（_REASONING_AUTHOR）を持つ別軸＝クイックでも 1 段下げない。"""
+    """作成系は専用の推論設定（answer_kinds の作成の種類の fixed_reasoning）を持つ別軸＝クイックでも 1 段下げない。"""
     body = (_PY + "import sys, pathlib\npathlib.Path('argv.txt').write_text(' '.join(sys.argv))\n"
             + _msg("資料を作成しました。"))
     _install_codex(tmp_path, monkeypatch, body)
@@ -1647,10 +1407,3 @@ def test_author_lens_keeps_its_own_reasoning_under_quick(tmp_path, monkeypatch):
         route=lambda msg: {"lens": "author", "input": msg, "reason": "test", "confident": True})
     list(A.CodexProvider().run(ctx))
     assert "model_reasoning_effort=medium" in next(tmp_path.rglob("argv.txt")).read_text()
-
-
-def test_workspace_itself_is_the_project_root(tmp_path):
-    """作業領域が git の中にあっても、Codex は上の階層の `.git`・AGENTS.md を探しに行かない（macOS では読めずに起動が止まり、開発者向けの AGENTS.md も混ざり得る）。"""
-    import tomllib
-    cfg = tomllib.loads(_cfg(tmp_path))
-    assert cfg["project_root_markers"] == []

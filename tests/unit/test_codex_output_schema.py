@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 
 import pytest
+from sherpa import scope_sel
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
@@ -64,11 +65,9 @@ def _go(tmp_path, monkeypatch, steps, uid, cid, *, schema_env=None, env=None, pr
     return helper._result_env(events), helper._read_argv_log(argv_log)
 
 
-# 台帳ゲートが manifest 無しを検知して 1 回だけ催促するため、final 受理の呼び出し回数は +1 になる。
-
 # ===== 構造化応答での完了判定 =====
 
-def test_in_progress_then_final_concludes_with_ledger_nudge(tmp_path, monkeypatch):
+def test_in_progress_then_final_concludes(tmp_path, monkeypatch):
     steps = [
         {"thread_id": "TH-SCHEMA-1",
          "agent_messages": [_sj("in_progress", "まず資料を確認します。", "税率マスタを読む")],
@@ -79,9 +78,10 @@ def test_in_progress_then_final_concludes_with_ledger_nudge(tmp_path, monkeypatc
     env, calls = _go(tmp_path, monkeypatch, steps, "schema-final", 20001)
     assert env["headline"] == "確認した結果、影響はありません。"
     assert not env.get("codex_stopped_early")
-    assert len(calls) == 3   # in_progress → final → 台帳催促 1 回
+    assert len(calls) == 2   # in_progress → final
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("label,step", [
     ("declarative_wording", {"agent_messages": [_sj("final", "まず確認します。次に調べます。")]}),
     ("last_message_only", {"last_message": _sj("final", "まず確認します。次に調べます。")}),
@@ -97,10 +97,10 @@ def test_status_final_is_accepted_without_heuristic_continuation(tmp_path, monke
     env, calls = _go(tmp_path, monkeypatch, steps, f"schema-{label}", 20002)
     assert env["headline"] == "まず確認します。次に調べます。"
     assert not env.get("codex_stopped_early")
-    assert len(calls) == 2
+    assert len(calls) == 1
 
 
-# ===== 無効化（env 0 / Codex(Ollama)） =====
+# ===== Codex(Ollama) も使う・無効化（env 0） =====
 
 def test_env_disabled_skips_output_schema_and_uses_heuristic(tmp_path, monkeypatch):
     steps = [
@@ -116,14 +116,13 @@ def test_env_disabled_skips_output_schema_and_uses_heuristic(tmp_path, monkeypat
     assert "status" not in calls[1][-1]
 
 
-def test_ollama_construct_skips_output_schema(tmp_path, monkeypatch):
-    steps = [{"thread_id": "TH-SCHEMA-OLLAMA", "agent_messages": ["確認した結果、対象はありません。"],
+def test_ollama_construct_uses_output_schema(tmp_path, monkeypatch):
+    steps = [{"thread_id": "TH-SCHEMA-OLLAMA", "agent_messages": [_sj("final", "確認した結果、対象はありません。")],
               "usage": helper._usage()}]
     env, calls = _go(tmp_path, monkeypatch, steps, "schema-ollama", None,
                      prov=A.CodexProvider(ollama_base_url="http://localhost:11434"))
-    assert env["headline"] == "確認した結果、対象はありません。"
-    assert len(calls) == 1
-    assert "--output-schema" not in calls[0]
+    assert "確認した結果、対象はありません。" in env["headline"]
+    assert "--output-schema" in calls[0]
 
 
 # ===== 不正な最終出力は完了扱いにしない =====
@@ -137,6 +136,7 @@ _BROKEN_PAYLOADS = [
 ]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("label,payload", _BROKEN_PAYLOADS)
 def test_invalid_final_output_is_not_treated_as_complete(tmp_path, monkeypatch, label, payload):
     steps = [{"thread_id": f"TH-SCHEMA-BAD-{label}", "agent_messages": [payload], "usage": helper._usage()}]
@@ -144,12 +144,15 @@ def test_invalid_final_output_is_not_treated_as_complete(tmp_path, monkeypatch, 
                      env={"SHERPA_CODEX_AUTO_CONTINUE": "0"})
     assert env.get("codex_stopped_early") is True
     assert '"status"' not in env["headline"] and "{" not in env["headline"]
-    if label == "wrong_type_answer":
-        assert env["body"] == _FIXED_NO_ANSWER
+    if label in ("wrong_type_answer", "truncated"):
+        # 本文を取り出せない・途中の回答は回答として返さず、Sherpa の一覧（失敗の印つき）にする
+        kinds = [n["kind"] for n in env["notices"]]
+        assert "listing_failed" in kinds and env["completion"] == "failed" and env["body"] != _FIXED_NO_ANSWER
+        if label == "truncated":
+            assert "これから資料を確認します。" in next(n["text"] for n in env["notices"] if n["kind"] == "partial_followup")
     else:
         # 読み取れた answer の本文は固定文言に置き換えず、途中で切れた可能性の注記つきで返す。
-        _body = "これから資料を確認します。" if label == "truncated" else "終わりました。"
-        assert env["body"] == _body and "回答が途中で切れた可能性があります。" in env["headline"]
+        assert env["body"] == "終わりました。" and "回答が途中で切れた可能性があります。" in env["headline"]
     assert len(calls) == 1
 
 
@@ -169,7 +172,7 @@ def test_valid_final_earlier_in_same_attempt_is_not_lost_by_later_broken_message
                      env={"SHERPA_CODEX_AUTO_CONTINUE": "0"})
     assert env["body"] == "先に得た結論です。"
     assert env.get("codex_stopped_early") is True
-    assert len(calls) == 2   # 確定候補にも台帳催促が 1 回入る
+    assert len(calls) == 1
 
 
 def test_short_final_after_notification_does_not_replace_answer_with_sources(tmp_path, monkeypatch):
@@ -187,13 +190,14 @@ def test_empty_final_answer_falls_to_fixed_message_not_dispatch(tmp_path, monkey
     steps = [{"thread_id": "TH-EMPTY", "agent_messages": [_sj("final", "")], "usage": helper._usage()}]
     env, calls = _go(tmp_path, monkeypatch, steps, "schema-empty-final", 930, schema_env="1")
     assert len(calls) == 1
-    assert env["headline"] == _FIXED_NO_ANSWER
+    assert _FIXED_NO_ANSWER not in env["headline"]
+    assert "listing_failed" in [n["kind"] for n in env["notices"]] and env["completion"] == "failed"
 
 
 # ===== argv・スキーマファイル =====
 
 @pytest.mark.parametrize("schema_env,suffix,n_calls", [
-    (None, "output_schema_v2.json", 2),
+    (None, "output_schema_v2.json", 1),
     ("1", "output_schema.json", 1),
 ])
 def test_argv_includes_output_schema_flag(tmp_path, monkeypatch, schema_env, suffix, n_calls):
@@ -268,9 +272,9 @@ def test_continuation_turn_failed_without_new_message_is_explicit_failure(tmp_pa
     ]
     with caplog.at_level(logging.WARNING, logger="sherpa"):
         env, calls = _go(tmp_path, monkeypatch, steps, "schema-cont-turnfailed", 20800)
-    assert "まず資料を確認します。" in env["headline"]
+    assert "まず資料を確認します。" in env["headline"]   # 途中の回答は注記に残り、本文は Sherpa の一覧になる
     assert "失敗" in env["headline"]
-    assert env["completion"] == "partial"
+    assert env["completion"] == "failed" and "listing_failed" in [n["kind"] for n in env["notices"]]
     assert not env.get("codex_silent_failure")
     assert len(calls) == 2
 
@@ -285,7 +289,7 @@ def test_continue_prompt_uses_schema_wording_when_schema_on(tmp_path, monkeypatc
          "usage": helper._usage()},
     ]
     _, calls = _go(tmp_path, monkeypatch, steps, "schema-cont-prompt", 20500)
-    assert len(calls) == 3
+    assert len(calls) == 2
     assert calls[1][-1] == CONT._CONTINUE_PROMPT_SCHEMA
     assert "status" in calls[1][-1] and "final" in calls[1][-1]
 
@@ -301,7 +305,8 @@ def test_resume_fallback_resets_structured_state(tmp_path, monkeypatch):
     ctx = helper._ctx(uid="schema-resume-reset", conversation_id=20700, codex_session_id="SID-SCHEMA-STALE")
     env, calls = _go(tmp_path, monkeypatch, steps, "schema-resume-reset", 20700, ctx=ctx,
                      env={"SHERPA_CODEX_AUTO_CONTINUE": "0"})
-    assert env["body"] == "フレッシュ側の途中経過です。"
+    assert "フレッシュ側の途中経過です。" in next(n["text"] for n in env["notices"] if n["kind"] == "partial_followup")
+    assert "古いセッションの結論です。" not in env["headline"]
     assert env.get("codex_stopped_early") is True
     assert len(calls) == 2
     assert "resume" in calls[0] and "SID-SCHEMA-STALE" in calls[0]
@@ -400,7 +405,7 @@ def test_env_2_invalid_claim_keeps_final_answer_without_extra_continuation(tmp_p
     assert env["headline"].endswith("確認した結果、標準税率は10%です。")
     assert not env.get("data", {}).get("claims")
     assert env["data"]["claims_invalid"] == 1
-    assert len(calls) == 2   # 台帳催促の 1 回だけ
+    assert len(calls) == 1
 
 
 # ===== `_parse_claim` =====
@@ -514,10 +519,10 @@ def _claim(cid, status, kinds, refs=("ev-1",), reason="", reason_code="") -> dic
             "reason": reason, "reason_code": reason_code, "evidence_kinds": kinds}
 
 
-def _gate(monkeypatch, tmp_path, world, files, claims, lens="qa", personal_facts=""):
+def _gate(monkeypatch, tmp_path, world, files, claims, lens="qa", personal_read=False):
     _isolate_world_kb(monkeypatch, tmp_path, world, files)
     return STRUCT._apply_codex_evidence_gate(
-        claims, lens=lens, world=world, scope_paths=[], layer="both", personal_facts=personal_facts)
+        claims, lens=lens, world=world, scope_paths=scope_sel.ALL, layer="both", personal_read=personal_read)
 
 
 def test_evidence_gate_demotes_confirmed_claim_missing_required_kind(monkeypatch, tmp_path):
@@ -555,11 +560,11 @@ def test_evidence_gate_scope_absent_kind_is_not_counted_as_missing(monkeypatch, 
     assert meta["missing_codes"] == []
 
 
-def test_evidence_gate_personal_hits_satisfy_log_config(monkeypatch, tmp_path):
-    """個人ファイルの grep ヒットがあれば、範囲にログ・設定が無くても充足済みとして格下げ・不足計上しない。"""
+def test_evidence_gate_personal_read_satisfies_log_config(monkeypatch, tmp_path):
+    """このターンで個人ファイルの道具で個人ファイルを読んだら、範囲にログ・設定が無くても充足済みとして格下げ・不足計上しない。"""
     out, meta, missing, unavailable = _gate(monkeypatch, tmp_path, "gw4", _SRC_ONLY,
                                             [_claim("c1", "confirmed", ["source"])],
-                                            lens="troubleshoot", personal_facts="grep ヒットあり")
+                                            lens="troubleshoot", personal_read=True)
     assert unavailable == () and missing == ()
     assert meta["missing_codes"] == []
     assert out[0]["status"] == "confirmed"
@@ -659,7 +664,10 @@ def _headline_state(**kw):
 
 
 def test_salvage_uses_only_top_level_answer_of_latest_attempt():
-    from sherpa.providers.codex.turn_candidates import _pick_structured_headline as pick
+    from sherpa.providers.codex.turn_candidates import _pick_structured_body
+
+    def pick(st):
+        return _pick_structured_body(st).text
     for msg in ('{"meta":{"answer":"入れ子の値"},"status":"in_pro', "[]"):
         assert pick(_headline_state(_agent_msgs=[msg])) == _FIXED_NO_ANSWER
     # 最新の試行に本文がないときは、前の試行から回収した本文を残す。
@@ -667,16 +675,19 @@ def test_salvage_uses_only_top_level_answer_of_latest_attempt():
         _headline_state(_agent_msgs=["前の試行の本文です。"], _attempt_msgs_start=1))
 
 
-def test_ledger_rejected_final_is_shown_with_its_own_note_not_the_cut_off_note():
-    from sherpa.providers.codex.turn_candidates import _pick_structured_headline as pick
-    rejected = {"status": "final", "answer": "台帳確認前の回答です。", "next_step": None}
+def test_rejected_final_is_shown_with_its_own_note_not_the_cut_off_note():
+    from sherpa.providers.codex.turn_candidates import _pick_structured_body
+
+    def pick(st):
+        return _pick_structured_body(st).text
+    rejected = {"status": "final", "answer": "調べ直す前の回答です。", "next_step": None}
     st = _headline_state(_structured_answers=[rejected], _structured_answers_valid_from=1,
                          _agent_msgs=["x"], _attempt_msgs_start=1)
     out = pick(st)
-    # 本文は差し戻された回答だけ。台帳の注記は本文に混ぜず notices に足す。
-    assert out == "台帳確認前の回答です。"
+    # 本文は差し戻された回答だけ。注記は本文に混ぜず notices に足す。
+    assert out == "調べ直す前の回答です。"
     assert [k for k, _ in st._answer_notices] == ["ledger_unfinished"]
-    assert "調査台帳の確認が終わる前の回答です" in st._answer_notices[0][1]
+    assert "資料とソースを調べ直す前の回答です" in st._answer_notices[0][1] and "台帳" not in st._answer_notices[0][1]
     assert "途中で切れた" not in out
 
 
@@ -688,10 +699,7 @@ def test_resume_fallback_drops_old_resume_sid(monkeypatch):
         _all_parent_thread_ids=[], got_any_line=False, attempt_returncode=1, resume_sid="OLD",
         codex_question=None, _stream_error=False, codex_usage=None, ran=False, thread_id=None,
         _latest_structured=None, _resume_fallback_happened=False, prompt="p", prompt_with_history="ph")
-    monkeypatch.setattr(turn_loop, "_attempt", lambda *a, **k: iter(()))
-    monkeypatch.setattr(turn_loop, "_absorb_last_message_fallback", lambda st: None)
-    monkeypatch.setattr(turn_loop, "_update_structured_state", lambda st: None)
-    monkeypatch.setattr(turn_loop, "_absorb_mcp_sidecar", lambda st: None)
+    monkeypatch.setattr(turn_loop, "run_attempt", lambda *a, **k: iter(()))
     ctx = SimpleNamespace(stop_event=None, conversation_id=1)
     list(turn_loop._resume_fallback(None, ctx, st, {}))
     assert st.resume_sid is None and st.prompt == "ph"

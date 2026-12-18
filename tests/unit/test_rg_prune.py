@@ -12,6 +12,7 @@ import pytest
 
 from sherpa import grep_tool as G
 from sherpa import rg_prune, rg_search
+from sherpa import scope_sel
 
 pytestmark = [pytest.mark.usefixtures("upstream_only_registry"),
               pytest.mark.skipif(rg_search.find_rg() is None, reason="rg が無い環境では候補の絞り込みを使わない")]
@@ -46,6 +47,7 @@ def _key(hits):
 
 def _compare(**kw):
     """計画あり・計画なし・純 Python 走査のヒットが同じことを確かめ、計画ありのヒットを返す。"""
+    kw.setdefault("scope_paths", scope_sel.ALL)
     pruned = _key(G.grep_search(NEEDLE, world=WORLD, **kw))
     orig = rg_prune.plan
     try:
@@ -113,7 +115,7 @@ def test_all_duplicates_means_md_tree_not_walked(env):
     pl = rg_prune.plan(WORLD, [root], [rag, md], search_cache.tree_signature([root, rag, md]))
     assert pl["md_dirs"] == []
     assert rg_prune.derived_roots([rag, md], pl) == [rag]
-    assert [h["doc_id"] for h in G.grep_search(NEEDLE, world=WORLD)] == ["a/x.pdf"]
+    assert [h["doc_id"] for h in G.grep_search(NEEDLE, world=WORLD, scope_paths=scope_sel.ALL)] == ["a/x.pdf"]
 
 
 def test_dir_named_like_skipped_ext_is_still_searched(env):
@@ -150,20 +152,20 @@ def test_plan_follows_added_and_removed_files(env):
     root, md, rag = env
     _write(rag, "a/x.pdf.rag.md", f"{NEEDLE} rag\n")
     _write(md, "a/x.pdf.md", f"{NEEDLE} legacy\n")
-    assert [h["doc_id"] for h in G.grep_search(NEEDLE, world=WORLD)] == ["a/x.pdf"]
+    assert [h["doc_id"] for h in G.grep_search(NEEDLE, world=WORLD, scope_paths=scope_sel.ALL)] == ["a/x.pdf"]
     # rag.md が消えると legacy .md が選ばれる
     (rag / "a/x.pdf.rag.md").unlink()
     _bump(rag / "a", rag, md / "a", md)
-    hits = G.grep_search(NEEDLE, world=WORLD)
+    hits = G.grep_search(NEEDLE, world=WORLD, scope_paths=scope_sel.ALL)
     assert [(h["doc_id"], h["text"].strip().splitlines()[-1]) for h in hits] == [("a/x.pdf", f"{NEEDLE} legacy")]
     # 歩かせていなかったフォルダに新しい .md（rag.md なし）ができたら見つかる
     _write(md, "a/y.docx.md", f"{NEEDLE} new\n")
     _bump(md / "a", md)
-    assert {h["doc_id"] for h in G.grep_search(NEEDLE, world=WORLD)} == {"a/x.pdf", "a/y.docx"}
+    assert {h["doc_id"] for h in G.grep_search(NEEDLE, world=WORLD, scope_paths=scope_sel.ALL)} == {"a/x.pdf", "a/y.docx"}
     # 原本側に PDF と同じ綴りのフォルダができたら、その中の文書も見つかる
     _write(root, "新.pdf/z.txt", f"{NEEDLE} z\n")
     _bump(root)
-    assert "新.pdf/z.txt" in {h["doc_id"] for h in G.grep_search(NEEDLE, world=WORLD)}
+    assert "新.pdf/z.txt" in {h["doc_id"] for h in G.grep_search(NEEDLE, world=WORLD, scope_paths=scope_sel.ALL)}
 
 
 def test_analyzer_registered_ext_is_not_skipped(env, monkeypatch):
@@ -178,7 +180,6 @@ def test_analyzer_registered_ext_is_not_skipped(env, monkeypatch):
     ("a/x.pdf.md", {"a/x.pdf.rag.md"}, False),       # rag.md があれば legacy は選ばれない
     ("a/x.pdf.md", set(), True),
     ("a/x.pdf.rag.md", {"a/x.pdf.rag.md"}, True),
-    ("a/x.pdf.rag_observations.md", set(), False),   # 観測の本文は rag.md へ統合済み
     ("a/y.markdown", {"a/y.rag.md"}, True),          # `.markdown` は二重ヒットの規則の対象外
     ("a/n.md", set(), True),
 ])
@@ -187,5 +188,5 @@ def test_kept_matches_resolve_entry(env, rel, rag_files, kept):
     for r in rag_files:
         _write(rag, r, "x")
     _write(md, rel, "x")
-    got = G._resolve_entry(md / rel, md.resolve(), True, rag, None)
+    got = G._resolve_entry(md / rel, md.resolve(), True, rag, scope_sel.ALL)
     assert (got is not None) == kept == rg_prune._kept(rel, rag_files)

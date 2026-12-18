@@ -203,3 +203,22 @@ def test_topbar_late_links_keep_order_when_already_folded(page, web_base_url):
         "home.html", "chat.html", "manual.html", "settings.html",
         "workspace.html", "ingest.html", "admin-settings.html",
     ]
+
+
+def test_topbar_logout_failure_stays_on_page_and_tells_user(page, web_base_url):
+    """ログアウトの通信が失敗したらログイン画面へ移らず、ログアウトできていないことを知らせる。"""
+    _open(page, web_base_url)
+    page.route("**/auth/logout", lambda route: route.fulfill(
+        status=500, content_type="application/json", body='{"detail":"down"}'))
+    messages: list[str] = []
+
+    def on_dialog(d):
+        messages.append(d.message)
+        d.accept()
+
+    page.on("dialog", on_dialog)
+    page.locator("#topbar-user").click()
+    page.locator("#um-logout").click()
+    page.wait_for_timeout(300)
+    assert any("ログアウトできませんでした" in m for m in messages), messages
+    assert "login.html" not in page.url

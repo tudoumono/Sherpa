@@ -178,8 +178,7 @@
         <button class="tab-btn" type="button" role="tab" data-tab="usage-page" aria-selected="false" id="tab-btn-usage-page" title="利用の傾向・トークンの集計。" aria-controls="tabpanel-usage-page" tabindex="-1">利用統計</button>
         <button class="tab-btn" type="button" role="tab" data-tab="feedback" aria-selected="false" id="tab-btn-feedback" title="利用者が回答に付けた 👍👎・理由・一言。" aria-controls="tabpanel-feedback" tabindex="-1">回答への評価</button>
         <button class="tab-btn" type="button" role="tab" data-tab="audit" aria-selected="false" id="tab-btn-audit" title="誰が・いつ・何をしたかの記録。" aria-controls="tabpanel-audit" tabindex="-1">監査ログ</button>
-        <button class="tab-btn" type="button" role="tab" data-tab="status" aria-selected="false" id="tab-btn-status" title="各サービス（DB・検索・AI）の稼働状況。" aria-controls="tabpanel-status" tabindex="-1">システム状態</button>
-        <button class="tab-btn" type="button" role="tab" data-tab="connectivity" aria-selected="false" id="tab-btn-connectivity" title="画面・回答・調べものの道具が各サービスにつながるかの確認。" aria-controls="tabpanel-connectivity" tabindex="-1">つながりの確認</button>
+        <button class="tab-btn" type="button" role="tab" data-tab="status" aria-selected="false" id="tab-btn-status" title="各サービス（DB・検索・AI）の稼働状況と、実際に送って確かめる確認。" aria-controls="tabpanel-status" tabindex="-1">システム状態</button>
       </div>
 
       <div class="admin-panels">
@@ -277,6 +276,16 @@
                 </select>
               </label>
               <div class="hint" id="embed-provider-hint" style="margin:-8px 0 6px"></div>
+              <label class="vlm-field"><span class="vlm-l">埋め込み用の Ollama の接続先</span>
+                <input type="text" id="embed-ollama-url" placeholder="空なら上の Ollama の接続先を使う" style="max-width:360px">
+              </label>
+              <div class="testrow">
+                <button class="mini" id="embed-ollama-test" type="button">接続テスト</button>
+                <span class="tres muted" id="embed-ollama-test-res"></span>
+              </div>
+              <div class="hint">埋め込みだけを別のパソコンの Ollama で動かすときに入力します（例: http://192.168.0.20:11434）。
+                空のときは、上の「ローカル AI（Ollama）の既定接続先」を使います。画像の読み取りの接続先は変わりません。
+                接続テストでは、埋め込みのモデルがそのパソコンにあるかも確かめます。</div>
               <div class="hint">切り替えると、埋め込みをすべて作り直します。時間はかかりますが、ローカルなら API の費用はかかりません。
                 ローカルを選ぶ場合は、日本語に対応した多言語の埋め込みモデルをおすすめします（使うモデルは「使えるモデル」タブの「埋め込み」の行、Ollama の列で決めます）。
                 切り替えた後は、各資料フォルダで「今すぐ更新」を実行してください（実行しなくても、次の取り込み・更新のときに作り直されます）。</div>
@@ -320,33 +329,7 @@
       </div>
 
       <div class="tabpanel" id="tabpanel-research" data-tabpanel="research" role="tabpanel" aria-labelledby="tab-btn-research" tabindex="0" hidden>
-        <p class="hint">Codex の調査の設定と、簡易回答に使う AI を調整します。</p>
-        <div class="card sec" id="review-rounds-card">
-          <div class="card-head"><span class="title">見直しの回数</span></div>
-          <div class="body">
-            <p class="hint">チャットの「調べる深さ」で見直しの回数が決まります。既定の方式（Codex 調査（OpenAI））では、クイック＝見直しなし、標準＝1 回、深く＝3 回、最大＝6 回までです。AI が十分に調べたと判断したときは、途中で終わります。</p>
-            <p class="hint">調査計画書を使わない構成（Codex 調査（Ollama）、または評価用の SHERPA_LEDGER_STYLE=json）では、下調べ役の結果を見直す回数が、クイック＝0 回、標準＝2 回、深く＝4 回、最大＝下の設定値までになります。下の「最大の見直しの回数」はこの構成にだけ効き、既定の方式には効きません。</p>
-            <label class="vlm-field"><span class="vlm-l">最大の見直しの回数</span>
-              <input type="number" id="max-review-rounds" min="1" max="32" step="1" placeholder="既定: 7" style="width:160px">
-            </label>
-            <div class="hint" id="max-review-rounds-hint" style="margin:-8px 0 6px"></div>
-            <p class="hint">1〜32 回で指定できます。空欄で保存すると既定に戻ります。</p>
-          </div>
-        </div>
-        <div class="card sec" id="simple-answer-card">
-          <div class="card-head"><span class="title">簡易回答</span></div>
-          <div class="body">
-            <label class="vlm-field">
-              <span class="vlm-l">簡易回答に使う AI（チャットの簡易・外部 API）</span>
-              <select id="ext-research-default-provider" style="max-width:260px">
-                <option value="ollama">ローカル（Ollama・既定）</option>
-                <option value="openai">クラウド（OpenAI）</option>
-              </select>
-            </label>
-            <div class="hint" id="ext-research-default-provider-hint" style="margin:-8px 0 14px"></div>
-            <div class="hint danger" id="ext-research-default-provider-invalid" hidden style="margin:-8px 0 14px"><!-- JS が描画: 保存値が不正な場合の案内 --></div>
-          </div>
-        </div>
+        <p class="hint">Codex の調査の設定を調整します。</p>
         <div class="card sec" id="codex-default-provider-card">
           <div class="card-head"><span class="title">Codex 調査の既定の接続先</span></div>
           <div class="body">
@@ -367,7 +350,7 @@
           <div class="card sec" id="codex-mode-card">
             <div class="card-head"><span class="title">Codex の調べ方</span></div>
             <div class="body">
-              <p class="hint">素の Codex では「調べる深さ」は Codex の調べ方（見直しの回数・推論の強さ）には効きません。影響調査で一覧を作るときのたどる深さにだけ効きます。</p>
+              <p class="hint">素の Codex では「調べる深さ」は Codex の調べ方（推論の強さ）には効きません。影響調査で一覧を作るときのたどる深さにだけ効きます。</p>
               <label class="vlm-field"><span class="vlm-l">Codex の調べ方</span>
                 <select id="codex-mode" style="max-width:360px">
                   <option value="">標準（Slouch の検索ツールで調べ、調査計画書を書きながら答える）</option>
@@ -394,16 +377,6 @@
               <div class="hint" id="depth-base-codex-reasoning-hint" style="margin:-8px 0 6px"></div>
             </div>
           </div>
-          <div class="card sec" id="codex-worker-model-card">
-            <div class="card-head"><span class="title">下調べ役のモデル</span></div>
-            <div class="body">
-              <p class="hint">Codex の下調べ役が使うモデル名です。空欄で保存すると既定に戻ります。</p>
-              <label class="vlm-field"><span class="vlm-l">下調べ役のモデル</span>
-                <input type="text" id="codex-worker-model" style="max-width:280px">
-              </label>
-              <div class="hint" id="codex-worker-model-hint" style="margin:-8px 0 6px"></div>
-            </div>
-          </div>
           <div class="card sec" id="codex-session-retention-card">
             <div class="card-head"><span class="title">会話セッションの保存日数</span></div>
             <div class="body">
@@ -426,6 +399,12 @@
                 <input type="number" id="agentic-budget-per-result" min="1" max="8192" step="1" style="max-width:160px">
               </label>
               <div class="hint" id="agentic-budget-per-result-hint" style="margin:-8px 0 14px"></div>
+              <div class="hint" style="margin-bottom:10px">Codex が 1 回の回答で資料のページを画像で確かめるとき、ここで決めたページ数ごとに「ここまでは途中まで」と Codex に知らせます。
+                確かめるのを続けるかは Codex が決めます。続けないときは、画像で見ていないページを回答に書きます。空欄は既定値を使います。</div>
+              <label class="vlm-field"><span class="vlm-l">画像で確かめるページの区切り（ページ）</span>
+                <input type="number" id="pdf-image-section-pages" min="1" max="50" step="1" style="max-width:160px">
+              </label>
+              <div class="hint" id="pdf-image-section-pages-hint" style="margin:-8px 0 14px"></div>
             </div>
           </div>
         </section>
@@ -446,28 +425,6 @@
               </label>
               <div class="hint" id="depth-base-read-window-hint" style="margin:-8px 0 14px"></div>
               <p class="hint">Codex が資料を調べる機能に適用します。</p>
-
-              <label class="vlm-field"><span class="vlm-l">内容の質問（仕様問い合わせ）のヒット件数上限（基準値）</span>
-                <input type="number" id="depth-base-qa-max-hits" min="1" max="1000" step="1" style="max-width:160px">
-              </label>
-              <div class="hint" id="depth-base-qa-max-hits-hint" style="margin:-8px 0 14px"></div>
-              <p class="hint">Codex が資料を調べる機能に適用します。</p>
-
-              <p class="hint"><b>以下の二つの段数は、揃える必要はありません。</b>原因調査は関係の向きを限定しないため、同じ段数でも探索範囲が広がりやすくなります。範囲を広げたい調査の項目だけ調整してください。</p>
-              <p class="hint">1段は直接つながる箇所まで、2段はその先まで。段数を増やすと、候補数や処理時間が増えることがあります。</p>
-              <label class="vlm-field"><span class="vlm-l">影響分析でたどる段数（基準値）</span>
-                <input type="number" id="depth-base-impact-depth" min="1" max="64" step="1" style="max-width:160px">
-              </label>
-              <div class="hint" id="depth-base-impact-depth-hint" style="margin:-8px 0 14px"></div>
-              <p class="hint">Codex が資料を調べる機能に適用します。</p>
-              <p class="hint">変更箇所から、呼び出し・参照などを影響が及ぶ方向にたどり、影響先の候補を探します。</p>
-
-              <label class="vlm-field"><span class="vlm-l">原因調査でたどる段数（基準値）</span>
-                <input type="number" id="depth-base-troubleshoot-depth" min="1" max="16" step="1" style="max-width:160px">
-              </label>
-              <div class="hint" id="depth-base-troubleshoot-depth-hint" style="margin:-8px 0 14px"></div>
-              <p class="hint">Codex が資料を調べる機能に適用します。</p>
-              <p class="hint">症状文から関連箇所を見つけ、周囲の関係と資料から原因の手がかりを集めます。候補はその後の調査に使い、この処理だけで原因を確定しません。</p>
             </div>
           </div>
         </section>
@@ -557,7 +514,7 @@
           <div class="card-head"><span class="title">使えるモデル</span></div>
           <div class="body">
             <div class="hint" style="margin-bottom:6px">用途ごとに、選べるモデルと既定を決めます（表示は選択中のクラウド AI・Ollama・Codex のみ）。</div>
-            <div class="hint" style="margin-bottom:6px">この表にない設定は、それぞれのタブにあります。視覚読み取りの AI は「取り込み」タブ、下調べ役のモデルと簡易回答に使う AI は「調査・回答」タブ、埋め込みの接続先は「プロバイダ＋接続先」タブで決めます。</div>
+            <div class="hint" style="margin-bottom:6px">この表にない設定は、それぞれのタブにあります。視覚読み取りの AI は「取り込み」タブ、埋め込みの接続先は「プロバイダ＋接続先」タブで決めます。</div>
             <div class="hint" id="mc-vlm-line" style="margin-bottom:6px" hidden><!-- JS: 視覚読み取りのモデル名（vlm.effective を読むだけ） --></div>
             <div id="model-catalog-table"><!-- JS が描画 --></div>
             <div class="sec-actions">
@@ -663,6 +620,17 @@
             <div class="hint" id="embed-parallel-hint" style="margin:-8px 0 6px"></div>
             <p class="hint">資料の取り込み時に、埋め込み API へ同時に送るリクエスト数です。大きくすると取り込みが速くなりますが、
               プロバイダ側の同時実行/レート制限に早く当たることがあります。保存した値は次に開始する取り込みから反映されます。</p>
+            <label class="vlm-field"><span class="vlm-l">埋め込みの 1 回の待ち時間（秒）</span>
+              <input type="number" id="embed-request-timeout" min="10" max="600" step="1" placeholder="空欄＝60" style="max-width:160px">
+            </label>
+            <div class="hint" id="embed-request-timeout-hint" style="margin:-8px 0 6px"></div>
+            <label class="vlm-field"><span class="vlm-l">埋め込みの 1 回に送る件数</span>
+              <input type="number" id="embed-batch-size" min="1" max="200" step="1" placeholder="空欄＝50" style="max-width:160px">
+            </label>
+            <div class="hint" id="embed-batch-size-hint" style="margin:-8px 0 6px"></div>
+            <p class="hint">大きいモデルをこの機械で動かすなど、1 回の埋め込みが待ち時間に間に合わないときに調べます。待ち時間を延ばすか、件数を減らしてください。
+              待ち時間に間に合わない状態が続いたときは、その取り込みの間だけ件数を自動で半分にして続けます（1 件でも間に合わなければ諦めます）。
+              Ollama の次元の測定も、この待ち時間まで待ちます。保存した値は次に開始する取り込みから反映されます。</p>
             <label class="vlm-field"><span class="vlm-l">埋め込みの細かさ</span>
               <input type="number" id="embed-dim" min="64" max="4096" step="1" placeholder="空欄＝1536" style="max-width:160px">
             </label>
@@ -741,9 +709,6 @@
       <div class="tabpanel tabpanel-embed" id="tabpanel-status" data-tabpanel="status" role="tabpanel" aria-labelledby="tab-btn-status" tabindex="0" hidden>
         <iframe class="embed-frame" id="embed-frame-status" title="システム状態" data-src="status.html?embed=1"></iframe>
       </div>
-      <div class="tabpanel tabpanel-embed" id="tabpanel-connectivity" data-tabpanel="connectivity" role="tabpanel" aria-labelledby="tab-btn-connectivity" tabindex="0" hidden>
-        <iframe class="embed-frame" id="embed-frame-connectivity" title="つながりの確認" data-src="connectivity.html?embed=1"></iframe>
-      </div>
       </div>
     </div>
   </div>
@@ -818,7 +783,14 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="admin-settings-invalid.js"></script>
 <script src="admin-settings-ocr.js"></script>
 <script src="admin-settings.js"></script>
+<script src="admin-settings-provider.js"></script>
+<script src="admin-settings-research.js"></script>
+<script src="admin-settings-models.js"></script>
+<script src="admin-settings-ingest.js"></script>
+<script src="admin-settings-extkeys.js"></script>
+<script src="admin-settings-tabs.js"></script>
 </body>
 </html>

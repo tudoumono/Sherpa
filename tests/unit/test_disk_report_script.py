@@ -142,6 +142,7 @@ def _all_text(out: pathlib.Path, stdout: str) -> str:
     return stdout + "".join(p.read_text() for p in sorted(out.glob("disk-report-*")))
 
 
+@pytest.mark.slow
 def test_names_and_secrets_are_never_printed(tmp_path, sherpa):
     bin_dir = _make_bin(tmp_path)
     _fake_psql(bin_dir, sherpa)
@@ -160,6 +161,7 @@ def test_names_and_secrets_are_never_printed(tmp_path, sherpa):
     assert "table_record" in detail and "中央値" in detail and "Excel 4" in detail
 
 
+@pytest.mark.slow
 def test_hardlinks_counted_once_and_garbage_counted(tmp_path, sherpa):
     bin_dir = _make_bin(tmp_path)
     _fake_psql(bin_dir, sherpa)
@@ -189,6 +191,7 @@ def test_hardlinks_counted_once_and_garbage_counted(tmp_path, sherpa):
     assert lines
 
 
+@pytest.mark.slow
 def test_summary_fits_a_screen(tmp_path, sherpa):
     bin_dir = _make_bin(tmp_path)
     _fake_psql(bin_dir, sherpa)
@@ -245,6 +248,7 @@ def test_bash_syntax_and_old_bash():
         assert subprocess.run(["/bin/bash", "-n", str(SCRIPT)]).returncode == 0
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(not (sys.platform == "darwin" and pathlib.Path("/bin/bash").exists()), reason="macOS の bash 3.2 だけ")
 def test_runs_on_bash_32(tmp_path, sherpa):
     bin_dir = _make_bin(tmp_path)
@@ -295,9 +299,10 @@ class _EsStub(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+@pytest.mark.slow
 def test_es_section_labels_old_generations_without_names(tmp_path, sherpa):
-    from sherpa.es_index import _index
-    _EsStub.base = _index(WORLD)
+    from sherpa.es import base as es_base
+    _EsStub.base = es_base._index(WORLD)
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _EsStub)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
@@ -322,6 +327,7 @@ def test_es_section_labels_old_generations_without_names(tmp_path, sherpa):
         assert bad not in text
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(os.geteuid() == 0, reason="root では入れないフォルダを作れない")
 def test_unreadable_folders_do_not_leak_paths(tmp_path, sherpa):
     der = sherpa / "data" / "derived" / WORLD
@@ -341,6 +347,7 @@ def test_unreadable_folders_do_not_leak_paths(tmp_path, sherpa):
     assert "読めません（権限）" in next(out.glob("*-detail.txt")).read_text()
 
 
+@pytest.mark.slow
 def test_source_matching_only_with_deep(tmp_path, sherpa):
     bin_dir = _make_bin(tmp_path)
     _fake_psql(bin_dir, sherpa)
@@ -349,6 +356,7 @@ def test_source_matching_only_with_deep(tmp_path, sherpa):
     assert "--deep で調べます" in detail and "--deep で行います" in detail
 
 
+@pytest.mark.slow
 def test_gnu_find_printf_path(tmp_path, sherpa):
     """GNU find の -printf（所有者名を引かない）経路。手元に GNU find が無い環境では偽の find で形式だけ確かめる。"""
     bin_dir = _make_bin(tmp_path, drop=("find",))
@@ -386,6 +394,7 @@ os.execv({real!r}, [{real!r}] + a)
         assert bad not in _all_text(out, p.stdout)
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(os.geteuid() == 0, reason="root では入れないフォルダを作れない")
 def test_unreadable_source_subfolder_is_not_counted_as_missing(tmp_path, sherpa):
     sub = sherpa / "data" / "kb" / WORLD / "下位"
@@ -418,6 +427,7 @@ def test_unreadable_derived_root_is_not_reported_as_empty(tmp_path, sherpa):
     assert str(tmp_path) not in p.stdout
 
 
+@pytest.mark.slow
 def test_garbage_total_notes_missing_source_matching_without_deep(tmp_path, sherpa):
     bin_dir = _make_bin(tmp_path)
     _fake_psql(bin_dir, sherpa)
@@ -425,3 +435,34 @@ def test_garbage_total_notes_missing_source_matching_without_deep(tmp_path, sher
     assert "（原本の突き合わせは --deep）" in p.stdout
     p, _ = _run(tmp_path, sherpa, "--deep", bin_dir=bin_dir)
     assert "原本の突き合わせは --deep" not in p.stdout
+
+
+def _fake_docker_two_stores(bin_dir: pathlib.Path, log: pathlib.Path, mine_label: str) -> None:
+    """PostgreSQL のコンテナが 2 つ（ほかのプロジェクトの物が先）並ぶ偽の docker。docker exec の相手を記録する。"""
+    f = bin_dir / "docker"
+    f.write_text(
+        "#!/bin/sh\n"
+        "case \"$1\" in\n"
+        "  info) exit 0 ;;\n"
+        "  ps) case \"$*\" in *'-a'*) exit 0 ;; esac; printf 'other-pg\\tpostgres:16\\nmine-pg\\tpostgres:16\\n'; exit 0 ;;\n"
+        "  inspect) eval name=\\${$#}\n"
+        f"    case \"$3\" in *Labels*) case \"$name\" in mine-*) echo '{mine_label}' ;; *) echo other-project ;; esac ;;\n"
+        "      *) echo POSTGRES_DB=sherpa ;; esac; exit 0 ;;\n"
+        f"  exec) shift; [ \"$1\" = -i ] && shift; echo \"$1\" >> '{log}'; exit 1 ;;\n"
+        "esac\nexit 1\n")
+    f.chmod(0o755)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mine_label,expect", [("sherpa-mvp", {"mine-pg"}), ("renamed-project", set())],
+                         ids=["own_project", "cannot_decide"])
+def test_postgres_container_is_picked_by_its_own_compose_project(tmp_path, sherpa, mine_label, expect):
+    """ほかのストアの PostgreSQL が先に並んでいても自分のプロジェクトの物を見る。決められないときはどれも見ない。"""
+    bin_dir = _make_bin(tmp_path)
+    log = tmp_path / "exec.log"
+    _fake_docker_two_stores(bin_dir, log, mine_label)
+    p, out = _run(tmp_path, sherpa, bin_dir=bin_dir)
+    assert p.returncode == 0, p.stderr
+    assert (set(log.read_text().split()) if log.exists() else set()) == expect
+    if not expect:
+        assert "PostgreSQL のコンテナが複数あり、どれか決められません" in _all_text(out, p.stdout)

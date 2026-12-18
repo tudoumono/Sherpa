@@ -1,0 +1,24 @@
+{
+ "parent": [
+  {
+   "type": "function_call",
+   "name": "exec_command",
+   "arguments": "{\"cmd\": \"cat src/sample_calc.cbl\"}"
+  },
+  {
+   "type": "function_call",
+   "name": "exec_command",
+   "arguments": "{\"cmd\": \"rg -n KEISAN src\"}"
+  },
+  {
+   "type": "function_call",
+   "name": "exec_command",
+   "arguments": "{\"cmd\": \"iconv -f CP932 -t UTF-8 src/legacy_note.txt | sed -n 2,3p\"}"
+  },
+  {
+   "type": "function_call",
+   "name": "exec_command",
+   "arguments": "{\"cmd\": \"seq -f '%06g \\u9577\\u3044\\u51fa\\u529b\\u306e\\u884c' 1 20000\"}"
+  }
+ ]
+}

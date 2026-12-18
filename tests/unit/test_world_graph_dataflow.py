@@ -15,6 +15,7 @@ import pytest
 from sherpa import graph_tools
 from sherpa.ingest import world_graph
 from sherpa.ingest import world_neo4j as WN
+from sherpa import scope_sel
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORLD_DIR = ROOT / "fixtures" / "dataflow"
@@ -237,11 +238,11 @@ class _WorldSession:
     def run(self, query, **p):
         from test_world_neo4j_overload import _FakeResult
         text = query.text if hasattr(query, "text") else query
-        if "SherpaMeta" in text:
-            return _FakeResult([{"c": 1, "era": WN.GRAPH_SCHEMA_ERA}])
         if "s.canonical_id IN $starts" in text:
             return _FakeResult([{"cid": c, "name": self.nodes[c]["name"], "path": self.nodes[c]["path"]}
                                 for c in p["starts"] if c in self.nodes])
+        if "m.schema_era AS era" in text:
+            return _FakeResult([{"c": 1, "era": WN.GRAPH_SCHEMA_ERA}])
         out = "[e:FLOWS_TO]" in text
         rows = []
         for e in self.edges:
@@ -281,24 +282,25 @@ def test_graph_impact_returns_the_reader_program_as_a_flow_candidate_and_keeps_i
     session, by_name = impact_env
     cid = by_name[start]["cid"]
     kw = {"canonical_id": cid, "depth": 5, "limit": 50, "evidence_limit": 3}
-    before = graph_tools._impact(session, "w", None, False, False, None, **kw, flow_depth=0, page_bytes=10**6)
-    res = graph_tools._impact(session, "w", None, False, False, None, **kw, flow_depth=3, page_bytes=10**6)
+    before = graph_tools._impact(session, "w", scope_sel.ALL, False, False, None, **kw, flow_depth=0, page_bytes=10**6)
+    res = graph_tools._impact(session, "w", scope_sel.ALL, False, False, None, **kw, flow_depth=3, page_bytes=10**6)
     assert res["impact"] == before["impact"] and res["count"] == before["count"]
     assert {i["name"] for i in res["impact"]} >= {"SALESCALC", "NIGHTLY1"} and "REPORTGEN" not in {i["name"] for i in res["impact"]}
     cands = {c["name"]: c for c in res["flow_candidates"]}
     assert set(cands) == {"PROD.SALES.CALC", "REPORTGEN", "NIGHTLY2"}                  # 世代 gen2 の REPORTGEN は出ない
     rep = cands["REPORTGEN"]
-    vias = [e.get("via") for e in rep["evidence"] if e["from"] != e["to"]]
+    route = [res["edges"][i] for i in rep["route"]]                                     # 経路は辺の表の番号の並び
+    vias = [e.get("via") for e in route if e["from"] != e["to"]]
     assert vias[:2] == ["read_file", "write_file"]                                    # 候補 → 起点の並び（データの向きでは write_file → read_file）
     assert rep["trace"][:3] == ["REPORTGEN", "PROD.SALES.CALC", "SALESCALC"] and rep["flow_edges"] == 2
-    assert [r["type"] for r in rep["route"]][:2] == ["FLOWS_TO", "FLOWS_TO"]
+    assert [r["type"] for r in route][:2] == ["FLOWS_TO", "FLOWS_TO"]
     assert res["summary"]["flow_total"] == 3 and res["coverage"]["flow"] == {"requested": 3, "truncated": False}
     assert all(c["path"].startswith("gen1/") for c in res["flow_candidates"])
 
 
 def test_flow_depth_one_stops_at_the_dataset_and_reports_what_is_left(impact_env):
     session, by_name = impact_env
-    res = graph_tools._impact(session, "w", None, False, False, None, canonical_id=by_name[("RATE-CPY", "gen1")]["cid"],
+    res = graph_tools._impact(session, "w", scope_sel.ALL, False, False, None, canonical_id=by_name[("RATE-CPY", "gen1")]["cid"],
                               depth=5, limit=50, evidence_limit=3, flow_depth=1)
     assert [c["name"] for c in res["flow_candidates"]] == ["PROD.SALES.CALC"]
     assert res["coverage"]["flow"] == {"requested": 1, "truncated": True} and res["truncated"] is True
@@ -315,7 +317,7 @@ def test_graph_impact_pages_of_one_cover_the_real_traversal_with_no_gap_or_repea
     for part, sink, key in (("impact", names, "impact"), ("flow", flows, "flow_candidates")):
         offset, token = 0, None
         while offset is not None:
-            res = graph_tools._impact(session, "w", None, False, False, None, **kw, part=part, offset=offset, generation=token)
+            res = graph_tools._impact(session, "w", scope_sel.ALL, False, False, None, **kw, part=part, offset=offset, generation=token)
             assert "error" not in res, res
             sink += [x["name"] for x in res[key]]
             offset, token = res["transfer"]["next_offset"], res["generation"]

@@ -152,15 +152,17 @@ def _shape(hits):
 def _run(term, sp, *, engine="auto", max_hits=1000, offset=0, layer=None):
     stats: dict = {}
     trunc: list = []
+    sp = scope.ALL if sp is None else sp  # None は全体（明示）として流す
     hits = G.grep_search(term, world=WORLD, max_hits=max_hits, scope_paths=sp, layer=layer, offset=offset,
                          stats=stats, truncated_docs=trunc, engine=engine)
     return hits, stats, trunc
 
 
 def _in(hit_or_doc, sp):
-    return scope.in_scope(hit_or_doc, sp)
+    return scope.in_scope(hit_or_doc, scope.ALL if sp is None else sp)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("sp", SCOPES, ids=lambda s: "none" if s is None else "+".join(s))
 @pytest.mark.parametrize("term", TERMS)
 def test_scoped_rg_matches_python_scan_and_full_scan_filtered(env, term, sp):
@@ -175,6 +177,7 @@ def test_scoped_rg_matches_python_scan_and_full_scan_filtered(env, term, sp):
     assert sorted(trunc) == sorted(d for d in full_trunc if _in(d, sp))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("sp", [["ZZsys"], ["ZZsys/ZZapp", "ZZdocs"], ["ZZnope"], None],
                          ids=lambda s: "none" if s is None else "+".join(s))
 @pytest.mark.parametrize("max_hits,offset", [(2, 0), (2, 2), (3, 1), (1, 0)])
@@ -185,6 +188,7 @@ def test_scoped_paging_matches_full_scan_slice(env, sp, max_hits, offset):
     assert _shape(hits) == _shape(kept[offset:offset + max_hits])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("layer", ["docs", "code", "both"])
 @pytest.mark.parametrize("sp", [["ZZsys"], ["ZZdocs"], ["ZZsys/ZZapp", "ZZdocs"]], ids="+".join)
 def test_scoped_layer_matches_full_scan_filtered(env, sp, layer):
@@ -193,17 +197,7 @@ def test_scoped_layer_matches_full_scan_filtered(env, sp, layer):
     assert _shape(hits) == _shape([h for h in full if _in(h["doc_id"], sp)])
 
 
-@pytest.mark.parametrize("sp", [None, ["ZZsys"], ["ZZsys/ZZapp"], ["ZZdocs", "ZZsys/ZZeuc"], ["ZZnope"]],
-                         ids=lambda s: "none" if s is None else "+".join(s))
-def test_scoped_many_terms_match_single_term_results(env, sp):
-    terms = [NEEDLE, JP, "ZZABSENT"]
-    stats: dict = {}
-    many = G.grep_search_many(terms, world=WORLD, max_hits=1000, scope_paths=sp, stats=stats)
-    for t in terms:
-        single, _s, _t = _run(t, sp)
-        assert _shape(many[t]) == _shape(single)
-
-
+@pytest.mark.slow
 def test_scoped_truncated_docs_and_unreadable_match_python_scan(env, monkeypatch):
     monkeypatch.setattr(G, "_GREP_FILE_CAP_BYTES", 64)
     root, _der = env
@@ -272,6 +266,7 @@ def _roots(root, der):
     return {str(root), str(der / "archives"), str(der / "rag"), str(der / "md")}
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("sp", [["ZZsys/ZZapp/ZZsub"], ["ZZdocs"], ["ZZsys/ZZapp", "ZZdocs"],
                                 ["ZZdocs/ZZoffice.docx"], ["ZZarc.zip"], ["ZZsys", "ZZsys/ZZapp"], ["ZZnope"],
                                 ["ZZsp[br]"], ["ZZsp ace/ZZin"], ["ZZsp  dbl"], ["ZZfw\u3000sp"]],
@@ -288,6 +283,7 @@ def test_rg_starts_only_from_roots_and_scope_goes_by_glob(env, monkeypatch, term
     assert scoped, "範囲の条件が -g で渡っていない"
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("sp", [["ZZsys/ ZZlead"], ["ZZnl\nx"], ["ZZtrail /ZZin"], ["ZZtab\tx"],
                                 ["ZZsp ace/ZZin", "ZZnl\nx"]],
                          ids=lambda s: "+".join(s).replace("\n", "NL").replace("\t", "TAB"))
@@ -482,10 +478,10 @@ def test_prune_plan_for_scope_does_not_list_a_sibling_that_differs_only_in_case(
     assert ".pdf" not in rg_prune._skip_exts([tmp_path], None, ["foo"])
 
 
-def test_scope_covering_nothing_changes_nothing_when_scope_is_empty(env):
-    a, sa, ta = _run(NEEDLE, [])
-    b, sb, tb = _run(NEEDLE, None)
-    assert _shape(a) == _shape(b) and sa == sb and ta == tb
+def test_empty_scope_reads_nothing_and_all_reads_everything(env):
+    a, _sa, _ta = _run(NEEDLE, [])
+    b, _sb, _tb = _run(NEEDLE, None)
+    assert a == [] and b != []
 
 
 # ===== symlink の差し替え =====

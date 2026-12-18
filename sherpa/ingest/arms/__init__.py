@@ -1,6 +1,6 @@
 """MD化アームのプラグイン基盤。アーム（arm）＝1つの文書を Markdown 化する変換ルート1本。プロトコル（`Arm`）・結果 dataclass（`ArmResult`）・設定駆動レジストリ（`system_settings.arms_enabled`・管理画面「取り込み」）を持つ。
 
-既定（`ooxml,pdf_text`）は `office_md` の決定的変換へ委譲する。未知のアーム名は警告して無視する。
+既定（`ooxml,pdf_text`）は部品 `derived` の決定的変換（`derived.convert`）へ委譲する。未知のアーム名は警告して無視する。
 設計: docs/design/rag.md「アーム一覧」
 """
 from __future__ import annotations

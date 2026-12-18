@@ -13,7 +13,7 @@ import tarfile
 import pytest
 
 import scripts.collect_diagnostics as cd
-import scripts.doctor_checks as doctor_checks
+from scripts.doctor_parts import base, runner
 
 
 class _FakeCursor:
@@ -51,7 +51,7 @@ def _patch_common(monkeypatch, tmp_path, *, doc_rows=None, worlds_rows=None, set
     monkeypatch.setattr(cd.store, "get_system_settings", lambda: settings or {})
     monkeypatch.setattr(cd.store, "usage_stats", lambda days: usage if usage is not None else {})
     monkeypatch.setattr(cd.store, "list_ingest_runs", lambda limit=50: ingest_runs or [])
-    monkeypatch.setattr(cd.doctor_checks, "run_all", lambda probe_cloud: [])
+    monkeypatch.setattr(runner, "run_all", lambda probe_cloud: [])
     monkeypatch.setattr(cd, "_collect_es_counts", lambda world_ids: {"status": "unavailable", "error": "OSError"})
     monkeypatch.setattr(cd, "_collect_neo4j_counts", lambda world_ids: {"status": "unavailable", "error": "OSError"})
     monkeypatch.setenv("RUN_DIR", str(tmp_path / "logs"))
@@ -211,8 +211,8 @@ def test_one_source_failure_leaves_error_type_name_only(monkeypatch, tmp_path):
 
 def test_doctor_detail_is_dropped_and_dotenv_snapshot_applies_same_rules(monkeypatch, tmp_path):
     _patch_common(monkeypatch, tmp_path)
-    monkeypatch.setattr(cd.doctor_checks, "run_all", lambda probe_cloud: [
-        doctor_checks.CheckResult("ollama", "Ollama", "fail", "llm.internal:11434 に接続できません")])
+    monkeypatch.setattr(runner, "run_all", lambda probe_cloud: [
+        base.CheckResult("ollama", "Ollama", "fail", "llm.internal:11434 に接続できません")])
     out = tmp_path / "out.tar.gz"
     assert cd.main(["--out", str(out)]) == 0
     assert b"llm.internal" not in out.read_bytes()

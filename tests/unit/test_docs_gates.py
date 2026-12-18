@@ -154,7 +154,7 @@ def test_env_vars_documented():
 # 簡素化・値は変わらない静的な `ast.AnnAssign` のみ拾う）。
 _SETTINGS_REQ_TARGETS = (
     (ROOT / "sherpa" / "routers" / "system.py", "SettingsReq"),               # 個人設定（PUT /settings）
-    (ROOT / "sherpa" / "routers" / "system_extras.py", "SystemSettingsReq"),  # 全体設定（PUT /admin/settings）
+    (ROOT / "sherpa" / "routers" / "extras" / "settings.py", "SystemSettingsReq"),  # 全体設定（PUT /admin/settings）
 )
 
 _BACKTICK_IDENT_RE = re.compile(r"`([a-zA-Z_][a-zA-Z0-9_]*)`")

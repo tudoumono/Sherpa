@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from urllib.parse import urlparse
 
 import pytest
@@ -199,7 +200,7 @@ def test_admin_vertical_tabs_manual_activation_and_hidden_items(page, web_base_u
     assert page.url.endswith('#status')
     page.locator('[data-tab="audit"]').evaluate('(el) => el.hidden = true')
     page.keyboard.press('ArrowUp')
-    expect(page.locator('[data-tab="usage-page"]')).to_be_focused()
+    expect(page.locator('[data-tab="feedback"]')).to_be_focused()
     page.keyboard.press('Home')
     page.keyboard.press('Enter')
     expect(page.locator('#tabpanel-provider')).to_be_visible()
@@ -212,6 +213,7 @@ def test_admin_iframe_theme_and_low_viewport_do_not_overlap_save(page, web_base_
     _use_theme(page, theme)
     page.set_viewport_size({'width': 640, 'height': height})
     goto_admin_settings(page, web_base_url)
+    page.locator('[data-tab="chat"]').click()
     page.locator('#chat-max-turns-per-user').fill('12')
     expect(page.locator('#unsaved-note')).to_be_visible()
     expect(page.locator('#admin-tabs')).to_have_css('position', 'static')
@@ -266,7 +268,8 @@ def test_admin_embed_keeps_standalone_breadcrumb_and_reaches_end(page, web_base_
         last.focus()
         expect(last).to_be_focused()
         last.click(trial=True)
-    page.keyboard.press('Control+End')
+    # 文書の末尾へ動かすキーは OS で違う。
+    page.keyboard.press('Meta+ArrowDown' if sys.platform == 'darwin' else 'Control+End')
     page.frame(url=re.compile(re.escape(f'{web_base_url}/{filename}.html?embed=1') + '(#.*)?$')).wait_for_function(
         'scrollY + innerHeight >= document.documentElement.scrollHeight - 1')
     box, save = frame.bounding_box(), page.locator('#save-bar').bounding_box()
@@ -303,15 +306,16 @@ def test_admin_first_iframe_after_theme_switch_uses_current_theme(page, web_base
 def test_admin_dirty_state_survives_tabs_and_save_failure(page, web_base_url):
     records = install_api_mocks(page)
     goto_admin_settings(page, web_base_url)
+    page.locator('[data-tab="chat"]').click()
     page.locator('#chat-max-turns-per-user').fill('12')
-    expect(page.locator('#tab-dot-provider')).to_be_visible()
+    expect(page.locator('#tab-dot-chat')).to_be_visible()
     expect(page.locator('#unsaved-note')).to_be_visible()
     page.locator('[data-tab="ingest"]').click()
     page.locator('#arms-list input[data-arm="pdf_text"]').uncheck()
     expect(page.locator('#tab-dot-ingest')).to_be_visible()
-    page.locator('[data-tab="provider"]').click()
+    page.locator('[data-tab="chat"]').click()
     page.locator('#chat-max-turns-per-user').fill('')
-    expect(page.locator('#tab-dot-provider')).to_be_hidden()
+    expect(page.locator('#tab-dot-chat')).to_be_hidden()
     page.locator('#chat-max-turns-per-user').fill('12')
 
     def reject_save(route):
@@ -322,7 +326,7 @@ def test_admin_dirty_state_survives_tabs_and_save_failure(page, web_base_url):
     page.locator('#save').click()
     expect(page.locator('#msg')).to_contain_text('保存に失敗')
     expect(page.locator('#chat-max-turns-per-user')).to_have_value('12')
-    expect(page.locator('#tab-dot-provider')).to_be_visible()
+    expect(page.locator('#tab-dot-chat')).to_be_visible()
     expect(page.locator('#tab-dot-ingest')).to_be_visible()
     page.unroute('**/admin/settings', reject_save)
     page.locator('#save').click()

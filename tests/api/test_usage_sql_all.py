@@ -20,7 +20,7 @@ import pytest
 from _common import _sfx, _try_init
 from sherpa import store
 import _usage_reference as R
-from sherpa.store import usage as U
+from sherpa.store.usage_agg import base as usage_agg_base, export
 
 _JST = timezone(timedelta(hours=9))
 _BASE = datetime(2004, 3, 5, 3, 0, tzinfo=_JST)
@@ -88,7 +88,7 @@ def _seed() -> _Seed:
     s.msg("assistant", lens="qa", answer=_answer(duration_ms=10000, tokens=(0, 0, 0, 0), stop_kind="timeout",
                                                  activity_tokens=(500, 100, 50, 7)))
     s.event("chat-sub", c1, input_tokens=100, output_tokens=50, elapsed_ms=20, calls=2)
-    s.event("intent", c1, input_tokens=None, output_tokens=None, elapsed_ms=None)
+    s.event("vlm", c1, input_tokens=None, output_tokens=None, elapsed_ms=None)
     c2 = s.conv(ub, 1)
     for dur, toks in ((500, (7, 0, 3, 0)), (700, (8, 0, 4, 0))):
         s.msg("user")
@@ -151,8 +151,8 @@ def test_conversations_top_ranks_by_tokens_turns_elapsed_with_kind_breakdown(see
     kinds = {k["kind"]: k for k in c1["kinds"]}
     assert kinds["chat"]["calls"] == 4 and kinds["chat"]["input"] == 560 and kinds["chat"]["output"] == 56
     assert kinds["chat-sub"]["calls"] == 2 and kinds["chat-sub"]["input"] == 100 and kinds["chat-sub"]["elapsed_ms_total"] == 20
-    assert kinds["intent"]["input"] is None and kinds["intent"]["elapsed_ms_avg"] is None   # 報告不能は None のまま
-    assert [k["kind"] for k in c1["kinds"]] == ["chat", "chat-sub", "intent"]               # input+output の降順
+    assert kinds["vlm"]["input"] is None and kinds["vlm"]["elapsed_ms_avg"] is None   # 報告不能は None のまま
+    assert [k["kind"] for k in c1["kinds"]] == ["chat", "chat-sub", "vlm"]               # input+output の降順
     assert c1["response_time_avg_ms"] == 4000.0                                            # (1000+2000+3000+10000)/4
     c3 = next(e for e in mine if e["conversation_id"] == s.c3)
     assert c3["kinds"] == [] and c3["response_time_avg_ms"] is None
@@ -171,7 +171,7 @@ def test_usage_stats_screen_reads_turn_metrics(seed):
 def test_export_turns_use_turn_metrics(seed):
     s = seed
     # 利用明細: 回答 1 件 = 1 行・トークンは画面と同じ turn_metrics（失敗ターンの実消費を含む）
-    rows = [r for r in U.usage_export_turns(time_from=_FROM, time_to=_TO) if r["conversation_id"] in s.cids]
+    rows = [r for r in export.usage_export_turns(time_from=_FROM, time_to=_TO) if r["conversation_id"] in s.cids]
     assert len(rows) == 6                                          # 返答なしの会話 3 は含まない
     assert sum(r["answer"]["usage"]["input_tokens"] for r in rows) == 560 + 15
     failed = next(r for r in rows if r["answer"]["stop_kind"] == "timeout")
@@ -213,8 +213,8 @@ class _CountingConn:
 
 def _fetched_rows(monkeypatch, **kw) -> tuple[int, float]:
     counter = [0]
-    orig = U._connect
-    monkeypatch.setattr(U, "_connect", lambda: _CountingConn(orig(), counter))
+    orig = usage_agg_base._connect
+    monkeypatch.setattr(usage_agg_base, "_connect", lambda: _CountingConn(orig(), counter))
     t0 = time.perf_counter()
     store.usage_stats(days=90, **kw)
     return counter[0], time.perf_counter() - t0

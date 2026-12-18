@@ -1,27 +1,29 @@
 """回答 JSON（`messages.answer`）から `turn_metrics`/`turn_tool_stats`（集計専用の細い写像表）への書込。
 正本は `messages.answer` で、2表はそこから再生成できる派生物。`metrics_from_answer()` が唯一の写像元（answer dict → 列値 dict の純関数）。
-トークンの取り方・limits/claims の語彙は `store/usage.py` の集計定義に合わせ、`_USAGE_LIMIT_INT_FIELDS`/`_USAGE_LIMIT_BOOL_FIELDS`/`_CLAIM_STATUS_KEYS` は usage.py から import する。
+トークンの取り方・limits/claims の語彙は `store/usage_agg/` の集計定義に合わせ、`_USAGE_LIMIT_INT_FIELDS`/`_USAGE_LIMIT_BOOL_FIELDS`/`_CLAIM_STATUS_KEYS` は usage_agg の `vocab`・`round_sql` から読む。
 設計: docs/design/usage.md「`turn_metrics`（1 assistant 回答＝1行）」
 """
 from __future__ import annotations
 
 import logging
+import threading
+from collections import OrderedDict
 
 from psycopg.types.json import Json
 
 from .. import answer_shape
 from .db import _connect, _ensure
-from .usage import _CLAIM_STATUS_KEYS, _USAGE_LIMIT_BOOL_FIELDS, _USAGE_LIMIT_INT_FIELDS
+from .usage_agg import round_sql, vocab
 
 _log = logging.getLogger("sherpa")
 
 # `metrics_from_answer()` の写像規則の版。規則を変えたら上げる（`turn_metrics.mapping_version` 列に残る）。
-MAPPING_VERSION = 2
+MAPPING_VERSION = 4
 
 # `answer["activity"]` の契約版。これ以外は「activity 無し」として全面的に旧フィールドへフォールバックする。
 _ACTIVITY_SCHEMA_VERSION = 1
 
-# `codex_usage_children`/`codex_usage_breakdown.children` のトークン4種のキー（`providers/codex/provider.py::_CHILD_USAGE_KEYS` と同じ語彙・store は provider 層を import しない）。
+# トークン4種のキー（`providers/codex/activity.py::_USAGE_KEYS` と同じ語彙・store は provider 層を import しない）。
 _TOKEN_KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens")
 # キャッシュ書き込み量。4 種と違い、返されなかった（欠落・不正）ときは 0 でなく None（不明）で持ち、合算も 1 件でも不明なら不明にする。
 _CACHE_WRITE_KEY = "cache_write_tokens"
@@ -34,12 +36,9 @@ _METRIC_COLUMNS = (
     "input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens",
     "parent_input_tokens", "parent_cached_input_tokens",
     "parent_output_tokens", "parent_reasoning_output_tokens",
-    "child_input_tokens", "child_cached_input_tokens",
-    "child_output_tokens", "child_reasoning_output_tokens",
-    "cache_write_tokens", "parent_cache_write_tokens", "child_cache_write_tokens",
-    "children_detected", "children_usage_found", "children_usage_missing",
+    "cache_write_tokens", "parent_cache_write_tokens",
     "tool_calls_total", "tool_result_bytes_total", "api_rounds_total", "compactions_total",
-) + _USAGE_LIMIT_INT_FIELDS + _USAGE_LIMIT_BOOL_FIELDS + (
+) + vocab._USAGE_LIMIT_INT_FIELDS + vocab._USAGE_LIMIT_BOOL_FIELDS + (
     "sources_count", "call_log_missing",
     "tool_use_verdict", "tool_zero_nudged", "opened_docs_count", "opened_unknown",
     "impact_traced", "impact_counts",
@@ -137,9 +136,12 @@ def _find_parent_agent(agents: list) -> dict | None:
     return None
 
 
+_CODE_RUN_TOOL = "exec"
+
+
 def _activity_aggregates(agents: list) -> tuple[int, int, int, int]:
     """`(tool_calls_total, tool_result_bytes_total, api_rounds_total, compactions_total)`。
-    ツール呼出数・結果バイトは全エージェント×全ツールの合算（`bytes` キーの無いツールは 0 扱い）、往復数・圧縮回数は全エージェントの `rounds`/`compactions` 配列長の合算。
+    ツール呼出数・結果バイトは全エージェント×全ツールの合算（`bytes` キーの無いツールは 0 扱い。コードの実行 `exec` は呼出数に入れない）、往復数・圧縮回数は全エージェントの `rounds`/`compactions` 配列長の合算。
     """
     tool_calls = 0
     tool_bytes = 0
@@ -150,9 +152,10 @@ def _activity_aggregates(agents: list) -> tuple[int, int, int, int]:
             continue
         tools = agent.get("tools")
         if isinstance(tools, dict):
-            for t in tools.values():
+            for name, t in tools.items():
                 if isinstance(t, dict):
-                    tool_calls += _clamp_int(t.get("calls"))
+                    if name != _CODE_RUN_TOOL:  # コードの実行は中の道具の入れ物（中の道具は別に数える）
+                        tool_calls += _clamp_int(t.get("calls"))
                     tool_bytes += _clamp_int(t.get("bytes"))
         rounds = agent.get("rounds")
         if isinstance(rounds, list):
@@ -246,9 +249,9 @@ def _tool_use_fields(answer: dict, cs: dict | None) -> dict:
 def _limit_fields(limits) -> dict:
     """`_USAGE_LIMIT_INT_FIELDS`/`_USAGE_LIMIT_BOOL_FIELDS` の12項目を answer["limits"] から読む。`limits` が dict でなければ全項目 None（計測なし）。dict があれば項目ごとに数値/真偽へクランプし、欠落・非数値は 0/false（usage.py と同じ既定）。"""
     if not isinstance(limits, dict):
-        return {f: None for f in (_USAGE_LIMIT_INT_FIELDS + _USAGE_LIMIT_BOOL_FIELDS)}
-    out = {f: _clamp_int(limits.get(f)) for f in _USAGE_LIMIT_INT_FIELDS}
-    out.update({f: bool(limits.get(f) is True) for f in _USAGE_LIMIT_BOOL_FIELDS})
+        return {f: None for f in (vocab._USAGE_LIMIT_INT_FIELDS + vocab._USAGE_LIMIT_BOOL_FIELDS)}
+    out = {f: _clamp_int(limits.get(f)) for f in vocab._USAGE_LIMIT_INT_FIELDS}
+    out.update({f: bool(limits.get(f) is True) for f in vocab._USAGE_LIMIT_BOOL_FIELDS})
     return out
 
 
@@ -256,8 +259,8 @@ def _claim_counts(data) -> dict:
     """`answer["data"]["claims"]`（配列）から `_CLAIM_STATUS_KEYS` 別件数。配列でなければ全 None。"""
     claims = data.get("claims") if isinstance(data, dict) else None
     if not isinstance(claims, list):
-        return {f"claims_{k}": None for k in _CLAIM_STATUS_KEYS}
-    counts = {k: 0 for k in _CLAIM_STATUS_KEYS}
+        return {f"claims_{k}": None for k in round_sql._CLAIM_STATUS_KEYS}
+    counts = {k: 0 for k in round_sql._CLAIM_STATUS_KEYS}
     for claim in claims:
         if isinstance(claim, dict) and claim.get("status") in counts:
             counts[claim["status"]] += 1
@@ -317,22 +320,8 @@ def _sources_count(answer: dict) -> int:
     return len(sources) if isinstance(sources, list) else 0
 
 
-def metrics_from_answer(answer: dict) -> dict:
-    """回答1件（`messages.answer` の中身）→ `turn_metrics`/写像列の辞書への純粋な写像（DB を触らない）。identity 列は `upsert()` が付与する。
-    優先順位と NULL の規則:
-    - `answer["activity"]`（`v==1` かつ `agents` が配列のときだけ有効）が有効なら、トークン4種の合計・本体/下調べ役の内訳・下調べ役の数・ツール呼出数/結果バイト・API往復数・圧縮回数・所要の内訳・アプリの版をそこから求め、`activity_json` に保持する。無効/欠落なら旧フィールド（`answer["usage"]`・`codex_usage_breakdown`・`codex_usage_children`）へ全面的にフォールバックし、`activity_json` は NULL（部分的な混在はしない）。
-    - 該当する区画（`usage`/`limits`/`activity`/`investigation`/`data.claims`）が丸ごと欠けていれば NULL、区画はあるが項目が無い/不正なら int=0・bool=false（usage.py と同じ既定）。例外として `turn_tool_stats` の `bytes_total` 等は、ツール1件ごとにキーが無ければ NULL。
-    - `provider`/`model`/`depth_profile`/`reasoning` は常に `answer["usage"]` から、打ち切り12項目は常に `answer["limits"]` から、`sources_count`/`claims_*`/`gate_missing_codes`/`investigation_*`/`stop_kind`/`codex_error_code`/`duration_ms` は activity を経由しない既存の場所から読む。
-    本文・タイトル・資料名・ツール引数は列として読まない（`activity_json` はそれらを含まない契約を信頼して保持する）。
-    """
-    if not isinstance(answer, dict):
-        raise TypeError("metrics_from_answer: answer は dict である必要があります")
-
-    usage = answer.get("usage")
-    usage = usage if isinstance(usage, dict) else None
-    activity = _activity_dict(answer)
-    agents = activity.get("agents") if activity is not None else None
-
+def _run_info_fields(answer: dict, usage: dict | None, activity: dict | None) -> dict:
+    """経路・モデル・深さ・推論・アプリの版・終了理由・所要と、その内訳の列。"""
     out: dict = {}
 
     # 経路・モデル・深さ・推論（常に usage 由来）。
@@ -356,12 +345,16 @@ def metrics_from_answer(answer: dict) -> dict:
     out["phase_prepare_ms"] = _pos_int_or_none(phases.get("prepare")) if activity else None
     out["phase_agent_ms"] = _pos_int_or_none(phases.get("agent")) if activity else None
     out["phase_post_ms"] = _pos_int_or_none(phases.get("post")) if activity else None
+    return out
 
-    # トークン4種: 合計・本体（parent）内訳・下調べ役（child）内訳。
+
+def _token_fields(usage: dict | None, agents: list | None) -> dict:
+    """トークン4種と書き込み量の合計・本体（parent）内訳の列。"""
+    out: dict = {}
+
+    # トークン4種: 合計・本体（parent）内訳。
     breakdown = usage.get("codex_usage_breakdown") if usage else None
     breakdown = breakdown if isinstance(breakdown, dict) else None
-    children = answer.get("codex_usage_children")
-    children = children if isinstance(children, dict) else None
 
     if agents is not None:
         totals = _sum_tokens(agents, role=None)
@@ -375,9 +368,6 @@ def metrics_from_answer(answer: dict) -> dict:
         else:
             for k in _TOKEN_KEYS + (_CACHE_WRITE_KEY,):
                 out[f"parent_{k}"] = None
-        ct = _sum_tokens(agents, role="child")
-        for k in _TOKEN_KEYS + (_CACHE_WRITE_KEY,):
-            out[f"child_{k}"] = ct[k]
     elif usage is not None:
         for k in _TOKEN_KEYS:
             out[k] = _clamp_int(usage.get(k))
@@ -387,46 +377,35 @@ def metrics_from_answer(answer: dict) -> dict:
                 out[f"parent_{k}"] = _clamp_int(breakdown["parent"].get(k))
             out[f"parent_{_CACHE_WRITE_KEY}"] = _pos_int_or_none(breakdown["parent"].get(_CACHE_WRITE_KEY))
         else:
-            # breakdown が無ければ下調べ役の内訳は未計測で、usage 全体が本体分。
+            # breakdown が無ければ usage 全体が本体分。
             for k in _TOKEN_KEYS + (_CACHE_WRITE_KEY,):
                 out[f"parent_{k}"] = out[k]
-        if breakdown is not None and isinstance(breakdown.get("children"), dict):
-            for k in _TOKEN_KEYS:
-                out[f"child_{k}"] = _clamp_int(breakdown["children"].get(k))
-            out[f"child_{_CACHE_WRITE_KEY}"] = _pos_int_or_none(breakdown["children"].get(_CACHE_WRITE_KEY))
-        elif children is not None:
-            for k in _TOKEN_KEYS:
-                out[f"child_{k}"] = _clamp_int(children.get(k))
-            out[f"child_{_CACHE_WRITE_KEY}"] = _pos_int_or_none(children.get(_CACHE_WRITE_KEY))
-        else:
-            for k in _TOKEN_KEYS + (_CACHE_WRITE_KEY,):
-                out[f"child_{k}"] = None
     else:
         for k in _TOKEN_KEYS + (_CACHE_WRITE_KEY,):
             out[k] = None
             out[f"parent_{k}"] = None
-            out[f"child_{k}"] = None
-    # 下調べ役の usage が 1 件でも取れていなければ、書き込み量の合計と下調べ役分は不明にする（既知分だけを合計として残さない）。
-    if children is not None and _clamp_int(children.get("missing")) > 0:
-        out[_CACHE_WRITE_KEY] = None
-        out[f"child_{_CACHE_WRITE_KEY}"] = None
+    return out
 
-    # 下調べ役の数（検出・usage 取得・欠落）。`codex_usage_children`（found/missing を区別する唯一の場所）を優先し、無ければ activity の role=='child' の件数（欠落は不明のまま None）。
-    if children is not None:
-        found = _clamp_int(children.get("found"))
-        missing = _clamp_int(children.get("missing"))
-        out["children_detected"] = found + missing
-        out["children_usage_found"] = found
-        out["children_usage_missing"] = missing
-    elif agents is not None:
-        n = sum(1 for a in agents if isinstance(a, dict) and a.get("role") == "child")
-        out["children_detected"] = n
-        out["children_usage_found"] = n
-        out["children_usage_missing"] = None
-    else:
-        out["children_detected"] = None
-        out["children_usage_found"] = None
-        out["children_usage_missing"] = None
+
+def metrics_from_answer(answer: dict) -> dict:
+    """回答1件（`messages.answer` の中身）→ `turn_metrics`/写像列の辞書への純粋な写像（DB を触らない）。identity 列は `upsert()` が付与する。
+    優先順位と NULL の規則:
+    - `answer["activity"]`（`v==1` かつ `agents` が配列のときだけ有効）が有効なら、トークン4種の合計・本体の内訳・ツール呼出数/結果バイト・API往復数・圧縮回数・所要の内訳・アプリの版をそこから求め、`activity_json` に保持する。無効/欠落なら旧フィールド（`answer["usage"]`・`codex_usage_breakdown`）へ全面的にフォールバックし、`activity_json` は NULL（部分的な混在はしない）。
+    - 該当する区画（`usage`/`limits`/`activity`/`investigation`/`data.claims`）が丸ごと欠けていれば NULL、区画はあるが項目が無い/不正なら int=0・bool=false（usage.py と同じ既定）。例外として `turn_tool_stats` の `bytes_total` 等は、ツール1件ごとにキーが無ければ NULL。
+    - `provider`/`model`/`depth_profile`/`reasoning` は常に `answer["usage"]` から、打ち切り12項目は常に `answer["limits"]` から、`sources_count`/`claims_*`/`gate_missing_codes`/`investigation_*`/`stop_kind`/`codex_error_code`/`duration_ms` は activity を経由しない既存の場所から読む。
+    本文・タイトル・資料名・ツール引数は列として読まない（`activity_json` はそれらを含まない契約を信頼して保持する）。
+    """
+    if not isinstance(answer, dict):
+        raise TypeError("metrics_from_answer: answer は dict である必要があります")
+
+    usage = answer.get("usage")
+    usage = usage if isinstance(usage, dict) else None
+    activity = _activity_dict(answer)
+    agents = activity.get("agents") if activity is not None else None
+
+    out: dict = {}
+    out.update(_run_info_fields(answer, usage, activity))
+    out.update(_token_fields(usage, agents))
 
     # ツール呼出数・結果バイト・API往復数・圧縮回数（activity にしか無い）。
     if agents is not None:
@@ -478,7 +457,7 @@ def _tool_stats_values_sql(n: int) -> str:
 def upsert(c, *, message_id: int, conversation_id: int, created_at, lens: str | None,
           personal: bool, answer: dict) -> None:
     """`turn_metrics`/`turn_tool_stats` を1メッセージ分、渡された接続 `c` で書く（commit/rollback は呼び出し元の責務）。
-    `user_message_id` は同じ会話で id が小さい直近の role='user' の id（無ければ NULL）で、`store/usage.py::_USAGE_TURN_CTE` と同じ「ターン＝user 発言」の対応付け。`personal` はこの回答自体が個人の資料を使ったか。
+    `user_message_id` は同じ会話で id が小さい直近の role='user' の id（無ければ NULL）で、`store/usage_agg/answer_sql.py::_USAGE_TURN_CTE` と同じ「ターン＝user 発言」の対応付け。`personal` はこの回答自体が個人の資料を使ったか。
     冪等: `turn_metrics` は `message_id` 主キーの `ON CONFLICT DO UPDATE`、`turn_tool_stats` は該当 `message_id` を全削除してから入れ直す。例外はそのまま送出する（呼び出し元が savepoint で隔離する）。
     """
     if not isinstance(answer, dict):
@@ -544,6 +523,18 @@ def _write_call_stats(c, message_id: int, answer: dict) -> None:
                   "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)", (message_id, *row))
 
 
+# 書込に失敗した message_id（新しい順に最大 `_FAILED_KEEP` 件）。回答を保存した側が `pop_failure` で拾い、回答に欠測の注記を足す。
+_FAILED_KEEP = 1000
+_failed: OrderedDict[int, None] = OrderedDict()
+_failed_lock = threading.Lock()
+
+
+def pop_failure(message_id: int) -> bool:
+    """`upsert_best_effort` がその message_id の書込に失敗していたか（拾ったら忘れる）。"""
+    with _failed_lock:
+        return _failed.pop(message_id, 0) is None
+
+
 def upsert_best_effort(c, *, message_id: int, conversation_id: int, created_at, lens: str | None,
                        personal: bool, answer: dict) -> bool:
     """`upsert()` を Postgres SAVEPOINT（`c.transaction()`）で保護して呼ぶ。書込失敗を呼び出し元のトランザクションへ伝播させない（欠けた行は `ensure_rows()` が後で埋める）。
@@ -555,6 +546,10 @@ def upsert_best_effort(c, *, message_id: int, conversation_id: int, created_at, 
                   created_at=created_at, lens=lens, personal=personal, answer=answer)
         return True
     except Exception as e:
+        with _failed_lock:
+            _failed[message_id] = None
+            while len(_failed) > _FAILED_KEEP:
+                _failed.popitem(last=False)
         _log.warning("turn_metrics 書込に失敗しました（回答の保存は継続・ensure_rows が後で埋めます）"
                     " message_id=%s: %s errno=%s",
                     message_id, type(e).__name__, getattr(e, "errno", None))
@@ -593,7 +588,7 @@ def backfill_all() -> int:
 
 def ensure_rows(start_ts, end_ts) -> int:
     """`turn_metrics` 行が無い assistant メッセージのうち、`[start_ts, end_ts)` の期間に属するターンを埋める（利用統計を開いたときの補完用）。
-    「期間に属する」は `store/usage.py::_USAGE_TURN_CTE` と同じ基準（質問＝user 発言の created_at）。上限は assistant 自身の created_at か直近の先行 user 発言の created_at のどちらかが `end` 未満なら対象にする（期間の境をまたぐターンを取りこぼさない）。
+    「期間に属する」は `store/usage_agg/answer_sql.py::_USAGE_TURN_CTE` と同じ基準（質問＝user 発言の created_at）。上限は assistant 自身の created_at か直近の先行 user 発言の created_at のどちらかが `end` 未満なら対象にする（期間の境をまたぐターンを取りこぼさない）。
     `backfill_all()` と同じ keyset バッチ方式。戻り値は書込に成功した件数。
     """
     _ensure()

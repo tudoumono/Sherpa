@@ -52,11 +52,11 @@ def lease_next(*args, **kwargs):
 
 
 def lease_refresh_run(*args, **kwargs):
-    """切のあいだは再展開の仕事を取らない。入なら `ocr_jobs.lease_refresh_run`。"""
+    """切のあいだは再展開の仕事を取らない。入なら `ocr_refresh_runs.lease_refresh_run`。"""
     if not enabled():
         return None
-    from ..store import ocr_jobs
-    return ocr_jobs.lease_refresh_run(*args, **kwargs)
+    from ..store import ocr_refresh_runs
+    return ocr_refresh_runs.lease_refresh_run(*args, **kwargs)
 
 
 def admin_view(sysset: dict[str, Any]) -> dict[str, Any]:

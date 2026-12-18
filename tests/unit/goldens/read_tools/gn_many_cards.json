@@ -1,0 +1,1719 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "neighbors": [
+      {
+       "name": "M00",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M00"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M00"
+        }
+       ]
+      },
+      {
+       "name": "M01",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M01"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M01"
+        }
+       ]
+      },
+      {
+       "name": "M02",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M02"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M02"
+        }
+       ]
+      },
+      {
+       "name": "M03",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M03"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M03"
+        }
+       ]
+      },
+      {
+       "name": "M04",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M04"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M04"
+        }
+       ]
+      },
+      {
+       "name": "M05",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M05"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M05"
+        }
+       ]
+      },
+      {
+       "name": "M06",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M06"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M06"
+        }
+       ]
+      },
+      {
+       "name": "M07",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M07"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M07"
+        }
+       ]
+      },
+      {
+       "name": "M08",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M08"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M08"
+        }
+       ]
+      },
+      {
+       "name": "M09",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M09"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M09"
+        }
+       ]
+      },
+      {
+       "name": "M10",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M10"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M10"
+        }
+       ]
+      },
+      {
+       "name": "M11",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M11"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M11"
+        }
+       ]
+      },
+      {
+       "name": "M12",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M12"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M12"
+        }
+       ]
+      },
+      {
+       "name": "M13",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M13"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M13"
+        }
+       ]
+      },
+      {
+       "name": "M14",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M14"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M14"
+        }
+       ]
+      },
+      {
+       "name": "M15",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M15"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M15"
+        }
+       ]
+      },
+      {
+       "name": "M16",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M16"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M16"
+        }
+       ]
+      },
+      {
+       "name": "M17",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M17"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M17"
+        }
+       ]
+      },
+      {
+       "name": "M18",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M18"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M18"
+        }
+       ]
+      },
+      {
+       "name": "M19",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M19"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M19"
+        }
+       ]
+      },
+      {
+       "name": "M20",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M20"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M20"
+        }
+       ]
+      },
+      {
+       "name": "M21",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M21"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M21"
+        }
+       ]
+      },
+      {
+       "name": "M22",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M22"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M22"
+        }
+       ]
+      },
+      {
+       "name": "M23",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M23"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M23"
+        }
+       ]
+      },
+      {
+       "name": "M24",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M24"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M24"
+        }
+       ]
+      },
+      {
+       "name": "M25",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M25"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M25"
+        }
+       ]
+      },
+      {
+       "name": "M26",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M26"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M26"
+        }
+       ]
+      },
+      {
+       "name": "M27",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M27"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M27"
+        }
+       ]
+      },
+      {
+       "name": "M28",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M28"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M28"
+        }
+       ]
+      },
+      {
+       "name": "M29",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M29"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M29"
+        }
+       ]
+      }
+     ],
+     "truncated": true,
+     "count": 35,
+     "next_offset": 30,
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "card_cap",
+        "stage": "cards"
+       }
+      ],
+      "omitted": 5,
+      "depth": {
+       "requested": 4,
+       "truncated": null
+      }
+     },
+     "unresolved": {
+      "available": false,
+      "items": [],
+      "omitted": 0
+     }
+    },
+    [],
+    [],
+    [
+     {
+      "name": "M00",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M00"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M00",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M00"
+     },
+     {
+      "name": "M01",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M01"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M01",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M01"
+     },
+     {
+      "name": "M02",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M02"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M02",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M02"
+     },
+     {
+      "name": "M03",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M03"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M03",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M03"
+     },
+     {
+      "name": "M04",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M04"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M04",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M04"
+     },
+     {
+      "name": "M05",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M05"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M05",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M05"
+     },
+     {
+      "name": "M06",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M06"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M06",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M06"
+     },
+     {
+      "name": "M07",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M07"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M07",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M07"
+     },
+     {
+      "name": "M08",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M08"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M08",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M08"
+     },
+     {
+      "name": "M09",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M09"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M09",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M09"
+     },
+     {
+      "name": "M10",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M10"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M10",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M10"
+     },
+     {
+      "name": "M11",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M11"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M11",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M11"
+     },
+     {
+      "name": "M12",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M12"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M12",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M12"
+     },
+     {
+      "name": "M13",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M13"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M13",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M13"
+     },
+     {
+      "name": "M14",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M14"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M14",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M14"
+     },
+     {
+      "name": "M15",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M15"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M15",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M15"
+     },
+     {
+      "name": "M16",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M16"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M16",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M16"
+     },
+     {
+      "name": "M17",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M17"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M17",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M17"
+     },
+     {
+      "name": "M18",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M18"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M18",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M18"
+     },
+     {
+      "name": "M19",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M19"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M19",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M19"
+     },
+     {
+      "name": "M20",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M20"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M20",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M20"
+     },
+     {
+      "name": "M21",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M21"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M21",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M21"
+     },
+     {
+      "name": "M22",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M22"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M22",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M22"
+     },
+     {
+      "name": "M23",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M23"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M23",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M23"
+     },
+     {
+      "name": "M24",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M24"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M24",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M24"
+     },
+     {
+      "name": "M25",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M25"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M25",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M25"
+     },
+     {
+      "name": "M26",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M26"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M26",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M26"
+     },
+     {
+      "name": "M27",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M27"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M27",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M27"
+     },
+     {
+      "name": "M28",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M28"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M28",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M28"
+     },
+     {
+      "name": "M29",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M29"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M29",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M29"
+     }
+    ]
+   ]
+  },
+  {
+   "ret": [
+    {
+     "neighbors": [
+      {
+       "name": "M30",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M30"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M30"
+        }
+       ]
+      },
+      {
+       "name": "M31",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M31"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M31"
+        }
+       ]
+      },
+      {
+       "name": "M32",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M32"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M32"
+        }
+       ]
+      },
+      {
+       "name": "M33",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M33"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M33"
+        }
+       ]
+      },
+      {
+       "name": "M34",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "M34"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M34"
+        }
+       ]
+      }
+     ],
+     "offset": 30,
+     "count": 35,
+     "coverage": {
+      "complete": true,
+      "limits": [],
+      "omitted": 0,
+      "depth": {
+       "requested": 4,
+       "truncated": null
+      }
+     },
+     "unresolved": {
+      "available": false,
+      "items": [],
+      "omitted": 0
+     }
+    },
+    [],
+    [],
+    [
+     {
+      "name": "M30",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M30"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M30",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M30"
+     },
+     {
+      "name": "M31",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M31"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M31",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M31"
+     },
+     {
+      "name": "M32",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M32"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M32",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M32"
+     },
+     {
+      "name": "M33",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M33"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M33",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M33"
+     },
+     {
+      "name": "M34",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "M34"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "M34",
+         "doc": null,
+         "line": null
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:M34"
+     }
+    ]
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…c849aebe",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (a:Entity) …a5fd9627",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm MATCH (a:Enti…64916065",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "view": null,
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) WITH m AS gm, m OPTIONAL MATCH (n:E…033b6c1e",
+   {
+    "cap": 50,
+    "names": [
+     "calcfee"
+    ],
+    "prefixes": [],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…c849aebe",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (a:Entity) …a5fd9627",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm MATCH (a:Enti…64916065",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "view": null,
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) WITH m AS gm, m OPTIONAL MATCH (n:E…033b6c1e",
+   {
+    "cap": 50,
+    "names": [
+     "calcfee"
+    ],
+    "prefixes": [],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ]
+ ],
+ "logs": []
+}

@@ -33,15 +33,13 @@ def _capture_states(monkeypatch) -> list:
 
 
 def _attempt_nos(calls) -> list:
-    key = "mcp_servers.sherpa.env.SHERPA_MCP_ATTEMPT_NO="
+    key = "mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No="   # 窓口へ何回目の実行かを渡す見出し
     return [next(a.split("=", 1)[1].strip('"') for a in c if a.startswith(key)) for c in calls]
 
 
-def test_tool_use_verdict_keeps_parent_child_and_undetermined_apart():
+def test_tool_use_verdict_keeps_parent_and_undetermined_apart():
     t = TurnToolUse()
     assert t.verdict() == TOOL_USE_UNUSED
-    t.child_spawned = True
-    assert t.verdict() == TOOL_USE_UNDETERMINED
     t.parent_shell_events += 1
     assert t.verdict() == TOOL_USE_USED
     t = TurnToolUse()
@@ -87,24 +85,14 @@ def test_new_session_after_failed_resume_counts_in_the_same_turn(tmp_path, monke
     assert _attempt_nos(calls) == ["1", "2"]
 
 
-def test_child_agent_makes_tool_use_undetermined_not_unused(tmp_path, monkeypatch):
-    states = _capture_states(monkeypatch)
-    steps = [{"thread_id": "TH-KID", "agent_messages": ["確認した結果、問題ありません。"], "no_tools": True,
-              "extra_events": [{"type": "item.completed", "item": {
-                  "id": "i0", "type": "collab_tool_call", "tool": "spawn_agent",
-                  "receiver_thread_ids": ["kid-thread"]}}],
-              "usage": helper._usage()}]
-    helper._drive(tmp_path, monkeypatch, steps, "turn-state-child", 932)
-    assert states[0]._tool_use.verdict() == TOOL_USE_UNDETERMINED
-
-
 def test_mcp_receives_conversation_turn_and_attempt_ids(tmp_path, monkeypatch):
     states = _capture_states(monkeypatch)
     seen: list = []
     real = SB._write_codex_authoring_config
 
     def _spy(*a, **kw):
-        seen.append(dict(kw.get("extra_mcp_env") or {}))
+        import _mcp_window_fake
+        seen.append(_mcp_window_fake.context_of(kw["mcp_http"].key))
         return real(*a, **kw)
 
     monkeypatch.setattr(SB, "_write_codex_authoring_config", _spy)
@@ -137,14 +125,3 @@ def test_tool_zero_nudge_is_not_issued_after_a_tool(tmp_path, monkeypatch):
               "tool_ids": ["item_0"], "usage": helper._usage()}]
     _, env, calls = helper._drive(tmp_path, monkeypatch, steps, "tool-zero-2", 942)
     assert len(calls) == 1 and not env.get("notices")
-
-
-def test_ledger_and_ask_tools_do_not_count_as_looking_into_the_documents(tmp_path, monkeypatch):
-    states = _capture_states(monkeypatch)
-    ledger_call = {"type": "item.completed", "item": {
-        "id": "i0", "type": "mcp_tool_call", "tool": "ledger_status", "status": "completed", "arguments": {}}}
-    steps = [{"thread_id": "TH-Z3", "agent_messages": ["台帳だけ書きました。"], "no_tools": True,
-              "extra_events": [ledger_call], "usage": helper._usage()}]
-    helper._drive(tmp_path, monkeypatch, steps, "tool-zero-3", 943)
-    assert states[0]._tool_use.parent_sherpa_events == 0 and states[0]._tool_zero_nudged
-

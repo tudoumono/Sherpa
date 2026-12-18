@@ -9,9 +9,10 @@ import json
 import os
 
 import pytest
+from sherpa import scope_sel
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
-from sherpa import graph_tools, tool_call_log, tool_dispatch  # noqa: E402
+from sherpa import graph_tools, mcp_context, tool_call_log, tool_dispatch  # noqa: E402
 from sherpa.ingest import world_neo4j as WN  # noqa: E402
 
 _READ_GENERATION = WN.read_generation   # フィクスチャが差し替える前の実物
@@ -114,16 +115,16 @@ def env(monkeypatch):
     monkeypatch.setattr(WN, "read_plugin_failures", lambda *a, **k: [])
     monkeypatch.setattr(WN, "read_unparsed_sources", lambda *a, **k: None)
     monkeypatch.setattr(WN, "read_generation", lambda *a, **k: env.generation)
-    graph_tools._page_tokens.clear()
+    mcp_context.DEFAULT.page_tokens.clear()
     yield env
-    graph_tools._page_tokens.clear()
+    mcp_context.DEFAULT.page_tokens.clear()
 
 
-def _run(args, scope=None, layer=None, world="w", max_bytes=None):
+def _run(args, scope=scope_sel.ALL, layer=None, world="w", max_bytes=None):
     return graph_tools.run("graph_impact", {"canonical_id": "c0", **args}, world, scope, layer=layer, max_bytes=max_bytes)
 
 
-def _walk(args, part="impact", scope=None, layer=None, max_bytes=None, key="impact"):
+def _walk(args, part="impact", scope=scope_sel.ALL, layer=None, max_bytes=None, key="impact"):
     """next_offset が null になるまで、前の応答の generation と next_offset を付けて呼び続ける。各ページの応答を返す。"""
     pages, offset, token = [], 0, None
     while True:
@@ -178,6 +179,7 @@ def test_more_than_200_items_need_several_pages_and_the_first_says_so(env):
     assert {"kind": "result_cap", "stage": "impact"} in first["coverage"]["limits"] and first["truncated"] is True
 
 
+@pytest.mark.slow
 def test_long_evidence_and_japanese_text_make_smaller_pages_but_lose_nothing(env):
     env.sources, env.pad = 4, 400
     pages = _walk({"evidence_limit": 4})
@@ -187,12 +189,14 @@ def test_long_evidence_and_japanese_text_make_smaller_pages_but_lose_nothing(env
     assert len(light) < len(pages)                                              # 根拠 0 件の一覧は 1 ページに多く入る
 
 
-def test_one_huge_item_is_returned_alone_in_a_lighter_form_not_dropped(env):
+def test_one_huge_item_is_replaced_by_an_omitted_mark_in_its_place_not_clipped(env):
     env.long_path = {"c5": "top/" + "長い/" * 4000 + "x.cbl"}                   # 日本語の長いパス（約 6 万バイト）
     pages = _walk({"evidence_limit": 0})
-    assert set(_ids(pages)) == EXPECTED_IDS
-    huge = [x for p in pages for x in p["impact"] if x["canonical_id"] == "c5"]
-    assert len(huge) == 1 and huge[0].get("item_slimmed") in ("route", "clipped")
+    rows = [x for p in pages for x in p["impact"]]
+    assert {x["canonical_id"] for x in rows if "canonical_id" in x} == EXPECTED_IDS - {"c5"}
+    marks = [x for x in rows if "canonical_id" not in x]   # 識別子を途中で切らず、要素ごと外した印を並びの位置に置く
+    assert len(marks) == 1 and marks[0]["item_slimmed"] == "omitted" and marks[0]["bytes"] > 20_000
+    assert len(rows) == len(EXPECTED_IDS)
     assert all(graph_tools.json_bytes(p) <= graph_tools.GRAPH_PAGE_BYTES for p in pages)
 
 
@@ -215,8 +219,9 @@ def test_take_page_at_the_byte_budget_boundary():
 
 
 def test_page_bytes_follow_the_server_budget():
-    assert graph_tools.page_bytes_for(None) == graph_tools.GRAPH_PAGE_BYTES
-    assert graph_tools.page_bytes_for(65536) == graph_tools.GRAPH_PAGE_BYTES < 65536
+    room = graph_tools.GRAPH_PAGE_BYTES - graph_tools._CONTINUE_ROOM_BYTES  # 続きの呼び出しの分を空ける
+    assert graph_tools.page_bytes_for(None) == room
+    assert graph_tools.page_bytes_for(65536) == room < 65536
     assert graph_tools.page_bytes_for(10000) == 8000
     assert graph_tools.GRAPH_PAGE_BYTES < CLI_OUTPUT_LIMIT_BYTES
 
@@ -291,7 +296,7 @@ def test_a_time_or_row_cap_stop_is_an_exploration_gap_even_on_the_last_page(env,
 
 def test_fetching_the_same_page_again_returns_the_same_content(env):
     a = _run({"evidence_limit": 0, "offset": 0})
-    graph_tools._page_tokens.clear()
+    mcp_context.DEFAULT.page_tokens.clear()
     b = _run({"evidence_limit": 0, "offset": 0})
     assert a == b
     c = _run({"evidence_limit": 0, "offset": a["transfer"]["next_offset"], "generation": a["generation"]})
@@ -307,7 +312,7 @@ def test_invalid_offsets_are_input_errors(env, offset):
 
 def test_offset_past_the_total_is_an_error_and_at_the_total_is_an_empty_last_page(env):
     total = len(EXPECTED_IDS)
-    graph_tools._remember_generation(graph_tools._scope_mark("w", None, False, "c0", 5, 3), "gen-1")
+    graph_tools._remember_generation(graph_tools._scope_mark("w", scope_sel.ALL, False, "c0", 5, 3), "gen-1")
     bad = _run({"offset": total + 1, "evidence_limit": 0})
     assert bad["error"] == "graph_invalid_args" and bad["total"] == total
     end = _run({"offset": total, "evidence_limit": 0})
@@ -338,7 +343,7 @@ def test_a_continuation_with_no_record_or_after_expiry_is_distinct_from_an_empty
     first = _run({"evidence_limit": 0})
     now = [1000.0]
     monkeypatch.setattr(graph_tools.time, "monotonic", lambda: now[0])
-    graph_tools._remember_generation(graph_tools._scope_mark("w", None, False, "c0", 5, 3), "gen-1")
+    graph_tools._remember_generation(graph_tools._scope_mark("w", scope_sel.ALL, False, "c0", 5, 3), "gen-1")
     assert "error" not in _run({"evidence_limit": 0, "offset": first["transfer"]["next_offset"]})
     now[0] += graph_tools.PAGE_TOKEN_TTL_S + 1
     assert _run({"evidence_limit": 0, "offset": first["transfer"]["next_offset"]})["error"] == "graph_page_expired"
@@ -359,7 +364,7 @@ def test_the_token_is_bound_to_scope_world_start_and_depth(env):
 def test_the_generation_memory_is_bounded(env):
     for i in range(graph_tools.PAGE_TOKEN_MAX + 20):
         graph_tools._remember_generation(f"m{i}", "g")
-    assert len(graph_tools._page_tokens) == graph_tools.PAGE_TOKEN_MAX and "m0" not in graph_tools._page_tokens
+    assert len(mcp_context.DEFAULT.page_tokens) == graph_tools.PAGE_TOKEN_MAX and "m0" not in mcp_context.DEFAULT.page_tokens
 
 
 # ---- MCP の応答を通して ----
@@ -375,8 +380,7 @@ def test_pages_survive_the_mcp_response_and_stay_under_the_cli_limit(env, monkey
     from sherpa import mcp_server as M
     monkeypatch.setenv("SHERPA_MCP_TOOL_BUDGET_BYTES", "65536")   # Codex 経路のバイト予算（usage._CODEX_MCP_TOOL_BUDGET_CEILING_BYTES）
     monkeypatch.setattr(M, "_world", lambda: "w")
-    monkeypatch.setattr(M, "_scope", lambda: None)
-    M._seen_tool_calls.clear()
+    monkeypatch.setattr(M, "_scope", lambda: scope_sel.ALL)
     env.sources, env.pad = 2, 120
     env.docs_n = 45
     offset, token, got, docs, sizes = 0, None, [], [], []
@@ -409,25 +413,23 @@ def test_pages_survive_the_mcp_response_and_stay_under_the_cli_limit(env, monkey
 def test_a_repeated_call_is_not_rejected_and_a_different_offset_is_a_different_call(env, monkeypatch):
     from sherpa import mcp_server as M
     monkeypatch.setattr(M, "_world", lambda: "w")
-    monkeypatch.setattr(M, "_scope", lambda: None)
-    M._seen_tool_calls.clear()
+    monkeypatch.setattr(M, "_scope", lambda: scope_sel.ALL)
     a, err_a, _ = _mcp("graph_impact", {"canonical_id": "c0", "limit": 200, "evidence_limit": 0})
     b, err_b, _ = _mcp("graph_impact", {"canonical_id": "c0", "limit": 200, "evidence_limit": 0})
-    assert not err_a and not err_b and a == b and a["impact"]
+    assert not err_a and not err_b and b["same_as_call"] and a["impact"]  # 同じ結果は短く返り、取り直すと全文
+    again, err_again, _ = _mcp(b["refetch"]["tool"], b["refetch"]["arguments"])
+    assert not err_again and again == a
     c, err_c, _ = _mcp("graph_impact", {"canonical_id": "c0", "limit": 200, "evidence_limit": 0,
                                        "offset": a["transfer"]["next_offset"], "generation": a["generation"]})
     assert not err_c and c["impact"][0]["canonical_id"] != a["impact"][0]["canonical_id"]
-    M._seen_tool_calls.clear()
 
 
 def test_errors_are_tool_errors_in_the_mcp_response(env, monkeypatch):
     from sherpa import mcp_server as M
     monkeypatch.setattr(M, "_world", lambda: "w")
-    monkeypatch.setattr(M, "_scope", lambda: None)
-    M._seen_tool_calls.clear()
+    monkeypatch.setattr(M, "_scope", lambda: scope_sel.ALL)
     body, is_error, _ = _mcp("graph_impact", {"canonical_id": "c0", "offset": 40})
     assert is_error and body["error"] == "graph_page_expired"
-    M._seen_tool_calls.clear()
 
 
 # ---- 最後の防衛線（fit_to_bytes）でも続きの位置がずれない ----
@@ -514,7 +516,8 @@ def test_merge_passes_legacy_results_errors_and_other_parts_through(env):
     assert out == [legacy, err]                                                 # 関連資料のページは影響先の集合に入らない
 
 
-def test_the_ledger_target_set_comes_from_all_pages_and_the_rules_do_not_change(env):
+def test_impact_results_merge_all_pages_into_one_result(env):
+    """計画書方式が読む影響の結果は、ページを分けて受け取っても 1 件にまとまり、呼び出しの数も 1 回と数える。"""
     from sherpa.providers.codex import plan_ledger as PL
     pages = _walk({"evidence_limit": 0})
 
@@ -526,19 +529,7 @@ def test_the_ledger_target_set_comes_from_all_pages_and_the_rules_do_not_change(
         _call_log_dir = None
         turn_uid = "t"
 
-    results = PL.graph_impact_results(St())
-    assert len(results) == 1
-    targets, calls = PL.required_targets(results)
-    assert {t["id"] for t in targets.values()} == {f"top/a{int(c[1:]) % 5}/N{c[1:]}.cbl" for c in EXPECTED_IDS}
-    assert len(calls) == 1 and PL.graph_incomplete(St()) is False
-    answer = "影響先:\n" + "\n".join(f"- {t['path']}" for t in list(targets.values())[:-1])
-    check = PL.check_targets(results, "この項目を変えたときの影響先を全て挙げて", answer)
-    assert check["status"] == "missing" and check["missing_count"] == 1 and check["coverage_complete"] is True
-    Merged.graph = _views(pages[:1])                                            # 先頭だけ受け取った状態
-    assert PL.graph_incomplete(St()) is True
-    partial = PL.check_targets(PL.graph_impact_results(St()), "影響先を全て挙げて", answer)
-    assert partial["coverage_complete"] is False
-    assert partial["required_count"] == len(pages[0]["impact"])                # 受け取っていない対象を必須にも読んだことにもしない
+    assert len(PL.graph_impact_results(St())) == 1
     assert PL._graph_stats(St())["impact_calls"] == 1
 
 
@@ -560,7 +551,9 @@ def test_evidence_limit_zero_gives_a_light_list_and_a_positive_one_keeps_route_a
     assert set(item) == {"canonical_id", "kind", "name", "path", "distance", "via"}
     assert item["via"] == ["INVOKES"] * item["distance"] and light["list_form"] == "light"
     full = _run({"evidence_limit": 1})
-    assert {"trace", "route", "evidence"} <= set(full["impact"][0]) and "list_form" not in full
+    first = full["impact"][0]
+    assert {"trace", "route"} <= set(first) and "list_form" not in full   # 経路は辺の表 edges の番号の並び
+    assert [full["edges"][i]["type"] for i in first["route"]] == ["INVOKES"] * first["distance"]
     assert len(light["impact"]) > len(full["impact"])
     row = tool_call_log.graph_view("graph_impact", light)["rows"][0]
     assert {"cid", "kind", "distance", "name", "path"} <= set(row)             # B の照合・影響一覧が使う欄は残る

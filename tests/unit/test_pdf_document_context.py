@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sherpa.ingest import evidence_ir, evidence_render, evidence_spike
+from sherpa.ingest import evidence_ir, evidence; from sherpa.ingest.rag_render import api
 
 _BODY = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda"
 
@@ -44,9 +44,9 @@ def _body(start_y: float, count: int = 3) -> list[tuple[float, float, float, str
 
 
 def _render(path: Path):
-    ir = evidence_spike.extract(path)
+    ir = evidence.extract(path)
     assert evidence_ir.validation_errors(ir) == []
-    rendered = evidence_render.render(ir, source_name=path.name)
+    rendered = api.render(ir, source_name=path.name)
     sections = {}
     parts = rendered.markdown.split("<!-- chunk:")
     for part in parts[1:]:

@@ -23,8 +23,9 @@ os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 import openpyxl
 import pytest
 
-from sherpa.ingest import ai_observation, evidence_ir as IR, llm_render, ocr_router, office_md
+from sherpa.ingest import ai_observation, evidence_ir as IR, llm_render, ocr_router; from sherpa.ingest.derived import evidence_build, publish
 from sherpa.ingest.arms import vision_arm
+from tests._replace_row import offline_row
 
 _ROOT = Path(__file__).resolve().parents[2]
 _XLSX_WITH_PICTURE = _ROOT / "fixtures" / "eval" / "deprecation_markers" / "inputs" / "DEP-XLSX-MARKERS.xlsx"
@@ -142,7 +143,7 @@ def test_build_asset_observations_builds_valid_answer_grade_set(monkeypatch, tmp
     assert ai_observation.answer_observations(result) == [obs]   # 使用可否ルールを実際に満たす
 
 
-# ---- 2. office_md._build_vlm_observation_set（vision アーム有効化のゲート） -----------------------
+# ---- 2. derived.evidence_build._build_vlm_observation_set（vision アーム有効化のゲート） -----------------------
 
 def test_office_md_gate_skips_when_vision_arm_not_enabled(monkeypatch, tmp_path):
     from sherpa.ingest import arms as _arms
@@ -153,7 +154,7 @@ def test_office_md_gate_skips_when_vision_arm_not_enabled(monkeypatch, tmp_path)
 
     monkeypatch.setattr(vision_arm, "resolve_vlm", _boom)
     ah = _asset_hash(b"x")
-    result = office_md._build_vlm_observation_set(_picture_ir(ah), "a.xlsx", tmp_path)
+    result = evidence_build._build_vlm_observation_set(_picture_ir(ah), "a.xlsx", tmp_path)
     assert result is None
 
 
@@ -162,7 +163,7 @@ def test_office_md_gate_skips_when_vlm_unusable(monkeypatch, tmp_path):
     monkeypatch.setattr(_arms, "enabled_arm_names", lambda: ["ooxml", "pdf_text", "vision"])
     monkeypatch.setattr(vision_arm, "resolve_vlm", lambda: None)
     ah = _asset_hash(b"x")
-    result = office_md._build_vlm_observation_set(_picture_ir(ah), "a.xlsx", tmp_path)
+    result = evidence_build._build_vlm_observation_set(_picture_ir(ah), "a.xlsx", tmp_path)
     assert result is None
 
 
@@ -171,7 +172,7 @@ def test_office_md_gate_skips_when_no_assets_present(monkeypatch, tmp_path):
     monkeypatch.setattr(_arms, "enabled_arm_names", lambda: ["ooxml", "pdf_text", "vision"])
     monkeypatch.setattr(vision_arm, "resolve_vlm", lambda: {"provider": "ollama", "model": "qwen2.5vl"})
     ah = _asset_hash(b"x")
-    result = office_md._build_vlm_observation_set(_picture_ir(ah), "a.xlsx", tmp_path)  # 空ディレクトリ
+    result = evidence_build._build_vlm_observation_set(_picture_ir(ah), "a.xlsx", tmp_path)  # 空ディレクトリ
     assert result is None
 
 
@@ -193,7 +194,7 @@ def test_office_md_gate_delegates_to_vision_arm_with_selected_asset_decisions_on
         return "sentinel"
 
     monkeypatch.setattr(vision_arm, "build_asset_observations", _fake_build)
-    result = office_md._build_vlm_observation_set(ir, "a.xlsx", tmp_path)
+    result = evidence_build._build_vlm_observation_set(ir, "a.xlsx", tmp_path)
     assert result == "sentinel"
     assert captured["ir"] is ir
     assert captured["asset_root"] == tmp_path
@@ -202,7 +203,7 @@ def test_office_md_gate_delegates_to_vision_arm_with_selected_asset_decisions_on
     assert captured["decisions"][0].input_kind == "asset"
 
 
-# ---- 3. 実往復（office_md.build_derived）: 4つの受け入れ条件を実ファイルで固定 ---------------------
+# ---- 3. 実往復（derived.publish.build_derived）: 4つの受け入れ条件を実ファイルで固定 ---------------------
 
 @pytest.fixture
 def _vlm_stub(monkeypatch):
@@ -227,7 +228,7 @@ def _built_rag_md(monkeypatch, tmp_path, source: Path, *, arms: str = "ooxml,pdf
     wd.mkdir()
     shutil.copy(source, wd / source.name)
     dmd = tmp_path / "derived"
-    rep = office_md.build_derived(wd, dmd)
+    rep = publish.build_derived(wd, dmd, row=offline_row("w"))
     assert not rep.get("error") and rep["rag_failed"] == 0, rep
     rag_path = dmd.parent / "rag" / f"{source.name}.rag.md"
     return rag_path.read_text(encoding="utf-8"), dmd

@@ -1,6 +1,6 @@
-"""原本読取ツール（`sherpa/doc_readers.py`）の契約テスト。
+"""原本読取ツール（`sherpa/original_read/`）の契約テスト。
 
-`doc_readers` は開いたバイナリ file object だけを受ける純関数（world/scope/秘匿判定と
+`original_read` は開いたバイナリ file object だけを受ける純関数（world/scope/秘匿判定と
 path→fd の open は呼び出し元 `agentic_search` の責務）。DB/ES/Neo4j 不要。
 """
 from __future__ import annotations
@@ -23,9 +23,9 @@ from openpyxl import Workbook
 from pptx.util import Inches
 from pypdf import PdfWriter
 
-from sherpa import doc_readers as DR
+from sherpa.original_read import guard, base, xlsx, word, slides, pdf_text, page_spec, head
 from sherpa.agentic_search import _redact
-from sherpa.parts.read.tools import _doc_reader_text_locator
+from sherpa.parts.read.kb_tools import reader_locator
 from sherpa.redact_keys import KeyBlockRedactor
 
 BEGIN = "-----BEGIN RSA PRIVATE KEY-----"
@@ -154,17 +154,17 @@ def _set_encrypted_flag(path: Path, member: str) -> None:
 def test_xlsx_sheets_returns_name_and_size(tmp):
     p = tmp / "a.xlsx"
     _make_xlsx(p)
-    assert DR.xlsx_sheets(_open(p)) == {"sheets": [{"name": "Sheet1", "max_row": 11, "max_col": 5}]}
+    assert xlsx.xlsx_sheets(_open(p)) == {"sheets": [{"name": "Sheet1", "max_row": 11, "max_col": 5}]}
 
 
 def test_xlsx_range_default_and_explicit_a1(tmp):
     p = tmp / "a.xlsx"
     _make_xlsx(p)
-    default = DR.xlsx_range(_open(p), "Sheet1")
+    default = xlsx.xlsx_range(_open(p), "Sheet1")
     assert default["range"] == "A1:E11"
     assert default["rows"][0] == ["r1c1", "r1c2", "r1c3", "r1c4", "r1c5"]
     assert default["truncated"] is False
-    assert DR.xlsx_range(_open(p), "Sheet1", "B3:D5") == {
+    assert xlsx.xlsx_range(_open(p), "Sheet1", "B3:D5") == {
         "sheet": "Sheet1", "range": "B3:D5",
         "rows": [["r3c2", "r3c3", "r3c4"], ["r4c2", "r4c3", "r4c4"], ["r5c2", "r5c3", "r5c4"]],
         "truncated": False}
@@ -173,7 +173,7 @@ def test_xlsx_range_default_and_explicit_a1(tmp):
 def test_xlsx_range_truncates_when_exceeding_max_rows_cols(tmp):
     p = tmp / "a.xlsx"
     _make_xlsx(p, rows=10, cols=10)
-    r = DR.xlsx_range(_open(p), "Sheet1", max_rows=3, max_cols=2)
+    r = xlsx.xlsx_range(_open(p), "Sheet1", max_rows=3, max_cols=2)
     assert r["truncated"] is True and r["range"] == "A1:B3"
     assert len(r["rows"]) == 3 and all(len(row) == 2 for row in r["rows"])
 
@@ -181,10 +181,10 @@ def test_xlsx_range_truncates_when_exceeding_max_rows_cols(tmp):
 def test_xlsx_range_default_is_200x50_and_larger_max_is_honored(tmp):
     p = tmp / "a.xlsx"
     _make_xlsx(p, rows=300, cols=60)
-    r = DR.xlsx_range(_open(p), "Sheet1")
+    r = xlsx.xlsx_range(_open(p), "Sheet1")
     assert len(r["rows"]) == 200 and all(len(row) == 50 for row in r["rows"])
     assert r["truncated"] is True and r["next_range"] == "A201:BH300" and r["next_cols_range"] == "AY1:BH200"
-    r = DR.xlsx_range(_open(p), "Sheet1", max_rows=10_000, max_cols=10_000)
+    r = xlsx.xlsx_range(_open(p), "Sheet1", max_rows=10_000, max_cols=10_000)
     assert len(r["rows"]) == 300 and all(len(row) == 60 for row in r["rows"])
     assert r["truncated"] is False and "next_range" not in r
 
@@ -192,33 +192,33 @@ def test_xlsx_range_default_is_200x50_and_larger_max_is_honored(tmp):
 def test_xlsx_range_none_cell_becomes_empty_string(tmp):
     p = tmp / "a.xlsx"
     _xlsx_with_cells(p, {"A1": "x", "C1": "y"})
-    assert DR.xlsx_range(_open(p), "Sheet1", "A1:C1")["rows"] == [["x", "", "y"]]
+    assert xlsx.xlsx_range(_open(p), "Sheet1", "A1:C1")["rows"] == [["x", "", "y"]]
 
 
 def test_xlsx_range_unknown_sheet_and_bad_range(tmp):
     p = tmp / "a.xlsx"
     _make_xlsx(p)
-    assert DR.xlsx_range(_open(p), "NoSuchSheet") == {"error": "シートが見つかりません"}
-    assert DR.xlsx_range(_open(p), "Sheet1", "not-a-range") == {"error": "range が不正です"}
+    assert xlsx.xlsx_range(_open(p), "NoSuchSheet") == {"error": "シートが見つかりません"}
+    assert xlsx.xlsx_range(_open(p), "Sheet1", "not-a-range") == {"error": "range が不正です"}
 
 
 def test_xlsx_range_rejects_row_numbers_beyond_excel_limit(tmp):
     p = tmp / "b.xlsx"
     _xlsx_with_cells(p, {"A1": "x"}, title="Sheet")
-    r = DR.xlsx_range(_open(p), "Sheet", "A1000000000000:A1000000000000", clean=lambda x: x)
+    r = xlsx.xlsx_range(_open(p), "Sheet", "A1000000000000:A1000000000000", clean=lambda x: x)
     assert "error" in r
 
 
 def test_xlsx_range_keeps_long_cell_whole(tmp):
     p = tmp / "a.xlsx"
     _xlsx_with_cells(p, {"A1": "x" * 300})
-    assert DR.xlsx_range(_open(p), "Sheet1", "A1:A1")["rows"][0][0] == "x" * 300
+    assert xlsx.xlsx_range(_open(p), "Sheet1", "A1:A1")["rows"][0][0] == "x" * 300
 
 
 @pytest.mark.parametrize("name, reader, error", [
-    ("broken.xlsx", lambda f: DR.xlsx_sheets(f), "Excel を開けませんでした"),
-    ("broken.docx", lambda f: DR.docx_paragraphs(f), "Word を開けませんでした"),
-    ("broken.pptx", lambda f: DR.pptx_slides(f), "PowerPoint を開けませんでした"),
+    ("broken.xlsx", lambda f: xlsx.xlsx_sheets(f), "Excel を開けませんでした"),
+    ("broken.docx", lambda f: word.docx_paragraphs(f), "Word を開けませんでした"),
+    ("broken.pptx", lambda f: slides.pptx_slides(f), "PowerPoint を開けませんでした"),
 ])
 def test_broken_office_file_returns_error(tmp, name, reader, error):
     p = tmp / name
@@ -234,7 +234,7 @@ def test_xlsx_range_clean_is_applied_before_cell_truncation(tmp):
     secret = "-----BEGIN PRIVATE KEY-----\n" + "\n".join("A" * 60 for _ in range(5)) + "\n-----END PRIVATE KEY-----"
     assert len(secret) > 200
     _xlsx_with_cells(p, {"A1": secret})
-    cell = DR.xlsx_range(_open(p), "Sheet1", "A1:A1", clean=_redact)["rows"][0][0]
+    cell = xlsx.xlsx_range(_open(p), "Sheet1", "A1:A1", clean=_redact)["rows"][0][0]
     assert "[REDACTED]" in cell and "BEGIN PRIVATE KEY" not in cell and len(cell) <= 200
 
 
@@ -242,7 +242,7 @@ def test_xlsx_range_key_block_state_survives_cell_truncation(tmp):
     """A1（BEGIN が 200 字切りで欠ける長さ）→A2 鍵本文→A3 END で、A2 が漏れない。"""
     p = tmp / "key.xlsx"
     _xlsx_with_cells(p, {"A1": "x" * 190 + BEGIN, "A2": "A" * 300, "A3": END + " suffix"})
-    r = DR.xlsx_range(_open(p), "Sheet1", "A1:A3", clean=_redact)
+    r = xlsx.xlsx_range(_open(p), "Sheet1", "A1:A3", clean=_redact)
     a1, a2, a3 = (row[0] for row in r["rows"])
     assert "BEGIN" not in a1 and "[REDACTED]" in a1
     assert a2 == "[REDACTED]" and "AAAA" not in a2
@@ -253,7 +253,7 @@ def test_xlsx_range_selected_subrange_still_tracks_key_block_from_sheet_head(tmp
     """選択範囲より前の行（A1）で始まった鍵ブロックの本文（A2）が、範囲選択で漏れない。"""
     p = tmp / "key_subrange.xlsx"
     _xlsx_with_cells(p, {"A1": BEGIN, "A2": "A" * 100, "A3": END})
-    r = DR.xlsx_range(_open(p), "Sheet1", "A2:A3", clean=_redact)
+    r = xlsx.xlsx_range(_open(p), "Sheet1", "A2:A3", clean=_redact)
     assert r["range"] == "A2:A3"
     assert r["rows"][0][0] == "[REDACTED]"
 
@@ -263,7 +263,7 @@ def test_xlsx_range_state_scan_includes_columns_left_of_window(tmp):
     wb = Workbook()
     wb.active.append([BEGIN, "MIIEowIBAAKCAQEAsecretbody", END])
     wb.save(p)
-    r = DR.xlsx_range(_open(p), "Sheet", "B1:B1", clean=_redact)
+    r = xlsx.xlsx_range(_open(p), "Sheet", "B1:B1", clean=_redact)
     assert "secretbody" not in r["rows"][0][0] and r["range"] == "B1:B1"
 
 
@@ -285,21 +285,21 @@ def test_xlsx_sheets_rejects_zip_with_huge_declared_uncompressed_entry(tmp, monk
     with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("xl/worksheets/sheet1.xml", b"\x00" * (64 * 1024 * 1024))
     assert os.path.getsize(p) < 1024 * 1024
-    assert DR.xlsx_sheets(_open(p)) == ZIP_TOO_BIG
+    assert xlsx.xlsx_sheets(_open(p)) == ZIP_TOO_BIG
 
 
 def test_xlsx_sheets_rejects_zip_with_too_many_entries(tmp, monkeypatch):
-    monkeypatch.setattr(DR, "_MAX_ZIP_ENTRIES", 5)
+    monkeypatch.setattr(guard, "_MAX_ZIP_ENTRIES", 5)
     p = tmp / "manyentries.xlsx"
     with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as zf:
         for i in range(10):
             zf.writestr(f"part{i}.xml", b"x")
-    assert DR.xlsx_sheets(_open(p)) == ZIP_TOO_BIG
+    assert xlsx.xlsx_sheets(_open(p)) == ZIP_TOO_BIG
 
 
 @pytest.mark.parametrize("name, member, reader", [
-    ("spoofed.xlsx", "xl/worksheets/sheet1.xml", lambda f: DR.xlsx_sheets(f)),
-    ("spoofed.docx", "word/document.xml", lambda f: DR.docx_paragraphs(f)),
+    ("spoofed.xlsx", "xl/worksheets/sheet1.xml", lambda f: xlsx.xlsx_sheets(f)),
+    ("spoofed.docx", "word/document.xml", lambda f: word.docx_paragraphs(f)),
 ])
 def test_rejects_zip_with_spoofed_small_declared_size(tmp, name, member, reader):
     """宣言サイズだけ小さく偽装した zip（実データ 2MB）は、実際に読み流して CRC 不一致で拒否する。"""
@@ -318,7 +318,7 @@ def test_xlsx_sheets_rejects_zip_with_declared_size_and_crc_spoofed_to_match_tru
     with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("xl/worksheets/sheet1.xml", content)
     _spoof_cd(p, "xl/worksheets/sheet1.xml", 549, zipfile.crc32(content[:549]) & 0xFFFFFFFF)
-    assert DR.xlsx_sheets(_open(p)) == ZIP_TOO_BIG
+    assert xlsx.xlsx_sheets(_open(p)) == ZIP_TOO_BIG
 
 
 def test_xlsx_sheets_rejects_zip_with_duplicate_entries_pointing_to_same_local_header(tmp):
@@ -327,13 +327,13 @@ def test_xlsx_sheets_rejects_zip_with_duplicate_entries_pointing_to_same_local_h
     with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("a.xml", b"hello world" * 100)
     _duplicate_cd_entry(p, "a.xml", "b.xml")
-    assert DR.xlsx_sheets(_open(p)) == ZIP_TOO_BIG
+    assert xlsx.xlsx_sheets(_open(p)) == ZIP_TOO_BIG
 
 
 def test_xlsx_sheets_accepts_normal_multi_entry_zip_without_overlap(tmp):
     p = tmp / "normal.xlsx"
     _make_xlsx(p)
-    assert "error" not in DR.xlsx_sheets(_open(p))
+    assert "error" not in xlsx.xlsx_sheets(_open(p))
 
 
 def test_xlsx_sheets_encrypted_entry_with_secret_name_does_not_leak_or_raise(tmp):
@@ -343,7 +343,7 @@ def test_xlsx_sheets_encrypted_entry_with_secret_name_does_not_leak_or_raise(tmp
     with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(member, b"dummy content")
     _set_encrypted_flag(p, member)
-    result = DR.xlsx_sheets(_open(p))
+    result = xlsx.xlsx_sheets(_open(p))
     assert "SECRET" not in repr(result) and "error" in result
 
 
@@ -355,8 +355,8 @@ def test_precheck_office_wraps_unexpected_inspection_exception_into_generic_erro
     def _boom(f):
         raise RuntimeError("File 'api_key=SECRET' is encrypted, password required for extraction")
 
-    monkeypatch.setattr(DR, "_zip_actual_size_error", _boom)
-    result = DR.xlsx_sheets(_open(p))
+    monkeypatch.setattr(guard, "_zip_actual_size_error", _boom)
+    result = xlsx.xlsx_sheets(_open(p))
     assert result == {"error": "Office ファイルを開けませんでした"}
     assert "SECRET" not in repr(result)
 
@@ -373,12 +373,12 @@ def test_docx_paragraphs_returns_indexed_paragraphs_and_tables(tmp):
     t.rows[0].cells[1].text = "h2"
     d.save(p)
 
-    r = DR.docx_paragraphs(_open(p), start=0, count=3)
+    r = word.docx_paragraphs(_open(p), start=0, count=3)
     assert r["total"] == 5
     assert r["paragraphs"] == [{"i": i, "style": "Normal", "text": f"para {i}"} for i in range(3)]
     assert r["tables"] == [{"i": 0, "row_start": 0, "total_rows": 2, "rows": [["h1", "h2"], ["", ""]]}]
     assert r["truncated"] is True
-    r2 = DR.docx_paragraphs(_open(p), start=3, count=200)
+    r2 = word.docx_paragraphs(_open(p), start=3, count=200)
     assert r2["paragraphs"][0]["i"] == 3 and r2["truncated"] is False
 
 
@@ -389,7 +389,7 @@ def test_docx_paragraphs_table_and_paragraph_limits(tmp):
     for _ in range(25):
         d.add_table(rows=1, cols=1)
     d.save(p)
-    r = DR.docx_paragraphs(_open(p))
+    r = word.docx_paragraphs(_open(p))
     assert len(r["tables"]) == 20 and r["truncated"] is True
 
 
@@ -401,11 +401,11 @@ def test_docx_paragraphs_tables_can_be_paged_with_table_start_and_row_start(tmp)
         for ri in range(60):
             t.rows[ri].cells[0].text = f"T{ti}R{ri}"
     d.save(p)
-    r = DR.docx_paragraphs(_open(p))
+    r = word.docx_paragraphs(_open(p))
     assert r["total_tables"] == 25 and [t["i"] for t in r["tables"]] == list(range(20)) and r["truncated"]
-    r2 = DR.docx_paragraphs(_open(p), table_start=20)
+    r2 = word.docx_paragraphs(_open(p), table_start=20)
     assert [t["i"] for t in r2["tables"]] == [20, 21, 22, 23, 24]
-    r3 = DR.docx_paragraphs(_open(p), table_start=3, table_row_start=50)
+    r3 = word.docx_paragraphs(_open(p), table_start=3, table_row_start=50)
     assert r3["tables"][0]["i"] == 3 and r3["tables"][0]["rows"][0] == ["T3R50"] and r3["tables"][0]["total_rows"] == 60
 
 
@@ -414,7 +414,7 @@ def test_docx_paragraphs_applies_clean_to_paragraph_text(tmp):
     d = docx.Document()
     d.add_paragraph("token=SECRET123")
     d.save(p)
-    assert "[REDACTED]" in DR.docx_paragraphs(_open(p), clean=_redact)["paragraphs"][0]["text"]
+    assert "[REDACTED]" in word.docx_paragraphs(_open(p), clean=_redact)["paragraphs"][0]["text"]
 
 
 def test_docx_paragraphs_key_block_spans_paragraph_table_paragraph(tmp):
@@ -426,12 +426,12 @@ def test_docx_paragraphs_key_block_spans_paragraph_table_paragraph(tmp):
     d.add_paragraph(END + " suffix")
     d.save(p)
 
-    r = DR.docx_paragraphs(_open(p), clean=_redact)
+    r = word.docx_paragraphs(_open(p), clean=_redact)
     p0, p1 = r["paragraphs"][0]["text"], r["paragraphs"][1]["text"]
     assert "BEGIN" not in p0 and "[REDACTED]" in p0 and "prefix" in p0
     assert r["tables"][0]["rows"][0][0] == "[REDACTED]"
     assert "END" not in p1 and "suffix" in p1
-    text, _locator = _doc_reader_text_locator("docx_paragraphs", r)
+    text, _locator = reader_locator._doc_reader_text_locator("docx_paragraphs", r)
     assert "AAAA" not in text and "BEGIN" not in text and "END" not in text
 
 
@@ -445,7 +445,7 @@ def test_docx_paragraphs_vertically_merged_cell_end_is_not_double_supplied(tmp):
     t.cell(0, 1).text = BEGIN
     t.cell(1, 1).text = "A" * 100
     d.save(p)
-    rows = DR.docx_paragraphs(_open(p), clean=_redact)["tables"][0]["rows"]
+    rows = word.docx_paragraphs(_open(p), clean=_redact)["tables"][0]["rows"]
     assert rows[1][1] == "[REDACTED]"
 
 
@@ -460,7 +460,7 @@ def test_docx_paragraphs_table_tail_row_state_reaches_following_paragraph(tmp):
     t.rows[50].cells[0].text = BEGIN
     d.add_paragraph("MIIEowIBAAKCAQEAsecretbody\n" + END)
     d.save(p)
-    r = DR.docx_paragraphs(_open(p), clean=_redact)
+    r = word.docx_paragraphs(_open(p), clean=_redact)
     assert all("secretbody" not in q["text"] for q in r["paragraphs"])
 
 
@@ -473,7 +473,7 @@ def test_docx_paragraphs_stops_scanning_after_output_window(tmp):
         t.rows[ri].cells[0].text = f"r{ri}"
     d.save(p)
     t0 = time.time()
-    r = DR.docx_paragraphs(_open(p), start=0, count=5, clean=lambda x: x)
+    r = word.docx_paragraphs(_open(p), start=0, count=5, clean=lambda x: x)
     assert r["tables"][0]["rows"][0][0] == "r0" and len(r["tables"][0]["rows"]) == 50
     assert time.time() - t0 < 8.0
 
@@ -483,7 +483,7 @@ def test_docx_paragraphs_stops_scanning_after_output_window(tmp):
 def test_pptx_slides_default_and_explicit_pages(tmp):
     p = tmp / "a.pptx"
     _make_pptx(p, n=3)
-    r = DR.pptx_slides(_open(p), pages="1-2")
+    r = slides.pptx_slides(_open(p), pages="1-2")
     assert r["total"] == 3 and [s["no"] for s in r["slides"]] == [1, 2]
     assert r["slides"][0]["texts"] == ["slide 0"] and r["truncated"] is False
 
@@ -491,9 +491,9 @@ def test_pptx_slides_default_and_explicit_pages(tmp):
 def test_pptx_slides_page_spec_variants(tmp):
     p = tmp / "a.pptx"
     _make_pptx(p, n=5)
-    assert [s["no"] for s in DR.pptx_slides(_open(p), pages="3")["slides"]] == [3]
-    assert [s["no"] for s in DR.pptx_slides(_open(p), pages="1,3,5")["slides"]] == [1, 3, 5]
-    assert [s["no"] for s in DR.pptx_slides(_open(p), pages="4,9")["slides"]] == [4]
+    assert [s["no"] for s in slides.pptx_slides(_open(p), pages="3")["slides"]] == [3]
+    assert [s["no"] for s in slides.pptx_slides(_open(p), pages="1,3,5")["slides"]] == [1, 3, 5]
+    assert [s["no"] for s in slides.pptx_slides(_open(p), pages="4,9")["slides"]] == [4]
 
 
 def test_pptx_slides_selected_page_still_tracks_key_block_from_first_slide(tmp):
@@ -502,7 +502,7 @@ def test_pptx_slides_selected_page_still_tracks_key_block_from_first_slide(tmp):
     for text in (BEGIN, "A" * 100, END):
         prs.slides.add_slide(prs.slide_layouts[1]).shapes.title.text = text
     prs.save(p)
-    r = DR.pptx_slides(_open(p), pages="2", clean=_redact)
+    r = slides.pptx_slides(_open(p), pages="2", clean=_redact)
     assert [s["no"] for s in r["slides"]] == [2]
     assert r["slides"][0]["texts"] == ["[REDACTED]"]
 
@@ -515,7 +515,7 @@ def test_pptx_slides_non_contiguous_pages_do_not_carry_key_state_across_gap(tmp)
         s.shapes.add_textbox(Inches(1), Inches(1), Inches(4), Inches(1)).text_frame.text = t
     p = tmp / "gap.pptx"
     prs.save(p)
-    r = DR.pptx_slides(_open(p), pages="1,60", clean=_redact)
+    r = slides.pptx_slides(_open(p), pages="1,60", clean=_redact)
     assert "normal" in " ".join({sl["no"]: sl for sl in r["slides"]}[60]["texts"])
 
 
@@ -524,10 +524,10 @@ def test_pptx_slides_non_contiguous_pages_do_not_carry_key_state_across_gap(tmp)
 def test_pdf_pages_default_and_range(tmp):
     p = tmp / "a.pdf"
     _make_pdf(p, n=7)
-    r = DR.pdf_pages(_open(p))
+    r = pdf_text.pdf_pages(_open(p))
     assert r["total"] == 7 and [pg["no"] for pg in r["pages"]] == [1, 2, 3, 4, 5]
     assert r["truncated"] is True and r["pages_remaining"] == 2 and all(pg["text"] == "" and pg["no_text_layer"] for pg in r["pages"])
-    assert [pg["no"] for pg in DR.pdf_pages(_open(p), pages="2-4")["pages"]] == [2, 3, 4]
+    assert [pg["no"] for pg in pdf_text.pdf_pages(_open(p), pages="2-4")["pages"]] == [2, 3, 4]
 
 
 @pytest.mark.parametrize("spec, total, max_count, pages, truncated", [
@@ -538,11 +538,11 @@ def test_pdf_pages_default_and_range(tmp):
     ("1-1000000000000", 1_000_000, 5, [1, 2, 3, 4, 5], True),
 ])
 def test_parse_page_spec(spec, total, max_count, pages, truncated):
-    assert DR._parse_page_spec(spec, total=total, max_count=max_count) == (pages, truncated)
+    assert page_spec._parse_page_spec(spec, total=total, max_count=max_count) == (pages, truncated)
 
 
 def test_scan_pages_with_lookback_is_per_interval():
-    got = DR._scan_pages_with_lookback([1, 300])
+    got = page_spec._scan_pages_with_lookback([1, 300])
     assert got[0] == 1 and 300 in got and 150 not in got and len(got) == 1 + 51
 
 
@@ -551,7 +551,7 @@ def test_scan_pages_with_lookback_is_per_interval():
 def test_file_head_reads_within_cap_and_redacts_nothing_itself(tmp):
     p = tmp / "note.txt"
     p.write_text("hello\nworld\n", encoding="utf-8")
-    assert DR.file_head(_open(p), max_bytes=1024) == {"size": 12, "text": "hello\nworld\n", "truncated": False}
+    assert head.file_head(_open(p), max_bytes=1024) == {"size": 12, "text": "hello\nworld\n", "truncated": False}
 
 
 @pytest.mark.parametrize("encoding, text, cap, expected", [
@@ -563,7 +563,7 @@ def test_file_head_truncates_at_max_bytes(tmp, encoding, text, cap, expected):
     p = tmp / "note.txt"
     raw = text.encode(encoding)
     p.write_bytes(raw)
-    r = DR.file_head(_open(p), max_bytes=cap)
+    r = head.file_head(_open(p), max_bytes=cap)
     assert r["truncated"] is True and r["text"] == expected and r["size"] == len(raw)
 
 
@@ -571,7 +571,7 @@ def test_file_head_truncates_at_max_bytes(tmp, encoding, text, cap, expected):
 def test_file_head_applies_clean(tmp, encoding):
     p = tmp / "note.txt"
     p.write_bytes("架空の設定\npassword=hunter2".encode(encoding))
-    r = DR.file_head(_open(p), clean=_redact)
+    r = head.file_head(_open(p), clean=_redact)
     assert "架空の設定" in r["text"] and "[REDACTED]" in r["text"] and "hunter2" not in r["text"]
 
 
@@ -585,7 +585,7 @@ def test_file_head_read_os_error_carries_read_io_error_code(tmp):
         raise OSError("boom")
 
     f.read = boom_read
-    assert DR.file_head(f) == {"error": "ファイルを開けませんでした", "error_code": "read_io_failed"}
+    assert head.file_head(f) == {"error": "ファイルを開けませんでした", "error_code": "read_io_failed"}
 
 
 # ===== サイズ・時間の上限 =====
@@ -594,17 +594,18 @@ def test_size_limit_blocks_before_opening(tmp, monkeypatch):
     p = tmp / "note.txt"
     p.write_text("x" * 100, encoding="utf-8")
     monkeypatch.setenv("SHERPA_DOC_READ_MAX_BYTES", "10")
-    assert DR.file_head(_open(p)) == {"error": "大きすぎて開けません（サイズ）"}
-    assert DR.xlsx_sheets(_open(p)) == {"error": "大きすぎて開けません（サイズ）"}
+    assert head.file_head(_open(p)) == {"error": "大きすぎて開けません（サイズ）"}
+    assert xlsx.xlsx_sheets(_open(p)) == {"error": "大きすぎて開けません（サイズ）"}
 
 
 def test_size_limit_invalid_env_falls_back_to_default(tmp, monkeypatch):
     p = tmp / "note.txt"
     p.write_text("hello", encoding="utf-8")
     monkeypatch.setenv("SHERPA_DOC_READ_MAX_BYTES", "not-a-number")
-    assert DR.file_head(_open(p)) == {"size": 5, "text": "hello", "truncated": False}
+    assert head.file_head(_open(p)) == {"size": 5, "text": "hello", "truncated": False}
 
 
+@pytest.mark.slow
 def test_xlsx_range_tail_window_does_not_scan_whole_sheet(tmp):
     p = tmp / "big.xlsx"
     wb = Workbook()
@@ -613,7 +614,7 @@ def test_xlsx_range_tail_window_does_not_scan_whole_sheet(tmp):
         ws.append([f"r{i}", "x"])
     wb.save(p)
     t0 = time.time()
-    r = DR.xlsx_range(_open(p), "Sheet", "A59990:B60000", clean=lambda x: x)
+    r = xlsx.xlsx_range(_open(p), "Sheet", "A59990:B60000", clean=lambda x: x)
     assert len(r["rows"]) == 11 and r["rows"][0][0] == "r59989"
     assert time.time() - t0 < 8.0
 
@@ -625,7 +626,7 @@ def test_time_budget_returns_error_instead_of_hanging(tmp, monkeypatch):
         wb.active.append([i, "x"])
     wb.save(p)
     monkeypatch.setenv("SHERPA_DOC_READ_MAX_SECONDS", "0.0001")
-    assert DR.xlsx_range(_open(p), "Sheet", "A2900:B3000", clean=lambda x: x) == DR._TIME_ERROR
+    assert xlsx.xlsx_range(_open(p), "Sheet", "A2900:B3000", clean=lambda x: x) == base._TIME_ERROR
 
 
 # ===== <dimension> 記録が不正・無い・過小なブック =====
@@ -636,10 +637,10 @@ def test_xlsx_range_state_scan_ignores_wrong_dimension_record(tmp):
     _xlsx_with_cells(p, {"AD3": BEGIN, "B5": "MIIEpAIBAAKCAQEAsecretbody", "AD9": END, "A20": "tail"}, title="S")
     q = tmp / "nodim.xlsx"
     _rewrite_sheet_dimension(p, q, b"")
-    r = DR.xlsx_range(_open(q), "S", "A1:B20", clean=_redact)
+    r = xlsx.xlsx_range(_open(q), "S", "A1:B20", clean=_redact)
     assert all("secretbody" not in c for row in r["rows"] for c in row)
-    assert DR.xlsx_sheets(_open(q))["sheets"][0]["max_row"] >= 20
-    r2 = DR.xlsx_range(_open(q), "S", None, clean=_redact)
+    assert xlsx.xlsx_sheets(_open(q))["sheets"][0]["max_row"] >= 20
+    r2 = xlsx.xlsx_range(_open(q), "S", None, clean=_redact)
     assert r2["range"].endswith("20") and len(r2["rows"]) == 20
 
 
@@ -648,7 +649,7 @@ def test_xlsx_range_scans_beyond_recorded_dimension_for_key_state(tmp):
     _xlsx_with_cells(p, {"AD3": BEGIN, "B5": "MIIEpAIBAAKCAQEAsecretbody", "AD9": END}, title="S")
     q = tmp / "small_dim2.xlsx"
     _rewrite_sheet_dimension(p, q, b'<dimension ref="A1:B20"/>')
-    r = DR.xlsx_range(_open(q), "S", "A1:B20", clean=_redact)
+    r = xlsx.xlsx_range(_open(q), "S", "A1:B20", clean=_redact)
     assert all("secretbody" not in c for row in r["rows"] for c in row)
 
 
@@ -657,8 +658,8 @@ def test_xlsx_sheets_and_default_range_ignore_undersized_dimension_record(tmp):
     _xlsx_with_cells(p, {"AD3": "x", "A20": "y"}, title="S")
     q = tmp / "u2.xlsx"
     _rewrite_sheet_dimension(p, q, b'<dimension ref="A1:B20"/>')
-    assert DR.xlsx_sheets(_open(q))["sheets"][0]["max_col"] == 30
-    assert DR.xlsx_range(_open(q), "S", None, clean=lambda x: x)["range"] == "A1:AD20"
+    assert xlsx.xlsx_sheets(_open(q))["sheets"][0]["max_col"] == 30
+    assert xlsx.xlsx_range(_open(q), "S", None, clean=lambda x: x)["range"] == "A1:AD20"
 
 
 def test_xlsx_sheets_dimension_calculation_respects_time_budget(tmp, monkeypatch):
@@ -670,7 +671,7 @@ def test_xlsx_sheets_dimension_calculation_respects_time_budget(tmp, monkeypatch
     q = tmp / "d2.xlsx"
     _rewrite_sheet_dimension(p, q, b"")
     monkeypatch.setenv("SHERPA_DOC_READ_MAX_SECONDS", "0.0001")
-    r = DR.xlsx_sheets(_open(q))
+    r = xlsx.xlsx_sheets(_open(q))
     assert r["sheets"][0]["name"] == "Sheet" and r["sheets"][0]["dims_estimated"]
     assert "max_row" not in r["sheets"][0]       # 記録が無い＝不明（0 行と偽らない）
 
@@ -684,7 +685,7 @@ def test_xlsx_sheets_time_budget_is_shared_across_sheets_and_checked_every_row(t
             ws.append(["x"] * 300)
     wb.save(p)
     monkeypatch.setenv("SHERPA_DOC_READ_MAX_SECONDS", "0.00001")
-    r = DR.xlsx_sheets(_open(p))
+    r = xlsx.xlsx_sheets(_open(p))
     assert [sh["name"] for sh in r["sheets"]] == ["Sheet", "S1", "S2"]
     assert all(sh.get("dims_estimated") for sh in r["sheets"])
 
@@ -698,11 +699,11 @@ def test_xlsx_sheets_recorded_dims_survive_workbook_reset(tmp, monkeypatch, prio
         wb.active.append(["a", "b", "c"])
     wb.save(p)
     if prior_range_read:
-        assert len(DR.xlsx_range(_open(p), "Sheet", "A1:C1", clean=lambda x: x)["rows"]) == 1
+        assert len(xlsx.xlsx_range(_open(p), "Sheet", "A1:C1", clean=lambda x: x)["rows"]) == 1
     else:
-        assert DR.xlsx_sheets(_open(p))["sheets"][0]["max_row"] == 29
+        assert xlsx.xlsx_sheets(_open(p))["sheets"][0]["max_row"] == 29
     monkeypatch.setenv("SHERPA_DOC_READ_MAX_SECONDS", "0.00001")
-    r = DR.xlsx_sheets(_open(p))
+    r = xlsx.xlsx_sheets(_open(p))
     assert r["sheets"][0]["dims_estimated"] and r["sheets"][0]["max_row"] == 29
 
 
@@ -717,10 +718,10 @@ def test_cached_load_reuses_object_for_same_file_and_reloads_after_modified(tmp)
         calls.append(f)
         return object()
 
-    obj1 = DR._cached_load(_open(p), loader)
-    assert DR._cached_load(_open(p), loader) is obj1 and len(calls) == 1
+    obj1 = base._cached_load(_open(p), loader)
+    assert base._cached_load(_open(p), loader) is obj1 and len(calls) == 1
     os.utime(p, (os.stat(p).st_atime, os.stat(p).st_mtime + 5))
-    assert DR._cached_load(_open(p), loader) is not obj1 and len(calls) == 2
+    assert base._cached_load(_open(p), loader) is not obj1 and len(calls) == 2
 
 
 class _FakeLoaded:
@@ -733,37 +734,37 @@ class _FakeLoaded:
 
 
 def test_cache_eviction_does_not_close_object_still_held_by_another_caller(tmp):
-    DR._cache.clear()
+    base._cache.clear()
     p_a = tmp / "a.xlsx"
     _make_xlsx(p_a)
-    held = DR._cached_load(_open(p_a), _FakeLoaded)
+    held = base._cached_load(_open(p_a), _FakeLoaded)
     for i in range(9):                           # LRU（8 件）から A を追い出す
         p_b = tmp / f"b{i}.xlsx"
         _make_xlsx(p_b)
-        DR._cached_load(_open(p_b), _FakeLoaded)
+        base._cached_load(_open(p_b), _FakeLoaded)
     assert held.closed is False
 
 
 def test_cache_eviction_does_not_break_concurrent_workbook_read(tmp):
-    DR._cache.clear()
+    base._cache.clear()
     p_a = tmp / "a.xlsx"
     _make_xlsx(p_a, rows=3, cols=2)
-    held = DR._cached_load(_open(p_a), DR._load_workbook)
+    held = base._cached_load(_open(p_a), xlsx._load_workbook)
     for i in range(9):
         p_b = tmp / f"b{i}.xlsx"
         _make_xlsx(p_b)
-        DR._cached_load(_open(p_b), DR._load_workbook)
+        base._cached_load(_open(p_b), xlsx._load_workbook)
     rows = [list(row) for row in held["Sheet1"].iter_rows(values_only=True)]
     assert rows == [["r1c1", "r1c2"], ["r2c1", "r2c2"], ["r3c1", "r3c2"]]
 
 
 def test_cache_skips_large_inputs(tmp, monkeypatch):
-    monkeypatch.setattr(DR, "_CACHE_ENTRY_MAX_BYTES", 10)
-    DR._cache.clear()
+    monkeypatch.setattr(base, "_CACHE_ENTRY_MAX_BYTES", 10)
+    base._cache.clear()
     p = tmp / "x.docx"
     docx.Document().save(p)
-    DR.docx_paragraphs(_open(p))
-    assert not DR._cache
+    word.docx_paragraphs(_open(p))
+    assert not base._cache
 
 
 # ===== 黙って落とさない（COD-25 B）=====
@@ -776,10 +777,10 @@ def test_xlsx_range_marks_formula_without_saved_value(tmp):
     ws["A1"] = "=1+1"  # 保存値（キャッシュ）の無い数式
     ws["C1"] = "x"
     wb.save(p)
-    DR._cache.clear()
+    base._cache.clear()
     for _ in range(2):  # 2 回目はキャッシュ命中で入力が閉じられる
-        r = DR.xlsx_range(_open(p), "S", "A1:C1")
-        assert r["rows"] == [[DR._FORMULA_NO_VALUE, "", "x"]] and r["formula_no_value"] == 1
+        r = xlsx.xlsx_range(_open(p), "S", "A1:C1")
+        assert r["rows"] == [[xlsx._FORMULA_NO_VALUE, "", "x"]] and r["formula_no_value"] == 1
 
 
 def test_pptx_reads_group_shapes_and_counts_unread_pictures(tmp):
@@ -793,7 +794,7 @@ def test_pptx_reads_group_shapes_and_counts_unread_pictures(tmp):
     Image.new("RGB", (4, 4)).save(png)
     slide.shapes.add_picture(str(png), 0, 0)
     prs.save(p)
-    s = DR.pptx_slides(_open(p))["slides"][0]
+    s = slides.pptx_slides(_open(p))["slides"][0]
     assert "group-inner-text" in s["texts"] and s["unread_shapes"] == 1
 
 
@@ -834,7 +835,7 @@ def test_docx_reads_header_footnote_textbox_and_nested_table(tmp):
         '<w:p><w:r><w:t>box-text</w:t></w:r></w:p></w:txbxContent></w:pict></w:r>'))
     d.save(p)
     _docx_add_footnotes(p)
-    r = DR.docx_paragraphs(_open(p))
+    r = word.docx_paragraphs(_open(p))
     assert r["headers_footers"][0]["text"].strip() == "header-text"
     assert sorted(r["textboxes"]) == ["box-text", "hdr-box"]
     assert [n["text"] for n in r["footnotes"]] == ["footnote-body"]
@@ -844,9 +845,9 @@ def test_docx_reads_header_footnote_textbox_and_nested_table(tmp):
 def test_pdf_pages_reports_invalid_and_out_of_range_page_spec(tmp):
     p = tmp / "a.pdf"
     _make_pdf(p, n=3)
-    e = DR.pdf_pages(_open(p), pages="9")
+    e = pdf_text.pdf_pages(_open(p), pages="9")
     assert "error" in e and e["pages_ignored"] == ["9"]
-    r = DR.pdf_pages(_open(p), pages="2,9,abc")
+    r = pdf_text.pdf_pages(_open(p), pages="2,9,abc")
     assert [pg["no"] for pg in r["pages"]] == [2] and r["pages_ignored"] == ["9", "abc"]
 
 
@@ -862,17 +863,17 @@ def test_pptx_smartart_is_counted_unread_when_not_readable(tmp):
         '<p:xfrm><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></p:xfrm><a:graphic>'
         '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"/></a:graphic></p:graphicFrame>'))
     prs.save(p)
-    assert DR.pptx_slides(_open(p))["slides"][0]["unread_shapes"] == 1
+    assert slides.pptx_slides(_open(p))["slides"][0]["unread_shapes"] == 1
 
 
 def test_page_spec_reports_invalid_parts_after_the_cap():
-    _nos, trunc, err, notes = DR._resolve_pages("1-20,abc,500", 100, "1-5", 5, 10)
+    _nos, trunc, err, notes = page_spec._resolve_pages("1-20,abc,500", 100, "1-5", 5, 10)
     assert trunc and err is None and notes["pages_ignored"] == ["abc", "500"] and notes["pages_capped"] == 10
 
 
 def test_xlsx_range_clips_when_last_row_overflows_char_cap(tmp, monkeypatch):
-    monkeypatch.setattr(DR, "_XLSX_TOTAL_CHARS_MAX", 150)
+    monkeypatch.setattr(xlsx, "_XLSX_TOTAL_CHARS_MAX", 150)
     p = tmp / "big.xlsx"
     _xlsx_with_cells(p, {"A1": "x" * 100, "A2": "y" * 100})
-    r = DR.xlsx_range(_open(p), "Sheet1", "A1:A2")
+    r = xlsx.xlsx_range(_open(p), "Sheet1", "A1:A2")
     assert r["size_clipped"] is True and r["truncated"] is True and len(r["rows"]) == 1 and r["range"] == "A1:A1"

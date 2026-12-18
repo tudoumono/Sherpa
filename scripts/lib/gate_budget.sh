@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 単体+契約テストを壁時計予算付きで実行する共通ヘルパ（`make gate-merge`／`make gate-ci` で
+# 単体+契約テスト（印 slow を除く）を壁時計予算付きで実行する共通ヘルパ（`make gate-merge`／`make gate-ci` で
 # 重複させないための source 専用ファイル）。呼び出し元は bash（`set -o pipefail` 前提）で
 # `. scripts/lib/gate_budget.sh` してから `gate_run_unit_contract_budgeted "$PY"` を呼ぶ。
 #
@@ -15,13 +15,13 @@ gate_run_unit_contract_budgeted() {
   # 置くと errexit で赤の瞬間に関数ごと即終了し、下の所要秒数・終了コードの表示に到達しない。
   # if の条件式に置くことで errexit の対象から外し、赤でも必ず結果行を出してから非ゼロで返す。
   local rc
-  if SHERPA_USE_FIXTURES=1 "$py" -m pytest tests/unit tests/contract -q; then
+  if SHERPA_USE_FIXTURES=1 "$py" -m pytest tests/unit tests/contract -m "not slow" -q -rs; then
     rc=0
   else
     rc=$?
   fi
   local elapsed=$((SECONDS - start))
-  echo "単体+契約: ${elapsed}s（予算 ${budget}s・pytest 終了コード ${rc}）"
+  echo "単体+契約: ${elapsed}s（slow を除く・予算 ${budget}s・pytest 終了コード ${rc}）"
   if [ "$elapsed" -gt "$budget" ]; then
     echo "NG: 単体+契約の壁時計が予算 ${budget}s を超えました（${elapsed}s）"
     [ "$rc" -eq 0 ] && rc=1

@@ -6,12 +6,14 @@ import os
 import uuid
 
 import pytest
+from sherpa import scope_sel
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 os.environ.setdefault("SHERPA_DISABLE_EMBED", "1")
 from sherpa import mcp_server as M  # noqa: E402
 from sherpa import path_rules, store, tool_call_log, tool_dispatch, worlds  # noqa: E402
-from sherpa.ingest import worker  # noqa: E402
+from sherpa.ingest.runs import ledger_rows  # noqa: E402
+from tests._replace_row import offline_row   # noqa: E402
 
 pytestmark = pytest.mark.unit
 
@@ -50,30 +52,29 @@ def make_world(monkeypatch, tmp_path):
 
     yield _make
     for wid in created:
-        store.replace_documents(wid, [])
+        store.replace_documents(wid, [], row=offline_row(wid))
         with store._connect() as c:
             c.execute("DELETE FROM ingest_runs WHERE version=%s", (wid,))
 
 
 def _ingest(wid):
-    store.replace_documents(wid, worker._ledger_rows(wid))
-
-
-@pytest.fixture(autouse=True)
-def _reset_dedup():
-    M._seen_tool_calls.clear()
-    yield
-    M._seen_tool_calls.clear()
+    store.replace_documents(wid, ledger_rows._ledger_rows(wid), row=offline_row(wid))
 
 
 def _run_for(wid):
-    return lambda args: tool_dispatch.run_tool("glob_search", args, wid, None)[0]
+    return lambda args: tool_dispatch.run_tool("glob_search", args, wid, scope_sel.ALL)[0]
 
 
 def _call(args):
     resp = M.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                      "params": {"name": "glob_search", "arguments": args}})
     return json.loads(resp["result"]["content"][0]["text"])
+
+
+def _full(args):
+    """同じ呼び出しの短い返し（`same_as_call`）なら、添えられた取り直しの呼び出しで全文を取る。"""
+    r = _call(args)
+    return _call(r["refetch"]["arguments"]) if "same_as_call" in r else r
 
 
 def _take_all(call, pattern="*.jcl"):
@@ -126,22 +127,24 @@ def test_歩いたときは_generation_が_walk_で_notice(make_world):
     assert got == names
 
 
-def test_エラーの後の取り直しは重複扱いにならず_ふつうの同じ呼び出しは今どおり(make_world):
+def test_同じ呼び出しは毎回結果を返し_エラーの後の取り直しも先頭から取れる(make_world):
     wid, _ = make_world()
-    gen = _call({"pattern": "*.jcl"})["generation"]
-    assert _call({"pattern": "*.jcl"})["error"] == "duplicate_tool_call"
+    first = _call({"pattern": "*.jcl"})
+    gen = first["generation"]
+    second = _call({"pattern": "*.jcl"})
+    assert second["same_as_call"] and _call(second["refetch"]["arguments"])["paths"] == first["paths"]
     _ingest(wid)
     assert _call({"pattern": "*.jcl", "offset": 200, "generation": gen})["error"] == "glob_generation_mismatch"
     again = _call({"pattern": "*.jcl"})
     assert "paths" in again and again["generation"] != gen
-    assert _call({"pattern": "*.jcl"})["error"] == "duplicate_tool_call"
+    assert _call({"pattern": "*.jcl"})["summary"]["generation"] == again["generation"]
 
 
-def test_generation_なしのエラーの後の先頭からの同じ呼び出しは重複のまま(make_world):
+def test_generation_なしのエラーの後も先頭からの同じ呼び出しは結果を返す(make_world):
     make_world()
-    assert "paths" in _call({"pattern": "*.jcl"})
+    first = _call({"pattern": "*.jcl"})
     assert _call({"pattern": "*.jcl", "offset": 200})["error"] == "glob_generation_required"
-    assert _call({"pattern": "*.jcl"})["error"] == "duplicate_tool_call"
+    assert _full({"pattern": "*.jcl"})["paths"] == first["paths"]
 
 
 def test_最後のクリップを超えても構造が残り_続きを取り切れる(make_world, monkeypatch):
@@ -150,8 +153,7 @@ def test_最後のクリップを超えても構造が残り_続きを取り切�
     first = _call({"pattern": "*.jcl"})
     assert "text" not in first and first["count"] == _N and first["generation"].startswith(first["ledger_at"] + "#")
     assert first["truncated"] and first["next_offset"] == len(first["paths"]) < 200
-    M._seen_tool_calls.clear()
-    got, _, _ = _take_all(_call)
+    got, _, _ = _take_all(_full)
     assert got == names
 
 
@@ -160,6 +162,28 @@ def test_1パスが予算より大きいと続きの位置を返さず予算不�
     make_world(n=5, pad="d" * 200 + "/" + "e" * 200 + "/" + "g" * 200 + "/")
     r = _call({"pattern": "*.jcl"})
     assert r["error"] == "tool_result_budget_too_small" and "next_offset" not in r
+
+
+def _exclude_env(monkeypatch, wid, path):
+    from sherpa import path_rules
+    monkeypatch.setenv(path_rules.ENV_KEY, json.dumps({wid: [{"path": path, "kind": "exclude"}]}))
+
+
+def test_ページの間で除外の規則を保存すると続きは_generation_違いのエラー(make_world, monkeypatch):
+    wid, names = make_world()
+    first = _call({"pattern": "*.jcl"})
+    _exclude_env(monkeypatch, wid, names[0])
+    r = _call({"pattern": "*.jcl", "offset": first["next_offset"], "generation": first["generation"]})
+    assert r["error"] == "glob_generation_mismatch"
+
+
+def test_ページの間で範囲の外でも読む優先を保存すると続きは_generation_違いのエラー(make_world, monkeypatch):
+    from sherpa import path_rules
+    wid, names = make_world()
+    first = _call({"pattern": "*.jcl"})
+    monkeypatch.setenv(path_rules.ENV_KEY, json.dumps({wid: [{"path": "top", "kind": "priority", "outside_scope": True}]}))
+    r = _call({"pattern": "*.jcl", "offset": first["next_offset"], "generation": first["generation"]})
+    assert r["error"] == "glob_generation_mismatch"
 
 
 @pytest.fixture
@@ -189,13 +213,6 @@ def test_1ページ目の後に除外の規則を保存すると続きは_genera
     assert names[0] not in again["paths"] and again["generation"] != first["generation"]
 
 
-def test_pattern_の表記と_offset_0_の_generation_が違っても同じ検索は重複(make_world):
-    make_world()
-    assert "paths" in _call({"pattern": "*.jcl"})
-    assert _call({"pattern": " *.JCL ", "generation": "stale"})["error"] == "duplicate_tool_call"
-    assert _call({"pattern": " *.JCL ", "offset": 0, "generation": "stale"})["error"] == "duplicate_tool_call"
-
-
 def test_1ページ目の後に範囲を広げる優先を保存すると続きは_generation_違いのエラー(make_world, save_exclude):
     wid, names = make_world()
     run = _run_for(wid)
@@ -203,15 +220,6 @@ def test_1ページ目の後に範囲を広げる優先を保存すると続き�
     save_exclude(wid, names[0], kind=path_rules.KIND_PRIORITY, outside_scope=True)
     r = run({"pattern": "*.jcl", "offset": first["next_offset"], "generation": first["generation"]})
     assert r["error"] == "glob_generation_mismatch"
-
-
-def test_同じ_generation_で_offset_の型が違っても同じページは重複(make_world):
-    make_world()
-    gen = _call({"pattern": "*.jcl"})["generation"]
-    assert "paths" in _call({"pattern": "*.jcl", "offset": 200, "generation": gen})
-    assert _call({"pattern": "*.jcl", "offset": "200", "generation": gen})["error"] == "duplicate_tool_call"
-    assert _call({"pattern": "**/*.jcl"})["error"] == "duplicate_tool_call"   # スラッシュなしは検索で **/ を補う
-    assert _call({"pattern": "*.jcl", "unused": 1})["error"] == "duplicate_tool_call"   # 検索が使わない引数は同じ検索
 
 
 def test_歩いたときもページの間で除外の規則を保存すると続きは_generation_違いのエラー(make_world, save_exclude):

@@ -1,12 +1,12 @@
 """旧Office前段変換のoriginal/normalized来歴を分離して保持する。"""
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from .. import file_hash
+from ..canonical_json import stable_id as _stable_id
 from . import evidence_ir
 
 
@@ -14,11 +14,7 @@ LEGACY_PROVENANCE_ADAPTER_VERSION = "legacy-provenance-adapter-v2"
 
 
 def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        while block := stream.read(1024 * 1024):
-            digest.update(block)
-    return "sha256:" + digest.hexdigest()
+    return "sha256:" + file_hash.sha256_hex(path)
 
 
 def build(original: str | Path, normalized: str | Path, notes: list[str]) -> dict[str, Any]:
@@ -45,11 +41,6 @@ def build(original: str | Path, normalized: str | Path, notes: list[str]) -> dic
         "fidelity_status": "not_verified",
         "locator_basis": "normalized_artifact",
     }
-
-
-def _stable_id(prefix: str, *parts: Any) -> str:
-    payload = json.dumps(parts, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return f"{prefix}:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 
 def apply_to_evidence(ir: evidence_ir.EvidenceIR, provenance: dict[str, Any]) -> None:

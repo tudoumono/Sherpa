@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from sherpa.ingest.arms import legacy_convert
+from sherpa.ingest.arms.legacy_convert import soffice
 
 _SPEC = importlib.util.spec_from_file_location(
     "lo_timeout_report", Path(__file__).resolve().parents[2] / "scripts" / "lo_timeout_report.py")
@@ -48,7 +48,8 @@ def test_scan_biff_counts_sheets_and_rows_from_records():
     assert REPORT.scan_biff(b"\x85\x00\xff\xff") == (1, 0)           # 長さが残りを超える記録でも落ちない
 
 
-@pytest.mark.skipif(not legacy_convert.soffice_available(), reason="soffice が無い")
+@pytest.mark.slow
+@pytest.mark.skipif(not soffice.soffice_available(), reason="soffice が無い")
 def test_xls_shape_reads_a_real_xls(tmp_path):
     import subprocess
 
@@ -61,7 +62,7 @@ def test_xls_shape_reads_a_real_xls(tmp_path):
         for r in range(30):
             sheet.write_number(r, 0, r)
     wb.close()
-    subprocess.run([legacy_convert._soffice_bin(), "--headless", "--convert-to", "xls", "--outdir", str(tmp_path / "o"),
+    subprocess.run([soffice._soffice_bin(), "--headless", "--convert-to", "xls", "--outdir", str(tmp_path / "o"),
                     f"-env:UserInstallation={(tmp_path / 'p').as_uri()}", str(src)],
                    check=True, capture_output=True, timeout=120)
     assert REPORT.xls_shape(tmp_path / "o" / "src.xls") == (2, 60)

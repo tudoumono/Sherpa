@@ -9,19 +9,20 @@ grep・ES・list_docs・read_around に対する硬いフィルタとして適�
 
 適用しない対象: グラフ traversal（言及エッジが資料とコードを繋ぐため。`applies_to_lens()` が qa/author のみ真）・
 個人ファイル（workspace）検索（共有 KB の層フィルタと無関係）。
-`doc_kinds` 以外の sherpa モジュールを import しない葉ノード。
+`doc_kinds`・`answer_kinds` 以外の sherpa モジュールを import しない葉ノード。
 設計: docs/design/scope.md「層（layer＝`docs`/`code`/`both`）——同名で別物の列に注意」
 """
 from __future__ import annotations
 
 from pathlib import Path
 
+from . import answer_kinds
 from .doc_kinds import CODE_EXT
 
 LAYERS = ("docs", "code", "both")
 
 # 層フィルタが実効しないレンズ
-_LENS_NOT_APPLIED = frozenset({"impact", "troubleshoot"})
+_LENS_NOT_APPLIED = frozenset(k.name for k in answer_kinds.KINDS if not k.layer_applies)
 
 
 def normalize_layer(layer) -> str:
@@ -68,7 +69,7 @@ def in_layer_row(row: dict, layer) -> bool:
 
 
 def es_filter(layer):
-    """`es_index.search()`/`search_knn_only()` 用の層フィルタ節。`"both"` は `None`（フィルタなし）。
+    """`es.search.search()`/`search_knn_only()` 用の層フィルタ節。`"both"` は `None`（フィルタなし）。
 
     拡張子でなく確定判定（索引時に保存した `branch`＝`"source"` が code、それ以外が docs）で絞る。
     """
@@ -93,11 +94,11 @@ def effective_layer(scope_meta, lens: str):
 
 
 def scope_with_layer(scope_meta, *, world: str, lens: str) -> dict:
-    """`scope_meta`（None なら既定 world 全体／both）に `layer_applied` を足した新しい dict を返す（元は変更しない）。
+    """`scope_meta`（None なら範囲なし（未選択）／both）に `layer_applied` を足した新しい dict を返す（元は変更しない）。
 
     返す dict の `layer` は要求された元の値のまま。
     """
-    sm = dict(scope_meta) if scope_meta else {"world": world, "scope_paths": [], "source": "all",
+    sm = dict(scope_meta) if scope_meta else {"world": world, "scope_paths": [], "source": "none",
                                               "layer": "both"}
     sm["layer_applied"] = applies_to_lens(lens)
     return sm

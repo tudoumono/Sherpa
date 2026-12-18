@@ -7,6 +7,7 @@ import json
 import pytest
 
 from sherpa import path_rules as PR
+from sherpa import scope_sel
 
 WORLD = "prrv3"
 
@@ -67,19 +68,20 @@ def test_filter_leaves_a_clean_result_untouched():
 
 def test_run_tool_graph_run_and_mcp_boundaries_apply_the_filter(monkeypatch):
     """境界（run_tool・graph_tools.run・MCP の応答・チャットの確定）が、資料を指す欄の漏れを最後に落とす。"""
-    from sherpa import chat_service, graph_tools
-    from sherpa.parts.read import tools
+    from sherpa import chat_finalize, graph_tools
+    from sherpa.parts.read.kb_tools import dispatch
     leak = {"hits": [{"path": "ZZold/a.md"}, {"path": "ZZnew/ok.md"}], "count": 2}
-    monkeypatch.setattr(tools, "_run_tool_inner", lambda *a, **k: (copy.deepcopy(leak), {"ZZold/a.md", "ZZnew/ok.md"},
-                                                                  [{"doc_id": "ZZold/a.md"}], [{"path": "ZZold/z"}]))
-    res, docs, cites, cards = tools.run_tool("ripgrep_search", {}, WORLD, None)
+    assert dispatch.run_tool.__wrapped__ is not None                           # run_tool はこの網で包まれている
+    wrapped = PR.filtered_tool(lambda *a, **k: (copy.deepcopy(leak), {"ZZold/a.md", "ZZnew/ok.md"},
+                                                [{"doc_id": "ZZold/a.md"}], [{"path": "ZZold/z"}]))
+    res, docs, cites, cards = wrapped("ripgrep_search", {}, WORLD, None)
     assert res["hits"] == [{"path": "ZZnew/ok.md"}] and res["count"] == 1
     assert docs == {"ZZnew/ok.md"} and cites == [] and cards == []
     monkeypatch.setattr(graph_tools, "_run", lambda *a, **k: copy.deepcopy(leak))
-    assert graph_tools.run("graph_resolve", {}, WORLD, None)["hits"] == [{"path": "ZZnew/ok.md"}]
+    assert graph_tools.run("graph_resolve", {}, WORLD, scope_sel.ALL)["hits"] == [{"path": "ZZnew/ok.md"}]
     env = {"scope": {"world": WORLD}, "data": {"items": [{"path": "ZZold/a.md"}]}, "sources": [{"doc_id": "ZZold/a.md"}],
            "headline": "x"}
-    out = chat_service._finalize(env, {"lens": "qa", "reason": "r"})
+    out = chat_finalize._finalize(env, {"lens": "qa", "reason": "r"})
     assert out["data"]["items"] == [] and out["sources"] == []
     from sherpa import mcp_server
     monkeypatch.setenv("SHERPA_MCP_WORLD", WORLD)
@@ -88,18 +90,6 @@ def test_run_tool_graph_run_and_mcp_boundaries_apply_the_filter(monkeypatch):
     r = mcp_server._handle_tool_call(1, {"name": "ripgrep_search", "arguments": {"query": "x"}})
     text = json.dumps(r, ensure_ascii=False)
     assert "ZZold" not in text and "ZZnew/ok.md" in text
-
-
-# ---- 簡易チャットの出典の注記 ----
-
-def test_simple_chat_sources_keep_the_outside_scope_note(monkeypatch):
-    from sherpa import simple_chat
-    monkeypatch.setenv(PR.ENV_KEY, json.dumps({WORLD: [{"path": "ZZcommon", "kind": "priority", "outside_scope": True}]}))
-    monkeypatch.setattr(simple_chat, "verify_doc_exists", lambda *a, **k: True)
-    state = simple_chat.LoopState()
-    state.touched_docs = ["ZZcommon/r.md", "ZZsysB/n.md"]
-    got = simple_chat.verify_sources(state, WORLD, ["ZZsysB"])
-    assert got == [{"doc_id": "ZZcommon/r.md", "note": PR.NOTE_OUTSIDE_SCOPE}, {"doc_id": "ZZsysB/n.md"}]
 
 
 # ---- Codex のサンドボックス: 派生物の全部 ----
@@ -130,11 +120,11 @@ def test_graph_tools_edge_evidence_drops_stored_overflow_when_rules_exist():
     raw = {"type": "INVOKES", "from": "a", "to": "b", "doc": "ZZnew/a.cbl", "line": 1, "via": "call", "sources_overflow": 4,
            "sources": json.dumps([{"via": "call", "doc_id": "ZZnew/a.cbl", "file": "ZZnew/a.cbl"},
                                   {"via": "call", "doc_id": "ZZold/b.cbl", "file": "ZZold/b.cbl"}])}
-    ev = graph_tools._edge_evidence([raw], ["c0", "c1"], None, 3)
+    ev = graph_tools._edge_evidence([raw], ["c0", "c1"], scope_sel.ALL, 3)
     assert ev[0]["sources_overflow_count"] == 4                                   # 設定が無ければ従来どおり
     token = graph_tools._RULES.set(PR.rules_for(WORLD))
     try:
-        ev = graph_tools._edge_evidence([raw], ["c0", "c1"], None, 3)
+        ev = graph_tools._edge_evidence([raw], ["c0", "c1"], scope_sel.ALL, 3)
     finally:
         graph_tools._RULES.reset(token)
     assert [x["doc_id"] for x in ev[0]["sources"]] == ["ZZnew/a.cbl"] and ev[0]["sources_overflow_count"] == 0

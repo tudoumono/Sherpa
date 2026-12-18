@@ -18,7 +18,7 @@ import pytest
 
 from _common import _sfx, _try_init
 from sherpa import api, store
-from sherpa.store import usage as U
+from sherpa.store.usage_agg import vocab, base, turn_sql, round_sql, answer_sql; from sherpa import stop_kind as sherpa_stop_kind
 from sherpa.store import turn_metrics as TM
 
 _JST = timezone(timedelta(hours=9))
@@ -130,10 +130,10 @@ def _lim_int(f):
 
 def _old_limit_cols():
     cols = []
-    for f in U._USAGE_LIMIT_INT_FIELDS:
+    for f in vocab._USAGE_LIMIT_INT_FIELDS:
         cols += [f"COUNT(*) FILTER (WHERE {_lim_int(f)} > 0) AS {f}_turns",
                  f"COALESCE(SUM({_lim_int(f)}), 0) AS {f}_total"]
-    for f in U._USAGE_LIMIT_BOOL_FIELDS:
+    for f in vocab._USAGE_LIMIT_BOOL_FIELDS:
         cols.append(f"COUNT(*) FILTER (WHERE (answer->'limits'->>'{f}') = 'true') AS {f}_turns")
     return ", ".join(cols)
 
@@ -159,7 +159,7 @@ _OLD_ROUND_SQL = (
 
 
 def _old(c, tail, s, e):
-    return c.execute(U._USAGE_TURN_CTE + " " + tail, (s, e, s, e)).fetchall()
+    return c.execute(answer_sql._USAGE_TURN_CTE + " " + tail, (s, e, s, e)).fetchall()
 
 
 def _norm(rows):
@@ -170,7 +170,7 @@ def test_new_aggregation_matches_old_except_failed_turn_tokens():
     if not _try_init():
         pytest.skip("DB down")
     s = _seed_dataset()
-    start, end, _ = U._usage_period(time_from=_FROM, time_to=_TO)
+    start, end, _ = base._usage_period(time_from=_FROM, time_to=_TO)
     new = store.usage_stats(time_from=_FROM, time_to=_TO)
     mine = set(s.users)
     with store._connect() as c:
@@ -184,12 +184,12 @@ def test_new_aggregation_matches_old_except_failed_turn_tokens():
                             "  CASE WHEN jsonb_typeof(answer->'sources')='array' THEN jsonb_array_length(answer->'sources') ELSE 0 END = 0) AS z "
                             "FROM turns WHERE turn_created_at >= %s AND turn_created_at < %s GROUP BY user_id", start, end)
         old_stop = c.execute(
-            U._USAGE_TURN_CTE + " SELECT CASE WHEN answer->>'stop_kind' = ANY(%s) THEN answer->>'stop_kind' ELSE 'unknown' END AS k, "
+            answer_sql._USAGE_TURN_CTE + " SELECT CASE WHEN answer->>'stop_kind' = ANY(%s) THEN answer->>'stop_kind' ELSE 'unknown' END AS k, "
             "COUNT(*) AS n FROM turns WHERE turn_created_at >= %s AND turn_created_at < %s AND answer IS NOT NULL "
             "AND lens IS DISTINCT FROM 'clarify' AND answer->>'stop_kind' IS DISTINCT FROM 'stopped_by_user' GROUP BY 1",
-            (start, end, list(U.stop_kind.STOP_KINDS), start, end)).fetchall()
+            (start, end, list(sherpa_stop_kind.STOP_KINDS), start, end)).fetchall()
         old_limits = c.execute(
-            U._USAGE_TURN_CTE + " SELECT COALESCE(answer->'usage'->>'provider','unknown') AS provider, COUNT(*) AS turns, "
+            answer_sql._USAGE_TURN_CTE + " SELECT COALESCE(answer->'usage'->>'provider','unknown') AS provider, COUNT(*) AS turns, "
             + _old_limit_cols() + " FROM turns WHERE turn_created_at >= %s AND turn_created_at < %s AND answer IS NOT NULL "
             "AND lens IS DISTINCT FROM 'clarify' GROUP BY provider ORDER BY turns DESC", (start, end, start, end)).fetchall()
         tok_where = " WHERE turn_created_at >= %s AND turn_created_at < %s AND jsonb_typeof(answer->'usage')='object' "
@@ -227,7 +227,7 @@ def test_new_aggregation_matches_old_except_failed_turn_tokens():
     assert {r["stop_kind"]: r["turns"] for r in new["stop_kinds"]} == {r["k"]: r["n"] for r in old_stop}
     by_provider = lambda rows: sorted(rows, key=lambda r: r["provider"])  # noqa: E731
     assert by_provider(new["limits"]["by_provider"]) == by_provider(
-        [U._usage_limits_provider_row(r) for r in old_limits])
+        [vocab._usage_limits_provider_row(r) for r in old_limits])
     # トークン: 失敗ターン（usage=0・activity に実消費）だけ新が多い＝それ以外は一致。
     # 失敗ターンの実消費を数えるのは意図した変更（activity 優先）。
     extra = {"input": 500, "cached_input": 100, "output": 50, "reasoning_output": 7}
@@ -287,11 +287,11 @@ def test_round_matching_equals_old_lateral_query():
             store.add_usage_event(kind="chat-round", provider="codex", model="m1", input_tokens=1, output_tokens=1,
                                   user_id=s.users[0], world="w", ts=s.time_of(mid) + timedelta(seconds=o),
                                   conversation_id=cid, meta={"round": n, "verdict": "sufficient", "stop": "sufficient"})
-    start, end, _ = U._usage_period(time_from=_FROM, time_to=_TO)
+    start, end, _ = base._usage_period(time_from=_FROM, time_to=_TO)
     with store._connect() as c:
         old = c.execute(_OLD_ROUND_SQL, (start, start, end)).fetchall()
-        U._build_usage_turns(c, start, end, with_next=True)
-        U._build_usage_rounds(c, start)
+        turn_sql._build_usage_turns(c, start, end, with_next=True)
+        round_sql._build_usage_rounds(c, start)
         new = c.execute("SELECT turn_message_id, w, depth FROM usage_rounds WHERE per_turn").fetchall()
 
     # 巡 → 所属ターンの返答の対応（ターンごとの巡数と深さ）が旧 LATERAL 版と一致する

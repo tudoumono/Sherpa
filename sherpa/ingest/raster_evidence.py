@@ -2,21 +2,16 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
 from typing import Any
 
 from .. import json_io
+from ..canonical_json import stable_id as _stable_id
 from . import evidence_ir
 
 
 RASTER_ADAPTER_VERSION = "raster-evidence-adapter-v1"
 SUPPORTED_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg"})
-
-
-def _stable_id(prefix: str, *parts: Any) -> str:
-    payload = json.dumps(parts, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return f"{prefix}:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 
 def _image_metadata(path: Path) -> dict[str, Any]:

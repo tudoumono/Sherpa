@@ -44,7 +44,7 @@ def _fake_path_codex(tmp_path: Path, version: str, npm_like: bool = False) -> Pa
     js.parent.mkdir(parents=True, exist_ok=True)
     js.write_text(f"#!/usr/bin/env bash\necho 'codex-cli {version}'\n", encoding="utf-8")
     js.chmod(0o755)
-    vendor = pkg / "node_modules" / "@openai" / "codex-linux-x64" / "vendor" / "x86_64-unknown-linux-musl"
+    vendor = pkg / "node_modules" / "@openai" / "codex-host" / "vendor" / _host_triple()
     for rel in ("bin/codex", "bin/codex-code-mode-host", "codex-path/rg", "codex-resources/zsh/bin/zsh",
                 "codex-resources/bwrap"):
         q = vendor / rel
@@ -72,7 +72,7 @@ def test_sha256_mismatch_and_unreachable_source_refuse_to_install(tmp_path):
     repo = _make_repo_skeleton(tmp_path)
     fixture_dir = tmp_path / "fixture" / f"rust-v{_pin_version()}"
     fixture_dir.mkdir(parents=True)
-    (fixture_dir / "codex-package-x86_64-unknown-linux-musl.tar.gz").write_bytes(b"not the real codex binary")
+    (fixture_dir / _host_asset()).write_bytes(b"not the real codex binary")
     result = _run(repo, {"CODEX_PIN_BASE_URL": f"file://{tmp_path / 'fixture'}"})
     out = result.stdout + result.stderr
     assert result.returncode != 0 and "sha256" in out, out
@@ -112,6 +112,18 @@ def _host_key() -> str:
     if not out:
         pytest.skip("この OS/CPU は固定版 Codex の自動導入の対象外")
     return out
+
+
+def _host_asset() -> str:
+    """この OS/CPU 向けの配布物のファイル名（`codex-package-<triple>.tar.gz`）。"""
+    return subprocess.run(
+        ["bash", "-c", f". {SCRIPTS / 'codex-version.env'}; . {SCRIPTS / 'lib' / 'codex_pin.sh'}; codex_pin_asset_name {_host_key()}"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+
+
+def _host_triple() -> str:
+    return _host_asset().removeprefix("codex-package-").removesuffix(".tar.gz")
 
 
 def _script(version: str) -> bytes:

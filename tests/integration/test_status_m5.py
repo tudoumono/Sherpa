@@ -17,6 +17,7 @@ HIDDEN_NODE = "SALESUP"
 
 
 def _run(include_deprecated):
+    from sherpa import scope_sel
     from sherpa.impact_service import run_impact
     ensure_v1()
     drv = driver()
@@ -26,7 +27,7 @@ def _run(include_deprecated):
                  w=V, name=DEPRECATED_NODE)
             s.run("MATCH (n:Entity {world_id:$w, name:$name}) SET n.status='hidden_candidate'",
                  w=V, name=HIDDEN_NODE)
-            return run_impact(s, "TAX-RATE", V, include_deprecated=include_deprecated)
+            return run_impact(s, "TAX-RATE", V, scope_sel.ALL, include_deprecated=include_deprecated)
     finally:
         drv.close()
 

@@ -14,14 +14,14 @@ import threading
 from pathlib import PurePosixPath
 from typing import NamedTuple
 
-from . import doc_ledger, scope_infer, store, worlds
+from . import doc_ledger, scope_infer, scope_sel, store, worlds
 from .ingest import importance, text_kind
 from .ingest.analyzers import registry as _analyzer_registry
 
 _log = logging.getLogger("sherpa")
 
 # 範囲ツリーに数える本文の拡張子（grep 対象＋旧形式 Office・画像 Evidence・軽量テキスト枠）。
-# ソース原文の拡張子はアナライザ登録簿が真実源。office_md は import が重いため値を複製する
+# ソース原文の拡張子はアナライザ登録簿が真実源。部品 `derived` は import が重いため値を複製する
 # （tests/unit/test_scope_content_ext.py で整合を固定）。`ingest.text_kind` は軽量なので直接 import する。
 _CONTENT_EXT = {".md", ".markdown", ".txt", ".docx", ".xlsx", ".pptx", ".pdf",
                 ".doc", ".xls", ".ppt", ".png", ".jpg", ".jpeg"} \
@@ -35,13 +35,14 @@ def _norm(sp) -> str:
     return (sp or "").strip().strip("/")
 
 
-def normalize_scope_paths(scope_paths) -> list:
-    """strip / 空除去 / 重複排除（順序保持）。"""
-    out = []
-    for s in (_norm(x) for x in (scope_paths or [])):
-        if s and s not in out:
-            out.append(s)
-    return out
+ALL = scope_sel.ALL  # 全体（明示の値だけ）。空・未指定は未選択＝共有資料を見ない
+is_all = scope_sel.is_all
+is_none = scope_sel.is_none
+
+
+def normalize_scope_paths(scope_paths):
+    """`ALL` はそのまま。それ以外は strip / 空除去 / 重複排除（順序保持）した list（空＝未選択）。"""
+    return scope_sel.normalize(scope_paths)
 
 
 def _by_ext(names) -> list:
@@ -139,36 +140,32 @@ def _prefix_index(world: str, root=None, strict: bool = False, deadline: float |
         return index
 
 
-def known_scope_prefixes(world: str, root=None, strict: bool = False,
-                         deadline: float | None = None) -> set:
-    """選択可能なフォルダ prefix の集合（全祖先パス込み）。`root`/`strict`/`deadline` は `_walk_rels` 参照。"""
-    return set(_prefix_index(world, root, strict, deadline).known)
-
-
 def valid_scope_paths(world: str, scope_paths, root=None, strict: bool = False,
                       deadline: float | None = None) -> bool:
-    """選択 prefix が全て既知のフォルダ prefix か（未知は弾く）。空は真（world 全体）。
+    """選択 prefix が全て既知のフォルダ prefix か（未知は弾く）。`ALL`・未選択（空）は真（選べる値として正しい）。
 
     `root`・`strict` は `_walk_rels` 参照。`deadline` 超過時は `scope_infer.ScopeWalkDeadlineExceeded` を送出する。
     """
     sel = normalize_scope_paths(scope_paths)
-    if not sel:
+    if is_all(sel) or not sel:
         return True
     known = _prefix_index(world, root, strict, deadline).known
     return bool(known) and all(s in known for s in sel)
 
 
 def in_scope(rel_path: str, scope_paths) -> bool:
-    """rel_path が選択範囲内か。空選択＝常に真。prefix 前方一致。"""
+    """rel_path が選択範囲内か。`ALL`＝常に真・未選択（空）＝常に偽。prefix 前方一致。"""
     sel = normalize_scope_paths(scope_paths)
-    if not sel:
+    if is_all(sel):
         return True
+    if not sel:
+        return False
     rp = _norm(rel_path)
     return any(rp == s or rp.startswith(s + "/") for s in sel)
 
 
 def _leaf_token(path: str) -> str:
-    """フォルダ prefix の末端から並び番号（`01_` 等）を外した表示語。区切りを伴う数字接頭だけ外す（`4期保守` は外さない）。"""
+    """フォルダ prefix の末端から並び番号（`01_` 等）を外した表示語。区切りを伴う数字接頭だけ外す（`第2期保守` は外さない）。"""
     return re.sub(r"^\d+[_\-．.]+", "", path.split("/")[-1]).strip()
 
 
@@ -230,10 +227,12 @@ def _prune_evidence(item, scope_paths, rules=None) -> dict:
 
 
 def filter_items(items, scope_paths, rules=None):
-    """近傍/根拠 item を範囲で絞り evidence を範囲内に剪定する（根拠なしの構造ノードは残す）。空選択は素通し。
+    """近傍/根拠 item を範囲で絞り evidence を範囲内に剪定する（根拠なしの構造ノードは残す）。`ALL` は素通し・未選択は空。
     `rules`（管理者の除外・省略可）があれば、除外の資料だけを根拠にする item は落とし、evidence からも除外の資料を除く。"""
     hide = rules is not None and bool(rules.exclude_paths)
-    if not normalize_scope_paths(scope_paths) and not hide:
+    if is_none(scope_paths):
+        return []
+    if is_all(scope_paths) and not hide:
         return items
     out = []
     for it in items:

@@ -5,13 +5,14 @@ import json
 import os
 
 import pytest
+from sherpa import scope_sel
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 from sherpa import graph_tools, tool_dispatch
 
 
 def _run(name, args, layer=None):
-    return tool_dispatch.run_tool(name, args, "v1", None, layer=layer)[0]
+    return tool_dispatch.run_tool(name, args, "v1", scope_sel.ALL, layer=layer)[0]
 
 
 def _stub_impact(monkeypatch, n, *, info_extra=None, paths=None, flow_n=0):
@@ -119,6 +120,17 @@ def test_does_not_write_through_a_symlinked_directory(monkeypatch, tmp_path):
     assert "result_file" not in res and 0 < len(res["impact"]) <= 50 and not list(elsewhere.iterdir())
 
 
+def test_does_not_write_when_the_work_dir_itself_was_swapped_for_a_symlink(monkeypatch, tmp_path):
+    tmp, elsewhere = tmp_path / ".tmp", tmp_path / "other-user"
+    elsewhere.mkdir()
+    tmp.symlink_to(elsewhere)
+    monkeypatch.setenv(graph_tools.OUT_DIR_ENV, str(tmp))
+    _stub_impact(monkeypatch, 60)
+    res = _run("graph_impact", {"canonical_id": "c0"})
+    assert "result_file" not in res and 0 < len(res["impact"]) <= 50 and res["count"] == 60
+    assert not list(elsewhere.iterdir())
+
+
 @pytest.mark.parametrize("kind", ["timeout", "row_cap"])
 def test_a_partial_traversal_is_reported_with_the_overload_kind(monkeypatch, kind):
     _stub_impact(monkeypatch, 3, info_extra={"depth_truncated": None, "depth_check_limit": kind})
@@ -188,3 +200,52 @@ def test_oversized_result_drops_flow_candidates_before_impact():
     assert clipped and out["impact"] == impact and len(out["flow_candidates"]) < 40
     assert {"kind": "result_cap", "stage": "flow"} in out["coverage"]["limits"]
     assert out["coverage"]["omitted"] == 40 - len(out["flow_candidates"])
+
+
+def _swap_to(tmp, elsewhere):
+    """モデルのシェルがする入れ替え: `.tmp` を脇へ退け、同じ名前で別の場所へのリンクを置く。"""
+    kept = tmp.with_name(".tmp-kept")
+    tmp.rename(kept)
+    tmp.symlink_to(elsewhere)
+    return kept
+
+
+def test_a_swap_right_after_the_check_writes_nothing_into_the_link_target(monkeypatch, tmp_path):
+    tmp, elsewhere = tmp_path / ".tmp", tmp_path / "other-user"
+    tmp.mkdir()
+    elsewhere.mkdir()
+    real_realpath = graph_tools.os.path.realpath
+    swapped = []
+
+    def _realpath(p, *a, **k):
+        out = real_realpath(p, *a, **k)
+        if not swapped and str(p) == str(tmp):
+            swapped.append(_swap_to(tmp, elsewhere))
+        return out
+
+    monkeypatch.setattr(graph_tools.os.path, "realpath", _realpath)
+    assert graph_tools._write_impact_file(tmp, "k", [{"canonical_id": "c1"}]) is None
+    assert swapped and not list(elsewhere.iterdir())
+
+
+def test_a_swap_after_the_work_dir_was_opened_still_writes_into_the_opened_dir(monkeypatch, tmp_path):
+    tmp, elsewhere = tmp_path / ".tmp", tmp_path / "other-user"
+    tmp.mkdir()
+    elsewhere.mkdir()
+    real_open = graph_tools.os.open
+    swapped = []
+
+    def _open(path, flags, *a, **k):
+        fd = real_open(path, flags, *a, **k)
+        if not swapped and str(path) == str(tmp):
+            swapped.append(_swap_to(tmp, elsewhere))
+        return fd
+
+    monkeypatch.setattr(graph_tools.os, "open", _open)
+    rel = graph_tools._write_impact_file(tmp, "k", [{"canonical_id": "c1"}])
+    assert swapped and not list(elsewhere.iterdir())
+    name = f"impact-{graph_tools.hashlib.sha1(b'k').hexdigest()[:12]}.jsonl"
+    assert rel == f".tmp/{graph_tools.IMPACT_FILE_DIR}/{name}"
+    kept = swapped[0] / graph_tools.IMPACT_FILE_DIR
+    assert [p.name for p in kept.iterdir()] == [name]
+    assert (kept / name).read_text(encoding="utf-8") == '{"canonical_id": "c1"}\n'

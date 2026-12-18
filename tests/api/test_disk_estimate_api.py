@@ -28,11 +28,11 @@ def client(auth_disabled):
 
 @pytest.fixture(autouse=True)
 def _boundaries(monkeypatch):
-    from sherpa import es_index
+    from sherpa.es import indices
     monkeypatch.setenv("SHERPA_DISABLE_EMBED", "1")
     monkeypatch.setattr(de, "place_filesystems",
                         lambda wid: {p: de.Fs(("dev", 1), 500 * GIB, 600 * GIB) for p in de.PLACES})
-    monkeypatch.setattr(es_index, "store_bytes", lambda wid: 2 * GIB)
+    monkeypatch.setattr(indices, "store_bytes", lambda wid: 2 * GIB)
 
 
 def _poll(client, body, timeout=10.0):
@@ -105,10 +105,10 @@ def test_estimate_failure_still_answers_200_so_the_screen_can_start_anyway(clien
 
 def test_refresh_logs_the_estimate_at_start_and_warns_when_short(client, monkeypatch, tmp_path, caplog):
     from sherpa import store
-    from sherpa.routers import worlds as worlds_routes
+    from sherpa.routers.world_admin import dispatch
     root = _tree(tmp_path)
     monkeypatch.setattr(store, "get_world", lambda wid: {"world_id": wid, "root_path": str(root), "last_manifest": {}})
-    monkeypatch.setattr(worlds_routes, "_dispatch", lambda *a, **k: (1, False))
+    monkeypatch.setattr(dispatch, "_dispatch", lambda *a, **k: (1, False))
     d = _poll(client, {"world_id": "w1"})
     assert d["status"] == "ok"
     with caplog.at_level(logging.INFO, logger="sherpa"):
@@ -129,10 +129,10 @@ def test_refresh_logs_the_estimate_at_start_and_warns_when_short(client, monkeyp
 
 def test_joined_request_does_not_log_a_second_start(client, monkeypatch, tmp_path, caplog):
     from sherpa import store
-    from sherpa.routers import worlds as worlds_routes
+    from sherpa.routers.world_admin import dispatch
     root = _tree(tmp_path)
     monkeypatch.setattr(store, "get_world", lambda wid: {"world_id": wid, "root_path": str(root), "last_manifest": {}})
-    monkeypatch.setattr(worlds_routes, "_dispatch", lambda *a, **k: (1, True))
+    monkeypatch.setattr(dispatch, "_dispatch", lambda *a, **k: (1, True))
     _poll(client, {"world_id": "w1"})
     with caplog.at_level(logging.INFO, logger="sherpa"):
         assert client.post("/worlds/w1/refresh").status_code == 202

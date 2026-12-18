@@ -1,32 +1,25 @@
 // 右ペイン下部「次の質問の調べ方」ブロック。調べ方（調べる／作る）・資料を中心に見る・調べる深さ・検索経路・Web 検索の選択と、要約チップ・開閉を扱う。
 // 設計: docs/design/chat.md「文脈と構成」
-// 範囲・ナレッジ参照・個人ファイル参照トグルは scope.js が担当する。
+// 範囲・個人ファイル参照トグルは scope.js が担当する。
 'use strict';
 
 import { S } from './state.js';
 import { scopeChipLabel } from './scope.js';
 import { setRight } from '../chat.js';
+import { LENS_BUTTONS, DEFAULT_LENS, normalizeLens, hasDocFocus, lensLabel } from './kinds.js';
 
 const $ = Sherpa.$;
 
 // 画面に出す表示名
-const LENS_LABEL = { investigate: '調べる', author: '作る' };
+const LENS_LABEL = Object.fromEntries(LENS_BUTTONS.map((k) => [k, lensLabel(k)]));
 const DEPTH_LABEL = { quick: 'クイック', standard: '標準', deep: '深く', max: '最大' };
 // 検索経路トグル。キー順は要約ラベルの表示順にもなる。
 const TOOL_KEYS = ['grep', 'fulltext', 'graph'];
 const TOOL_LABEL = { grep: '語句そのまま検索', fulltext: '意味・表記ゆれも探す', graph: 'グラフ' };
 
-// 保存済みの調べ方（auto・qa・impact・troubleshoot）は「調べる」、author は「作る」に読み替える。
-export function normalizeLens(lens) {
-  return lens === 'author' ? 'author' : 'investigate';
-}
-
 // Web 検索トグルの表示条件（管理者許可 かつ 現在の頭脳が Codex＝OpenAI直結）。menus.js が setWebSearchEligible() で通知する。
 let _webSearchEligible = false;
 
-// 簡易（agent=simple）では調べ方・深さ・検索経路・Web 検索は効かないため隠す。menus.js が setSimpleMode() で通知する。
-let _simpleMode = false;
-export function isSimpleMode() { return _simpleMode; }
 
 // 検索経路の実接続可用性。chat.js が `GET /chat/tools-availability` を読んで setToolsAvailability() を呼ぶまでは全ON扱い。
 let _toolsAvailability = { grep: true, fulltext: true, graph: true };
@@ -65,11 +58,10 @@ function _toolsSummary() {
 }
 
 function _summary() {
-  if (_simpleMode) return `簡易 · ${scopeChipLabel()}`;
   let ws = '';
-  if (S.webSearch && S.kb) ws = _webSearchEligible ? ' · Web検索' : ' · Web検索（現在の構成では利用不可）';
-  const focus = (S.lens !== 'author' && S.docFocus) ? ' · 資料中心' : '';
-  return `${LENS_LABEL[S.lens] || '調べる'} · ${scopeChipLabel()}${focus}`
+  if (S.webSearch && (S.scopeAll || S.scope.length)) ws = _webSearchEligible ? ' · Web検索' : ' · Web検索（現在の構成では利用不可）';
+  const focus = (hasDocFocus(S.lens) && S.docFocus) ? ' · 資料中心' : '';
+  return `${(Object.hasOwn(LENS_LABEL, S.lens) && LENS_LABEL[S.lens]) || LENS_LABEL[DEFAULT_LENS]} · ${scopeChipLabel()}${focus}`
     + ` · ${DEPTH_LABEL[S.depthProfile] || '標準'}${_toolsSummary()}${ws}`;
 }
 
@@ -94,10 +86,10 @@ function renderInquiry() {
   _setSeg('lens-seg', 'lens', S.lens);
   _setSeg('depth-seg', 'depth', S.depthProfile);
   _renderToolsSeg();
-  // 資料を中心に見る: 調べるのときだけ有効（作るでは無効）
+  // 資料を中心に見る: 効く種類（調べる）のときだけ有効
   const dfBtn = $('docfocustoggle');
-  const dfOn = !!S.docFocus && S.lens !== 'author';
-  dfBtn.disabled = S.lens === 'author';
+  const dfOn = !!S.docFocus && hasDocFocus(S.lens);
+  dfBtn.disabled = !hasDocFocus(S.lens);
   dfBtn.setAttribute('aria-pressed', dfOn ? 'true' : 'false');
   dfBtn.classList.toggle('on', dfOn);
   dfBtn.querySelector('b').textContent = dfOn ? 'オン' : 'オフ';
@@ -107,21 +99,10 @@ function renderInquiry() {
   wsBtn.setAttribute('aria-pressed', S.webSearch ? 'true' : 'false');
   wsBtn.classList.toggle('on', S.webSearch);
   wsBtn.querySelector('b').textContent = S.webSearch ? 'オン' : 'オフ';
-  // 簡易: 効かない行を隠し注記を出す
-  $('lens-row').hidden = _simpleMode;
-  $('docfocus-row').hidden = _simpleMode || !S.kb;
-  $('depth-row').hidden = _simpleMode;
-  $('tools-details').hidden = _simpleMode;
-  $('simple-note').hidden = !_simpleMode;
-  if (_simpleMode || !S.kb) wsBtn.hidden = true;   // 資料参照オフでは Web 検索も使わない
+  if (!S.scopeAll && !S.scope.length) wsBtn.hidden = true;   // 共有資料の範囲が未選択（個人ワークスペースだけ）では Web 検索も使わない
   const sum = _summary();
   $('inquiry-sum').textContent = sum;
   $('inquiry-chip-label').textContent = sum;
-}
-
-export function setSimpleMode(on) {
-  _simpleMode = !!on;
-  renderInquiry();
 }
 
 export function setLens(lens) {
@@ -243,7 +224,7 @@ $('inquiry-chip').addEventListener('click', () => {
 // ===== 新規会話（history.js から呼ぶ。会話復元時の調べ方・資料中心は scope.js の applyConversationScope が担う）=====
 export function resetInquiryForNewConversation() {
   // 新規会話は調べる・資料中心オフ・標準・Web検索オフ・検索経路は全ON・詳細は閉じる
-  S.lens = 'investigate'; S.docFocus = false; S.depthProfile = 'standard'; S.webSearch = false;
+  S.lens = DEFAULT_LENS; S.docFocus = false; S.depthProfile = 'standard'; S.webSearch = false;
   S.tools = { grep: true, fulltext: true, graph: true };
   S.toolsExplicit = { grep: false, fulltext: false, graph: false };
   setToolsDetailsOpen(false);

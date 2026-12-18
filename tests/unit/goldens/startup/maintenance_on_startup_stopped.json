@@ -1,0 +1,24 @@
+{
+ "calls": [
+  {
+   "ret": "<Thread sherpa-ws-ttl daemon=True>"
+  }
+ ],
+ "events": [
+  [
+   "thread.start",
+   "sherpa-ws-ttl",
+   true
+  ],
+  [
+   "stop.is_set",
+   true
+  ]
+ ],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

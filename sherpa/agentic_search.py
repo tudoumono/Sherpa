@@ -3,7 +3,7 @@
 LLM に検索ツールを渡し、ripgrep_search で当たり → read_around で精読 → クエリ修正、と反復させる調べ方の土台。範囲は選択中の資料フォルダ＋scope のみ・read-only・本文テキストのみ送信。
 
 このモジュールが持つもの: ツールの説明・引数スキーマ（MCP/簡易チャットが共有）、ツール結果のバイト予算、検索経路（grep/ES/グラフ）の可用性判定と通知文言、簡易チャット（`simple_chat.py`）が使う HTTP 送信・usage 合算の小部品。
-ツールの実行は `tool_dispatch.run_tool`（読み取り部品 `parts/read/tools.py`）が担う。LLM 呼び出しの反復ループは Codex（MCP 経由）と簡易チャットが持ち、ここには無い。
+ツールの実行は `tool_dispatch.run_tool`（読み取り部品 `parts/read/kb_tools/`）が担う。LLM 呼び出しの反復ループは Codex（MCP 経由）と簡易チャットが持ち、ここには無い。
 """
 from __future__ import annotations
 
@@ -11,15 +11,15 @@ import logging
 import threading
 import time
 
-from . import es_index, llm, stop_kind
+from . import llm, stop_kind; from .es import base
 from . import tools_pref as tools_pref_mod
 # 呼び出し元（`agentic_search.MAX_HITS` 等）が参照する読み取り部品の名前。
-from .parts.read.tools import (  # noqa: F401 -- 再公開（api・chat_service・mcp_server・providers が `agentic_search.X` で参照）
-    MAX_HITS, MAX_HITS_ABS_MAX, READ_WINDOW, TOOL_RESULT_MAX_BYTES,
-    _redact, _clip_utf8_bytes, GRAPH_REINGEST_ERROR_CODE, _READ_INVALID_ARGS_ERROR_CODE, verify_doc_exists,
-)
+from .parts.read.kb_tools import base as _kb_base, doc_paths as _kb_doc_paths  # 再公開（api・chat_service・mcp_server・providers が `agentic_search.X` で参照）
+MAX_HITS, MAX_HITS_ABS_MAX, READ_WINDOW, TOOL_RESULT_MAX_BYTES = _kb_base.MAX_HITS, _kb_base.MAX_HITS_ABS_MAX, _kb_base.READ_WINDOW, _kb_base.TOOL_RESULT_MAX_BYTES
+_redact, _clip_utf8_bytes, GRAPH_REINGEST_ERROR_CODE = _kb_base._redact, _kb_base._clip_utf8_bytes, _kb_base.GRAPH_REINGEST_ERROR_CODE
+_READ_INVALID_ARGS_ERROR_CODE, verify_doc_exists = _kb_base._READ_INVALID_ARGS_ERROR_CODE, _kb_doc_paths.verify_doc_exists
 
-# 共有ロガー（`simple_chat.py`/`ext_api.py` 等と同じ）。
+# 共有ロガー（`simple_chat.py`/`ext/*.py` 等と同じ）。
 _log = logging.getLogger("sherpa")
 
 
@@ -27,8 +27,8 @@ _log = logging.getLogger("sherpa")
 READ_WINDOW_ABS_MAX = 400
 
 
-# `_SECRET_RE` の PRIVATE KEY ブロックは BEGIN/END が対で揃って初めてマッチする。`doc_readers.file_head` の `max_bytes` 切断や `_finish_reader_result` のクリップで END 側が失われると、鍵の断片が外部 LLM の tool 結果へ残るため、読めた範囲に残った断片自体は伏せる。
-# 状態付き伏せ字（鍵ブロックの内側かを次の要素へ持ち越す）は `redact_keys.KeyBlockRedactor` が担う（`doc_readers` が切り詰める前に一次適用し、下の `_redact_deep` は結果全体を辿る多層防御としてこれを再利用する）。
+# `_SECRET_RE` の PRIVATE KEY ブロックは BEGIN/END が対で揃って初めてマッチする。`original_read.head.file_head` の `max_bytes` 切断や `_finish_reader_result` のクリップで END 側が失われると、鍵の断片が外部 LLM の tool 結果へ残るため、読めた範囲に残った断片自体は伏せる。
+# 状態付き伏せ字（鍵ブロックの内側かを次の要素へ持ち越す）は `redact_keys.KeyBlockRedactor` が担う（`original_read` が切り詰める前に一次適用し、下の `_redact_deep` は結果全体を辿る多層防御としてこれを再利用する）。
 
 
 def _clamped_setting_int(raw, lo: int, hi: int) -> int | None:
@@ -62,71 +62,69 @@ def effective_tool_result_max_bytes(system_settings: dict | None = None) -> int:
 # 表示側（`rag_parent_return.py`）は別実装で全文段を持つ。
 
 
-# 調査台帳がある実行（Codex 標準モード・MCP 経由）で、検索・読取ツールの結果を台帳の項目ごとの記録（`mcp_server.py::_record_item_coverage`→`investigation_ledger.append_coverage_atomic`）へ結びつける任意引数。`run_tool()` はこのキーを読まず（無視）、MCP 層（`mcp_server.handle`）だけが見る。schema/description は 6 ツール共通でここに一括定義する。
-_ITEM_PARAM_SCHEMA = {"type": "string",
-                     "description": "調査台帳の項目 id（省略可）。台帳の項目のために探す・読むときに付ける"}
-_ITEM_PARAM_NOTE = "調査台帳の項目のために探す・読むときは item にその項目の id を付ける（省略可）。"
-
 _PARAMS_SEARCH = {"type": "object", "properties": {
     "query": {"type": "string", "description": "検索キーワード（型番・関数名・固有名詞など具体語が有効）"},
     "offset": {"type": "integer",
-              "description": "ヒットの開始位置（既定0）。truncated:true のときは next_offset をそのまま渡すと続きが取れる"},
-    "item": _ITEM_PARAM_SCHEMA},
+              "description": "ヒットの開始位置（既定0）"},
+    "path_prefix": {"type": "string",
+                    "description": "フォルダで絞る。検索範囲の内側だけを狭められ、範囲は広がらない"}},
     "required": ["query"]}
 # es_search は offset を持たない（kNN の候補集合はページ間で固定できず、ページを跨ぐと順位の入れ替わりで重複/欠落が起きる）。上限 max_hits は管理画面の調べる深さが決める内部の値で、AI が渡せる引数ではない。
 _PARAMS_ES_SEARCH = {"type": "object", "properties": {
-    "query": {"type": "string", "description": "検索キーワード（型番・関数名・固有名詞など具体語が有効）。exact だけで引くときは省略できる"},
+    "query": {"type": "string", "description": "検索キーワード（型番・関数名・固有名詞など具体語が有効）"},
     "mode": {"type": "string", "enum": ["hybrid", "keyword", "vector"],
-             "description": "検索方式。hybrid（既定）＝語の一致＋意味の近さ・keyword＝語の一致だけ・vector＝意味の近さだけ"},
+             "description": "検索方式"},
     "exact": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}],
-              "description": "識別子の完全一致（項目ID・画面ID・帳票ID など。文字列または配列）。query と併せると、完全一致で絞ってから本文で順位付けする"},
+              "description": "識別子の完全一致（項目ID・画面ID・帳票ID など。文字列または配列）"},
     "path_prefix": {"type": "string",
-                    "description": "フォルダで絞る（例: 部署・年度のフォルダ。rel_path の先頭一致）。検索範囲の内側だけを狭められ、範囲は広がらない。省略可"},
-    "item": _ITEM_PARAM_SCHEMA},
+                    "description": "フォルダで絞る。検索範囲の内側だけを狭められ、範囲は広がらない"}},
     "required": []}
 _PARAMS_LIST_DOCS = {"type": "object", "properties": {
     "path_prefix": {"type": "string",
-                    "description": "フォルダで絞る（rel_path の先頭一致・例: '4期保守'）。省略可＝範囲全体"},
+                    "description": "フォルダで絞る"},
     "name_pattern": {"type": "string",
-                     "description": "パス（フォルダ名/ファイル名どちらでも）の部分一致で絞る（例: '4期'）。省略可"},
+                     "description": "パス（フォルダ名/ファイル名どちらでも）の部分一致で絞る"},
     "doctype": {"type": "string",
-               "description": "文書種別の完全一致で絞る（大文字小文字は無視。値は docs[].doctype の表示名と同じ・"
-                              "例: 'Excel'・'cobol'・'設計書'。旧形式は 'Excel(旧)'／'Word(旧)'／'PowerPoint(旧)' の別値＝"
-                              "'Excel' では .xls を含まない。値が不明なら doctype なしで1回呼んで確認する）。省略可"},
+               "description": "文書種別の完全一致で絞る"},
     "state": {"type": "string",
-             "description": "状態の完全一致で絞る（'ready'=使える・'unreadable'=読み取れない・"
-                            "'unknown'=直近確認が未実施か、台帳から種類が分からない＝kind_unknown の行）。省略可"},
-    "limit": {"type": "integer", "description": "一覧に含める最大件数（既定200・上限500）。件数(count)は limit/offset と無関係に全件を返す"},
+             "description": "状態の完全一致で絞る（'ready'=使える・'unreadable'=読み取れない・'unknown'=直近確認が未実施か、台帳から種類が分からない＝kind_unknown の行）"},
+    "limit": {"type": "integer", "description": "一覧に含める最大件数（既定200・上限500）"},
     "offset": {"type": "integer",
-              "description": "一覧の開始位置（既定0）。truncated:true のときは next_offset をそのまま渡すと続きが取れる"},
-    "item": _ITEM_PARAM_SCHEMA},
+              "description": "一覧の開始位置（既定0）"}},
     "required": []}
 _PARAMS_FOLDER_TREE = {"type": "object", "properties": {
     "path_prefix": {"type": "string",
-                    "description": "この配下のフォルダ階層だけを見る（rel_path の先頭一致・例: '4期保守'）。省略可＝範囲全体"},
+                    "description": "この配下のフォルダ階層だけを見る"},
     "depth": {"type": "integer", "description": "列挙するフォルダの深さ上限（既定3・1〜10にクランプ）"},
     "offset": {"type": "integer",
-              "description": "フォルダ一覧の開始位置（既定0）。folders_truncated:true のときは next_offset をそのまま渡すと続きが取れる"},
-    "item": _ITEM_PARAM_SCHEMA},
+              "description": "フォルダ一覧の開始位置（既定0）"}},
     "required": []}
+_PARAMS_NAME_LOOKUP = {"type": "object", "properties": {
+    "name": {"type": "string",
+             "description": "探すプログラム・部品の名前（実行される名前でも、ソースのファイル名の拡張子を除いた部分でもよい。大文字小文字・全角半角は区別しない）"},
+    "kind": {"type": "string", "description": "種類で絞る"},
+    "path_prefix": {"type": "string",
+                    "description": "この配下の一致だけにする。選んだ範囲の内側を狭めるだけで広げない"},
+    "offset": {"type": "integer",
+               "description": "返す並び（matches か candidates）の開始位置（既定0）"},
+    "generation": {"type": "string",
+                   "description": "前の応答の generation をそのまま渡す（続きの取得時）"}},
+    "required": ["name"]}
 _PARAMS_READ = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "ripgrep_search が返した doc_id（資料の相対パス）"},
     "line": {"type": "integer", "description": "精読の中心行（ヒット行）"},
     # 実際の既定値（`READ_WINDOW`）を埋め込む（env で変えたときにモデルへの通知も追随する）。
-    "window": {"type": "integer", "description": f"前後に読む行数（既定 {READ_WINDOW}）"},
-    "item": _ITEM_PARAM_SCHEMA},
+    "window": {"type": "integer", "description": f"前後に読む行数（既定 {READ_WINDOW}）"}},
     "required": ["doc_id", "line"]}
 _PARAMS_READ_DOC = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "list_docs/ripgrep_search 等が返した doc_id（資料の相対パス）"},
     "start_line": {"type": "integer",
-                  "description": "読み始める行（既定1）。続きが必要なら前回の返却が示す次の行を指定して呼び直す"},
+                  "description": "読み始める行（既定1）"},
     "start_char": {"type": "integer",
-                  "description": "start_line の行の中の読み始める文字位置（既定0）。前回の返却に next_char があれば、その行の続きとしてその値を渡す"},
-    "item": _ITEM_PARAM_SCHEMA},
+                  "description": "start_line の行の中の読み始める文字位置（既定0）"}},
     "required": ["doc_id"]}
 _PARAMS_OUTLINE = {"type": "object", "properties": {
-    "doc_id": {"type": "string", "description": "list_docs/ripgrep_search 等が返した doc_id（資料の相対パス）"},
-    "item": _ITEM_PARAM_SCHEMA},
+    "doc_id": {"type": "string", "description": "list_docs/ripgrep_search 等が返した doc_id（資料の相対パス）"}},
     "required": ["doc_id"]}
 _PARAMS_ASK = {"type": "object", "properties": {
     "prompt": {"type": "string", "description": "ユーザに確認したい短い質問文"},
@@ -139,335 +137,281 @@ _PARAMS_ASK = {"type": "object", "properties": {
         "required": ["label"]}},
     "allow_free_text": {"type": "boolean", "description": "自由入力も許可するか"}},
     "required": ["prompt", "mode", "options"]}
-_DESC_SEARCH = ("社内資料を全文 grep して当たりを付ける（doc_id と行番号つきのヒットを返す）。完全一致・固有名詞に強い。"
-                "ヒットの char は一致した語の行の中の文字位置（0 始まり）——read_doc の start_line に line、start_char に char を渡すと、その語から読み始められる"
-                "（極端に長い行の途中で見つけたときは付かない）。"
-                "file_truncated が付くヒットは、その文書がまだ検索し切れていない可能性がある——"
-                "read_doc で続きを確認する。text_truncated が付くヒットは本文が途中で切れている——"
-                "read_around（周辺）か read_doc（続き）で読む。"
-                "truncated:true はヒット数が上限に達した＝母集団の一部しか見ていない——"
-                "next_offset をそのまま offset に渡せば続きが取れる（範囲を絞る・別の語で探すのも有効）。"
-                "limit_reached:true は offset が絶対上限に達した＝続きは取れない（空は該当なしではない）。"
-                "section_truncated が付くヒットは節の本文が 64KiB の上限で切れている——read_doc で続きを読む。"
-                "truncated_docs は先頭 20 件だけで、超えたら truncated_docs_total が総数。"
-                "unreadable_files は開けず・読めずに検索できなかったファイルの件数（名前は出さない・その分は未確認）。"
-                f"{_ITEM_PARAM_NOTE}")
+_DESC_SEARCH = ("社内資料を全文 grep して当たりを付ける（doc_id と行番号つき）。完全一致・固有名詞に強い。"
+                "ヒットの line・char を read_doc の start_line・start_char に渡すとその語から読める。"
+                "text_truncated・section_truncated・file_truncated が付くヒットは途中までなので read_around か read_doc で続きを読む。"
+                "truncated:true は上限到達＝母集団の一部だけ（next_offset を offset に渡して続きを取る。"
+                "limit_reached:true は続きなし・空は該当なしではない）。unreadable_files・unreadable_dirs・ocr_pending_docs・ocr_partial の分は未確認。"
+                "source:\"ocr\" のヒットは画像の文字で誤認識がありうる（ocr.open で原画像を確かめる）。"
+                "先頭の matched_docs は当たった資料と資料ごとの当たりの数 hit_count（本文を削った資料も載る）。"
+                "ocr_hits_clipped は大きさの上限で外した OCR の当たりの数（続きの offset では取れない）。")
 _DESC_READ = ("ヒット箇所の周辺行だけを精読する（全文は読まない）。doc_id と line を渡す。"
              "text_truncated が付いたら本文が上限で切れている——next_line を start_line（next_char があれば start_char）に渡して read_doc で続きを読む。"
              "file_truncated は読み取りの上限（ファイル 64MiB・1 行 2MiB。line_overflowed は 1 行が長すぎた）で一部を読めていない・"
-             "window_clamped は窓を上限（200 行）に丸めた・line_beyond_eof は指定した行がファイルの末尾より後ろ（total_lines が総行数）。"
-             f"{_ITEM_PARAM_NOTE}")
+             "window_clamped は窓を上限（200 行）に丸めた・line_beyond_eof は指定した行がファイルの末尾より後ろ（total_lines が総行数）。")
 _DESC_READ_DOC = ("文書を開始行から連続して読む（通読向け・全文を一度には読まない）。"
                   "doc_id と start_line（省略時1）を渡す。1回の返却行数には上限があり、"
                   "「全◯行中 X〜Y行目」を返すので、続きが必要なら次の開始行（end_line+1）を"
                   "指定して再度呼び出す（range 外の start_line はエラーで明示）。"
                   "text_truncated が付くときは行内容が大きすぎて途中で切れている——next_char があれば"
                   "end_line の行の続きを start_line=end_line・start_char=next_char で読む・"
-                  "file_truncated が付くときは文書自体が大きすぎて total_lines が過小申告の可能性がある。"
-                  f"{_ITEM_PARAM_NOTE}")
+                  "file_truncated が付くときは文書自体が大きすぎて total_lines が過小申告の可能性がある。")
 _DESC_OUTLINE = ("文書の見出し構造（Markdown の #/##/### 見出し・派生MDの表/シート見出しを含む）を"
                  "行番号つきで返す。read_doc/read_around で読む箇所の当たりを付けるのに使う。"
                  "見出しが無い文書は総行数だけを返す。file_truncated が付くときは文書自体が"
                  "大きすぎて total_lines/見出し一覧が過小申告の可能性がある。"
                  "見出しが上限で切られたときは truncated:true と count（総数）が付く＝続きは取れないので、その範囲は未確認として扱う。"
                  "title_truncated が付く見出しは 300 文字で切っている（titles_truncated は一覧にそれがあること）。")
-_DESC_LIST_DOCS = ("文書台帳の一覧・件数を返す（本文は読まない・grep しない）。"
-                   "「ドキュメント数」「どんな資料があるか」「フォルダ構成」等の台帳質問はこれで答える。"
-                   "path_prefix でフォルダ配下に絞り、name_pattern でパス（フォルダ名/ファイル名）の部分一致に絞れる。"
-                   "doctype（種別の完全一致・大文字小文字は無視）・state（'ready'/'unreadable'/'unknown'/'partial' の"
-                   "完全一致）でも絞れる。docs は常に rel_path の昇順で並ぶ（offset を進めても順序は変わらない）。"
-                   "count は絞り込み後の全件数（limit/offset と無関係）、docs は offset から limit 件までの"
-                   "一覧（rel_path/doctype/state）。truncated:true なら残りがある——次回呼び出しの offset に"
-                   "next_offset をそのまま渡して続きを取る。"
-                   "結果に ledger_at が付いていれば、最後に資料の状態を更新した時点の一覧（以降に変えた資料は含まない）。"
-                   "path_prefix を指定すると、そのフォルダに取り込みの後に置かれた資料（索引に入っていない）も"
-                   "after_ingest に出す。"
-                   "state:'partial' の資料（結果に partial と partial_notice が付く）は、ファイル名で見つかり読む道具で開けるが、"
-                   "意味の索引と資料どうしの関係には入っていない（Office・PDF は文字列の中身検索にも当たらない）。"
-                   "結果に kind_unknown（種類が分からない資料の件数。台帳から種類を補えない）と kind_unknown_notice が付くときは、"
-                   "層・種類（doctype）の絞り込みの件数や「該当なし」は確定しない（kind_unknown_dropped は doctype／state の絞り込みで落とした分）——"
-                   "その資料は state:'unknown' で絞って中身で確かめる。")
+_DESC_LIST_DOCS = ("文書台帳の一覧・件数を返す（本文は読まない）。資料の数・どんな資料があるか・フォルダ構成の質問はこれで答える。"
+                   "path_prefix（フォルダ）・name_pattern（パスの部分一致）・doctype・state で絞る。"
+                   "docs は rel_path 昇順、count は絞り込み後の全件数。truncated:true なら next_offset を offset に渡して続きを取る。"
+                   "partial の資料は名前で見つかり開けるが、意味の索引・関係には入っていない。"
+                   "kind_unknown が付くときは層・種類の件数や「該当なし」は確定しない（state:'unknown' で絞って中身で確かめる）。"
+                   "path_prefix の配下に取り込み後に置かれた資料は after_ingest に出る。")
+_DESC_NAME_LOOKUP = ("名前の台帳から、その名前のソースの在り処を引く（本文は読まない）。プログラム・部品のソースが見つからないと答える前に必ずこれで引く。"
+                     "matches は一致（rel_path・kind・source=declared/filename/build）。"
+                     "一致が無いときの candidates（unconfirmed:true・digit_width:true）は確認していない候補なので、ソースを開いて確かめ、回答では「確認していない候補」と書く。"
+                     "truncated:true なら next_offset と generation を渡して続きを取る（generation 不一致は offset 0 から取り直す）。"
+                     "degrade_reason が name_ledger_empty のときは台帳が未作成＝ソースが無いとは言えない。"
+                     "path_prefix は範囲の内側を狭めるだけ。")
 # list_docs（フラット一覧）に対する tree 相当のツール。フォルダ名の意味解釈はせず、クエリ時に呼び出し元の LLM が解釈する。
-_DESC_FOLDER_TREE = ("world のフォルダ階層を、深さ上限つき・フォルダごとの件数つきで俯瞰する"
-                     "（本文は読まない・grep しない・list_docs のフラット一覧では階層の形が掴めない"
-                     "大規模な範囲で使う）。path_prefix でフォルダ配下に絞り、depth（既定3）で列挙する深さを決める。"
-                     "フォルダごとに直下ファイル数・配下（再帰）ファイル数・直下サブフォルダ数を返す。"
-                     "深さ上限でまだ配下があるフォルダは truncated:true（depth を上げて掘り下げる）。"
-                     "フォルダ件数自体が多すぎるときは folders_truncated:true（count が全体の総数）＋next_offset＝同じ条件に offset=next_offset を付けて呼び直すと続きが取れる（並びは path 昇順で固定）。"
-                     "結果に ledger_at が付いていれば、最後に資料の状態を更新した時点の一覧（以降に変えた資料は含まない）。"
-                     "結果に partial（state が partial の資料の件数。意味の索引と資料どうしの関係には入っていない）が付くときは、ファイル名では見つかり開けるが意味での検索・影響の分析には出ない。"
-                     "結果に kind_unknown（種類が分からない資料の件数）が付くときは、層ごとの件数は確定しない（層が分からない資料はどの層にも数えている）——中身で確かめる。")
-_DESC_ES = ("社内資料を日本語の全文＋ベクトル検索（形態素・意味の近さ・関連度ランキング）。"
-            "対象は資料（Office・PDF など）で、ソース（コード）は索引に含まれない——ソースは ripgrep_search で探す。"
-            "言い回しが揺れる概念・日本語の同義語・自然文クエリに強い。"
-            "ripgrep_search が0件/空振りのときはまずこれを試す。doc_id と抜粋を関連度順で返す。"
-            "返す本文は該当箇所の周辺まで（文書全体は返さない）——文書全体を確認したいときは "
-            "doc_id を渡して read_doc で読む。"
-            "text_truncated が付くヒットは本文が途中で切れている——read_around（周辺）か "
-            "read_doc（続き）で読む。fragment:true は本文が文書の断片（子チャンクだけ）。"
-            "excluded_hits は結果から除いたヒットの件数（not_current＝現在の資料に無い・withheld＝秘匿のため。名前は出さない）。"
-            "region_chunks_capped は領域のチャンク取得が上限（5000）に当たった・region_missing_chunks は領域の一部のチャンクが集まらなかった＝領域の本文は一部欠けている。"
-            "row_group_text_cut は表の行の束の本文を予算のため省いた（chunks の行は read_around か read_doc で読む）。"
-            "row_group_exact_chunk_ids は exact で一致した束の中の行の chunk_id（束のどの行の識別子で当たったか）。"
-            "ingest_time_text は取り込み時点の本文で、今の原本との対応を確かめていない（変更中の資料の可能性がある・確定の根拠にする前に原本を読む）。"
-            "truncated:true は取得の上限に達した＝母集団の一部しか見ていない（続きは取れない）。上限は資料の数ではなく断片（チャンク）の数で、"
-            "同じ資料の断片で枠が埋まることがある——fetched_chunks（取得した断片の数）・returned_docs（返した資料の数）・fetch_cap（この呼び出しの取得の上限）で内訳を見る。"
-            "上限に当たったら、path_prefix でフォルダを絞る・exact で完全一致にする・mode を変える・具体語で言い換える・ripgrep_search のページ送りに切り替える、のどれかで探し直す。"
-            "意味検索は残りがあるだけで全部を読む必要はない——未解決の論点に合わせて、絞る・言い換える・別の道具で続きを取るを選び、読み切れない範囲は未確認として扱う"
-            "（全件が要る列挙は別）。"
-            "es_search は候補の発見用——全件が必要な列挙は ripgrep_search"
-            "（truncated:true なら next_offset を offset に渡して続きを取る）・list_docs・原本の読取で行う。"
-            "項目ID・画面ID・帳票ID のような鍵付きの問いは exact で引く（Office・PDF の資料のレコードが対象・query は省略できる・query と併せると exact で絞ってから本文で順位付け）。"
-            "識別子・コード名・完全一致で探すときは mode:\"keyword\"（または ripgrep_search）、言い回しが揺れる概念・自然文は既定の hybrid、意味だけで広く集めたいときは mode:\"vector\"。各ヒットの keyword_match:false は、その語を含まない＝意味が近いだけ（根拠にする前に本文で確認する）。結果の mode_used が実際に使った方式（埋め込みが使えないときは keyword に縮退し degrade_reason が付く）。"
-            f"{_ITEM_PARAM_NOTE}")
+_DESC_FOLDER_TREE = ("フォルダ階層を深さ（depth・既定3）つき・フォルダごとの件数つきで俯瞰する（本文は読まない）。"
+                     "path_prefix で配下に絞る。truncated:true は depth を上げて掘る、folders_truncated:true は next_offset を offset に渡して続きを取る。"
+                     "partial・kind_unknown が付くときは list_docs と同じ読み方（確定しない・中身で確かめる）。")
+_DESC_ES = ("社内資料を日本語の全文＋ベクトルで検索する（意味の近さ・関連度順）。対象は資料（Office・PDF など）でソースは含まない（ソースは ripgrep_search）。"
+            "言い回しが揺れる概念・自然文に強く、ripgrep_search が空振りのときにまず試す。"
+            "doc_id と抜粋を返す（全文は read_doc で）。mode: hybrid（既定）／keyword（識別子・完全一致）／vector。"
+            "項目ID・画面ID・帳票ID のような鍵付きの問いは exact で引く（query 省略可）。"
+            "keyword_match:false のヒットは語を含まない＝本文で確かめてから根拠にする。"
+            "text_truncated は read_around か read_doc で続きを読む。"
+            "truncated:true は取得の上限（続きは取れない）＝path_prefix・exact・mode・言い換えで探し直し、読み切れない範囲は未確認にする。"
+            "excluded_hits（not_current・unreadable・withheld）と ingest_time_text は確定の根拠にする前に原本を確かめる。"
+            "degrade_reason があるときの空の hits は「該当なし」ではない（es_query_failed も同じ）。")
 _DESC_ASK = ("回答や検索条件を確定する前にユーザへ確認する。結果が大きく変わる曖昧さがある場合だけ使う。"
              "例: 影響分析で起点や影響先が複数候補に割れるとき、確実な波及が0件で要確認だけになったときは、"
              "対象の絞り込みを確認してよい。依頼に「確認してから進めて」とあるときは調査より先に確認する。"
              "ただし依頼に「確認ID:」が含まれる場合は前の質問への回答なので再質問しない。"
              "選択肢はラジオボタンまたはチェックボックスとして表示される。")
-_DESC_GRAPH = ("関係グラフから、ある名前（プログラム/コピーブック/ジョブ/データ項目/テーブルなど）の**関連部品**をたどる"
-               "（コピー・呼び出し・参照・関連文書（言及）などの近傍を、つながりの経路つきで返す）。"
-               "各近傍の経路は**辺ごとの種類と向き（from→to）**付き。COPIES／INVOKES／ACCESSES／CONTAINS／BUILT_FROM だけの"
-               "経路は構造的な依存＝根拠にしてよい（影響は矢印をさかのぼる: A →COPIES→ B は B を変えると A が"
-               "影響を受ける）。DOCUMENTS（言及）・CORRESPONDS_TO（同名の対応）を含む経路や `unverified` の辺（裏付け原本が"
-               "実在確認できない）を含む経路は候補＝原本で確認する。種類 Executable は呼ばれる実行名で、BUILT_FROM の先が"
-               "材料のソース（実行名は材料のソースとビルドの定義の行を根拠に書く）。"
-               "名前が一つでも判明したら、その関連の広がりは grep を反復するより先にこれで辿るほうが早い。"
-               "原因の手がかり集め（トラブルシュート）に有効。grep で正確な名前を見つけてから渡すと精度が上がる。"
-               "近傍が上限で切られたときは truncated:true・count（総数）・next_offset が付く＝同じ条件に offset=next_offset を付けて呼び直すと続きが取れる（並びは固定）。truncated:true で next_offset が無いとき（時間切れ・取得の天井）は続きが取れないので、その範囲は未確認として扱う。"
-               "coverage.complete が false のとき（時間切れ・件数の上限・文書探索の打ち切り・カード数の上限）は、近傍が空でも"
-               "「近傍なし」とは言えない＝未確認（理由は coverage.limits[].kind）。"
-               "unresolved は、この名前を参照しているのに接続先を決められなかった箇所（曖昧・未解決）の一覧＝"
-               "接続が確認できていない参照として原本で確かめる（available が false なら申告を保存していない旧グラフ。candidates が null は 0 ではなく候補数を数えられなかった）。"
-               "これは関連の近傍用（無向・言及を含む）。**変更の影響先を調べるときは graph_resolve で起点を選び graph_impact を使う**"
-               "（構造の依存だけを矢印の逆向きにたどり、同名の別ノードを混ぜない）。"
-               "名前に当てはまる起点が多すぎる（既定 50 件超）ときは、関係をたどらずに too_broad（anchors＝起点の件数・"
-               "by_folder＝トップフォルダごと・by_kind＝種類ごとの件数）を返し、coverage に narrow_required が付く"
-               "＝近傍が空でも「近傍なし」ではない。**広すぎると返されたら、by_folder・by_kind を見て path_prefix（フォルダ）か kind（種類）で絞って聞き直す**。"
-               "unverified は裏付け資料を確認できず一覧から除いたカード数（cards）・資料名を伏せた辺の数（edges）、"
-               "excluded.data_items は粒度が細かすぎるため一覧に含めない DataItem の数、"
-               "coverage.depth はたどる深さの上限（truncated が null は先に辺が残るか未判定）。"
-               f"{_ITEM_PARAM_NOTE}")
+_DESC_GRAPH = ("関係グラフから、ある名前の関連部品（コピー・呼び出し・参照・言及の近傍）を、辺の種類と向き（from→to）つきの経路で返す。"
+               "COPIES／INVOKES／ACCESSES／CONTAINS／BUILT_FROM だけの経路は構造的な依存で根拠にしてよい（影響は矢印をさかのぼる）。"
+               "DOCUMENTS・CORRESPONDS_TO を含む経路や unverified の辺は候補＝原本で確認する。"
+               "Executable の BUILT_FROM の先が材料のソース。truncated:true は next_offset を offset に渡して続きを取る（next_offset が無ければ未確認）。"
+               "coverage.complete が false なら近傍が空でも「なし」と言えない。"
+               "unresolved は接続先を決められなかった参照＝原本で確かめる。too_broad が返ったら by_folder・by_kind を見て path_prefix か kind で絞って聞き直す。"
+               "変更の影響先は graph_resolve → graph_impact を使う（同名の別ノードを混ぜない）。"
+               "各近傍の edges は構造の辺、mentions は資料がその名前に触れている位置（言及の辺）。")
 _PARAMS_GRAPH = {"type": "object", "properties": {
     "name": {"type": "string", "description": "関連をたどる起点の名前（プログラム名/データ項目名など・具体名）"},
     "path_prefix": {"type": "string",
-                    "description": "フォルダで絞る（rel_path の先頭一致・例: '4期保守'）。選んだ範囲の内側だけを狭められ、範囲は広がらない。省略可"},
-    "kind": {"type": "string", "description": "起点を種類で絞る（Module／Copybook／Batch／DataItem／Table／Document／Config／Dataset／Executable）。省略可"},
+                    "description": "フォルダで絞る。選んだ範囲の内側だけを狭められ、範囲は広がらない"},
+    "kind": {"type": "string", "description": "起点を種類で絞る（Module／Copybook／Batch／DataItem／Table／Document／Config／Dataset／Executable）"},
     "offset": {"type": "integer",
-              "description": "近傍の開始位置（既定0）。truncated:true で next_offset が付いたときは、その値をそのまま渡すと続きが取れる"},
-    "item": _ITEM_PARAM_SCHEMA},
+              "description": "近傍の開始位置（既定0）"}},
     "required": ["name"]}
-_DESC_GRAPH_RESOLVE = ("関係グラフから、名前（の一部）・種別・所属パス（の一部）に合う**起点の候補**を並べる。"
-                       "同名の別ノード（別フォルダ・別 package の同名のクラスなど）はまとめず別々の候補として返し、"
-                       "各候補は canonical_id・kind（種別）・path（所属パス）・name（表示名）・qualified_name（修飾名がある場合だけ）・"
-                       "match（exact＝名前が一致／partial＝部分一致）を持つ。"
-                       "影響を調べる前に、候補の path などから正しい起点を選び、その canonical_id を graph_impact へ渡す"
-                       "（候補が複数あって選べないときは、ユーザーに ask_user で確認してよい）。"
-                       "候補が limit より多いときは count が null（limit+1 件までしか取らないので総数は分からない）で、coverage（complete:false・limits[].kind=result_cap）が付く"
-                       "＝path・kind・path_prefix（フォルダ）で絞って呼び直す。coverage.complete が false のとき、候補が空でも「該当なし」とは言えない"
-                       "（理由は coverage.limits[].kind）。"
-                       f"{_ITEM_PARAM_NOTE}")
+# plain で公開するグラフの説明。standard 用の説明は plain で公開しないツールの使用を指示するため使わない。es_search は plain では出さない。
+_DESC_GRAPH_PLAIN = (
+    "関係グラフから、ある名前（プログラム/コピーブック/ジョブ/データ項目/テーブルなど）の関連部品"
+    "（コピー・呼び出し・参照・関連文書（言及）の近傍）を、辺ごとの種類と向き（from→to）付きの経路で返す。"
+    "COPIES／INVOKES／ACCESSES／CONTAINS／BUILT_FROM だけの経路は構造的な依存＝根拠にしてよい（影響は矢印をさかのぼる: "
+    "A →COPIES→ B は B を変えると A が影響を受ける）。DOCUMENTS（言及）・CORRESPONDS_TO（同名の対応）や "
+    "`unverified` の辺を含む経路は候補＝原本で確認する。種類 Executable は呼ばれる実行名で、BUILT_FROM の先が材料のソース"
+    "（実行名は材料のソースとビルドの定義の行を根拠に書く）。名前は完全一致で引く（シェルで正確な名前を見つけてから"
+    "渡す）。名前に当てはまる起点が多すぎる（既定 50 件超）ときは、関係をたどらずに too_broad（anchors・by_folder・by_kind の件数）を"
+    "返す＝path_prefix（フォルダ）か kind（種類）で絞って聞き直す。近傍が上限で切られたときは truncated:true・count（総数）・next_offset が付く＝同じ条件に offset=next_offset を付けて呼び直すと続きが取れる。truncated:true で next_offset が無いときは続きが取れない＝その範囲は未確認として扱う。"
+    "coverage.complete が false のとき（時間切れ・件数の上限・文書探索の打ち切り・カード数の上限）は、近傍が空でも"
+    "「近傍なし」とは言えない＝未確認（理由は coverage.limits[].kind）。"
+)
+_PARAMS_GRAPH_PLAIN = _PARAMS_GRAPH
+_DESC_GRAPH_RESOLVE = ("関係グラフから、名前（の一部）・種別・所属パスに合う起点の候補を並べる。同名の別ノードは別々の候補（canonical_id・kind・path・name・match）で返す。"
+                       "影響を調べる前に正しい起点を選んで canonical_id を graph_impact へ渡す（選べなければ ask_user で確認してよい）。"
+                       "count が null や coverage.complete が false のときは path・kind・path_prefix で絞って呼び直す（空でも「該当なし」と言えない）。")
 _PARAMS_GRAPH_RESOLVE = {"type": "object", "properties": {
-    "name": {"type": "string", "description": "名前の一部（大文字小文字を区別しない・修飾名も対象）。name と path のどちらかは必須"},
+    "name": {"type": "string", "description": "名前の一部（大文字小文字を区別しない・修飾名も対象）"},
     "kind": {"type": "string", "description": "種別で絞る（Module／Copybook／Batch／DataItem／Table／Document／Config／Dataset／Executable）"},
-    "path": {"type": "string", "description": "所属パスの一部で絞る（例: 'billing/'）"},
+    "path": {"type": "string", "description": "所属パスの一部で絞る"},
     "limit": {"type": "integer", "description": "返す候補の最大数（既定 20・最大 50）"},
     "path_prefix": {"type": "string",
-                    "description": "フォルダで絞る（rel_path の先頭一致・例: '4期保守'）。選んだ範囲の内側だけを狭められ、範囲は広がらない。省略可"},
-    "item": _ITEM_PARAM_SCHEMA}}
-_DESC_GRAPH_IMPACT = ("**起点の canonical_id**（graph_resolve で選んだもの）から、構造の依存（COPIES／CONTAINS／INVOKES／ACCESSES／BUILT_FROM）だけを"
-                      "矢印の逆向きにたどり、起点を変えたときに影響を受ける部品（影響先）を返す。名前は受け取らない"
-                      "（同名の別ノードを混ぜないため）。各影響先は canonical_id・kind・path・distance（起点からの段数）・"
-                      "trace（影響先から起点までのノード名）・route（辺ごとの種類 type と向き from→to・参照元の資料 doc と行 line）を持つ。"
-                      "DOCUMENTS（言及）は影響に数えず、related_documents（起点と影響先を言及する資料・層の限定がないときだけ）として別に返す"
-                      "＝影響先ではなく関連資料。データの流れ（ジョブの DD を介したファイルの受け渡し・コピーブックの項目の使用）で届く先は"
-                      "影響先に混ぜず flow_candidates（impact と同じ形＋flow_edges＝経路中の流れの辺の本数）に別に返す"
-                      "＝確証ではなく確かめる候補（レコード単位の過大を含む）。経路の via が write_file／read_file／use。"
-                      "flow_depth（既定 3・最大 10・0 で流れをたどらない）で流れの段数を決め、候補の総数は summary.flow_total、"
-                      "段数の先が残るときは coverage.flow.truncated が true。"
-                      "evidence は route と同じ並びで辺ごとの根拠（via＝関係の種類・line・rule＝接続を決めた解決規則・"
-                      "sources＝参照元の資料 doc_id と行の先頭 evidence_limit 件・sources_overflow_count＝返さなかった件数）を持つ"
-                      "＝確かめるときは原本のその行を開く。unresolved は起点の名前に一致する「解決できなかった参照」"
-                      "（available:false なら未解決の情報が保存されていない旧いグラフ）で、ある場合は影響先が欠けている可能性＝未確認として扱う。"
-                      "depth（既定 5・最大 64）で深さを決める。影響先の総数は count、種別別・フォルダ別・段数別の件数は summary にある。"
-                      "**結果は安定した順序のページで返る**（1 ページは件数 limit〜既定 50・最大 200 と、応答の大きさ（約 24KB）の小さい方まで。"
-                      "根拠が長いと 1 ページの件数は減る）。応答の transfer は今回の範囲を示す"
-                      "（part＝何をページ送りしているか・total＝全件数・offset／returned＝今回返した範囲・next_offset＝続きの位置で無ければ null・"
-                      "has_more・complete）。**next_offset が null でないときは、同じ条件に offset=next_offset と応答の generation を付けて"
-                      "呼び直し、受け取った件数の合計が total になる（next_offset が null になる）まで続ける**。total と受け取った件数を照合し、"
-                      "続きを取るまでは一覧が途中であることを前提にする（先頭のページだけで影響先の全部とは言わない）。"
-                      "**一覧は evidence_limit=0 で最後まで取り**（各影響先は canonical_id・kind・name・path・distance と、経路の辺の種類を順に並べた via だけの軽い形で、"
-                      "list_form が light。trace・route・evidence は付かない）、根拠（route・evidence）が要る対象だけ evidence_limit を 1 以上にして取り直す。"
-                      "part で何をページ送りするかを選ぶ: impact（既定・影響先）／flow（流れの候補・flow_depth が 1 以上のとき）／"
-                      "related_documents（関連資料）。最初のページ（offset 0）には流れの候補と関連資料の先頭も付き、残りがあるものは "
-                      "transfer.other_parts に総数と next_offset が出るので、part を変えて同じ条件で続きを取る。"
-                      "generation は取り込みの世代と条件の印で、続きの呼び出しに同じ値を付ける。取り込みが更新された（graph_generation_mismatch）・"
-                      "条件が違う（graph_page_mismatch）・期限切れ（graph_page_expired）ときはエラーで返るので、offset を 0 にして最初から取り直す"
-                      "（世代の違うページは合わせない）。大きすぎて軽くした要素には item_slimmed が付く（詳細は原本で確かめる）。"
-                      "coverage は 2 つに分けて読む: exploration.complete＝指定した条件（深さ・時間・件数の天井）の中の探索を終えられたか"
-                      "（false のとき、時間切れ・件数の天井・depth の先に影響先が残る＝未確認。理由は exploration.limits[].kind・depth の先が残るときは "
-                      "coverage.depth.truncated が true）、transfer.complete＝探索した結果を最後まで受け取れたか。"
-                      "探索が終わっていても続きのページが残っていれば transfer.complete は false、最後のページで true になる。"
-                      "exploration.complete が false のときは影響先が空でも「影響なし」とは言えない＝未確認。"
-                      "depth を上げて呼び直すか、範囲を未確認と明記する。時間切れ・件数の天井で届ききらないときは path_prefix（フォルダ）で範囲を狭めて呼び直せる。"
-                      f"{_ITEM_PARAM_NOTE}")
+                    "description": "フォルダで絞る。選んだ範囲の内側だけを狭められ、範囲は広がらない"}}}
+_DESC_GRAPH_IMPACT = ("起点の canonical_id（graph_resolve で選んだもの）から、構造の依存（COPIES／CONTAINS／INVOKES／ACCESSES／BUILT_FROM）だけを矢印の逆向きにたどり、起点を変えたときの影響先を返す。"
+                      "各影響先は canonical_id・kind・path・distance・trace・route（結果の edges の番号の並び）・head（ファイルの先頭の数行で役割の確定ではない）を持つ。"
+                      "edges は辺の種類・向き・参照元の doc と line・根拠で同じ辺は 1 回だけ、どの route にも無い行はほかの経路。"
+                      "DOCUMENTS（言及）は影響に数えず related_documents（資料ごとの行・mentions＝指している影響先）に、データの流れで届く先は flow_candidates（確証ではなく確かめる候補・flow_depth で段数）に別に返す。"
+                      "confirm が conditional のつながりは条件つきと書く。unresolved がある場合は影響先が欠けている可能性＝未確認。"
+                      "depth（既定5）・path_prefix で範囲を決める。結果はページで返る: transfer.next_offset が null でない間は同じ条件に offset と応答の generation を付けて呼び直し、受け取った件数の合計が total になるまで続ける（先頭だけで全部と言わない）。"
+                      "一覧は evidence_limit=0 で最後まで取り、根拠が要る対象だけ上げて取り直す。"
+                      "part は impact／flow／related_documents。generation 不一致（graph_generation_mismatch など）は offset 0 から取り直す。"
+                      "coverage.exploration.complete が false のときは影響先が空でも「影響なし」と言えない（depth を上げるか path_prefix で狭める）。"
+                      "item_slimmed は大きすぎて軽くした印で、omitted は要素ごと外した（名前も出さない）。")
 _PARAMS_GRAPH_IMPACT = {"type": "object", "properties": {
     "canonical_id": {"type": "string", "description": "起点の識別子（graph_resolve の candidates[].canonical_id）"},
     "depth": {"type": "integer", "description": "たどる深さの上限（既定 5・最大 64）"},
-    "limit": {"type": "integer", "description": "1 ページに載せる件数の上限（既定 50・最大 200）。応答の大きさでも区切るので、返る件数はこれ以下。続きは offset で取る"},
-    "offset": {"type": "integer", "description": "続きの位置（既定 0）。前の応答の transfer.next_offset をそのまま渡す"},
+    "limit": {"type": "integer", "description": "1 ページに載せる件数の上限（既定 50・最大 200）"},
+    "offset": {"type": "integer", "description": "続きの位置（既定 0）"},
     "part": {"type": "string", "enum": ["impact", "flow", "related_documents"],
              "description": "ページ送りする対象（既定 impact＝影響先・flow＝流れの候補・related_documents＝関連資料）"},
     "generation": {"type": "string", "description": "続きの呼び出しで、前の応答の generation をそのまま渡す（取り込みの世代と条件の確認用）"},
-    "evidence_limit": {"type": "integer", "description": "辺ごとに返す根拠（sources）の最大件数（既定 3・0〜10）。0 にすると trace・route・evidence の無い軽い一覧（via＝辺の種類の列だけ）になり、1 ページに多く入る。一覧は 0 で取り、根拠が要る対象だけ上げる"},
-    "flow_depth": {"type": "integer", "description": "データの流れの候補をたどる段数（既定 3・最大 10・0 でたどらない）。候補は flow_candidates に別に返る"},
+    "evidence_limit": {"type": "integer", "description": "辺ごとに返す根拠（sources）の最大件数（既定 3・0〜10）"},
+    "flow_depth": {"type": "integer", "description": "データの流れの候補をたどる段数（既定 3・最大 10・0 でたどらない）"},
     "path_prefix": {"type": "string",
-                    "description": "フォルダで絞る（rel_path の先頭一致・例: '4期保守'）。選んだ範囲の内側だけを狭められ、範囲は広がらない。省略可"},
-    "item": _ITEM_PARAM_SCHEMA},
+                    "description": "フォルダで絞る。選んだ範囲の内側だけを狭められ、範囲は広がらない"}},
     "required": ["canonical_id"]}
 _PARAMS_GLOB = {"type": "object", "properties": {
     "pattern": {"type": "string",
-               "description": ("ファイル名/パスのワイルドカードパターン。`*`/`?`/`[seq]` は1階層内のみ・"
-                               "`**` は複数階層をまたぐ。スラッシュを含まなければファイル名として"
-                               "どの階層でも探す（例: '*.jcl'・'*請求書*.xlsx'・'**/障害対応/*.md'）")},
-    "offset": {"type": "integer", "description": "続きの位置（既定 0）。前の応答の next_offset をそのまま渡す"},
+               "description": ("ファイル名/パスのワイルドカードパターン")},
+    "offset": {"type": "integer", "description": "続きの位置（既定 0）"},
     "generation": {"type": "string", "description": "続き（offset が 1 以上）の呼び出しで、前の応答の generation をそのまま渡す（一覧が入れ替わっていないことの確認用）"},
-    "item": _ITEM_PARAM_SCHEMA},
+    "path_prefix": {"type": "string",
+                    "description": "フォルダで絞る。検索範囲の内側だけを狭められ、範囲は広がらない"}},
     "required": ["pattern"]}
-_DESC_GLOB = ("ファイル名・フォルダ名のパターンで対象範囲内のファイルを列挙する（中身は読まない・パスのみ）。"
-             "大文字小文字は区別しない。該当パス一覧と総件数（count）を返す（1 ページ 200 件・パスの昇順。"
-             "残りがあれば truncated:true と next_offset が付く。**next_offset が null でないときは、同じ pattern に offset=next_offset と"
-             "応答の generation を付けて呼び直し**、next_offset が null になるまで続ける。続きを取るまでは一覧が途中であることを前提にし、"
-             "先頭のページだけで全件とは言わない）。generation が無いときは glob_generation_required、違うときは glob_generation_mismatch のエラーになる"
-             "（mismatch は資料が入れ替わった印＝generation を付けずに offset 0 から取り直す。required は generation を付けて呼び直す）。"
-             "『x/**』は x 自体にも一致する（配下だけに絞るなら『x/**/*』）。"
-             "結果に ledger_at が付いていれば、最後に資料の状態を更新した時点の一覧（以降に変えた資料は含まない）。"
-             "付いていない（generation が walk）ときは資料フォルダを歩いた一覧で、ページの間で一覧が変わることがある（notice）。"
-             "結果に partial_paths と partial_notice が付くときは、その資料は名前で見つかり開けるが意味の索引と資料どうしの関係には入っていない。"
-             "結果に kind_unknown（種類が分からない資料の件数。ページ内でなく全一致の件数）が付くときは、層の絞り込みの件数は確定しない（層が分からない資料はどの層にも含めている）——中身で確かめる。")
+_DESC_GLOB = ("ファイル名・フォルダ名のパターンで範囲内のファイルを列挙する（パスのみ・大文字小文字は区別しない）。"
+              "count は総件数。1 ページ 200 件・昇順で、next_offset が null でないときは同じ pattern に offset=next_offset と応答の generation を付けてnull になるまで続ける（先頭ページだけで全件と言わない。"
+              "generation 不一致は付けずに offset 0 から）。『x/**』は x 自体にも一致する。"
+              "partial_paths・kind_unknown の読み方は list_docs と同じ。")
 # grep と同格の素朴な決定的ツール。2 文書の RAG 正本（.rag.md）の unified diff を返すだけで、レコード同定・業務キー対応付け・要約は呼び出し元の LLM が diff を読んで行う。
-_DESC_COMPARE = ("2つの文書のRAG正本（.rag.md）を突き合わせ、追加/削除/変更行の unified diff を返す"
-                 "（grepと同格の決定的な文字列比較——要約や業務レコードの対応付けはしない・"
-                 "diffを読んで説明するのは呼び出し側の仕事）。"
-                 "left_doc_id/right_doc_id で比較したい2文書を明示するか、"
-                 "source_doc_id（片方の doc_id）と target_generation（比べたい世代＝トップフォルダ名）で"
-                 "対応する文書を自動発見する。世代を除いた相対パスが完全一致すれば1件に決まる。"
-                 "決まらないときは status: needs_disambiguation と candidates（doc_id 一覧・先頭 10 件。candidates_total が総数）を返すので、"
-                 "会話で利用者にどちらか確認してから left_doc_id/right_doc_id で呼び直す。"
-                 "片方以上が rag.md を持たない文書（コード原文等）のときは status: unsupported を返す。"
-                 "diff が上限で切られたときは truncated:true が付く＝続きは取れないので、その範囲は未確認として扱う。")
+_DESC_COMPARE = ("2 つの文書の rag.md を突き合わせて unified diff を返す（文字列比較のみ・説明は呼び出し側）。"
+                 "left_doc_id／right_doc_id を指定するか、source_doc_id と target_generation（トップフォルダ名）で対応文書を自動発見する。"
+                 "決まらないときは needs_disambiguation と candidates（利用者に確認して呼び直す）、rag.md の無い文書は unsupported。"
+                 "truncated:true は続きが取れない＝その範囲は未確認。"
+                 "期（年度など）のあるソース・文書を 1 つ前の時点で有効だった版と比べるときは path を渡す（against_periods で期 2 つを指定可）。"
+                 "その期に置いていないファイルも、その期のパスで渡せる（state: same_file＝前の期の版を引き継いだ・deleted＝変更一覧に削除の行がある・"
+                 "undeclared_absent＝置いていないだけで削除は確かめていない）。")
 _PARAMS_COMPARE = {"type": "object", "properties": {
     "left_doc_id": {"type": "string", "description": "比較する片方の doc_id（省略時は right_doc_id も無視される）"},
     "right_doc_id": {"type": "string", "description": "比較するもう片方の doc_id（left_doc_id とセットで指定）"},
     "source_doc_id": {"type": "string", "description": "対応文書を自動発見する起点の doc_id（left_doc_id/right_doc_id 省略時）"},
     "target_generation": {"type": "string",
-                          "description": "比べたい世代（トップフォルダ名・例 '5期'）。source_doc_id とセットで指定"},
-    "item": _ITEM_PARAM_SCHEMA},
+                          "description": "比べたい世代"},
+    "path": {"type": "string", "description": "期の中の原本の doc_id か、その期に置いていないファイルのその期のパス（相手は期の対応表で決める）"},
+    "against_periods": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2,
+                        "description": "比べる相手の期と基準の期の名前（省略時は path の 1 つ前の時点）"}},
     "required": []}
 
-# 原本読取ツール。Codex（MCP 経由）と API 経路の頭脳が同じ関数（`doc_readers.py`）で原本の中身を読む。毎回 Python を書かせず、トークンと実行時間を削り、再現性を上げる（突合・集計など定型外の作業だけ Python に任せる）。
-_DESC_XLSX_SHEETS = ("Excel（.xlsx）原本のシート一覧と大きさを返す（原本を直接読む・派生ではない）。"
-                    "doc_id はシート名・行数・列数を先に確認してから xlsx_range で読む範囲を絞るのに使う。"
-                    "非表示のシートは hidden:true（very_hidden:true は Excel の画面からも出せないシート）。"
-                    "大きすぎて時間内に数えられないシートは dims_estimated=true で、大きさは記録値（推定）か不明。"
-                    "シート一覧が上限で切られたときは truncated:true＝続きは取れないので、その範囲（残りのシート）は未確認として扱う。")
+# 原本読取ツール。Codex（MCP 経由）と API 経路の頭脳が同じ関数（`sherpa/original_read/`）で原本の中身を読む。毎回 Python を書かせず、トークンと実行時間を削り、再現性を上げる（突合・集計など定型外の作業だけ Python に任せる）。
+_DESC_XLSX_SHEETS = ("Excel（.xlsx）原本のシート一覧と大きさを返す（原本を直接読む）。xlsx_range で読む範囲を絞る前に使う。"
+                     "hidden:true は非表示シート。dims_estimated は大きさが推定。"
+                     "truncated:true は残りのシートが未確認。")
 _PARAMS_XLSX_SHEETS = {"type": "object", "properties": {
-    "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .xlsx）"},
-    "item": _ITEM_PARAM_SCHEMA},
+    "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .xlsx）"}},
     "required": ["doc_id"]}
-_DESC_XLSX_RANGE = ("Excel（.xlsx）原本のセル範囲を表で返す（原本を直接読む・派生ではない）。"
-                    "range 省略時は先頭から max_rows×max_cols（既定200行×50列・指定は5000行×1000列まで）。逆順の範囲は正規化し、行・列が 0 の範囲は拒否する。"
-                    "範囲が上限を超えたら切り詰めて truncated:true（range は実際に返した範囲）。応答の大きさにも上限があり、超えると byte_clipped:true で行が減る"
-                    "（1行が大きいときは先頭の列だけ返して cols_clipped:true・それも入らなければエラー＝列を絞った range で読む）。"
-                    "どの切り詰めでも、続きは next_range（返した範囲の下の行）・next_cols_range（右の列）をそのまま range に渡して読む（全部返したときは付かない）。"
-                    "セル値は書き換えない（cells_clipped は Excel の 1 セル上限を超えて切った件数・size_clipped は返却量の上限で行を打ち切った）。"
-                    "値は保存された値。表示が値と違うセル（割合・日付・千円表示等）は display（セル→表示値）、表示値を作れない書式は display_format（書式コード）で返す"
-                    "（display_clipped は載せきれなかった件数）。非表示の行・列は hidden_rows（行番号）・hidden_cols（列名）、結合セルは merged（値は左上のセルだけ）。"
-                    "非表示でも値は返す＝合計に含めるかは資料の意図で判断する。非表示シートは sheet_hidden:true。layout_check／display_check:unavailable は調べられなかった。"
-                    "数式で保存値が無いセルは「値なし（数式）」と返す（formula_no_value が件数・formula_check:unavailable は数式かどうかを確かめられなかった）。"
-                    "引用するときはシート名とセル範囲（例 'Sheet1!B3:D10'）で示す。")
+_DESC_XLSX_RANGE = ("Excel（.xlsx）原本のセル範囲を表で返す（原本を直接読む）。range 省略時は先頭から max_rows×max_cols（既定200行×50列）。"
+                    "truncated・byte_clipped・cols_clipped のときは next_range・next_cols_range を range に渡して続きを読む。"
+                    "値は保存された値。表示が違うセルは display、非表示の行・列は hidden_rows・hidden_cols、結合は merged（左上だけ値）。"
+                    "数式で値が無いセルは「値なし（数式）」。引用はシート名とセル範囲（例 'Sheet1!B3:D10'）で示す。")
 _PARAMS_XLSX_RANGE = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .xlsx）"},
     "sheet": {"type": "string", "description": "シート名（xlsx_sheets が返す name）"},
-    "range": {"type": "string", "description": "セル範囲（A1形式・例 'B3:D10'）。省略可＝先頭から既定サイズ"},
+    "range": {"type": "string", "description": "セル範囲"},
     "max_rows": {"type": "integer", "description": "返す最大行数（既定200・上限5000）"},
-    "max_cols": {"type": "integer", "description": "返す最大列数（既定50・上限1000）"},
-    "item": _ITEM_PARAM_SCHEMA},
+    "max_cols": {"type": "integer", "description": "返す最大列数（既定50・上限1000）"}},
     "required": ["doc_id", "sheet"]}
-_DESC_DOCX_PARAGRAPHS = ("Word（.docx）原本の段落と表を返す（原本を直接読む・派生ではない）。"
-                        "start（既定0）・count（既定200）で段落をページングする。表は先頭20表・各50行まで。"
-                        "表が大きく結果が予算を超える場合は表の行も削られる（row_truncated:true）。"
-                        "表の中の表はセルの文字列に含める（nested_tables_clipped は深さ・行数の上限で読まなかった件数）。"
-                        "最初の窓（start=0）だけ、ヘッダー・フッター（headers_footers）・テキストボックス（textboxes）・脚注（footnotes／endnotes）と、"
-                        "読めない画像・図形・グラフの件数（unread_objects）を付ける（*_unread:true はその種別を読めなかった・extras_clipped は件数・文字数の上限で切った）。"
-                        "引用するときは段落番号（i）・見出し（style）、表なら表番号・行で示す。")
+_DESC_DOCX_PARAGRAPHS = ("Word（.docx）原本の段落と表を返す（原本を直接読む）。start・count（既定200）で段落を、table_start・table_row_start で表（1回20表・各50行）をページングする。"
+                         "最初の窓だけヘッダー・フッター・テキストボックス・脚注と、読めない図の件数（unread_objects）が付く。"
+                         "row_truncated・*_unread・extras_clipped は未確認の印。"
+                         "引用は段落番号（i）・見出し・表番号と行で示す。")
 _PARAMS_DOCX_PARAGRAPHS = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .docx）"},
     "start": {"type": "integer", "description": "読み始める段落インデックス（既定0）"},
     "count": {"type": "integer", "description": "読む段落数（既定200）"},
-    "table_start": {"type": "integer", "description": "表の開始インデックス（既定0・1回20表）。tables が total_tables に足りなければ進めて呼び直す"},
-    "table_row_start": {"type": "integer", "description": "各表の開始行（既定0・1回50行）。rows が total_rows に足りなければ進めて呼び直す"},
-    "item": _ITEM_PARAM_SCHEMA},
+    "table_start": {"type": "integer", "description": "表の開始インデックス（既定0・1回20表）"},
+    "table_row_start": {"type": "integer", "description": "各表の開始行（既定0・1回50行）"}},
     "required": ["doc_id"]}
-_DESC_PPTX_SLIDES = ("PowerPoint（.pptx）原本のスライドのテキスト・表・ノートを返す"
-                    "（原本を直接読む・派生ではない）。pages（例 '3'・'2-5'・'1,3,5'・既定 '1-10'）で"
-                    "スライドを指定する（1回20枚まで）。指定が無い・既定のままで残りがあれば truncated:true と pages_remaining（残り枚数）が付く。"
-                    "範囲外・不正な指定は pages_ignored に返す（有効が無ければエラー）。"
-                    "グループ・SmartArt・グラフ（タイトルと系列名）の文字も texts に含め、読めない画像・埋め込みオブジェクトはスライドごとに unread_shapes（件数）で返す。"
-                    "引用するときはスライド番号（no）で示す。")
+_DESC_PPTX_SLIDES = ("PowerPoint（.pptx）原本のスライドのテキスト・表・ノートを返す（原本を直接読む）。"
+                     "pages（'3'・'2-5'・既定 '1-10'・1回20枚まで）で指定する。残りは truncated と pages_remaining、読めない画像は unread_shapes、不正な指定は pages_ignored。"
+                     "引用はスライド番号（no）で示す。")
 _PARAMS_PPTX_SLIDES = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .pptx）"},
-    "pages": {"type": "string", "description": "スライド指定（例 '3'・'2-5'・'1,3,5'）。省略時 '1-10'"},
-    "item": _ITEM_PARAM_SCHEMA},
+    "pages": {"type": "string", "description": "スライド指定"}},
     "required": ["doc_id"]}
-_DESC_PDF_PAGES = ("PDF 原本のページのテキストを返す（原本を直接読む・派生ではない）。"
-                  "pages（例 '3'・'2-5'・'1,3,5'・既定 '1-5'）でページを指定する（1回10ページまで）。"
-                  "文字層（テキスト）だけを返す＝図・グラフ・画像の中の文字や数値、矢印の向きは読めない。"
-                  "画像があるページは image_count（件数）、線・図形が多いページは drawing_count を付け、"
-                  "それらと文字層の無いページ（白紙を除く）は view_pages（ページ番号）で返す＝pdf_page_image でページを画像にして確かめる。"
-                  "1ページの本文が長いと切って text_truncated:true と"
-                  "next_text_offset を返す（ページを1つだけ指定し、text_offset に next_text_offset を渡すと続きを返す）。"
-                  "文字層の無いページは no_text_layer:true と note を返す＝本文は読めていない"
-                  "（画像あり＝スキャンの可能性、図形のみ、blank:true＝画像も文字も図形もない白紙）。"
-                  "指定が無い・既定のままで残りがあれば truncated:true と pages_remaining が付く。範囲外・不正な指定は pages_ignored に返す（有効が無ければエラー）。"
-                  "引用するときはページ番号（no）で示す。")
+_DESC_PDF_PAGES = ("PDF 原本のページのテキスト（文字層だけ）を返す（原本を直接読む）。pages（'3'・'2-5'・既定 '1-5'・1回10ページまで）で指定する。"
+                   "図・画像の中の文字や矢印の向きは読めない。image_count・drawing_count・view_pages が出たページは画像で見る＝pdf_page_image でページを画像にして確かめる。"
+                   "text_truncated は next_text_offset を text_offset に（ページを 1 つだけ指定）。"
+                   "no_text_layer は本文を読めていない。残りは truncated と pages_remaining。"
+                   "引用はページ番号（no）で示す。")
 _PARAMS_PDF_PAGES = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .pdf）"},
-    "pages": {"type": "string", "description": "ページ指定（例 '3'・'2-5'・'1,3,5'）。省略時 '1-5'"},
-    "text_offset": {"type": "integer", "description": "ページを1つだけ指定したとき、その本文の何文字目から返すか（text_truncated の next_text_offset の値）。省略時 0"},
-    "item": _ITEM_PARAM_SCHEMA},
+    "pages": {"type": "string", "description": "ページ指定"},
+    "text_offset": {"type": "integer", "description": "ページを1つだけ指定したとき、その本文の何文字目から返すか（text_truncated の next_text_offset の値）"}},
     "required": ["doc_id"]}
-_DESC_PDF_PAGE_IMAGE = ("PDF 原本の 1 ページ（または一部の領域）を画像（PNG）に描き、その絶対パス `path` を返す"
-                       "（原本を直接読む・派生物の場所へ置く・同じ条件ならキャッシュを使い回す）。"
-                       "文字・線・矢印・図・画像を含むページ全体を描くので、図・フロー・スキャン・画像のページを確かめるのに使う"
-                       "（pdf_pages は文字層だけで、図の中や矢印の向きは読めない）。"
-                       "page は物理ページ番号（1 始まり・紙面に印刷されたページ番号ではない。わかれば printed_page を返す）。"
-                       "region は拡大する矩形 [x0, y0, x1, y1]（ページ内の相対座標 0〜1・左上が原点）で、小さな文字や図の一部を大きく見るときに使う。"
-                       "dpi は既定 150・最大 200。画素数・最長辺の上限を超えると縮小して downscaled:true（実際の dpi は dpi で返す）。"
-                       "返ってきた path は `tools.view_image({path})` で開き、`image(r.image_url)` で見る。"
-                       "開けない・読めないときは、読めないと書き、文字層から推定して補わない。")
+_DESC_PDF_PAGE_IMAGE = ("PDF 原本の 1 ページ（または region=[x0,y0,x1,y1]・相対座標 0〜1 の領域）を画像（PNG）にし、その絶対パス path を返す。"
+                        "図・フロー・スキャンのページを確かめるのに使う（pdf_pages は文字層だけ）。"
+                        "page は物理ページ番号（1 始まり）、dpi は既定 150・最大 200。path は tools.view_image({path}) で開き image(r.image_url) で見る。"
+                        "section_reached:true が付いたら続けるかを自分で決め、続けないときは画像で見ていないページ（not_viewed）を回答に書く。"
+                        "開けないときは読めないと書き、推定で補わない。")
 _PARAMS_PDF_PAGE_IMAGE = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .pdf）"},
     "page": {"type": "integer", "description": "物理ページ番号（1 始まり・1 回 1 ページ）"},
     "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
-               "description": "拡大する領域 [x0, y0, x1, y1]（ページ内の相対座標 0〜1・左上が原点）。省略時はページ全体"},
-    "dpi": {"type": "integer", "description": "解像度（既定 150・最大 200）"},
-    "item": _ITEM_PARAM_SCHEMA},
+               "description": "拡大する領域 [x0, y0, x1, y1]（ページ内の相対座標 0〜1・左上が原点）"},
+    "dpi": {"type": "integer", "description": "解像度（既定 150・最大 200）"}},
     "required": ["doc_id", "page"]}
+_DESC_PDF_PAGE_OCR = ("PDF 原本の 1 ページを OCR で読む（スキャン・画像の中の文字向け）。返す文字は AI 画像観測で確定値ではない。"
+                      "ocr_no_target は OCR の対象外（文字層は pdf_pages）。"
+                      "tool_busy・error_code のときは「該当なし」の根拠にしない。")
+_PARAMS_PDF_PAGE_OCR = {"type": "object", "properties": {
+    "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .pdf）"},
+    "page": {"type": "integer", "description": "物理ページ番号（1 始まり・1 回 1 ページ）"}},
+    "required": ["doc_id", "page"]}
+_DESC_PDF_BOOKMARKS = ("PDF 原本のしおり（目次）を順に返す（ページの中身は読まない）。ページの多い PDF で見るページを決める手がかりに使う。"
+                       "has_bookmarks:false はしおり無し。truncated:true は next_offset を offset に渡して続きを取る。"
+                       "しおりは本文ではないので根拠にするときはそのページを読む。")
+_PARAMS_PDF_BOOKMARKS = {"type": "object", "properties": {
+    "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .pdf）"},
+    "offset": {"type": "integer", "description": "何件目から返すか（truncated の next_offset の値）"}},
+    "required": ["doc_id"]}
+_DESC_PDF_THUMBNAILS = ("PDF 原本の複数ページを縮小一覧の 1 枚の画像（PNG）にし、その絶対パス path を返す。"
+                        "見るページを決める手がかりに使う（小さな文字は読めない）。pages（'13-24'）で指定、残りは pages_remaining と next_pages。"
+                        "path は tools.view_image({path}) で開く。")
+_PARAMS_PDF_THUMBNAILS = {"type": "object", "properties": {
+    "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .pdf）"},
+    "pages": {"type": "string", "description": "並べるページの指定"}},
+    "required": ["doc_id"]}
 _DESC_FILE_HEAD = ("テキスト・コード原本の先頭バイトをそのまま返す（原本を直接読む・派生ではない・"
                   "Office/PDF は対象外＝xlsx_sheets/docx_paragraphs/pptx_slides/pdf_pages を使う）。"
-                  "max_bytes（既定65536）まで読み、上限で切れていたら truncated:true。"
-                  f"{_ITEM_PARAM_NOTE}")
+                  "max_bytes（既定65536）まで読み、上限で切れていたら truncated:true。")
 _PARAMS_FILE_HEAD = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（テキスト・コード）"},
-    "max_bytes": {"type": "integer", "description": "読む最大バイト数（既定65536）"},
-    "item": _ITEM_PARAM_SCHEMA},
+    "max_bytes": {"type": "integer", "description": "読む最大バイト数（既定65536）"}},
     "required": ["doc_id"]}
+
+# 個人ファイルの道具（本人の個人ファイルだけ・個人ファイルを使うターンだけ公開する）。実装は `parts/read/personal.py`。
+_DESC_PERSONAL_SEARCH = ("利用者本人の個人ファイル（アップロードしたファイル）を語で探す。terms の語のどれかを含む箇所を"
+                         "大文字小文字を区別せずに返す（社内資料は探さない＝社内資料は ripgrep_search／es_search）。"
+                         "テキストは行、Excel はシートとセル、Word は段落（paragraph）か表の行、PowerPoint はスライド、PDF はページの位置と、"
+                         "前後の数行を返す。id（例 'personal:メモ.txt'）を渡すとそのファイルだけを探す。"
+                         "hits[].id と loc をそのまま personal_read に渡して続きを読む。"
+                         "truncated:true は件数・大きさ・時間の上限で途中までしか返していない（語を絞るか id で絞る）。"
+                         "unreadable_files は読めなかったファイルの件数、partial_files は上限で一部しか探せなかったファイル（その分は未確認）。")
+_PARAMS_PERSONAL_SEARCH = {"type": "object", "properties": {
+    "terms": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "string"},
+              "description": "探す語（1〜10 個・どれかを含む箇所を返す）"},
+    "id": {"type": "string", "description": "探すファイルを 1 つに絞るときの id（personal: で始まる）"}},
+    "required": ["terms"]}
+_DESC_PERSONAL_READ = ("利用者本人の個人ファイルを 1 つ読む（原本を直接読む）。id は personal: で始まる"
+                       "（personal_search の hits[].id か、依頼に添えた個人ファイルの一覧の名前に personal: を付けたもの）。"
+                       "テキストは start_line から最大 200 行（返す形は read_doc と同じ・続きは end_line+1）。"
+                       "Excel は sheet を省くとシート一覧、sheet（と range・max_rows・max_cols）でセル範囲（xlsx_range と同じ形）。"
+                       "Word は start・count で段落（docx_paragraphs と同じ形）、PowerPoint は pages でスライド（pptx_slides と同じ形）、"
+                       "PDF は pages（と text_offset）でページ（pdf_pages と同じ形）。切り詰めの印と続きの読み方はそれぞれの道具と同じ。"
+                       "回答で個人ファイルに触れるときは名前で示す（『参照した資料:』には書かない・Sherpa が個人ファイルの欄に出す）。")
+_PARAMS_PERSONAL_READ = {"type": "object", "properties": {
+    "id": {"type": "string", "description": "個人ファイルの id（personal: で始まる）"},
+    "start_line": {"type": "integer", "description": "テキストの読み始める行（既定1）"},
+    "sheet": {"type": "string", "description": "Excel のシート名（省くとシート一覧）"},
+    "range": {"type": "string", "description": "Excel のセル範囲"},
+    "max_rows": {"type": "integer", "description": "Excel の返す最大行数（既定200）"},
+    "max_cols": {"type": "integer", "description": "Excel の返す最大列数（既定50）"},
+    "start": {"type": "integer", "description": "Word の読み始める段落（既定0）"},
+    "count": {"type": "integer", "description": "Word の読む段落数（既定200）"},
+    "table_start": {"type": "integer", "description": "Word の表の開始インデックス（既定0）"},
+    "table_row_start": {"type": "integer", "description": "Word の各表の開始行（既定0）"},
+    "pages": {"type": "string", "description": "PowerPoint のスライド・PDF のページの指定"},
+    "text_offset": {"type": "integer", "description": "PDF でページを1つだけ指定したときの本文の開始文字位置（next_text_offset の値）"}},
+    "required": ["id"]}
 
 # `graph_neighbors`（`lens_service.neighbor_cards`）が内部で捕捉した障害の固定コード（本文・例外メッセージは持たない）。`_record_tool_result_error_code` が拾って `InvestigationState` へ反映する。
 _GRAPH_NEIGHBORS_RECOVERABLE_ERROR_CODE = "graph_unavailable"
 # グラフが使えないまま調べ続けたターンの通知（平文・専門用語ゼロ・資料名や本文を含まない）。
-# 3 状態（入口で使えない＝未構築/OFF/不達／世代が古い／調査の途中で接続できなくなった）は、利用者の次の一手が違うため別の文言にする。API 経路・Codex 経路・非 agentic（`chat_service._finalize`）が同じ文言を共有する。
+# 3 状態（入口で使えない＝未構築/OFF/不達／世代が古い／調査の途中で接続できなくなった）は、利用者の次の一手が違うため別の文言にする。API 経路・Codex 経路・非 agentic（`chat_finalize._finalize`）が同じ文言を共有する。
 _GRAPH_DEGRADED_BLOCKED = "blocked"
 # world にグラフが未構築（`:Entity{world_id}` が 0 件）。障害ではないため統計フラグは立てず、通知文言のみ。
 GRAPH_EMPTY_CODE = "graph_empty"
@@ -502,6 +446,22 @@ def _clip(s, n: int) -> str:
     return str(s or "").strip()[:n]
 
 
+def unknown_args(args, params: dict, prefix: str = "") -> list:
+    """道具の型（`params["properties"]`）に無い引数名。配列の中のオブジェクトも型に沿って見る（`options[].lable` の形）。MCP の入口と、親側の質問の捕捉が同じ検査を使う。"""
+    if not isinstance(args, dict):
+        return []
+    props = params.get("properties", {})
+    bad = [prefix + k for k in args if k not in props]
+    for k, v in args.items():
+        sub = props.get(k) or {}
+        if sub.get("type") == "object":
+            bad += unknown_args(v, sub, f"{prefix}{k}.")
+        elif sub.get("type") == "array" and isinstance(v, list) and (sub.get("items") or {}).get("type") == "object":
+            for el in v:
+                bad += unknown_args(el, sub["items"], f"{prefix}{k}[].")
+    return sorted(set(bad))
+
+
 def _question_from_args(args: dict) -> dict:
     """ask_user の tool args をフロントに出せる安全な質問イベントへ丸める。"""
     args = args or {}
@@ -526,12 +486,13 @@ def _question_from_args(args: dict) -> dict:
 # search_truncated（利用統計「打ち切りの内訳」対象）: 検索系ツールが母集団の一部しか返さなかった呼び出し。`result["truncated"]` をそのまま数える（計測のみ・制限は変えない）。
 _SEARCH_TRUNCATED_TOOLS = frozenset({
     "ripgrep_search", "es_search", "glob_search", "graph_neighbors", "graph_resolve", "graph_impact",
-    "list_docs", "doc_outline"})
-# tool_result_clipped（同）: 1 件あたりのバイト予算で本文が切り詰められた呼び出し。判定キーは `text_truncated`（read_around/read_doc の逐次クリップ・ripgrep_search/es_search のヒット単位クリップ）と `byte_clipped`（`_finish_reader_result` の原本読取ツール・compare_documents の diff）。読取ツールの `truncated` は行数/ページ数の上限でも立つため使わない。
-# ripgrep_search/es_search は `search_truncated` と `tool_result_clipped` が独立に起こりうる。doc_outline/graph_neighbors/list_docs/glob_search は `search_truncated` のみで数える。
+    "list_docs", "doc_outline", "name_lookup", "personal_search"})
+# tool_result_clipped（同）: 1 件あたりのバイト予算で本文が切り詰められた呼び出し。判定キーは `text_truncated`（read_around/read_doc の逐次クリップ・ripgrep_search/es_search のヒット単位クリップ）と `byte_clipped`（`_finish_reader_result` の原本読取ツール・compare_documents の diff・doc_outline の見出し）。読取ツールの `truncated` は行数/ページ数の上限でも立つため使わない。
+# ripgrep_search/es_search/doc_outline は `search_truncated` と `tool_result_clipped` が独立に起こりうる。graph_neighbors/list_docs は `search_truncated` のみで数える。
 _BYTE_CLIP_TOOLS = frozenset({
     "read_around", "read_doc", "xlsx_sheets", "xlsx_range", "docx_paragraphs", "pptx_slides",
-    "pdf_pages", "file_head", "compare_documents", "ripgrep_search", "es_search"})
+    "pdf_pages", "file_head", "compare_documents", "doc_outline", "ripgrep_search", "es_search", "name_lookup", "glob_search",
+    "personal_read", "pdf_page_ocr", "pdf_bookmarks"})
 
 
 def _post(url: str, headers: dict, body: dict, timeout: int = 90) -> dict:
@@ -577,12 +538,12 @@ def _acc_openai_usage(acc: dict, resp: dict, ollama: bool) -> None:
     acc["reasoning_output_tokens"] += _n(cd.get("reasoning_tokens"))
 
 
-# `es_index.available()` の接続タイムアウトと同じ桁数に揃える。不達時に lock を握ったまま待つ時間の上限でもあるため短く抑える（秒）。
+# `es.base.available()` の接続タイムアウトと同じ桁数に揃える。不達時に lock を握ったまま待つ時間の上限でもあるため短く抑える（秒）。
 _GRAPH_AVAILABLE_TIMEOUT = 1.0
 
 
 def _graph_available() -> bool:
-    """関係グラフ(Neo4j)ツール `graph_neighbors` を AI に提示するか。`es_index.available()` と対称に実接続を確認する（URI の有無だけでは Neo4j 未起動でも常に True になる・`health._ping_neo4j` と同じ接続確認）。"""
+    """関係グラフ(Neo4j)ツール `graph_neighbors` を AI に提示するか。`es.base.available()` と対称に実接続を確認する（URI の有無だけでは Neo4j 未起動でも常に True になる・`health._ping_neo4j` と同じ接続確認）。"""
     try:
         from neo4j import GraphDatabase
 
@@ -605,7 +566,7 @@ _tools_availability_cache: dict = {"at": 0.0, "data": None}
 
 def tool_availability(force: bool = False) -> dict:
     """検索経路 3 種（grep／全文・ベクトル(ES)／グラフ）の実接続に基づく可用性。grep は外部依存が無いため常に True。
-    UI（チップの表示可否・`GET /chat/tools-availability`）と実行側（`chat_service._dispatch`/`providers/base._gather`・agentic の既定ツールセット構築）が同じ判定関数を共有する単一の真実源。
+    UI（チップの表示可否・`GET /chat/tools-availability`）と実行側（agentic の既定ツールセット構築）が同じ判定関数を共有する単一の真実源。
     短 TTL（`_TOOLS_AVAILABILITY_TTL`）でキャッシュする。呼び出し元はできる限り 1 ターンにつき 1 回だけ呼び、結果（snapshot）を `tools_availability` 引数として下流へ明示的に渡す（`toolset` を明示指定した呼び出しは本関数を呼ばない）。
     `force=True` は TTL キャッシュを無視して再計算する。
     キャッシュの `at` はプローブ完了後に記録する（開始前の時刻だと TTL がプローブ所要時間以下のとき待機側が「期限切れ」と誤判定して single-flight が成立しない）。
@@ -620,38 +581,10 @@ def tool_availability(force: bool = False) -> dict:
         fresh_for_caller = cached is not None and at >= call_start
         if not force and (fresh_by_ttl or fresh_for_caller):
             return cached
-        data = {"grep": True, "fulltext": es_index.available(), "graph": _graph_available()}
+        data = {"grep": True, "fulltext": base.available(), "graph": _graph_available()}
         _tools_availability_cache["at"] = time.monotonic()  # プローブ完了後に記録（上記 docstring 参照）
         _tools_availability_cache["data"] = data
         return data
-
-
-def effective_tools_pref(tools_pref: dict | None, availability: dict | None = None) -> dict:
-    """希望（`tools_pref`・省略=全 ON）と可用性（`availability`・省略=全て利用可能扱い）の AND。`dispatch_tools_for_lens` と provider の `_agentic_loop`/`_sub_loop` が共有する単一の計算。"""
-    req = tools_pref_mod.normalize_tools_pref(tools_pref)
-    avail = availability if availability is not None else dict(tools_pref_mod.DEFAULT_TOOLS_PREF)
-    return {k: req[k] and avail.get(k, True) for k in req}
-
-
-# 検索経路トグルで、このレンズの実行に必須なツールが全て OFF/不達のときの固定文言。非 agentic（`chat_service._dispatch`）・agentic（`providers/base._agentic_run`）が共有する。`_DISPATCH_REQUIRES_GRAPH` と対になる 2 値のみで、他は共通の既定文へ丸める。
-_TOOLS_BLOCKED_HEADLINE = {
-    "impact": "影響分析はグラフ検索が必要です（現在OFFまたは利用できません）。"
-             "「詳細」で使う検索のグラフをONにしてください。",
-    "troubleshoot": "トラブルシュートはグラフ検索が必要です（現在OFFまたは利用できません）。"
-                   "「詳細」で使う検索のグラフをONにしてください。",
-}
-_TOOLS_BLOCKED_HEADLINE_DEFAULT = ("資料の「使う検索」がすべてOFF/利用できません"
-                                  "（「詳細」で grep・全文のいずれかを有効にしてください）。")
-
-
-def tools_blocked_env(lens: str) -> dict:
-    """このレンズを実行できない（必須ツールが全て OFF/不達）ときの honest-failure envelope。`data: {}`（空 dict）で `chat_service._no_genuine_results` の契約と同じ形（再検索案内・断定 headline 上書きの対象から外れる）。呼び出し元が `env["scope"]` を追加して返す。
-    `_tools_blocked`（内部専用サイドカー）: `providers/base.py::_gather`（非 agentic の trace）が env を受け取った直後に pop して読み、実行できなかったことを trace ノードにも反映する（「N 件を確認」という誤った完了表示にしない）。公開 `answer`/永続化には残さない。agentic 経路（`_agentic_run`）は自分で pop して捨てる。
-    """
-    headline = _TOOLS_BLOCKED_HEADLINE.get(lens, _TOOLS_BLOCKED_HEADLINE_DEFAULT)
-    return {"headline": headline, "summary": {"total": 0}, "data": {}, "sources": [],
-            "agentic_failure": "error",  # 実行できなかったターン＝終了理由の分布で完了扱いにしない
-            "_tools_blocked": True}
 
 
 def unavailable_explicit_tools(tools_raw: dict | None, availability: dict | None = None) -> list:
@@ -663,23 +596,6 @@ def unavailable_explicit_tools(tools_raw: dict | None, availability: dict | None
     avail = availability if availability is not None else tool_availability()
     return [k for k in tools_pref_mod.TOOLS_PREF_KEYS
             if tools_raw.get(k) is True and not avail.get(k, True)]
-
-
-# 非 agentic 経路のレンズ→必須ツール対応。impact/troubleshoot はグラフ traversal が実装そのもののためグラフ必須。qa/author は grep（ripgrep_search）と ES（fulltext）のどちらか一方があればよい。
-_DISPATCH_REQUIRES_GRAPH = frozenset({"impact", "troubleshoot"})
-
-
-def dispatch_tools_for_lens(lens: str, tools_pref: dict | None, availability: dict | None = None) -> tuple:
-    """非 agentic 経路（`chat_service._dispatch`）が使う実効ツール判定。LLM が動的にツールを選ぶ agentic 経路とは独立に、grep/ES/グラフを「呼ぶか呼ばないか」の二値で判定する。
-    `availability`（省略可）: 呼び出し元がターンにつき 1 回計算した `tool_availability()` の結果（ここでは計算しない）。省略時は全て利用可能として `tools_pref` の希望どおりに決まる。
-    返り値 `(effective, blocked)`。`effective` は `effective_tools_pref(tools_pref, availability)`。`blocked` はこのレンズが実行不能（どの経路も残らない）かどうかで、真なら呼び出し元は OFF のツールへ黙ってフォールバックせず `tools_blocked_env` を返す。
-    """
-    effective = effective_tools_pref(tools_pref, availability)
-    if lens in _DISPATCH_REQUIRES_GRAPH:
-        blocked = not effective["graph"]
-    else:
-        blocked = not (effective["grep"] or effective["fulltext"])
-    return effective, blocked
 
 
 # 調査予算（ターン数／呼び出し予算／1 応答あたりの調べる操作の回数）到達で打ち切られた 3 値。`providers/base.py::_agentic_run` が一般的な失敗から分離し、固定文言の headline と既存 Evidence Packet を最終 envelope に載せる根拠にする。値は `stop_kind._BUDGET_STOP_REASONS` が唯一の真実源（`web/chat/render.js::BUDGET_EXHAUSTED_STOP_REASONS` は表示側の別実装）。

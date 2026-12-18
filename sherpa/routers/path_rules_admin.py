@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from sherpa import build_marks, doc_ledger, path_rules, scope, scope_infer, worlds
-from sherpa.ingest import build_link, importance, text_kind
+from sherpa.ingest import importance, source_groups, text_kind
 from sherpa.deps import (
     SCOPE_WALK_TIMEOUT_MESSAGE,
     _WORLD_PATTERN,
@@ -210,7 +210,7 @@ def admin_build_marks_get(request: Request, world: str | None = Query(None, patt
         _log.warning("build_marks: 設定を読めません: %s", type(e).__name__)
         raise HTTPException(503, "設定を読み込めませんでした。時間をおいてやり直してください") from e
     return {"world": w, "marks": [{"path": p, "mark": m} for p, m in sorted(marks.items())],
-            "layout_folders": build_link.source_group_dirs(rels)}
+            "layout_folders": source_groups.source_group_dirs(rels)}
 
 
 @path_rules_admin_router.put("/admin/build-marks", tags=["管理者:資料の優先と除外"], response_model=BuildMarksResponse)

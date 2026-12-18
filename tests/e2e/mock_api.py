@@ -703,16 +703,14 @@ _HEALTH_COMPONENTS_DEFAULT = [
      "ok": True, "detail": None, "latency_ms": 6},
     {"id": "elasticsearch", "label": "Elasticsearch（全文検索）", "impact": "degraded",
      "ok": True, "detail": None, "latency_ms": 5},
-    {"id": "openai", "label": "OpenAI API", "impact": "none", "ok": True, "detail": None, "latency_ms": 320},
-    {"id": "ollama", "label": "ローカルLLM（Ollama）", "impact": "none", "ok": False,
-     "detail": "接続拒否（サービス停止の可能性）（URLError）", "latency_ms": 50,
-     "hint": "ollama serve の起動を確認してください（使わない構成なら対応不要）"},
-    {"id": "codex", "label": "Codex CLI（AIエージェント）", "impact": "none", "ok": True,
-     "detail": None, "latency_ms": 900},
-    {"id": "es_search", "label": "ES検索（実クエリ）", "impact": "none", "ok": True,
+    {"id": "es_search", "label": "全文検索（1 件読めるか）", "impact": "none", "ok": True,
      "detail": "ヒットあり", "latency_ms": 40},
-    {"id": "graph_search", "label": "グラフ検索（実クエリ）", "impact": "none", "ok": True,
+    {"id": "graph_search", "label": "つながりの検索（1 件読めるか）", "impact": "none", "ok": True,
      "detail": "ヒットあり", "latency_ms": 60},
+    {"id": "codex", "label": "Codex 調査", "impact": "none", "ok": True, "detail": None, "latency_ms": 900},
+    {"id": "embed", "label": "埋め込み（意味での検索）", "impact": "none", "ok": False,
+     "detail": "埋め込み用の Ollama に届きません（接続拒否（サービス停止の可能性））", "latency_ms": 50,
+     "hint": "埋め込みの接続先とモデル（またはキー）を確認してください（使わない構成なら対応不要）"},
 ]
 
 # バッチ3（2026-07-03）: GET /admin/usage/stats の既定応答（「利用の傾向」全指標を含む）。
@@ -788,7 +786,7 @@ USAGE_STATS_DEFAULT = {
             {"date": "2026-07-03", "input": 5000, "output": 800},
         ],
         # S1（2026-07-15-LLMオーケストレーション実装計画.md §3）: 用途別（kind）内訳。chat 行は
-        # by_model と同じ由来（messages.answer->'usage'）・intent/embed は usage_events 由来。
+        # by_model と同じ由来（messages.answer->'usage'）・chat-plan/embed は usage_events 由来。
         # embed 行は Gemini（batchEmbedContents は usage を返さない）＝全トークン null で
         # 「—」描画（fmtTokOrDash）を実演する。
         "by_kind": [
@@ -799,7 +797,7 @@ USAGE_STATS_DEFAULT = {
             {"kind": "chat", "provider": "gemini", "model": "gemini-2.5-flash", "calls": 2, "input": 2000,
              "cached_input": 0, "cache_write": None, "cache_write_unknown": 0, "output": 300, "reasoning_output": 0,
              "elapsed_ms_total": None, "elapsed_ms_avg": None, "elapsed_n": 0},
-            {"kind": "intent", "provider": "openai", "model": "gpt-4o-mini", "calls": 3,
+            {"kind": "chat-plan", "provider": "openai", "model": "gpt-4o-mini", "calls": 3,
              "input": 450, "cached_input": 0, "cache_write": None, "cache_write_unknown": 0, "output": 60, "reasoning_output": 0,
              "elapsed_ms_total": 900, "elapsed_ms_avg": 300.0, "elapsed_n": 3},
             {"kind": "embed", "provider": "gemini", "model": "gemini-embedding-001", "calls": 2,
@@ -812,7 +810,7 @@ USAGE_STATS_DEFAULT = {
             {"uid": "admin", "display_name": "管理者", "kind": "chat", "calls": 5, "input": 11000,
              "cached_input": 3000, "cache_write": None, "cache_write_unknown": 0, "output": 1600, "reasoning_output": 900,
              "elapsed_ms_total": None, "elapsed_ms_avg": None, "elapsed_n": 0},
-            {"uid": "admin", "display_name": "管理者", "kind": "intent", "calls": 3, "input": 450,
+            {"uid": "admin", "display_name": "管理者", "kind": "chat-plan", "calls": 3, "input": 450,
              "cached_input": 0, "cache_write": None, "cache_write_unknown": 0, "output": 60, "reasoning_output": 0,
              "elapsed_ms_total": 900, "elapsed_ms_avg": 300.0, "elapsed_n": 3},
             {"uid": "sato", "display_name": "佐藤 太郎", "kind": "chat", "calls": 1, "input": 1000,
@@ -853,7 +851,7 @@ USAGE_STATS_DEFAULT = {
          "kinds": [
              {"kind": "chat", "calls": 3, "input": 8000, "cached_input": 2000, "cache_write": None, "cache_write_unknown": 0, "output": 1200,
               "reasoning_output": 900, "elapsed_ms_total": None, "elapsed_ms_avg": None, "elapsed_n": 0},
-             {"kind": "intent", "calls": 3, "input": 450, "cached_input": 0, "cache_write": None, "cache_write_unknown": 0, "output": 60,
+             {"kind": "chat-plan", "calls": 3, "input": 450, "cached_input": 0, "cache_write": None, "cache_write_unknown": 0, "output": 60,
               "reasoning_output": 0, "elapsed_ms_total": 900, "elapsed_ms_avg": 300.0, "elapsed_n": 3},
          ]},
         {"conversation_id": 502, "uid": "sato", "display_name": "佐藤 太郎", "world": "test",
@@ -877,7 +875,7 @@ USAGE_STATS_DEFAULT = {
              "synthesis_truncated_turns": None, "depth_escalated_turns": None,
              "search_truncated_turns": 4, "search_truncated_total": 9,
              "auto_continues_turns": 2, "auto_continues_total": 3,
-             "duplicate_tool_call_turns": 2, "duplicate_tool_call_total": 4,
+             "repeated_tool_call_turns": 2, "repeated_tool_call_total": 4,
              "tool_calls_exhausted_turns": 1,
              "backend_unavailable_fulltext_turns": 1, "backend_unavailable_graph_turns": 2,
              "graph_reingest_required_turns": 1},
@@ -888,7 +886,7 @@ USAGE_STATS_DEFAULT = {
              "synthesis_truncated_turns": 1, "depth_escalated_turns": 0,
              "search_truncated_turns": 0, "search_truncated_total": 0,
              "auto_continues_turns": 0, "auto_continues_total": 0,
-             "duplicate_tool_call_turns": None, "duplicate_tool_call_total": None,
+             "repeated_tool_call_turns": None, "repeated_tool_call_total": None,
              "tool_calls_exhausted_turns": None,
              "backend_unavailable_fulltext_turns": 0, "backend_unavailable_graph_turns": 0,
              "graph_reingest_required_turns": 0},
@@ -963,7 +961,6 @@ def _default_model_catalog() -> dict:
         "openai": {
             "chat": {"allowed": ["gpt-5.5", "gpt-5.4-mini"], "default": "gpt-5.5"},
             "extract": {"allowed": ["gpt-5.5", "gpt-5.4-mini"], "default": "gpt-5.5"},
-            "intent": {"allowed": ["gpt-4o-mini", "gpt-5.4-mini"], "default": "gpt-4o-mini"},
             "embed": {"allowed": ["text-embedding-3-small", "text-embedding-3-large"],
                       "default": "text-embedding-3-small"},
             "subsearch": {"allowed": ["gpt-5.4-mini", "gpt-4o-mini"], "default": "gpt-5.4-mini"},
@@ -971,9 +968,8 @@ def _default_model_catalog() -> dict:
         "ollama": {
             "chat": {"allowed": ["qwen2.5"], "default": "qwen2.5"},
             "extract": {"allowed": ["qwen2.5"], "default": "qwen2.5"},
-            "intent": {"allowed": ["qwen2.5"], "default": "qwen2.5"},
             "subsearch": {"allowed": ["qwen2.5"], "default": "qwen2.5"},
-            "embed": {"allowed": ["nomic-embed-text"], "default": "nomic-embed-text"},
+            "embed": {"allowed": ["bge-m3", "nomic-embed-text"], "default": "bge-m3"},
         },
         "codex": {"codex": {"allowed": ["gpt-5.5"], "default": "gpt-5.5"}},
     }
@@ -1011,8 +1007,7 @@ SYSTEM_SETTINGS_VIEW = {
     # 上書きで true に切り替える）。
     "ext_keys": {"user_api_keys_allowed": False, "self_issued_active_count": 0,
                 "daily_quota_default": {"configured": None, "effective": 100, "default": 100},
-                "research_default_provider": {"configured": None, "effective": "ollama",
-                                              "default": "ollama"}, "codex_default_model_provider": {"configured": None, "effective": "ollama", "default": "auto"}},
+                "codex_default_model_provider": {"configured": None, "effective": "ollama", "default": "auto"}},
     # SET-2c: OpenAI 互換 API の接続先（本家／Azure OpenAI／その他 OpenAI 互換）。既定は本家・未設定。
     "openai_endpoint": {
         "configured": {"kind": None, "base_url": None, "auth_header": None, "api_version": None},
@@ -1029,7 +1024,7 @@ SYSTEM_SETTINGS_VIEW = {
         "effective": _default_model_catalog(),
         "builtin": _default_model_catalog(),
         "providers": ["openai", "ollama", "codex"],
-        "usages": ["chat", "intent", "embed", "subsearch", "codex", "render"],
+        "usages": ["chat", "embed", "subsearch", "codex", "render"],
     },
     "arms": {
         # known_arm_names() はソート済み（markitdown 系は 2026-08 撤去＝現行3本: ooxml/pdf_text/vision）。
@@ -1085,14 +1080,10 @@ SYSTEM_SETTINGS_VIEW = {
     # 是正＝旧モックはこのキーを欠いていた（実 GET /admin/settings は常に持つ）。
     "codex_session_retention_days": {"configured": None, "effective": 30, "default": 30},
     # SC-6c（調べる深さの基準値・調べ方ブロック §3.2）: 既定（未設定）は各モジュールの env 既定値
-    # （`sherpa/agentic_search.py`/`sherpa/impact_service.py`/`sherpa/lens_service.py`/
-    # `sherpa/chat_service.py::QA_MAX_HITS_DEFAULT`・Codex は `SHERPA_CODEX_REASONING` 既定 "low"）。
+    # （`sherpa/agentic_search.py`・Codex は `SHERPA_CODEX_REASONING` 既定 "low"）。
     "depth_profile": {
         "grep_max_hits": {"configured": None, "effective": 30, "default": 30},
-        "qa_max_hits": {"configured": None, "effective": 20, "default": 20},
         "read_window": {"configured": None, "effective": 40, "default": 40},
-        "impact_depth": {"configured": None, "effective": 8, "default": 8},
-        "troubleshoot_depth": {"configured": None, "effective": 3, "default": 3},
         "codex_reasoning": {"configured": None, "effective": "low", "default": "low",
                             "options": ["minimal", "low", "medium", "high", "xhigh"]},
     },
@@ -1102,15 +1093,11 @@ SYSTEM_SETTINGS_VIEW = {
     # `sherpa/embeddings.py::EMBED_PARALLEL_DEFAULT`（4）。env フォールバックは持たない。
     "embed_parallel": {"configured": None, "effective": 4, "default": 4},
     "embed_dim": {"configured": None, "effective": 1536, "default": 1536, "min": 64, "max": 4096, "applies": True},
-    "embed_provider": {"configured": None, "effective": "auto", "default": "auto",
-                       "options": ["auto", "ollama"], "ollama_model": "nomic-embed-text"},
-    # 「最大」の深さが許す査読の巡数（`sherpa/depth_profile.py::MAX_REVIEW_ROUNDS_DEFAULT`＝7）。
-    "max_review_rounds": {"configured": None, "effective": 7, "default": 7},
-    # multi_agent（S6）の worker モデル（`sherpa/providers/codex/sandbox.py::_CODEX_WORKER_MODEL_FALLBACK`）。
-    "codex_worker_model": {"configured": None, "effective": "gpt-5.6-sol", "default": "gpt-5.6-sol"},
+    "embed_provider": {"configured": None, "effective": "auto", "default": "auto", "options": ["auto", "ollama"], "ollama_model": "bge-m3"},
+    "embed_request_timeout_s": {"configured": None, "effective": 60, "default": 60, "min": 10, "max": 600},
+    "embed_batch_size": {"configured": None, "effective": 50, "default": 50, "min": 1, "max": 200},
     # 素の Codex モード（docs/archive/2026-09-24-素のCodexモード.md §1.1）。
-    "codex_mode": {"configured": None, "effective": "standard", "default": "standard",
-                   "options": ["standard", "plain"]},
+    "codex_mode": {"configured": None, "effective": "standard", "default": "standard", "options": ["standard", "plain"]},
     "chat_max_turns": {
         "per_user": {"configured": None, "effective": 2, "default": 2},
         "global": {"configured": None, "effective": 8, "default": 8},
@@ -1123,11 +1110,11 @@ SYSTEM_SETTINGS_VIEW = {
     # BUDGET-1（2026-09-02-RAG表現の全形式展開と文脈保持.md §3.4）: agentic search の tool-result
     # バイト予算（1件あたり）。既定（未設定）はコード既定（精度優先・262144
     # ＝`sherpa/agentic_search.py::TOOL_RESULT_MAX_BYTES` と一致）。モデルの窓由来の上限との min()（旧 BUDGET-2・管理画面のモデル窓登録表）
-    # は撤去済み（`sherpa/schemas.py::AgenticBudgetAdminInfo` と同じ形＝`window`/`model_windows`
+    # は撤去済み（`sherpa/api_models/settings_view.py::AgenticBudgetAdminInfo` と同じ形＝`window`/`model_windows`
     # キーは応答に含まれない）。
     "agentic_budget": {
         "per_result": {"configured": None, "effective": 262144, "default": 262144},
-    },
+        "pdf_image_section_pages": {"configured": None, "effective": 5, "default": 5}},
     # チャット画面のクイック入力例（`sherpa/chat_examples.py`）。既定（未設定）は表示・組み込み4例
     # （`GET /settings` の非 admin 向け `chat_examples` は None を返す＝下記 SETTINGS_RESP 参照）。
     "chat_examples": {
@@ -1146,13 +1133,13 @@ SYSTEM_SETTINGS_VIEW = {
 
 HEALTH_SUMMARY_RESP = {"status": "ok", "checked_at": "2026-07-01T09:00:00+00:00"}
 
-CONFIG_RESP = {"agent": "simple", "label": "簡易（検索して答える）", "model": "—"}
+CONFIG_RESP = {"agent": "codex", "label": "Codex", "model": "gpt-5.5"}
 # GET /config の実応答は agent ごとにラベルが変わる（`sherpa/providers/__init__.py::provider_info`）。
 # ハンドラ側（PUT /settings 後の GET /config）が `settings_resp["agent"]` から動的に組み立てるための
 # 表示名テーブル（`SETTINGS_RESP.constructs_available` のラベルと揃える・実サーバの厳密な文言とは
 # 別物＝あくまでモックの表示整合性のため）。
 _CONFIG_AGENT_LABELS = {
-    "heuristic": "利用できないAI", "simple": "簡易（検索して答える）", "openai": "OpenAI",
+    "heuristic": "利用できないAI", "openai": "OpenAI",
     "ollama": "ローカル（Ollama）", "codex": "Codex",
 }
 
@@ -1195,16 +1182,16 @@ def _recompute_construct_id(resp: dict) -> str:
 
 # GET /settings の実形状（sherpa/routers/system.py::_public_settings）。web/settings.js は全キーを
 # 読む（load() で全て使用）。
-SETTINGS_RESP = {"agent": "simple",   # construct_id="simple" と一致させる（実サーバは両方同じ raw agent から導出）
+SETTINGS_RESP = {"agent": "codex",   # construct_id="codex_openai" と一致させる（実サーバは両方同じ raw agent から導出）
                  "web_search_available": False,
                  "openai_key_set": True,
                  # S3（2026-08-18-AzureOpenAI対応）: 既定（env 未設定）は openai・ホスト名なし
                  # （画面は注記を出さない）。Azure 表示は tests/e2e 側で settings= 上書きにより検証する。
                  "openai_endpoint_kind": "openai", "openai_base_url_host": "",
                  "ollama_url": "http://localhost:11434",
-                 # 実行構成（sherpa/agent_constructs.py）: 画面はこの一覧だけを描画する（標準3件）。
+                 # 実行構成（sherpa/agent_constructs.py）: 画面はこの一覧だけを描画する（標準2件）。
                  "codex_model_provider": "",
-                 "construct_id": "simple",
+                 "construct_id": "codex_openai",
                  # 既定モックは「個人キー許可＝true・選択中プロバイダ＝openai」にそろえる
                  # （A6/A7 導入前から存在する大多数の e2e がキー入力欄の可視を前提にしているため）。
                  # A6 が false のときの挙動（キー欄が隠れる）は個別テストが `settings=` 上書きで検証する。
@@ -1219,9 +1206,6 @@ SETTINGS_RESP = {"agent": "simple",   # construct_id="simple" と一致させる
                  "ollama_url_choice": {"allowed": ["http://localhost:11434"],
                                       "default": "http://localhost:11434", "legacy": None},
                  "constructs_available": [
-                     {"id": "simple", "agent": "simple", "codex_model_provider": None,
-                      "label": "簡易（検索して答える）",
-                      "hint": "資料を数回検索して手早く答える・網羅性が要る質問は Codex 調査へ"},
                      {"id": "codex_openai", "agent": "codex", "codex_model_provider": "openai",
                       "label": "Codex 調査（OpenAI）", "hint": "Codex が自分で資料を探して調べる・モデルは OpenAI"},
                      {"id": "codex_ollama", "agent": "codex", "codex_model_provider": "ollama",
@@ -1233,7 +1217,7 @@ SETTINGS_RESP = {"agent": "simple",   # construct_id="simple" と一致させる
 
 WORLD_OPTIONS_RESP = {"worlds": ["w1"], "labels": {"w1": "4期更改"}}
 
-# GET /worlds/{wid}/status（sherpa/routers/worlds.py::world_status）: last_synced_at/
+# GET /worlds/{wid}/status（sherpa/routers/world_admin/status.py::world_status）: last_synced_at/
 # last_run_status/last_run_warnings は旧モックに無かった（S3 実ドリフト是正）。
 # フェーズ7-1（response_model 実測）で発見した実ドリフト是正: 実 GET /worlds/{wid}/status
 # （corpus_docs.py::scan_report 経由）は scanned/by_doctype/skipped_ext も常に持つ（旧モックは欠落）。
@@ -1248,7 +1232,7 @@ _PARTIAL_EXTRACTION_ADVICE_MOCK = "本文の一部しか読み取れていない
 
 WORLD_STATUS_RESP = {"ok": True, "world_id": "w1", "label": "4期更改", "root_path": "/mnt/c/ProjectA",
                      "last_synced_at": "2026-07-03T09:00:00+00:00", "resolve_settings_pending": False,
-                     "scanned": 3, "indexed": 3, "by_doctype": {"設計書": 1, "ソース": 2},
+                     "ocr_remaining": {"counted": True, "shown": False}, "scanned": 3, "indexed": 3, "by_doctype": {"設計書": 1, "ソース": 2},
                      "office_md": 1, "skipped_office": 0, "office_failed": 0,
                      "skipped_other": 0, "skipped_ext": {}, "analyzer_declined": 0,
                      "analyzer_declined_as_document": 0, "unreadable": 0,
@@ -1362,7 +1346,7 @@ def _mock_validate_openai_endpoint_fields(body: dict) -> tuple[str, str] | None:
 
 def _mock_openai_endpoint_pending(configured: dict, body: dict) -> dict:
     """`PUT /admin/settings` の実サーバ側 `_eff_kind`/`_eff_base` 計算
-    （`sherpa/routers/system_extras.py::admin_settings_put`）・接続テストの `pending`
+    （`sherpa/routers/extras/settings.py::admin_settings_put`）・接続テストの `pending`
     （`admin_openai_endpoint_test`）が両方とも行う「現在の実効値 + この1回の body の該当フィールド
     で上書き」を、mock 側でも同じ形（long キー）で組み立てる（PUT/POST 共有・純関数）。
 
@@ -1403,20 +1387,16 @@ def _mock_validate_openai_endpoint_cross(kind: str, base_url: str) -> str | None
     return None
 
 
-# 調べる深さの基準値（`sherpa/routers/system_extras.py::SystemSettingsReq` の StrictInt+Field(ge,le)
+# 調べる深さの基準値（`sherpa/routers/extras/settings.py::SystemSettingsReq` の StrictInt+Field(ge,le)
 # と同じ範囲）。整数以外・bool・範囲外はすべて 422（実 API の pydantic 検証を模す）。
 _DEPTH_BASE_INT_BOUNDS = {
     "embed_parallel": (1, 16),
-    "max_review_rounds": (1, 32),
     "depth_base_grep_max_hits": (1, 1000),
-    "depth_base_qa_max_hits": (1, 1000),
     "depth_base_read_window": (10, 400),
-    "depth_base_impact_depth": (1, 64),
-    "depth_base_troubleshoot_depth": (1, 16),
 }
 _DEPTH_BASE_CODEX_REASONING_LEVELS = ("minimal", "low", "medium", "high", "xhigh")
 
-# チャット同時実行の上限（`sherpa/routers/system_extras.py::SystemSettingsReq` の StrictInt+Field(ge,le)
+# チャット同時実行の上限（`sherpa/routers/extras/settings.py::SystemSettingsReq` の StrictInt+Field(ge,le)
 # と同じ範囲）。`_mock_validate_depth_base_int` を共用する（型/範囲の判定形は depth_base_* と同じ）。
 _CHAT_MAX_TURNS_INT_BOUNDS = {
     "chat_max_turns_per_user": (1, 16),
@@ -1439,10 +1419,10 @@ def _mock_validate_chat_max_turns(body: dict):
     return None
 
 # BUDGET-1（2026-09-02-RAG表現の全形式展開と文脈保持.md §3.4）: agentic search の tool-result
-# バイト予算（`sherpa/routers/system_extras.py::SystemSettingsReq` の StrictInt+Field(ge,le) と
+# バイト予算（`sherpa/routers/extras/settings.py::SystemSettingsReq` の StrictInt+Field(ge,le) と
 # 同じ範囲）。`_mock_validate_depth_base_int` を共用する（型/範囲の判定形は depth_base_* と同じ）。
 _AGENTIC_BUDGET_INT_BOUNDS = {
-    "agentic_budget_per_result": (1024, 8 * 1024 * 1024),
+    "agentic_budget_per_result": (1024, 8 * 1024 * 1024), "pdf_image_section_pages": (1, 50),
 }
 
 
@@ -1705,23 +1685,6 @@ def install_api_mocks(page, *, auth_status: int = 200, user: dict | None = None,
                 # キー未設定警告が古いままにならないことを e2e で固定するため）。
                 if "openai_api_key" in body and "vlm" in view:
                     view["vlm"]["openai_key_present"] = bool(body["openai_api_key"])
-            # 簡易回答に使う AI（簡易反映・null は "ollama" へ戻す）。"openai" への変更は
-            # 実サーバの保存時 preflight（`_assert_research_default_provider_sendable`）と同じく、
-            # この PUT 適用後の実効状態で中央 OpenAI キーが無ければ 422 で拒否する（キー設定と
-            # 同一 PUT で送られた場合も反映済みの `view["cloud"]["openai_key_set"]` を見る）。
-            # 原子性: この preflight は下の user_api_keys_allowed（`ext_keys_store` を直接
-            # 書き換える副作用を持つ）より**前**に置く——後ろに置くと、同一 PUT に両方の変更が
-            # 含まれる場合、この 422 で拒否されたにもかかわらず自己発行キーの失効だけが
-            # 実行済みになってしまう（`view` 自体は最後の一括コミットまで反映されないが、
-            # `ext_keys_store` はこことは独立に即座へ書き換わるため）。
-            if "ext_keys" in view and "research_default_provider" in body:
-                val = body["research_default_provider"]
-                if val == "openai" and not (view.get("cloud") or {}).get("openai_key_set"):
-                    return _json(route, {"detail": "簡易回答に使う AI を OpenAI にできません"
-                                                   "（管理者が AI プロバイダのキーを設定してください）"},
-                                status=422)
-                view["ext_keys"]["research_default_provider"]["configured"] = val
-                view["ext_keys"]["research_default_provider"]["effective"] = val or "ollama"
             # 利用者による API キー自己発行の許可トグル（personal_api_keys_allowed と同じ簡易
             # 反映＝OFF 保存で件数を0にし、未失効の利用者発行キーを一括失効する）。
             if "ext_keys" in view and "user_api_keys_allowed" in body:
@@ -1800,10 +1763,7 @@ def install_api_mocks(page, *, auth_status: int = 200, user: dict | None = None,
             # SC-6c: 調べる深さの基準値（簡易反映・null は default へ戻す）。
             if "depth_profile" in view:
                 for _key, _put in (("grep_max_hits", "depth_base_grep_max_hits"),
-                                   ("qa_max_hits", "depth_base_qa_max_hits"),
-                                   ("read_window", "depth_base_read_window"),
-                                   ("impact_depth", "depth_base_impact_depth"),
-                                   ("troubleshoot_depth", "depth_base_troubleshoot_depth")):
+                                   ("read_window", "depth_base_read_window")):
                     if _put in body:
                         _val = body[_put]
                         view["depth_profile"][_key]["configured"] = _val
@@ -1822,19 +1782,6 @@ def install_api_mocks(page, *, auth_status: int = 200, user: dict | None = None,
                 parallel = view["embed_parallel"]
                 parallel["configured"] = value
                 parallel["effective"] = value if value is not None else parallel["default"]
-            if "max_review_rounds" in body:
-                value = body["max_review_rounds"]
-                rounds = view["max_review_rounds"]
-                rounds["configured"] = value
-                rounds["effective"] = value if value is not None else rounds["default"]
-            if "codex_worker_model" in body:
-                # 実 API の _validate_codex_worker_model と同じ正規化（空文字は None＝未設定）。
-                _raw = body["codex_worker_model"]
-                _val = _raw.strip() if isinstance(_raw, str) else _raw
-                _val = _val if _val else None
-                worker_model = view["codex_worker_model"]
-                worker_model["configured"] = _val
-                worker_model["effective"] = _val if _val is not None else worker_model["default"]
             if "embed_provider" in body:
                 _raw = body["embed_provider"]
                 _val = _raw.strip().lower() if isinstance(_raw, str) else _raw
@@ -1873,7 +1820,7 @@ def install_api_mocks(page, *, auth_status: int = 200, user: dict | None = None,
             # BUDGET-1（§3.4）: agentic search の tool-result バイト予算（簡易反映・null は default
             # へ戻す・depth_profile と同型）。
             if "agentic_budget" in view:
-                for _key, _put in (("per_result", "agentic_budget_per_result"),):
+                for _key, _put in (("per_result", "agentic_budget_per_result"), ("pdf_image_section_pages",) * 2):
                     if _put in body:
                         _val = body[_put]
                         view["agentic_budget"][_key]["configured"] = _val
@@ -2061,7 +2008,7 @@ def install_api_mocks(page, *, auth_status: int = 200, user: dict | None = None,
             rows = _filtered_audit_rows(query)
             offset = int((query.get("offset") or ["0"])[0])
             limit = int((query.get("limit") or ["100"])[0])
-            return _json(route, {"rows": rows, "count": len(rows), "offset": offset, "limit": limit})
+            return _json(route, {"rows": rows, "count": len(rows), "offset": offset, "limit": limit, "ext_audit_write_failures": 0})
         if method == "GET" and path == "/admin/audit/export":
             records["audit_exports"].append(query)
             fmt = (query.get("format") or ["csv"])[0]
@@ -2126,7 +2073,7 @@ def install_api_mocks(page, *, auth_status: int = 200, user: dict | None = None,
             # がバッジを古い agent へ戻してしまい、直後の保存操作が誤った agent 宛てに飛ぶ）。
             # モデル名は個人設定に無い＝管理者の使えるモデル一覧（model_catalog）の既定から解決する
             # （実サーバの provider_info() が実際に解決したプロバイダの .model を返すのと同じ形）。
-            _agent_now = settings_resp.get("agent") or "simple"
+            _agent_now = settings_resp.get("agent") or "codex"
             _label = _CONFIG_AGENT_LABELS.get(_agent_now, _agent_now)
             _model = {"codex": "gpt-5.5"}.get(_agent_now) or "—"
             return _json(route, {"agent": _agent_now, "label": _label, "model": _model})
@@ -2138,7 +2085,7 @@ def install_api_mocks(page, *, auth_status: int = 200, user: dict | None = None,
             # チャットで閉じた頭脳（AI なし・Gemini・Bedrock）の保存は実サーバ同様 422 で拒否する
             # （`sherpa/routers/system.py::settings_put`）。
             if body.get("agent") in _CLOSED_CHAT_AGENTS:
-                return _json(route, {"detail": "agent は codex / simple のいずれか"
+                return _json(route, {"detail": "agent は codex のみ"
                                                "（Gemini・AWS Bedrock・AI なしの定型応答はチャットでは廃止しました）"},
                             status=422)
             # codex_model_provider は openai/ollama の allowlist（実サーバ
@@ -2595,13 +2542,13 @@ def install_api_mocks(page, *, auth_status: int = 200, user: dict | None = None,
             records["world_register"].append(body)
             return _json(route, world_ingest_accepted_response(WORLD["world_id"]))
         if method == "GET" and path == "/worlds/w1/resolve-settings":
-            return _json(route, {"ok": True, "world_id": "w1", "copy_paths": [], "path_aliases": {},
+            return _json(route, {"ok": True, "world_id": "w1", "copy_paths": [], "path_aliases": {}, "name_rules": [],
                                  "warnings": [], "changed": False, "refresh_started": False, "note": ""})
         if method == "PUT" and path == "/worlds/w1/resolve-settings":
             body = _post_json(request)
             records["resolve_settings_put"].append(body)
             return _json(route, {"ok": True, "world_id": "w1", "copy_paths": body.get("copy_paths", []),
-                                 "path_aliases": body.get("path_aliases", {}),
+                                 "path_aliases": body.get("path_aliases", {}), "name_rules": body.get("name_rules", []),
                                  "warnings": [f"COPY の取り込み元の場所「{p}」は資料フォルダの中に見つかりません"
                                               for p in body.get("copy_paths", [])],
                                  "changed": True, "refresh_started": True,

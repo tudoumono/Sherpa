@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import re
-from typing import Callable
+from typing import Callable, Iterable, Iterator
 
 _UNTERMINATED_PRIVATE_KEY_RE = re.compile(r"-----BEGIN[^-]*PRIVATE KEY(?: BLOCK)?-----")
 _PRIVATE_KEY_END_RE = re.compile(r"-----END[^-]*PRIVATE KEY(?: BLOCK)?-----")
@@ -61,8 +61,36 @@ def mask_orphan_key_body(text: str) -> str:
 def redact_window_lines(lines: list[str], base_clean: Callable[[str], str], in_key_block: bool = False) -> list[str]:
     """窓の行（行番号なしの生行）を伏せる。`in_key_block` は窓の直前までを辿った鍵ブロックの状態。
     窓の途中で始まる／終わる鍵も、状態の持ち越しと base64 連続行の判定で伏せる。"""
+    return list(iter_redacted_lines(lines, base_clean, in_key_block))
+
+
+def iter_redacted_lines(lines: Iterable[str], base_clean: Callable[[str], str], in_key_block: bool = False) -> Iterator[str]:
+    """`redact_window_lines` と同じ伏せ字を、行を順に受け取りながら返す（持つのは本文の断片の判定に要る連続行だけ）。"""
     red = KeyBlockRedactor(base_clean, in_key_block=in_key_block)
-    return mask_orphan_key_body("\n".join(red(x) for x in lines)).split("\n") if lines else []
+    run: list[str] = []
+    masking = False
+    for x in lines:
+        for piece in red(x).split("\n"):
+            if _is_body_line(piece):
+                if masking:
+                    yield "[REDACTED]"
+                    continue
+                run.append(piece)
+                if len(run) >= 2 and any(len(r) >= _BODY_LONG_MIN for r in run):
+                    yield from ["[REDACTED]"] * len(run)
+                    run, masking = [], True
+                continue
+            yield from _close_body_run(run)
+            run, masking = [], False
+            yield piece
+    yield from _close_body_run(run)
+
+
+def _close_body_run(run: list[str]) -> list[str]:
+    """伏せると決まらないまま終わった本文らしい連続行を返す（1 行だけで鍵の本文らしければ伏せる）。"""
+    if len(run) == 1 and _is_single_body_line(run[0]):
+        return ["[REDACTED]"]
+    return run
 
 
 class KeyBlockRedactor:

@@ -1,0 +1,39 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [],
+ "logs": [
+  [
+   "WARNING",
+   "\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n!! フォルダ選択のルート（/nonexistent/fake-a:<BASE>/roots/file）が存在しません。\n!! Linux サーバ等（WSL の /mnt 自動マウント前提が成り立たない環境）や macOS では\n!! SHERPA_BROWSE_ROOTS 環境変数で資料フォルダの親ディレクトリを指定してください\n!!   例（Linux サーバ）: SHERPA_BROWSE_ROOTS=/srv/sherpa-data\n!!   例（macOS）:       SHERPA_BROWSE_ROOTS=/Users\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": [],
+ "tree_before": [
+  [
+   "roots",
+   "dir"
+  ],
+  [
+   "roots/file",
+   "file:x"
+  ]
+ ],
+ "tree_after": [
+  [
+   "roots",
+   "dir"
+  ],
+  [
+   "roots/file",
+   "file:x"
+  ]
+ ]
+}

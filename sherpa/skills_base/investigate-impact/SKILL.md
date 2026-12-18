@@ -40,19 +40,11 @@ CONTAINS だけで構成された経路は影響の根拠にしてよい。**向
 
 ```python
 # 影響先候補（例: JCL・COBOL ソース・設定ファイル）を直接開いて、変更対象の名前がどこでどう
-# 参照されているかを確認する。src/ は CP932（Shift_JIS）のことがあるため、決め打ちで utf-8
-# 置換読みにせず実際の符号化を判定してから読む（BOM・strict UTF-8 を優先し、
-# それ以外は置換文字が少ない場合だけ CP932 を選ぶ）。
+# 参照されているかを確認する。ソースは CP932（Shift_JIS）や EUC-JP のことがある。文字コードを Python で
+# 推測せず、UTF-8 で読めない原本は read_doc（Sherpa の共通の判定で読む）で読む。
 def read_src(p):
-    with open(p, "rb") as f:
-        b = f.read()
-    if b.startswith(b"\xef\xbb\xbf"):
-        return b[3:].decode("utf-8", "replace")
-    try:
-        return b.decode("utf-8")
-    except UnicodeDecodeError:
-        u, c = b.decode("utf-8", "replace"), b.decode("cp932", "replace")
-        return c if c.count("�") < u.count("�") else u
+    with open(p, encoding="utf-8-sig") as f:
+        return f.read()   # UnicodeDecodeError ＝ CP932・EUC-JP の原本。その原本は read_doc で読む
 
 target_name = "TAXRATE"   # 変更対象の名前（例）
 for i, line in enumerate(read_src(candidate_path).splitlines(), start=1):
@@ -68,7 +60,7 @@ Excel/Word/PowerPoint/PDF の設計書側に影響先の記述があるときは
 - `graph_impact` は結果をページで返す。応答の `transfer.next_offset` が null でないときは、同じ条件に `offset=next_offset` と応答の
   `generation` を付けて呼び直し、`transfer.total` と受け取った件数の合計が一致する（`next_offset` が null になる）まで続ける。
   続きを取るまでは一覧が途中＝先頭のページだけで「すべて」と書かない。一覧は `evidence_limit=0` で最後まで取る（各影響先は識別子・種別・名前・パス・段数と、辺の種類の列 `via` だけの軽い形で、
-  1 ページに多く入る）。根拠（`route`・`evidence`）が要る対象だけ `evidence_limit` を 1 以上にして取り直す。関連資料（`related_documents`）・流れの候補（`flow_candidates`）も残りがあれば `transfer.other_parts`
+  1 ページに多く入る）。根拠（`route`・`edges`）が要る対象だけ `evidence_limit` を 1 以上にして取り直す。関連資料（`related_documents`）・流れの候補（`flow_candidates`）も残りがあれば `transfer.other_parts`
   に出るので、`part` を `related_documents`／`flow` にして同じ条件で続きを取る。
   `graph_generation_mismatch`・`graph_page_expired`・`graph_page_mismatch` が返ったら、`offset` を 0 に戻して最初から取り直す。
   取り直さずに合算しない。

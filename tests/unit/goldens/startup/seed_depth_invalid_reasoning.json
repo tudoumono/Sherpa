@@ -1,0 +1,35 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "ERROR",
+   "起動時シード（depth_profile）を見送りました: SHERPA_CODEX_REASONING の値が不正です（'extreme'）。選べる値: minimal, low, medium, high, xhigh。env を修正してください（基準値3項目は未シードのまま残り、修正後の再起動または healthz の再試行で一括シードされます）。"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

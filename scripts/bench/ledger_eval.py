@@ -23,12 +23,14 @@ import urllib.parse
 import urllib.request
 
 try:
-    from scripts.bench import ledger_scoring as scoring
+    from scripts.bench import ledger_mcp, ledger_scoring as scoring
 except ImportError:
-    import ledger_scoring as scoring
+    import ledger_mcp, ledger_scoring as scoring  # noqa: E401
 
 ROOT = Path(__file__).resolve().parents[2]
 STYLES = scoring.STYLES
+# 製品に調査の方式を選ぶ口は無い（標準・OpenAI 系は C 固定）。A（json）はこの道具から回せない。
+RUNNABLE_STYLES = ("plan_main",)
 SYSTEMS = {"code": 10, "multihop": 15, "jemhop": 10}
 DEFAULT_MODEL = "gpt-5.6-sol"
 MODEL = DEFAULT_MODEL
@@ -528,18 +530,17 @@ def measure(answer: dict, stats: dict | None, timeline: dict | None) -> dict:
     plan = (stats or {}).get("plan") or {}
     style = (stats or {}).get("style")
     attempts = (stats or {}).get("attempts")
-    requests = (stats or {}).get("ledger_review_requests") if style == "json" else plan.get("review_requests")
+    requests = (stats or {}).get("ledger_review_requests") if style == "json" else None
     entries = (stats or {}).get("json_review_entries") if style == "json" else plan.get("plan_review_lines")
     return {"unconfirmed_rate": len(unconfirmed) / total
             if isinstance(unconfirmed, list) and total else None,
             "unconfirmed_count": len(unconfirmed) if isinstance(unconfirmed, list) else None,
             "population_count": total,
-            "review_requests": requests if style in ("json", "plan_gate") else None,
+            "review_requests": requests if style == "json" else None,
             "review_entries": entries if style in ("json", "plan_main") else None,
-            "review_count": requests if style == "plan_gate" else entries,
-            "review_rounds": (inv.get("review") or {}).get("rounds") if style == "json"
-            else plan.get("review_rounds") if style == "plan_gate" else plan.get("plan_review_lines"),
-            "review_growth_rounds": plan.get("review_rounds") if style == "plan_gate" else None,
+            "review_count": entries,
+            "review_rounds": (inv.get("review") or {}).get("rounds") if style == "json" else plan.get("plan_review_lines"),
+            "review_growth_rounds": None,
             "spawn_count": sum(v for k, v in tools.items() if k.endswith("spawn_agent")) if agents else None,
             "child_threads": sum(a.get("role") == "child" for a in agents) if agents else None,
             "auto_continue_count": (stats or {}).get("auto_continue_count"),
@@ -614,10 +615,11 @@ class Runner:
                 raise EvalError("--questions に未知の質問があります: " + ", ".join(sorted(set(self.only_questions) - known)))
             self.questions = [q for q in self.questions if str(q["id"]) in self.only_questions
                               or f'{q["system"]}/{q["id"]}' in self.only_questions]
-        self.styles = tuple(getattr(args, "styles", None) or STYLES)
+        self.styles = tuple(getattr(args, "styles", None) or RUNNABLE_STYLES)
+        if set(self.styles) - set(RUNNABLE_STYLES):
+            raise EvalError("--styles に回せない構成があります（回せるのは " + ", ".join(RUNNABLE_STYLES) + "）")
         self.rep = getattr(args, "rep", None)
         self.allow_dirty = bool(getattr(args, "allow_dirty", False))
-        self.gate_dry_run = bool(getattr(args, "gate_dry_run", False))
         self.model = getattr(args, "model", None) or DEFAULT_MODEL
         self.auth_mode = getattr(args, "auth_mode", None)
         self.codex_home = getattr(args, "codex_home", None)
@@ -673,17 +675,14 @@ class Runner:
                       "model": self.model, "cli": CLI_VERSION, "depth": "standard",
                       "mode": "standard", "schema_level": 2,
                       "cli_path": str(self.codex), "cli_sha256": hashlib.sha256(self.codex.read_bytes()).hexdigest(),
-                      "review_caps": {s: getattr(args, "review_cap", None) if getattr(args, "review_cap", None) is not None else 1
-                                      for s in STYLES},
-                      "es": "BM25 only",
+                      "review_caps": {s: None for s in STYLES},
+                      "es": "BM25 only", **ledger_mcp.tool_conditions(args, env_identity),
                       "commit": self.commit,
                       "seed": manifest.get("seed"), "project": self.project, "database": DATABASE,
-                      "ports": {k: getattr(args, k) for k in ("pg_port", "neo_http_port", "neo_bolt_port", "es_port", "api_port")}}
+                      "ports": {k: getattr(args, k) for k in ("pg_port", "neo_http_port", "neo_bolt_port", "es_port", "api_port", "mcp_port")}}
         if self.allow_dirty:  # 指定しないときの指紋を変えないため、差分を許したときだけ条件に入れる
             conditions["diff_sha256"] = self.diff_sha256
             conditions["changed_files"] = dirty["changed_files"]
-        if self.gate_dry_run:  # 指定しないときの指紋を変えないため、指定したときだけ条件に入れる
-            conditions["gate_dry_run"] = True
         if self.auth_mode is not None:  # 既存の結果（記録なし）の指紋を変えないため、明示されたときだけ条件に入れる
             conditions["auth_mode"] = self.auth_mode
         fingerprint = hashlib.sha256(json.dumps(conditions, sort_keys=True).encode()).hexdigest()
@@ -705,16 +704,11 @@ class Runner:
                              "pilot_reuse": "同一 fingerprint の完答・製品の部分回答の試行を再利用。smoke は別保存。"})
 
     def base_env(self) -> dict:
-        env = dict(self.env)
-        if getattr(self.args, "review_cap", None) is not None:
-            env["SHERPA_LEDGER_REVIEW_CAP"] = str(self.args.review_cap)
-        if getattr(self, "gate_dry_run", False):
-            env["SHERPA_LEDGER_GATE_DRYRUN"] = "1"
-        return env
+        return {**self.env, **ledger_mcp.tool_env(self.args), "SHERPA_MCP_HTTP_PORT": str(self.args.mcp_port)}
 
     def server_env(self, style: str) -> dict:
-        """API サーバに渡す環境変数。"""
-        return {**self.base_env(), "SHERPA_LEDGER_STYLE": style, "SHERPA_LEDGER_EVAL_DIR": str(self.out / "records" / style)}
+        """API・取り込みワーカー・回答のワーカーに渡す環境変数。"""
+        return {**self.base_env(), "SHERPA_LEDGER_EVAL_DIR": str(self.out / "records" / style)}
 
     def command(self, argv: list[str], *, timeout=180) -> str:
         result = subprocess.run(argv, cwd=ROOT, env=self.env, capture_output=True, text=True, timeout=timeout)
@@ -726,6 +720,9 @@ class Runner:
         checkout_guard(self)
         if not self.args.allow_schema_bootstrap:
             raise EvalError("専用 DB の初期スキーマ作成を承認後 --allow-schema-bootstrap を指定してください")
+        require_free_port(self.args.mcp_port)
+        with ledger_mcp.window(self.base_env(), self.args.mcp_port, self.state / "mcp-prepare.log"):
+            print(f"道具のサーバー: 127.0.0.1:{self.args.mcp_port} が窓口と応答しました", flush=True)
         version = self.command([str(self.codex), "--version"])
         if not re.search(r"\b" + re.escape(CLI_VERSION) + r"\b", version):
             raise EvalError("Codex CLI の版が 0.162.1 ではありません")
@@ -802,53 +799,22 @@ class Runner:
         if len(self.containers()) != 3:
             raise EvalError("専用 Docker project の 3 ストアを確認できません")
         self.check_database()
-        require_free_port(self.args.api_port)
+        for port in (self.args.api_port, self.args.mcp_port):
+            require_free_port(port)
         env = self.server_env(style)
-        with (self.state / f"api-{style}.log").open("ab") as log, \
-                (self.state / f"ingest-worker-{style}.log").open("ab") as wlog:
-            proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "sherpa.api:app", "--host", "127.0.0.1",
-                                     "--port", str(self.args.api_port), "--workers", "1", "--no-access-log"],
-                                    cwd=ROOT, env=env, stdout=log, stderr=log)
-            worker = None
-            try:
-                deadline = time.monotonic() + 120
-                while True:
-                    if proc.poll() is not None:
-                        raise EvalError("API 起動失敗（runtime ログ参照）")
-                    try:
-                        if self.api.request("GET", "/healthz", timeout=3).get("ok"):
-                            break
-                    except (EvalError, urllib.error.URLError):
-                        pass
-                    if time.monotonic() > deadline:
-                        raise EvalError("API 起動待ちが上限を超えました")
-                    time.sleep(1)
-                # 取り込みは API とは別の取り込みワーカーが拾う
-                worker = subprocess.Popen([sys.executable, "-m", "sherpa.ingest.ingest_worker"],
-                                          cwd=ROOT, env=env, stdout=wlog, stderr=wlog)
-                self.api.login(self.secret)
-                dump(self.credential, self.secret)
-                self.credential.chmod(0o600)
-                yield
-            finally:
-                if worker is not None:
-                    worker.terminate()
-                    try:
-                        worker.wait(timeout=20)
-                    except subprocess.TimeoutExpired:
-                        worker.kill()
-                        worker.wait()
-                proc.terminate()
-                try:
-                    proc.wait(timeout=20)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait()
+        # ① 道具のサーバー（窓口）を起こして確かめる ② API ③ 取り込みワーカー ④ 回答のワーカー（生存の記録を待つ）。止めるのは逆の順。
+        with ledger_mcp.window(env, self.args.mcp_port, self.state / f"mcp-{style}.log"), \
+                ledger_mcp.services(env, self.args.api_port, self.state, style,
+                                    lambda: self.api.request("GET", "/healthz", timeout=3).get("ok")):
+            self.api.login(self.secret)
+            dump(self.credential, self.secret)
+            self.credential.chmod(0o600)
+            yield
 
     def configure(self) -> None:
         self.api.request("PUT", "/admin/settings", {"openai_api_key": None, "ollama_url": None, "cloud_provider": None,
                          "openai_base_url": None, "openai_endpoint_kind": None, "embed_provider": "auto",
-                         "codex_mode": "standard", "codex_worker_model": self.model,
+                         "codex_mode": "standard",
                          "model_catalog": {"codex": {"codex": {"allowed": [self.model], "default": self.model}}}})
         self.api.request("PUT", "/settings", {"agent": "codex", "codex_model_provider": "openai"})
         import psycopg
@@ -925,8 +891,7 @@ class Runner:
         result_path = target / "result.json"
         started = time.monotonic()
         started_at = time.time()
-        api_log = self.state / f"api-{style}.log"
-        log_offset = api_log.stat().st_size if api_log.exists() else 0
+        log_marks = ledger_mcp.log_marks(self.state, style)
         result = {"style": style, "system": q["system"], "id": q["id"], "hop": q["hop"],
                   "type": q.get("type"), "phase": phase, "attempt_no": number,
                   "fingerprint": self.fingerprint, "status": "running", "rep": getattr(self, "rep", None),
@@ -934,8 +899,8 @@ class Runner:
         dump(result_path, result)
         try:
             turn = self.api.request("POST", "/chat/turns", {"message": q["question"], "world": self.world,
-                                    "scope_paths": q["scope_paths"], "depth_profile": "standard",
-                                    "lens": "investigate", "personal": False, "knowledge": True, "web_search": False})
+                                    "scope_paths": q["scope_paths"], "scope_all": not q["scope_paths"], "depth_profile": "standard",
+                                    "lens": "investigate", "personal": False, "web_search": False})
             result.update(turn)
             dump(result_path, result)
             events = []
@@ -949,7 +914,7 @@ class Runner:
                             result["limit_evidence"] = "error_event"
                             raise UsageLimit("イベントで利用枠・制限応答を検出")
             conv = self.api.request("GET", f'/conversations/{turn["conversation_id"]}')
-            dump(target / "conversation.json", conv)
+            ledger_mcp.save_conversation(self.api, target, turn["conversation_id"], conv, dump)
             assistants = [m for m in conv.get("messages", []) if m.get("role") == "assistant"]
             answer = assistants[-1].get("answer") if assistants else None
             if not isinstance(answer, dict):
@@ -957,9 +922,7 @@ class Runner:
             dump(target / "answer.json", answer)
             dump(target / "activity.json", answer.get("activity"))
             body = answer.get("body", answer.get("headline", "")) or ""
-            with api_log.open("rb") as log:
-                log.seek(log_offset)
-                log_limit = LIMIT_RE.search(log.read().decode("utf-8", errors="replace"))
+            log_limit = LIMIT_RE.search(ledger_mcp.log_since(log_marks))
             answer_failed = answer.get("completion") in ("failed", "stopped") or answer.get("agentic_failure")
             if log_limit or (answer_failed and LIMIT_RE.search(body)):
                 result["limit_evidence"] = "runtime_error_log" if log_limit else "failed_answer"
@@ -1103,10 +1066,10 @@ class Runner:
                 rows = self.rows()
                 by_group = {(s, y): [r["wall_seconds"] for r in rows
                                     if r["style"] == s and r["system"] == y and r["counted"]]
-                            for s in STYLES for y in self.systems}
+                            for s in self.styles for y in self.systems}
                 estimate = sum(statistics.mean(times) * self.systems[y] for (s, y), times in by_group.items() if times)
                 dump(self.out / "pilot-estimate.json", {"fingerprint": self.fingerprint,
-                     "pilot_trials": sum(map(len, by_group.values())), "total_trials": len(STYLES) * sum(self.systems.values()),
+                     "pilot_trials": sum(map(len, by_group.values())), "total_trials": len(self.styles) * sum(self.systems.values()),
                      "estimated_total_seconds": estimate, "pilot_reused": True,
                      "estimated_remaining_seconds": max(0, estimate - sum(sum(v) for v in by_group.values())),
                      "group_mean_seconds": {f"{s}/{y}": statistics.mean(t) for (s, y), t in by_group.items() if t},
@@ -1255,22 +1218,18 @@ def main(argv=None) -> int:
                         help="利用枠で止めた記録を別名へ退避して解除する（リセット確認後に利用者が指定）")
     parser.add_argument("--max-infra-streak", type=int, default=2,
                         help="基盤障害・原因未確定がこの件数続いたら停止（既定 2）")
-    parser.add_argument("--review-cap", type=int, choices=range(0, 7), default=None,
-                        help="見直しの上限を 3 構成とも この回数に上書きする（既定は深さ標準の 1 回）")
     parser.add_argument("--model", default=DEFAULT_MODEL,
-                        help="Codex（本体・下調べ役）のモデル。API キーで回すときは gpt-5.5 など。実行時の実モデルもこの値で検査する")
+                        help="Codex のモデル。API キーで回すときは gpt-5.5 など。実行時の実モデルもこの値で検査する")
     parser.add_argument("--codex-home", type=Path, default=None,
                         help="評価用の CODEX_HOME（既定は環境変数 CODEX_HOME か ~/.codex）。認証ファイルは存在確認だけで中身は読まない")
     parser.add_argument("--auth-mode", choices=AUTH_MODES, default=None,
                         help="認証の種類の明示（metadata に記録するだけ。認証ファイルの中身は見ない）")
     parser.add_argument("--allow-dirty", action="store_true",
                         help="追跡対象の未コミット変更を許す。HEAD と git diff HEAD の sha256・変更ファイルを条件に記録し、各段で同一を確かめる")
-    parser.add_argument("--gate-dry-run", action="store_true",
-                        help="B（plan_gate）の判定を記録だけして差し戻さない（SHERPA_LEDGER_GATE_DRYRUN=1 を API に渡す）。条件と指紋に入れる")
     parser.add_argument("--questions", type=id_list, default=None,
                         help="この起動で回す質問の id のコンマ区切り（system/id も可）。指紋には入れず、残りは同じ出力フォルダで後から回せる")
     parser.add_argument("--styles", type=style_list, default=None,
-                        help="回す構成と順番のコンマ区切り（例 json,plan_gate,plan_main。既定はこの順）")
+                        help="回す構成と順番のコンマ区切り（回せるのは plan_main だけ。既定も plan_main）")
     parser.add_argument("--rep", type=int, default=None, help="反復番号。metadata と各 result.json に記録する")
     parser.add_argument("--include-unreviewed", action="store_true",
                         help="needs_user_review の付いた問い（利用者の確認前の正解）も評価に含める")
@@ -1281,6 +1240,9 @@ def main(argv=None) -> int:
     parser.add_argument("--neo-bolt-port", type=int, default=17688)
     parser.add_argument("--es-port", type=int, default=19201)
     parser.add_argument("--api-port", type=int, default=18072)
+    parser.add_argument("--mcp-port", type=int, default=18765, help="道具のサーバー（HTTP の窓口）の専用ポート")
+    parser.add_argument("--mcp-env", type=ledger_mcp.mcp_env_item, action="append", metavar="SHERPA_MCP_NAME=VALUE",
+                        help="窓口・API・回答のワーカーへ渡す道具の設定（繰り返し可）。metadata.json と版の指紋に入る")
     parser.add_argument("--timeout", type=float, default=3600)
     parser.add_argument("--stall-timeout", type=float, default=600,
                         help="ターンの進行（SSE のイベント）がこの秒数途絶えたら止めて基盤障害にし、同じ指紋で 1 回だけ自動再試行する")
@@ -1288,7 +1250,7 @@ def main(argv=None) -> int:
                         help="summarize: 同じ質問・構成を別の出力フォルダで回した結果と並べた compare.md を書く")
     parser.add_argument("--ingest-timeout", type=float, default=1800)
     args = parser.parse_args(argv)
-    ports = [args.pg_port, args.neo_http_port, args.neo_bolt_port, args.es_port, args.api_port]
+    ports = [args.pg_port, args.neo_http_port, args.neo_bolt_port, args.es_port, args.api_port, args.mcp_port]
     if len(set(ports)) != len(ports) or any(not 1024 <= p <= 65535 for p in ports):
         parser.error("専用ポートは重複のない 1024〜65535 です")
     if args.phase == "check":

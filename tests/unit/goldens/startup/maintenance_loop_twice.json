@@ -1,0 +1,78 @@
+{
+ "calls": [
+  {
+   "ret": "<Thread sherpa-ws-maintenance daemon=True>"
+  }
+ ],
+ "events": [
+  [
+   "thread.start",
+   "sherpa-ws-maintenance",
+   true
+  ],
+  [
+   "stop.wait",
+   3600.0,
+   false
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "stop.wait",
+   3600.0,
+   false
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "stop.wait",
+   3600.0,
+   true
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "sweep_expired: DB unreachable, skipping sweep: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "sweep_expired_announcements: DB unreachable, skipping: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "sweep_expired_codex_sessions: system_settings 取得失敗、skip: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "sweep_expired: DB unreachable, skipping sweep: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "sweep_expired_announcements: DB unreachable, skipping: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "sweep_expired_codex_sessions: system_settings 取得失敗、skip: database unavailable (fake)"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

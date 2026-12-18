@@ -1,6 +1,6 @@
 """Codex × MCP 連携。
 
-`sherpa.mcp_server`（stdio MCP サーバ）を codex exec に登録するための env/config 組み立て（`_mcp_env`／`_mcp_config_args`）と、
+道具のサーバー（`sherpa.mcp_server`）の文脈にする env の組み立て（`_mcp_env`）と、
 Codex の `graph_neighbors`／`ask_user` 呼び出し結果を思考イベント/UI カードへ変換するヘルパをまとめる。
 依存は一方向（sandbox → mcp）。本モジュールは `sandbox.py` を import しない。
 設計: docs/design/codex.md「MCP の道具」
@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from pathlib import Path
+
+from ... import scope_sel
 
 
 # ---- Codex × MCP（Codex は常に MCP 付きで起動する）----
@@ -24,8 +25,11 @@ NETWORK_PASSTHROUGH_ENV: tuple[str, ...] = (
 )
 
 
-# 値が秘密になり得る変数（パスワード・資格情報入りの URL）。Codex の引数へ値を出さず、名前だけ `env_vars` で渡す。
-SECRET_PASSTHROUGH_ENV: tuple[str, ...] = ("NEO4J_PASSWORD", "NEO4J_URI", "ES_URL", "SHERPA_MCP_SETTINGS")
+# 道具のサーバー（MCP）が読む待ち時間の env。親の値を子へそのまま渡す（秘密ではない）。
+TUNING_PASSTHROUGH_ENV: tuple[str, ...] = ("SHERPA_MCP_TOOL_DEADLINE_SEC", "SHERPA_SEARCH_EMBED_TIMEOUT_SEC")
+
+# モデルの実行シェルへ渡す env を最小（PATH・HOME・LANG など）に絞る。プロキシの認証つき URL・接続用の API キーは Codex 本体と道具のサーバーだけが受け取り、シェルへは渡さない。
+SHELL_ENV_POLICY_LINES: list[str] = ['', '[shell_environment_policy]', 'inherit = "core"']
 
 
 def _toml_str(s) -> str:
@@ -44,14 +48,15 @@ def _abs_kb_or_derived(raw_value: str | None, subpath: str) -> str:
 
 
 def _settings_snapshot_env(excluded_key: str) -> dict:
-    """親が読んだ全体設定と管理者の設定の写しを env にする。DB が読めないときは空の写しを渡す。"""
+    """親が読んだ全体設定とシステムの処理の設定（`store.get_system_run_settings`）の写しを env にする。DB が読めないときは全体設定を空にする。
+    守ること: 写しにどの利用者の個人設定（個人のキーを含む）も入れない。
+    """
     from ... import store
     try:
         system = {k: v for k, v in store.get_system_settings().items() if k != excluded_key}
-        user = store.get_settings()
     except Exception:
-        system, user = {}, {}
-    return {store.CHILD_SNAPSHOT_ENV: json.dumps({"system": system, "user": user})}
+        system = {}
+    return {store.CHILD_SNAPSHOT_ENV: json.dumps({"system": system, "user": store.get_system_run_settings()})}
 
 
 def _mcp_env(world: str, scope_paths, ask_disabled: bool = False, layer=None, rules=None) -> dict:
@@ -65,23 +70,25 @@ def _mcp_env(world: str, scope_paths, ask_disabled: bool = False, layer=None, ru
     (e) `SHERPA_OFFICE_COM_URL`/`SHERPA_OFFICE_COM_TOKEN` は渡さない（共有シークレットを露出させない）。
     (h) `rules`（省略可）: 1 回の依頼で読んだ管理者の除外の規則。渡されたら読み直さずその写しを子へ渡す（permission profile の deny と同じスナップショット）。
     (f) `layer` は `layer.normalize_layer()` で検証し、`"docs"/"code"` のときだけ `SHERPA_MCP_LAYER` を渡す（不正値は `ValueError`）。qa レンズだけが実値を渡す。
-    (i) 全体設定と管理者の設定は、親が読んだ写しを `SHERPA_MCP_SETTINGS` で渡す（埋め込みの接続先と鍵を子が DB なしで使う・鍵を含むので引数に出さない）。
+    (i) 全体設定とシステムの処理の設定は、親が読んだ写しを `SHERPA_MCP_SETTINGS` で渡す（埋め込みの接続先と中央の鍵を子が DB なしで使う・鍵を含むので引数に出さない）。
     (g) 管理者の優先・除外（`path_rules`）は、設定がある資料フォルダだけ `SHERPA_MCP_PATH_RULES` に JSON の写しを渡す（子は DB を読めない）。
     """
     from ... import worlds
     from ...ingest import arms as ingest_arms
-    from ...ingest.arms import legacy_convert, vision_arm
+    from ...ingest.arms import vision_arm; from ...ingest.arms.legacy_convert import settings, convert
     from ... import proxy_bypass
     proxy_bypass.apply()  # 子へ渡す NO_PROXY に社内の宛先を足してから読む
     env = {k: os.environ[k] for k in _MCP_PASSTHROUGH if k in os.environ}
-    env.update({k: v for k in NETWORK_PASSTHROUGH_ENV if (v := os.environ.get(k))})  # 空文字は未設定と同じ
+    env.update({k: v for k in NETWORK_PASSTHROUGH_ENV + TUNING_PASSTHROUGH_ENV if (v := os.environ.get(k))})  # 空文字は未設定と同じ
     # 接続先は親が解決した ES/Neo4j の URL を明示して渡す（ポート変数だけの構成で MCP 側が既定ポートへ繋ぐのを防ぐ）。
-    from sherpa import es_index as _es
+    from sherpa.es import base
     from sherpa.ingest import world_neo4j as _neo
-    env["ES_URL"] = _es._url()
+    env["ES_URL"] = base._url()
     env["NEO4J_URI"] = _neo.default_neo4j_uri()
     env["SHERPA_MCP_WORLD"] = world
-    if scope_paths:
+    if scope_sel.is_all(scope_paths):
+        env["SHERPA_MCP_SCOPE_ALL"] = "1"
+    elif scope_paths:
         env["SHERPA_MCP_SCOPE"] = "\n".join(scope_paths)
     if layer is not None:
         from ... import layer as layer_mod
@@ -96,9 +103,9 @@ def _mcp_env(world: str, scope_paths, ask_disabled: bool = False, layer=None, ru
     env["SHERPA_MCP_ARMS"] = ",".join(ingest_arms.enabled_arm_names())  # 実効アームのスナップショット
     from ... import path_rules
     env.update(path_rules.snapshot_env(world, rules))  # 管理者の優先・除外のスナップショット（子は DB を読めない・設定があるときだけ）
-    env["SHERPA_MCP_LEGACY_BACKEND"] = legacy_convert.legacy_backend_name()  # 実効バックエンドのスナップショット
+    env["SHERPA_MCP_LEGACY_BACKEND"] = settings.legacy_backend_name()  # 実効バックエンドのスナップショット
     # 実効拡張子集合のスナップショット（URL/TOKEN を渡さずに済む）。
-    env["SHERPA_LEGACY_EXTS"] = ",".join(sorted(legacy_convert.legacy_exts()))
+    env["SHERPA_LEGACY_EXTS"] = ",".join(sorted(convert.legacy_exts()))
     # vision（VLM）の実効可用性スナップショット（1bit のみ・secrets は渡さない）。
     env["SHERPA_VLM_USABLE"] = "1" if vision_arm.resolve_vlm() is not None else "0"
     env.update(_settings_snapshot_env(path_rules.SETTINGS_KEY))
@@ -140,7 +147,7 @@ def _mcp_neighbors_from(item: dict) -> list:
         return []
 
 
-# 結果の要約の上限。会話の保存が思考ノードの補足を切る長さ（`chat_service._MAX_TRACE_DETAIL_CHARS`）と同じ
+# 結果の要約の上限。会話の保存が思考ノードの補足を切る長さ（`chat_trace_cap._MAX_TRACE_DETAIL_CHARS`）と同じ
 GRAPH_SUMMARY_MAX_CHARS = 200
 
 
@@ -207,6 +214,8 @@ def _codex_ask_question(item: dict) -> dict | None:
         return None
     from ... import agentic_search
     args = item.get("arguments") if isinstance(item.get("arguments"), dict) else {}
+    if agentic_search.unknown_args(args, agentic_search._PARAMS_ASK):
+        return None  # MCP が断った呼び出しは質問にしない
     return agentic_search._question_from_args(args)
 
 
@@ -217,30 +226,3 @@ def _codex_ask_capture(item: dict, ask_disabled: bool) -> dict | None:
     if ask_disabled:
         return None
     return _codex_ask_question(item)
-
-
-def _mcp_config_args(world: str, scope_paths, ask_disabled: bool = False, layer=None,
-                     extra_env: dict | None = None, rules=None) -> list:
-    """codex exec に sherpa MCP サーバ(stdio)を登録する -c 引数（per-request＝~/.codex 設定を汚さない）。
-    `extra_env`（省略可）: `_mcp_env` の結果に上書きマージする追加 env。
-    """
-    from ... import store
-    py = sys.executable or "python3"
-    env = _mcp_env(world, scope_paths, ask_disabled, layer=layer, rules=rules)
-    if extra_env:
-        env.update(extra_env)
-    # 経路の設定（プロキシ URL は認証情報を含み得る）と DB の秘密は値を引数へ出さない。名前だけ渡し、値は Codex を起こす env から受け継がせる。
-    by_name = NETWORK_PASSTHROUGH_ENV + SECRET_PASSTHROUGH_ENV
-    forwarded = [k for k in by_name if k in env]
-    env_toml = "{" + ", ".join(f"{k} = {_toml_str(v)}" for k, v in env.items()
-                               if k not in by_name) + "}"
-    env_vars_toml = "[" + ", ".join(_toml_str(k) for k in forwarded) + "]"
-    # MCP ツール承認は approval_policy と別系統。default_tools_approval_mode="approve" で sandbox(-s read-only) を保ったまま自動承認する。
-    return ["-c", f"mcp_servers.sherpa.command={_toml_str(py)}",
-            "-c", 'mcp_servers.sherpa.args = ["-m", "sherpa.mcp_server"]',
-            "-c", f"mcp_servers.sherpa.env = {env_toml}",
-            "-c", f"mcp_servers.sherpa.env_vars = {env_vars_toml}",
-            # 設定の写しは鍵を含む。Codex のシェルの env には載せない。
-            "-c", f"shell_environment_policy.exclude = [{_toml_str(store.CHILD_SNAPSHOT_ENV)}]",
-            "-c", 'mcp_servers.sherpa.default_tools_approval_mode = "approve"',
-            "-c", 'approval_policy = "never"']

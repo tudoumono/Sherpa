@@ -1,7 +1,6 @@
 """exec_event（Execution Event v2 ビルダ）の単体テスト（EXT-1・純関数のみ・DB/Neo4j 不要）。
 
 - `EVENT_TYPES`: 設計書 §2.4 の26種を過不足なく持つことをピン留めする。
-- `kind_for_event_type`: §2.4 の対応表（prefix/exact 両方）を全種別について固定する。
 - `build_event`: v1 最小契約（id/kind/label/detail/status）を必ず埋める・v2 新規フィールドは
   未指定なら None・`event_type`/`phase` はクローズド語彙外だと ValueError。
 """
@@ -11,36 +10,25 @@ import pytest
 
 from sherpa import exec_event as EE
 
-# 設計書 §2.4 の26種別と、それぞれが対応すべき kind（本文の対応表どおりに手で書き下す＝実測ピン）。
-_EXPECTED_KIND = {
-    "run_started": "think", "plan_created": "think", "task_created": "think", "task_delegated": "think",
-    "agent_started": "agent", "agent_completed": "agent", "agent_failed": "agent", "agent_cancelled": "agent",
-    "tool_started": "tool", "tool_completed": "tool", "tool_failed": "tool",
-    "candidate_discovered": "evidence", "candidate_verified": "evidence", "candidate_rejected": "evidence",
-    "evidence_committed": "evidence",
-    "evaluation_completed": "evaluation", "replan_requested": "evaluation",
-    "additional_task_created": "think",
-    "budget_updated": "think", "budget_limit_reached": "think",
-    "hook_started": "hook", "hook_completed": "hook", "hook_failed": "hook",
-    "finalization_started": "think",
-    "run_completed": "think", "run_stopped": "think",
-}
+# 設計書 §2.4 の26種別（本文の表どおりに手で書き下す＝実測ピン）。
+_EXPECTED_TYPES = frozenset({
+    "run_started", "plan_created", "task_created", "task_delegated",
+    "agent_started", "agent_completed", "agent_failed", "agent_cancelled",
+    "tool_started", "tool_completed", "tool_failed",
+    "candidate_discovered", "candidate_verified", "candidate_rejected",
+    "evidence_committed",
+    "evaluation_completed", "replan_requested",
+    "additional_task_created",
+    "budget_updated", "budget_limit_reached",
+    "hook_started", "hook_completed", "hook_failed",
+    "finalization_started",
+    "run_completed", "run_stopped",
+})
 
 
 def test_event_types_matches_design_doc_2_4_exactly():
-    assert EE.EVENT_TYPES == frozenset(_EXPECTED_KIND)
+    assert EE.EVENT_TYPES == _EXPECTED_TYPES
     assert len(EE.EVENT_TYPES) == 26
-
-
-@pytest.mark.parametrize("event_type,expected_kind", sorted(_EXPECTED_KIND.items()))
-def test_kind_for_event_type_matches_2_4_table(event_type, expected_kind):
-    assert EE.kind_for_event_type(event_type) == expected_kind
-
-
-def test_kind_for_event_type_none_or_unknown_defaults_to_think():
-    assert EE.kind_for_event_type(None) == "think"
-    assert EE.kind_for_event_type("") == "think"
-    assert EE.kind_for_event_type("not_a_real_type") == "think"
 
 
 def test_build_event_fills_v1_minimal_contract():
@@ -88,6 +76,6 @@ def test_build_event_rejects_unknown_phase():
 
 def test_build_event_does_not_auto_derive_kind_from_event_type():
     """kind は呼び出し側が明示する（自動導出はしない・§ build_event docstring）。矛盾する組み合わせも
-    そのまま通る（呼び出し側が `kind_for_event_type` を使うかどうかは選択できる）。"""
+    そのまま通る。"""
     ev = EE.build_event("id1", "think", "l", "d", "done", event_type="tool_started")
     assert ev["kind"] == "think"          # event_type なら本来 "tool" だが、明示した kind を尊重する

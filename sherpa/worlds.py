@@ -13,13 +13,14 @@ import stat as stat_mod
 from pathlib import Path
 from typing import NamedTuple
 
+from . import mcp_context
 from . import scope_infer as _scope_infer
 from .grep_tool import valid_world  # 識別子の許容文字（パストラバーサル防止）
 from .ingest import text_kind
 
 
 def semantic_dir(world_id: str) -> Path:
-    """派生 `semantic/` ディレクトリ（ES の埋め込みキャッシュ〔SQLite・`embed_cache.i8.sqlite3`。写し替え前は古い形式の `embed_cache.f32.sqlite3`・`embed_cache.sqlite3`〕の置き場）。"""
+    """派生 `semantic/` ディレクトリ（ES の埋め込みキャッシュ〔SQLite・`embed_cache.i8.sqlite3`〕の置き場）。"""
     return derived_dir(world_id) / "semantic"
 
 
@@ -45,14 +46,52 @@ def derived_dir(world_id: str) -> Path:
     return base / world_id
 
 
+_DERIVED_LAYERS = ("md", "rag", "ir")
+_staged_derived: "contextvars.ContextVar[frozenset[str]]" = contextvars.ContextVar("staged_derived_worlds", default=frozenset())
+
+
+@contextlib.contextmanager
+def reading_staged_derived(world_id: str):
+    """with の間、この文脈の `derived_md_dir`・`derived_rag_dir`・`derived_ir_dir` が、まだ公開していないステージング（`md.staging` など）を指す。
+    設計: docs/design/data.md「全体の取り込みの段の順と公開の窓」
+    守ること: ステージングを公開する前に抜ける。
+    """
+    token = _staged_derived.set(_staged_derived.get() | {world_id})
+    try:
+        yield
+    finally:
+        _staged_derived.reset(token)
+
+
+def _derived_layer(world_id: str, layer: str) -> Path:
+    d = derived_dir(world_id) / layer
+    if world_id in _staged_derived.get():
+        from .ingest.derived_swap import _STAGING_SUFFIX
+        return d.with_name(layer + _STAGING_SUFFIX)
+    return d
+
+
+def published_derived_path(world_id: str, path: str | None) -> str | None:
+    """ステージングの層の下のパスを、公開した後に同じものが置かれる公開中の層の下のパスへ写す（それ以外はそのまま）。"""
+    if not path:
+        return path
+    from .ingest.derived_swap import _STAGING_SUFFIX
+    root = derived_dir(world_id)
+    for layer in _DERIVED_LAYERS:
+        staged = str(root / (layer + _STAGING_SUFFIX)) + os.sep
+        if path.startswith(staged):
+            return str(root / layer) + os.sep + path[len(staged):]
+    return path
+
+
 def derived_md_dir(world_id: str) -> Path:
     """人間用 MD のミラー置き場（派生領域の `md/`）。画面表示・原本 DL の根拠。取り込みのたび作り直す（semantic は残す）。"""
-    return derived_dir(world_id) / "md"
+    return _derived_layer(world_id, "md")
 
 
 def derived_rag_dir(world_id: str) -> Path:
     """RAG 正本＋証跡の置き場（`{rel}.rag.md`／`{rel}.rag_chunks.jsonl`／`{rel}.assets/`）。grep・ES・グラフが読む。"""
-    return derived_dir(world_id) / "rag"
+    return _derived_layer(world_id, "rag")
 
 
 def rag_md_path(world_id: str, doc_id: str) -> Path | None:
@@ -87,7 +126,7 @@ def rag_md_path(world_id: str, doc_id: str) -> Path | None:
 
 def derived_ir_dir(world_id: str) -> Path:
     """中間表現の置き場（`{rel}.evidence.json`／`{rel}.context.json`／`{rel}.derived.json`／`{rel}.ocr_route.json`）。再生成可能・検索には出さない・drift 判定専用。"""
-    return derived_dir(world_id) / "ir"
+    return _derived_layer(world_id, "ir")
 
 
 def archives_dir(world_id: str) -> Path:
@@ -225,32 +264,17 @@ def observation_removal_target(world_id: str) -> Path | None:
     return target
 
 
-def observation_current_dir(world_id: str) -> Path | None:
-    """いま公開されている OCR 観測のディレクトリ（無ければ None）。
-    観測は Canonical（決定的に変換した MD／Evidence）とは別の木に置く。どの世代が公開中かは観測領域の pointer が正で、Canonical と食い違う場合は None（古い観測を読ませない）。
-    """
-    from .ingest import derived_generation, observation_render
+def observation_tree_dir(world_id: str) -> Path | None:
+    """公開した OCR の grep 用の平文の木（`{observation_dir}/ocr-text`）。無ければ None。"""
+    from .ingest import ocr_text
 
     try:
-        base = observation_dir(world_id)
-    except ValueError:  # 保存先の設定不備は検索を止めずに「観測なし」とする
+        tree = ocr_text.tree_dir(observation_dir(world_id))
+    except ValueError:  # 保存先の設定不備は検索を止めずに「平文なし」とする
         return None
-    canonical = derived_generation.active_generation_id(derived_dir(world_id))
-    if not canonical:
+    if tree.is_symlink() or not tree.is_dir():
         return None
-    return observation_render.active_observation_dir(base, canonical_generation_id=canonical)
-
-
-def observation_latest_dir(world_id: str) -> Path | None:
-    """最後に公開した OCR 観測のディレクトリ（無ければ None）。Canonical の世代との一致は求めない。
-    OCR を切っているあいだ、資料の更新で世代が進んでも読み取り済みの文字を残すために使う（文書ごとの `source_content_hash` の照合は読む側が行う）。
-    """
-    from .ingest import observation_render
-
-    try:
-        return observation_render.active_observation_dir(observation_dir(world_id))
-    except ValueError:
-        return None
+    return tree
 
 
 def _configured_ocr_world_root() -> Path:
@@ -346,10 +370,14 @@ def pin_world_root(world_id: str, root):
         _pinned_root.reset(token)
 
 
+class WorldRegistryError(Exception):
+    """資料フォルダの登録の表（registry）へ到達できない（`world_dir` が送出する・API は 503 にする）。"""
+
+
 def world_dir(world_id: str):
     """資料フォルダ（登録ディレクトリ）の実パス。優先順は pin（同一リクエスト内固定）＞ MCP override ＞ レジストリ binding ＞ fixtures ＞ KB。無ければ None。
     レジストリに行があれば `root_path` だけが正で、参照元が消失・マウント不可なら None（fixtures／旧 KB へは落とさない）。
-    DB 不可または行が無い（未登録の dev 資料フォルダ）ときだけ fixtures（`fixtures/corpus/{id}`）／`data/kb/{id}` を見る。
+    行が無い（未登録の dev 資料フォルダ）ときだけ fixtures（`fixtures/corpus/{id}`）／`data/kb/{id}` を見る。レジストリへ到達できなければ `WorldRegistryError`（「無い」に潰さない）。
     MCP サブプロセスは PG creds を持たないため、`SHERPA_MCP_WORLD_ROOT`（`agents._mcp_env()` が設定した絶対パス）を `SHERPA_MCP_WORLD` と一致する資料フォルダにだけ使う。
     絶対パス・存在・ディレクトリ・非 symlink を検証し、壊れていれば override を無視して通常の解決へ進む。
     """
@@ -358,21 +386,21 @@ def world_dir(world_id: str):
     pinned = _pinned_root.get()
     if pinned is not None and pinned[0] == world_id:
         return pinned[1]
-    mcp_root = os.environ.get("SHERPA_MCP_WORLD_ROOT")
-    if mcp_root and world_id == os.environ.get("SHERPA_MCP_WORLD"):
+    mcp_env = mcp_context.current()
+    mcp_root = mcp_env.get("SHERPA_MCP_WORLD_ROOT")
+    if mcp_root and world_id == mcp_env.get("SHERPA_MCP_WORLD"):
         p = Path(mcp_root)
         if p.is_absolute() and p.is_dir() and not p.is_symlink():
             return p
-    row, db_ok = None, True
     try:
         from . import store
         row = store.get_world_root(world_id)
-    except Exception:
-        db_ok = False
-    if db_ok and row:  # 登録済み → 参照元 root のみ（無効なら None）
+    except Exception as e:
+        raise WorldRegistryError(f"registry unreachable for world {world_id!r}") from e
+    if row:  # 登録済み → 参照元 root のみ（無効なら None）
         p = Path(row["root_path"])
         return p if (p.is_dir() and not p.is_symlink()) else None
-    cands = []  # 未登録 or DB 不可 → dev fixtures／後方互換 KB
+    cands = []  # 未登録 → dev fixtures／後方互換 KB
     if _fixtures():
         # テスト専用 world_id エイリアス（`SHERPA_TEST_WORLD_ID`）は fixtures の `v1` を再利用する
         src = "v1" if world_id == os.environ.get("SHERPA_TEST_WORLD_ID") else world_id
@@ -397,7 +425,7 @@ _UNSET = object()  # registry_row 省略の判別用（None＝「未登録と確
 def resolve_external_world(world_id: str, *, registry_row=_UNSET,
                            connect_timeout: float | None = None,
                            statement_timeout_ms: int | None = None) -> ExternalWorldResolution:
-    """外部 API（`/ext/v1`）専用の資料フォルダ解決。`world_dir()`（DB 不達を fixtures／KB へ落とす）と違い、registry 到達不可・登録済み root 到達不可は `ExternalResolverError` で明示する（「存在しない」に潰さない）。
+    """外部 API（`/ext/v1`）専用の資料フォルダ解決。`world_dir()`（登録済み root 到達不可は None）と違い、registry 到達不可・登録済み root 到達不可は `ExternalResolverError` で明示する（「存在しない」に潰さない）。
     fixtures／dev KB へのフォールバックは、registry に到達できて、その world_id の行が無いときだけ行う。
     パス確認は `_is_dir_strict()` を使い、ENOENT は「無い」、それ以外の `OSError` は `ExternalResolverError` として伝播させる。
     `registry_row`: 呼び出し側が `store.list_worlds_db()` を取得済みなら渡す（N+1 回避）。
@@ -452,7 +480,7 @@ def _is_dir_strict(p: Path) -> bool:
 def discover_fs_world_ids_strict() -> list:
     """fixtures／dev KB 直下の資料フォルダ ID 一覧（ファイルシステム列挙のみ・DB を触らない）。登録済みかは問わない。
     予期しない例外（権限エラー等）は `ExternalResolverError` で通知する（ENOENT だけ skip）。
-    `/ext/v1/capabilities` が registry 行を自前で 1 回だけ取得して使い回すため、`discover_world_ids_strict()` から分離してある。
+    registry 行は呼び出し側（`/ext/v1/capabilities`）が自前で 1 回だけ取得して使い回す。
     """
     out = set()
     bases = []
@@ -488,30 +516,6 @@ def discover_fs_world_ids_strict() -> list:
                 raise ExternalResolverError(f"cannot stat {d}") from e
             out.add(d.name)
     return sorted(out)
-
-
-def discover_world_ids_strict() -> list:
-    """外部 API 専用の資料フォルダ実在一覧（registry ∪ fixtures／dev KB）。registry 不達・列挙時の予期しない例外は `ExternalResolverError` で通知する。
-    単発呼び出し用（registry 行を使い回すなら `discover_fs_world_ids_strict()` と `store.list_worlds_db()` を自前で呼ぶ）。
-    """
-    try:
-        from . import store
-        registered = {r["world_id"] for r in store.list_worlds_db()}
-    except Exception as e:
-        raise ExternalResolverError("registry unreachable") from e
-    fs_ids = discover_fs_world_ids_strict()
-    return sorted(registered | set(fs_ids))
-
-
-# 旧・意味層のフォールバック位置（`concepts.json`／`l_extract.json`）。`is_semantic_control_path` 用に相対パスの定数だけ残す
-_SEMANTIC_CONTROL_RELPATHS = frozenset({"semantic/concepts.json", "semantic/l_extract.json"})
-
-
-def is_semantic_control_path(rel_path: str) -> bool:
-    """`rel_path`（資料フォルダ root 相対 POSIX）が旧・意味層のフォールバック位置か。既存の資料フォルダに残っているこれらのファイルが、文書として grep／ES／台帳に露出しないための残置ガード
-    （`corpus_docs._classify_generic_text()` が呼ぶ）。厳密な相対パス一致で判定する。
-    """
-    return rel_path in _SEMANTIC_CONTROL_RELPATHS
 
 
 def _lstat_kind(p) -> str | None:
@@ -614,7 +618,7 @@ def list_worlds() -> list:
 
 def accessible_world_ids(uid: str) -> list[str] | None:
     """uid がアクセス可能な資料フォルダ ID の一覧。None＝全資料フォルダ（現状は全員が全資料フォルダにアクセスできる）。
-    API キー自己発行の範囲をこの一覧の部分集合に制限するため（`sherpa/routers/system_extras.py::_enforce_self_world_scope`）、将来の部門／管理者スコープはこの関数だけを差し替える。
+    API キー自己発行の範囲をこの一覧の部分集合に制限するため（`sherpa/routers/extras/ext_keys.py::_enforce_self_world_scope`）、将来の部門／管理者スコープはこの関数だけを差し替える。
     """
     del uid  # 現状は uid によらず None
     return None
@@ -648,11 +652,11 @@ def register(world_id: str, root_path: str, label=None, storage_mode="external_r
     登録元フォルダは全体で 1 本に固定する。既存行が 1 件でもあれば更新せず失敗する（内容更新は refresh、参照先変更は rebind）。
     `run_id`: 呼び出し元が受付時に確保済みの `ingest_runs` 行を `_run_locked` へ渡す。`on_run_id`: 確保された run_id が判明した時点で呼ばれるコールバック。
     ロック: 固定 `world_registry_lock` → `world_lock(world_id)` の順で取り、行作成から失敗時 cleanup までを単一の区間に収める。事前チェック（既存 world_id・同一 root の拒否）はロック取得後に行う。
-    取り込みは `worker.run`（自前 lock）ではなく `worker._run_locked` を直接呼ぶ（`run` を呼ぶと自己デッドロックする）。署名の確定／無効化は `_run_locked` 内部に任せる。
+    取り込みは `runs.full_run.run`（自前 lock）ではなく `runs.full_run._run_locked` を直接呼ぶ（`run` を呼ぶと自己デッドロックする）。署名の確定／無効化は `_run_locked` 内部に任せる。
     """
     import psycopg
-    from . import es_index, store
-    from .ingest import worker, world_neo4j
+    from . import store
+    from .ingest import wipe; from .ingest.runs import full_run
     with store.world_registry_lock(), store.world_lock(world_id):
         registered = store.list_worlds_db()
         if registered:
@@ -674,11 +678,10 @@ def register(world_id: str, root_path: str, label=None, storage_mode="external_r
             store.upsert_world(world_id, root_path, label=label, storage_mode=storage_mode)
         except psycopg.errors.UniqueViolation:  # 同一 root を同時に別 world_id で新規登録した競合
             raise WorldConflict(f"その参照元は既に別 world に登録済みです（同時登録の競合）")
-        import shutil
         registered_ok = False
         try:
             # `_run_locked` の失敗（`failed` の返却・途中の例外）はどちらも `finally` の cleanup 後に伝播させる（registry 行だけが残る孤児状態を作らない）
-            res = worker._run_locked(world_id, reflect=reflect, created_by="admin", scan_root=None,
+            res = full_run._run_locked(world_id, reflect=reflect, created_by="admin",
                                      run_id=run_id, on_run_id=on_run_id)
             if res.get("interrupted"):  # 停止要求による中断は失敗ではない＝登録は残し、起動時の自動再開が続きを取り込む
                 registered_ok = True
@@ -688,70 +691,32 @@ def register(world_id: str, root_path: str, label=None, storage_mode="external_r
             registered_ok = True
             return res
         finally:
-            if not registered_ok:  # 取り込み失敗＝行も派生残骸も残さない（fail-closed）
-                # 補償削除（Neo4j・台帳・ES）は `worlds.delete` と同じ伝播を best-effort で行う。各段を独立した try で包み、cleanup 自身の失敗はログのみで re-raise しない
-                # （元の取り込み失敗の例外を置き換えない）。派生ディレクトリ・registry 行の削除は最後に行う
-                try:
-                    env = world_neo4j._env()
-                    world_neo4j.delete_world(world_id, env["uri"], env["user"], env["pw"])
-                except Exception:
-                    logging.getLogger(__name__).warning(
-                        "register 失敗時の Neo4j グラフ削除に失敗しました world_id=%s",
-                        world_id, exc_info=True)
-                try:
-                    store.replace_documents(world_id, [])
-                except Exception:
-                    logging.getLogger(__name__).warning(
-                        "register 失敗時の documents 台帳クリアに失敗しました world_id=%s",
-                        world_id, exc_info=True)
-                try:
-                    es_index.delete_world(world_id)
-                except Exception:
-                    logging.getLogger(__name__).warning(
-                        "register 失敗時の ES 索引削除に失敗しました world_id=%s",
-                        world_id, exc_info=True)
-
-                def _log_rmtree_error(function, path, exc):
-                    # 削除失敗は warning に残す（re-raise しない）。`FileNotFoundError` は正常系なので警告しない
-                    if isinstance(exc, FileNotFoundError):
-                        return
-                    logging.getLogger(__name__).warning(
-                        "register 失敗時の派生ディレクトリ削除でエラー path=%s: %s", path, exc)
-
-                try:
-                    shutil.rmtree(derived_dir(world_id), onexc=_log_rmtree_error)
-                except Exception:
-                    logging.getLogger(__name__).warning(
-                        "register 失敗時の派生ディレクトリ削除に失敗しました world_id=%s",
-                        world_id, exc_info=True)
-                try:
-                    store.delete_world_row(world_id)
-                except Exception:
-                    logging.getLogger(__name__).warning(
-                        "register 失敗時の registry 行削除に失敗しました world_id=%s",
-                        world_id, exc_info=True)
+            if not registered_ok:  # 取り込み失敗＝全段を消せたときだけ資料フォルダの行も消す（消せなければ行を残す）
+                wipe.compensate_failed_register(world_id, run_id, reflect=reflect)
 
 
 def _finalize_pending_run(run_id, world_id: str, pending: dict, *, status: str | None = None,
                           extraction_snapshot: dict | None = None) -> dict:
-    """`worker._run_locked(..., finalize=False)` の保留分（`_pending_finalize`）を使って、受付 run の確定を一度だけ行う（`rebind` の最終結末が判明してからまとめて書く）。
+    """`runs.full_run._run_locked(..., finalize=False)` の保留分（`_pending_finalize`）を使って、受付 run の確定を一度だけ行う（`rebind` の最終結末が判明してからまとめて書く）。
     `status`／`extraction_snapshot` を渡すと保留分のその値だけ上書きする。他フィールドは保留分のまま温存する（Graph 件数等を NULL で消さない）。
     """
     from . import store, webhooks
     st = status if status is not None else pending.get("status", "failed")
     snap = extraction_snapshot if extraction_snapshot is not None else pending.get("extraction_snapshot")
     if pending.get("confirm_sig") is not None:
+        from .ingest import replace_guard
+        drop = replace_guard.final_check(replace_guard.row_for_run(world_id, run_id)) if st.startswith("auto_published") else None
         rec = store.finish_ingest_run_and_confirm_world(
             run_id, world_id, status=st, extraction_snapshot=snap,
             published_snapshot=pending.get("published_snapshot"),
             source_doc_ids=pending.get("source_doc_ids"),
             sig=pending["confirm_sig"], manifest=pending.get("confirm_manifest"),
             doc_count=pending.get("confirm_doc_count"), scan_report=pending.get("confirm_scan_report"),
-            resolve_sig=pending.get("confirm_resolve_sig"),
+            resolve_sig=pending.get("confirm_resolve_sig"), drop=drop,
             **({"failed_docs": pending["failed_docs"]} if pending.get("failed_docs") is not None else {}))
         if pending.get("failed_docs") is not None:
-            from .ingest import worker
-            worker._write_failed_docs_marker(world_id)
+            from .ingest.runs import failed_list
+            failed_list._write_failed_docs_marker(world_id)
     else:
         rec = store.finish_ingest_run(
             run_id, status=st, extraction_snapshot=snap,
@@ -790,19 +755,53 @@ def _select_rebind_pending(recovery_pending: dict | None, attempt_pending: dict 
     return dict(_REBIND_PENDING_FALLBACK)
 
 
+DERIVED_BACKUP_KEY = "derived_backup"   # 行の `old_things` に、付け替えが脇へ退避した旧派生の置き場を控えるキー
+
+
+def _set_aside_derived(der, backup, *, row) -> None:
+    """旧 root の派生 `der` を `backup` へ脇に移す（新 root の build はまっさらから）。退避先を行の `old_things` に控えてから改名する。前回失敗の残骸は先に消す。"""
+    import shutil
+
+    from .store import replace_rows
+    replace_rows.note_old(row, row.world, DERIVED_BACKUP_KEY, [str(backup)])
+    shutil.rmtree(backup, ignore_errors=True)
+    os.replace(der, backup)
+
+
+def _renumber_for_recovery(world_id: str, run_id) -> None:
+    """付け替えが失敗して旧 root から作り直す前に、失敗した試行の番号・原本の確定を捨てて、新しい番号で始め直す。"""
+    from .ingest import replace_guard
+    from .store import replace_rows
+    with replace_guard.held_row(world_id, run_id) as row:
+        replace_rows.renumber(row)
+
+
+def drop_set_aside_derived(row) -> None:
+    """止まった付け替えが脇に退避したまま残した旧派生（行の `old_things` が控えている）を消し、控えを外す。付け替えの退避の名前（`.…rebind-bak`）以外は消さない。"""
+    import shutil
+
+    from .store import replace_rows
+    paths = row.old_things.get(DERIVED_BACKUP_KEY) or []
+    for p in paths:
+        if Path(p).name.startswith(".") and Path(p).name.endswith(".rebind-bak"):
+            shutil.rmtree(p, ignore_errors=True)
+    if paths:
+        replace_rows.forget_old(row, row.world, DERIVED_BACKUP_KEY)
+
+
 def rebind(world_id: str, new_root: str, label=None, reflect=True, run_id=None, on_run_id=None) -> dict:
     """参照先パス変更＝その資料フォルダを全削除し、新パスから再作成する（差分でなく破棄→再作成・他の資料フォルダは無傷）。
     設計: docs/design/scope.md「資料フォルダの登録・解決・付け替え（registry）」
-    手順: ① バインドを新 root へ更新 ② `worker._run_locked`（`load_world` が world_id 単位の delete＋load を 1 tx で置換）で再構築 ③ 失敗時は旧状態への復元を試みる（fail-closed）。復元にも失敗した場合は旧状態を保証しない（`rebind_rollback_failed`）。
+    手順: ① バインドを新 root へ更新 ② `runs.full_run._run_locked`（`load_world` が world_id 単位の delete＋load を 1 tx で置換）で再構築 ③ 失敗時は旧状態への復元を試みる（fail-closed）。復元にも失敗した場合は旧状態を保証しない（`rebind_rollback_failed`）。
     復元: バインド・派生を旧へ戻す。Neo4j は失敗段階に依存し、load 段階の失敗なら tx ロールバックで旧グラフが残る。load 成功後に PG replace で失敗した場合は、旧 root から即時再構築して Neo4j を旧へ戻す（失敗時は `last_sig` を無効化して次回 sync の self-heal に委ねる）。
     `label=None` は既存 label を保持する。
-    ロック: `world_lock` は外側で 1 回だけ取り、lock-free の `_run_locked` を直接呼ぶ（`worker.run` を呼ぶと自己デッドロックする）。続けて `world_swap_lock`（原本・文書一覧の読み取りと排他）を取る。順序は `world_registry_lock → world_lock → world_swap_lock`。
+    ロック: `world_lock` は外側で 1 回だけ取り、lock-free の `_run_locked` を直接呼ぶ（`runs.full_run.run` を呼ぶと自己デッドロックする）。続けて `world_swap_lock`（原本・文書一覧の読み取りと排他）を取る。順序は `world_registry_lock → world_lock → world_swap_lock`。
     署名（last_sig／manifest）の確定は `_run_locked` 内部に任せる。外側で取り込み前にスキャンして `set_world_sig` で上書きしない（`world_lock` は参照元の外部変更を防がないため、古い署名で上書きすると `sync` が unchanged と誤判定する ABA 不整合になる）。例外は復旧経路の `restore_bind_invalidate_sig`（bind 復元と同一 tx で `last_sig` を無効化するだけ）。
     `run_id`: 呼び出し元が受付時に確保済みの `ingest_runs` 行。新 root 試行・旧 root 復旧はどちらも `_run_locked` を `finalize=False` で呼び、受付 run の terminal 化はこの関数の最後で 1 回だけ行う。
     rebind 失敗時は採用した内部段の snapshot を残し、status を `failed`、reason を `rebind_failed_rolled_back`（bind 復元＋旧 root 再構築が成功）または `rebind_rollback_failed`（それ以外）にする。`on_run_id` は確保された run_id が判明した時点で呼ばれるコールバック。
     """
     from . import store
-    from .ingest import worker
+    from .ingest import replace_guard; from .ingest.runs import full_run
     from .store.worlds import rebind_bind_invalidate_sig  # 内部専用・facade に re-export しない
     with store.world_lock(world_id), store.world_swap_lock(world_id):
         old = store.get_world(world_id)
@@ -824,12 +823,11 @@ def rebind(world_id: str, new_root: str, label=None, reflect=True, run_id=None, 
         attempt_pending = None
         res = None
         try:
-            if backup is not None:  # 旧 root の派生は消さず退避する（失敗時に復元）
-                # 退避自体も try 内に置く（bind 更新後に失敗しても except の `restore_bind_invalidate_sig` で旧へ戻す）
-                shutil.rmtree(backup, ignore_errors=True)  # 前回失敗の残骸を掃除
-                _os.replace(der, backup)  # 脇へ移す＝新 root の build はまっさらから
-            res = worker._run_locked(world_id, reflect=reflect,  # 新 root から build＋atomic 置換（lock-free 版）
-                                      created_by="admin", scan_root=None,  # 署名の確定は内部が行う
+            if backup is not None:  # 旧 root の派生は消さず退避する（失敗時に復元）。退避自体も try 内に置く（bind 更新後に失敗しても except の `restore_bind_invalidate_sig` で旧へ戻す）
+                with replace_guard.held_row(world_id, run_id) as row:
+                    _set_aside_derived(der, backup, row=row)
+            res = full_run._run_locked(world_id, reflect=reflect,  # 新 root から build＋atomic 置換（lock-free 版）
+                                      created_by="admin",  # 署名の確定は内部が行う
                                       run_id=run_id, on_run_id=on_run_id, finalize=not defer_finalize,
                                       op="rebind")
             if defer_finalize:
@@ -861,9 +859,10 @@ def rebind(world_id: str, new_root: str, label=None, reflect=True, run_id=None, 
                     except Exception:
                         pass
                 try:
+                    _renumber_for_recovery(world_id, run_id)
                     # 旧 root から即時再構築（Neo4j を旧へ戻す）。署名の確定／無効化は `_run_locked` 内部が行う（戻り値の sig 系は参照しない）
-                    res2 = worker._run_locked(world_id, reflect=reflect,
-                                              created_by="admin", scan_root=None,
+                    res2 = full_run._run_locked(world_id, reflect=reflect,
+                                              created_by="admin",
                                               run_id=run_id, on_run_id=on_run_id, finalize=not defer_finalize,
                                               op="rebind")
                     # 全文検索の索引を作り直せなかった復旧は「戻せた」と扱わない。
@@ -907,15 +906,16 @@ def rebind(world_id: str, new_root: str, label=None, reflect=True, run_id=None, 
 
 def delete(world_id: str, reflect=True, run_id=None) -> bool:
     """資料フォルダを完全削除する（派生物 wipe ＋ レジストリ行削除）。参照元（外部フォルダ）は消さない。
-    `_wipe_locked` は Neo4j 削除失敗時に例外を投げる（fail-closed）ので、グラフ削除に成功した時だけ行を削除する。
-    `world_lock` は外側で 1 回だけ取り、wipe と行削除を同じ区間に収める（lock-free の `_wipe_locked` を直接呼ぶ）。続けて `world_swap_lock` を取る（順序は rebind と同じ）。
+    `wipe_locked` は Neo4j 削除失敗時に例外を投げる（fail-closed）ので、グラフ削除に成功した時だけ行を削除する。
+    `world_lock` は外側で 1 回だけ取り、wipe と行削除を同じ区間に収める（lock-free の `wipe_locked` を直接呼ぶ）。続けて `world_swap_lock` を取る（順序は rebind と同じ）。
     `run_id`: 受付時に確保済みの `ingest_runs` 行。指定時は行の DELETE と run 完了 UPDATE を `store.finish_ingest_run_and_delete_world` で同一トランザクションにする。省略時は `store.delete_world_row`。
     行削除に成功したら、`preview_service._GRAPH_VIEW_LOCK` を取ってグラフ view キャッシュ（`build_preview` と共有）を破棄する（並行中の構築が古い view を再挿入するのを防ぐ）。
     """
     from . import store
-    from .ingest import worker
-    with store.world_lock(world_id), store.world_swap_lock(world_id):
-        worker._wipe_locked(world_id, reflect=reflect)  # 失敗なら例外＝行も run の terminal 化もしない
+    from .ingest import replace_guard, wipe
+    with (store.world_lock(world_id), store.world_swap_lock(world_id),
+          replace_guard.held_row(world_id, run_id, kind="delete") as row):   # 回が無くても消す行を持つ（資料フォルダの行の削除と一緒に消える）
+        wipe.wipe_locked(world_id, reflect=reflect, row=row)  # 失敗なら例外＝行も run の terminal 化もしない
         if run_id is not None:
             _rec, ok = store.finish_ingest_run_and_delete_world(
                 run_id, world_id, status="auto_published",

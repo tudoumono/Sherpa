@@ -14,15 +14,14 @@
   function row(it) {
     const ex = (it.examples || []).length
       ? `<div class="muted" style="font-size:var(--text-small);margin-top:4px">${it.examples.map(esc).join('<br>')}</div>` : '';
-    const now = it.rule === '決まり5' ? '（今の版）' : '';
     return `<tr><td><span class="badge ${TAG[it.result]}">${esc(it.result)}</span></td>`
       + `<td>${esc(it.path || '（全体）')}</td>`
-      + `<td>${esc(it.what)}${ex}</td><td>${now}${esc(it.treatment)}</td><td>${now}${esc(it.fix || '')}</td></tr>`;
+      + `<td>${esc(it.what)}${ex}</td><td>${esc(it.treatment)}</td><td>${esc(it.fix || '')}</td></tr>`;
   }
 
   function table(items) {
     return `<table class="grid"><thead><tr><th style="width:80px">結果</th><th style="width:160px">場所</th>`
-      + `<th>何が</th><th>次の取り込み直しの版での扱い</th><th>次の取り込み直しの版に向けた直し方</th></tr></thead><tbody>${items.map(row).join('')}</tbody></table>`;
+      + `<th>何が</th><th>Slouch の扱い</th><th>直し方</th></tr></thead><tbody>${items.map(row).join('')}</tbody></table>`;
   }
 
   function render(world, data) {

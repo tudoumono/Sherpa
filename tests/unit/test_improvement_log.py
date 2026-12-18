@@ -1,12 +1,12 @@
 """改善ログ集計（sherpa/improvement_log.py）単体テスト。DB/ネットワーク不要
-（`fetch_export_rows` は `sherpa.store.list_export_messages` を monkeypatch で差し替える）。
+（`ExportScan` は `sherpa.store.list_export_messages` を monkeypatch で差し替える）。
 
 - is_honest_failure: 検索レンズ限定。evidence_verification_failed/evaluation_blocked は無条件、
   それ以外は evidence_selected==0 かつ investigation_status が sufficient 以外のときだけ
   （budget_exceeded/turns_exhausted も同じ条件付き経路）。未完了系 stop_reason は含めない。
 - trace_tool_stats: kind="tool" ノードのうち実際のツール呼び出しラベルだけを数える。
 - build_export_row: evidence_packet 無しでも安全にフォールバック・stop_reason は閉じた語彙へ正規化。
-- is_export_row_personal_tainted / fetch_export_rows: 個人情報行の除外・ページング・truncated 通知。
+- is_export_row_personal_tainted / ExportScan: 個人情報行の除外・ページング・truncated 通知。
 """
 from __future__ import annotations
 
@@ -198,7 +198,13 @@ def test_is_export_row_personal_tainted(row, expected):
     assert IL.is_export_row_personal_tainted(row) is expected
 
 
-# ===== fetch_export_rows =====
+# ===== ExportScan =====
+
+def _read_scan(*, time_from, output_cap):
+    scan = IL.ExportScan(time_from=time_from, output_cap=output_cap)
+    rows = [r for batch in scan.batches() for r in batch]
+    return rows, scan.truncated
+
 
 def _fake_list_export_messages(all_rows):
     """`store.list_export_messages` を模す（id 降順・cursor_id 未満・limit 件）。"""
@@ -219,7 +225,7 @@ def _personal_row(rid):
             "question_personal": False, "question_answer": None}
 
 
-def test_fetch_export_rows_excludes_personal_tainted_rows(monkeypatch):
+def test_export_scan_excludes_personal_tainted_rows(monkeypatch):
     rows = [
         _clean_row(1, "q1"),
         {"id": 2, "personal": True, "answer": {}, "question": "q2",
@@ -228,7 +234,7 @@ def test_fetch_export_rows_excludes_personal_tainted_rows(monkeypatch):
          "question_personal": True, "question_answer": None},
     ]
     monkeypatch.setattr("sherpa.store.list_export_messages", _fake_list_export_messages(rows))
-    result, truncated = IL.fetch_export_rows(time_from=None, output_cap=100)
+    result, truncated = _read_scan(time_from=None, output_cap=100)
     assert [r["id"] for r in result] == [1]
     assert truncated is False
 
@@ -245,10 +251,10 @@ def test_fetch_export_rows_excludes_personal_tainted_rows(monkeypatch):
     ([_clean_row(i) for i in range(10, 14)] + [_personal_row(i) for i in range(5, 10)] + [_clean_row(4)], 3, 4,
      [13, 12, 11, 10], True),
 ])
-def test_fetch_export_rows_paging_and_truncation(monkeypatch, rows, page, cap, expected_ids, expected_truncated):
+def test_export_scan_paging_and_truncation(monkeypatch, rows, page, cap, expected_ids, expected_truncated):
     monkeypatch.setattr("sherpa.store.list_export_messages", _fake_list_export_messages(rows))
     if page is not None:
         monkeypatch.setattr(IL, "_EXPORT_PAGE", page)
-    result, truncated = IL.fetch_export_rows(time_from=None, output_cap=cap)
+    result, truncated = _read_scan(time_from=None, output_cap=cap)
     assert [r["id"] for r in result] == expected_ids
     assert truncated is expected_truncated

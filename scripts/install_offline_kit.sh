@@ -422,7 +422,8 @@ echo ""
 _step "8. Playwright Chromium"
 CHROMIUM_TARBALL="$OUT/chromium/ms-playwright-chromium.tar.gz"
 if [ -f "$CHROMIUM_TARBALL" ]; then
-  PLAYWRIGHT_HOME="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+  # 置き場はアプリのフォルダの tools/ms-playwright（ホームの外＝systemd の unit の利用者からも読める）。
+  PLAYWRIGHT_HOME="${PLAYWRIGHT_BROWSERS_PATH:-$INSTALL_DIR/tools/ms-playwright}"
   mkdir -p "$PLAYWRIGHT_HOME"
   # L2: 収集側は ms-playwright/ 丸ごとでなく chromium-*/chromium_headless_shell-*/ffmpeg-* だけを
   # tar 化している（tar 内はこれらのディレクトリが直下に並ぶ構造）ので、展開先も PLAYWRIGHT_HOME
@@ -581,7 +582,7 @@ _verify "Node.js（tools/node/bin/node）" "$NODE_COLLECTED" "'$INSTALL_DIR/tool
 _verify "marp-cli（PATH に tools/node/bin を通した状態）" "$MARP_COLLECTED" \
   "PATH=\"$INSTALL_DIR/tools/node/bin:\$PATH\" '$INSTALL_DIR/tools/marp/node_modules/.bin/marp' --version"
 _verify "Playwright Chromium（chromium-*/chrome-linux64/chrome）" "$CHROMIUM_COLLECTED" \
-  "chrome_bin=\$(ls \"${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}\"/chromium-*/chrome-linux64/chrome 2>/dev/null | head -1); [ -n \"\$chrome_bin\" ] && \"\$chrome_bin\" --version"
+  "chrome_bin=\$(ls \"${PLAYWRIGHT_BROWSERS_PATH:-$INSTALL_DIR/tools/ms-playwright}\"/chromium-*/chrome-linux64/chrome 2>/dev/null | head -1); [ -n \"\$chrome_bin\" ] && \"\$chrome_bin\" --version"
 _verify "LibreOffice（soffice）" "$LIBREOFFICE_COLLECTED" "soffice --version"
 _verify "フォント（Noto Sans CJK JP / HackGen）" "$FONTS_COLLECTED" "fc-list | grep -iE 'noto sans cjk|hackgen'"
 OCR_COLLECTED=0
@@ -613,7 +614,7 @@ echo "        キー。同梱の Codex CLI は 7b でキーがあれば認証ま
 echo "        自動選択され、チャットで選び直せる）。Azure なら加えて"
 echo "        OPENAI_BASE_URL=https://<リソース名>.openai.azure.com/openai/v1/ を設定する"
 echo "        （モデル欄には Azure の「デプロイ名」を入れる）。"
-echo "     b) 外へ出られない・ローカル LLM（Ollama）がある: OLLAMA_URL を設定する（頭脳は簡易が選ばれる）。"
+echo "     b) 外へ出られない・ローカル LLM（Ollama）がある: OLLAMA_URL を設定する（調査は Codex が Ollama のモデルで行う）。"
 echo "     （AI を使わない定型文の応答はチャットでは廃止しました。a) か b) のどちらかが必要です。）"
 # 閉域実機報告⑧（2026-08-18）: 「不足していれば恒久設定」だけの案内だと、(a) 既に十分な値をさらに
 # 下げてしまう・(b) 同居する別製品が別ファイルで設定したより大きい値を後勝ちで踏む、の事故になる

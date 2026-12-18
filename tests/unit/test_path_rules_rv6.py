@@ -6,6 +6,7 @@ import json
 import pytest
 
 from sherpa import path_rules as PR
+from sherpa import scope_sel
 
 WORLD = "prrv6"
 
@@ -74,12 +75,14 @@ def test_target_type_is_checked_on_disk_and_legacy_values_are_resolved_when_read
 
 def test_es_priority_is_applied_inside_the_query_before_the_cut(monkeypatch):
     """通常の取得が上限 k で優先の資料を押し出しても、優先の下だけを別に取って統合するので残る。"""
-    from sherpa import es_index
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "_embed_system_settings_snapshot", lambda: None)
+    from sherpa.es import base, search
+    monkeypatch.setattr(base, "available", lambda: True)
+    monkeypatch.setattr(base, "_embed_system_settings_snapshot", lambda: None)
     calls = []
 
     def _req(method, path, body=None, **kw):
+        if path.startswith("/_alias/"):
+            return {}
         calls.append(body)
         q = json.dumps(body.get("query", {}))
         only_prio = '"minimum_should_match": 1' in q and '"ZZspec"' in q and "must_not" not in q.split('"filter"')[0]
@@ -88,13 +91,13 @@ def test_es_priority_is_applied_inside_the_query_before_the_cut(monkeypatch):
                 [{"_id": "x", "_score": 2.0, "_source": {"doc_id": "x.md", "line": 1, "text": "x", "ext": ".md"}},
                  {"_id": "p", "_score": 1.0, "_source": {"doc_id": "ZZspec/p.md", "line": 1, "text": "p", "ext": ".md"}}])
         return {"hits": {"hits": pool[:body.get("size", 99)]}}
-    monkeypatch.setattr(es_index, "_req", _req)
-    hits, _ = es_index.search(WORLD, "q", k=1, vector=False)                 # 設定なし: 通常の 1 件だけ
+    monkeypatch.setattr(base, "_req", _req)
+    hits, _ = search.search(WORLD, "q", k=1, vector=False, scope_paths=scope_sel.ALL)                 # 設定なし: 通常の 1 件だけ
     assert [h["doc_id"] for h in hits] == ["x.md"] and len(calls) == 1
     _set(monkeypatch, [{"path": "ZZspec", "kind": "priority", "outside_scope": False}])
-    hits, _ = es_index.search(WORLD, "q", k=1, vector=False)
+    hits, _ = search.search(WORLD, "q", k=1, vector=False, scope_paths=scope_sel.ALL)
     assert [h["doc_id"] for h in hits] == ["ZZspec/p.md"]                    # 取った後の並べ替えでは押し出された優先は戻らない
-    hits, _ = es_index.search(WORLD, "q", k=2, vector=False)
+    hits, _ = search.search(WORLD, "q", k=2, vector=False, scope_paths=scope_sel.ALL)
     assert [h["doc_id"] for h in hits] == ["ZZspec/p.md", "x.md"]
 
 
@@ -102,28 +105,29 @@ def test_es_priority_is_applied_inside_the_query_before_the_cut(monkeypatch):
 
 def test_priority_search_embeds_the_query_only_once(monkeypatch):
     """優先がある資料フォルダのベクトル検索で、質問の埋め込みは優先・通常の 2 本の問い合わせを通して 1 回だけ。"""
-    from sherpa import embeddings, es_index
-    monkeypatch.setattr(es_index, "available", lambda: True)
+    from sherpa import embeddings; from sherpa.es import base, indices, search
+    monkeypatch.setattr(base, "available", lambda: True)
     monkeypatch.setattr(embeddings, "cfg", lambda *a, **k: {"provider": "p", "model": "m", "dim": 3})
-    monkeypatch.setattr(es_index, "_embed_system_settings_snapshot", lambda: None)
-    monkeypatch.setattr(es_index, "_index_meta", lambda w: {
+    monkeypatch.setattr(base, "_embed_system_settings_snapshot", lambda: None)
+    monkeypatch.setattr(indices, "_index_meta_read", lambda w, idx=None: (indices._index_meta(w), False))  # 読み取りの失敗種別は差し替えた `_index_meta` の値から
+    monkeypatch.setattr(indices, "_index_meta", lambda w: {
         "embed_provider": "p", "embed_model": "m", "dim": 3, "embed_algo": embeddings.EMBEDDING_INPUT_ALGORITHM_ID,
         "quant": embeddings.ES_VECTOR_QUANT})
     monkeypatch.setattr(embeddings, "vector_to_es_bytes", lambda v: "AAAA")
     embeds = []
     monkeypatch.setattr(embeddings, "embed", lambda texts, ec, **k: embeds.append(texts) or [[0.1, 0.2, 0.3]])
-    monkeypatch.setattr(es_index, "_req", lambda *a, **k: {"hits": {"hits": [
+    monkeypatch.setattr(base, "_req", lambda *a, **k: {"hits": {"hits": [
         {"_id": "1", "_score": 1.0, "_source": {"doc_id": "x.md", "line": 1, "text": "t", "ext": ".md"}}]}})
-    monkeypatch.setattr(es_index, "_mark_keyword_matches", lambda w, q, hits: hits)
+    monkeypatch.setattr(search, "_mark_keyword_matches", lambda w, q, hits: hits)
     _set(monkeypatch, [{"path": "ZZspec", "kind": "priority", "outside_scope": False}])
-    es_index.search_knn_only(WORLD, "q", k=3)
+    search.search_knn_only(WORLD, "q", k=3, scope_paths=scope_sel.ALL)
     assert len(embeds) == 1
     embeds.clear()
-    es_index.search(WORLD, "q", k=3, vector=True)
+    search.search(WORLD, "q", k=3, vector=True, scope_paths=scope_sel.ALL)
     assert len(embeds) == 1
     embeds.clear()
     monkeypatch.setenv(PR.ENV_KEY, json.dumps({}))                          # 設定が無ければ従来どおり 1 本・埋め込み 1 回
-    es_index.search_knn_only(WORLD, "q", k=3)
+    search.search_knn_only(WORLD, "q", k=3, scope_paths=scope_sel.ALL)
     assert len(embeds) == 1
 
 
@@ -156,17 +160,7 @@ def test_sandbox_denies_artifacts_while_the_type_is_unknown(tmp_path):
     assert deny == {"kb/ZZdoc/README", "rag/ZZdoc/README.rag.md"}
 
 
-def test_outside_scope_es_hits_survive_the_later_scope_check(monkeypatch):
-    """「範囲の外でも読む」で ES が足したヒットを、後段の実在確認が元の範囲で落とし直さない。"""
-    from sherpa import chat_service, documents, es_index
-    _set(monkeypatch, [{"path": "ZZcommon", "kind": "priority", "outside_scope": True}])
-    monkeypatch.setattr(es_index, "search", lambda *a, **k: ([
-        {"doc_id": "ZZcommon/r.md", "text": "t", "line": 1}, {"doc_id": "ZZother/o.md", "text": "t", "line": 1}], None))
-    monkeypatch.setattr(documents, "existing_rels", lambda w, ids: set(ids))
-    got = chat_service._es_hits(WORLD, "q", ["ZZsysB"])
-    assert [h["doc_id"] for h in got] == ["ZZcommon/r.md"]                  # 普通の範囲外（ZZother）は従来どおり落ちる
-
-
+@pytest.mark.slow
 def test_worst_case_deny_budget_matches_what_the_sandbox_really_enumerates(tmp_path):
     """見積もりの最悪（規則 1 件あたり、各 root 1 件＋md・rag の層の接尾）が、実際の列挙と一致し、上限ちょうどなら例外にならず、超えれば例外になる。"""
     from sherpa import derived_suffixes as DS
@@ -198,14 +192,14 @@ def test_worst_case_deny_budget_matches_what_the_sandbox_really_enumerates(tmp_p
 def test_pdf_page_images_are_excluded_and_denied_and_suffixes_come_from_the_writers_constants(tmp_path):
     """PDF のページ画像（`{doc_id}.pages/`）も除外・deny される。接尾の一覧は書く側と同じ定数から作る。"""
     from sherpa import derived_suffixes as DS, pdf_page_image
-    from sherpa.ingest import office_md
+    from sherpa.ingest.derived import publish
     from sherpa.providers.codex import sandbox
     # 書く側が同じ定数を使う（書く側で名前が変われば、ここで検出される）
     rag = tmp_path / "rag"
     (rag / "ZZdoc").mkdir(parents=True)
     assert pdf_page_image.pages_dir(rag, "ZZdoc/x.pdf").relative_to(rag).as_posix() == "ZZdoc/x.pdf" + DS.PAGES
-    assert set(sum(office_md._REL_FILE_SUFFIXES.values(), ())) == set(DS.MD + DS.RAG + DS.IR)
-    _roots, names = office_md._publish_targets(tmp_path / "derived" / "md", "ZZdoc/x.pdf")
+    assert set(sum(publish._REL_FILE_SUFFIXES.values(), ())) == set(DS.MD + DS.RAG + DS.IR)
+    _roots, names = publish._publish_targets(tmp_path / "derived" / "md", "ZZdoc/x.pdf")
     assert {n.split("x.pdf", 1)[1] for _l, n in names if n.startswith("ZZdoc/x.pdf")} >= {DS.ASSETS, DS.PAGES, DS.MANIFEST}
     assert set(PR.DERIVED_SUFFIXES) == set(DS.ALL) and DS.PAGES in PR.DERIVED_SUFFIXES and DS.ASSETS in PR.DERIVED_SUFFIXES
     for layer_suffixes in DS.BY_LAYER.values():
@@ -225,9 +219,9 @@ def test_pdf_page_images_are_excluded_and_denied_and_suffixes_come_from_the_writ
 
 def test_priority_query_failure_keeps_priority_hits_from_the_normal_result(monkeypatch):
     """優先だけの問い合わせが失敗しても、通常の結果に入っている優先のヒットを捨てない（優先を先に寄せて返す）。"""
-    from sherpa import es_index
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "_embed_system_settings_snapshot", lambda: None)
+    from sherpa.es import base, search
+    monkeypatch.setattr(base, "available", lambda: True)
+    monkeypatch.setattr(base, "_embed_system_settings_snapshot", lambda: None)
     _set(monkeypatch, [{"path": "ZZspec", "kind": "priority", "outside_scope": False}])
 
     def _req(method, path, body=None, **kw):
@@ -237,8 +231,8 @@ def test_priority_query_failure_keeps_priority_hits_from_the_normal_result(monke
         hx = [{"_id": "x", "_score": 2.0, "_source": {"doc_id": "x.md", "line": 1, "text": "x", "ext": ".md"}},
               {"_id": "p", "_score": 1.0, "_source": {"doc_id": "ZZspec/p.md", "line": 1, "text": "p", "ext": ".md"}}]
         return {"hits": {"hits": hx[:body.get("size", 99)]}}
-    monkeypatch.setattr(es_index, "_req", _req)
-    hits, reason = es_index.search(WORLD, "q", k=2, vector=False)
+    monkeypatch.setattr(base, "_req", _req)
+    hits, reason = search.search(WORLD, "q", k=2, vector=False, scope_paths=scope_sel.ALL)
     assert [h["doc_id"] for h in hits] == ["ZZspec/p.md", "x.md"] and reason is None
 
 

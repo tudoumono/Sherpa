@@ -1,0 +1,23 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "auth startup audit/bootstrap skipped: database unavailable (fake)"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": true,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

@@ -59,7 +59,16 @@ fi
 #    開発既定と同値でも許容＝閉域前提＋初回ログインで変更強制・ユーザー決定 2026-07-10/2026-09-03 復元・
 # ドリフトしたらそちらが正）のまま。明示的に変更しない限り閉域網でも既定パスワードで稼働してしまう。
 _ADMIN_DEV_DEFAULT="Sherpa2026!"
-if [ -z "${SHERPA_ADMIN_PASSWORD:-}" ]; then
+# 認証の形（`sherpa/auth.py::auth_mode_setting` と同じ読み方＝前後の空白を除いて小文字）。
+# 前後の空白の除き方と文字の数え方をアプリ（Python の strip・len）にそろえるため、Python で読む。
+# 秘密の値はシェルで展開しない（Python が引き継いだ環境変数から読む）。形は決まった ASCII の語だけを受け取る。
+_auth_py() { "${PYTHON_BIN:-python3}" -c "$1" 2>/dev/null; }
+_AUTH_MODE="$(_auth_py 'import os, sys
+m = os.environ.get("SHERPA_AUTH_MODE", "").strip().lower()
+sys.stdout.buffer.write((m if m in ("", "cookie", "disabled", "front_header") else "invalid").encode("ascii"))')" || _AUTH_MODE="unreadable"
+if [ "$_AUTH_MODE" = "front_header" ]; then
+  ok "SHERPA_AUTH_MODE=front_header（初期 admin は作らないため SHERPA_ADMIN_PASSWORD は確かめません）"
+elif [ -z "${SHERPA_ADMIN_PASSWORD:-}" ]; then
   fail "SHERPA_ADMIN_PASSWORD が未設定です（未設定だと開発既定 ${_ADMIN_DEV_DEFAULT} が使われます。実際の値を設定してください）"
 elif [ "${SHERPA_ADMIN_PASSWORD}" = "$_ADMIN_DEV_DEFAULT" ]; then
   ok "SHERPA_ADMIN_PASSWORD は開発既定と同値（明示設定・初回ログインで変更強制されます）"
@@ -268,6 +277,24 @@ case "${SHERPA_AUTH_DISABLED:-}" in
   *) ok "auth is enabled by default (SHERPA_AUTH_DISABLED is not set)" ;;
 esac
 
+# 認証の形の設定（サーバ起動側 `sherpa/startup/checks.py::_check_auth_mode` と同じ判定）。秘密の値と長さは出さない。
+case "$_AUTH_MODE:$(printf '%s' "${SHERPA_AUTH_DISABLED:-}" | tr '[:upper:]' '[:lower:]')" in
+  cookie:1|cookie:true|cookie:yes|front_header:1|front_header:true|front_header:yes)
+    fail "SHERPA_AUTH_MODE=$_AUTH_MODE なのに SHERPA_AUTH_DISABLED が有効です（どちらかを直してください）" ;;
+esac
+case "$_AUTH_MODE" in
+  ""|cookie) ok "SHERPA_AUTH_MODE is cookie (default)" ;;
+  disabled) fail "SHERPA_AUTH_MODE=disabled disables login and must not be used in production" ;;
+  front_header)
+    if _auth_py 'import os, sys; sys.exit(0 if len(os.environ.get("SHERPA_AUTH_FRONT_SECRET", "").strip()) >= 16 else 1)'; then
+      ok "SHERPA_AUTH_MODE=front_header and SHERPA_AUTH_FRONT_SECRET is set"
+    else
+      fail "SHERPA_AUTH_MODE=front_header ですが SHERPA_AUTH_FRONT_SECRET が未設定か短すぎます（16 文字以上が必要です）"
+    fi ;;
+  unreadable) fail "SHERPA_AUTH_MODE を読めませんでした（${PYTHON_BIN:-python3} を実行できません）" ;;
+  *) fail "SHERPA_AUTH_MODE の値が cookie・disabled・front_header のどれでもありません" ;;
+esac
+
 # 2026-07-13-横断レビュー対応.md R4: サーバ起動側の fail-closed ガードと同じ2項目をプリフライトでも確認する。
 # Python 側 agents._codex_sandbox_enabled() は値を strip().lower() してから判定するため、
 # preflight でも同じ正規化（前後空白除去＋小文字化）をしてから無効値集合と突き合わせる（RV LOW・偽OK防止）。
@@ -293,7 +320,8 @@ else
   ok "Postgres connection setting present"
 fi
 
-if [ -n "${DATABASE_URL:-}" ] || [ -n "${SHERPA_PG_DSN:-}" ] || [ -n "${PGPASSWORD:-}" ] || [ -n "${POSTGRES_PASSWORD:-}" ]; then
+# 前段のヘッダーの形ではログインの経路が無く初期 admin を作らないので、DB の admin のパスワードは確かめない。
+if [ "$_AUTH_MODE" != "front_header" ] && { [ -n "${DATABASE_URL:-}" ] || [ -n "${SHERPA_PG_DSN:-}" ] || [ -n "${PGPASSWORD:-}" ] || [ -n "${POSTGRES_PASSWORD:-}" ]; }; then
   if "${PYTHON_BIN:-python3}" - <<'PY'
 import os
 import sys

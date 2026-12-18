@@ -1,0 +1,136 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "error": "graph_reingest_required",
+     "world": "rt-golden",
+     "stored_era": "old-era"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "graph_reingest_required",
+     "world": "rt-golden",
+     "stored_era": "old-era"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "graph_reingest_required",
+     "world": "rt-golden",
+     "stored_era": "old-era"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…c849aebe",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…dfc023a8",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…e369a631",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "text": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…28d31b55",
+   {
+    "docs_ok": true,
+    "incl": false,
+    "kind": "",
+    "lim": 21,
+    "name": "CALC",
+    "pp": "",
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ]
+ ],
+ "logs": []
+}

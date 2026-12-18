@@ -2,7 +2,7 @@
 
 Codex 再RV（ラウンド2）が検出した並行系の穴のうち、実 DB/Neo4j での相互作用が要る3件を固定する:
 
-  (G) `worker.sync()` 成功時、`store.set_world_sig` の呼び出しは `run()`（内部の `_run_locked` が
+  (G) `runs.change_sync.sync()` 成功時、`store.set_world_sig` の呼び出しは `run()`（内部の `_run_locked` が
       world_lock 保持中に行う pre-invalidate ''＋確定 sig の2回）だけで、`run()` 復帰後（＝lock 解放後）
       に `sync()` 自身のフレームから追加の呼び出しが無いこと（HIGH-1: 後置き書き込みは他プロセスの
       pre-invalidate/削除を有効署名で復活させる番兵復活の穴になる）。
@@ -39,7 +39,7 @@ import pytest
 from _world_setup import driver
 
 from sherpa import store, worlds
-from sherpa.ingest import worker
+from sherpa.ingest.runs import full_run, change_sync
 
 W = "test_sig_lock_discipline"
 
@@ -62,13 +62,13 @@ def _install_sig_confirm_spies(calls, doc_counts):
         return orig_set_sig(world, sig, manifest=manifest, doc_count=doc_count, scan_report=scan_report)
 
     def _spy_confirm(run_id, world, *, status, extraction_snapshot=None, published_snapshot=None, failed_docs=None,
-                     source_doc_ids=None, sig=None, manifest=None, doc_count=None, scan_report=None, resolve_sig=None):
+                     source_doc_ids=None, sig=None, manifest=None, doc_count=None, scan_report=None, resolve_sig=None, drop=None):
         if sig is not None:
             calls.append(sig)
             doc_counts.append(doc_count)
         return orig_confirm(run_id, world, status=status, extraction_snapshot=extraction_snapshot,
                             published_snapshot=published_snapshot, source_doc_ids=source_doc_ids,
-                            sig=sig, manifest=manifest, doc_count=doc_count, scan_report=scan_report)
+                            sig=sig, manifest=manifest, doc_count=doc_count, scan_report=scan_report, drop=drop)
 
     store.set_world_sig = _spy_set_sig
     store.finish_ingest_run_and_confirm_world = _spy_confirm
@@ -106,7 +106,7 @@ def test_sync_success_set_world_sig_calls_only_from_run_no_post_write():
         doc_counts = []
         restore = _install_sig_confirm_spies(calls, doc_counts)
         try:
-            res = worker.sync(wid)
+            res = change_sync.sync(wid)
         finally:
             restore()
 
@@ -161,7 +161,7 @@ def test_sync_backfill_applies_when_uncontended():
             cc.execute("UPDATE worlds SET last_manifest=NULL WHERE world_id=%s", (wid,))
         assert store.get_world(wid)["last_manifest"] is None
 
-        res = worker.sync(wid)
+        res = change_sync.sync(wid)
 
         assert res["changed"] is False
         row = store.get_world(wid)
@@ -193,7 +193,7 @@ def test_sync_backfill_skips_when_concurrent_invalidate_races_lock_reread():
                 yield
         store.world_lock = _racing_lock
         try:
-            res = worker.sync(wid)                              # 無変更のはずが、再読で競合を検出してバックフィル skip
+            res = change_sync.sync(wid)                              # 無変更のはずが、再読で競合を検出してバックフィル skip
         finally:
             store.world_lock = orig_lock
 
@@ -225,7 +225,7 @@ def test_rebind_aba_final_sig_matches_run_locked_scan_and_sync_self_heals():
     try:
         worlds.register(wid, str(pathlib.Path(a).resolve()))
 
-        orig_run_locked = worker._run_locked
+        orig_run_locked = full_run._run_locked
         extra = pathlib.Path(b) / "案件Y" / "03_開発" / "01_ソース" / "TRANSIENT.cbl"
 
         calls = []
@@ -243,11 +243,11 @@ def test_rebind_aba_final_sig_matches_run_locked_scan_and_sync_self_heals():
             finally:
                 extra.unlink(missing_ok=True)                  # rebind 完了直後に "A" へ戻す
 
-        worker._run_locked = _wrapped_run_locked
+        full_run._run_locked = _wrapped_run_locked
         try:
             worlds.rebind(wid, str(pathlib.Path(b).resolve()))
         finally:
-            worker._run_locked = orig_run_locked
+            full_run._run_locked = orig_run_locked
             restore()
 
         assert calls == ["", store.get_world(wid)["last_sig"]]   # rebind フレームからの追加確定が無い
@@ -260,10 +260,10 @@ def test_rebind_aba_final_sig_matches_run_locked_scan_and_sync_self_heals():
         # last_sig は "B"（TRANSIENT を含む・_run_locked 内部スキャン）に一致する。旧実装なら外側の
         # "A" スキャン（TRANSIENT 無し）で上書きされ、この時点で disk（既に A へ戻っている）と一致
         # してしまっていた。
-        current_disk_sig, _ = worker.world_state(wid)
+        current_disk_sig, _ = full_run.world_state(wid)
         assert final_sig != current_disk_sig
 
-        r = worker.sync(wid)                                     # disk=A・last_sig=B なので必ず changed
+        r = change_sync.sync(wid)                                     # disk=A・last_sig=B なので必ず changed
         assert r["changed"] is True
         assert r["status"] in ("auto_published", "auto_published_with_flags")
         assert store.get_world(wid)["last_sig"] == current_disk_sig   # 自己修復で A の署名へ収束
@@ -302,7 +302,7 @@ def test_register_failure_cleanup_row_delete_happens_inside_lock():
     wid = W + "_register_lock_order"
     drv = driver()
     try:
-        orig_run_locked = worker._run_locked
+        orig_run_locked = full_run._run_locked
         orig_world_lock = store.world_lock
         orig_delete_row = store.delete_world_row
 
@@ -326,14 +326,14 @@ def test_register_failure_cleanup_row_delete_happens_inside_lock():
             return orig_delete_row(world_id)
 
         store.world_lock = _traced_lock
-        worker._run_locked = _fail_run_locked
+        full_run._run_locked = _fail_run_locked
         store.delete_world_row = _traced_delete
         try:
             with pytest.raises(RuntimeError, match="register 失敗"):
                 worlds.register(wid, str(pathlib.Path(a).resolve()))
         finally:
             store.world_lock = orig_world_lock
-            worker._run_locked = orig_run_locked
+            full_run._run_locked = orig_run_locked
             store.delete_world_row = orig_delete_row
 
         assert events == ["lock_acquired", "delete_world_row", "lock_released"]

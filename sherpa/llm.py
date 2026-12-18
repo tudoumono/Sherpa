@@ -15,7 +15,6 @@ SSRF 封じ: `ollama_url()` が単一チョークポイントで、全シンク�
 OpenAI 互換 API の接続先（Azure OpenAI 等）は `system_settings`（`openai_endpoint_kind`／`openai_base_url`／`openai_auth_header`／`openai_api_version`）が唯一の真実源。
 env（`OPENAI_BASE_URL` 等）は初回起動時の DB へのシード専用（`sherpa.api._seed_openai_endpoint_from_env`）。
 `openai_*()` は呼び出し時に毎回 `system_settings` を読み（DB 不達は「OpenAI 本家・bearer」へ fail-safe）、`system_settings` を渡すとそのスナップショットを使う。
-`OPENAI_CHAT_URL`/`OPENAI_EMBED_URL` は互換用の固定既定値で、実際の呼び出しは `openai_url()` を経由する。
 """
 from __future__ import annotations
 
@@ -97,7 +96,7 @@ def is_loopback_host(host: str) -> bool:
 
 
 def _allowlisted_hosts(system_settings: dict | None = None) -> set[tuple[str, int]]:
-    """非 loopback 接続先の許可リスト（`(host, port)` の集合）。admin が管理画面で決めた値だけを使う＝中央の既定接続先 `ollama_url` と `system_settings.ollama_allowlist`。
+    """非 loopback 接続先の許可リスト（`(host, port)` の集合）。admin が管理画面で決めた値だけを使う＝中央の既定接続先 `ollama_url`・埋め込みの接続先 `ollama_embed_url`・`system_settings.ollama_allowlist`。
     `OLLAMA_URL` の env はこの許可リストへ加算しない（初回シードだけ）。VLM の送信も同じ許可リストで検証する。
     `system_settings` を渡すとそのスナップショットを使う。
     """
@@ -107,17 +106,18 @@ def _allowlisted_hosts(system_settings: dict | None = None) -> set[tuple[str, in
             from . import store  # 遅延 import（循環回避）
             system_settings = store.get_system_settings()
         entries = system_settings.get("ollama_allowlist") or []
-        central = str(system_settings.get("ollama_url") or "").strip()
+        centrals = [str(system_settings.get(k) or "").strip() for k in ("ollama_url", "ollama_embed_url")]
     except Exception:  # DB 未接続等でも fail-closed（allowlist 空扱い＝loopback 以外は拒否）
-        entries, central = [], ""
+        entries, centrals = [], []
     for entry in entries:
         hp = _canonical_host_port(f"http://{entry}")
         if hp is not None:
             allowed.add(hp)
-    if central:
-        hp = _canonical_host_port(central)
-        if hp is not None:
-            allowed.add(hp)
+    for central in centrals:
+        if central:
+            hp = _canonical_host_port(central)
+            if hp is not None:
+                allowed.add(hp)
     return allowed
 
 
@@ -226,6 +226,17 @@ def _assert_openai_endpoint_settings_types_valid(sysset: dict) -> None:
             raise ValueError(f"接続先設定（{key}）の保存値が不正です（文字列ではありません）")
 
 
+def normalize_openai_base_url(raw: str | None) -> str:
+    """接続先 URL の入力を整える（前後の空白と末尾の `/` を落とす）。空・空白だけは `""`（既定）。`/` だけの入力は `ValueError`。"""
+    value = (raw or "").strip()
+    if not value:
+        return ""
+    base = value.rstrip("/")
+    if not base:
+        raise ValueError("接続先 URL が不正です（ホスト名がありません）")
+    return base
+
+
 def openai_endpoint_kind(system_settings: dict | None = None) -> str:
     """接続先の種別（`"openai"` 既定 ／ `"azure"` ／ `"custom"`）。
     `system_settings.openai_endpoint_kind` の明示選択が最優先。未設定なら `openai_base_url` から推定する
@@ -237,7 +248,7 @@ def openai_endpoint_kind(system_settings: dict | None = None) -> str:
     explicit = (sysset.get("openai_endpoint_kind") or "").strip().lower()
     if explicit in ("openai", "azure", "custom"):
         return explicit
-    base = (sysset.get("openai_base_url") or "").strip().rstrip("/")
+    base = normalize_openai_base_url(sysset.get("openai_base_url"))
     if not base:
         return "openai"
     try:
@@ -268,7 +279,7 @@ def openai_base_url(system_settings: dict | None = None) -> str:
     _assert_openai_endpoint_settings_types_valid(sysset)
     if openai_endpoint_kind(sysset) == "openai":
         return _DEFAULT_OPENAI_BASE_URL
-    base = (sysset.get("openai_base_url") or "").strip().rstrip("/")
+    base = normalize_openai_base_url(sysset.get("openai_base_url"))
     return base or _DEFAULT_OPENAI_BASE_URL
 
 
@@ -323,7 +334,7 @@ def openai_endpoint_seed_candidate() -> dict:
     戻り値は空 dict もあり得る（env 未設定）。
     """
     candidate: dict[str, object] = {}
-    raw_base = (os.environ.get("OPENAI_BASE_URL") or "").strip().rstrip("/")
+    raw_base = normalize_openai_base_url(os.environ.get("OPENAI_BASE_URL"))
     if raw_base and raw_base != _DEFAULT_OPENAI_BASE_URL:
         assert_openai_base_url_allowed(raw_base)  # 不正なら ValueError（候補全体を無効にする）
         candidate["openai_base_url"] = raw_base
@@ -459,10 +470,6 @@ def openai_headers(key: str, system_settings: dict | None = None) -> dict:
     return {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
 
 
-# 既定の接続先（互換用の固定スナップショット）。実際の HTTP 呼び出しは `openai_url()` を経由する。
-OPENAI_CHAT_URL = f"{_DEFAULT_OPENAI_BASE_URL}/chat/completions"
-OPENAI_EMBED_URL = f"{_DEFAULT_OPENAI_BASE_URL}/embeddings"
-
 JSON_HEADERS = {"Content-Type": "application/json"}  # Ollama（ローカル・認証なし）
 
 
@@ -533,7 +540,7 @@ def post_json(url: str, headers: dict, body: dict, timeout: int = 90) -> dict:
 
 
 def openai_post_json(url: str, headers: dict, body: dict, timeout: int = 90) -> dict:
-    """OpenAI 系 HTTP 送信専用の `post_json`（embeddings/graph_extract/intent/vision の各シンクが使う）。
+    """OpenAI 系 HTTP 送信専用の `post_json`（embeddings/graph_extract/vision の各シンクが使う）。
     実送信の直前にもう一度 `assert_openai_io_allowed()` を確認し、block 成立後に本文・秘密ヘッダーが送出されるのを防ぐ。
     `post_json(...)` へ委譲する（`monkeypatch.setattr(llm, "post_json", ...)` のシームが効く）。
     """
@@ -546,7 +553,7 @@ def openai_post_json(url: str, headers: dict, body: dict, timeout: int = 90) -> 
 def resolve_auto_provider(settings: dict | None, *, system_settings: dict | None = None,
                           strict: bool = False) -> str | None:
     """実際に解決されるプロバイダ名（`select_provider()` の解決の唯一の実装）。
-    優先順位: openai（選択中かつキーあり）→ ollama（クラウドを明示選択していないときだけ）→ None。
+    優先順位: openai（選択中かつキーあり・中央キーがあり接続先の保存値が不正なときも）→ ollama（クラウドを明示選択していないときだけ）→ None。
     `cloud_provider` を admin が明示選択している（`_keys.cloud_provider_explicitly_selected`）場合は、解決できなくても Ollama へ倒さず None を返す。
     `system_settings` を渡すと、選択・キー解決をすべて同じスナップショットで行う。
     `strict` は `_keys.resolve_api_key(strict=...)` へ転送する。実送信の経路（`select_provider()`）は `strict=True`、設定検証/表示は既定のまま。
@@ -554,7 +561,8 @@ def resolve_auto_provider(settings: dict | None, *, system_settings: dict | None
     from sherpa import keys as _keys, store as _store
     s = settings or {}
     sys_s = system_settings if system_settings is not None else _store.get_system_settings()
-    if _keys.resolve_api_key("openai", s, system_settings=sys_s, strict=strict):
+    if (_keys.resolve_api_key("openai", s, system_settings=sys_s, strict=strict)
+            or _keys.central_key_on_invalid_endpoint(sys_s)):
         return "openai"
     if not _keys.cloud_provider_explicitly_selected(sys_s) and _keys.resolve_ollama_url(s, system_settings=sys_s):
         return "ollama"

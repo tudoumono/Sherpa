@@ -8,7 +8,7 @@
   - `load_world()` が world ごとに現行 `GRAPH_SCHEMA_ERA` を `:SherpaMeta{world_id}.schema_era`
     として保存し、読み取れる。
   - 保存済み era を故意に旧値へ書き換えると、`world_impact`/`resolve_world_entity`
-    （`run_world_impact` 経由）・`lens_service.neo4j_related`（`run_troubleshoot` 経由）
+    （`run_world_impact` 経由）・`lens_service.neo4j_related`（`_troubleshoot_cards` 経由）
     のいずれも `GraphSchemaEraError` を raise する（fail-loud）。
   - 未投入 world（`:Entity` が0件）は era 未保存でもゲートが発動しない（既存の空応答のまま）。
 """
@@ -18,6 +18,8 @@ import os
 import pathlib
 
 import pytest
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 os.chdir(ROOT)
@@ -41,7 +43,7 @@ def _load():
     nodes, edges, flags = world_graph.build_world(MIRROR, WORLD)
     assert flags == []
     env = world_neo4j._env()
-    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"])
+    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"], row=offline_row(WORLD))
     register_test_world(WORLD)
 
 
@@ -77,12 +79,12 @@ def test_stale_schema_era_fails_loud_across_all_gated_read_entrypoints():
             s.run("MATCH (m:SherpaMeta {world_id:$w}) SET m.schema_era=$old", w=WORLD, old="old-era-stamp")
 
             with pytest.raises(world_neo4j.GraphSchemaEraError) as ei:
-                world_neo4j.run_world_impact(s, "SHARED-AMT", WORLD)
+                world_neo4j.run_world_impact(s, "SHARED-AMT", WORLD, scope_prefixes=scope_sel.ALL)
             assert ei.value.world == WORLD and ei.value.stored_era == "old-era-stamp"
             assert ei.value.lens == "impact"
 
             with pytest.raises(world_neo4j.GraphSchemaEraError) as ei2:
-                lens_service.run_troubleshoot(s, "ORDER-MAIN で ABEND", WORLD)
+                lens_service._troubleshoot_cards(s, "ORDER-MAIN で ABEND", WORLD)
             assert ei2.value.lens == "troubleshoot"
     finally:
         _cleanup(drv, WORLD)
@@ -99,7 +101,7 @@ def test_missing_schema_era_stamp_also_fails_loud():
         with drv.session() as s:
             s.run("MATCH (m:SherpaMeta {world_id:$w}) DETACH DELETE m", w=WORLD)   # スタンプごと消す
             with pytest.raises(world_neo4j.GraphSchemaEraError) as ei:
-                world_neo4j.run_world_impact(s, "SHARED-AMT", WORLD)
+                world_neo4j.run_world_impact(s, "SHARED-AMT", WORLD, scope_prefixes=scope_sel.ALL)
             assert ei.value.stored_era is None
     finally:
         _cleanup(drv, WORLD)
@@ -113,7 +115,7 @@ def test_never_loaded_world_is_unaffected_by_the_gate():
     drv = _driver()
     try:
         with drv.session() as s:
-            result = world_neo4j.run_world_impact(s, "SHARED-AMT", WORLD_EMPTY)
+            result = world_neo4j.run_world_impact(s, "SHARED-AMT", WORLD_EMPTY, scope_prefixes=scope_sel.ALL)
             assert result["items"] == []                  # raise せず従来どおり空
     finally:
         _cleanup(drv, WORLD_EMPTY)

@@ -1,0 +1,155 @@
+name ChatReq class
+name FastAPI class
+name HTMLResponse class
+name HTTPException class
+name JSONResponse class
+name Path class
+name Request class
+name StaticFiles class
+name WORKSPACE_MAINTENANCE_INTERVAL_SEC constant
+name _CREDENTIAL_SEED_MARKER_KEY constant
+name _CREDENTIAL_SEED_VERSION constant
+name _CachedStaticFiles class
+name _DEPTH_PROFILE_SEED_MARKER_KEY constant
+name _DEPTH_PROFILE_SEED_VERSION constant
+name _FRONT_HEADER_SKIPPED_ROUTERS constant
+name _MANUAL_IMAGES constant
+name _MANUAL_SRC constant
+name _ManualSrcStaticFiles class
+name _OLLAMA_URL_SEED_MARKER_KEY constant
+name _OLLAMA_URL_SEED_VERSION constant
+name _OPENAI_ENDPOINT_SEED_MARKER_KEY constant
+name _OPENAI_ENDPOINT_SEED_VERSION constant
+name _SCREEN_SETTINGS_SEED_MARKER_KEY constant
+name _SCREEN_SETTINGS_SEED_VERSION constant
+name _SEED_ENV_KEYS constant
+name _SEED_SECRET_KEYS constant
+name _TAGS_METADATA constant
+name _USERS_DIR constant
+name _USER_AGENT_SEED_MARKER_KEY constant
+name _USER_AGENT_SEED_VERSION constant
+name _VLM_OLLAMA_URL_SEED_MARKER_KEY constant
+name _VLM_OLLAMA_URL_SEED_VERSION constant
+name _WEB constant
+name _WORKSPACE_ALLOWED_EXT constant
+name _WORKSPACE_SEARCHABLE_EXT constant
+name _auth_bootstrap_on_startup function
+name _auth_startup_audited constant
+name _backfill_turn_metrics_on_startup function
+name _browse_roots function
+name _check_auth_mode function
+name _check_pg_config function
+name _ensure_initial_admin function
+name _env_explicit_endpoint_mismatches function
+name _env_int_in_range function
+name _gc_orphan_workspace_files function
+name _key_seed_switches_embed function
+name _last_embed_switch_hold constant
+name _last_key_seed_hold constant
+name _log constant
+name _openai_endpoint_seed_candidate function
+name _persist_turn_crash function
+name _purge_personal_keys_if_disabled_on_startup function
+name _reconcile_orphans function
+name _remove_codex_session_dir function
+name _require_world function
+name _router function
+name _run_workspace_maintenance function
+name _safe_workspace_filename function
+name _seed_depth_profile_from_env function
+name _seed_ollama_url_from_env function
+name _seed_openai_endpoint_from_env function
+name _seed_screen_settings_from_env function
+name _seed_settings_from_env function
+name _seed_user_agent_from_env function
+name _seed_vlm_ollama_url_from_env function
+name _seeded_key_target function
+name _start_workspace_maintenance_loop function
+name _sweep_expired_announcements function
+name _sweep_expired_codex_sessions function
+name _sweep_expired_on_startup function
+name _sweep_expired_workspace function
+name _under_fixtures function
+name _validate_new_password function
+name _warn_answer_worker_missing function
+name _warn_auth_disabled_in_production function
+name _warn_browse_roots_missing function
+name _warn_change_me_placeholders function
+name _warn_codex_sandbox_disabled function
+name _warn_default_admin_password function
+name _warn_fixtures function
+name _warn_mcp_window_unreachable function
+name _warn_multi_worker_chat_turns function
+name _warn_test_db_isolated function
+name _world_registry_unavailable function
+name admin_users module
+name annotations constant
+name app function
+name audit_usage module
+name auth module
+name auth_routes module
+name chat module
+name connectivity_admin module
+name conversation_share_create function
+name conversations module
+name documents_routes module
+name ensure_workspace function
+name ext_common module
+name ext_middleware module
+name extras_base module
+name feedback_admin module
+name folder_check module
+name get_swagger_ui_html function
+name get_swagger_ui_oauth2_redirect_html function
+name impact module
+name improvement_log module
+name ingest_run_mark module
+name lifespan function
+name logging module
+name os module
+name path_rules_admin module
+name scope_mod module
+name shares module
+name store module
+name swagger_ui_default_parameters constant
+name swagger_ui_html function
+name swagger_ui_redirect function
+name system module
+name time module
+name workspace module
+name workspace_file_download function
+name workspace_search function
+name world_admin_base module
+name worlds module
+route Route /openapi.json [GET,HEAD] openapi deps=-
+route APIRoute /docs [GET] swagger_ui_html deps=0
+route APIRoute /docs/oauth2-redirect [GET] swagger_ui_redirect deps=0
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
+route Mount /ui/manual-images [] manual-images deps=-
+route Mount /ui/manual-src [] manual-src deps=-
+route Mount /ui [] ui deps=-
+middleware ExtRequestMiddleware
+openapi sha256=d714c43afeb4f77deaeb8203614d0e16aa6497f569e981d987321d8ef7ab707a

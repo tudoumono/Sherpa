@@ -4,7 +4,7 @@ from __future__ import annotations
 import bisect
 from collections import defaultdict
 
-from .names import ordering, period_number
+from .names import ordering
 
 
 def _walk_key(rel: str) -> tuple:

@@ -8,6 +8,9 @@
 """
 from __future__ import annotations
 
+import hashlib
+import json
+
 CLOUD_PROVIDERS = ("openai",)
 
 # 閉じたクラウドプロバイダ（保存値として残りうるだけ・選べない）
@@ -99,12 +102,75 @@ def personal_keys_allowed(system_settings: dict | None = None) -> bool:
     return bool(s.get("personal_api_keys_allowed") or False)
 
 
+KEY_TARGET_FIELD = "openai_api_key_target"
+
+
+def openai_key_target(settings: dict) -> str | None:
+    """OpenAI 互換 API のキーを送る接続先の同一性（種別・base URL・認証ヘッダの形式の要約値・秘密ではない）。
+    保存の側の検証（種別と URL の整合・URL の許可）を通らない接続先は None。種別を URL から推定するときは、既定へ置き換える前の URL も検証する（種別を本家と明示したときは使わない URL を見ない）。
+    キーを送ってよい接続先かの唯一の判定（None でなければ送ってよい）。保存・通常の実行・接続テスト・診断が共有する。
+    """
+    from sherpa import llm
+    raw_kind = settings.get("openai_endpoint_kind")
+    if isinstance(raw_kind, str) and raw_kind.strip() and raw_kind.strip().lower() not in ("openai", "azure", "custom"):
+        return None
+    try:
+        kind = llm.openai_endpoint_kind(settings)
+        base = llm.openai_base_url(settings)
+        explicit_default = str(settings.get("openai_endpoint_kind") or "").strip().lower() == "openai"
+        if not explicit_default:
+            saved_base = llm.normalize_openai_base_url(settings.get("openai_base_url"))
+            if kind != "openai":
+                llm.assert_openai_endpoint_consistent(kind, saved_base)
+            elif saved_base:
+                llm.assert_openai_base_url_allowed(saved_base)
+        llm.assert_openai_base_url_allowed(base)
+        ident = [kind, base, llm.openai_auth_header_style(settings)]
+    except ValueError:
+        return None
+    return hashlib.sha256(json.dumps(ident).encode()).hexdigest()
+
+
+def central_key_target(system_settings: dict) -> str | None:
+    """保存済みの中央キーを向けた接続先。印が無いキーは今の接続先に向けたものとみなす。"""
+    return system_settings.get(KEY_TARGET_FIELD) or openai_key_target(system_settings)
+
+
+def personal_key_target() -> str | None:
+    """個人キーを向けた接続先（OpenAI 本家）。"""
+    return openai_key_target({})
+
+
+def personal_keys_usable(system_settings: dict | None = None) -> bool:
+    """個人キーを今の接続先へ送ってよいか（個人キーの利用の許可があり、今の接続先が個人キーの向け先と同じ）。実行時と診断が共有する唯一の判定。"""
+    s = system_settings if system_settings is not None else _system_settings()
+    return personal_keys_allowed(s) and key_usable_for(personal_key_target(), s)
+
+
+def key_usable_for(bound_target: str | None, target_settings: dict) -> bool:
+    """`bound_target` に向けたキーを `target_settings` の接続先へ送ってよいか。接続テスト・保存・通常の実行が共有する唯一の判定。
+    どちらかの印を決められなければ常に偽。
+    """
+    return bound_target is not None and bound_target == openai_key_target(target_settings)
+
+
+def central_key_on_invalid_endpoint(system_settings: dict | None = None) -> bool:
+    """選択中の OpenAI の中央キーが保存されているのに、今の接続先の保存値が不正で印を決められないか。
+    `resolve_api_key` はこのキーを返さない。呼び出し元は「キーが無い」でなく「接続先の設定が不正」として扱う。
+    """
+    sys_s = system_settings if system_settings is not None else _system_settings()
+    if selected_cloud_provider(sys_s) != "openai" or retired_cloud_provider(sys_s) is not None:
+        return False
+    return bool(sys_s.get(_KEY_FIELD["openai"])) and openai_key_target(sys_s) is None
+
+
 def resolve_api_key(provider: str, user_settings: dict | None,
                     system_settings: dict | None = None, *, strict: bool = False) -> str | None:
     """provider（openai）の実行時キーを解決する（env は読まない）。
 
     順序: (1) `provider` が選択中のクラウドプロバイダでなければ常に None。(2) `personal_api_keys_allowed` が真で本人の保存キーが
-    あればそれ。(3) それ以外は中央（system_settings）の同名キー。(4) どちらも無ければ None（別プロバイダへ倒れない）。
+    あり、今の接続先が本家ならそれ。(3) それ以外は中央（system_settings）の同名キー（キーを向けた接続先が今の接続先と同じときだけ）。
+    (4) どちらも無ければ None（別プロバイダへ倒れない）。
     `strict` は `selected_cloud_provider(strict=...)` へ転送する（実際に送信する経路は `strict=True`）。
     `system_settings` は呼び出し側が読み済みのスナップショットを共有するための引数（省略時は自分で読む）。
     """
@@ -119,19 +185,26 @@ def resolve_api_key(provider: str, user_settings: dict | None,
         # 廃止済みプロバイダの保存値は送信に使える鍵を返さない（管理者が選び直すまで送信できない）
         return None
     us = user_settings or {}
-    if personal_keys_allowed(sys_s):
+    if personal_keys_usable(sys_s):
         personal = us.get(field)
         if personal:
             return personal
     central = sys_s.get(field)
-    return central or None
+    if central and key_usable_for(central_key_target(sys_s), sys_s):
+        return central
+    return None
 
 
-def resolve_ollama_url(user_settings: dict | None, system_settings: dict | None = None) -> str:
-    """Ollama 接続先（常時併用）。個人保存 → 中央既定 → 組み込み既定の順。env は読まない。"""
+def resolve_ollama_url(user_settings: dict | None, system_settings: dict | None = None,
+                       purpose: str | None = None) -> str:
+    """Ollama 接続先（常時併用）。個人保存 → 中央既定 → 組み込み既定の順。env は読まない。
+    `purpose="embed"`（埋め込み）は個人の接続先を読まず、管理者の埋め込みの接続先（`ollama_embed_url`）→ 中央既定 → 組み込み既定の順。
+    """
+    sys_s = system_settings if system_settings is not None else _system_settings()
+    if purpose == "embed":
+        return sys_s.get("ollama_embed_url") or sys_s.get("ollama_url") or DEFAULT_OLLAMA_URL
     us = user_settings or {}
     personal = us.get("ollama_url")
     if personal:
         return personal
-    sys_s = system_settings if system_settings is not None else _system_settings()
     return sys_s.get("ollama_url") or DEFAULT_OLLAMA_URL

@@ -1,0 +1,265 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "x/短文.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "x/長文.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "x/短文.md",
+       "line": 2,
+       "text": "# 短い\nNEEDLE-X だけ。",
+       "char": 0
+      },
+      {
+       "doc_id": "x/長文.md",
+       "line": 122,
+       "text": "# 長い節\n前置きの行 0 です。\n前置きの行 1 です。\n前置きの行 2 です。\n前置きの行 3 です。\n前置きの行 4 です。\n前置きの行 5 です。\n前置きの行 6 です。\n前置きの行 7 です。\n前置きの行 8 です。\n前置きの行 9 です。\n前置きの行 10 です。\n前置きの行 11 です。\n前置きの行 12 です。\n前置きの行 13 です。\n前置きの行 14 です。\n前置きの行 15 です。\n前置きの行 16 です。\n前置きの行 17 です。\n前置きの行 18 です。\n前置きの行 19 です。\n前置きの行 20 です。\n前置きの行 21 です。\n前置きの行 22 です。\n前置きの行 23 です。\n前置きの行 24 です。\n前置きの行 25 です。\n前置きの行 26 です。\n前置きの行 27 です。\n前置きの行 28 です。\n前置きの行 29 です。\n前置きの行 30 です。\n前置きの行 31 です。\n前置きの行 32 です。\n前置きの行 33 です。\n前置きの行 34 です。\n前置きの行 35 です。\n前置きの行 36 です。\n前置きの行 37 です。\n前置きの行 38 です。\n前置きの行 39 です。\n前置きの行 40 です。\n前置きの行 41 です。\n前置きの行 42 です。\n前置きの行 43 です。\n前置きの行 44 です。\n前置きの行 45 です。\n前置きの行 46 です。\n前置きの行 47 です。\n前置きの行 48 です。\n前置きの行 49 です。\n前置きの行 50 です。\n前置きの行 51 です。\n前置きの行 52 です。\n前置きの行 53 です。\n前置きの行 54 です。\n前置きの行 55 です。\n前置きの行 56 です。\n前置きの行 57 です。\n前置きの行 58 です。\n前置きの行 59 です。\n前置きの行 60 です。\n前置きの行 61 です。\n前置きの行 62 です。\n前置きの行 63 です。\n前置きの行 64 です。\n前置きの行 65 です。\n前置きの行 66 です。\n前置きの行 67 です。\n前置きの行 68 です。\n前置きの行 69 です。\n前置きの行 70 です。\n前置きの行 71 です。\n前置きの行 72 です。\n前置きの行 73 です。\n前置きの行 74 です。\n前置きの行 75 です。\n前置きの行 76 です。\n前置きの行 77 です。\n前置きの行 78 です。\n前置きの行 79 です。\n前置きの行 80 です。\n前置きの行 81 です。\n前置きの行 82 です。\n前置きの行 83 です。\n前置きの行 84 です。\n前置きの行 85 です。\n前置きの行 86 です。\n前置きの行 87 です。\n前置きの行 88 です。\n前置きの行 89 です。\n前置きの行 90 です。\n前置きの行 91 です。\n前置きの行 92 です。\n前置きの行 93 です。\n前置きの行 94 です。\n前置きの行 95 です。\n前置きの行 96 です。\n前置きの行 97 です。\n前置きの行 98 です。\n前置きの行 99 です。\n前置きの行 100 です。\n前置きの行 101 です。\n前置きの行 102 です。\n前置きの行 103 です。\n前置きの行 104 です。\n前置きの行 105 です。\n前置きの行 106 です。\n前置きの行 107 です。\n前置きの行 108 です。\n前置きの行 109 です。\n前置きの行 110 です。\n前置きの行 111 です。\n前置きの行 112 です。\n前置きの行 113 です。\n前置きの行 114 です。\n前置きの行 115 です。\n前置きの行 116 です。\n前置きの行 117 です。\n前置きの行 118 です。\n前置きの行 119 です。\nここで NEEDLE-X を使う。",
+       "char": 4
+      }
+     ]
+    },
+    [
+     "x/短文.md",
+     "x/長文.md"
+    ],
+    [
+     {
+      "doc_id": "x/短文.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 短い\nNEEDLE-X だけ。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "x/長文.md",
+      "span": [
+       1,
+       122
+      ],
+      "quote": "# 長い節\n⋯（2〜108行目を省略）⋯\n前置きの行 107 です。\n前置きの行 108 です。\n前置きの行 109 です。\n前置きの行 110 です。\n前置きの行 111 です。\n前置きの行 112 です。\n前置きの行 113 です。\n前置きの行 114 です。\n前置きの行 115 です。\n前置きの行 116 です。\n前置きの行 117 です。\n前置きの行 118 です。\n前置きの行 119 です。\nここで NEEDLE-X を使う。",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "x/短文.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "x/長文.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "x/短文.md",
+       "line": 2,
+       "text": "# 短い\nNEEDLE-X だけ。",
+       "char": 0
+      },
+      {
+       "doc_id": "x/長文.md",
+       "line": 122,
+       "text": "# 長い節\n⋯（2〜100行目を省略）⋯\n前置きの行 99 です。\n前置きの行 100 です。\n前置きの行 101 です。\n前置きの行 102 です。\n前置きの行 103 です。\n前置きの行 104 です。\n前置きの行 105 です。\n前置きの行 106 です。\n前置きの行 107 です。\n前置きの行 108 です。\n前置きの行 109 です。\n前置きの行 110 です。\n前置きの行 111 です。\n前置きの行 112 です。\n前置きの行 113 です。\n前置きの行 114 です。\n前置きの行 115 です。\n前置きの行 116 です。\n前置きの行 117 です。\n前置きの行 118 です。\n前置きの行 119 です。\nここで NEEDLE-X を使う。",
+       "char": 4,
+       "text_truncated": true
+      }
+     ],
+     "text_truncated": true
+    },
+    [
+     "x/短文.md",
+     "x/長文.md"
+    ],
+    [
+     {
+      "doc_id": "x/短文.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 短い\nNEEDLE-X だけ。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "x/長文.md",
+      "span": [
+       1,
+       122
+      ],
+      "quote": "# 長い節\n⋯（2〜108行目を省略）⋯\n前置きの行 107 です。\n前置きの行 108 です。\n前置きの行 109 です。\n前置きの行 110 です。\n前置きの行 111 です。\n前置きの行 112 です。\n前置きの行 113 です。\n前置きの行 114 です。\n前置きの行 115 です。\n前置きの行 116 です。\n前置きの行 117 です。\n前置きの行 118 です。\n前置きの行 119 です。\nここで NEEDLE-X を使う。",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "x/短文.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "x/長文.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "x/短文.md",
+       "line": 2,
+       "text": "# 短い\nNEEDLE-X だけ。",
+       "char": 0
+      },
+      {
+       "doc_id": "x/長文.md",
+       "line": 122,
+       "text": "# 長い節\n⋯（2〜108行目を省略）⋯\n前置きの行 107 です。\n前置きの行 108 です。\n前置きの行 109 です。\n前置きの行 110 です。\n前置きの行 111 です。\n前置きの行 112 です。\n前置きの行 113 です。\n前置きの行 114 です。\n前置きの行 115 です。\n前置きの行 116 です。\n前置きの行 117 です。\n前置きの行 118 です。\n前置きの行 119 です。\nここで NEEDLE-X を使う。",
+       "char": 4,
+       "text_truncated": true
+      }
+     ],
+     "text_truncated": true
+    },
+    [
+     "x/短文.md",
+     "x/長文.md"
+    ],
+    [
+     {
+      "doc_id": "x/短文.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 短い\nNEEDLE-X だけ。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "x/長文.md",
+      "span": [
+       1,
+       122
+      ],
+      "quote": "# 長い節\n⋯（2〜108行目を省略）⋯\n前置きの行 107 です。\n前置きの行 108 です。\n前置きの行 109 です。\n前置きの行 110 です。\n前置きの行 111 です。\n前置きの行 112 です。\n前置きの行 113 です。\n前置きの行 114 です。\n前置きの行 115 です。\n前置きの行 116 です。\n前置きの行 117 です。\n前置きの行 118 です。\n前置きの行 119 です。\nここで NEEDLE-X を使う。",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [],
+     "matched_docs_omitted": 2,
+     "hits": [
+      {
+       "doc_id": "x/短文.md",
+       "line": 2,
+       "text": "# 短い\nNEEDLE-X だけ。",
+       "char": 0
+      },
+      {
+       "doc_id": "x/長文.md",
+       "line": 122,
+       "text": "# 長い節\n⋯（2〜108行目を省略）⋯\n前置きの行 107 です。\n前置きの行 108 です。\n前置きの行 109 です。\n前置きの行 110 です。\n前置きの行 111 です。\n前置きの行 112 です。\n前置きの行 113 です。\n前置きの行 114 です。\n前置きの行 115 です。\n前置きの行 116 です。\n前置きの行 117 です。\n前置きの行 118 です。\n前置きの行 119 です。\nここで NEEDLE-X を使う。",
+       "char": 4,
+       "text_truncated": true
+      }
+     ],
+     "text_truncated": true
+    },
+    [
+     "x/短文.md",
+     "x/長文.md"
+    ],
+    [
+     {
+      "doc_id": "x/短文.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 短い\nNEEDLE-X だけ。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "x/長文.md",
+      "span": [
+       1,
+       122
+      ],
+      "quote": "# 長い節\n⋯（2〜108行目を省略）⋯\n前置きの行 107 です。\n前置きの行 108 です。\n前置きの行 109 です。\n前置きの行 110 です。\n前置きの行 111 です。\n前置きの行 112 です。\n前置きの行 113 です。\n前置きの行 114 です。\n前置きの行 115 です。\n前置きの行 116 です。\n前置きの行 117 です。\n前置きの行 118 です。\n前置きの行 119 です。\nここで NEEDLE-X を使う。",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": [
+   1,
+   2
+  ]
+ },
+ "events": [
+  [
+   "proc",
+   "rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e NEEDLE-X -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e NEEDLE-X -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e NEEDLE-X -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e NEEDLE-X -- <BASE>/kb/rt-golden",
+   null
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "grep_search: OCR が済んでいない文書の数を読めませんでした"
+  ]
+ ]
+}

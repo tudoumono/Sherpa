@@ -1,0 +1,231 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "size": 1071,
+     "text": "1行目の本文です。\n2行目の本文です。\n3行目の本文です。\n4行目の本文です。\n5行目の本文です。\n6行目の本文です。\n7行目の本文です。\n8行目の本文です。\n9行目の本文です。\n10行目の本文です。\n11行目の本文です。\n12行目の本文です。\n13行目の本文です。\n14行目の本文です。\n15行目の本文です。\n16行目の本文です。\n17行目の本文です。\n18行目の本文です。\n19行目の本文です。\n20行目の本文です。\n21行目の本文です。\n22行目の本文です。\n23行目の本文です。\n24行目の本文です。\n25行目の本文です。\n26行目の本文です。\n27行目の本文です。\n28行目の本文です。\n29行目の本文です。\n30行目の本文です。\n31行目の本文です。\n32行目の本文です。\n33行目の本文です。\n34行目の本文です。\n35行目の本文です。\n36行目の本文です。\n37行目の本文です。\n38行目の本文です。\n39行目の本文です。\n40行目の本文です。\n",
+     "truncated": false,
+     "doc_id": "docs/手順書.md",
+     "locator": "head"
+    },
+    [
+     "docs/手順書.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "size": 48,
+     "text": "       PROGRAM-ID. MAINPGM.\n       DISPLAY 'X'.\n",
+     "truncated": false,
+     "doc_id": "src/main.cbl",
+     "locator": "head"
+    },
+    [
+     "src/main.cbl"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "size": 1071,
+     "text": "1行目の本文です。\n2行目の本�",
+     "truncated": true,
+     "doc_id": "docs/手順書.md",
+     "locator": "head"
+    },
+    [
+     "docs/手順書.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "size": 148,
+     "text": "前置き\n-----BEGIN RSA PRIVATE KEY----",
+     "truncated": true,
+     "doc_id": "docs/鍵つき.md",
+     "locator": "head"
+    },
+    [
+     "docs/鍵つき.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "size": 1071,
+     "text": "1",
+     "truncated": true,
+     "doc_id": "docs/手順書.md",
+     "locator": "head",
+     "byte_clipped": true
+    },
+    [
+     "docs/手順書.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "size": 48,
+     "text": "       PROGRAM-ID. MAINPGM.\n       DISPLAY 'X'.\n",
+     "truncated": false,
+     "doc_id": "src/main.cbl",
+     "locator": "head"
+    },
+    [
+     "src/main.cbl"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "read_original: 秘匿名のため対象外にしました（ext=.key）"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ]
+ ]
+}

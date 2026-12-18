@@ -7,15 +7,17 @@ from __future__ import annotations
 import os
 import sys
 import types
+import io
 import urllib.error
 
 import pytest
 
 from _run_status_view import flag_counts, status_view
-from sherpa import corpus_docs, es_index, graph_coverage, store, worlds
-from sherpa.ingest import office_md, text_kind, world_graph
+from sherpa import corpus_docs, doc_text, embeddings, es_publish, graph_coverage, store, worlds; from sherpa.es import base as es_base, embed_keep, indices, build
+from sherpa.ingest import text_kind, world_graph; from sherpa.ingest.derived import convert
 from sherpa.ingest.arms import ArmResult, vision_arm
-from sherpa.routers import worlds as worlds_router
+from sherpa.routers.world_admin import run_summary
+from tests._replace_row import offline_row
 
 pytestmark = pytest.mark.usefixtures("upstream_only_registry")
 
@@ -47,7 +49,7 @@ def test_unreadable_folder_and_symlink_are_counted_not_silently_skipped(monkeypa
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: tmp_path / "derived")
     monkeypatch.setattr(worlds, "derived_rag_dir", lambda w: tmp_path / "derived")
-    monkeypatch.setattr(worlds, "observation_current_dir", lambda w: None)
+    monkeypatch.setattr(worlds, "observation_tree_dir", lambda w: None)
     os.chmod(locked, 0)
     try:
         rep = corpus_docs.scan_report("w")
@@ -57,7 +59,7 @@ def test_unreadable_folder_and_symlink_are_counted_not_silently_skipped(monkeypa
     assert rep["scanned"] == 1
     assert rep["walk_skipped"] == {"symlink": 1, "unreadable_dir": 1}
     _stub_runs(monkeypatch)
-    summary = worlds_router._ingest_summary("w", _row({"walk_skipped": rep["walk_skipped"]}))
+    summary = run_summary._ingest_summary("w", _row({"walk_skipped": rep["walk_skipped"]}))
     assert {"code": "walk_unreadable_dir", "count": 1} in summary["ingest_notices"]
     assert {"code": "walk_symlink", "count": 1} in summary["ingest_notices"]
 
@@ -110,7 +112,7 @@ def test_scanned_pdf_unread_pages_are_recorded_in_provenance(monkeypatch, tmp_pa
     assert pages_done == 20 and len(calls) == 20
     assert "## ページ 3" not in text and "## ページ 4" in text   # 本文は読めたページだけ（従来どおり）
     md = tmp_path / "scan.pdf.md"
-    office_md._write_provenance(md, "vision", ArmResult(md="x", method="vision", confidence=0.4, notes=notes))
+    convert._write_provenance(md, "vision", ArmResult(md="x", method="vision", confidence=0.4, notes=notes))
     assert corpus_docs.provenance_summary(md)["pdf_pages"] == {"total": 25, "over_limit": 5, "unread": 1}
 
     monkeypatch.setattr(vision_arm, "_vlm_timeout_sec", lambda: -1.0)   # 予算が最初から尽きている
@@ -123,17 +125,17 @@ def test_scanned_pdf_unread_pages_are_recorded_in_provenance(monkeypatch, tmp_pa
     monkeypatch.setattr(vision_arm, "resolve_vlm", lambda: {"provider": "ollama", "model": "m"})
     res = arm.convert(tmp_path / "scan.pdf")
     assert res.md is None
-    from sherpa.ingest import worker
+    from sherpa.ingest.runs import failed_list
     entry = {"doc": "scan.pdf", "reason": "conversion_failed", "pdf_pages": corpus_docs._pdf_pages_summary(res.notes)}
     md2 = tmp_path / "fig.docx.md"   # サイドカー作成前に集計した図の切り詰めは、書くときに失われない
-    office_md._write_provenance(md2, "ooxml", ArmResult(md="x", method="ooxml", confidence=1.0),
+    convert._write_provenance(md2, "ooxml", ArmResult(md="x", method="ooxml", confidence=1.0),
                                 extra_meta={"metafile_truncated": {"lines_dropped": 3}})
     assert corpus_docs.provenance_summary(md2)["metafile_truncated"] == {"lines_dropped": 3}
     md3 = tmp_path / "other.docx.md"   # 保留はファイルごとの入れ物だけ＝モジュールに残らず、別の書き込みへ漏れない
-    office_md._write_provenance(md3, "ooxml", ArmResult(md="x", method="ooxml", confidence=1.0))
+    convert._write_provenance(md3, "ooxml", ArmResult(md="x", method="ooxml", confidence=1.0))
     assert "metafile_truncated" not in (corpus_docs.provenance_summary(md3) or {})
-    assert not hasattr(office_md, "_DEFERRED_PROVENANCE")
-    item = worker._failed_files_summary({"conversion_failures": [entry]})["items"][0]
+    assert not hasattr(convert, "_DEFERRED_PROVENANCE")
+    item = failed_list._failed_files_summary({"conversion_failures": [entry]})["items"][0]
     assert item["pdf_pages"] == {"total": 25, "over_limit": 5, "unread": 20}
 
 
@@ -156,110 +158,109 @@ def test_source_not_in_graph_is_reported_in_coverage_and_status(monkeypatch, tmp
     graph_coverage.attach_plugin_failures(cov, lambda: [], graph_coverage.STAGE_IMPACT,
                                           read_unparsed=lambda: info)
     assert cov.as_dict()["limits"] == [{"kind": "source_unparsed", "stage": "impact", "count": 1}]
-    from sherpa.ext_api import ExtLimit
-    assert ExtLimit(**{"kind": "source_unparsed", "count": 1}).count == 1
+    from sherpa.ext import search
+    assert search.ExtLimit(**{"kind": "source_unparsed", "count": 1}).count == 1
     assert not cov.as_dict()["complete"]
     legacy = graph_coverage.Coverage()   # 保存の無い旧グラフ（None）は申告しない
     graph_coverage.attach_plugin_failures(legacy, lambda: [], None, read_unparsed=lambda: None)
     assert legacy.as_dict()["complete"]
 
     _stub_runs(monkeypatch, snapshot={"flags": flags})   # action の無い flag も状態から落ちない
-    summary = worlds_router._ingest_summary("w", _row())
+    summary = run_summary._ingest_summary("w", _row())
     assert {"code": "graph_source_oversize", "count": 1} in summary["ingest_notices"]
 
 
 def _es_env(monkeypatch, tmp_path, docs, read):
-    monkeypatch.setattr(es_index.corpus_docs, "world_documents", lambda w, **kw: docs)
-    monkeypatch.setattr(es_index.doc_text, "read_world_doc_text", read)
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "delete_world", lambda w: True)
-    monkeypatch.setattr(es_index.worlds, "derived_dir", lambda w: tmp_path / w)
+    monkeypatch.setattr(corpus_docs, "world_documents", lambda w, **kw: docs)
+    monkeypatch.setattr(doc_text, "read_world_doc_text", read)
+    monkeypatch.setattr(es_base, "available", lambda: True)
+    monkeypatch.setattr(es_publish, "delete_world", lambda w: True)
+    monkeypatch.setattr(worlds, "derived_dir", lambda w: tmp_path / w)
     puts = []
 
     def req(method, path, body=None, **kw):
         if method == "PUT":
             puts.append(body["mappings"]["properties"]["text"]["analyzer"])
             if puts[-1] == "kuromoji":
-                raise urllib.error.HTTPError(path, 400, "unknown analyzer", {}, None)
+                raise urllib.error.HTTPError(path, 400, "bad", {}, io.BytesIO(b'{"error":"Unknown tokenizer type [kuromoji_tokenizer]"}'))
         return {}
 
-    monkeypatch.setattr(es_index, "_req", req)
+    monkeypatch.setattr(es_base, "_req", req)
     return puts
 
 
-def test_es_analyzer_fallback_is_reported(monkeypatch, tmp_path):
-    """日本語アナライザを作れず標準で索引を作り直したことが、索引の結果と状態の通知に出る。"""
+def test_es_japanese_analyzer_missing_stops_instead_of_switching_to_standard(monkeypatch, tmp_path):
+    """日本語アナライザを作れないとき、標準アナライザで作り直さず、止めて理由を返す（解析の方式を黙って変えない）。"""
     docs = [{"name": "a.md", "md_path": None, "top_scope": "t"}]
     puts = _es_env(monkeypatch, tmp_path, docs, lambda w, d: "本文")
-    monkeypatch.setattr(es_index.embeddings, "cfg", lambda settings=None, **kw: None)
-    res = es_index.index_world("w")
+    monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: None)
+    res = build.index_world("w", row=offline_row("w"))
 
-    assert puts == ["kuromoji", "standard"]
-    assert res["analyzer_fallback"] is True
-    _stub_runs(monkeypatch, es_snapshot={"available": True, "error": None, "chunks": 1, "analyzer_fallback": True})
-    summary = worlds_router._ingest_summary("w", _row())
-    assert {"code": "es_analyzer_fallback", "count": 1} in summary["ingest_notices"]
+    assert puts == ["kuromoji"]
+    assert res["error"] == "analyzer_unavailable" and res["indexed"] == 0 and "analyzer_fallback" not in res
 
 
 def test_es_degraded_docs_and_bm25_only_are_recorded_without_extra_embedding_calls(monkeypatch, tmp_path):
     """本文を読めず外した文書・埋め込み失敗の BM25 のみ降格は結果に残る。通知のために埋め込みを呼び直さない。"""
-    from sherpa.ingest import worker
+    from sherpa.ingest.runs import es_step
     docs = [{"name": "ok.md", "md_path": None, "top_scope": "t", "branch": "office"},
             {"name": "gone.md", "md_path": None, "top_scope": "t", "branch": "office"}]
     _es_env(monkeypatch, tmp_path, docs, lambda w, d: None if d["name"] == "gone.md" else "本文")
-    monkeypatch.setattr(es_index, "ensure_index", lambda w, dim=None, emeta=None: True)
-    monkeypatch.setattr(es_index.embeddings, "cfg",
+    monkeypatch.setattr(indices, "ensure_index", lambda w, dim=None, emeta=None: True)
+    monkeypatch.setattr(embeddings, "cfg",
                         lambda settings=None, **kw: {"provider": "p", "model": "m", "dim": 3})
-    monkeypatch.setattr(es_index.embeddings, "cloud_selected_but_unavailable", lambda *a, **k: False)
+    monkeypatch.setattr(embeddings, "cloud_selected_but_unavailable", lambda *a, **k: False)
     embed_calls = []
 
     def failing_embed(texts, ec, **kw):
         embed_calls.append(len(texts))
         return None
 
-    monkeypatch.setattr(es_index.embeddings, "embed", failing_embed)
-    res = es_index.index_world("w")
+    monkeypatch.setattr(embeddings, "embed", failing_embed)
+    res = build.index_world("w", row=offline_row("w"))
 
     assert res["rag_degraded_by_reason"] == {"text_read_failed": 1}
     assert res["embed_degraded"] is True and res["vectors"] is False
-    assert embed_calls == [1]                                  # 索引に入る 1 チャンクの 1 回だけ（通知で増えない）
-    summary = worker._es_summary(res)
+    assert embed_calls == [1 + len(embed_keep.REF_TEXTS)]   # 索引に入る 1 チャンク（と宛先の確かめの文）の 1 回だけ（通知で増えない）
+    summary = es_step._es_summary(res)
     assert summary["rag_degraded_by_reason"] == {"text_read_failed": 1} and summary["embed_degraded"] is True
     _stub_runs(monkeypatch, es_snapshot=summary)
-    codes = {n["code"]: n["count"] for n in worlds_router._ingest_summary("w", _row())["ingest_notices"]}
+    codes = {n["code"]: n["count"] for n in run_summary._ingest_summary("w", _row())["ingest_notices"]}
     assert codes == {"es_text_read_failed": 1, "es_embed_failed_bm25_only": 1}
     _stub_runs(monkeypatch, es_snapshot={"available": True, "error": None, "rag_degraded_by_reason": {"empty_text": 2}})
-    assert {"code": "es_empty_text", "count": 2} in worlds_router._ingest_summary("w", _row())["ingest_notices"]
+    assert {"code": "es_empty_text", "count": 2} in run_summary._ingest_summary("w", _row())["ingest_notices"]
 
 
 def test_es_vectors_missing_is_shown_as_a_notice_but_not_alongside_the_all_missing_notice(monkeypatch):
     """ベクトルの無いチャンクの件数が取り込みの結果に出る。全部が未変換のときは既存の通知だけにする。"""
-    from sherpa.ingest import worker
-    summary = worker._es_summary({"available": True, "chunks": 10, "vectors_missing": 3, "vectors_filled": 2})
+    from sherpa.ingest.runs import es_step
+    summary = es_step._es_summary({"available": True, "chunks": 10, "vectors_missing": 3, "vectors_filled": 2})
     assert summary["vectors_missing"] == 3 and summary["vectors_filled"] == 2
     _stub_runs(monkeypatch, es_snapshot=summary)
-    assert {"code": "es_vectors_missing", "count": 3} in worlds_router._ingest_summary("w", _row())["ingest_notices"]
+    assert {"code": "es_vectors_missing", "count": 3} in run_summary._ingest_summary("w", _row())["ingest_notices"]
     _stub_runs(monkeypatch, es_snapshot={**summary, "embed_degraded": True})
-    codes = {n["code"] for n in worlds_router._ingest_summary("w", _row())["ingest_notices"]}
+    codes = {n["code"] for n in run_summary._ingest_summary("w", _row())["ingest_notices"]}
     assert "es_vectors_missing" not in codes and "es_embed_failed_bm25_only" in codes
-    assert "vectors_missing" not in worker._es_summary({"available": True, "vectors_missing": 0})   # 0 件は載せない
+    assert "vectors_missing" not in es_step._es_summary({"available": True, "vectors_missing": 0})   # 0 件は載せない
 
 
 def test_vectors_missing_notice_clears_after_a_fill_only_run(monkeypatch):
     """取れなかったベクトルを後の更新（足し直しだけ・反映済みの印が付かない run）で足し終えたら、通知は消える。"""
-    from sherpa.ingest import worker
-    first = worker._es_summary({"available": True, "chunks": 10, "vectors_missing": 3,
+    from sherpa.ingest.runs import es_step
+    first = es_step._es_summary({"available": True, "chunks": 10, "vectors_missing": 3,
                                 "rag_degraded_by_reason": {"empty_text": 2}})
     runs = [first]                                   # 新しい順の ES 記録
     monkeypatch.setattr(store, "get_recent_es_attempts", lambda wid, limit=200: list(runs))
+    monkeypatch.setattr(store, "get_latest_es_success", lambda wid: next(
+        (r for r in runs if r.get("available") is True and not r.get("error")), None))
     monkeypatch.setattr(store, "get_latest_run_status",
                         lambda wid, limit=200: status_view({"status": "auto_published", "extraction_snapshot": {}}))
     monkeypatch.setattr(store, "get_latest_published_run_summary", lambda wid: None)
     monkeypatch.setattr(store, "get_latest_es_run_summary", lambda wid: {"extraction_snapshot": {"es": first}})
-    codes = lambda: {n["code"] for n in worlds_router._ingest_summary("w", _row())["ingest_notices"]}   # noqa: E731
+    codes = lambda: {n["code"] for n in run_summary._ingest_summary("w", _row())["ingest_notices"]}   # noqa: E731
     assert "es_vectors_missing" in codes()
 
-    runs.insert(0, worker._with_fill(None, {"filled": 3, "missing": 0}, "w"))     # 足し直しだけの更新（ES の要約なし）
+    runs.insert(0, es_step._with_fill(None, {"filled": 3, "missing": 0}, "w"))     # 足し直しだけの更新（ES の要約なし）
     assert codes() == {"es_empty_text"}              # 残りの印は消え、索引を作ったときの注意は引き継がれる
 
 
@@ -267,5 +268,5 @@ def test_many_md_failures_are_shown_as_a_notice_and_a_few_are_not(monkeypatch):
     """MD 化で作れなかった文書が候補の割合を超えた run だけ、件数のお知らせを出す（少ないときは失敗の一覧だけ）。"""
     many = [{"doc": None, "action": "warn", "reason": "office_md:derived_partial:rag_failed=12", "count": 12, "many": True}]
     few = [{"doc": None, "action": "warn", "reason": "office_md:derived_partial:rag_failed=2", "count": 2, "many": False}]
-    assert {"code": "md_docs_failed_many", "count": 12} in worlds_router._ingest_notices({}, flag_counts(many), None)
-    assert all(n["code"] != "md_docs_failed_many" for n in worlds_router._ingest_notices({}, flag_counts(few), None))
+    assert {"code": "md_docs_failed_many", "count": 12} in run_summary._ingest_notices({}, flag_counts(many), None)
+    assert all(n["code"] != "md_docs_failed_many" for n in run_summary._ingest_notices({}, flag_counts(few), None))

@@ -17,12 +17,14 @@ import pytest
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
+import _mcp_window_fake  # noqa: E402
 import test_codex_workspace_authoring as H  # noqa: E402
 from sherpa import agents as A  # noqa: E402
 from sherpa import codex_agents_md, codex_skills  # noqa: E402
 
 _PRELUDE = r'''#!/usr/bin/env python3
 import json, os, pathlib, sys
+__READ_CONTEXT__
 _args = sys.argv[1:]
 _prompt = sys.stdin.read() if _args[-1:] == ["-"] else ""
 _cwd = pathlib.Path.cwd()
@@ -38,10 +40,11 @@ _rec = {
     "agents_md": _agents.read_text() if _agents.is_file() else None,
     "skill_dirs": sorted(p.name for p in _skills.iterdir()) if _skills.is_dir() else [],
     "sid": os.getsid(0),
+    "mcp_context": _mcp_key_context(),
 }
 with open(r"__REC__", "a", encoding="utf-8") as _f:
     _f.write(json.dumps(_rec, ensure_ascii=False) + "\n")
-'''
+'''.replace("__READ_CONTEXT__", _mcp_window_fake.READ_CONTEXT)
 
 
 def _o_path() -> str:
@@ -109,7 +112,7 @@ def test_codex_is_launched_in_run_dir_with_config_and_prompt_on_stdin(tmp_path, 
     assert pathlib.Path(argv[argv.index("-o") + 1]).is_relative_to(run_dir)
     assert (users / "launch-u1" / "workspace" / "files").is_dir()
     assert r["session_leader"] is True
-    assert r["config"] and "[mcp_servers.sherpa]" in r["config"]   # 起動前に書き出し済み
+    assert r["config"] and "[mcp_servers.sherpa]" in r["config"] and r["mcp_context"]   # 起動前に書き出し・鍵の発行済み
     assert r["codex_home"] and not pathlib.Path(r["codex_home"]).is_relative_to(run_dir)
     assert r["agents_md"]
     assert "SHERPA_PARENT_ENV_PROBE" not in r["env_keys"] and "CODEX_HOME" in r["env_keys"]
@@ -138,12 +141,12 @@ def test_layer_filter_is_passed_to_mcp_only_for_qa(tmp_path, monkeypatch):
     """探す対象（層）の限定は qa のターンだけ MCP へ渡す（作成・トラブルシュートには渡さない）。"""
     sm = {"world": "v1", "scope_paths": [], "source": "all", "layer": "code"}
     _, _, qa = _run(tmp_path, monkeypatch, H._msg("回答です。"), "layer-qa-u1", lens="qa", scope_meta=sm)
-    assert 'SHERPA_MCP_LAYER = "code"' in qa[0]["config"]
+    assert qa[0]["mcp_context"]["SHERPA_MCP_LAYER"] == "code"
     for lens in ("troubleshoot", "author"):
         sub = tmp_path / lens
         sub.mkdir()
         _, _, other = _run(sub, monkeypatch, H._msg("回答です。"), f"layer-{lens}-u1", lens=lens, scope_meta=sm)
-        assert other[0]["config"] and "SHERPA_MCP_LAYER" not in other[0]["config"], lens
+        assert other[0]["mcp_context"] and "SHERPA_MCP_LAYER" not in other[0]["mcp_context"], lens
 
 
 @pytest.mark.parametrize("schema_env,expected", [("0", False), ("2", True)])
@@ -180,7 +183,7 @@ def test_skills_are_deployed_before_codex_starts(tmp_path, monkeypatch):
     monkeypatch.setattr(codex_skills, "deploy_skills", _spy)
     _, _, recs = _run(tmp_path, monkeypatch, H._msg("確認しました。"), "skills-u1")
     assert seen_at_deploy == [False]
-    assert "xlsx" in recs[0]["skill_dirs"]
+    assert "investigate-spec" in recs[0]["skill_dirs"] and "xlsx" not in recs[0]["skill_dirs"]   # 資料作成用は作成の依頼だけ
 
 
 # ===== 成果物（作成したファイル）の台帳登録 =====
@@ -207,12 +210,11 @@ def test_no_created_files_card_when_nothing_registered(tmp_path, monkeypatch, re
     assert "created_files" not in env and "codex_wrote_files" not in env
 
 
-def test_agents_md_sidecar_and_skills_in_run_dir_are_not_registered_as_created_files(
+def test_agents_md_and_skills_in_run_dir_are_not_registered_as_created_files(
         tmp_path, monkeypatch, registry):
-    """作業領域にある AGENTS.md・MCP サイドカー・配備済みスキル（Codex が `.agents/` 配下へ書いた物も）は成果物にならず、
+    """作業領域にある AGENTS.md・配備済みスキル（Codex が `.agents/` 配下へ書いた物も）は成果物にならず、
     同じターンで本当に作られたファイルだけが登録される。"""
     body = ("import pathlib\n"
-            "pathlib.Path('.mcp_sidecar.jsonl').write_text('{}')\n"
             "pathlib.Path('.agents/skills/zzz').mkdir(parents=True, exist_ok=True)\n"
             "pathlib.Path('.agents/skills/zzz/leftover.txt').write_text('x')\n"
             "pathlib.Path('real.md').write_text('本物')\n")
@@ -242,6 +244,7 @@ _STREAM_BODY = (H._msg("税率変更は夜間バッチに波及します。", "m
                 + f"import pathlib\npathlib.Path({_o_path()}).write_text({_FILE_MESSAGE!r})\n")
 
 
+@pytest.mark.slow
 def test_stream_read_error_prefers_last_message_file_over_picked_message(tmp_path, monkeypatch):
     """出力の読取が途中例外で終わったターンは、message からの選択より `-o` の最終メッセージを先に採る
     （完全版が入り得るため）。読取が正常に終わったターンは逆に、message からの選択が主で `-o` は従。"""
@@ -251,7 +254,8 @@ def test_stream_read_error_prefers_last_message_file_over_picked_message(tmp_pat
     _, env, _ = _run(tmp_path, monkeypatch, broken, "stream-err-u1")
     assert _FILE_MESSAGE in env["headline"]
     assert "UnicodeDecodeError" in env["headline"]
-    assert env["completion"] == "partial"
+    # `-o` の文は作業宣言だけなので回答として返さず、Sherpa の一覧（失敗の印つき）にして注記に残す
+    assert env["completion"] == "failed" and "listing_failed" in [n["kind"] for n in env["notices"]]
     ok_dir = tmp_path / "ok"
     ok_dir.mkdir()
     _, env_ok, _ = _run(ok_dir, monkeypatch, _STREAM_BODY, "stream-ok-u1")
@@ -265,6 +269,7 @@ def _reasoning_arg(recs) -> str:
     return next(a.split("=", 1)[1] for a in argv if a.startswith("model_reasoning_effort="))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("profile,expected", [("quick", "medium"), ("standard", "high"), ("deep", "high"), ("max", "high")])
 def test_reasoning_follows_admin_base_and_only_quick_steps_down(tmp_path, monkeypatch, profile, expected):
     """推論レベルは管理画面の基準値（ここでは high）で固定し、調べる深さではクイックだけ 1 段下げる。"""
@@ -320,11 +325,11 @@ def test_ask_user_is_ignored_when_message_is_a_confirm_id_resend(tmp_path, monke
     events, env, recs = _run(tmp_path, monkeypatch, body, "ask-resend-u1", message=msg)
     assert not [e for e in events if isinstance(e, dict) and e.get("type") == "question"]
     assert env["headline"] == "再質問せずに調べました。"
-    assert 'SHERPA_MCP_ASK_DISABLED = "1"' in recs[0]["config"]
+    assert recs[0]["mcp_context"]["SHERPA_MCP_ASK_DISABLED"] == "1"
     ctrl = tmp_path / "ctrl"
     ctrl.mkdir()
     _, _, recs2 = _run(ctrl, monkeypatch, H._msg("回答です。"), "ask-first-u1")
-    assert "SHERPA_MCP_ASK_DISABLED" not in recs2[0]["config"]
+    assert recs2[0]["mcp_context"] and "SHERPA_MCP_ASK_DISABLED" not in recs2[0]["mcp_context"]
 
 
 # ===== 利用統計（usage） =====
@@ -354,15 +359,10 @@ def _tool_item(tool: str, args: dict, iid: str, **extra) -> str:
     return H._mcp_call(tool, args, id=iid, **extra)
 
 
-def test_tool_labels_for_folder_tree_compare_and_ledger_tools(tmp_path, monkeypatch):
-    """folder_tree/compare_documents と調査台帳の 3 ツールは「その他の処理」に丸めず専用ラベルで出す。
-    台帳ツールの補足は件数と状態語彙（閉集合）だけで、モデル生成の文字列は出さない。"""
+def test_tool_labels_for_folder_tree_and_compare(tmp_path, monkeypatch):
+    """folder_tree/compare_documents は「その他の処理」に丸めず専用ラベルで出す。"""
     body = (_tool_item("folder_tree", {"path_prefix": "a"}, "t1")
             + _tool_item("compare_documents", {"doc_id_a": "a.md", "doc_id_b": "b.md"}, "t2")
-            + _tool_item("ledger_manifest_set", {"question_kind": "list", "items": ["a", "b"]}, "t3")
-            + _tool_item("ledger_item_put", {"id": "sel1", "subject": "秘密の本文", "status": "source_confirmed"}, "t4")
-            + _tool_item("ledger_item_put", {"id": "sel2", "status": "<script>"}, "t5")
-            + _tool_item("ledger_status", {}, "t6")
             + H._msg("確認しました。"))
     events, _, _ = _run(tmp_path, monkeypatch, body, "labels-u1")
 
@@ -370,11 +370,6 @@ def test_tool_labels_for_folder_tree_compare_and_ledger_tools(tmp_path, monkeypa
         return _nodes(events, f"cx-{iid}")[-1]
     assert last("t1")["label"] == "フォルダ構成を確認"
     assert last("t2")["label"] == "世代間の差分を比較"
-    assert (last("t3")["label"], last("t3")["detail"]) == ("調査台帳に項目を登録", "2件")
-    assert (last("t4")["label"], last("t4")["detail"]) == ("調査台帳の項目を更新", "状態: source_confirmed")
-    assert (last("t5")["label"], last("t5")["detail"]) == ("調査台帳の項目を更新", "")
-    assert (last("t6")["label"], last("t6")["detail"]) == ("調査台帳の状態を確認", "")
-    assert not any("秘密の本文" in json.dumps(e, ensure_ascii=False) for e in events)
 
 
 def test_graph_impact_and_resolve_have_their_own_labels_and_are_counted_in_improvement_log(tmp_path, monkeypatch):
@@ -423,19 +418,6 @@ def test_graph_impact_era_error_degrades_like_graph_neighbors(tmp_path, monkeypa
     body = _tool_item("graph_impact", {"canonical_id": "x"}, "g1", result=era) + H._msg("原本を直接読んで調べました。")
     _, env, _ = _run(tmp_path, monkeypatch, body, "era-impact-u1")
     assert env["graph_degraded"] == "graph_reingest_required"
-
-
-def test_ledger_tool_details_are_closed_vocabulary_and_labels_are_counted_in_improvement_log():
-    """台帳ツールの補足は件数と状態語彙だけ（不正な型・語彙外は空）。表示ラベルは改善ログの集計対象にも入っている。"""
-    from sherpa import improvement_log
-    from sherpa.providers.codex.ledger_gate import _LEDGER_TOOL_DETAILS as D
-    assert D["ledger_manifest_set"]({"question_kind": "list", "items": ["a", "b"]}) == "2件"
-    assert D["ledger_item_put"]({"id": "sel1", "subject": "秘密の本文", "status": "source_confirmed"}) == "状態: source_confirmed"
-    assert D["ledger_item_put"]({"status": "<script>"}) == ""
-    for bad in ([], {}, ["source_confirmed"], {"k": "v"}, 1, None):
-        assert D["ledger_item_put"]({"status": bad}) == ""
-    assert D["ledger_status"]({}) == ""
-    assert {"調査台帳に項目を登録", "調査台帳の項目を更新", "調査台帳の状態を確認"} <= improvement_log._TOOL_CALL_LABELS
 
 
 # ===== グラフ世代不一致 =====
@@ -506,6 +488,7 @@ def _alive(pid: int) -> bool:
     return state != "Z"
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("fault,notice", [
     ("oversize", "16 MiB"), ("unreadable", "読み取り"), ("invalid_utf8", "UTF-8"),
 ])
@@ -625,7 +608,7 @@ def test_exhausted_file_names_and_failed_marp_export_are_noticed(tmp_path, monke
 def test_personal_toggle_without_hits_still_keeps_search_words_out_of_the_coverage(tmp_path, monkeypatch):
     """個人ファイル参照トグル ON のターンは、ヒットが 0 件でも MCP へ「検索語を記録しない」を渡す。OFF なら渡さない。"""
     _, _, off = _run(tmp_path, monkeypatch, H._msg("回答です。"), "personal-off-u1")
-    assert "SHERPA_MCP_COVERAGE_NO_QUERY" not in off[0]["config"]
+    assert off[0]["mcp_context"] and "SHERPA_MCP_COVERAGE_NO_QUERY" not in off[0]["mcp_context"]
     (tmp_path / "on").mkdir()
     _, _, on = _run(tmp_path / "on", monkeypatch, H._msg("回答です。"), "personal-on-u1", personal=True)
-    assert 'SHERPA_MCP_COVERAGE_NO_QUERY = "1"' in on[0]["config"]
+    assert on[0]["mcp_context"]["SHERPA_MCP_COVERAGE_NO_QUERY"] == "1"

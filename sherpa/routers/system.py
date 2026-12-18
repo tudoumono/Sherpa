@@ -13,18 +13,14 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
-from sherpa import agent_constructs, chat_examples, keys, llm, model_catalog, required_tools, store
+from sherpa import agent_constructs, ai_targets, chat_examples, keys, llm, model_catalog, required_tools, store
 from sherpa.agents import (
     AGENT_PROVIDERS,
     _web_search_admin_allowed,
     provider_info,
 )
 from sherpa.deps import _current_user
-from sherpa.schemas import (
-    ConfigResponse,
-    SettingsResponse,
-    SettingsTestResponse,
-)
+from sherpa.api_models import system
 
 _log = logging.getLogger("sherpa")
 
@@ -162,6 +158,14 @@ def _public_settings(s: dict) -> dict:
 
 
 
+def _codex_choice(s: dict, sys_s: dict) -> tuple:
+    """Codex の接続先（`agent_constructs.codex_model_provider`）と、決められないときの例外（そのときの接続先は openai）。"""
+    try:
+        return agent_constructs.codex_model_provider(s, system_settings=sys_s), None
+    except agent_constructs.InvalidCodexModelProviderError as e:
+        return "openai", e
+
+
 def _codex_ollama_probe(s: dict, sys_s: dict, model: str | None) -> dict:
     """Codex(Ollama) の接続テスト。実行時（`providers._select_provider`）と同じ接続先の解決と許可の確認をしてから、Ollama の `/api/tags` でモデルが取得済みかを見る（タグ無しは `:latest` とみなす）。"""
     import json as _json
@@ -173,32 +177,31 @@ def _codex_ollama_probe(s: dict, sys_s: dict, model: str | None) -> dict:
                 "detail": "設定のローカルAIの接続先が許可されていません。設定画面で確認してください"}
     try:
         with llm.urlopen_no_redirect(llm.ollama_url(base, "/api/tags"), timeout=10) as r:
-            names = {m.get("name") for m in (_json.loads(r.read()).get("models") or [])
-                     if isinstance(m, dict)}
+            names = ai_targets.installed_names(_json.loads(r.read()))
     except Exception as e:
         return {"ok": False, "provider": "codex", "model": model,
                 "detail": f"ローカルAI（Ollama）に接続できません（{type(e).__name__}）"}
-    if model and model not in names and f"{model}:latest" not in names:
+    if not ai_targets.model_installed(model, names):
         return {"ok": False, "provider": "codex", "model": model,
                 "detail": f"ローカルAI（Ollama）にモデル {model} がありません（ollama pull で取得してください）"}
     return {"ok": True, "provider": "codex", "model": model,
             "detail": "接続OK（ローカルAI・codex login の状態は問いません）"}
 
-@settings_router.get("/config", tags=["設定"], response_model=ConfigResponse)
+@settings_router.get("/config", tags=["設定"], response_model=system.ConfigResponse)
 def config_get(request: Request):
     """利用可能な AI プロバイダ情報（現在の設定を踏まえた provider_info）を返す。"""
     u = _current_user(request)
     return provider_info(store.get_settings(u["uid"]))
 
 
-@settings_router.get("/settings", tags=["設定"], response_model=SettingsResponse)
+@settings_router.get("/settings", tags=["設定"], response_model=system.SettingsResponse)
 def settings_get(request: Request):
     """現在ユーザーの設定を返す（API キーは有無のみ・値は返さない）。"""
     u = _current_user(request)
     return _public_settings(store.get_settings(u["uid"]))
 
 
-@settings_router.put("/settings", tags=["設定"], response_model=SettingsResponse)
+@settings_router.put("/settings", tags=["設定"], response_model=system.SettingsResponse)
 def settings_put(req: SettingsReq, request: Request):
     """現在ユーザーの設定を更新する（未指定フィールドは変更しない）。
     `agent` は許可された頭脳のみ（閉じた頭脳は 422）。`ollama_url` は宛先ポリシー（loopback／中央の既定接続先／admin allowlist）に合わないと 422（到達可否の詳細は返さない）。管理画面で個人キーが許可されていない（`personal_api_keys_allowed` が偽）ときは、クラウド AI のキーを保存できず 422。
@@ -212,7 +215,7 @@ def settings_put(req: SettingsReq, request: Request):
             if getattr(req, _k) is not None:
                 raise HTTPException(422, "個人 API キーは無効化されています（管理者が中央設定でキーを管理します）")
     if req.agent and (req.agent not in AGENT_PROVIDERS or req.agent in _CLOSED_CHAT_AGENTS):
-        raise HTTPException(422, "agent は codex / simple のいずれか"
+        raise HTTPException(422, "agent は codex のみ"
                                  "（Gemini・AWS Bedrock・AI なしの定型応答はチャットでは廃止しました）")
     # 標準 MVP は 4 構成だけを見せる。env で有効化していない外部 AI は保存させない。
     if req.agent and agent_constructs.runtime_blocked(req.agent):
@@ -260,14 +263,28 @@ def _audit_settings_update(uid: str, fields: dict) -> None:
                 outcome="success")
 
 
-def _round_ollama_probe_detail(detail: str) -> str:
-    """`POST /settings/test`（provider=ollama）の失敗理由を丸める。Connection refused/timeout/reset/DNS 失敗の区別を出さない（内部ホスト/ポートの生死判別に使われないため）。認証失敗（401 相当）は詳細を残し、HTTP 応答が返った失敗（`graph_extract._http_detail` の `f"{e.code} ..."`／`HTTP {e.code}` 形式）は状態番号だけ残す。"""
+_OLLAMA_PROBE_CAUSES = (
+    (("name or service not known", "nodename nor servname", "gaierror", "getaddrinfo", "name resolution"),
+     "Ollama の接続先の名前からパソコンを見つけられません。接続先の綴りを確かめてください"),
+    (("refused",),
+     "Ollama に接続できません（接続を拒否されました）。相手で Ollama が起動しているかを確かめてください"),
+    (("timed out", "timeout"),
+     "Ollama から応答がありません（時間切れ）。接続先とファイアウォールを確かめてください"),
+)
+
+
+def _ollama_probe_detail(detail: str) -> str:
+    """`POST /settings/test`（provider=ollama）の失敗理由を、名前が引けない・接続を拒否された・時間切れの定型の文にする（許可済みの接続先だけがここへ来る）。認証失敗（401 相当）は元の理由を残し、HTTP 応答が返った失敗（`graph_extract._http_detail` の `f"{e.code} ..."`／`HTTP {e.code}` 形式）は状態番号だけ残す。"""
     if detail.startswith("401"):
         return detail
     m = re.match(r"(?:HTTP )?([1-5]\d\d)\b", detail)
     if m:
         return f"Ollama は応答しましたが、リクエストが失敗しました（HTTP {m.group(1)}）。モデルを取得済みか、接続先の設定を確認してください"
-    return "Ollama への接続に失敗しました（詳細は表示しません）"
+    low = detail.lower()
+    for words, text in _OLLAMA_PROBE_CAUSES:
+        if any(w in low for w in words):
+            return text
+    return "Ollama への接続に失敗しました"
 
 
 class TestReq(BaseModel):
@@ -277,7 +294,17 @@ class TestReq(BaseModel):
     # モデル名と接続先（kind/base_url/auth_header/api_version）の override はここに置かない。`/settings/test` はログイン済みなら誰でも呼べるため、任意の値を受けると実 probe への到達や中央キーの送信先指定に使われる。モデルは常に管理者の使えるモデル一覧の解決値で、接続先は保存済みの system_settings で probe する（入力中の接続先で試す機能は admin 専用の `POST /admin/settings/openai-endpoint-test`）。
 
 
-@settings_router.post("/settings/test", tags=["設定"], response_model=SettingsTestResponse)
+_INVALID_ENDPOINT_DETAIL = "接続先の設定が不正です。管理者に確認してください"
+
+
+def _no_openai_key_detail(sys_s: dict) -> str:
+    """OpenAI のキーが解決できないときの接続テストの文言（中央キーがあり接続先の保存値が不正なら接続先の不正として）。"""
+    if keys.central_key_on_invalid_endpoint(sys_s):
+        return _INVALID_ENDPOINT_DETAIL
+    return keys.NO_CENTRAL_KEY_MESSAGE
+
+
+@settings_router.post("/settings/test", tags=["設定"], response_model=system.SettingsTestResponse)
 def settings_test(req: TestReq, request: Request):
     """API キー/モデルの接続テスト（1 回だけ最小リクエスト）。保存はしない。入力中のキーで試せる。
     返値 `{ok, provider, model, detail}`。ok=False の detail に実エラー（401=認証/429=クォータ/モデル不明 等）を載せる。
@@ -298,7 +325,9 @@ def settings_test(req: TestReq, request: Request):
     if prov == "codex":  # Codex は CLI＝キー不要。CLI の有無とログイン状態を確認する（フル exec はしない）。
         import shutil
         import subprocess
-        model = model_catalog.resolve_model("codex", "codex", None, system_settings=sys_s)
+        # 実行時（`_select_provider`）と同じ共通 resolver を通す。モデル名は接続先ごとの値。
+        codex_provider_choice, choice_error = _codex_choice(s, sys_s)
+        model = model_catalog.codex_model(codex_provider_choice, sys_s)
         # `codex login status` はモデル名を見ないため、文法として不正なモデル名（`CodexProvider` が実行時に拒否する値）を先に共通文法で確認する。
         if model and not model_catalog.CODEX_MODEL_NAME_RE.fullmatch(model):
             return {"ok": False, "provider": "codex", "model": model,
@@ -308,11 +337,8 @@ def settings_test(req: TestReq, request: Request):
         # 接続先が Azure 等（`openai_endpoint_kind() != "openai"`）の Codex(OpenAI) 構成は、`codex login status` ではなく env のキーで接続する（`sandbox.py::_codex_clean_env`）。`_select_provider` と判定を共有するため `providers._codex_openai_compat_block_reason` を呼び、入力中の未保存キー（`req.openai_api_key`）も明示 override として渡す。
         # Codex(Ollama) 構成: サンドボックス無効時は `_select_provider` と同じく fail-closed にする。それ以外は `login status` を見る。
         from sherpa import llm as _llm
-        # 実行時（`_select_provider`）と同じ共通 resolver（`agent_constructs.codex_model_provider`）を通す。
-        try:
-            codex_provider_choice = agent_constructs.codex_model_provider(s, system_settings=sys_s)
-        except agent_constructs.InvalidCodexModelProviderError as e:
-            return {"ok": False, "provider": "codex", "model": model, "detail": str(e)}
+        if choice_error is not None:
+            return {"ok": False, "provider": "codex", "model": model, "detail": str(choice_error)}
         # Ollama 分岐を先に見る（`_select_provider` と同じ順序）。先に `openai_endpoint_kind` を評価すると、OpenAI 系設定の型破損で ValueError になり接続テストが偽陰性になる。
         if codex_provider_choice == "ollama":
             from sherpa.providers import _codex_ollama_sandbox_disabled_reason
@@ -321,13 +347,10 @@ def settings_test(req: TestReq, request: Request):
                 return {"ok": False, "provider": "codex", "model": model, "detail": sandbox_reason}
             # Codex(Ollama) は codex login を使わないため、実行時と同じ接続先へ届くか・モデルがあるかを確かめる。
             return _codex_ollama_probe(s, sys_s, model)
-        else:
-            # `sys_s` の openai_endpoint_kind/openai_base_url は JSONB で非文字列の破損値がありうる。`openai_endpoint_kind()` は型検査で ValueError を出しうるため、ここで捕捉して正直な失敗にする。
-            try:
-                _codex_kind = _llm.openai_endpoint_kind(sys_s)
-            except ValueError:
-                return {"ok": False, "provider": "codex", "model": model,
-                        "detail": "接続先の設定が不正です。管理者に確認してください"}
+        # 接続先の判定は種別の分岐より前に `keys.openai_key_target` だけで行う。
+        if keys.openai_key_target(sys_s) is None:
+            return {"ok": False, "provider": "codex", "model": model, "detail": _INVALID_ENDPOINT_DETAIL}
+        _codex_kind = _llm.openai_endpoint_kind(sys_s)
         if _codex_kind != "openai":
             from sherpa.providers import _codex_openai_compat_block_reason
             probe_settings = {**s, "openai_api_key": req.openai_api_key or s.get("openai_api_key")}
@@ -339,7 +362,7 @@ def settings_test(req: TestReq, request: Request):
             # 形式確認だけでは実失敗（キー無効・デプロイ名不在・権限不足・DNS 不到達）を「接続OK」と誤表示するため、実際に 1 回だけ最小リクエストする（Codex CLI は起動せず、Codex が使うのと同じ base_url/キー/デプロイ名への直接プローブ。`graph_extract._probe` が他プロバイダと共有する唯一の実 HTTP 経路）。Codex CLI 経由の生死判定は `make azure-smoke ARGS="--codex"`。
             try:
                 keys.selected_cloud_provider(sys_s, strict=True)  # 入力中のキーでも廃止済み保存値では送信しない。
-                resolved_key = probe_settings["openai_api_key"] or keys.resolve_api_key(
+                resolved_key = req.openai_api_key or keys.resolve_api_key(
                     "openai", s, system_settings=sys_s, strict=True)
             except keys.InvalidCloudProviderConfigError as e:
                 return {"ok": False, "provider": "codex", "model": model, "detail": str(e)}
@@ -357,6 +380,8 @@ def settings_test(req: TestReq, request: Request):
         return {"ok": ok, "provider": "codex", "model": model, "detail": detail}
     if prov == "openai":
         model = model_catalog.resolve_model("openai", "chat", None, system_settings=sys_s)
+        if keys.openai_key_target(sys_s) is None:
+            return {"ok": False, "provider": "openai", "model": model, "detail": _INVALID_ENDPOINT_DETAIL}
         # この直後の probe（実 API 呼び出し）に使うため strict=True で解決する（課金を伴う接続テストを寛容なキー解決で実送信しない）。
         try:
             keys.selected_cloud_provider(sys_s, strict=True)  # 入力中のキーでも廃止済み保存値では送信しない。
@@ -381,11 +406,10 @@ def settings_test(req: TestReq, request: Request):
     else:
         raise HTTPException(422, "provider は openai / ollama / codex のいずれか")
     if prov == "openai" and not cfg.get("key"):
-        return {"ok": False, "provider": prov, "model": cfg["model"], "detail": keys.NO_CENTRAL_KEY_MESSAGE}
+        return {"ok": False, "provider": prov, "model": cfg["model"], "detail": _no_openai_key_detail(sys_s)}
     ok, detail = graph_extract._probe(cfg)
     if prov == "ollama" and not ok:
-        # Connection refused/timeout/reset/DNS の区別を出さない（401 相当の認証失敗だけ区別を残す）。
-        detail = _round_ollama_probe_detail(detail)
+        detail = _ollama_probe_detail(detail)
     return {"ok": ok, "provider": prov, "model": cfg["model"],
             "detail": "接続OK" if ok else detail}
 
@@ -414,14 +438,14 @@ def healthz():
     # schema が ready のたびに env→system_settings のシードを再試行する（冪等・single-flight）
     if store.schema_ready() and _seed_retry_inflight.acquire(blocking=False):
         try:
-            from sherpa import api as _api  # 循環回避のため関数内 import
-            _api._seed_settings_from_env()
-            _api._seed_ollama_url_from_env()
-            _api._seed_openai_endpoint_from_env()
-            _api._seed_depth_profile_from_env()
-            _api._seed_screen_settings_from_env()
-            _api._seed_user_agent_from_env()
-            _api._seed_vlm_ollama_url_from_env()
+            from sherpa.startup import env_seed, env_seed_prefs  # 循環回避のため関数内 import
+            env_seed._seed_settings_from_env()
+            env_seed._seed_ollama_url_from_env()
+            env_seed._seed_openai_endpoint_from_env()
+            env_seed_prefs._seed_depth_profile_from_env()
+            env_seed_prefs._seed_screen_settings_from_env()
+            env_seed_prefs._seed_user_agent_from_env()
+            env_seed._seed_vlm_ollama_url_from_env()
             model_catalog.seed_catalog_once()
         except Exception:
             pass

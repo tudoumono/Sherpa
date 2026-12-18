@@ -13,6 +13,8 @@ import pathlib
 import stat
 import tempfile
 
+import pytest
+
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 from sherpa import agents as A          # noqa: E402
 from sherpa.providers.codex import sandbox as SB  # noqa: E402
@@ -161,6 +163,51 @@ def test_marp_bin_autodetect_repo_or_none(monkeypatch):
 
 
 # ===== env 配線ヘルパ: _detect_chrome_path =====
+
+@pytest.fixture(autouse=True)
+def _no_app_playwright_dir(monkeypatch, tmp_path):
+    """アプリのフォルダの tools/ms-playwright は、試験ごとの空の置き場に差し替える（チェックアウトの中身に依らない）。"""
+    monkeypatch.setattr(SB, "_app_playwright_dir", lambda: tmp_path / "no-app-playwright")
+
+
+def test_chrome_path_prefers_app_dir_over_unreadable_home(monkeypatch, tmp_path):
+    """systemd の unit の利用者（ホームが見えない）でも、アプリの tools/ms-playwright の Chromium を見つける。"""
+    app = tmp_path / "app-playwright"
+    _make_exec(_mk(app / "chromium-1300" / "chrome-linux64") / "chrome")
+    home = tmp_path / "home"
+    cache = _mk(home / ".cache")
+    _make_exec(_mk(cache / "ms-playwright" / "chromium-1400" / "chrome-linux64") / "chrome")
+    monkeypatch.delenv("CHROME_PATH", raising=False)
+    monkeypatch.delenv("CHROMIUM_PATH", raising=False)
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setattr(SB, "_app_playwright_dir", lambda: app)
+    cache.chmod(0)
+    try:
+        got = SB._detect_chrome_path()
+    finally:
+        cache.chmod(0o755)
+    assert got is not None and got.endswith("chromium-1300/chrome-linux64/chrome")
+
+
+def test_chrome_path_unreadable_home_is_skipped_not_raised(monkeypatch, tmp_path):
+    """ホームの置き場が読めないとき（PermissionError）は飛ばして None を返す（書き出しの例外にしない）。"""
+    home = tmp_path / "home"
+    cache = _mk(home / ".cache")
+    monkeypatch.delenv("CHROME_PATH", raising=False)
+    monkeypatch.delenv("CHROMIUM_PATH", raising=False)
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    monkeypatch.setenv("HOME", str(home))
+    real_glob = pathlib.Path.glob
+
+    def _denied(self, pattern):
+        if str(self).startswith(str(cache)):
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_glob(self, pattern)
+
+    monkeypatch.setattr(pathlib.Path, "glob", _denied)
+    assert SB._detect_chrome_path() is None
+
 
 def test_chrome_path_env_honored(monkeypatch):
     with tempfile.TemporaryDirectory() as td:

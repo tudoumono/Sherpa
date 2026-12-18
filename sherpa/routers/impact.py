@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from sherpa import scope as scope_mod
 from sherpa import scope_infer
 from sherpa.deps import SCOPE_WALK_TIMEOUT_MESSAGE, _WORLD_PATTERN, _current_user, _resolve_world
-from sherpa.schemas import ScopesResponse
+from sherpa.api_models import folders
 
 # router に tags を持たせない（各デコレータの tags と二重になりルート表 golden が一致しなくなる）。
 impact_router = APIRouter()
@@ -22,7 +22,7 @@ def _etag_matches(header: str | None, etag: str) -> bool:
     return any(t.strip() in ("*", etag, "W/" + etag) for t in header.split(","))
 
 
-@impact_router.get("/scopes", tags=["範囲"], response_model=ScopesResponse)
+@impact_router.get("/scopes", tags=["範囲"], response_model=folders.ScopesResponse)
 def scopes(request: Request, response: Response, world: str | None = Query(None, pattern=_WORLD_PATTERN)):
     """範囲セレクタ用のツリー。world のフォルダ prefix（件数つき）を返す。取り込みの台帳から出し、台帳が無いときだけ資料フォルダを（期限つきで）歩く。
     台帳の変更印から作る ETag を付け、`If-None-Match` が一致すれば本文を作らず 304 を返す（`Cache-Control: private, no-cache`＝毎回確かめる）。"""

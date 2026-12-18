@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -247,6 +248,7 @@ def test_collector_propagates_docker_failure(tmp_path: Path):
     assert not (dest / "PACKAGES").exists()
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="閉域キットを作るスクリプトは Linux 専用")
 def test_base_closure_packages_rejects_shell_metacharacters_and_accepts_names(tmp_path: Path):
     """BASE_CLOSURE_PACKAGES は docker の bash -c 文字列に埋め込まれるため、メタ文字を含む値は拒否する。"""
     marker = tmp_path / "PWNED"

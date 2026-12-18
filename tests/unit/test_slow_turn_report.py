@@ -7,6 +7,7 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+from tests._replace_row import offline_row
 
 pytestmark = pytest.mark.unit
 
@@ -55,7 +56,7 @@ def ledger_world():
     from sherpa import store
     wid = "slowledger_" + uuid.uuid4().hex[:8]
     yield wid
-    store.replace_documents(wid, [])
+    store.replace_documents(wid, [], row=offline_row(wid))
     with store._connect() as c:
         c.execute("DELETE FROM ingest_runs WHERE version=%s", (wid,))
 
@@ -71,7 +72,7 @@ def test_ledger_section_tells_whether_listing_walks_and_hides_names(ledger_world
     assert R.ledger_status(ledger_world)["listing"] == "walk"          # 台帳が空
 
     store.replace_documents(ledger_world, [_row("secretsys/src/SECRETPROG.cbl"),
-                                           _row("secretsys/src/SECRETX.cbl", None, None, "unreadable")])
+                                           _row("secretsys/src/SECRETX.cbl", None, None, "unreadable")], row=offline_row(ledger_world))
     run = store.start_ingest_run(ledger_world)
     store.finish_ingest_run(run["id"], status="failed", extraction_snapshot={"flags": [
         {"doc": "secretsys/src/SECRETBAD.cbl", "action": "blocked", "reason": "unreadable_code_file"},
@@ -87,7 +88,7 @@ def test_ledger_section_tells_whether_listing_walks_and_hides_names(ledger_world
     assert R.ledger_status(ledger_world)["runs"][0]["status"] == "failed（low_disk）"
 
     store.replace_documents(ledger_world, [_row("secretsys/src/SECRETPROG.cbl"),
-                                           _row("secretsys/src/SECRETNOEXT", None, None, "unreadable")])
+                                           _row("secretsys/src/SECRETNOEXT", None, None, "unreadable")], row=offline_row(ledger_world))
     got = R.ledger_status(ledger_world)
     assert got["listing"] == "ledger" and got["not_completable"] == 1   # 名前で種類を補えない行が 1 件あっても台帳から出す
 
@@ -120,12 +121,9 @@ def test_degrade_reasons_are_counted_per_day_and_tool_once():
 
 
 @pytest.fixture
-def embed_settings():
+def embed_settings(monkeypatch):
     from sherpa import store
-    before = store.get_system_settings()
-    keys = ("embed_provider", "ollama_url")
-    yield lambda **kv: store.set_system_settings("admin", kv)
-    store.set_system_settings("admin", {k: before.get(k) for k in keys})
+    return lambda **kv: monkeypatch.setattr(store, "get_system_settings", lambda **kw: dict(kv))
 
 
 def test_embed_trial_reports_failure_kind_without_the_address(embed_settings, monkeypatch):
@@ -134,6 +132,7 @@ def test_embed_trial_reports_failure_kind_without_the_address(embed_settings, mo
         monkeypatch.delenv(k, raising=False)
     monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)
     embed_settings(embed_provider="ollama", ollama_url="http://127.0.0.1:9")
+    monkeypatch.setattr("sherpa.embeddings._sleep", lambda wait: None)   # 再送の待ちで時間を使わない
     got = R.embed_trial()
     assert got["provider"] == "ollama" and got["url_kind"] == "loopback" and got["proxy_env"] is False
     assert got["result"] == "failed" and got["error_type"]
@@ -159,7 +158,7 @@ def test_rg_on_ledger_files_reads_only_source_and_unknown_kinds(ledger_world, tm
     store.replace_documents(ledger_world, [_row("secretsys/src/SECRETPROG.cbl"),
                                            _row("secretsys/src/SECRETNOEXT", None, None, "unreadable"),
                                            _row("secretsys/doc/SECRETSPEC.docx", "Word", "office"),
-                                           _row("secretsys/SECRETPKG.zip/SECRETIN.cbl")])
+                                           _row("secretsys/SECRETPKG.zip/SECRETIN.cbl")], row=offline_row(ledger_world))
     got = R.rg_ledger_files(ledger_world, rg, root, 30, archives)
     assert got["files"] == 3 and got["done"] is True and got["unreadable"] is False   # アーカイブの中は展開先から読む
     row = {"world": "W1", "place": "原本", "fs": "ext4", "network": False, "rg": {"seconds": 1.0, "done": True},

@@ -1,0 +1,383 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "税率 <em>TAX-RATE</em>",
+       "keyword_match": true,
+       "matched_fields": [
+        "text"
+       ],
+       "fragment": true
+      },
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "line": 3,
+       "text": "夜間バッチで TAX-RATE を読み込む。",
+       "keyword_match": true,
+       "fragment": true
+      }
+     ],
+     "mode_used": "keyword",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す",
+     "degrade_reason": "hybrid_query_failed"
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysB/docs/運用手順.md"
+    ],
+    [
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       7,
+       7
+      ],
+      "quote": "税率 <em>TAX-RATE</em>",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysB/docs/運用手順.md",
+      "span": [
+       3,
+       3
+      ],
+      "quote": "夜間バッチで TAX-RATE を読み込む。",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "hits": [],
+     "mode_used": "vector",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す",
+     "degrade_reason": "es_query_failed"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "hits": [],
+     "mode_used": "hybrid",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す",
+     "degrade_reason": "hybrid_query_failed"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "http",
+   "http://ollama-fake.test:11434/v1/embeddings",
+   {
+    "model": "bge-m3",
+    "input": [
+     "TAX-RATE"
+    ],
+    "encoding_format": "base64"
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "bm25",
+   {
+    "size": 45,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ],
+      "filter": []
+     }
+    },
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "knn",
+   {
+    "size": 45,
+    "query": {
+     "knn": {
+      "field": "embedding",
+      "query_vector": [
+       3,
+       -127,
+       2,
+       -101
+      ],
+      "k": 45,
+      "num_candidates": 225,
+      "filter": []
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "http",
+   "http://ollama-fake.test:11434/v1/embeddings",
+   {
+    "model": "bge-m3",
+    "input": [
+     "TAX-RATE"
+    ],
+    "encoding_format": "base64"
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "knn",
+   {
+    "size": 45,
+    "knn": {
+     "field": "embedding",
+     "query_vector": [
+      3,
+      -127,
+      2,
+      -101
+     ],
+     "k": 45,
+     "num_candidates": 475,
+     "filter": []
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "http",
+   "http://ollama-fake.test:11434/v1/embeddings",
+   {
+    "model": "bge-m3",
+    "input": [
+     "TAX-RATE"
+    ],
+    "encoding_format": "base64"
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "bm25",
+   {
+    "size": 45,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ],
+      "filter": []
+     }
+    },
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "knn",
+   {
+    "size": 45,
+    "query": {
+     "knn": {
+      "field": "embedding",
+      "query_vector": [
+       3,
+       -127,
+       2,
+       -101
+      ],
+      "k": 45,
+      "num_candidates": 225,
+      "filter": []
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ]
+ ],
+ "logs": []
+}

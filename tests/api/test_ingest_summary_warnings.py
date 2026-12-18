@@ -7,7 +7,7 @@ UI（web/ingest.js summaryNote）はこのフィールド名/reason prefix に�
 monkeypatch＝DB 不要。
 
 `_ingest_summary(wid, row)` は呼び出し元が取得済みの world 行を受け取り、
-`corpus_docs.scan_report`／`graph_view`／`es_index.count` を一切呼ばない。最新 run の要約は
+`corpus_docs.scan_report`／`graph_view`／`es.indices.count` を一切呼ばない。最新 run の要約は
 `store.get_latest_run_status`（狭い SELECT）から読み、DB 例外は握りつぶさず伝播させる
 （全ゼロへ縮退して「集計できた」ように見せない・明示エラー）。
 """
@@ -16,7 +16,8 @@ from __future__ import annotations
 import pytest
 
 from _run_status_view import status_view
-from sherpa import api, store
+from sherpa import store
+from sherpa.routers.world_admin import run_summary
 
 
 @pytest.fixture(autouse=True)
@@ -42,7 +43,7 @@ def test_warn_flags_surface_as_last_run_warnings(monkeypatch):
     monkeypatch.setattr(store, "get_latest_run_status", lambda wid, limit=200: status_view(run))
     monkeypatch.setattr(store, "get_latest_published_run_summary", lambda wid: None)
     monkeypatch.setattr(store, "get_latest_es_run_summary", lambda wid: None)
-    s = api._ingest_summary("w", _ROW)
+    s = run_summary._ingest_summary("w", _ROW)
     assert s["last_run_status"] == "auto_published_with_flags"
     assert s["last_run_warnings"] == ["es_index_failed:bulk_failed",
                                       "graph_reflect_failed:Neo4jError",
@@ -55,7 +56,7 @@ def test_non_dict_snapshot_does_not_break_summary(monkeypatch):
     monkeypatch.setattr(store, "get_latest_run_status", lambda wid, limit=200: status_view(run))
     monkeypatch.setattr(store, "get_latest_published_run_summary", lambda wid: None)
     monkeypatch.setattr(store, "get_latest_es_run_summary", lambda wid: None)
-    s = api._ingest_summary("w", _ROW)
+    s = run_summary._ingest_summary("w", _ROW)
     assert s["last_run_status"] == "auto_published"
     assert s["last_run_warnings"] == []
 
@@ -70,7 +71,7 @@ def test_store_failure_propagates_as_explicit_error(monkeypatch):
     monkeypatch.setattr(store, "get_latest_published_run_summary", lambda wid: None)
     monkeypatch.setattr(store, "get_latest_es_run_summary", lambda wid: None)
     try:
-        api._ingest_summary("w", _ROW)
+        run_summary._ingest_summary("w", _ROW)
     except RuntimeError as e:
         assert str(e) == "db down"
     else:
@@ -82,6 +83,6 @@ def test_no_runs_yields_none_and_empty(monkeypatch):
     monkeypatch.setattr(store, "get_latest_run_status", lambda wid, limit=200: None)
     monkeypatch.setattr(store, "get_latest_published_run_summary", lambda wid: None)
     monkeypatch.setattr(store, "get_latest_es_run_summary", lambda wid: None)
-    s = api._ingest_summary("w", _ROW)
+    s = run_summary._ingest_summary("w", _ROW)
     assert s["last_run_status"] is None
     assert s["last_run_warnings"] == []

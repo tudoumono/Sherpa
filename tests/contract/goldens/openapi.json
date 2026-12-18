@@ -7,6 +7,11 @@
             "title": "Count",
             "type": "integer"
           },
+          "ext_audit_write_failures": {
+            "default": 0,
+            "title": "Ext Audit Write Failures",
+            "type": "integer"
+          },
           "limit": {
             "title": "Limit",
             "type": "integer"
@@ -428,6 +433,11 @@
       },
       "AdminUserCreateResponse": {
         "properties": {
+          "audit_recorded": {
+            "default": true,
+            "title": "Audit Recorded",
+            "type": "boolean"
+          },
           "ok": {
             "title": "Ok",
             "type": "boolean"
@@ -445,6 +455,11 @@
       },
       "AdminUserImportResponse": {
         "properties": {
+          "audit_recorded": {
+            "default": true,
+            "title": "Audit Recorded",
+            "type": "boolean"
+          },
           "created": {
             "title": "Created",
             "type": "integer"
@@ -466,6 +481,11 @@
       },
       "AdminUserPatchResponse": {
         "properties": {
+          "audit_recorded": {
+            "default": true,
+            "title": "Audit Recorded",
+            "type": "boolean"
+          },
           "ok": {
             "title": "Ok",
             "type": "boolean"
@@ -1143,11 +1163,6 @@
             "title": "Doc Focus",
             "type": "boolean"
           },
-          "knowledge": {
-            "default": true,
-            "title": "Knowledge",
-            "type": "boolean"
-          },
           "layer": {
             "default": "both",
             "enum": [
@@ -1183,6 +1198,11 @@
           "personal": {
             "default": false,
             "title": "Personal",
+            "type": "boolean"
+          },
+          "scope_all": {
+            "default": false,
+            "title": "Scope All",
             "type": "boolean"
           },
           "scope_paths": {
@@ -1262,6 +1282,17 @@
           "conversation_id": {
             "title": "Conversation Id",
             "type": "integer"
+          },
+          "scope_all": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope All"
           },
           "scope_paths": {
             "anyOf": [
@@ -1390,7 +1421,7 @@
         "type": "object"
       },
       "ConnectivityCheckResponse": {
-        "description": "つながりの確認の結果（POST /admin/connectivity/check）。",
+        "description": "実際に送る確認の結果（POST /admin/connectivity/check）。",
         "properties": {
           "paths": {
             "items": {
@@ -1664,88 +1695,8 @@
         "title": "DiskEstimateReq",
         "type": "object"
       },
-      "ExtAnswerReq": {
-        "additionalProperties": false,
-        "properties": {
-          "query": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Query",
-            "type": "string"
-          },
-          "scope_paths": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Scope Paths",
-            "type": "array"
-          },
-          "world": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "World",
-            "type": "string"
-          }
-        },
-        "required": [
-          "world",
-          "query"
-        ],
-        "title": "ExtAnswerReq",
-        "type": "object"
-      },
-      "ExtAnswerRes": {
-        "properties": {
-          "answer": {
-            "title": "Answer",
-            "type": "string"
-          },
-          "elapsed_ms": {
-            "title": "Elapsed Ms",
-            "type": "integer"
-          },
-          "sources": {
-            "items": {
-              "$ref": "#/components/schemas/ExtSourceItem"
-            },
-            "title": "Sources",
-            "type": "array"
-          },
-          "tool_calls": {
-            "title": "Tool Calls",
-            "type": "integer"
-          },
-          "unconfirmed": {
-            "title": "Unconfirmed",
-            "type": "boolean"
-          },
-          "unconfirmed_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unconfirmed Reason"
-          }
-        },
-        "required": [
-          "answer",
-          "sources",
-          "unconfirmed",
-          "tool_calls",
-          "elapsed_ms"
-        ],
-        "title": "ExtAnswerRes",
-        "type": "object"
-      },
       "ExtCapabilities": {
         "properties": {
-          "answer": {
-            "$ref": "#/components/schemas/ExtCapability"
-          },
           "codex_jobs": {
             "$ref": "#/components/schemas/ExtCapability"
           },
@@ -1761,7 +1712,6 @@
         },
         "required": [
           "search",
-          "answer",
           "codex_jobs",
           "embed",
           "convert"
@@ -1833,6 +1783,17 @@
             "title": "Answer",
             "type": "string"
           },
+          "completion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion"
+          },
           "elapsed_ms": {
             "title": "Elapsed Ms",
             "type": "integer"
@@ -1854,6 +1815,17 @@
             "title": "Sources",
             "type": "array"
           },
+          "stop_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Kind"
+          },
           "unconfirmed_items": {
             "items": {
               "$ref": "#/components/schemas/ExtCodexJobUnconfirmedItem"
@@ -1873,6 +1845,17 @@
       },
       "ExtCodexJobStatusRes": {
         "properties": {
+          "completion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion"
+          },
           "created_at": {
             "title": "Created At",
             "type": "string"
@@ -1917,6 +1900,17 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "stop_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Kind"
           }
         },
         "required": [
@@ -1952,6 +1946,11 @@
             "minLength": 1,
             "title": "Query",
             "type": "string"
+          },
+          "scope_all": {
+            "default": false,
+            "title": "Scope All",
+            "type": "boolean"
           },
           "scope_paths": {
             "items": {
@@ -3130,6 +3129,11 @@
             "title": "Query",
             "type": "string"
           },
+          "scope_all": {
+            "default": false,
+            "title": "Scope All",
+            "type": "boolean"
+          },
           "scope_paths": {
             "items": {
               "type": "string"
@@ -3810,6 +3814,92 @@
         "title": "LoginReq",
         "type": "object"
       },
+      "OcrRemaining": {
+        "description": "資料フォルダの OCR の残り（`GET /worlds/{wid}/status` の `ocr_remaining`）。数字と状態だけで、文言は画面が組む。\n`counted`＝false は数えられなかった（ほかの欄は既定値）。`shown`＝false は段を出さない（OCR が切で、一度も使っていない資料フォルダ）。\n`scan_pages`/`embedded_images`＝種類ごとのまだ読む残り。`done`＝読み終えた件数。`failed`＝読めなかった件数（失敗・試す回数を使い切った）。\n`counting`＝展開の回が数えている途中。`workers`＝動いている OCR のワーカーの本数。\n`seconds_per_item`＝この機械の最近の実績の 1 枚の平均秒（実績が `min_samples` 枚に届かなければ None）。\n`eta_seconds`＝残りの件数 × 1 枚の平均秒 ÷ ワーカーの本数（OCR が切・ワーカーが 0 本・平均が無いときは None）。",
+        "properties": {
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          },
+          "counting": {
+            "default": false,
+            "title": "Counting",
+            "type": "boolean"
+          },
+          "done": {
+            "default": 0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "embedded_images": {
+            "default": 0,
+            "title": "Embedded Images",
+            "type": "integer"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds"
+          },
+          "failed": {
+            "default": 0,
+            "title": "Failed",
+            "type": "integer"
+          },
+          "min_samples": {
+            "default": 0,
+            "title": "Min Samples",
+            "type": "integer"
+          },
+          "samples": {
+            "default": 0,
+            "title": "Samples",
+            "type": "integer"
+          },
+          "scan_pages": {
+            "default": 0,
+            "title": "Scan Pages",
+            "type": "integer"
+          },
+          "seconds_per_item": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Per Item"
+          },
+          "shown": {
+            "default": false,
+            "title": "Shown",
+            "type": "boolean"
+          },
+          "workers": {
+            "default": 0,
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "counted"
+        ],
+        "title": "OcrRemaining",
+        "type": "object"
+      },
       "OkResponse": {
         "description": "`{\"ok\": true}` のみを返すエンドポイント共通形。",
         "properties": {
@@ -3837,6 +3927,18 @@
               }
             ],
             "title": "Ollama Url"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "pattern": "^embed$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
           }
         },
         "title": "OllamaTestReq",
@@ -4304,6 +4406,17 @@
               "type": "string"
             },
             "title": "Copy Paths",
+            "type": "array"
+          },
+          "name_rules": {
+            "default": [],
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Name Rules",
             "type": "array"
           },
           "path_aliases": {
@@ -4988,17 +5101,6 @@
             ],
             "title": "Codex Session Retention Days"
           },
-          "codex_worker_model": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Codex Worker Model"
-          },
           "depth_base_codex_reasoning": {
             "anyOf": [
               {
@@ -5023,32 +5125,6 @@
             ],
             "title": "Depth Base Grep Max Hits"
           },
-          "depth_base_impact_depth": {
-            "anyOf": [
-              {
-                "maximum": 64.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Depth Base Impact Depth"
-          },
-          "depth_base_qa_max_hits": {
-            "anyOf": [
-              {
-                "maximum": 1000.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Depth Base Qa Max Hits"
-          },
           "depth_base_read_window": {
             "anyOf": [
               {
@@ -5062,18 +5138,16 @@
             ],
             "title": "Depth Base Read Window"
           },
-          "depth_base_troubleshoot_depth": {
+          "embed_batch_size": {
             "anyOf": [
               {
-                "maximum": 16.0,
-                "minimum": 1.0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Depth Base Troubleshoot Depth"
+            "title": "Embed Batch Size"
           },
           "embed_dim": {
             "anyOf": [
@@ -5110,6 +5184,17 @@
             ],
             "title": "Embed Provider"
           },
+          "embed_request_timeout_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embed Request Timeout S"
+          },
           "legacy_backend": {
             "anyOf": [
               {
@@ -5120,19 +5205,6 @@
               }
             ],
             "title": "Legacy Backend"
-          },
-          "max_review_rounds": {
-            "anyOf": [
-              {
-                "maximum": 32.0,
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Review Rounds"
           },
           "model_catalog": {
             "anyOf": [
@@ -5175,6 +5247,17 @@
               }
             ],
             "title": "Ollama Allowlist"
+          },
+          "ollama_embed_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ollama Embed Url"
           },
           "ollama_url": {
             "anyOf": [
@@ -5242,6 +5325,19 @@
             ],
             "title": "Openai Endpoint Kind"
           },
+          "pdf_image_section_pages": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdf Image Section Pages"
+          },
           "personal_api_keys_allowed": {
             "anyOf": [
               {
@@ -5263,17 +5359,6 @@
               }
             ],
             "title": "Rag Llm Render"
-          },
-          "research_default_provider": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Research Default Provider"
           },
           "user_api_keys_allowed": {
             "anyOf": [
@@ -5928,28 +6013,6 @@
             ],
             "title": "Depth Escalated Turns"
           },
-          "duplicate_tool_call_total": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Duplicate Tool Call Total"
-          },
-          "duplicate_tool_call_turns": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Duplicate Tool Call Turns"
-          },
           "graph_reingest_required_turns": {
             "anyOf": [
               {
@@ -5964,6 +6027,28 @@
           "provider": {
             "title": "Provider",
             "type": "string"
+          },
+          "repeated_tool_call_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeated Tool Call Total"
+          },
+          "repeated_tool_call_turns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeated Tool Call Turns"
           },
           "search_truncated_total": {
             "anyOf": [
@@ -6061,8 +6146,8 @@
           "search_truncated_total",
           "auto_continues_turns",
           "auto_continues_total",
-          "duplicate_tool_call_turns",
-          "duplicate_tool_call_total",
+          "repeated_tool_call_turns",
+          "repeated_tool_call_total",
           "backend_unavailable_fulltext_turns",
           "backend_unavailable_graph_turns",
           "graph_reingest_required_turns",
@@ -7874,6 +7959,11 @@
             "title": "Ok",
             "type": "boolean"
           },
+          "physical_deleted": {
+            "default": true,
+            "title": "Physical Deleted",
+            "type": "boolean"
+          },
           "rel_path": {
             "title": "Rel Path",
             "type": "string"
@@ -7980,8 +8070,15 @@
       "WorkspaceSearchHit": {
         "properties": {
           "line": {
-            "title": "Line",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
           },
           "match": {
             "title": "Match",
@@ -7994,11 +8091,21 @@
           "text": {
             "title": "Text",
             "type": "string"
+          },
+          "where": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Where"
           }
         },
         "required": [
           "rel_path",
-          "line",
           "text",
           "match"
         ],
@@ -8021,6 +8128,14 @@
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "unsearched": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Unsearched",
+            "type": "array"
           }
         },
         "required": [
@@ -8579,7 +8694,7 @@
         "type": "object"
       },
       "WorldResolveSettingsResponse": {
-        "description": "資料フォルダの解決範囲の設定（GET/PUT /worlds/{wid}/resolve-settings）。\n\n`copy_paths`＝COPY の取り込み元の場所（優先順・資料フォルダの root からの相対パス）。`path_aliases`＝パスの別名 → 場所。\n`warnings` は資料フォルダの中に見つからない場所（保存は止めない）。`changed` は PUT で内容が変わったか\n（変わると資料フォルダ全体を取り込み直す）。`refresh_started` は PUT でその取り込み直しを起こせたか（false で changed なら別の処理が実行中＝更新待ち）。GET では常に false。",
+        "description": "資料フォルダの解決範囲の設定（GET/PUT /worlds/{wid}/resolve-settings）。\n\n`copy_paths`＝COPY の取り込み元の場所（優先順・資料フォルダの root からの相対パス）。`path_aliases`＝パスの別名 → 場所。`name_rules`＝名前の対応（順序付きの `{from, to}`）。\n`warnings` は資料フォルダの中に見つからない場所（保存は止めない）。`changed` は PUT で内容が変わったか\n（変わると資料フォルダ全体を取り込み直す）。`refresh_started` は PUT でその取り込み直しを起こせたか（false で changed なら別の処理が実行中＝更新待ち）。GET では常に false。",
         "properties": {
           "changed": {
             "title": "Changed",
@@ -8590,6 +8705,16 @@
               "type": "string"
             },
             "title": "Copy Paths",
+            "type": "array"
+          },
+          "name_rules": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Name Rules",
             "type": "array"
           },
           "note": {
@@ -8628,6 +8753,7 @@
           "world_id",
           "copy_paths",
           "path_aliases",
+          "name_rules",
           "warnings",
           "changed",
           "refresh_started",
@@ -8874,6 +9000,9 @@
             ],
             "title": "Last Synced At"
           },
+          "ocr_remaining": {
+            "$ref": "#/components/schemas/OcrRemaining"
+          },
           "office_failed": {
             "title": "Office Failed",
             "type": "integer"
@@ -9043,7 +9172,8 @@
           "label",
           "root_path",
           "last_synced_at",
-          "resolve_settings_pending"
+          "resolve_settings_pending",
+          "ocr_remaining"
         ],
         "title": "WorldStatusResponse",
         "type": "object"
@@ -9257,7 +9387,7 @@
     },
     "/admin/audit": {
       "get": {
-        "description": "監査ログを閲覧する（管理者のみ）。actor/action/resource 等で絞り込める。閲覧自体が `admin.audit_viewed` として記録される（記録できなければ応答しない）。",
+        "description": "監査ログを閲覧する（管理者のみ）。actor/action/resource 等で絞り込める。閲覧自体が `admin.audit_viewed` として記録される（記録できなければ応答しない）。\n`ext_audit_write_failures` は外部 API の監査行を書けなかった件数（サーバー起動後の累計）。0 でなければ監査ログに欠けがある。",
         "operationId": "admin_audit_list_admin_audit_get",
         "parameters": [
           {
@@ -10039,7 +10169,7 @@
     },
     "/admin/health": {
       "get": {
-        "description": "コンポーネント別の健全性詳細を返す（システム状態画面用・admin 専用）。\n認証 DB に到達できないときは詳細（DSN 等）を返さず 503 のみ返す。AI（openai/ollama/codex）は、この管理者本人が設定画面で入れた API キーも含めて実際に 1 回だけ接続確認した結果を返し、登録 world への ES/グラフ検索テストも含む（結果は利用者ごとに 60 秒キャッシュされ、「再チェック」は `force=True` で最新化する）。",
+        "description": "コンポーネント別の健全性詳細を返す（システム状態画面用・admin 専用）。\n認証 DB に到達できないときは詳細（DSN 等）を返さず 503 のみ返す。AI（回答の AI・Codex・埋め込み）は、システムの設定で用途ごとが使う接続先・モデル・キーを軽く確認した結果（AI へは送らない）、登録 world への ES/グラフの 1 件読みも含む（結果は利用者ごとに 60 秒キャッシュされ、「再チェック」は `force=True` で最新化する）。",
         "operationId": "admin_health_admin_health_get",
         "parameters": [
           {
@@ -10329,7 +10459,7 @@
         ]
       },
       "put": {
-        "description": "全体設定を部分更新する（admin のみ・検証・監査・fail-closed）。応答は GET と同形。\n未指定キーは変更せず、`null` は未設定へ戻す（コードの既定へ戻る）。検証:\n- arms_enabled: 既知アーム名のみ。legacy_backend: none|libreoffice|office_com。rag_llm_render: on|off。vlm: provider/model/cloud_allowed の型。\n- ollama_allowlist/webhook_allowlist: 各エントリを host:port に正規化して保存（不正は 422）。\n- codex_session_retention_days: 0 以上の整数（0=無制限）。\n- openai_endpoint_kind/base_url/auth_header/api_version: 種別・URL 妥当性・ヘッダ形式を検証し、kind が openai 以外なら実効 base_url が空でないことも確認する。\n- research_default_provider／codex_default_model_provider: ollama/openai のみ（codex_default_model_provider は空文字・null で未設定）。\"openai\" への変更は適用後の実効設定で実送信可能性も確認する。\n- depth_base_*: 整数 5 項目は範囲検証済み。depth_base_codex_reasoning は定義済みの推論レベルのみ。\n- chat_max_turns_per_user/chat_max_turns_global: 1〜16／1〜64。agentic_budget_per_result: 1024〜8MiB。\n- workspace_max_bytes: 1MiB〜1GiB。workspace_ttl_days: 0〜3650（0=無期限）。\n- chat_examples: `{enabled, items}`（items は最大 8 件・各 1〜200 文字）。codex_worker_model: 文字列のみ（空文字/null は未設定へ戻す）。codex_mode: standard/plain のみ。\n設定変更と監査は同一トランザクションで行い、監査に失敗すれば設定変更も取り消されて 500 を返す。",
+        "description": "全体設定を部分更新する（admin のみ・検証・監査・fail-closed）。応答は GET と同形。\n未指定キーは変更せず、`null` は未設定へ戻す（コードの既定へ戻る）。検証:\n- arms_enabled: 既知アーム名のみ。legacy_backend: none|libreoffice|office_com。rag_llm_render: on|off。vlm: provider/model/cloud_allowed の型。\n- ollama_allowlist/webhook_allowlist: 各エントリを host:port に正規化して保存（不正は 422）。\n- codex_session_retention_days: 0 以上の整数（0=無制限）。\n- openai_endpoint_kind/base_url/auth_header/api_version: 種別・URL 妥当性・ヘッダ形式を検証し、kind が openai 以外なら実効 base_url が空でないことも確認する。\n  接続先（kind/base_url/auth_header）を変える保存は、保存済みの中央キーが残るなら新しいキーも要る（無ければ 422・拒否を監査に残す）。\n- codex_default_model_provider: ollama/openai のみ（空文字・null で未設定）。\n- depth_base_*: 整数 2 項目は範囲検証済み。depth_base_codex_reasoning は定義済みの推論レベルのみ。\n- chat_max_turns_per_user/chat_max_turns_global: 1〜16／1〜64。agentic_budget_per_result: 1024〜8MiB。pdf_image_section_pages: 1〜50。\n- workspace_max_bytes: 1MiB〜1GiB。workspace_ttl_days: 0〜3650（0=無期限）。\n- chat_examples: `{enabled, items}`（items は最大 8 件・各 1〜200 文字）。codex_mode: standard/plain のみ。\n- 埋め込みの接続先が自動で今 Ollama を使い、取り込み済みの資料があるとき、埋め込みの接続先が替わる保存は 422（同じ保存で embed_provider を選べば通す）。\n設定変更と監査は同一トランザクションで行い、監査に失敗すれば設定変更も取り消されて 500 を返す。",
         "operationId": "admin_settings_put_admin_settings_put",
         "requestBody": {
           "content": {
@@ -11019,7 +11149,7 @@
     },
     "/chat/turns": {
       "post": {
-        "description": "チャットターンをバックグラウンドで開始する（画面遷移しても止まらない）。\n返り値 `{turn_id, conversation_id}` の `turn_id` で `GET /chat/turns/{turn_id}/stream` を購読する（途中からでも続きから追従できる）。同時実行数の上限（既定は 1 ユーザー 2・全体 8・管理画面の「同時実行の上限」で変更可）を超えると 429 を返し、そのとき会話は作られない。",
+        "description": "チャットターンをバックグラウンドで開始する（画面遷移しても止まらない）。\n返り値 `{turn_id, conversation_id}` の `turn_id` で `GET /chat/turns/{turn_id}/stream` を購読する（途中からでも続きから追従できる）。同時実行数の上限（既定は 1 ユーザー 2・全体 8・管理画面の「同時実行の上限」で変更可）を超えると 429 を返し、そのとき会話は作られない。回答を作る処理（回答のワーカー）が動いていなければ 503 を返し、そのときも会話は作られない。",
         "operationId": "chat_turns_start_chat_turns_post",
         "requestBody": {
           "content": {
@@ -11515,7 +11645,7 @@
     },
     "/conversations/{cid}": {
       "delete": {
-        "description": "会話を削除する（所有会話・受領ラッパーいずれも可）。\n生きた受領ラッパーがこの会話を参照している場合は論理削除（自分の一覧からは消えるが受領側は引き続き読める）、無ければ物理削除する。どちらも Codex の継続セッションは即時に削除する。\nCodex が実行中の会話は DB に触れず 409 を返す（Codex の実行と同じ会話単位のロックを、DB を変える前に待たずに取る）。",
+        "description": "会話を削除する（所有会話・受領ラッパーいずれも可）。\n生きた受領ラッパーがこの会話を参照している場合は論理削除（自分の一覧からは消えるが受領側は引き続き読める）、無ければ物理削除する。どちらも Codex の継続セッションは即時に削除し、消せなかったときは `sessions_removed: false` で知らせる。\n終わっていない回答（受け付けて始まる前・実行中）がある会話は、DB も継続セッションも変えずに 409 を返す（AI の種類によらない）。",
         "operationId": "conversation_delete_conversations__cid__delete",
         "parameters": [
           {
@@ -12437,158 +12567,9 @@
         ]
       }
     },
-    "/ext/v1/answer": {
-      "post": {
-        "description": "簡易チャットの同期応答。共有 KB のみ・個人 workspace は対象外。\n\n回答全体に 120 秒の絶対期限があり、world の解決・scope_paths の検証・回答の生成がその同じ期限を共有する（超えると 504）。\n`model`/`provider` は入力に持たず、管理者設定の既定 AI を使う。",
-        "operationId": "ext_answer_ext_v1_answer_post",
-        "parameters": [
-          {
-            "description": "呼び出し元が指定するリクエスト追跡ID（省略時は採番される・不正な値は無視して採番）",
-            "in": "header",
-            "name": "X-Request-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "呼び出し元が指定するリクエスト追跡ID（省略時は採番される・不正な値は無視して採番）",
-              "title": "X-Request-Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExtAnswerReq"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExtAnswerRes"
-                }
-              }
-            },
-            "description": "Successful Response",
-            "headers": {
-              "X-Request-Id": {
-                "description": "リクエスト追跡ID",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "APIキーが無効/未指定です",
-            "headers": {
-              "X-Request-Id": {
-                "description": "リクエスト追跡ID",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "このキーはこの world へのアクセスを許可されていません（world スコープ外）",
-            "headers": {
-              "X-Request-Id": {
-                "description": "リクエスト追跡ID",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "資料フォルダ（world）が見つかりません",
-            "headers": {
-              "X-Request-Id": {
-                "description": "リクエスト追跡ID",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "入力値が不正です（自動バリデーション、または 不明な範囲（scope_paths）が指定された場合）",
-            "headers": {
-              "X-Request-Id": {
-                "description": "リクエスト追跡ID",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "レート制限を超過しました",
-            "headers": {
-              "X-Request-Id": {
-                "description": "リクエスト追跡ID",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "既定の AI が使えません（未接続・未設定。フォールバックはしません）",
-            "headers": {
-              "X-Request-Id": {
-                "description": "リクエスト追跡ID",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "504": {
-            "description": "回答が制限時間（120秒）内に完了しませんでした",
-            "headers": {
-              "X-Request-Id": {
-                "description": "リクエスト追跡ID",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "ApiKeyAuth": []
-          }
-        ],
-        "summary": "Ext Answer",
-        "tags": [
-          "外部連携API"
-        ]
-      }
-    },
     "/ext/v1/capabilities": {
       "get": {
-        "description": "discovery: 資料フォルダごとに `{world, document_count, last_updated, capabilities}` を返す（機能は search/answer/codex_jobs/embed/convert の5つ固定・各 `{configured, available, reason?}`）。\n\n`key[\"allowed_worlds\"]` が非 None ならそのスコープ内の world だけを返す（スコープ外 world の存在を漏らさない）。\n`document_count` は取り込み成功確定時に記録された事前集計値、`last_updated` も取り込み成功確定の時刻で、未確定（一度も成功同期していない）なら `null`（0 に潰さない）。\nファイルツリーは走査しない。",
+        "description": "discovery: 資料フォルダごとに `{world, document_count, last_updated, capabilities}` を返す（機能は search/codex_jobs/embed/convert の4つ固定・各 `{configured, available, reason?}`）。\n\n`key[\"allowed_worlds\"]` が非 None ならそのスコープ内の world だけを返す（スコープ外 world の存在を漏らさない）。\n`document_count` は取り込み成功確定時に記録された事前集計値、`last_updated` も取り込み成功確定の時刻で、未確定（一度も成功同期していない）なら `null`（0 に潰さない）。\nファイルツリーは走査しない。",
         "operationId": "ext_capabilities_ext_v1_capabilities_get",
         "parameters": [
           {
@@ -12786,7 +12767,7 @@
                 }
               }
             },
-            "description": "入力値が不正です（自動バリデーション、または webhook=true なのに鍵に通知先が登録されていない場合、または不明な範囲（scope_paths）が指定された場合）",
+            "description": "入力値が不正です（自動バリデーション、または webhook=true なのに鍵に通知先が登録されていない場合、範囲（scope_all か scope_paths）が無い・併用された場合、または不明な範囲（scope_paths）が指定された場合）",
             "headers": {
               "X-Request-Id": {
                 "description": "リクエスト追跡ID",
@@ -12797,7 +12778,7 @@
             }
           },
           "429": {
-            "description": "レート制限を超過しました",
+            "description": "レート制限を超過しました、または待ち列が上限（全体・鍵ごと）に達しています（`Retry-After` 秒後に再試行）",
             "headers": {
               "X-Request-Id": {
                 "description": "リクエスト追跡ID",
@@ -13273,6 +13254,23 @@
           "429": {
             "description": "レート制限を超過しました",
             "headers": {
+              "X-Request-Id": {
+                "description": "リクエスト追跡ID",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "変換が混み合っています（Retry-After 秒後に再試行してください）",
+            "headers": {
+              "Retry-After": {
+                "description": "再試行までの目安秒数",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Request-Id": {
                 "description": "リクエスト追跡ID",
                 "schema": {
@@ -14032,7 +14030,7 @@
                 }
               }
             },
-            "description": "入力値が不正です（自動バリデーション、または 不明な範囲（scope_paths）が指定された場合）",
+            "description": "入力値が不正です（自動バリデーション、または 範囲（scope_all か scope_paths）が無い・併用された・不明な範囲（scope_paths）が指定された場合）",
             "headers": {
               "X-Request-Id": {
                 "description": "リクエスト追跡ID",
@@ -14350,6 +14348,70 @@
         ]
       }
     },
+    "/ingest/runs/mark": {
+      "get": {
+        "description": "取り込み run 1 件の `id` と `status` だけ。run が無ければ `run=null`。",
+        "operationId": "ingest_run_mark_ingest_runs_mark_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "world",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "World"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ingest Run Mark",
+        "tags": [
+          "資料フォルダ(World)管理"
+        ]
+      }
+    },
     "/ingest/workers": {
       "get": {
         "description": "取り込みと画像文字読み取りの稼働状況（管理者のみ）。画面上部へ出す平文のお知らせを返す。",
@@ -14372,7 +14434,7 @@
     },
     "/notifications": {
       "get": {
-        "description": "非同期処理の完了/要対応の通知を返す（ホーム画面「通知」区画用・ログイン必須）。\n誰でも取り込み run の完了/失敗が見える。admin はさらにグラフ drift・LLM 成形完了・OCR 反映待ちも見える。自分が所有する共有の期限が 7 日以内に来る場合は本人にだけ見える。既読管理はせず、毎回現在の状態から組み立てる。",
+        "description": "非同期処理の完了/要対応の通知を返す（ホーム画面「通知」区画用・ログイン必須）。\n誰でも取り込み run の完了/失敗が見える。admin はさらに OCR の読み取りの一部失敗も見える。自分が所有する共有の期限が 7 日以内に来る場合は本人にだけ見える。既読管理はせず、毎回現在の状態から組み立てる。",
         "operationId": "notifications_list_notifications_get",
         "responses": {
           "200": {
@@ -14778,7 +14840,7 @@
     },
     "/workspace/search": {
       "get": {
-        "description": "個人 workspace の全文 grep（current user のみ）。検索範囲は current user の workspace/files/ 配下だけで、共有 KB は混ぜない。返り値は「個人ファイル内ヒット」として明示ラベルを付ける（RAG citation ではない）。\n台帳上 status='uploaded' のファイルだけを対象にし、対象の拡張子はアップロードで許可される拡張子と同じ。",
+        "description": "個人 workspace の全文検索（current user のみ）。検索範囲は current user の workspace/files/ 配下だけで、共有 KB は混ぜない。返り値は「個人ファイル内ヒット」として明示ラベルを付ける（RAG citation ではない）。\n探し方は個人ファイルの道具（`personal_search`）と同じ部品で、テキストは行を、Office・PDF は中の文字を見る。台帳上 status='uploaded' で、秘匿名でなく読める形式のファイルだけを対象にし、鍵らしい値は伏せる。\n設計: docs/design/users.md「個人の作業領域（workspace）」",
         "operationId": "workspace_search_workspace_search_get",
         "parameters": [
           {
@@ -15089,7 +15151,7 @@
     },
     "/worlds/{wid}/folder-check": {
       "get": {
-        "description": "資料フォルダの置き方が、期ごとにフォルダを分ける置き方の決まりに合うかを点検する。`format=md` は Markdown のダウンロード。\n次の取り込み直しの版で使う置き方の確認で、今の取り込みの動きは変わらない。\n名前は最後の取り込みの時点の台帳から読む（`ledger_at`）。台帳が無いときは歩かず 409。",
+        "description": "資料フォルダの置き方が、期のある置き方（案 B）の決まりに合うかを点検する。`format=md` は Markdown のダウンロード。\n名前は最後の取り込みの時点の台帳から読む（`ledger_at`）。台帳が無いときは歩かず 409。",
         "operationId": "folder_check_worlds__wid__folder_check_get",
         "parameters": [
           {

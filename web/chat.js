@@ -18,9 +18,10 @@ import {
 // 副作用のみの import（#hist-search の配線・#convlist 再描画の監視は history-search.js 内で完結する）。
 import './chat/history-search.js';
 import { send, sendOrStop, _closeOtherTurns, currentTurnGen } from './chat/stream.js';
-import { loadScopes, renderScopePanel, setScopeLabel, scopeChipLabel, setKb } from './chat/scope.js';
+import { loadScopes, renderScopePanel, setScopeLabel, scopeChipLabel } from './chat/scope.js';
 import { setDepthProfile, setTools, setToolsAvailability, resetInquiryForNewConversation, refreshInquirySummary, toolsExplicitForRestore } from './chat/inquiry.js';
 import { applyCachedBrain, loadConfig, exportMessages } from './chat/menus.js';
+import { DEFAULT_LENS } from './chat/kinds.js';
 
 const $ = Sherpa.$, esc = Sherpa.esc;   // 共通ユーティリティ（nav.js）
 
@@ -93,7 +94,7 @@ $('messages').addEventListener('click', (e) => {
     overrideLens = q.lens_block;
   }
   $('input').value = resendText;
-  send(isConfirmFirst ? { lens: overrideLens, scope_paths: q.scope_paths, tools: q.tools, doc_focus: q.doc_focus === true } : undefined);
+  send(isConfirmFirst ? { lens: overrideLens, scope_paths: q.scope_paths, scope_all: q.scope_all === true || (!('scope_all' in q) && Array.isArray(q.scope_paths) && q.scope_paths.length === 0), tools: q.tools, doc_focus: q.doc_focus === true } : undefined);
 });
 // 過去ターンの「思考の流れ」ボタン → 右ペインの該当ターンを展開してスクロール。
 $('messages').addEventListener('click', (e) => {
@@ -176,14 +177,17 @@ $('messages').addEventListener('click', (e) => {
   if (!bubble) return;
   // まず元回答（msg._answer.scope）の設定を基準にし、選択された1軸だけを広げて送信する。
   const origScope = (msg._answer && msg._answer.scope) || {};
-  const scopePaths = Object.prototype.hasOwnProperty.call(action, 'scope_paths')
-    ? (action.scope_paths || []) : (origScope.scope_paths || []);
-  // 調べる深さの軸（action.depth_profile）も範囲と同型で反映する。
-  const depthProfile = Object.prototype.hasOwnProperty.call(action, 'depth_profile')
-    ? action.depth_profile : (origScope.depth_profile || 'standard');
+  // 3 値にする前に保存されたボタンは `{"scope_paths": []}`（空＝全体）だった＝kind が scope で空の配列なら全体へ広げる。
+  const widen = action.scope_all === true
+    || (btn.dataset.retryKind === 'scope' && Array.isArray(action.scope_paths) && action.scope_paths.length === 0);   // 「範囲を全体に広げる」
+  const scopeAll = widen || (!Object.prototype.hasOwnProperty.call(action, 'scope_paths') && origScope.source === 'all');
+  const scopePaths = widen ? [] : (Object.prototype.hasOwnProperty.call(action, 'scope_paths')
+    ? (action.scope_paths || []) : (origScope.scope_paths || []));
+  const depthProfile = origScope.depth_profile || 'standard';
   // 検索経路トグルの軸（action.tools）も同型で反映する（欠落=元回答の値・無ければ全ON）。
   const tools = Object.prototype.hasOwnProperty.call(action, 'tools')
     ? action.tools : (origScope.tools || { grep: true, fulltext: true, graph: true });
+  S.scopeAll = scopeAll;
   S.scope = scopePaths.slice();
   if (S.scopeTree) renderScopePanel(S.scopeTree);
   setScopeLabel(scopeChipLabel());   // 既存 setter（scope.js）を再利用
@@ -273,7 +277,7 @@ $('messages').addEventListener('click', (e) => {
   copyText((state ? `${state.text}\n` : '') + clone.textContent.trim());
 });
 
-// 個人ファイルのアップロード（送信欄の一部）。参照トグルの setPersonal/setKb は web/chat/scope.js の担当。
+// 個人ファイルのアップロード（送信欄の一部）。参照トグルの setPersonal は web/chat/scope.js の担当。
 async function uploadPersonalFilesFromChat(fileList) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
@@ -443,9 +447,6 @@ fetch('/world-options').then((r) => r.json()).then((d) => {
   const names = d.worlds || [];
   const lbls = d.labels || {};
   S.verLabels = {}; names.forEach((n) => { S.verLabels[n] = lbls[n] || n; });
-  // 資料フォルダが1つも登録されていない環境では、資料参照を送ると 404 になるため、未登録なら明示OFFへ倒す。
-  // S.kbForcedOff も立てる: newConversation() が「未確認（読込前/失敗）」と「空で確定」を区別して、後者のときだけ新規会話も OFF のままにするため。
-  if (names.length === 0) { S.kbForcedOff = true; setKb(false); }
   const sel = $('version');
   if (sel) {
     sel.innerHTML = names.length
@@ -464,9 +465,10 @@ fetch('/world-options').then((r) => r.json()).then((d) => {
     if (S.pendingConvWorld) {                                // 会話復元が先に走っていた場合の後追い（範囲・調べ方・資料中心の明示選択も復元）
       const sc = S.currentScopeMeta;
       if (sel.value === S.pendingConvWorld && sc && sc.world === S.pendingConvWorld) {
+        S.scopeAll = sc.source === 'all';
         S.scope = (sc.source === 'explicit') ? (sc.scope_paths || []).slice() : [];
         // 調べ方（lens）・資料中心も同じ後追い経路で復元する（scope.js の applyConversationScope が sc.lens_restore を計算済み）。
-        S.lens = sc.lens_restore || 'investigate';
+        S.lens = sc.lens_restore || DEFAULT_LENS;
         S.docFocus = !!sc.doc_focus_restore;
         S.depthProfile = sc.depth_profile || 'standard';   // 同じ後追い経路で調べる深さも復元する
         S.webSearch = !!sc.web_search;   // 同じ後追い経路で Web 検索希望も復元する
@@ -484,7 +486,7 @@ fetch('/world-options').then((r) => r.json()).then((d) => {
 // 会話復元による自動切替（updateScopeHeader）は change を発火しないため、記憶されるのは利用者の明示選択だけ。
 $('version').addEventListener('change', () => {
   try { localStorage.setItem('sherpa-world', $('version').value); } catch (_) { /* no-op */ }
-  S.scope = []; S.scopeTree = null; S.scopeLabels = {}; S.currentScopeMeta = null;
+  S.scope = []; S.scopeAll = false; S.scopeTree = null; S.scopeLabels = {}; S.currentScopeMeta = null;
   loadScopes();
 });
 

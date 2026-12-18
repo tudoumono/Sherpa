@@ -1,7 +1,6 @@
 """停止・保存例外での部分回答の永続化を、偽 CLI と実 DB で確認する。"""
 from __future__ import annotations
 
-import json
 import inspect
 import sys
 import threading
@@ -11,20 +10,22 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "unit"))
 import test_codex_workspace_authoring as H
-import test_codex_ledger_gate as L
+import test_codex_plan_turn as L
 from _store_helpers import get_conversation
 from sherpa import agents as A, chat_service as CS, store
-from sherpa.routers import chat as chat_routes
-from sherpa.store import investigation_records as records
+from sherpa import chat_run, scope_sel
 from sherpa.store.db import _connect
-from sherpa.deps import neo4j_session
+from sherpa.runtime_deps import neo4j_session
+
+# 渡す頭脳（OpenAI へ送る Codex）と同じ送り先の設定。
+_SETTINGS = {"agent": "codex", "codex_model_provider": "openai"}
 
 
 def _stream(cid, stop_event=None, **kw):
     with neo4j_session() as session:
         yield from CS.stream_message(session, "対象の仕様を調べて", "v1", conversation_id=cid,
-                             knowledge=True, lens="qa", user_id="admin", stop_event=stop_event,
-                             provider=A.CodexProvider(), settings={"agent": "codex"}, sys_settings={},
+                             scope_paths=scope_sel.ALL, lens="qa", user_id="admin", stop_event=stop_event,
+                             provider=A.CodexProvider(), settings=_SETTINGS, sys_settings={},
                              tools_availability={}, **kw)
 
 
@@ -35,20 +36,9 @@ def _install(tmp_path, monkeypatch, body):
     monkeypatch.setenv("SHERPA_EMIT_PACE", "0")
 
 
-def _ledger_script(ledger):
-    body = "p = pathlib.Path.cwd() / '.tmp/investigation'\n"
-    body += "(p / 'items').mkdir(parents=True, exist_ok=True)\n"
-    body += f"(p / 'manifest.json').write_text({json.dumps(ledger['manifest'])!r})\n"
-    body += f"(p / 'items/a.json').write_text({json.dumps(ledger['items']['a'])!r})\n"
-    if ledger.get("reviews"):
-        body += f"(p / 'reviews.jsonl').write_text({''.join(json.dumps(r) + chr(10) for r in ledger['reviews'])!r})\n"
-    return body
-
-
 @pytest.mark.parametrize("ask,stop_at", [(False, "node"), (True, "node"), (False, "delta")])
-def test_stopped_answer_sources_and_ledger_survive_reload(tmp_path, monkeypatch, ask, stop_at):
-    body = _ledger_script(L._open())
-    body += H._msg(L._final("回収済みの結論です。\n参照した資料:\n- " + H._DOC))
+def test_stopped_answer_and_sources_survive_reload(tmp_path, monkeypatch, ask, stop_at):
+    body = H._msg(L._final("回収済みの結論です。\n参照した資料:\n- " + H._DOC))
     item = ({"type": "mcp_tool_call", "id": "ready", "tool": "ask_user", "status": "completed",
              "arguments": {"prompt": "調べる対象を選んでください", "choices": ["対象 A", "対象 B"]}}
             if ask else {"type": "command_execution", "id": "ready", "command": "ls", "status": "completed"})
@@ -74,12 +64,11 @@ def test_stopped_answer_sources_and_ledger_survive_reload(tmp_path, monkeypatch,
     assert "回収済みの結論です。" in answer["body"] and "停止" not in answer["body"]
     assert "stopped" in [n["kind"] for n in answer["notices"]]
     assert answer["completion"] == "stopped" and answer["stop_kind"] == "stopped_by_user"
-    assert answer["sources"] and not answer["investigation"]["complete"]
-    assert records.get_investigation_record(saved["id"])
+    assert answer["sources"]
 
 
 def test_save_failure_preserves_answer_in_crash_record(tmp_path, monkeypatch):
-    _install(tmp_path, monkeypatch, _ledger_script(L._complete()) + H._msg(L._final("回収済みの結論です。")))
+    _install(tmp_path, monkeypatch, H._msg(L._final("回収済みの結論です。")))
     cid = store.create_conversation(user_id="admin", world="v1", title="partial save")["id"]
     with _connect() as c:
         c.execute("""CREATE FUNCTION reject_complete_answer() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -89,9 +78,9 @@ def test_save_failure_preserves_answer_in_crash_record(tmp_path, monkeypatch):
         c.execute("CREATE TRIGGER reject_complete_answer BEFORE INSERT ON messages FOR EACH ROW EXECUTE FUNCTION reject_complete_answer()")
         c.commit()
     events = []
-    run = chat_routes._turn_run_fn(
-        "対象の仕様を調べて", "v1", "admin", [], True, False, lens="qa",
-        provider=A.CodexProvider(), settings={"agent": "codex"}, sys_settings={},
+    run = chat_run._turn_run_fn(
+        "対象の仕様を調べて", "v1", "admin", scope_sel.ALL, False, lens="qa",
+        provider=A.CodexProvider(), settings=_SETTINGS, sys_settings={},
         tools_availability={})(cid)
     try:
         with pytest.raises(Exception):
@@ -109,8 +98,8 @@ def test_save_failure_preserves_answer_in_crash_record(tmp_path, monkeypatch):
 
 
 def test_stop_between_result_checks_saves_exactly_one_answer(tmp_path, monkeypatch):
-    """結果の破棄判定直前に停止し、本文・出典・台帳を一度だけ保存する。"""
-    _install(tmp_path, monkeypatch, _ledger_script(L._complete()) + H._msg(
+    """結果の破棄判定直前に停止し、本文・出典を一度だけ保存する。"""
+    _install(tmp_path, monkeypatch, H._msg(
         L._final("回収済みの結論です。\n参照した資料:\n- " + H._DOC)))
     cid = store.create_conversation(user_id="admin", world="v1", title="stop race")["id"]
     stop = threading.Event()
@@ -142,5 +131,5 @@ def test_stop_between_result_checks_saves_exactly_one_answer(tmp_path, monkeypat
     answer = saved[0]["answer"]
     assert "回収済みの結論です。" in answer["headline"]
     assert answer["completion"] == "stopped" and answer["stop_kind"] == "stopped_by_user"
-    assert answer["sources"] and records.get_investigation_record(saved[0]["id"])
+    assert answer["sources"]
     assert not any(e["type"] == "stopped" for e in events)

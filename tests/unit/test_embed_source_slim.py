@@ -1,5 +1,5 @@
 """ベクトルの容量削減（`_source` からベクトルを外す・埋め込みの次元を設定で選ぶ）の単体テスト（実 ES 不要）。
-外部境界 `_req`／`_send_bulk`／`embeddings.embed` だけ差し替える。
+外部境界 `_req`／`embeddings.embed` だけ差し替える。
 """
 from __future__ import annotations
 
@@ -7,19 +7,20 @@ import json
 
 import pytest
 
-from sherpa import embeddings, es_index
+from sherpa import embeddings, worlds; from sherpa.es import base, indices, freshness, doc_chunks, doc_replace, embed_cache, embed_keep
+from tests._replace_row import offline_row
 
 
 def test_mapping_excludes_embedding_from_source_only_when_vectors_enabled():
-    assert es_index._mapping(512, "standard")["mappings"]["_source"] == {"excludes": ["embedding"]}
-    assert "_source" not in es_index._mapping(None, "standard")["mappings"]
+    assert indices._mapping(512, "standard")["mappings"]["_source"] == {"excludes": ["embedding"]}
+    assert "_source" not in indices._mapping(None, "standard")["mappings"]
 
 
 def test_mapping_flushes_and_merges_often_only_when_vectors_enabled():
-    with_vec = es_index._mapping(512, "standard")["settings"]["index"]
+    with_vec = indices._mapping(512, "standard")["settings"]["index"]
     assert with_vec["translog.flush_threshold_size"] == "256mb"
     assert with_vec["merge.policy.segments_per_tier"] == with_vec["merge.policy.max_merge_at_once"] == 4
-    assert es_index._mapping(None, "standard")["settings"]["index"] == {"refresh_interval": "-1"}
+    assert indices._mapping(None, "standard")["settings"]["index"] == {"refresh_interval": "-1"}
 
 
 @pytest.mark.parametrize("raw,model,expected", [
@@ -41,75 +42,51 @@ def test_embed_dim_changes_cfg_dim_cache_key_and_forces_reindex(monkeypatch):
     monkeypatch.setattr(store, "get_system_settings", lambda: {"personal_api_keys_allowed": True})
     ec1536 = embeddings.cfg({"extract_provider": "openai", "openai_api_key": "sk-test"})
     assert (ec512["dim"], ec1536["dim"]) == (512, 1536)
-    assert es_index._chunk_key(ec512, "本文") != es_index._chunk_key(ec1536, "本文")  # 違う次元のキャッシュは使い回さない
+    assert embed_cache._chunk_key(ec512, "本文") != embed_cache._chunk_key(ec1536, "本文")  # 違う次元のキャッシュは使い回さない
 
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "_index_kind", lambda w: "alias")
-    monkeypatch.setattr(es_index, "count", lambda w: 5)
-    monkeypatch.setattr(es_index, "_arms_config_sig", lambda: "sig-A")
-    monkeypatch.setattr(es_index, "_human_md_config_sig", lambda world: None)
-    monkeypatch.setattr(es_index, "_analyzer_config_sig", lambda: "acfg-A")
-    monkeypatch.setattr(es_index, "_CHUNK_LINES", 40)
-    meta = {"content_sig": "c1", "mapping_version": es_index.ES_MAPPING_VERSION, "arms_sig": "sig-A",
+    monkeypatch.setattr(base, "available", lambda: True)
+    monkeypatch.setattr(indices, "_index_kind", lambda w: "alias")
+    monkeypatch.setattr(indices, "count", lambda w: 5)
+    monkeypatch.setattr(freshness, "_arms_config_sig", lambda: "sig-A")
+    monkeypatch.setattr(freshness, "_human_md_config_sig", lambda world: None)
+    monkeypatch.setattr(freshness, "_analyzer_config_sig", lambda: "acfg-A")
+    monkeypatch.setattr(doc_chunks, "_CHUNK_LINES", 40)
+    meta = {"content_sig": "c1", "mapping_version": freshness.ES_MAPPING_VERSION, "arms_sig": "sig-A",
             "analyzer_config_sig": "acfg-A", "source_excluded": True, "embed_provider": "openai",
             "embed_model": ec1536["model"], "dim": 1536, "embed_algo": embeddings.EMBEDDING_INPUT_ALGORITHM_ID, "quant": embeddings.ES_VECTOR_QUANT}
-    monkeypatch.setattr(es_index, "_index_meta", lambda w: meta)
-    monkeypatch.setattr(es_index.embeddings, "cfg", lambda settings=None, **kw: ec1536)
-    assert es_index.needs_reindex("w", "c1") is False
-    monkeypatch.setattr(es_index.embeddings, "cfg", lambda settings=None, **kw: ec512)
-    assert es_index.needs_reindex("w", "c1") is True
+    monkeypatch.setattr(indices, "_index_meta", lambda w: meta)
+    monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: ec1536)
+    assert freshness.needs_reindex("w", "c1") is False
+    monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: ec512)
+    assert freshness.needs_reindex("w", "c1") is True
 
 
-def test_replace_document_rollback_restores_vectors_from_cache_without_api(monkeypatch, tmp_path):
-    """`_source` にベクトルが無くても、巻き戻しは埋め込みキャッシュからベクトルを戻す（API は呼ばない）。キャッシュに無い分は missing で入れる。"""
-    src = tmp_path / "a.md"
-    src.write_text("新しい\n", encoding="utf-8")
+def test_replace_document_failure_discards_the_clone_and_sends_nothing_to_the_live_index(monkeypatch, tmp_path):
+    """途中の送信が失敗したら複製を捨てる。公開中の索引へは何も送らず、古い断片の埋め込みを取り直さない（API は新しい断片の分だけ）。"""
+    import urllib.error
+
+    from _es_doc_fake import CONTENT_SIG, DocEs, chunk, patch_env
     ec = {"provider": "openai", "model": "m", "dim": 3}
-    monkeypatch.setattr(es_index.worlds, "semantic_dir", lambda w: tmp_path / w / "semantic")
-    es_index._embed_cache_write_batch("w", {es_index._chunk_key(ec, "古い1"): [0.1, 0.2, 0.3]})  # 「古い2」はキャッシュに無い
-    meta = {"content_sig": "c1", "embed_provider": "openai", "embed_model": "m", "dim": 3,
-            "embed_algo": embeddings.EMBEDDING_INPUT_ALGORITHM_ID, "quant": embeddings.ES_VECTOR_QUANT}
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "_index_meta", lambda w: meta)
-    monkeypatch.setattr(es_index, "count", lambda w: 2)
-    monkeypatch.setattr(es_index, "_embed_system_settings_snapshot", lambda: {})
-    monkeypatch.setattr(es_index.embeddings, "cfg", lambda settings=None, **kw: ec)
-    monkeypatch.setattr(es_index.corpus_docs, "iter_world_documents", lambda w, **kw: [
-        {"name": "a.md", "md_path": None, "top_scope": "t", "branch": "office"}])
-    monkeypatch.setattr(es_index.importance, "resolve_for_world", lambda *a, **k: {})
-    monkeypatch.setattr(es_index.worlds, "world_dir", lambda w: tmp_path)
-    monkeypatch.setattr(es_index.worlds, "derived_rag_dir", lambda w: tmp_path / "rag")
-    monkeypatch.setattr(es_index, "_iter_doc_chunk_records", lambda *a, **k: (
-        iter([("n1", {"doc_id": "a.md", "text": "新しい"}, "新しい", False)]), None))
-    monkeypatch.setattr(es_index, "_embed_cached", lambda world, texts, ec_: ([[1.0, 0.0, 0.0]] * len(texts), 0, len(texts)))
-    old = [{"_id": "o1", "_source": {"doc_id": "a.md", "text": "古い1"}},
-           {"_id": "o2", "_source": {"doc_id": "a.md", "text": "古い2"}}]
-    monkeypatch.setattr(es_index, "_scroll_hits", lambda w, q, s: old if s is True else [{"_id": "o1"}, {"_id": "o2"}])
-    sent: list = []
-
-    def send(world, payloads):
-        sent.append(payloads)
-        return "bulk_failed" if len(sent) == 1 else None
-
-    def no_api(*a, **k):
-        raise AssertionError("巻き戻しで埋め込み API を呼んではいけない")
-
-    monkeypatch.setattr(es_index, "_send_bulk", send)
-    monkeypatch.setattr(es_index.embeddings, "embed", no_api)
-    r = es_index.replace_document("w", "a.md", src, content_sig="c1")
-    assert r == {"available": True, "error": "bulk_failed"}
-    restore = [json.loads(ln) for p in sent[1] for i, ln in enumerate(p.strip().split("\n")) if i % 2 == 1]
-    by_text = {b["text"]: b for b in restore if b["text"].startswith("古い")}
-    assert by_text["古い1"]["embedding"] == [42, 85, 127] and "vector_status" not in by_text["古い1"]
-    assert "embedding" not in by_text["古い2"] and by_text["古い2"]["vector_status"] == "missing"
+    monkeypatch.setattr(worlds, "semantic_dir", lambda w: tmp_path / w / "semantic")
+    es = DocEs(docs={"a.md#1": {"doc_id": "a.md", "text": "古い1"}, "a.md#2": {"doc_id": "a.md", "text": "古い2"}})
+    es.indices[es.first]["meta"].update({"embed_provider": "openai", "embed_model": "m", "dim": 3,
+                                         "embed_algo": embeddings.EMBEDDING_INPUT_ALGORITHM_ID, "quant": embeddings.ES_VECTOR_QUANT})
+    es.fail.append(("POST", "/_bulk", urllib.error.URLError("down")))
+    patch_env(monkeypatch, tmp_path, es, [chunk("a.md", 3, "新しい")], ec=ec)
+    asked: list = []
+    monkeypatch.setattr(embeddings, "embed", lambda texts, ec_, **kw: asked.append(list(texts)) or [[1.0, 0.0, 0.0]] * len(texts))
+    r = doc_replace.replace_documents("w", [("a.md", tmp_path / "a.md")], content_sig=CONTENT_SIG, row=offline_row("w"))
+    assert r == {"available": True, "error": "bulk_failed"} and asked == [[*embed_keep.REF_TEXTS, "新しい"]]   # 空のキャッシュは最初の送信で宛先の印を作る
+    assert list(es.indices) == [es.first] and es.visible("a.md") == {"a.md#1", "a.md#2"}
+    assert es.first not in es.bulk_to and es.indices[es.first]["block"] is False
 
 
 def test_validate_embed_dim_accepts_only_range():
     from fastapi import HTTPException
-    from sherpa.routers import system_extras as se
-    assert se._validate_embed_dim(None) is None
-    assert se._validate_embed_dim(64) == 64 and se._validate_embed_dim(4096) == 4096
+    from sherpa.routers import embed_tuning as se
+    assert se._validate_dim(None) is None
+    assert se._validate_dim(64) == 64 and se._validate_dim(4096) == 4096
     for bad in (0, 63, 4097):
         with pytest.raises(HTTPException) as ei:
-            se._validate_embed_dim(bad)
+            se._validate_dim(bad)
         assert ei.value.status_code == 422

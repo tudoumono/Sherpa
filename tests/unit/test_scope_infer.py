@@ -1,7 +1,6 @@
 """安全走査プリミティブの仕様固定（鏡モデル・PG/Neo4j 不要）。
 
 auto-scope 推定（旧 `infer`）は撤去（範囲＝フォルダパスそのもの・MIRROR §3）。残るのは:
-- unique_index: 衝突キーは fail-closed（index に入れず collisions へ）。
 - safe_files: symlink を辿らない・root 限定（tmp で検証）。
 """
 from __future__ import annotations
@@ -9,14 +8,6 @@ from __future__ import annotations
 import pytest
 
 from sherpa import scope_infer as si
-
-
-def test_unique_index_fail_closed_on_collision():
-    items = [("a/X.cbl", 1), ("b/X.cbl", 2), ("c/Y.cbl", 3)]
-    idx, col = si.unique_index(items, keyfn=lambda it: it[0].split("/")[-1])
-    assert "Y.cbl" in idx and idx["Y.cbl"] == ("c/Y.cbl", 3)
-    assert "X.cbl" not in idx                      # 衝突は index に入れない（先勝ち禁止）
-    assert set(col) == {"X.cbl"} and len(col["X.cbl"]) == 2
 
 
 def test_safe_files_skips_symlinks_and_confines():

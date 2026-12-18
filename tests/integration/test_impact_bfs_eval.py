@@ -13,6 +13,8 @@ from _world_registry import register_test_world
 
 from scripts.bench import eval_gate
 from sherpa.ingest import world_neo4j
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 WORLD = "impact_eval_s"          # 使い捨て（テスト後に削除）
 EVAL_DEPTH = 30                  # S の gold の最長の鎖は 13 段（既定の IMPACT_MAX_DEPTH=10 を超える）
@@ -31,7 +33,7 @@ def session(eval_set):
     env = world_neo4j._env()
     drv = GraphDatabase.driver(env["uri"], auth=(env["user"], env["pw"]))
     try:
-        world_neo4j.load_world(graph.nodes, graph.edges, WORLD, env["uri"], env["user"], env["pw"])
+        world_neo4j.load_world(graph.nodes, graph.edges, WORLD, env["uri"], env["user"], env["pw"], row=offline_row(WORLD))
         register_test_world(WORLD)
         with drv.session() as s:
             yield s
@@ -42,13 +44,13 @@ def session(eval_set):
 
 def _bfs_answer(session, q: dict, depth: int) -> tuple[set[str], dict]:
     cpy, item = q["start"]["copybook"], q["start"]["item"]
-    starts = world_neo4j.resolve_world_entity(session, item, WORLD)
+    starts = world_neo4j.resolve_world_entity(session, item, WORLD, scope_prefixes=scope_sel.ALL)
     assert [s["path"] for s in starts] == [cpy], f"起点 {item} が一意に引けない: {starts}"
     cid = starts[0]["canonical_id"]
     info: dict = {}
-    items = world_neo4j.world_impact(session, [cid], WORLD, depth=depth, info=info, detail=True)
+    items = world_neo4j.world_impact(session, [cid], WORLD, depth=depth, info=info, detail=True, scope_prefixes=scope_sel.ALL)
     assert info.get("overload") is None
-    docs = world_neo4j.world_related_documents(session, [cid] + [i["canonical_id"] for i in items], WORLD)
+    docs = world_neo4j.world_related_documents(session, [cid] + [i["canonical_id"] for i in items], WORLD, scope_prefixes=scope_sel.ALL)
     got = {i["path"] for i in items} | {d["path"] for d in docs}
     return got - {cpy}, info
 

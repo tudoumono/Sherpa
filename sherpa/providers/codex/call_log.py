@@ -1,4 +1,4 @@
-"""ターンの終わりの道具の呼び出しの記録の仕上げ（プロセスごとのファイルを 1 本にまとめる・親か子かを決める・サーバーのログへ 1 呼び出し 1 行を書く）。
+"""ターンの終わりの道具の呼び出しの記録の仕上げ（プロセスごとのファイルを 1 本にまとめる・親の呼び出しかを決める・サーバーのログへ 1 呼び出し 1 行を書く）。
 設計: docs/design/codex.md「道具の呼び出しの記録」
 """
 from __future__ import annotations
@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ... import tool_call_log
 from ..base import _log, _log_codex
+from .mcp_http_turn import transport_log_suffix
 
 _LOG_MAX_LINES = 2000  # 1 ターンにログへ書く呼び出しの行の上限（超えた分は件数だけ）
 
@@ -33,6 +34,8 @@ def _call_line(st, ctx, row: dict) -> str:
              f"status={row.get('status')}", f"count={row.get('count')}", f"ms={row.get('ms')}"]
     if row.get("error_kind"):
         parts.append(f"error={row['error_kind']}")
+    if isinstance(row.get("repeat"), int) and row["repeat"] > 1:
+        parts.append(f"repeat={row['repeat']}")
     for key in ("depth", "item"):
         if args.get(key) not in (None, ""):
             parts.append(f"{key}={args[key]}")
@@ -56,13 +59,12 @@ def _call_line(st, ctx, row: dict) -> str:
 
 
 def finalize_call_log(ctx, st) -> None:
-    """① プロセスごとのファイルを 1 本にまとめる ② 親か子かを決める ③ 1 呼び出し 1 行をアプリのログへ書く。失敗してもターンは落とさない。"""
+    """① プロセスごとのファイルを 1 本にまとめる ② 親の呼び出しかを決める ③ 1 呼び出し 1 行をアプリのログへ書く。失敗してもターンは落とさない。"""
     if st._call_log_dir is None:
         return
     try:
         merged = tool_call_log.merge_call_logs(st._call_log_dir, st.turn_uid)
-        tool_call_log.assign_roles(merged, st._parent_mcp_tools,
-                                   parent_record_reliable=not st._tool_use.record_unreliable)
+        tool_call_log.assign_roles(merged, st._parent_mcp_tools)
         tool_call_log.count_parent_shortfall(merged, st._parent_mcp_tools)
         tool_call_log.merge_graph_results(st._call_log_dir, st.turn_uid, merged)
         st.call_log = merged
@@ -73,16 +75,17 @@ def finalize_call_log(ctx, st) -> None:
             _log_codex.info("%s", _call_line(st, ctx, row))
         roles = [r.get("role") for r in merged.rows]
         _log_codex.info(
-            "tool_calls conv=%s turn=%s calls=%s parent=%s child=%s undetermined=%s log_omitted=%s call_log_missing=%s%s",
-            ctx.conversation_id, st.turn_uid, len(merged.rows), roles.count("parent"), roles.count("child"),
-            roles.count("undetermined"), max(0, len(merged.rows) - _LOG_MAX_LINES), merged.missing,
-            " sandbox=off" if st.codex_home is None else "")
+            "tool_calls conv=%s turn=%s calls=%s parent=%s undetermined=%s log_omitted=%s call_log_missing=%s%s",
+            ctx.conversation_id, st.turn_uid, len(merged.rows), roles.count("parent"), roles.count("undetermined"),
+            max(0, len(merged.rows) - _LOG_MAX_LINES), merged.missing,
+            (" sandbox=off" if st.codex_home is None else "") + transport_log_suffix(st))
     except Exception as exc:
         _log.warning("tool call log finalize failed: %s", type(exc).__name__)
 
 
 def call_record_sections(st) -> dict | None:
     """調査の記録へ足す「調べた経路」「見つかった資料」（`detail.calls`）。呼び出しも欠けも無ければ None。
+    `outcome_marks` は経路の行が結果の印（`tool_call_log.route_marks`）を持つ形であることの印。
     設計: docs/design/codex.md「調べた経路と見つかった資料」
     """
     merged = st.call_log
@@ -92,7 +95,7 @@ def call_record_sections(st) -> dict | None:
     opened = tool_call_log.opened_docs(merged) | set(st._mcp_read_docs)
     found, hidden, hit_omitted = tool_call_log.found_docs(merged, opened)
     sections: dict = {"v": 1, "calls": len(merged.rows), "missing": merged.missing, "route": route,
-                      "found": found[:tool_call_log.FOUND_RECORD_MAX]}
+                      "found": found[:tool_call_log.FOUND_RECORD_MAX], "outcome_marks": True}
     if omitted:
         sections["route_omitted"] = omitted
     if len(found) > tool_call_log.FOUND_RECORD_MAX:
@@ -129,7 +132,7 @@ def _strings(value) -> set[str]:
 
 
 def found_docs_for_answer(st, referenced) -> tuple[list[dict], int, int]:
-    """回答の `found_docs`（Codex の読み取り記録が無い見つかった資料）。Sherpa の読み取り道具で開いておらず `referenced`（回答の「参照した資料」の候補・入れ子でもよい）にも無い資料だけ。
+    """回答の `found_docs`（開いた記録が無い見つかった資料）。Sherpa の読み取り道具で開いておらず `referenced`（回答の「参照した資料」の候補・入れ子でもよい）にも無い資料だけ。
     戻り値は `([{path}], 秘匿で伏せた件数, 上限で省いた件数)`。
     """
     merged = st.call_log
@@ -173,12 +176,12 @@ def merge_line_ranges(values) -> list[tuple[int, int]]:
 
 def _tool_only_doc(doc_id: str) -> bool:
     """Excel・Word・PowerPoint・PDF など、読み取り道具でしか中身を読めない資料か。"""
-    from ...ingest import office_md
-    return Path(doc_id).suffix.lower() in office_md.OFFICE_EXT
+    from ...ingest.derived import base
+    return Path(doc_id).suffix.lower() in base.OFFICE_EXT
 
 
 def referenced_docs_for_answer(st, verified_refs) -> tuple[list[dict], int]:
-    """回答の `referenced_docs`（確かめを通った資料ごとに、Codex が開いた行の範囲と、開いた記録の無い Excel・Word・PowerPoint・PDF の印）。戻り値は `(行, 上限で省いた件数)`。
+    """回答の `referenced_docs`（確かめを通った資料ごとに、Sherpa の読み取り道具で開いた行の範囲と、開いた記録の無い Excel・Word・PowerPoint・PDF の印）。戻り値は `(行, 上限で省いた件数)`。
     設計: docs/design/chat.md「出典」
     """
     merged = st.call_log

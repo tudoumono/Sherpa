@@ -12,10 +12,7 @@ const $ = Sherpa.$, esc = Sherpa.esc, getJSON = Sherpa.getJSON;
 
 // 表示名は chat/render.js の feedbackHTML・usage.js と同じ言葉に揃える。
 const TAG_LABEL = { wrong_evidence: '根拠が違う', incomplete: '足りない', outdated: '古い版', slow: '遅い' };
-const MODE_LABEL = {
-  investigate: '調べる', author: '作る', impact: '影響分析', qa: '仕様問い合わせ',
-  troubleshoot: 'トラブルシュート', chat: '素の会話', unknown: '不明',
-};
+const MODE_LABEL = { ...window.AnswerKinds.labels, unknown: '不明' };
 const PROVIDER_LABEL = {
   heuristic: '簡易（AIなし）', codex: 'Codex', openai: 'OpenAI API', gemini: 'Gemini',
   ollama: 'ローカルLLM (Ollama)', bedrock: 'AWS Bedrock (Claude)', unknown: '不明',

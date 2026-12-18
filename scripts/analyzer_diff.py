@@ -45,7 +45,7 @@ EXTRA_ROOTS: list[str] = []
 def _dump(repo: Path, corpus: Path, cases: list[str], out: Path) -> None:
     """子プロセス側: `repo` の sherpa でケースごとに build_world して JSON に書く。"""
     sys.path.insert(0, str(repo))
-    from sherpa.ingest import world_graph  # noqa: E402
+    from sherpa.ingest import world_graph  # noqa: E402  旧のコミットにもある旧の入口を使う
     import sherpa  # noqa: E402
     if Path(sherpa.__file__).resolve().parents[1] != repo.resolve():
         raise SystemExit(f"sherpa が {repo} から読まれていません: {sherpa.__file__}")
@@ -84,7 +84,7 @@ def _norm(obj):
 
 
 def _dump_analyzer_outputs(root: Path) -> dict:
-    """子プロセス側: `root` 配下の各ファイルを `world_graph` と同じ手順でアナライザへ通し、出力を正規化して返す。"""
+    """子プロセス側: `root` 配下の各ファイルを `graph` と同じ手順でアナライザへ通し、出力を正規化して返す。"""
     from sherpa import corpus_docs, text_encoding
     from sherpa.ingest.analyzers import registry
     out: dict = {}

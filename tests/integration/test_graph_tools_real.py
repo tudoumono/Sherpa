@@ -16,6 +16,8 @@ import pytest
 from sherpa import tool_dispatch
 from sherpa.ingest import world_graph, world_neo4j
 from _world_registry import register_test_world
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "fixtures" / "corpus" / "ana-s6"
@@ -66,7 +68,7 @@ def loaded():
                          from_def={"file": "mention/src/credentials.py", "key": "k"}),
                   source("mention/src/Last.java", 7)])]
     env = world_neo4j._env()
-    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"])
+    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"], row=offline_row(WORLD))
     register_test_world(WORLD)
     drv = GraphDatabase.driver(env["uri"], auth=(env["user"], env["pw"]))
     try:
@@ -77,7 +79,7 @@ def loaded():
         drv.close()
 
 
-def _run(name, args, layer=None, scope=None):
+def _run(name, args, layer=None, scope=scope_sel.ALL):
     return tool_dispatch.run_tool(name, args, WORLD, scope, layer=layer)[0]
 
 
@@ -100,8 +102,8 @@ def test_mentions_are_related_documents_not_impact(loaded):
     cid = _cid("mention/src/Billing.java", "Billing")
     res = _run("graph_impact", {"canonical_id": cid})
     assert _impact_names(res) == ["Invoicer"]
-    docs = res["related_documents"]
-    assert [(d["path"], d["via"]) for d in docs] == [("mention/docs/spec.md", "mention")]
+    docs = res["related_documents"]   # 資料ごとの行・mentions＝指している影響先
+    assert [(d["path"], [m["via"] for m in d["mentions"]]) for d in docs] == [("mention/docs/spec.md", ["mention"])]
     assert all(i["path"] != "mention/docs/spec.md" for i in res["impact"])
 
 
@@ -225,35 +227,47 @@ def test_start_outside_scope_is_rejected(loaded):
     assert _run("graph_resolve", {"name": "Hub"}, scope=["mention"])["candidates"] == []
 
 
+def _route_edges(res, item):
+    """影響先の代表の経路の辺（辺の表 edges の行・根拠を持つ）。"""
+    return [res["edges"][i] for i in item["route"]]
+
+
+def _source_docs(edge):
+    """辺の根拠の資料の並び（辺と同じ資料・行の根拠は、辺の doc・line に畳まれて sources から省かれる）。"""
+    return list(dict.fromkeys([edge["doc"]] + [s.get("doc_id", edge["doc"]) for s in edge.get("sources", [])]))
+
+
 def test_impact_evidence_has_edge_sources_without_sensitive_or_out_of_scope_documents(loaded):
     tgt = _cid("mention/src/Tgt.java", "Tgt")
     res = _run("graph_impact", {"canonical_id": tgt})
     (item,) = res["impact"]
-    assert item["name"] == "Sec2" and item["evidence_available"] is True
-    (ev,) = item["evidence"]
+    assert item["name"] == "Sec2"
+    (ev,) = _route_edges(res, item)
     assert (ev["via"], ev["line"], ev["rule"]) == ("call", 3, "same_package")
-    docs = [s["doc_id"] for s in ev["sources"]]
     # 秘匿名の資料を指す根拠と、秘匿名の定義ファイル（`from_def.file`）を持つ根拠は、根拠ごと除く
-    assert docs == ["mention/src/Sec2.java", "other/Out.java", "mention/src/Last.java"]
+    assert _source_docs(ev) == ["mention/src/Sec2.java", "other/Out.java", "mention/src/Last.java"]
     assert ev["sources_overflow_count"] == 2                                            # 伏せた分は足さない
-    scoped = _run("graph_impact", {"canonical_id": tgt}, scope=["mention"])["impact"][0]["evidence"][0]
-    assert [s["doc_id"] for s in scoped["sources"]] == ["mention/src/Sec2.java", "mention/src/Last.java"]
+    scoped_res = _run("graph_impact", {"canonical_id": tgt}, scope=["mention"])
+    (scoped,) = _route_edges(scoped_res, scoped_res["impact"][0])
+    assert _source_docs(scoped) == ["mention/src/Sec2.java", "mention/src/Last.java"]
     assert "credentials" not in json.dumps(res, ensure_ascii=False)
-    limited = _run("graph_impact", {"canonical_id": tgt, "evidence_limit": 1})["impact"][0]["evidence"][0]
-    assert [s["doc_id"] for s in limited["sources"]] == ["mention/src/Sec2.java"]
+    limited_res = _run("graph_impact", {"canonical_id": tgt, "evidence_limit": 1})
+    (limited,) = _route_edges(limited_res, limited_res["impact"][0])
+    assert _source_docs(limited) == ["mention/src/Sec2.java"]
     assert limited["sources_overflow_count"] == 4
-    none = _run("graph_impact", {"canonical_id": tgt, "evidence_limit": 0})["impact"][0]
-    assert "evidence" not in none and none["via"] == ["INVOKES"]                        # 一覧用の軽い形（根拠は付けない）
+    none = _run("graph_impact", {"canonical_id": tgt, "evidence_limit": 0})
+    assert "edges" not in none and "route" not in none["impact"][0] and none["impact"][0]["via"] == ["INVOKES"]   # 一覧用の軽い形
 
 
 def test_valid_sources_behind_rejected_ones_are_kept_after_verification(loaded, monkeypatch):
     """根拠は検証で除いた後に件数で切る: [有効, 秘匿, 範囲外・不存在, 秘匿の定義つき, 有効] の後ろの有効な根拠が、先頭の件数に押し出されて消えない。"""
-    from sherpa.parts.read import tools
+    from sherpa.parts.read.kb_tools import doc_paths
     tgt = _cid("mention/src/Tgt.java", "Tgt")
-    ev = _run("graph_impact", {"canonical_id": tgt, "evidence_limit": 2}, scope=["mention"])["impact"][0]["evidence"][0]
-    assert [s["doc_id"] for s in ev["sources"]] == ["mention/src/Sec2.java", "mention/src/Last.java"]
-    monkeypatch.setattr(tools, "verify_doc_exists", lambda d, w, sp=None: d != "other/Out.java")
-    res = tool_dispatch.run_tool("graph_neighbors", {"name": "Tgt"}, WORLD, None, graph_only=True)[0]
+    res = _run("graph_impact", {"canonical_id": tgt, "evidence_limit": 2}, scope=["mention"])
+    (ev,) = _route_edges(res, res["impact"][0])
+    assert _source_docs(ev) == ["mention/src/Sec2.java", "mention/src/Last.java"]
+    monkeypatch.setattr(doc_paths, "verify_doc_exists", lambda d, w, sp=None: d != "other/Out.java")
+    res = tool_dispatch.run_tool("graph_neighbors", {"name": "Tgt"}, WORLD, scope_sel.ALL, graph_only=True)[0]
     (nb,) = [n for n in res["neighbors"] if n["name"] == "Sec2"]
     assert [s["doc_id"] for s in nb["edges"][0]["sources"]] == ["mention/src/Sec2.java", "mention/src/Last.java"]
 

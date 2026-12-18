@@ -1,0 +1,190 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "neighbors": [],
+     "truncated": true,
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "timeout",
+        "stage": "neighbors"
+       }
+      ],
+      "omitted": null,
+      "depth": {
+       "requested": 4,
+       "truncated": null
+      }
+     }
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "neighbors": [],
+     "offset": 1,
+     "truncated": true,
+     "count": null,
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "timeout",
+        "stage": "neighbors"
+       }
+      ],
+      "omitted": null,
+      "depth": {
+       "requested": 4,
+       "truncated": null
+      }
+     }
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…c849aebe",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (a:Entity) …a5fd9627",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm MATCH (a:Enti…64916065",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "view": null,
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…c849aebe",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (a:Entity) …a5fd9627",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm MATCH (a:Enti…64916065",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "view": null,
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "neo4j クエリがタイムアウト（30s）のため空へ縮退（world=rt-golden）: fake timeout"
+  ],
+  [
+   "WARNING",
+   "neo4j クエリがタイムアウト（30s）のため空へ縮退（world=rt-golden）: fake timeout"
+  ]
+ ]
+}

@@ -1,0 +1,80 @@
+{
+ "calls": [
+  {
+   "ret": [
+    "<file bytes:7:9b928de067e2>",
+    null
+   ]
+  },
+  {
+   "ret": [
+    null,
+    {
+     "error": "読み取りに失敗しました",
+     "error_code": "read_io_failed"
+    }
+   ]
+  },
+  {
+   "ret": [
+    null,
+    {
+     "error": "読み取りに失敗しました",
+     "error_code": "read_io_failed"
+    }
+   ]
+  },
+  {
+   "ret": [
+    null,
+    {
+     "error": "読み取りに失敗しました",
+     "error_code": "read_io_failed"
+    }
+   ]
+  },
+  {
+   "ret": [
+    null,
+    {
+     "error": "読み取りに失敗しました",
+     "error_code": "read_io_failed"
+    }
+   ]
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": [
+    "<file bytes:7:9b928de067e2>",
+    null
+   ]
+  },
+  {
+   "ret": [
+    null,
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    }
+   ]
+  },
+  {
+   "ret": [
+    null,
+    {
+     "error": "指定 doc_id は対象範囲外です"
+    }
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

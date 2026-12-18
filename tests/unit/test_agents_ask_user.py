@@ -63,8 +63,9 @@ def test_codex_ask_capture_returns_none_when_disabled():
 def test_prompt_mcp_carries_ask_user_conditions_and_confirm_id_guard():
     p = A.CodexProvider()
     mcp_prompt = p._prompt_mcp("案件一覧を Excel にまとめて", "author", "v1")
-    assert "ask_user" in mcp_prompt and "確認ID" in mcp_prompt        # 使用条件＋確認ID ガード（多層防御）
     assert "着手前" in mcp_prompt                                     # author 親和（曖昧なら着手前に確認）
+    from sherpa import agentic_search
+    assert "確認ID" in agentic_search._DESC_ASK                       # 使用条件＋確認ID ガードは道具の説明と AGENTS.md が持つ
 
 
 def test_agents_md_carries_ask_user_conditions():

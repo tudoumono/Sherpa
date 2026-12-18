@@ -1,4 +1,4 @@
-"""Excel（.xlsx）の生 OOXML 抽出層。`arms/ooxml_arm._build_xlsx_ir` が消費する純関数群で、MD が表示しない構造（非表示シート/行/列・名前付き範囲・コメント・ハイパーリンク・外部ブック参照・取り消し線・画像の存在）と連続領域 `regions()` を取り出す。`regions()` は `office_md._xlsx_md`（`human_md.render_xlsx` 経由）とも共有する。
+"""Excel（.xlsx）の生 OOXML 抽出層。`arms/ooxml_arm._build_xlsx_ir` が消費する純関数群で、MD が表示しない構造（非表示シート/行/列・名前付き範囲・コメント・ハイパーリンク・外部ブック参照・取り消し線・画像の存在）と連続領域 `regions()` を取り出す。`regions()` は `derived.convert._xlsx_md`（`human_md.render_xlsx` 経由）とも共有する。
 
 決定的な純関数（走査・辞書・リスト順はソートで固定）。壊れた/欠落したパートは例外を投げず空へ縮退する。
 `load_two` の値用ロード（`wb_values`）は `read_only=False` を使う（結合セル・非表示行列・ハイパーリンク・コメントの取得に通常ロードが必要なため）。数式用ロード（`wb_formula`）は `read_only=True`。巨大シートは `regions()`／`formulas()`／`cell_hyperlinks()`／`cell_comments()` の行・列上限と `DEFAULT_CAP_CELLS`（総セル予算）で頭打ちにする。
@@ -17,7 +17,7 @@ from xml.etree import ElementTree as ET
 from .rels import load_relationships, resolve_target
 
 _RELS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
-# シートに画像が何枚あるかの存在だけを得るための最小限のネームスペース（図形解析は `evidence_spike.py` の `_xlsx_objects` が担う）。
+# シートに画像が何枚あるかの存在だけを得るための最小限のネームスペース（図形解析は `sherpa/ingest/evidence/xlsx.py` の `_xlsx_objects` が担う）。
 _R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 _SML = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _XDR = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"

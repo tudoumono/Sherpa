@@ -157,8 +157,7 @@ def test_strip_shared_message_keeps_answer_untouched_when_nothing_needs_filterin
 
 
 def test_safe_share_answer_troubleshoot_candidates_have_no_internal_cid():
-    """公開経路（run_troubleshoot）が除去済みの cid（内部専用の Neo4j canonical_id）を、共有の浅いコピーが
-    新たに持ち込まない。"""
+    """内部専用の Neo4j canonical_id（cid）を、共有の浅いコピーが新たに持ち込まない。"""
     out = store._safe_share_answer({
         "lens": "troubleshoot", "headline": "h", "sources": [],
         "data": {"candidates": [{"name": "ORDER-MAIN", "label": "Module", "role": "実装", "distance": 1,
@@ -486,61 +485,40 @@ def test_create_sanitized_snapshot_redacts_personal_turns_and_keeps_kb_turns():
     assert [s["doc_id"] for s in msgs[5]["answer"]["sources"]] == ["kb1"]   # 個人ヒット除去
 
 
-class _CidFakeRecord:
-    def __init__(self, d):
-        self._d = d
-
-    def data(self):
-        return dict(self._d)
-
-
-class _CidFakeResult:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def __iter__(self):
-        return iter(_CidFakeRecord(r) for r in self._rows)
-
-    def consume(self):
-        pass
-
-    def data(self):
-        # check_schema_era は .data() で一括取得する。常に同じ cid 付き行を返すため形が合わず早期 return する。
-        return [dict(r) for r in self._rows]
-
-
-class _CidFakeSession:
-    """run_troubleshoot が呼ぶクエリに cid 付きの1行を返す最小スタブ（実 Neo4j 不要）。"""
-
-    def run(self, query, **params):
-        return _CidFakeResult([{
-            "cid": "module:v1:04_運用/order.cob#ORDER-MAIN", "name": "ORDER-MAIN", "label": "Module",
-            "status": "active", "path_names": ["ROOT", "ORDER-MAIN"],
-            "edges": [{"type": "USES", "doc": "order.md"}], "dist": 1,
-        }])
-
-
-def test_troubleshoot_answer_round_trip_has_no_cid_in_saved_read_or_shared_data(monkeypatch):
-    """cid 付きの Neo4j 行から出発し、run_troubleshoot（cid 除去）→ DB 保存 → 取得 → JSON 書き出し用 data →
-    sanitized 共有まで通して cid が一切残らない（end-to-end）。"""
-    from sherpa import lens_service
-
+def test_received_share_never_returns_a_personal_question_saved_before_the_conversation_flag():
+    """個人扱いの質問が確定し、会話の個人フラグがまだ立っていない間も、受け取った側の詳細・検索・フォークに出ない。"""
     _try_init()
-    monkeypatch.setattr(lens_service, "grep_search", lambda *a, **k: [])
-    result = lens_service.run_troubleshoot(_CidFakeSession(), "ORDER-MAIN で ABEND", "v1")
-    assert result["candidates"] and "cid" not in result["candidates"][0]   # 発生源では既に無い
+    sfx = _sfx()
+    owner, invitee = f"unit-shares-owner5-{sfx}", f"unit-shares-invitee5-{sfx}"
+    cid = _mk_conv(owner, title="live share")
+    store.add_message(cid, "user", content="q-shared")
+    sid = store.create_share(cid, owner, f"unit-token-hash-window-{sfx}", None, [invitee])
+    wid = store.accept_share(sid, invitee)
+    secret = f"window-secret-{sfx}"
+    store.add_message(cid, "user", content=f"{secret} を個人ファイルで調べて", personal=True)
 
-    owner = f"unit-shares-owner-cid-{_sfx()}"
-    cid_conv = _mk_conv(owner, title="ORDER-MAIN で ABEND")
-    store.add_message(cid_conv, "user", content="ORDER-MAIN で ABEND")
-    store.add_message(cid_conv, "assistant", content="原因候補 1件。",
-                      answer={"headline": "原因候補 1件。", "lens": "troubleshoot", "sources": [], "data": result})
+    got = store.get_conversation_for_read(invitee, wid)
+    assert "share_status" not in got
+    assert [m["content"] for m in got["messages"]] == ["q-shared"]
+    assert store.search_conversations(invitee, secret) == []
+    assert [r["id"] for r in store.search_conversations(owner, secret)] == [cid]
+    forked = store.get_conversation_for_read(invitee, store.fork_received_share(invitee, wid))
+    assert [m["content"] for m in forked["messages"]] == ["q-shared"]
 
-    saved_data = store.get_conversation_for_read(owner, cid_conv)["messages"][-1]["answer"]["data"]
-    assert saved_data["candidates"] and "cid" not in saved_data["candidates"][0]
-    assert json.dumps(saved_data).find('"cid"') == -1
 
-    snap_cid = store.create_sanitized_snapshot(owner, cid_conv)
-    assert snap_cid is not None
-    shared_data = store.get_conversation_for_read(owner, snap_cid)["messages"][-1]["answer"]["data"]
-    assert shared_data["candidates"] and "cid" not in shared_data["candidates"][0]
+def test_share_copies_keep_question_send_targets():
+    """共有の写し・共有から続けた会話へ、質問の送り先の印も写す（会話の本文は今までどおり読める）。"""
+    _try_init()
+    sfx = _sfx()
+    owner, invitee = f"unit-shares-owner6-{sfx}", f"unit-shares-invitee6-{sfx}"
+    cid = _mk_conv(owner, title="targets")
+    store.add_message(cid, "user", content="社内で答えた質問", sent_to="ollama")
+    store.add_message(cid, "assistant", content="社内の回答", answer={"headline": "社内の回答"})
+    store.add_message(cid, "user", content="外部で答えた質問", sent_to="azure")
+    store.add_message(cid, "assistant", content="外部の回答", answer={"headline": "外部の回答"})
+    snap = store.create_sanitized_snapshot(owner, cid)
+    assert [r["sent_to"] for r in store.question_targets(snap)] == ["ollama", "azure"]
+    sid = store.create_share(snap, owner, f"unit-token-hash-targets-{sfx}", None, [invitee])
+    forked = store.fork_received_share(invitee, store.accept_share(sid, invitee))
+    assert [r["sent_to"] for r in store.question_targets(forked)] == ["ollama", "azure"]
+    assert [m["content"] for m in store.get_conversation_for_read(invitee, forked)["messages"]][0] == "社内で答えた質問"

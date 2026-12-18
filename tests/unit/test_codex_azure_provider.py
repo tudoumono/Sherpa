@@ -17,7 +17,6 @@ from sherpa.providers.codex.sandbox import (
     _openai_compat_base_url,
     _openai_compat_provider_lines,
     _write_codex_authoring_config,
-    codex_multi_agent_enabled,
 )
 
 AZURE_URL = "https://myres.openai.azure.com/openai/v1"
@@ -57,10 +56,6 @@ def _config_text(tmp_path, **kw) -> str:
     ch = tmp_path / "ch"
     _write_codex_authoring_config(ch, ["/kb"], "low", False, "test", None, **kw)
     return (ch / "config.toml").read_text(encoding="utf-8")
-
-
-def _role_toml(tmp_path, role: str) -> str:
-    return (tmp_path / "ch" / "agent-roles" / f"{role}.toml").read_text(encoding="utf-8")
 
 
 def _loads_toml(txt: str) -> None:
@@ -140,90 +135,6 @@ def test_ollama_construct_ignores_azure_settings(tmp_path, sysset):
     assert "sherpa-openai-compat" not in txt
 
 
-# ===== multi_agent の有効判定（接続構成ごと） =====
-
-def test_codex_multi_agent_enabled_for_default_azure_and_ollama(sysset):
-    assert codex_multi_agent_enabled(ollama_base_url=None, system_settings=None) is True
-    assert codex_multi_agent_enabled(ollama_base_url=OLLAMA_URL, system_settings=None) is True
-    _azure(sysset)
-    assert codex_multi_agent_enabled(ollama_base_url=None, system_settings=None) is True
-
-
-def test_codex_multi_agent_disabled_for_ollama_when_sandbox_disabled(monkeypatch):
-    monkeypatch.setenv("SHERPA_CODEX_SANDBOX", "0")
-    assert codex_multi_agent_enabled(ollama_base_url=OLLAMA_URL, system_settings=None) is False
-
-
-def test_codex_multi_agent_custom_endpoint_requires_explicit_worker_model(sysset):
-    # custom は worker の既定モデルがその接続先に在る保証が無い＝codex_worker_model 明示時のみ有効。
-    _custom(sysset)
-    assert codex_multi_agent_enabled(ollama_base_url=None, system_settings=None) is False
-    _custom(sysset, codex_worker_model="my-custom-deployment")
-    assert codex_multi_agent_enabled(ollama_base_url=None, system_settings=None) is True
-
-
-# ===== role config（worker/evaluator） =====
-
-def test_azure_multi_agent_role_configs_use_main_model_and_same_provider_as_parent(tmp_path, sysset):
-    _azure(sysset)
-    enabled = codex_multi_agent_enabled(ollama_base_url=None, system_settings=None)
-    assert enabled is True
-    txt = _config_text(tmp_path, multi_agent=enabled, orchestrator_model="my-deployment",
-                       system_settings=dict(sysset))
-    assert "[agents]" in txt
-    assert "[agents.worker]" in txt and "[agents.evaluator]" in txt
-    assert 'model_provider = "sherpa-openai-compat"' in txt
-    for role in ("worker", "evaluator"):
-        role_txt = _role_toml(tmp_path, role)
-        assert 'model = "my-deployment"' in role_txt          # 本体と同じデプロイ名
-        # 子 Codex が組み込み openai provider（本家）へ出ないよう親と同じ provider 行を書く。
-        assert 'model_provider = "sherpa-openai-compat"' in role_txt
-        assert "[model_providers.sherpa-openai-compat]" in role_txt
-        assert f'base_url = "{AZURE_URL}"' in role_txt
-
-
-def test_azure_multi_agent_worker_uses_configured_value_over_main_model(tmp_path, sysset):
-    _azure(sysset, codex_worker_model="gpt-5.9-custom")
-    enabled = codex_multi_agent_enabled(ollama_base_url=None, system_settings=None)
-    assert _config_text(tmp_path, multi_agent=enabled, orchestrator_model="my-deployment",
-                        system_settings=dict(sysset))
-    assert 'model = "gpt-5.9-custom"' in _role_toml(tmp_path, "worker")
-
-
-def test_default_endpoint_role_configs_have_developer_instructions_and_no_provider_lines(tmp_path):
-    enabled = codex_multi_agent_enabled(ollama_base_url=None, system_settings=None)
-    txt = _config_text(tmp_path, multi_agent=enabled, orchestrator_model="gpt-5.5")
-    assert "[agents.worker]" in txt
-    for role in ("worker", "evaluator"):
-        role_txt = _role_toml(tmp_path, role)
-        assert "developer_instructions = " in role_txt
-        assert "model_provider" not in role_txt and "model_providers" not in role_txt
-
-
-def test_ollama_multi_agent_role_configs_use_main_model_and_ollama_provider(tmp_path):
-    enabled = codex_multi_agent_enabled(ollama_base_url=OLLAMA_URL, system_settings=None)
-    assert enabled is True
-    txt = _config_text(tmp_path, multi_agent=enabled, orchestrator_model="llama3.1:8b",
-                       ollama_base_url=OLLAMA_URL)
-    assert "[agents]" in txt
-    assert "[agents.worker]" in txt and "[agents.evaluator]" in txt
-    worker_toml = _role_toml(tmp_path, "worker")
-    assert 'model = "llama3.1:8b"' in worker_toml
-    assert 'model_provider = "sherpa-ollama"' in worker_toml
-    assert "[model_providers.sherpa-ollama]" in worker_toml
-    evaluator_toml = _role_toml(tmp_path, "evaluator")
-    assert 'model = "llama3.1:8b"' in evaluator_toml
-    assert 'model_provider = "sherpa-ollama"' in evaluator_toml
-
-
-def test_ollama_multi_agent_worker_uses_configured_value_over_main_model(tmp_path, sysset):
-    sysset["codex_worker_model"] = "gpt-5.9-custom"
-    enabled = codex_multi_agent_enabled(ollama_base_url=OLLAMA_URL, system_settings=None)
-    assert _config_text(tmp_path, multi_agent=enabled, orchestrator_model="llama3.1:8b",
-                        ollama_base_url=OLLAMA_URL, system_settings=dict(sysset))
-    assert 'model = "gpt-5.9-custom"' in _role_toml(tmp_path, "worker")
-
-
 # ===== 多層防御: sandbox.py 側でも base URL を検証 =====
 
 @pytest.mark.parametrize("bad_base_url", [
@@ -300,9 +211,9 @@ _OLLAMA_CFG = {"agent": "codex", "codex_model_provider": "ollama", "ollama_url":
 @pytest.mark.parametrize("azure_extra, cfg_extra, env, howto_has", [
     # キー未設定
     ({}, {"codex_model": "my-azure-deployment"}, None, ["キー"]),
-    # codex_model 未設定／既定値（"gpt-5.5"）のまま＝デプロイ名が要る
-    ({}, dict(_AZ_KEY), None, ["デプロイ名"]),
-    ({}, {**_AZ_KEY, "codex_model": "gpt-5.5"}, None, ["デプロイ名"]),
+    # codex_model 未設定／既定値（"gpt-5.5"）のまま＝デプロイ名が要る（Azure のキーは中央のキー）
+    (dict(_AZ_KEY), {}, None, ["デプロイ名"]),
+    (dict(_AZ_KEY), {"codex_model": "gpt-5.5"}, None, ["デプロイ名"]),
     # base URL が http かつ非ループバック
     ({"openai_base_url": "http://myres.openai.azure.com/openai/v1"},
      {**_AZ_KEY, "codex_model": "my-deployment"}, None, ["接続先"]),
@@ -325,10 +236,10 @@ def test_select_provider_azure_unwired_cases(sysset, monkeypatch, azure_extra, c
 @pytest.mark.parametrize("sandbox_env", [None, "1"])
 def test_select_provider_azure_with_key_and_model_wires_codex_provider(sysset, monkeypatch, sandbox_env):
     # モデル名は個人設定でなく管理者のカタログ（codex/codex）から解決される。
-    _azure(sysset, model_catalog=_catalog("my-deployment"))
+    _azure(sysset, model_catalog=_catalog("my-deployment"), **_AZ_KEY)
     if sandbox_env is not None:
         monkeypatch.setenv("SHERPA_CODEX_SANDBOX", sandbox_env)
-    p = _select_provider({"agent": "codex", "codex_model_provider": "openai", **_AZ_KEY})
+    p = _select_provider({"agent": "codex", "codex_model_provider": "openai"})
     assert p.__class__.__name__ == "CodexProvider"
     assert p._openai_api_key == "sk-real-azure-key"
     assert p._ollama_base_url is None
@@ -378,3 +289,23 @@ def test_select_provider_invalid_codex_model_provider_is_unwired():
     p = _select_provider({"agent": "codex", "codex_model_provider": "anthropic"})
     assert isinstance(p, _UnwiredProvider)
     assert "anthropic" in p.howto
+
+
+@pytest.mark.parametrize("endpoint", [
+    {"openai_endpoint_kind": "bogus"},
+    {"openai_base_url": "https://u:p@api.openai.com/v1"},
+    {"openai_base_url": "https://api.openai.com:invalid/v1"},
+], ids=["unknown-kind", "default-host-userinfo", "default-host-bad-port"])
+def test_codex_on_invalid_endpoint_inferred_as_default_is_not_run_nor_reported_ok(sysset, monkeypatch, endpoint):
+    """種別が本家に倒れる不正な接続先では、Codex の実行の選択とシステムの状態確認が本家として通さず「接続先の設定が不正」にする。"""
+    import subprocess
+
+    from sherpa import health
+
+    sysset.update(endpoint)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("codex login status を呼ばない"))
+    p = _select_provider({"agent": "codex", "codex_model_provider": "openai"})
+    assert isinstance(p, _UnwiredProvider)
+    assert "接続先の設定が不正" in p.howto
+    with pytest.raises(RuntimeError, match="接続先の設定が不正"):
+        health._ai_check_codex({"codex_model_provider": "openai"}, dict(sysset))

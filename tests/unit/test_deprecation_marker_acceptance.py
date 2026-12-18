@@ -5,15 +5,15 @@
 lifecycle・extension の構造だけを見る。生成された自然文・rag.md の文字列表現には一切依存しない
 ——L4′ が直列化書式を key-value 化している最中で、文字列に依存すると無関係に壊れるため）。
 
-判定対象: `sherpa.ingest.evidence_spike.extract()` が返す `EvidenceElement.visibility`／
+判定対象: `sherpa.ingest.evidence.extract()` が返す `EvidenceElement.visibility`／
 `.lifecycle`／`.extension`（`visibility_reason`・`covered_by_text`・`occluded_by` 等のキー）。
 
-L3 は本レーンの作業時点で他レーンにより並行実装が進行中だった。実際に `evidence_spike.py` を都度
+L3 は本レーンの作業時点で他レーンにより並行実装が進行中だった。実際に `sherpa/ingest/evidence/` を都度
 実行して確認したところ、一部の表現（xlsx の非表示シート・画像による覆い／docx の隠し文字・変更履歴
 削除／pptx の覆い・スライド外配置・非表示スライド・covered_by_text）は既に構造的に確認できたため
 素の assert にした。取り消し線（xlsx の `font.strike`／docx の `w:strike`・`w:dstrike`）と xlsx の
 非表示行/列は当初 visibility/lifecycle/extension に反映されていなかったため `pytest.mark.xfail` にして
-いたが、L3 の実装完了（`evidence_spike._adapt_document_ir` が xlsx の `cell` 要素へ非表示行/列・
+いたが、L3 の実装完了（`evidence.adapt._adapt_document_ir` が xlsx の `cell` 要素へ非表示行/列・
 取り消し線を反映・docx の `strike:N` へ `visibility_reason="strike"` を付与）に伴いマーカーを外した。
 
 フィクスチャ: `fixtures/eval/deprecation_markers/inputs/DEP-*`
@@ -26,7 +26,8 @@ from pathlib import Path
 
 import pytest
 
-from sherpa.ingest import evidence_spike
+import _image_builders
+from sherpa.ingest import evidence
 
 _ROOT = Path(__file__).resolve().parents[2]
 _DEP_INPUTS = _ROOT / "fixtures" / "eval" / "deprecation_markers" / "inputs"
@@ -36,7 +37,7 @@ _XLSX_JPX011 = _ROOT / "fixtures" / "eval" / "excel_ja" / "inputs" / "JPX-011.xl
 def _elements(path: Path):
     if not path.is_file():
         pytest.skip(f"fixture が無い環境: {path}")
-    return evidence_spike.extract(path).elements
+    return evidence.extract(path).elements
 
 
 def _cell(elements, sheet: str, cell_range: str):
@@ -65,6 +66,8 @@ def _structurally_marked(el) -> bool:
         return True
     if el.extension.get("visibility_reason"):
         return True
+    if el.extension.get("format_state"):
+        return True
     if el.extension.get("covered_by_text"):
         return True
     if el.extension.get("occluded_by"):
@@ -90,20 +93,42 @@ def test_xlsx_very_hidden_sheet_is_marked():
     assert sheet.extension.get("visibility_reason") == "very_hidden"
 
 
-def test_xlsx_cell_covered_by_image_is_marked():
-    """不透明画像（`廃止スタンプ.png` 相当）でセルを覆うと、覆われたセル要素が hidden になる。"""
-    elements = _elements(_DEP_INPUTS / "DEP-XLSX-MARKERS.xlsx")
-    cell = _cell(elements, "対象", "B3")
+def test_xlsx_cell_covered_by_image_is_marked(tmp_path):
+    """不透明画像でセルを覆うと、覆われたセル要素が hidden になる（同梱のスタンプ画像は透過を含むため不透明の画像に差し替えた複製で確かめる）。"""
+    src = _DEP_INPUTS / "DEP-XLSX-MARKERS.xlsx"
+    if not src.is_file():
+        pytest.skip(f"fixture が無い環境: {src}")
+    opaque = _image_builders.replace_media(src, tmp_path / "opaque.xlsx", _image_builders.opaque_png())
+    cell = _cell(_elements(opaque), "対象", "B3")
     assert cell.visibility == "hidden"
     assert cell.extension.get("visibility_reason") == "occluded_by_picture"
 
 
-def test_xlsx_cell_covered_by_image_real_fixture():
-    """実データ（JPX-011.xlsx・廃止スタンプ画像でセルを覆う実例）でも同じことを確認する。"""
-    elements = _elements(_XLSX_JPX011)
-    cell = _cell(elements, "帳票項目", "B2")
+def test_xlsx_cell_covered_by_image_real_fixture(tmp_path):
+    """実データ（JPX-011.xlsx・廃止スタンプ画像でセルを覆う実例）も、画像が不透明なら同じく hidden になる。"""
+    if not _XLSX_JPX011.is_file():
+        pytest.skip(f"fixture が無い環境: {_XLSX_JPX011}")
+    opaque = _image_builders.replace_media(_XLSX_JPX011, tmp_path / "opaque.xlsx", _image_builders.opaque_png())
+    cell = _cell(_elements(opaque), "帳票項目", "B2")
     assert cell.visibility == "hidden"
     assert cell.extension.get("visibility_reason") == "occluded_by_picture"
+
+
+@pytest.mark.parametrize("path,sheet,address", [
+    (_DEP_INPUTS / "DEP-XLSX-MARKERS.xlsx", "対象", "B3"),
+    (_XLSX_JPX011, "帳票項目", "B2"),
+])
+def test_xlsx_cell_under_transparent_stamp_is_not_hidden_but_keeps_the_cover(path, sheet, address):
+    """同梱のスタンプ画像は透過を含む画素があるため、セルは hidden にならず、重なりと covers（transparent_png）が残る。"""
+    if not path.is_file():
+        pytest.skip(f"fixture が無い環境: {path}")
+    ir = evidence.extract(path)
+    cell = _cell(ir.elements, sheet, address)
+    assert cell.visibility == "visible"
+    assert not cell.extension.get("visibility_reason")
+    covers = [r for r in ir.relations if r.type == "covers" and r.target_id == cell.element_id]
+    assert [(r.extension["fill"], r.extension["occlusion"]) for r in covers] == [("transparent_png", "undetermined")]
+    assert any(r.type == "overlaps" and r.target_id == cell.element_id for r in ir.relations)
 
 
 def test_xlsx_strikethrough_cell_is_marked():

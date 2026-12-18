@@ -12,11 +12,12 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from sherpa import store, worlds
-from sherpa.deps import _USERS_DIR, _browse_roots, _under_roots
+from sherpa import source_separation, store, worlds
+from sherpa.deps import _browse_roots, _under_roots
+from sherpa.runtime_deps import _USERS_DIR
 from sherpa.grep_tool import valid_world
-from sherpa.ingest import resolve_settings
-from sherpa.ingest import worker as ingest_worker
+from sherpa.ingest import resolve_settings, source_scan
+from sherpa.ingest.runs import change_sync
 from sherpa.ingest.source_paths import windows_to_wsl_path
 
 
@@ -65,6 +66,9 @@ def resolve_root(path: str) -> str:
     # `SHERPA_BROWSE_ROOTS` を明示設定したら登録/再バインドも同じ許可ルート配下に限定する
     if os.environ.get("SHERPA_BROWSE_ROOTS") and not _under_roots(resolved, _browse_roots()):
         raise WorldAdminValidationError("そのフォルダは選べません（許可された範囲外）")
+    reason = source_separation.source_overlap_reason(resolved)
+    if reason:
+        raise WorldAdminValidationError(reason)
     return str(resolved)
 
 
@@ -203,7 +207,7 @@ def _sync(world_id: str, *, failure_message: str, run_id=None, on_run_id=None,
          op: str = "sync") -> dict[str, Any]:
     """`ingest_worker.sync` の失敗（例外・failed/unavailable）を利用不可として正規化する。`op` は Webhook 通知の情報用途。"""
     try:
-        result = ingest_worker.sync(world_id, run_id=run_id, on_run_id=on_run_id, op=op)
+        result = change_sync.sync(world_id, run_id=run_id, on_run_id=on_run_id, op=op)
     except Exception as exc:
         raise WorldAdminUnavailableError(f"{failure_message}: {exc.__class__.__name__}") from exc
     if result["status"] in ("failed", "unavailable") and not result.get("interrupted"):  # 反映失敗/参照元消失は成功にしない（停止による中断は失敗ではない）
@@ -215,7 +219,7 @@ def _diff_payload(root: str, existing: dict[str, Any] | None) -> dict[str, Any]:
     """resolved root と（あれば）登録済みWorldから差分を組み立てる（read-only）。"""
     try:
         full = store.get_world(existing["world_id"]) if existing else None  # last_manifest/last_sig 込みで取り直す
-        diff = ingest_worker.diff_dir(
+        diff = source_scan.diff_dir(
             Path(root),
             (full or {}).get("last_manifest"),
             prev_sig=(full or {}).get("last_sig"),

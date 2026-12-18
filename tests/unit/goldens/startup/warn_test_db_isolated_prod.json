@@ -1,0 +1,19 @@
+{
+ "calls": [
+  {
+   "raise": "RuntimeError: 設定ミス: SHERPA_ENV=prod（本番）で SHERPA_TEST_DB_ISOLATED が有効です。孤児掃除が無効化されたまま本番稼働しないよう起動を拒否します（該当 env を外してください）。"
+  }
+ ],
+ "events": [],
+ "logs": [
+  [
+   "ERROR",
+   "\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n!! DEV/TEST MODE: SHERPA_TEST_DB_ISOLATED が有効です。\n!!   これが立っていると、孤児派生物の自動掃除（reconcile_derivatives）が\n!!   Neo4j/ES/data-derived について全面的に skip されます（テスト専用の安全策）。\n!! これはテスト専用です。本番/実運用プロセスでは絶対に設定しないでください。\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

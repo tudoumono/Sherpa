@@ -1,0 +1,19 @@
+{
+ "calls": [
+  {
+   "raise": "RuntimeError: 設定ミス: SHERPA_ENV=production（本番）で CHANGE_ME プレースホルダが残っている env があります（OPENAI_FAKE_KEY）。テンプレの値のまま本番稼働しないよう起動を拒否します（実際の値に置き換えてください）。"
+  }
+ ],
+ "events": [],
+ "logs": [
+  [
+   "ERROR",
+   "\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n!! env にプレースホルダ（CHANGE_ME）が残っています: OPENAI_FAKE_KEY\n!!   .env.example の「0. 本番チェックリスト」節を埋め忘れていませんか？\n!! 配布テンプレの値のままです。実際の値に置き換えてください。\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

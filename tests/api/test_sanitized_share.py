@@ -107,21 +107,20 @@ def test_snapshot_hidden_from_conversation_list():
 
 
 def test_toggle_marks_user_message_at_save_in_source():
-    """RV BLOCKER(in-flight): トグルONは保存時点で質問を個人扱いにし、provider 前に会話フラグを立てる。"""
+    """トグルONは、質問を保存する前に会話を個人扱いにし、質問も保存時点で個人扱いにする（質問を残す 3 つの経路で同じ順・provider より前）。"""
     import inspect
-    from sherpa import chat_service
-    for fn in (chat_service.stream_message,):
+    import re
+    from sherpa import chat_finish, chat_run_journal, chat_service
+    user_save = re.compile(r'add_message\(\w+, "user", [\s\S]{0,120}?personal=personal[,)]')
+    for fn in (chat_service.stream_message, chat_finish.fail_before_run, chat_run_journal._save_question):
         src = inspect.getsource(fn)
-        # 保存時点で personal=personal（provider 前）＋会話フラグを provider 前に立てる。
-        assert 'add_message(conversation_id, "user", message, personal=personal)' in src, \
-            f"{fn.__name__}: user 保存時に personal=personal になっていない（in-flight 漏れ）"
-        i_save = src.index('add_message(conversation_id, "user", message, personal=personal)')
-        i_flag = src.index("set_contains_personal_workspace(conversation_id)", i_save)
-        # provider は `_provider = ... get_provider(...)` で解決してから `.run` する2行形
-        # （サブエージェント並用の合流以降）。`.run` まで含めた単一文はもう存在しないため、
-        # 解決行を提示に使う——解決は実行より必ず前なので「フラグ < 解決」は「フラグ < 実行」を含意する。
-        i_provider = src.index("get_provider(settings, system_settings=sys_settings)", i_save)
-        assert i_flag < i_provider, f"{fn.__name__}: 会話フラグが provider 実行より後（in-flight 漏れ）"
+        m = user_save.search(src)
+        assert m, f"{fn.__name__}: user 保存時に personal=personal になっていない（in-flight 漏れ）"
+        i_flag = src.index("set_contains_personal_workspace(")
+        assert i_flag < m.start(), f"{fn.__name__}: 会話フラグが質問の保存より後（共有の窓で質問が漏れる）"
+    src = inspect.getsource(chat_service.stream_message)
+    assert src.index("set_contains_personal_workspace(") < src.index("_provider.run("), \
+        "stream_message: 会話フラグが provider 実行より後（in-flight 漏れ）"
 
 
 def test_snapshot_redacts_old_taint_markers():

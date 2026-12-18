@@ -15,7 +15,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from ._base import KNOWN_VIA, VIA_PRIORITY, Analyzer  # noqa: F401  (世界層が参照する再エクスポート)
+from ._base import KNOWN_VIA, Analyzer  # noqa: F401  (世界層が参照する再エクスポート)
 from ._base import (DefGroup, DefItem, DefResult, Dropped, FwPlugin, PluginAmbiguity, PluginDefs, PluginRefs,
                     RefCandidate, RefResult, TypeCandidate, TypeRelations)
 from ._base import via_priority_rank  # noqa: F401  (同上)
@@ -76,7 +76,7 @@ _DOCUMENT_EXT_FOR_COLLISION: frozenset = frozenset({
     ".md", ".markdown", ".txt",
     ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt", ".pdf",
     ".csv", ".tsv", ".rtf", ".log",
-    ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff",  # 画像（office_md.IMAGE_EXT）
+    ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff",  # 画像（derived.base.IMAGE_EXT）
 })
 
 

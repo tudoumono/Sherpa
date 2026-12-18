@@ -10,6 +10,7 @@ import pytest
 
 from sherpa import derived_suffixes as DS
 from sherpa import path_rules as PR
+from sherpa import scope_sel
 
 WORLD = "prrv7"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -35,24 +36,28 @@ def test_logical_source_path_is_not_dropped_just_because_it_looks_like_a_derived
 
 
 def test_resolve_world_entity_uses_membership_scope_and_visible_path_only_with_rules(monkeypatch):
-    """除外の設定があるときは、所属ごとの範囲と代表パス（除外でない所属）で問い合わせる。設定が無ければ従来の問い合わせのまま。"""
+    """所属（membership_paths）を持つノード（Dataset・定義の無い表）は、所属ごとの範囲と代表パスで問い合わせる。除外の設定があるときだけ、除外の条件のパラメータが付く。"""
     from sherpa.ingest import world_neo4j
     seen = []
     monkeypatch.setattr(world_neo4j, "_run_read_capped", lambda session, cy, **kw: seen.append((cy, kw)) or [])
-    world_neo4j.resolve_world_entity(None, "DS", WORLD)
+    world_neo4j.resolve_world_entity(None, "DS", WORLD, scope_prefixes=scope_sel.ALL)
     cy, kw = seen[-1]
     assert "membership_paths" in cy and "mpath" in cy and kw["x_exact"] == ["A"] and "s_exact" in kw
     monkeypatch.setenv(PR.ENV_KEY, json.dumps({}))
-    world_neo4j.resolve_world_entity(None, "DS", WORLD)
+    world_neo4j.resolve_world_entity(None, "DS", WORLD, scope_prefixes=scope_sel.ALL)
     cy, kw = seen[-1]
-    assert "membership_paths" not in cy and "n.path AS path" in cy and "x_exact" not in kw and "s_exact" not in kw
+    assert "membership_paths" in cy and "mpath" in cy and "n.path" in cy   # 所属を持たないノードは path のまま
+    assert "x_exact" not in kw and "s_exact" in kw
 
 
 # ---- 接尾の契約: 書く側の接尾の文字列が、正本（derived_suffixes.ALL）に全部入っている ----
 
-_WRITER_FILES = ["sherpa/ingest/office_md.py", "sherpa/ingest/observation_render.py", "sherpa/ingest/ocr_worker.py",
-                 "sherpa/ingest/metafile_render.py", "sherpa/pdf_page_image.py", "sherpa/ingest/worker.py",
-                 "sherpa/excerpts.py", "sherpa/es_index.py", "sherpa/worlds.py"]
+_WRITER_FILES = ["sherpa/ingest/ocr_text.py", "sherpa/ingest/ocr_text_sync.py", "sherpa/ingest/ocr_worker.py",
+                 "sherpa/ingest/metafile_render.py", "sherpa/pdf_page_image.py",
+                 "sherpa/excerpts.py", "sherpa/worlds.py",
+                 *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "sherpa" / "es").glob("*.py")),
+                 *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "sherpa" / "ingest" / "derived").glob("*.py")),
+                 *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "sherpa" / "ingest" / "runs").glob("*.py"))]
 # 1 つの資料に属する成果物ではない（鍵の置き場・メタの断片など）
 _NOT_PER_DOCUMENT = {".key.json", ".meta.json"}
 _ARTIFACT_RE = re.compile(r"\.[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.(?:md|json|jsonl)")
@@ -74,11 +79,11 @@ def test_writers_derived_suffix_literals_are_all_in_the_canonical_list():
                 seen.add(lit)
                 if lit not in DS.ALL and lit not in _NOT_PER_DOCUMENT:
                     missing.setdefault(rel, set()).add(lit)
-    assert {".rag.md", ".evidence.json", ".rag_chunks.jsonl", ".ai_observations.jsonl"} <= seen   # 検査が空振りしていない
+    assert {".rag.md", ".evidence.json", ".rag_chunks.jsonl"} <= seen   # 検査が空振りしていない
     assert not missing, f"derived_suffixes.ALL に無い接尾が書く側にある（正本に足すこと）: {missing}"
     # フォルダの接尾（.assets／.pages）は、書く側が使っているものが正本に入っている
-    for rel in ("sherpa/ingest/office_md.py", "sherpa/ingest/ocr_worker.py", "sherpa/ingest/metafile_render.py"):
-        assert DS.ASSETS in set(_literals(ROOT / rel)) or rel.endswith("office_md.py")
+    for rel in ("sherpa/ingest/ocr_worker.py", "sherpa/ingest/metafile_render.py"):
+        assert DS.ASSETS in set(_literals(ROOT / rel))
     assert {DS.ASSETS, DS.PAGES} <= set(DS.ALL)
 
 
@@ -187,13 +192,13 @@ def test_es_scope_clause_adds_only_outside_files_that_remain_in_the_narrowed_sco
     wide = r.es_scope_clause(["A/sub", "B/priority.md"])                                   # 足し込み済みの範囲には入る
     assert wide["bool"]["should"][1] == {"terms": {"doc_id": ["B/priority.md"]}}
     # 検索の問い合わせ（Fixed の範囲＝path_prefix で狭めた範囲）でも doc_id の条件が戻らない
-    from sherpa import es_index
+    from sherpa.es import base, search
     monkeypatch.setenv(PR.ENV_KEY, json.dumps({WORLD: [{"path": "B/priority.md", "kind": "priority", "outside_scope": True}]}))
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "_embed_system_settings_snapshot", lambda: None)
+    monkeypatch.setattr(base, "available", lambda: True)
+    monkeypatch.setattr(base, "_embed_system_settings_snapshot", lambda: None)
     bodies = []
-    monkeypatch.setattr(es_index, "_req", lambda m, p, body=None, **k: bodies.append(body) or {"hits": {"hits": []}})
-    es_index.search(WORLD, "q", scope_paths=PR.Fixed(["A/sub"]), vector=False)
+    monkeypatch.setattr(base, "_req", lambda m, p, body=None, **k: {} if p.startswith("/_alias/") else bodies.append(body) or {"hits": {"hits": []}})
+    search.search(WORLD, "q", scope_paths=PR.Fixed(["A/sub"]), vector=False)
     assert bodies and all(b["query"]["bool"]["filter"][0] == {"terms": {"scopes": ["A/sub"]}} for b in bodies)   # 範囲の条件は狭めたまま
 
 
@@ -349,13 +354,14 @@ def test_type_and_existence_checks_do_not_hide_io_errors(monkeypatch, tmp_path):
 
 
 def test_one_turn_uses_the_rules_read_at_prepare_for_deny_strictness_and_the_mcp_env(monkeypatch, tmp_path):
-    """準備の後に管理者が規則を変えても、permission profile の strict と MCP の子へ渡す env は、準備で読んだ規則のまま（読み直さない）。"""
+    """準備の後に管理者が規則を変えても、permission profile の strict と窓口の鍵の文脈は、準備で読んだ規則のまま（読み直さない）。"""
+    from types import SimpleNamespace
+
+    import _mcp_window_fake
     from sherpa.providers.codex import mcp as mcp_mod
-    from sherpa.providers.codex import sandbox
+    from sherpa.providers.codex import mcp_http_turn, sandbox
     strict_seen, envs = [], []
     monkeypatch.setattr(sandbox, "_prune_deny_paths", lambda deny, roots, strict=False: strict_seen.append(strict) or [])
-    real_env = sandbox._mcp_env
-    monkeypatch.setattr(sandbox, "_mcp_env", lambda *a, **k: envs.append(real_env(*a, **k)) or envs[-1])
     kb = tmp_path / "kb"
     kb.mkdir()
     homes = iter(tmp_path / f"h{i}" for i in range(4))
@@ -363,8 +369,12 @@ def test_one_turn_uses_the_rules_read_at_prepare_for_deny_strictness_and_the_mcp
     def write(rules):
         home = next(homes)
         home.mkdir()
+        st = SimpleNamespace(sp=None, _ask_disabled=False, _layer=None, _rules=rules, _mcp_budget_env={},
+                             _wall_clock_limit_s=0, uid="u1", turn_uid="t1", popen_env={}, _mcp_http=None)
+        turn = mcp_http_turn.open_turn(SimpleNamespace(world=WORLD, conversation_id=None), st)
         sandbox._write_codex_authoring_config(home, [str(kb)], "r", True, WORLD, None, direct_read_roots=[str(kb)],
-                                              sensitive_deny=[str(kb / "x")], rules=rules)
+                                              sensitive_deny=[str(kb / "x")], rules=rules, mcp_http=turn)
+        envs.append(_mcp_window_fake.context_of(st.popen_env[mcp_http_turn.KEY_ENV]))
     old_empty = PR.Rules(())
     old_excl = PR.Rules(PR.validate_entries([{"path": "OLD", "kind": "exclude", "target_type": "folder"}]))
     # 準備の後に、管理者が別の規則（A を除外）を保存した状況（この間の読み直しは新しい規則になる）
@@ -373,7 +383,7 @@ def test_one_turn_uses_the_rules_read_at_prepare_for_deny_strictness_and_the_mcp
     assert strict_seen[-1] is False and PR.ENV_KEY not in envs[-1]          # 新しい規則を読み直さない
     write(old_excl)                                                         # 準備のときの規則は OLD
     assert strict_seen[-1] is True
-    assert list(json.loads(envs[-1][PR.ENV_KEY])[WORLD][0].values())[0] == "OLD"   # 子へ渡す写しは準備のときの規則
+    assert list(json.loads(envs[-1][PR.ENV_KEY])[WORLD][0].values())[0] == "OLD"   # 鍵の文脈の写しは準備のときの規則
     monkeypatch.setenv(PR.ENV_KEY, json.dumps({}))                          # 読み直すと除外が無い（保存で全部消された）状況でも同じ
     write(old_excl)
     assert strict_seen[-1] is True and json.loads(envs[-1][PR.ENV_KEY])[WORLD][0]["path"] == "OLD"

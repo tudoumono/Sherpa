@@ -16,8 +16,9 @@ import zipfile
 import pytest
 
 from sherpa import disk_estimate as de
-from sherpa import es_index, json_io
-from sherpa.ingest import office_md
+from sherpa import json_io; from sherpa.es import base as es_base; from sherpa.es import indices as es_indices
+from sherpa.ingest.derived import publish
+from tests._replace_row import offline_row
 
 MB = de.MB
 GIB = de.GIB
@@ -41,12 +42,12 @@ def _no_embed_no_ocr(monkeypatch):
 # ---- 見積もりの計算 ----
 
 def test_register_estimate_follows_family_coefficients():
-    # PDF 100MB・50 件（ベクトル無し）: 派生物 = 2.4×100MB + 40KB×50 + 512B×50 を 2% 増し、ES = チャンク×1KB を取り込み中の最大（1.5 倍）。
+    # PDF 100MB・50 件（ベクトル無し）: 派生物 = 2.4×100MB + 40KB×50 + 512B×50 を 2% 増し、ES = チャンク×1KB を取り込み中の最大（`_ES_PEAK_FACTOR` 倍）。
     need = de.compute_needs(_counts(pdf=(50, 100 * MB)), None, mode="register", dim=0)
     derived = (2.4 * 100 * MB + 50 * de._DERIVED_FILE_BYTES + 50 * de._DERIVED_ALL_FILE_BYTES) * 1.02
     assert need["derived"] == pytest.approx(derived, rel=1e-6)
     chunks = 1900 * 100 + 4 * 50
-    assert need["es"] == pytest.approx(chunks * 1000 * 1.5, rel=1e-6)
+    assert need["es"] == pytest.approx(chunks * 1000 * de._ES_PEAK_FACTOR, rel=1e-6)
     assert need["neo4j"] >= de._NEO4J_FIXED_INITIAL
 
 
@@ -56,7 +57,7 @@ def test_vectors_are_bundled_and_scale_with_dimension():
     base = de.compute_needs(_counts(docx=(10, 10 * MB)), None, dim=0, **kw)
     with_vec = de.compute_needs(_counts(docx=(10, 10 * MB)), None, dim=1536, **kw)
     vecs = (650 * 10 + 4 * 10) * 0.5
-    assert with_vec["es"] - base["es"] == pytest.approx(vecs * 3.5 * 1536 * 1.5, rel=1e-6)
+    assert with_vec["es"] - base["es"] == pytest.approx(vecs * 3.5 * 1536 * de._ES_PEAK_FACTOR, rel=1e-6)
     assert with_vec["embed"] == pytest.approx(vecs * (1 * 1536 + 700), rel=1e-6)
     assert base["embed"] == 0
     half = de.compute_needs(_counts(docx=(10, 10 * MB)), None, dim=768, **kw)
@@ -78,7 +79,7 @@ def test_peak_is_judged_but_settled_size_is_smaller():
 def test_text_is_indexed_without_vectors_and_sources_are_not_indexed():
     need = de.compute_needs(_counts(text=(10, 5 * MB), source=(100, 3 * MB)), None, mode="register", dim=1536)
     assert need["embed"] == 0                         # テキスト資料はベクトルを通さない
-    assert need["es"] == pytest.approx((200 * 5 + 10) * 6000 * 1.5, rel=1e-6)   # ソースは ES に入れない
+    assert need["es"] == pytest.approx((200 * 5 + 10) * 6000 * de._ES_PEAK_FACTOR, rel=1e-6)   # ソースは ES に入れない
     assert need["neo4j"] == de._NEO4J_FIXED_INITIAL + 100 * de._NEO4J_SOURCE_FILE_BYTES + 10 * de._NEO4J_OTHER_FILE_BYTES
 
 
@@ -91,9 +92,9 @@ def test_update_does_not_count_what_is_already_in_use():
     # 派生物は変わった分だけ（キャッシュとリンクしているので変わらない分は新しい実体を作らない）
     assert upd["derived"] < reg["derived"] / 50
     # ES は作り直し中に新旧 2 世代が並ぶ: 新しい 1 世代ぶんは全ファイルのぶん、今の実測（詰めた後）がそれより大きければ最大に直したそちら
-    assert upd["es"] == max(reg["es"], es_now * 1.5)
+    assert upd["es"] == max(reg["es"], es_now * de._ES_PEAK_FACTOR)
     bigger = de.compute_needs(total, delta, mode="update", dim=0, linked=True, es_actual=reg["es"] * 2)
-    assert bigger["es"] == reg["es"] * 3
+    assert bigger["es"] == reg["es"] * 2 * de._ES_PEAK_FACTOR
 
 
 def test_update_without_link_needs_a_full_new_set():
@@ -154,6 +155,22 @@ def test_count_sources_counts_by_family_and_reports_added_and_changed(tmp_path):
     assert de._file_total(delta) == 3
 
 
+def test_deletion_only_update_still_needs_room_for_the_rebuilt_index(tmp_path):
+    """追加・変更が 0 件で削除だけでも、索引は全部作り直すので ES の必要量を 0 にしない。"""
+    root = tmp_path / "docs"
+    root.mkdir()
+    (root / "a.pdf").write_bytes(b"p" * 1000)
+    st = (root / "a.pdf").stat()
+    manifest = {"a.pdf": [st.st_mtime_ns, st.st_ctime_ns, st.st_size], "gone.pdf": [1, 1, 5]}
+    total, delta = de.count_sources(root, manifest=manifest)
+    assert de._file_total(delta) == 0 and delta["removed"] == 1
+    need = de.compute_needs(total, delta, mode="update", dim=0, es_actual=2 * GIB)
+    assert need["es"] >= 2 * GIB
+    same = de.compute_needs(total, de.count_sources(root, manifest={"a.pdf": manifest["a.pdf"]})[1],
+                            mode="update", dim=0, es_actual=2 * GIB)
+    assert same["es"] == 0                                                 # 何も変わらなければ作り直さない
+
+
 def test_count_sources_does_not_write_into_the_source_tree(tmp_path):
     root = tmp_path / "docs"
     root.mkdir()
@@ -211,9 +228,9 @@ def test_es_is_tight_when_it_would_pass_the_disk_watermark():
     needs = {p: 0 for p in de.PLACES}
     needs["es"] = 20 * GIB
     assert de.assess(needs, fss)["status"] == "ok"
-    fs2 = de.Fs(("es",), 40 * GIB, 100 * GIB)
+    fs2 = de.Fs(("es",), 60 * GIB, 200 * GIB)
     fss = {p: fs2 for p in de.PLACES}
-    needs["es"] = 32 * GIB                                 # (60+32)/100 = 92%、空きは必要量の 1.25 倍で十分に見える
+    needs["es"] = 40 * GIB                                 # (140+40)/200 = 90%、空きは必要量（40＋止める下限 10）の 1.2 倍で十分に見える
     res = de.assess(needs, fss)
     assert res["status"] == "tight" and "9割" in res["lines"][0]["text"]
 
@@ -222,7 +239,7 @@ def test_unreadable_docker_volumes_are_reported_not_assumed_ok(monkeypatch):
     def no_docker(*a, **k):
         raise FileNotFoundError("docker")
     monkeypatch.setattr(de.subprocess, "run", no_docker)
-    monkeypatch.setattr(es_index, "_req", lambda *a, **k: (_ for _ in ()).throw(OSError("es down")))
+    monkeypatch.setattr(es_base, "_req", lambda *a, **k: (_ for _ in ()).throw(OSError("es down")))
     es_fs, neo_fs = de.docker_filesystems()
     assert es_fs.key is None and neo_fs.key is None
     fss = {p: de.Fs(("dev", 1), 500 * GIB, 600 * GIB) for p in de.PLACES}
@@ -241,7 +258,7 @@ def test_docker_volumes_under_the_same_docker_root_share_one_filesystem(monkeypa
         name = cmd[-1]
         return subprocess.CompletedProcess(cmd, 0, stdout=f"/nonexistent-docker-root/volumes/{name}/_data\n", stderr="")
     monkeypatch.setattr(de.subprocess, "run", fake_run)
-    monkeypatch.setattr(es_index, "fs_stats", lambda: {"total": 200 * GIB, "free": 80 * GIB})
+    monkeypatch.setattr(es_indices, "fs_stats", lambda: {"total": 200 * GIB, "free": 80 * GIB})
     es_fs, neo_fs = de.docker_filesystems()
     assert es_fs.key == ("es",) and neo_fs.key == ("es",)
     assert neo_fs.free == 80 * GIB
@@ -253,7 +270,7 @@ def test_docker_volumes_in_different_roots_are_not_assumed_the_same(monkeypatch)
     monkeypatch.delenv("COMPOSE_PROJECT_NAME", raising=False)
     monkeypatch.setattr(de.subprocess, "run", lambda cmd, **k: subprocess.CompletedProcess(
         cmd, 0, stdout=mounts[cmd[-1]] + "\n", stderr=""))
-    monkeypatch.setattr(es_index, "fs_stats", lambda: {"total": 200 * GIB, "free": 80 * GIB})
+    monkeypatch.setattr(es_indices, "fs_stats", lambda: {"total": 200 * GIB, "free": 80 * GIB})
     es_fs, neo_fs = de.docker_filesystems()
     assert es_fs.key == ("es",) and neo_fs.key is None
 
@@ -482,7 +499,7 @@ def _convert(tmp_path, monkeypatch, name: str, make) -> tuple[int, int]:
     wd.mkdir()
     make(wd / name)
     derived = tmp_path / "derived"
-    rep = office_md.build_derived(wd, derived)
+    rep = publish.build_derived(wd, derived, row=offline_row("w"))
     assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0
     chunks = size = 0
     seen = set()
@@ -500,6 +517,7 @@ def _convert(tmp_path, monkeypatch, name: str, make) -> tuple[int, int]:
     return chunks, size
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("family,name,make", [
     ("xlsx", "a100.xlsx", lambda p: _make_xlsx(p, 100)),
     ("xlsx", "a1000.xlsx", lambda p: _make_xlsx(p, 1000)),
@@ -672,7 +690,7 @@ def test_estimate_output_shape_is_unchanged_with_measured_files(tmp_path, monkey
     monkeypatch.setattr(de, "place_filesystems", lambda wid: {p: de.Fs(("dev", 1), 500 * GIB, 600 * GIB) for p in de.PLACES})
     res = de.estimate_now(str(root), None)
     assert set(res) == {"status", "lines", "need_bytes", "es_settled_bytes", "mode", "files", "bytes", "changed_files",
-                        "needs", "unchanged"}
+                        "needs", "unchanged", "embed_dim_known"}
     assert set(res["needs"]) == {"derived", "embed", "es", "neo4j", "ocr", "logs", "tmp"}
     assert res["files"] == 1 and res["mode"] == "register"
 
@@ -694,3 +712,150 @@ def test_file_read_limit_extrapolates_from_the_sheets_that_were_read(tmp_path, m
     limited = de.measure_ooxml(tmp_path / "sheets.xlsx", "xlsx", deadline=time.monotonic() + 60)
     assert full[1] == 4 * 401
     assert abs(limited[1] / full[1] - 1) < 0.1 and abs(limited[0] / full[0] - 1) < 0.1
+
+
+def test_embed_dim_is_never_zero_for_configured_ollama_with_unmeasurable_dim(monkeypatch):
+    monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)
+    from sherpa import embeddings
+    monkeypatch.setattr(embeddings, "cfg", lambda *a, **k: {"provider": "ollama", "url": "http://localhost:11434", "model": "m", "dim": None})
+    monkeypatch.setattr(es_indices, "_index_meta", lambda w, idx=None: {"embed_provider": "ollama", "embed_model": "m", "dim": 384})
+    assert de._embed_dim("w") == (384, True)          # 索引に保存した値があれば使う
+    monkeypatch.setattr(es_indices, "_index_meta", lambda w, idx=None: {"embed_provider": "ollama", "embed_model": "other", "dim": 384})
+    assert de._embed_dim("w") == (4096, False)  # 別のモデルの次元は使わない
+    monkeypatch.setattr(es_indices, "_index_meta", lambda w, idx=None: {})
+    assert de._embed_dim("w") == (4096, False)
+    assert de._embed_dim(None) == (4096, False)
+    monkeypatch.setattr(embeddings, "cfg", lambda *a, **k: None)
+    assert de._embed_dim("w") == (0, True)            # 埋め込みを使わない構成の 0 は今のまま
+
+
+# ---- 見積もりと作り直しの始まりの確かめをそろえる ----
+
+class _SizedEs:
+    """索引 1 つ（大きさ `old`）と、データ置き場の空き・総量だけを答える偽の ES（外部境界 `_req`）。"""
+
+    def __init__(self, old: int, free: int, total: int):
+        self.name = es_base._index("w") + "-g1"
+        self.old, self.free, self.total = old, free, total
+
+    def req(self, method, path, body=None, **kw):
+        if path.startswith("/_alias/"):
+            return {self.name: {"aliases": {es_base._index("w"): {}}}}
+        if path.startswith("/_cat/indices/"):
+            return [{"index": self.name, "store.size": str(self.old), "pri.store.size": str(self.old)}]
+        if path == "/_nodes/stats/fs":
+            return {"nodes": {"n1": {"fs": {"total": {"available_in_bytes": self.free, "total_in_bytes": self.total}}}}}
+        return {}
+
+
+def test_estimate_and_rebuild_start_agree_when_space_is_short(tmp_path, monkeypatch):
+    """旧索引 20GiB・ES の空き 38GiB・総量 64GiB: 取り込み前の見積もりも、作り直しを始めるときの確かめも「足りない」。"""
+    from sherpa import es_publish, store
+    root = tmp_path / "docs"
+    root.mkdir()
+    (root / "a.pdf").write_bytes(b"p" * 1000)
+    monkeypatch.setattr(es_base, "_req", _SizedEs(20 * GIB, 38 * GIB, 64 * GIB).req)
+    monkeypatch.setattr(de, "_docker_mountpoint", lambda volume: None)
+    monkeypatch.setattr(store, "get_world", lambda wid: {"last_manifest": {}})     # a.pdf は追加
+    res = de.estimate_now(str(root), "w")
+    es_line = next(ln for ln in res["lines"] if "es" in ln["places"])
+    assert es_line["status"] == "short"
+    assert es_publish.rebuild_space_shortfall("w") is not None
+
+
+def test_estimate_keeps_the_stop_line_free_on_the_index_and_cache_disks():
+    """作り直しの途中で ES・埋め込みキャッシュの置き場の空きが下限を切ると止まるので、見積もりも下限を残せるかで判定する。"""
+    fss = {p: de.Fs(("dev", 1), 500 * GIB, 600 * GIB) for p in de.PLACES}
+    fss["es"], fss["embed"] = de.Fs(("es",), 12 * GIB, 600 * GIB), de.Fs(("dev", 2), 10 * GIB, 600 * GIB)
+    needs = {p: 0 for p in de.PLACES}
+    needs["es"], needs["embed"] = 3 * GIB, GIB
+    by = {tuple(ln["places"]): ln["status"] for ln in de.assess(needs, fss)["lines"]}
+    assert by == {("es",): "short", ("embed",): "short"}
+
+
+def test_update_rewrites_the_whole_graph_in_a_new_generation():
+    """グラフは変わった分だけでなく、資料フォルダ全体を新しい世代に書いてから古い世代を消す。"""
+    total = _counts(source=(1000, 100 * MB), pdf=(100, 100 * MB))
+    upd = de.compute_needs(total, _counts(pdf=(1, MB)), mode="update", dim=0, es_actual=GIB)
+    full = de.compute_needs(total, None, mode="register", dim=0)
+    assert upd["neo4j"] == full["neo4j"] - de._NEO4J_FIXED_INITIAL + de._NEO4J_FIXED_UPDATE
+
+
+# ---- 大量の原本を数えるときのメモリと同時実行 ----
+
+class _Listing:
+    """10 万件の架空の原本の列挙（外部境界のファイルの一覧と stat の代わり）。名前は 1 件ずつ作り、持ち続けない。"""
+
+    class _Entry:
+        _ST = type("St", (), {"st_size": 10, "st_mtime_ns": 1, "st_ctime_ns": 1})()
+
+        def stat(self):
+            return self._ST
+
+    def __init__(self, n: int):
+        self.n = n
+
+    def __call__(self, root, deadline=None):
+        entry = self._Entry()
+        for i in range(self.n):
+            yield entry, f"d{i // 1000:03d}/f{i:06d}.txt"
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("update", [False, True], ids=["register", "update"])
+def test_counting_many_sources_does_not_hold_every_path(monkeypatch, update):
+    """架空の 10 万件を数えても、全部のパスを手元に持たない（Python の割り当てのピークが小さい）。更新の「消えた件数」は今までどおり出す。"""
+    import tracemalloc
+    from sherpa import scope_infer
+    n = 100_000
+    monkeypatch.setattr(scope_infer, "safe_files", _Listing(n))
+    manifest = {f"d{i // 1000:03d}/f{i:06d}.txt": [1, 1, 10] for i in range(n)} if update else None
+    if update:
+        manifest.update({f"gone/{i}.txt": [1, 1, 10] for i in range(5)})
+    de.count_sources("/r")                                  # 拡張子の表を読むなどの初回だけの割り当てを先に済ませる
+    tracemalloc.start()
+    try:
+        total, delta = de.count_sources("/r", manifest=manifest)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert de._file_total(total) == n
+    assert peak < 2 * 1024 * 1024
+    if update:
+        assert de._file_total(delta) == 0 and delta["removed"] == 5
+
+
+def test_removed_count_sees_each_source_once_and_needs_a_finished_walk(tmp_path):
+    """消えた件数は、同じ原本を 2 回数えず（リンク先のフォルダは辿らない）、走査を終えたときだけ出す。"""
+    from sherpa import scope_infer
+    root = tmp_path / "docs"
+    (root / "sub").mkdir(parents=True)
+    for rel in ("a.pdf", "sub/b.pdf"):
+        (root / rel).write_bytes(b"p" * 10)
+    (root / "again").symlink_to(root / "sub", target_is_directory=True)
+    manifest = {rel: [(st := (root / rel).stat()).st_mtime_ns, st.st_ctime_ns, st.st_size] for rel in ("a.pdf", "sub/b.pdf")}
+    manifest["gone.pdf"] = [1, 1, 1]
+    _total, delta = de.count_sources(root, manifest=manifest)
+    assert delta["removed"] == 1 and de._file_total(delta) == 0
+    with pytest.raises(scope_infer.ScopeWalkDeadlineExceeded):
+        de.count_sources(root, manifest=manifest, deadline=time.monotonic() - 1)
+
+
+def test_estimates_running_at_once_are_capped(tmp_path, monkeypatch, _clear_jobs):
+    """別々の場所の見積もりが同時に来ても、数えるのは上限の数まで。あふれた依頼は「数え中」を返し、空いた後の問い合わせで始める。"""
+    import threading
+    gate = threading.Event()
+    started: list = []
+
+    def slow(root, **k):
+        started.append(root)
+        gate.wait(5)
+        return de._new_counts(), de._new_counts()
+    monkeypatch.setattr(de, "count_sources", slow)
+    monkeypatch.setattr(de, "place_filesystems", lambda wid: {p: de.Fs(("dev", 1), 500 * GIB, 600 * GIB) for p in de.PLACES})
+    roots = [str(tmp_path / f"r{i}") for i in range(8)]
+    snaps = [de.request_estimate(r, None) for r in roots]
+    assert [s["state"] for s in snaps] == ["counting"] * len(roots)
+    assert 0 < len(de._JOBS) < len(roots)
+    gate.set()
+    assert [_wait(r)["state"] for r in roots] == ["ready"] * len(roots) and sorted(started) == sorted(roots)

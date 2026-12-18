@@ -1,0 +1,1254 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/data/sjis.txt",
+     "path": "<BASE>/kb/rt-golden/sysA/data/sjis.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "検索の語 FIND-ME を含む全角の行。\n二行目。",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/data/一部化け.txt",
+     "path": "<BASE>/kb/rt-golden/sysA/data/一部化け.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      3
+     ],
+     "text": "FIND-ME 正しい行\n��� broken\n��� broken",
+     "match": "FIND-ME",
+     "encoding_caution": "この資料は文字コードの判別が不確実で、一部の文字が正しく読み取れていない可能性があります（要確認）。",
+     "char": 0
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "FIND-ME は見出しより前の行。\n前置きの続き。",
+     "match": "FIND-ME",
+     "char": 0
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 4,
+     "span": [
+      3,
+      6
+     ],
+     "text": "# 第1節\n本文に FIND-ME がある。\n続きの行。\nFIND-ME 二つ目（同じ節）。",
+     "match": "FIND-ME",
+     "char": 4
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 10,
+     "span": [
+      9,
+      10
+     ],
+     "text": "## 第3節\nここにも find-me（小文字）。",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 12,
+     "span": [
+      11,
+      12
+     ],
+     "text": "# 最後の節\n最後の行に FIND-ME",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/logs/big.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/big.log",
+     "ext": ".log",
+     "line": 10,
+     "span": [
+      8,
+      12
+     ],
+     "text": "大きい記録 8 \n大きい記録 9 \n大きい記録 10 FIND-ME\n大きい記録 11 \n大きい記録 12 ",
+     "match": "FIND-ME",
+     "char": 9,
+     "file_truncated": true
+    },
+    {
+     "doc_id": "sysA/logs/big.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/big.log",
+     "ext": ".log",
+     "line": 280,
+     "span": [
+      278,
+      282
+     ],
+     "text": "大きい記録 278 \n大きい記録 279 \n大きい記録 280 FIND-ME\n大きい記録 281 \n大きい記録 282 ",
+     "match": "FIND-ME",
+     "char": 10,
+     "file_truncated": true
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 5,
+     "span": [
+      3,
+      7
+     ],
+     "text": "記録 3 \n記録 4 \n記録 5 FIND-ME\n記録 6 \n記録 7 ",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 256,
+     "span": [
+      254,
+      258
+     ],
+     "text": "記録 254 \n記録 255 \n記録 256 FIND-ME\n記録 257 FIND-ME\n記録 258 ",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 257,
+     "span": [
+      255,
+      259
+     ],
+     "text": "記録 255 \n記録 256 FIND-ME\n記録 257 FIND-ME\n記録 258 \n記録 259 ",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 300,
+     "span": [
+      298,
+      300
+     ],
+     "text": "記録 298 \n記録 299 \n記録 300 FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 2,
+     "span": [
+      1,
+      4
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 3,
+     "span": [
+      1,
+      5
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x\nline5 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 12,
+     "span": [
+      10,
+      14
+     ],
+     "text": "line10 x\nline11 x\nline12 FIND-ME x\nline13 x\nline14 x",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 19,
+     "span": [
+      17,
+      20
+     ],
+     "text": "line17 x\nline18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 20,
+     "span": [
+      18,
+      20
+     ],
+     "text": "line18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 4
+    },
+    {
+     "doc_id": "sysB/メモ.md",
+     "path": "<BASE>/kb/rt-golden/sysB/メモ.md",
+     "ext": ".md",
+     "line": 2,
+     "span": [
+      1,
+      2
+     ],
+     "text": "# メモ\nsysB の FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/pack.zip/中身.txt",
+     "path": "<BASE>/derived/rt-golden/archives/sysA/pack.zip/中身.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      1
+     ],
+     "text": "展開した中の FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysB/仕様.docx",
+     "path": "<BASE>/derived/rt-golden/rag/sysB/仕様.docx.rag.md",
+     "ext": ".docx",
+     "line": 3,
+     "span": [
+      2,
+      3
+     ],
+     "text": "# 仕様\n検索用の本文 FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysB/旧.xlsx",
+     "path": "<BASE>/derived/rt-golden/md/sysB/旧.xlsx.md",
+     "ext": ".xlsx",
+     "line": 2,
+     "span": [
+      1,
+      2
+     ],
+     "text": "# 旧\n旧い MD だけの文書 FIND-ME",
+     "match": "FIND-ME",
+     "char": 12
+    }
+   ],
+   "truncated_docs": [
+    "sysA/logs/big.log"
+   ],
+   "stats": {},
+   "clock": 40,
+   "events": [
+    "t*16",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden derived:archives",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob *.rag.md -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- derived:rag",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob *.md --iglob *.markdown -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- derived:md",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- <BASE>/kb/rt-golden derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore --iglob *.md --iglob *.markdown -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e FIND-ME -- derived:rag derived:md/sysB",
+    "t*1",
+    "open kb:sysA/data/sjis.txt",
+    "fstat kb:sysA/data/sjis.txt",
+    "open kb:sysA/data/sjis.txt",
+    "t*1",
+    "fstat kb:sysA/data/sjis.txt",
+    "t*1",
+    "open kb:sysA/data/一部化け.txt",
+    "fstat kb:sysA/data/一部化け.txt",
+    "open kb:sysA/data/一部化け.txt",
+    "t*1",
+    "fstat kb:sysA/data/一部化け.txt",
+    "t*1",
+    "open kb:sysA/data/化け.txt",
+    "fstat kb:sysA/data/化け.txt",
+    "t*1",
+    "open kb:sysA/docs/設計.md",
+    "fstat kb:sysA/docs/設計.md",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*1",
+    "open kb:sysA/logs/big.log",
+    "fstat kb:sysA/logs/big.log",
+    "open kb:sysA/logs/big.log",
+    "t*1",
+    "fstat kb:sysA/logs/big.log",
+    "t*2",
+    "open kb:sysA/logs/run.log",
+    "fstat kb:sysA/logs/run.log",
+    "open kb:sysA/logs/run.log",
+    "t*1",
+    "fstat kb:sysA/logs/run.log",
+    "t*2",
+    "open kb:sysA/src/calc.py",
+    "fstat kb:sysA/src/calc.py",
+    "open kb:sysA/src/calc.py",
+    "t*1",
+    "fstat kb:sysA/src/calc.py",
+    "t*1",
+    "open kb:sysB/メモ.md",
+    "fstat kb:sysB/メモ.md",
+    "open kb:sysB/メモ.md",
+    "t*1",
+    "fstat kb:sysB/メモ.md",
+    "t*1",
+    "open derived:archives/sysA/pack.zip/中身.txt",
+    "fstat derived:archives/sysA/pack.zip/中身.txt",
+    "open derived:archives/sysA/pack.zip/中身.txt",
+    "t*1",
+    "fstat derived:archives/sysA/pack.zip/中身.txt",
+    "t*1",
+    "open derived:rag/sysB/仕様.docx.rag.md",
+    "t*2",
+    "open derived:md/sysB/旧.xlsx.md",
+    "t*2"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/data/sjis.txt",
+     "path": "<BASE>/kb/rt-golden/sysA/data/sjis.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "検索の語 FIND-ME を含む全角の行。\n二行目。",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/data/一部化け.txt",
+     "path": "<BASE>/kb/rt-golden/sysA/data/一部化け.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      3
+     ],
+     "text": "FIND-ME 正しい行\n��� broken\n��� broken",
+     "match": "FIND-ME",
+     "encoding_caution": "この資料は文字コードの判別が不確実で、一部の文字が正しく読み取れていない可能性があります（要確認）。",
+     "char": 0
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "FIND-ME は見出しより前の行。\n前置きの続き。",
+     "match": "FIND-ME",
+     "char": 0
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 4,
+     "span": [
+      3,
+      6
+     ],
+     "text": "# 第1節\n本文に FIND-ME がある。\n続きの行。\nFIND-ME 二つ目（同じ節）。",
+     "match": "FIND-ME",
+     "char": 4
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 10,
+     "span": [
+      9,
+      10
+     ],
+     "text": "## 第3節\nここにも find-me（小文字）。",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 12,
+     "span": [
+      11,
+      12
+     ],
+     "text": "# 最後の節\n最後の行に FIND-ME",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/logs/big.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/big.log",
+     "ext": ".log",
+     "line": 10,
+     "span": [
+      8,
+      12
+     ],
+     "text": "大きい記録 8 \n大きい記録 9 \n大きい記録 10 FIND-ME\n大きい記録 11 \n大きい記録 12 ",
+     "match": "FIND-ME",
+     "char": 9,
+     "file_truncated": true
+    },
+    {
+     "doc_id": "sysA/logs/big.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/big.log",
+     "ext": ".log",
+     "line": 280,
+     "span": [
+      278,
+      282
+     ],
+     "text": "大きい記録 278 \n大きい記録 279 \n大きい記録 280 FIND-ME\n大きい記録 281 \n大きい記録 282 ",
+     "match": "FIND-ME",
+     "char": 10,
+     "file_truncated": true
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 5,
+     "span": [
+      3,
+      7
+     ],
+     "text": "記録 3 \n記録 4 \n記録 5 FIND-ME\n記録 6 \n記録 7 ",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 256,
+     "span": [
+      254,
+      258
+     ],
+     "text": "記録 254 \n記録 255 \n記録 256 FIND-ME\n記録 257 FIND-ME\n記録 258 ",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 257,
+     "span": [
+      255,
+      259
+     ],
+     "text": "記録 255 \n記録 256 FIND-ME\n記録 257 FIND-ME\n記録 258 \n記録 259 ",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 300,
+     "span": [
+      298,
+      300
+     ],
+     "text": "記録 298 \n記録 299 \n記録 300 FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysB/メモ.md",
+     "path": "<BASE>/kb/rt-golden/sysB/メモ.md",
+     "ext": ".md",
+     "line": 2,
+     "span": [
+      1,
+      2
+     ],
+     "text": "# メモ\nsysB の FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/pack.zip/中身.txt",
+     "path": "<BASE>/derived/rt-golden/archives/sysA/pack.zip/中身.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      1
+     ],
+     "text": "展開した中の FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysB/仕様.docx",
+     "path": "<BASE>/derived/rt-golden/rag/sysB/仕様.docx.rag.md",
+     "ext": ".docx",
+     "line": 3,
+     "span": [
+      2,
+      3
+     ],
+     "text": "# 仕様\n検索用の本文 FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysB/旧.xlsx",
+     "path": "<BASE>/derived/rt-golden/md/sysB/旧.xlsx.md",
+     "ext": ".xlsx",
+     "line": 2,
+     "span": [
+      1,
+      2
+     ],
+     "text": "# 旧\n旧い MD だけの文書 FIND-ME",
+     "match": "FIND-ME",
+     "char": 12
+    }
+   ],
+   "truncated_docs": [
+    "sysA/logs/big.log"
+   ],
+   "stats": {},
+   "clock": 39,
+   "events": [
+    "t*16",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- <BASE>/kb/rt-golden derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore --iglob *.md --iglob *.markdown -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e FIND-ME -- derived:rag derived:md/sysB",
+    "t*1",
+    "open kb:sysA/data/sjis.txt",
+    "t*1",
+    "fstat kb:sysA/data/sjis.txt",
+    "t*1",
+    "open kb:sysA/data/一部化け.txt",
+    "t*1",
+    "fstat kb:sysA/data/一部化け.txt",
+    "t*2",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*1",
+    "open kb:sysA/logs/big.log",
+    "t*1",
+    "fstat kb:sysA/logs/big.log",
+    "t*2",
+    "open kb:sysA/logs/run.log",
+    "t*1",
+    "fstat kb:sysA/logs/run.log",
+    "t*3",
+    "open kb:sysB/メモ.md",
+    "t*1",
+    "fstat kb:sysB/メモ.md",
+    "t*1",
+    "open derived:archives/sysA/pack.zip/中身.txt",
+    "t*1",
+    "fstat derived:archives/sysA/pack.zip/中身.txt",
+    "t*1",
+    "open derived:rag/sysB/仕様.docx.rag.md",
+    "t*2",
+    "open derived:md/sysB/旧.xlsx.md",
+    "t*2"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 2,
+     "span": [
+      1,
+      4
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 3,
+     "span": [
+      1,
+      5
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x\nline5 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 12,
+     "span": [
+      10,
+      14
+     ],
+     "text": "line10 x\nline11 x\nline12 FIND-ME x\nline13 x\nline14 x",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 19,
+     "span": [
+      17,
+      20
+     ],
+     "text": "line17 x\nline18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 20,
+     "span": [
+      18,
+      20
+     ],
+     "text": "line18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 4
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 29,
+   "events": [
+    "t*16",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- <BASE>/kb/rt-golden derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore --iglob *.md --iglob *.markdown -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e FIND-ME -- derived:rag derived:md/sysB",
+    "t*7",
+    "open kb:sysA/src/calc.py",
+    "t*1",
+    "fstat kb:sysA/src/calc.py",
+    "t*5"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 2,
+     "span": [
+      1,
+      4
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 3,
+     "span": [
+      1,
+      5
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x\nline5 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 12,
+     "span": [
+      10,
+      14
+     ],
+     "text": "line10 x\nline11 x\nline12 FIND-ME x\nline13 x\nline14 x",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 19,
+     "span": [
+      17,
+      20
+     ],
+     "text": "line17 x\nline18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 20,
+     "span": [
+      18,
+      20
+     ],
+     "text": "line18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 4
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 6,
+   "events": [
+    "t*3",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 -g /sysA/src/**/*.[bB][mM][pP]/** -g /sysA/src/**/*.[dD][oO][cC]/** -g /sysA/src/**/*.[dD][oO][cC][xX]/** -g /sysA/src/**/*.[gG][iI][fF]/** -g /sysA/src/**/*.[jJ][pP][eE][gG]/** -g /sysA/src/**/*.[jJ][pP][gG]/** -g /sysA/src/**/*.[pP][dD][fF]/** -g /sysA/src/**/*.[pP][nN][gG]/** -g /sysA/src/**/*.[pP][pP][tT]/** -g /sysA/src/**/*.[pP][pP][tT][xX]/** -g /sysA/src/**/*.[tT][iI][fF]/** -g /sysA/src/**/*.[tT][iI][fF][fF]/** -g /sysA/src/**/*.[xX][lL][sS]/** -g /sysA/src/**/*.[xX][lL][sS][xX]/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- . <BASE>/kb/rt-golden",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 -g /sysA/src/**/*.[bB][mM][pP]/** -g /sysA/src/**/*.[dD][oO][cC]/** -g /sysA/src/**/*.[dD][oO][cC][xX]/** -g /sysA/src/**/*.[gG][iI][fF]/** -g /sysA/src/**/*.[jJ][pP][eE][gG]/** -g /sysA/src/**/*.[jJ][pP][gG]/** -g /sysA/src/**/*.[pP][dD][fF]/** -g /sysA/src/**/*.[pP][nN][gG]/** -g /sysA/src/**/*.[pP][pP][tT]/** -g /sysA/src/**/*.[pP][pP][tT][xX]/** -g /sysA/src/**/*.[tT][iI][fF]/** -g /sysA/src/**/*.[tT][iI][fF][fF]/** -g /sysA/src/**/*.[xX][lL][sS]/** -g /sysA/src/**/*.[xX][lL][sS][xX]/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- . derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g /sysA/src -g /sysA/src/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- . <BASE>/kb/rt-golden",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g /sysA/src -g /sysA/src/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- . derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g /sysA/src -g /sysA/src.rag.md -g /sysA/src.md -g /sysA/src.ocr.md -g /sysA/src/**/*.[mM][dD] -g /sysA/src/**/*.[mM][aA][rR][kK][dD][oO][wW][nN] -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e FIND-ME -- . derived:rag",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g /sysA/src -g /sysA/src.rag.md -g /sysA/src.md -g /sysA/src.ocr.md -g /sysA/src/**/*.[mM][dD] -g /sysA/src/**/*.[mM][aA][rR][kK][dD][oO][wW][nN] -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e FIND-ME -- . derived:md",
+    "t*1",
+    "open kb:sysA/src/calc.py",
+    "t*1",
+    "fstat kb:sysA/src/calc.py",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysB/メモ.md",
+     "path": "<BASE>/kb/rt-golden/sysB/メモ.md",
+     "ext": ".md",
+     "line": 2,
+     "span": [
+      1,
+      2
+     ],
+     "text": "# メモ\nsysB の FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysB/仕様.docx",
+     "path": "<BASE>/derived/rt-golden/rag/sysB/仕様.docx.rag.md",
+     "ext": ".docx",
+     "line": 3,
+     "span": [
+      2,
+      3
+     ],
+     "text": "# 仕様\n検索用の本文 FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysB/旧.xlsx",
+     "path": "<BASE>/derived/rt-golden/md/sysB/旧.xlsx.md",
+     "ext": ".xlsx",
+     "line": 2,
+     "span": [
+      1,
+      2
+     ],
+     "text": "# 旧\n旧い MD だけの文書 FIND-ME",
+     "match": "FIND-ME",
+     "char": 12
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 12,
+   "events": [
+    "t*5",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 -g /sysB/**/*.[bB][mM][pP]/** -g /sysB/**/*.[dD][oO][cC]/** -g /sysB/**/*.[dD][oO][cC][xX]/** -g /sysB/**/*.[gG][iI][fF]/** -g /sysB/**/*.[jJ][pP][eE][gG]/** -g /sysB/**/*.[jJ][pP][gG]/** -g /sysB/**/*.[pP][dD][fF]/** -g /sysB/**/*.[pP][nN][gG]/** -g /sysB/**/*.[pP][pP][tT]/** -g /sysB/**/*.[pP][pP][tT][xX]/** -g /sysB/**/*.[tT][iI][fF]/** -g /sysB/**/*.[tT][iI][fF][fF]/** -g /sysB/**/*.[xX][lL][sS]/** -g /sysB/**/*.[xX][lL][sS][xX]/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- . <BASE>/kb/rt-golden",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 -g /sysB/**/*.[bB][mM][pP]/** -g /sysB/**/*.[dD][oO][cC]/** -g /sysB/**/*.[dD][oO][cC][xX]/** -g /sysB/**/*.[gG][iI][fF]/** -g /sysB/**/*.[jJ][pP][eE][gG]/** -g /sysB/**/*.[jJ][pP][gG]/** -g /sysB/**/*.[pP][dD][fF]/** -g /sysB/**/*.[pP][nN][gG]/** -g /sysB/**/*.[pP][pP][tT]/** -g /sysB/**/*.[pP][pP][tT][xX]/** -g /sysB/**/*.[tT][iI][fF]/** -g /sysB/**/*.[tT][iI][fF][fF]/** -g /sysB/**/*.[xX][lL][sS]/** -g /sysB/**/*.[xX][lL][sS][xX]/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- . derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g /sysB -g /sysB/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- . <BASE>/kb/rt-golden",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g /sysB -g /sysB/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- . derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g /sysB -g /sysB.rag.md -g /sysB.md -g /sysB.ocr.md -g /sysB/**/*.[mM][dD] -g /sysB/**/*.[mM][aA][rR][kK][dD][oO][wW][nN] -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e FIND-ME -- . derived:rag",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g /sysB -g /sysB.rag.md -g /sysB.md -g /sysB.ocr.md -g /sysB/**/*.[mM][dD] -g /sysB/**/*.[mM][aA][rR][kK][dD][oO][wW][nN] -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e FIND-ME -- . derived:md",
+    "t*1",
+    "open kb:sysB/メモ.md",
+    "t*1",
+    "fstat kb:sysB/メモ.md",
+    "t*1",
+    "open derived:rag/sysB/仕様.docx.rag.md",
+    "t*2",
+    "open derived:md/sysB/旧.xlsx.md",
+    "t*2"
+   ]
+  },
+  {
+   "ret": [],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 17,
+   "events": [
+    "t*16",
+    "proc rg --json -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e (?:見つからない語)|(?-u:\\x8c\\xa9\\x82\\xc2\\x82\\xa9\\x82\\xe7\\x82\\xc8\\x82\\xa2\\x8c\\xea)|(?-u:\\xb8\\xab\\xa4\\xc4\\xa4\\xab\\xa4\\xe9\\xa4\\xca\\xa4\\xa4\\xb8\\xec) -- <BASE>/kb/rt-golden derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore --iglob *.md --iglob *.markdown -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e 見つからない語 -- derived:rag derived:md/sysB",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/data/sjis.txt",
+     "path": "<BASE>/kb/rt-golden/sysA/data/sjis.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "検索の語 FIND-ME を含む全角の行。\n二行目。",
+     "match": "find-me",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/data/一部化け.txt",
+     "path": "<BASE>/kb/rt-golden/sysA/data/一部化け.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      3
+     ],
+     "text": "FIND-ME 正しい行\n��� broken\n��� broken",
+     "match": "find-me",
+     "encoding_caution": "この資料は文字コードの判別が不確実で、一部の文字が正しく読み取れていない可能性があります（要確認）。",
+     "char": 0
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "FIND-ME は見出しより前の行。\n前置きの続き。",
+     "match": "find-me",
+     "char": 0
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 24,
+   "events": [
+    "t*16",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e find-me -- <BASE>/kb/rt-golden derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore --iglob *.md --iglob *.markdown -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e find-me -- derived:rag derived:md/sysB",
+    "t*1",
+    "open kb:sysA/data/sjis.txt",
+    "t*1",
+    "fstat kb:sysA/data/sjis.txt",
+    "t*1",
+    "open kb:sysA/data/一部化け.txt",
+    "t*1",
+    "fstat kb:sysA/data/一部化け.txt",
+    "t*2",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/data/sjis.txt",
+     "path": "<BASE>/kb/rt-golden/sysA/data/sjis.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "検索の語 FIND-ME を含む全角の行。\n二行目。",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/data/一部化け.txt",
+     "path": "<BASE>/kb/rt-golden/sysA/data/一部化け.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      3
+     ],
+     "text": "FIND-ME 正しい行\n��� broken\n��� broken",
+     "match": "FIND-ME",
+     "encoding_caution": "この資料は文字コードの判別が不確実で、一部の文字が正しく読み取れていない可能性があります（要確認）。",
+     "char": 0
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "FIND-ME は見出しより前の行。\n前置きの続き。",
+     "match": "FIND-ME",
+     "char": 0
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 4,
+     "span": [
+      3,
+      6
+     ],
+     "text": "# 第1節\n本文に FIND-ME がある。\n続きの行。\nFIND-ME 二つ目（同じ節）。",
+     "match": "FIND-ME",
+     "char": 4
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 10,
+     "span": [
+      9,
+      10
+     ],
+     "text": "## 第3節\nここにも find-me（小文字）。",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 12,
+     "span": [
+      11,
+      12
+     ],
+     "text": "# 最後の節\n最後の行に FIND-ME",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/logs/big.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/big.log",
+     "ext": ".log",
+     "line": 10,
+     "span": [
+      8,
+      12
+     ],
+     "text": "大きい記録 8 \n大きい記録 9 \n大きい記録 10 FIND-ME\n大きい記録 11 \n大きい記録 12 ",
+     "match": "FIND-ME",
+     "char": 9,
+     "file_truncated": true
+    },
+    {
+     "doc_id": "sysA/logs/big.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/big.log",
+     "ext": ".log",
+     "line": 280,
+     "span": [
+      278,
+      282
+     ],
+     "text": "大きい記録 278 \n大きい記録 279 \n大きい記録 280 FIND-ME\n大きい記録 281 \n大きい記録 282 ",
+     "match": "FIND-ME",
+     "char": 10,
+     "file_truncated": true
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 5,
+     "span": [
+      3,
+      7
+     ],
+     "text": "記録 3 \n記録 4 \n記録 5 FIND-ME\n記録 6 \n記録 7 ",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 256,
+     "span": [
+      254,
+      258
+     ],
+     "text": "記録 254 \n記録 255 \n記録 256 FIND-ME\n記録 257 FIND-ME\n記録 258 ",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 257,
+     "span": [
+      255,
+      259
+     ],
+     "text": "記録 255 \n記録 256 FIND-ME\n記録 257 FIND-ME\n記録 258 \n記録 259 ",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/logs/run.log",
+     "path": "<BASE>/kb/rt-golden/sysA/logs/run.log",
+     "ext": ".log",
+     "line": 300,
+     "span": [
+      298,
+      300
+     ],
+     "text": "記録 298 \n記録 299 \n記録 300 FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 2,
+     "span": [
+      1,
+      4
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 3,
+     "span": [
+      1,
+      5
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x\nline5 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 12,
+     "span": [
+      10,
+      14
+     ],
+     "text": "line10 x\nline11 x\nline12 FIND-ME x\nline13 x\nline14 x",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 19,
+     "span": [
+      17,
+      20
+     ],
+     "text": "line17 x\nline18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 20,
+     "span": [
+      18,
+      20
+     ],
+     "text": "line18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 4
+    },
+    {
+     "doc_id": "sysB/メモ.md",
+     "path": "<BASE>/kb/rt-golden/sysB/メモ.md",
+     "ext": ".md",
+     "line": 2,
+     "span": [
+      1,
+      2
+     ],
+     "text": "# メモ\nsysB の FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/pack.zip/中身.txt",
+     "path": "<BASE>/derived/rt-golden/archives/sysA/pack.zip/中身.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      1
+     ],
+     "text": "展開した中の FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysB/仕様.docx",
+     "path": "<BASE>/derived/rt-golden/rag/sysB/仕様.docx.rag.md",
+     "ext": ".docx",
+     "line": 3,
+     "span": [
+      2,
+      3
+     ],
+     "text": "# 仕様\n検索用の本文 FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysB/旧.xlsx",
+     "path": "<BASE>/derived/rt-golden/md/sysB/旧.xlsx.md",
+     "ext": ".xlsx",
+     "line": 2,
+     "span": [
+      1,
+      2
+     ],
+     "text": "# 旧\n旧い MD だけの文書 FIND-ME",
+     "match": "FIND-ME",
+     "char": 12
+    }
+   ],
+   "truncated_docs": [
+    "sysA/logs/big.log"
+   ],
+   "stats": {},
+   "clock": 0,
+   "events": [
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- <BASE>/kb/rt-golden derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore --iglob *.md --iglob *.markdown -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e FIND-ME -- derived:rag derived:md/sysB",
+    "open kb:sysA/data/sjis.txt",
+    "fstat kb:sysA/data/sjis.txt",
+    "open kb:sysA/data/一部化け.txt",
+    "fstat kb:sysA/data/一部化け.txt",
+    "open kb:sysA/docs/設計.md",
+    "fstat kb:sysA/docs/設計.md",
+    "open kb:sysA/logs/big.log",
+    "fstat kb:sysA/logs/big.log",
+    "open kb:sysA/logs/run.log",
+    "fstat kb:sysA/logs/run.log",
+    "open kb:sysA/src/calc.py",
+    "fstat kb:sysA/src/calc.py",
+    "open kb:sysB/メモ.md",
+    "fstat kb:sysB/メモ.md",
+    "open derived:archives/sysA/pack.zip/中身.txt",
+    "fstat derived:archives/sysA/pack.zip/中身.txt",
+    "open derived:rag/sysB/仕様.docx.rag.md",
+    "open derived:md/sysB/旧.xlsx.md"
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": [
+  [
+   "WARNING",
+   "grep_search: 秘匿名のため派生MDを対象外にしました（ext=.docx）"
+  ],
+  [
+   "WARNING",
+   "grep_search: 秘匿名のため派生MDを対象外にしました（ext=.docx）"
+  ],
+  [
+   "WARNING",
+   "grep_search: 秘匿名のため派生MDを対象外にしました（ext=.docx）"
+  ],
+  [
+   "WARNING",
+   "grep_search: 秘匿名のため派生MDを対象外にしました（ext=.docx）"
+  ],
+  [
+   "WARNING",
+   "grep_search: 秘匿名のため派生MDを対象外にしました（ext=.docx）"
+  ]
+ ]
+}

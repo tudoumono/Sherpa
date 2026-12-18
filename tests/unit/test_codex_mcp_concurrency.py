@@ -22,11 +22,7 @@ def _ctx(uid: str, message: str = "MCP 並走計測テスト") -> "A.Ctx":
         message=message,
         world="v1",
         route=lambda msg: {"lens": "qa", "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "lens": lens_, "headline": "dispatch-headline",
-            "summary": {"total": 0}, "data": {}, "sources": [],
-        },
-        knowledge=True,
+        scope_meta={"world": "v1", "scope_paths": [], "source": "all"},
         uid=uid,
     )
 
@@ -237,11 +233,7 @@ def test_same_item_id_across_auto_continue_attempts_counts_total_two(tmp_path, m
     ctx = A.Ctx(
         message="自動継続 id 再利用テスト", world="v1",
         route=lambda msg: {"lens": "qa", "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "lens": lens_, "headline": "dispatch-headline",
-            "summary": {"total": 0}, "data": {}, "sources": [],
-        },
-        knowledge=True, uid="mcpcnt-continue", conversation_id=909)
+        scope_meta={"world": "v1", "scope_paths": [], "source": "all"}, uid="mcpcnt-continue", conversation_id=909)
 
     with caplog.at_level(logging.INFO):
         events = _run(prov, ctx)

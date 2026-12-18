@@ -18,7 +18,7 @@ from openpyxl.comments import Comment
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.hyperlink import Hyperlink
 
-from sherpa.ingest import context_ir, document_ir, evidence_ir, evidence_render, evidence_spike, excel_display
+from sherpa.ingest import document_ir, evidence_ir, evidence as ingest_evidence, excel_display; from sherpa.ingest.rag_render import api; from sherpa.ingest.doc_context import id_mentions, assemble, storage; from sherpa.ingest.evidence import base
 from sherpa.ingest.arms import ooxml_arm
 from sherpa.ingest.ooxml import excel
 
@@ -55,7 +55,7 @@ def _book(tmp_path, rows: int = 40):
 
 
 def _evidence(path):
-    evidence = evidence_spike.extract(path)
+    evidence = ingest_evidence.extract(path)
     excel_display.enrich_evidence(evidence, path)
     return evidence
 
@@ -137,8 +137,8 @@ def test_evidence_read_rejects_truncated_trailing_and_shape_errors(tmp_path):
     evidence_ir.Locator(part="x", extension={"ratio": 0.5}),
 ])
 def test_element_id_fast_path_equals_generic_id(locator):
-    expected = evidence_spike._stable_id("evidence", "cell", dataclasses.asdict(locator), 3)
-    assert evidence_spike._element_id("cell", locator, 3) == expected
+    expected = base._stable_id("evidence", "cell", dataclasses.asdict(locator), 3)
+    assert base._element_id("cell", locator, 3) == expected
 
 
 def test_document_json_matches_asdict_serialization(tmp_path):
@@ -152,11 +152,11 @@ def test_document_json_matches_asdict_serialization(tmp_path):
 def test_context_json_matches_asdict_serialization(tmp_path, rows):
     path = _book(tmp_path, rows=rows)
     ir = _evidence(path)
-    context = context_ir.build(ir, source_name=path.name)
+    context = assemble.build(ir, source_name=path.name)
     expected = json.dumps(
-        {"key": context_ir._current_key(ir, context.source_name), "context": dataclasses.asdict(context)},
+        {"key": storage._current_key(ir, context.source_name), "context": dataclasses.asdict(context)},
         ensure_ascii=False, separators=(",", ":")) + "\n"
-    assert context_ir.to_json_str(context, ir) == expected
+    assert storage.to_json_str(context, ir) == expected
 
 
 def _dense(ws, max_row, max_col):
@@ -195,8 +195,8 @@ def test_sparse_scans_match_dense_scans(tmp_path):
     "１２３４", "ａ", "a_b", "品名12-1", "a" * 300 + "1", "1.5", "No.1", "ＡＢ", "id", "①②",
 ])
 def test_identifier_prefilter_never_hides_a_mention(text):
-    if not context_ir.has_identifier_candidate(text):
-        batch = context_ir.identifier_mentions_with_metadata(
+    if not id_mentions.has_identifier_candidate(text):
+        batch = id_mentions.identifier_mentions_with_metadata(
             text, field_label="ID", evidence_id="e", locator={"part": "p"}, allow_record_identity=True)
         assert batch.mention_count == 0 and batch.mentions == ()
 
@@ -204,17 +204,17 @@ def test_identifier_prefilter_never_hides_a_mention(text):
 def test_context_is_the_same_without_the_candidate_prefilter(tmp_path, monkeypatch):
     path = _book(tmp_path)
     ir = _evidence(path)
-    with_filter = context_ir.to_json_str(context_ir.build(ir, source_name=path.name), ir)
-    monkeypatch.setattr(context_ir, "has_identifier_candidate", lambda text: True)
-    without_filter = context_ir.to_json_str(context_ir.build(ir, source_name=path.name), ir)
+    with_filter = storage.to_json_str(assemble.build(ir, source_name=path.name), ir)
+    monkeypatch.setattr(id_mentions, "has_identifier_candidate", lambda text: True)
+    without_filter = storage.to_json_str(assemble.build(ir, source_name=path.name), ir)
     assert with_filter == without_filter
-    rendered = evidence_render.render(ir, source_name=path.name)
+    rendered = api.render(ir, source_name=path.name)
     assert any(chunk["identifier_mentions"] for chunk in rendered.chunks)
 
 
 def test_enrich_marks_cells_of_a_missing_sheet_as_not_found(tmp_path):
     path = _book(tmp_path, rows=5)
-    ir = evidence_spike.extract(path)
+    ir = ingest_evidence.extract(path)
     moved = next(e for e in ir.elements if e.type == "cell")
     ir.elements[ir.elements.index(moved)] = dataclasses.replace(
         moved, locator=dataclasses.replace(moved.locator, sheet="無いシート"))

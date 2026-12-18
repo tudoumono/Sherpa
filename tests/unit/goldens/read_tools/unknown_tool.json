@@ -1,0 +1,30 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "error": "unknown tool: rm_rf"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "unknown tool: rm_rf"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

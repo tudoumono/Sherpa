@@ -4,7 +4,7 @@
 - クラウド（OpenAI）は管理者が `system_settings.vlm.cloud_allowed=true` にした場合のみ。false（既定）なら provider=openai が指定されていても画像を送らない。
 - Ollama の接続先は loopback・中央の Ollama 接続先・管理画面の Ollama 許可一覧にある宛先（IP・DNS 名とも）ならクラウド許可は不要。許可されていない宛先へは送らない（`_ollama_url_permitted`）。
 
-対象（`accepts`）: (a) ラスタ画像（`office_md.IMAGE_EXT`）を VLM へ（PNG・JPEG 以外は PNG にしてから送る・複数ページの TIFF はページごと）。(b) テキスト層ゼロの PDF（`office_md.pdf_escalation_target == "vision"`）を PDFium でページ画像化して VLM へ（`raster` を共用）。Office 文書は担当しない。
+対象（`accepts`）: (a) ラスタ画像（`derived.base.IMAGE_EXT`）を VLM へ（PNG・JPEG 以外は PNG にしてから送る・複数ページの TIFF はページごと）。(b) テキスト層ゼロの PDF（`derived.pdf_md.pdf_escalation_target == "vision"`）を PDFium でページ画像化して VLM へ（`raster` を共用）。Office 文書は担当しない。
 出力: 先頭に `> [OCR抽出（AI視覚読み取り）: 信頼度=低〜中]`・`method="vision"`・confidence 0.4・notes に `vlm_provider`/`vlm_model`/`numeric_verified=false`（VLM は数値を誤りうる）。到達不可/失敗/未対応は None。
 クラウド遮断は二層: ① `resolve_vlm()`（`convert()` 開始時の1回の判定）、② 送信直前（`_read_openai`/`_read_ollama`）に `_cloud_allowed_now()` が system_settings を読み直して再検査する（長い PDF の途中で許可が取り消されても次ページで止まる）。
 設計: docs/design/rag.md「アーム一覧」
@@ -21,6 +21,8 @@ import shutil
 import tempfile
 import time
 from pathlib import Path
+
+from sherpa.env_int import env_positive
 
 from . import ArmResult
 from .. import ai_observation, evidence_ir, ocr_router
@@ -53,14 +55,29 @@ def _system_vlm() -> dict:
     return val if isinstance(val, dict) else {}
 
 
-def vlm_config() -> dict:
+class InvalidVlmProviderConfigError(ValueError):
+    """保存済みの `vlm.provider` が非空の不正値のとき、`vlm_config(strict=True)` が送出する。"""
+
+
+def invalid_vlm_provider() -> str | None:
+    """保存済みの `vlm.provider` が非空の不正値ならその文字列、未設定（なし・空）と正しい値は None（管理画面の警告用）。"""
+    raw = _system_vlm().get("provider")
+    if not raw or str(raw).strip().lower() in _KNOWN_PROVIDERS:
+        return None
+    return str(raw)
+
+
+def vlm_config(*, strict: bool = False) -> dict:
     """VLM の実効設定（provider/model/cloud_allowed/ollama_url）を解決する。
 
     provider＝system `vlm.provider` ＞ 既定 `ollama`、model＝system `vlm.model` ＞ 既定 `qwen2.5vl`。cloud_allowed＝system `vlm.cloud_allowed`（bool）のみ・既定 false（env フォールバックなし＝管理者の明示操作でのみ true）。ollama_url＝system `ollama_url`（中央の Ollama 接続先）＞ 既定。遮断前の生の解決結果を返す（openai×未許可でも provider=openai を返す）。
+    provider の保存値が非空の不正値なら、`strict=True` は `InvalidVlmProviderConfigError`、`strict=False`（既定・表示向け）は既定の `ollama` で返す。実際に送る入口（`resolve_vlm`）は `strict=True`。
     """
     sysv = _system_vlm()
     provider = str(sysv.get("provider") or _DEFAULT_PROVIDER).strip().lower()
     if provider not in _KNOWN_PROVIDERS:
+        if strict:
+            raise InvalidVlmProviderConfigError("vlm.provider の保存値が不正です")
         provider = _DEFAULT_PROVIDER
     model = str(sysv.get("model") or _DEFAULT_MODEL).strip() or _DEFAULT_MODEL
     cloud_allowed = bool(sysv.get("cloud_allowed"))  # system のみ・既定 false（env フォールバックなし）
@@ -158,7 +175,11 @@ def resolve_vlm() -> dict | None:
     override = _vlm_usable_override()
     if override is not None:
         return vlm_config() if override else None
-    cfg = vlm_config()
+    try:
+        cfg = vlm_config(strict=True)
+    except InvalidVlmProviderConfigError:
+        _log.warning("VLM: provider の保存値が不正なため無効化します（画像は送信しません）。管理画面で接続先を選び直してください。")
+        return None
     if cfg["provider"] == "openai":
         if not cfg["cloud_allowed"]:
             _log.warning("VLM: provider=openai が指定されていますが、クラウド許可（cloud_allowed）が無いため"
@@ -215,14 +236,7 @@ def pdf_rasterize_available() -> bool:
 
 def _vlm_timeout_sec() -> float:
     """1 ファイルあたりの VLM 総予算秒（env `SHERPA_VLM_TIMEOUT`・不正/未設定は既定 180s）。"""
-    raw = os.environ.get("SHERPA_VLM_TIMEOUT")
-    if not raw:
-        return _DEFAULT_VLM_TIMEOUT_SEC
-    try:
-        v = float(raw)
-    except ValueError:
-        return _DEFAULT_VLM_TIMEOUT_SEC
-    return v if v > 0 else _DEFAULT_VLM_TIMEOUT_SEC
+    return env_positive("SHERPA_VLM_TIMEOUT", _DEFAULT_VLM_TIMEOUT_SEC, float)
 
 
 _UNREAD_PAGES_LISTED = 50   # 読めなかったページ番号を notes に残す最大件数（超過分は件数だけ）
@@ -237,11 +251,11 @@ class VisionArm:
 
     def accepts(self, path) -> bool:
         ext = Path(path).suffix.lower()
-        from .. import office_md
-        if ext in office_md.IMAGE_EXT:
+        from ..derived import base, pdf_md
+        if ext in base.IMAGE_EXT:
             return vlm_usable()  # 画像は VLM だけで読める（ラスタ化不要）
         if ext == ".pdf":
-            return office_md.pdf_escalation_target(path) == "vision"
+            return pdf_md.pdf_escalation_target(path) == "vision"
         return False
 
     def convert(self, path) -> ArmResult | None:
@@ -250,14 +264,14 @@ class VisionArm:
             return None  # 未設定/到達不可/クラウド遮断（warning は resolve 側）
         p = Path(path)
         ext = p.suffix.lower()
-        from .. import office_md
+        from ..derived import base
         from sherpa import metering
         extra_notes: list[str] = []
         # 読み取り〜返却全体を acc スコープで囲み、`kind='vlm'` で1ファイル1行に集約する（calls＝ページ/画像数）。user_id/world は付けない（システムレベルの取り込み）。
         metering.acc_begin()
         try:
             try:
-                if ext in office_md.IMAGE_EXT:
+                if ext in base.IMAGE_EXT:
                     text, pages, extra_notes = self._read_image(p, cfg)
                 elif ext == ".pdf":
                     text, pages, extra_notes = self._read_pdf(p, cfg)
@@ -330,7 +344,7 @@ class VisionArm:
         """
         import pypdfium2 as pdfium
 
-        from ..evidence_spike import _PDFIUM_LOCK   # pdfium の呼び出しはプロセス内でこのロック1つに直列化する（VLM 呼び出しはロックの外）
+        from ..evidence import pdf_layout   # pdfium の呼び出しはプロセス内でこのロック1つに直列化する（VLM 呼び出しはロックの外）
         from . import raster
         tmp = Path(tempfile.mkdtemp(prefix="sherpa-vlmocr-"))
         parts: list[str] = []
@@ -339,10 +353,10 @@ class VisionArm:
         unread_pages: list[int] = []
         deadline = time.monotonic() + _vlm_timeout_sec()
         try:
-            with _PDFIUM_LOCK:
+            with pdf_layout._PDFIUM_LOCK:
                 doc = pdfium.PdfDocument(str(pdf_path))
             try:
-                with _PDFIUM_LOCK:
+                with pdf_layout._PDFIUM_LOCK:
                     doc_pages = len(doc)
                 total = min(doc_pages, raster._max_pages())
                 extra_notes.append(f"pdf_pages_total={doc_pages}")
@@ -355,7 +369,7 @@ class VisionArm:
                         extra_notes.append(f"pdf_pages_budget_cut={total - pages_done}")
                         break
                     img = tmp / f"page_{i + 1}.png"
-                    with _PDFIUM_LOCK:
+                    with pdf_layout._PDFIUM_LOCK:
                         page = doc[i]
                         try:
                             rendered = raster._rasterize_page(page)  # ピクセル上限クランプ（raster 共用）
@@ -372,7 +386,7 @@ class VisionArm:
                     else:
                         unread_pages.append(i + 1)
             finally:
-                with _PDFIUM_LOCK:
+                with pdf_layout._PDFIUM_LOCK:
                     doc.close()
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -394,14 +408,7 @@ def _read_image_b64(image_path: Path) -> str:
 
 def _max_image_mb() -> float:
     """1 画像あたりの base64 化サイズ上限 MB（env `SHERPA_VLM_MAX_IMAGE_MB`・不正/未設定は既定 20）。"""
-    raw = os.environ.get("SHERPA_VLM_MAX_IMAGE_MB")
-    if not raw:
-        return _DEFAULT_MAX_IMAGE_MB
-    try:
-        v = float(raw)
-    except ValueError:
-        return _DEFAULT_MAX_IMAGE_MB
-    return v if v > 0 else _DEFAULT_MAX_IMAGE_MB
+    return env_positive("SHERPA_VLM_MAX_IMAGE_MB", _DEFAULT_MAX_IMAGE_MB, float)
 
 
 def _image_too_large(image_path: Path) -> bool:
@@ -563,7 +570,7 @@ def build_asset_observations(
 ) -> ai_observation.AIObservationSet | None:
     """canonical が読み取れない画像要素（`metadata_only`/`image_content_uninterpreted` 等）を VLM で補足観測する。
 
-    `decisions` は呼び出し側（`office_md`）が `ocr_router.build_manifest()` で選定した `status == "selected" かつ input_kind == "asset"` の候補に限って渡すこと（ここでは再判定しない）。`page_render` は渡されても無視する（PDF 全体の読み取りは `VisionArm.convert()` が担当）。
+    `decisions` は呼び出し側（部品 `derived`）が `ocr_router.build_manifest()` で選定した `status == "selected" かつ input_kind == "asset"` の候補に限って渡すこと（ここでは再判定しない）。`page_render` は渡されても無視する（PDF 全体の読み取りは `VisionArm.convert()` が担当）。
     VLM が使えない（`resolve_vlm()` が None）なら None。1画像の失敗/空応答はその画像だけスキップする。全候補が失敗/空なら None。
     """
     cfg = resolve_vlm()

@@ -1,0 +1,115 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "o/冊子.pdf",
+     "page": 1,
+     "total_pages": 2,
+     "printed_page": null,
+     "path": "<BASE>/derived/rt-golden/rag/o/冊子.pdf.pages/p0001.5dd1dbab530b0cb8.d150.full.v1.png",
+     "width": 1275,
+     "height": 1651,
+     "dpi": 150.0,
+     "rotation": 0,
+     "region": null,
+     "cache": "miss",
+     "size_bytes": 11758,
+     "next": "path を `tools.view_image({path})` で開き、`image(r.image_url)` で見る"
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "o/冊子.pdf",
+     "page": 2,
+     "total_pages": 2,
+     "printed_page": null,
+     "path": "<BASE>/derived/rt-golden/rag/o/冊子.pdf.pages/p0002.5dd1dbab530b0cb8.d200.r0000-0000-5000-5000.v1.png",
+     "width": 850,
+     "height": 1100,
+     "dpi": 200.0,
+     "rotation": 0,
+     "region": [
+      0.0,
+      0.0,
+      0.5,
+      0.5
+     ],
+     "cache": "miss",
+     "size_bytes": 6468,
+     "next": "path を `tools.view_image({path})` で開き、`image(r.image_url)` で見る",
+     "dpi_clamped": true
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "o/冊子.pdf",
+     "page": 1,
+     "total_pages": 2,
+     "printed_page": null,
+     "path": "<BASE>/derived/rt-golden/rag/o/冊子.pdf.pages/p0001.5dd1dbab530b0cb8.d150.full.v1.png",
+     "width": 1275,
+     "height": 1651,
+     "dpi": 150.0,
+     "rotation": 0,
+     "region": null,
+     "cache": "hit",
+     "size_bytes": 11758,
+     "next": "path を `tools.view_image({path})` で開き、`image(r.image_url)` で見る"
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "ページ 9 はありません（全 2 ページ）",
+     "error_code": "pdf_page_image_page_out_of_range"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "proc",
+   "<PYTHON> -m sherpa.pdf_page_image --fd <FD> --out <BASE>/derived/rt-golden/rag/o/冊子.pdf.pages/.tmp-<R>.png --page 1 --dpi 150 --sha16 5dd1dbab530b0cb8 --region ",
+   null
+  ],
+  [
+   "proc",
+   "<PYTHON> -m sherpa.pdf_page_image --fd <FD> --out <BASE>/derived/rt-golden/rag/o/冊子.pdf.pages/.tmp-<R>.png --page 2 --dpi 200 --sha16 5dd1dbab530b0cb8 --region 0.0,0.0,0.5,0.5",
+   null
+  ],
+  [
+   "proc",
+   "<PYTHON> -m sherpa.pdf_page_image --fd <FD> --out <BASE>/derived/rt-golden/rag/o/冊子.pdf.pages/.tmp-<R>.png --page 9 --dpi 150 --sha16 5dd1dbab530b0cb8 --region ",
+   null
+  ]
+ ],
+ "logs": []
+}

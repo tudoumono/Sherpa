@@ -1,6 +1,6 @@
-"""`excel_display.extract_cell_metadata` の出力固定テスト（MEM-1・2重フルロード是正のゴールデン）。
+"""`excel_display._iter_cell_metadata` の出力固定テスト（MEM-1・2重フルロード是正のゴールデン）。
 
-`extract_cell_metadata` は元々 `wb_formula`（data_only=False）と `wb_values`（data_only=True）を
+`_iter_cell_metadata` は元々 `wb_formula`（data_only=False）と `wb_values`（data_only=True）を
 **同時に**フルロードしていた（ピークメモリ2倍）。その後 `wb_values` の 1 冊だけを読む形にしたが、出力が
 byte-identical であることをこのテストで固定する。期待値（`_EXPECTED_JSON`）は**是正前のコード**を実際に実行して得た実測値
 （`json.dumps(sort_keys=True)` の決定的直列化）であり、推測値ではない。
@@ -82,23 +82,23 @@ _EXPECTED_JSON = (
 )
 
 
-def test_extract_cell_metadata_matches_pre_refactor_golden(tmp_path):
-    """逐次化リファクタ後も `extract_cell_metadata` の出力が是正前と完全一致すること。"""
+def test_cell_metadata_matches_pre_refactor_golden(tmp_path):
+    """逐次化リファクタ後も `_iter_cell_metadata` の出力が是正前と完全一致すること。"""
     fixture = _build_fixture_xlsx(tmp_path / "fixture.xlsx")
     targets = {"Sheet1": {"A1", "A2", "A3", "A4", "A5", "A6"}}
-    metadata = excel_display.extract_cell_metadata(fixture, targets)
+    metadata = dict(excel_display._iter_cell_metadata(fixture, targets))
     keyed = {f"{sheet}!{coord}": v for (sheet, coord), v in metadata.items()}
     assert json.dumps(keyed, ensure_ascii=False, sort_keys=True, separators=(",", ":")) == _EXPECTED_JSON
 
 
-def test_extract_cell_metadata_skips_sheet_missing_from_either_workbook(tmp_path):
+def test_cell_metadata_skips_sheet_missing_from_either_workbook(tmp_path):
     """`targets` に無いシート名を渡しても例外にならず空で返る（シート欠落チェックの契約）。"""
     fixture = _build_fixture_xlsx(tmp_path / "fixture2.xlsx")
-    metadata = excel_display.extract_cell_metadata(fixture, {"NoSuchSheet": {"A1"}})
+    metadata = dict(excel_display._iter_cell_metadata(fixture, {"NoSuchSheet": {"A1"}}))
     assert metadata == {}
 
 
-def test_extract_cell_metadata_loads_one_workbook_when_no_formula_restore_needed(tmp_path, monkeypatch):
+def test_cell_metadata_loads_one_workbook_when_no_formula_restore_needed(tmp_path, monkeypatch):
     """式の復元が要らないブックは、値ブック（data_only=True）の 1 冊だけを読む（式の無いセルの値は数式ブックと同じ）。"""
     fixture = _build_fixture_xlsx(tmp_path / "fixture3.xlsx")
     orig_load_workbook = openpyxl.load_workbook
@@ -109,14 +109,14 @@ def test_extract_cell_metadata_loads_one_workbook_when_no_formula_restore_needed
         return orig_load_workbook(*args, **kwargs)
 
     monkeypatch.setattr(openpyxl, "load_workbook", wrapped_load_workbook)
-    metadata = excel_display.extract_cell_metadata(fixture, {"Sheet1": {"A1", "A3", "A4"}})
+    metadata = dict(excel_display._iter_cell_metadata(fixture, {"Sheet1": {"A1", "A3", "A4"}}))
     assert [(kw.get("data_only"), kw.get("read_only")) for kw in loads] == [(True, False)]
     assert metadata[("Sheet1", "A1")]["raw_value"] == 42
     assert metadata[("Sheet1", "A4")]["formula"] == "=A1*2"
     assert metadata[("Sheet1", "A4")]["cached_value"] == 84
 
 
-def test_extract_cell_metadata_restores_shared_formula_followers(tmp_path):
+def test_cell_metadata_restores_shared_formula_followers(tmp_path):
     """共有数式の従属セルは OOXML 直読だと式が空になる。数式ブックから復元した式が入ること。"""
     path = tmp_path / "shared.xlsx"
     wb = openpyxl.Workbook()
@@ -140,7 +140,7 @@ def test_extract_cell_metadata_restores_shared_formula_followers(tmp_path):
         for name, body in data.items():
             zout.writestr(name, body)
 
-    metadata = excel_display.extract_cell_metadata(path, {"Sheet1": {"B1", "B2", "B3", "A2"}})
+    metadata = dict(excel_display._iter_cell_metadata(path, {"Sheet1": {"B1", "B2", "B3", "A2"}}))
     assert metadata[("Sheet1", "B1")]["formula"] == "=A1*2"
     assert metadata[("Sheet1", "B2")]["formula"] == "=A2*2"
     assert metadata[("Sheet1", "B3")]["formula"] == "=A3*2"

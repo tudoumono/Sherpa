@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+import pytest
 
 _REPO = Path(__file__).resolve().parents[2]
 
@@ -36,6 +37,7 @@ def _wait_gone(pids, limit: float) -> bool:
     return False
 
 
+@pytest.mark.slow
 def test_prefetch_children_exit_when_parent_is_sigkilled(tmp_path):
     env = {**os.environ, "SHERPA_INGEST_CHILD_DIR": str(tmp_path / "children"), "PYTHONPATH": str(_REPO)}
     src = tmp_path / "x.pdf"

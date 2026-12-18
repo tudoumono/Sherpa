@@ -1,5 +1,5 @@
 """資料フォルダの文書が、出典として載せてよい・原本として配信してよい実体か（範囲は見ない）。
-出典の確かめ（`parts.read.tools.verify_doc_exists`）と原本ダウンロード（`routers.documents.doc_download`）が同じ判定を共有する。
+出典の確かめ（`parts.read.kb_tools.doc_paths.verify_doc_exists`）と原本ダウンロード（`routers.documents.doc_download`）が同じ判定を共有する。
 設計: docs/design/data.md「秘匿ファイルの扱い」
 """
 from __future__ import annotations

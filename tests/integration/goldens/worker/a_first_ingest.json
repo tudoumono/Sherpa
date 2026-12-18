@@ -1,0 +1,1226 @@
+{
+ "calls": [
+  {
+   "build_report_keys": [],
+   "by_label": {
+    "Copybook": 1,
+    "DataItem": 2,
+    "Module": 2
+   },
+   "by_type": {
+    "CONTAINS": 2,
+    "COPIES": 1,
+    "INVOKES": 1
+   },
+   "call": "neo4j.load_world",
+   "edges": 4,
+   "error": null,
+   "nodes": 5,
+   "plugin_failures": [],
+   "unparsed_sources": {
+    "size_exceeded": 0,
+    "syntax": 0
+   },
+   "world": "golden_worker"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-golden_worker-f6a3dc787c"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-golden_worker-f6a3dc787c*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-golden_worker-f6a3dc787c*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "call": "es",
+   "method": "PUT",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c-g<GEN>"
+  },
+  {
+   "bulk_ids": [
+    "ragchunk:089a2b8c94528830e6eff8390be677b021d5037b",
+    "ragchunk:10e886cc714e3c16d2aa91ff381b2acfd5135a93",
+    "ragchunk:199cf2652275fd491b2c5c67c03a6fd28a3d9c5c",
+    "ragchunk:2ac954627dd12ee01bd1293696c3b523dc4bbadb",
+    "ragchunk:374cbbafc4634f5b0c56ca4de88dbfd8cea62487",
+    "ragchunk:408b9b4e5f9ce7f3d0126fff28ace408320d4735",
+    "ragchunk:42c0ba1a2a61d053ca173e4163d82f6e52282fa3",
+    "ragchunk:438d0807f9e9cf407b64f86d8b713d5dc74b3084",
+    "ragchunk:44b3c4c94047d506ced0c3413477f481b6875688",
+    "ragchunk:4637c41c3ca104e5ea620f29d065a25e2c3acc6d",
+    "ragchunk:4db508280dafaf745b6183502472648a90ea6fc4",
+    "ragchunk:53415c6612aa5bf2515429ecc1622933cfdc269a",
+    "ragchunk:5d6433b5eb4f227833e87035e49aeb7eac994739",
+    "ragchunk:5e80898135fcac9c8331e552a78a6dfd2cab68a3",
+    "ragchunk:651afeb33593532cdcf8d43d6091032fff2a24a8",
+    "ragchunk:6cf239760c577fa3cb8bdb6693f1fce0cb5fe381",
+    "ragchunk:6f0e388c6b7908a778410ede7457331a86406cba",
+    "ragchunk:783c88bb9e7cc989defd23fe1c31aae006d7e534",
+    "ragchunk:878e1bd6fb9dd66a4a9b62f72d6ffe11757eb23c",
+    "ragchunk:8c48edd97cd1f1ab4f03b3777678fed3f1c0928d",
+    "ragchunk:8d106b2544bec257ccce40aa85831fe40e3fc1d4",
+    "ragchunk:8eba3f8fbfdc42f907c73b739858d43ae5c2d53c",
+    "ragchunk:91cf75f7463480dc4297f21541e0d132dd47c823",
+    "ragchunk:a260609ba91b41537c5d8658181e8adb7bb4ad50",
+    "ragchunk:b9ae2f166ce4df2487e3ce4456cb602fe9f77a14",
+    "ragchunk:bf98abe96cda701797fd1fcdcbc240cd99e2b6aa",
+    "ragchunk:c1c75b5f4651eefc169f1c24ae77331cb8a3d9e9",
+    "ragchunk:c6a32564a2f3aafa359ad11e27ef485b9af9a818",
+    "ragchunk:c6cea2bf25eadb4376fd782a76f755c4ace00f5c",
+    "ragchunk:cc005b1d6eded80b1e5fe82f579af2d48013ae2e",
+    "ragchunk:d2011b92ff7944ecd1faf6c0ae7cd7e6f8ba2a9b",
+    "ragchunk:d7291cdb37d5e476724ff36174b40862fb3f7f4c",
+    "ragchunk:db765a2282f5e83696381c5adc1e8d2c4a938d7f",
+    "ragchunk:e30db48092fc8fac18f5ce4aa04d2f8247c2413a",
+    "ragchunk:f0ff9a34447e2d52d63bc90cc12ac015a66499f9",
+    "ragchunk:f1d34deb214d5c2416a2ee00af57648d12953605",
+    "ragchunk:f8798a357d2732cd2026ce593d27d8e9329dfce7",
+    "ragchunk:f9219dcb738868443798a8b3abd451e8c1bc22c2",
+    "ragchunk:fcaf84f2e3ddfe9e560e89b915a50523881e0974",
+    "ragchunk:fdf833dcda4d684d19efaa9c244e5b4a517743c5",
+    "設計/受注集計仕様.md#1"
+   ],
+   "call": "es",
+   "method": "POST",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c-g<GEN>/_bulk?refresh=true"
+  },
+  {
+   "call": "es",
+   "method": "PUT",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c-g<GEN>/_settings"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c-g<GEN>/_count"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c-g<GEN>/_mapping"
+  },
+  {
+   "call": "es",
+   "method": "PUT",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c-g<GEN>/_mapping"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-golden_worker-f6a3dc787c"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-golden_worker-f6a3dc787c*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "call": "es",
+   "method": "POST",
+   "path": "/_aliases"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-golden_worker-f6a3dc787c"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/"
+  },
+  {
+   "call": "es",
+   "method": "POST",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c/_count"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c/_mapping"
+  },
+  {
+   "call": "es",
+   "method": "PUT",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c/_mapping"
+  },
+  {
+   "call": "reconcile.reconcile_derivatives",
+   "reflect": true,
+   "result": {
+    "skipped": "test_db_isolated"
+   }
+  },
+  {
+   "call": "webhooks.notify_run_terminal",
+   "doc_count": 6,
+   "op": "sync",
+   "run_id": 1,
+   "status": "auto_published",
+   "world": "golden_worker"
+  }
+ ],
+ "derived": {
+  "asset_versions": {
+   "設計/受注一覧.xlsx.derived.json": {
+    "human_md": "renderer=human-md-renderer-v11;docx=docx-ooxml-v10;xlsx=xlsx-ooxml-v9"
+   },
+   "設計/受注手順書.docx.derived.json": {
+    "human_md": "renderer=human-md-renderer-v11;docx=docx-ooxml-v10;xlsx=xlsx-ooxml-v9"
+   }
+  },
+  "files": [
+   ".failed_docs_seeded",
+   "graph_mentions/gen-1/head.json",
+   "graph_mentions/gen-1/tops/3a69175f5e94502a.json",
+   "ir/.ingest_no",
+   "ir/設計/受注一覧.xlsx.context.json",
+   "ir/設計/受注一覧.xlsx.derived.json",
+   "ir/設計/受注一覧.xlsx.evidence.json",
+   "ir/設計/受注手順書.docx.context.json",
+   "ir/設計/受注手順書.docx.derived.json",
+   "ir/設計/受注手順書.docx.evidence.json",
+   "md/.arms_sig",
+   "md/.document_ir_sig",
+   "md/.evidence_ir_sig",
+   "md/.human_md_es_sig",
+   "md/.ingest_no",
+   "md/.rag_sig",
+   "md/.world_sig",
+   "md/設計/受注一覧.xlsx.md",
+   "md/設計/受注一覧.xlsx.md.meta.json",
+   "md/設計/受注手順書.docx.md",
+   "md/設計/受注手順書.docx.md.meta.json",
+   "rag/.ingest_no",
+   "rag/設計/受注一覧.xlsx.rag.md",
+   "rag/設計/受注一覧.xlsx.rag_chunks.jsonl",
+   "rag/設計/受注手順書.docx.assets/99cf6194960174a619bca33ad5c08a42b29eaebdf4215ffde564b03f669ee8d7.png",
+   "rag/設計/受注手順書.docx.rag.md",
+   "rag/設計/受注手順書.docx.rag_chunks.jsonl",
+   "search_cache/cache.sqlite3"
+  ],
+  "markers": {
+   ".arms_sig": "arms=ooxml,pdf_text;pdf=pdfium;legacy=none;vlm=none",
+   ".document_ir_sig": "schema=document-ir-v3;docx=docx-ooxml-v10;pptx=pptx-ooxml-v4;xlsx=xlsx-ooxml-v9",
+   ".evidence_ir_sig": "schema=evidence-ir-v1alpha2;parser=evidence-spike-v4;xlsx=xlsx-ooxml-v9;docx=docx-ooxml-v10;pptx=pptx-ooxml-v4;xlsx_adapter=xlsx-evidence-adapter-v8;docx_adapter=docx-evidence-adapter-v6;pptx_adapter=pptx-evidence-adapter-v6;pdf_adapter=pdf-evidence-adapter-v5;xlsx_display=excel-display-linux-v1;office_native=office-native-display-v1:disabled:office_com;raster_adapter=raster-evidence-adapter-v1;legacy_adapter=legacy-provenance-adapter-v2",
+   ".human_md_es_sig": "renderer=human-md-renderer-v11;docx=docx-ooxml-v10;xlsx=xlsx-ooxml-v9",
+   ".ingest_no": {
+    "ingest_no": 1,
+    "settings_sig": "7f6de9a0aeed2fde"
+   },
+   ".rag_sig": "renderer=evidence-rag-renderer-v1alpha16;chunker=evidence-rag-chunker-v1alpha16;observation=ai-observation-set-v1alpha2/ai-observation-resolver-v2;context=context-ir-v1alpha2/xlsx-context-rules-v9;docx_context=docx-context-rules-v1;pptx_context=pptx-context-rules-v1;pdf_context=pdf-context-rules-v1;identifier_roles=identifier-role-rules-v1;identifier_metadata=identifier-metadata-v1/128;metafile_text=metafile-extract-v1;evidence=schema=evidence-ir-v1alpha2;parser=evidence-spike-v4;xlsx=xlsx-ooxml-v9;docx=docx-ooxml-v10;pptx=pptx-ooxml-v4;xlsx_adapter=xlsx-evidence-adapter-v8;docx_adapter=docx-evidence-adapter-v6;pptx_adapter=pptx-evidence-adapter-v6;pdf_adapter=pdf-evidence-adapter-v5;xlsx_display=excel-display-linux-v1;office_native=office-native-display-v1:disabled:office_com;raster_adapter=raster-evidence-adapter-v1;legacy_adapter=legacy-provenance-adapter-v2",
+   ".world_sig": "<SIG#1>"
+  }
+ },
+ "es_stray": [],
+ "progress": [
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "scanning",
+   "stage_label": "フォルダを確認中",
+   "total": null
+  },
+  {
+   "done": 6,
+   "run_id": 1,
+   "stage": "scanning",
+   "stage_label": "フォルダを確認中",
+   "total": null
+  },
+  {
+   "done": 6,
+   "run_id": 1,
+   "stage": "scanning",
+   "stage_label": "フォルダを確認中",
+   "step": "archive_extract",
+   "step_done": 0,
+   "step_label": "アーカイブ（zip など）の展開を確かめています",
+   "step_total": null,
+   "total": null
+  },
+  {
+   "done": 6,
+   "run_id": 1,
+   "stage": "scanning",
+   "stage_label": "フォルダを確認中",
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "office_md",
+   "stage_label": "旧形式を新形式へ変換し、読める写し（MD）・検索用データを作成中",
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "office_md",
+   "stage_label": "旧形式を新形式へ変換し、読める写し（MD）・検索用データを作成中",
+   "step": "staging_clean",
+   "step_done": 0,
+   "step_label": "前回の作りかけを片付けています",
+   "step_total": null,
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "office_md",
+   "stage_label": "旧形式を新形式へ変換し、読める写し（MD）・検索用データを作成中",
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "office_md",
+   "stage_label": "旧形式を新形式へ変換し、読める写し（MD）・検索用データを作成中",
+   "total": 2
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "office_md",
+   "stage_label": "旧形式を新形式へ変換し、読める写し（MD）・検索用データを作成中",
+   "step": "prefetch_plan",
+   "step_done": 0,
+   "step_label": "先読みの計画を立てています",
+   "step_total": null,
+   "total": 2
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "office_md",
+   "stage_label": "旧形式を新形式へ変換し、読める写し（MD）・検索用データを作成中",
+   "total": 2
+  },
+  {
+   "done": 2,
+   "run_id": 1,
+   "stage": "office_md",
+   "stage_label": "旧形式を新形式へ変換し、読める写し（MD）・検索用データを作成中",
+   "total": 2
+  },
+  {
+   "done": 2,
+   "run_id": 1,
+   "stage": "office_md",
+   "stage_label": "旧形式を新形式へ変換し、読める写し（MD）・検索用データを作成中",
+   "step": "cache_prune",
+   "step_done": 0,
+   "step_label": "変換結果の置き場を片付けています",
+   "step_total": null,
+   "total": 2
+  },
+  {
+   "done": 2,
+   "run_id": 1,
+   "stage": "office_md",
+   "stage_label": "旧形式を新形式へ変換し、読める写し（MD）・検索用データを作成中",
+   "total": 2
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "step": "graph_defs",
+   "step_done": 0,
+   "step_label": "ソースを解析しています",
+   "step_total": 6,
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "step": "graph_links",
+   "step_done": 0,
+   "step_label": "ソース同士の関係を結んでいます",
+   "step_total": 3,
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "step": "graph_mentions",
+   "step_done": 0,
+   "step_label": "資料の言及を突き合わせています",
+   "step_total": null,
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "step": "ledger_rows",
+   "step_done": 0,
+   "step_label": "台帳の行を作っています",
+   "step_total": null,
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "step": "ledger_write",
+   "step_done": 0,
+   "step_label": "台帳の下書きを書いています",
+   "step_total": 6,
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "graph_build",
+   "stage_label": "関係グラフを構築中",
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "step": "embed_cache",
+   "step_done": 0,
+   "step_label": "埋め込みのキャッシュを整理しています",
+   "step_total": null,
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "step": "es_bulk",
+   "step_done": 0,
+   "step_label": "全文索引に書き込んでいます",
+   "step_total": 6,
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "step": "es_bulk",
+   "step_done": 0,
+   "step_label": "全文索引に書き込んでいます",
+   "step_total": 6,
+   "total": 6
+  },
+  {
+   "done": 6,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "step": "es_bulk",
+   "step_done": 0,
+   "step_label": "全文索引に書き込んでいます",
+   "step_total": 6,
+   "total": 6
+  },
+  {
+   "done": 6,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "total": 6
+  },
+  {
+   "done": 6,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "step": "es_swap",
+   "step_done": 0,
+   "step_label": "全文索引を確定し、付け替えています",
+   "step_total": null,
+   "total": 6
+  },
+  {
+   "done": 6,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "total": 6
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "finalize",
+   "stage_label": "仕上げ中",
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "finalize",
+   "stage_label": "仕上げ中",
+   "step": "publish",
+   "step_done": 0,
+   "step_label": "読める写しを公開しています",
+   "step_total": null,
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "finalize",
+   "stage_label": "仕上げ中",
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "finalize",
+   "stage_label": "仕上げ中",
+   "step": "es_swap",
+   "step_done": 0,
+   "step_label": "全文索引を確定し、付け替えています",
+   "step_total": null,
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "finalize",
+   "stage_label": "仕上げ中",
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "finalize",
+   "stage_label": "仕上げ中",
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "finalize",
+   "stage_label": "仕上げ中",
+   "step": "reconcile",
+   "step_done": 0,
+   "step_label": "使われなくなった派生物を掃除しています",
+   "step_total": null,
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "finalize",
+   "stage_label": "仕上げ中",
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "finalize",
+   "stage_label": "仕上げ中",
+   "step": "scan_report",
+   "step_done": 0,
+   "step_label": "取り込みの件数を数えています",
+   "step_total": null,
+   "total": null
+  },
+  {
+   "done": null,
+   "run_id": 1,
+   "stage": "finalize",
+   "stage_label": "仕上げ中",
+   "total": null
+  }
+ ],
+ "raised": null,
+ "result": {
+  "edges": 4,
+  "flags": [],
+  "ledger": 6,
+  "nodes": 5,
+  "run": {
+   "created_at": "<VOLATILE>",
+   "extraction_snapshot": {
+    "counts": {
+     "conversion": {
+      "actual": 2,
+      "actual_cumulative_ms": "<VOLATILE>",
+      "by_format": {
+       ".docx": 1,
+       ".xlsx": 1
+      },
+      "cache_restore_ms": "<VOLATILE>",
+      "cache_restored": 0,
+      "completed": 2,
+      "content_cache_restored": {
+       "count": null,
+       "unavailable_reason": "content_hash_cache_not_implemented"
+      },
+      "prefetch": {
+       "child_cumulative_ms": "<VOLATILE>",
+       "converted": 0
+      },
+      "targeted": 2,
+      "wall_ms": "<VOLATILE>"
+     },
+     "converted": 2,
+     "embedded_chunks": 0,
+     "embedding": {
+      "api_calls": 0,
+      "api_cumulative_ms": 0,
+      "available": false,
+      "bundle_count": 0,
+      "distinct_inputs": 0,
+      "new": 0,
+      "new_input_tokens": 0,
+      "reused": {
+       "same_text_other_path": null,
+       "total": 0,
+       "unavailable_reason": "embedding_disabled",
+       "unchanged": null
+      },
+      "unavailable_reason": "embedding_disabled",
+      "wall_ms": "<VOLATILE>"
+     },
+     "es_indexed": 3,
+     "failed": 0,
+     "legacy_converted": 0,
+     "legacy_failed": 0,
+     "reused_chunks": 0,
+     "scale": {
+      "embedding": {
+       "bundles": 0,
+       "distinct_inputs": 0
+      },
+      "formats": {
+       ".docx": 1,
+       ".xlsx": 1
+      },
+      "graph": {
+       "edges": 4,
+       "nodes": 5
+      }
+     },
+     "scan_passes": 1,
+     "scanned": 6,
+     "sensitive_excluded": 0,
+     "targeted": 6,
+     "unreachable_as_text": 0,
+     "unsupported": 0
+    },
+    "docs": 6,
+    "edges": 4,
+    "es": {
+     "available": true,
+     "chunks": 41,
+     "embed_elapsed_ms": null,
+     "embed_metrics": {
+      "api_calls": 0,
+      "api_cumulative_ms": 0,
+      "available": false,
+      "bundle_count": 0,
+      "distinct_inputs": 0,
+      "new": 0,
+      "new_input_tokens": 0,
+      "reused": {
+       "same_text_other_path": null,
+       "total": 0,
+       "unavailable_reason": "embedding_disabled",
+       "unchanged": null
+      },
+      "unavailable_reason": "embedding_disabled",
+      "wall_ms": "<VOLATILE>"
+     },
+     "embedded": 0,
+     "error": null,
+     "indexed": 3,
+     "reused": 0,
+     "update": {
+      "mode": "full",
+      "reason": "marks_missing"
+     },
+     "vectors_missing": 41
+    },
+    "failed_files": {
+     "by_reason": {},
+     "items": [],
+     "total": 0,
+     "truncated": false
+    },
+    "flags": [],
+    "neo4j": {
+     "duration_sec": "<VOLATILE>",
+     "edges": 4,
+     "nodes": 5
+    },
+    "nodes": 5,
+    "office_md": {
+     "converted": 2,
+     "failed": 0,
+     "unsupported": 0
+    },
+    "partial_extraction_suspected": {
+     "items": [],
+     "total": 0,
+     "truncated": false
+    },
+    "resource": "<VOLATILE>",
+    "stage_timings": {
+     "es_index": {
+      "elapsed_ms": "<VOLATILE>",
+      "finished_at": "<VOLATILE>",
+      "mem": "<VOLATILE>",
+      "observed_at": "<VOLATILE>",
+      "started_at": "<VOLATILE>"
+     },
+     "finalize": {
+      "elapsed_ms": "<VOLATILE>",
+      "finished_at": "<VOLATILE>",
+      "mem": "<VOLATILE>",
+      "observed_at": "<VOLATILE>",
+      "started_at": "<VOLATILE>"
+     },
+     "graph_build": {
+      "elapsed_ms": "<VOLATILE>",
+      "finished_at": "<VOLATILE>",
+      "mem": "<VOLATILE>",
+      "observed_at": "<VOLATILE>",
+      "started_at": "<VOLATILE>"
+     },
+     "office_md": {
+      "elapsed_ms": "<VOLATILE>",
+      "finished_at": "<VOLATILE>",
+      "mem": "<VOLATILE>",
+      "observed_at": "<VOLATILE>",
+      "started_at": "<VOLATILE>"
+     },
+     "scanning": {
+      "elapsed_ms": "<VOLATILE>",
+      "finished_at": "<VOLATILE>",
+      "observed_at": "<VOLATILE>",
+      "started_at": "<VOLATILE>"
+     }
+    }
+   },
+   "id": 1,
+   "layer": "version",
+   "published_at": "<VOLATILE>",
+   "source_doc_ids": [
+    "ソース/ORDCALC.cbl",
+    "ソース/ORDREC.cpy",
+    "ソース/ORDRPT.cbl",
+    "設計/受注一覧.xlsx",
+    "設計/受注手順書.docx",
+    "設計/受注集計仕様.md"
+   ],
+   "status": "auto_published",
+   "version": "golden_worker"
+  },
+  "status": "auto_published",
+  "world": "golden_worker"
+ },
+ "snapshot_stages": [
+  [
+   "scanning"
+  ],
+  [
+   "scanning"
+  ],
+  [
+   "scanning",
+   "office_md"
+  ],
+  [
+   "scanning",
+   "office_md",
+   "graph_build"
+  ],
+  [
+   "scanning",
+   "office_md",
+   "graph_build",
+   "es_index"
+  ],
+  [
+   "scanning",
+   "office_md",
+   "graph_build",
+   "es_index",
+   "finalize"
+  ]
+ ],
+ "tables": {
+  "documents": [
+   {
+    "branch": "source",
+    "doc_ingest_no": 0,
+    "doctype": "cobol",
+    "importance": null,
+    "importance_reason": null,
+    "importance_source": null,
+    "ingest_no": 1,
+    "layer": "version",
+    "md_path": null,
+    "name": "ソース/ORDCALC.cbl",
+    "original_path": null,
+    "scope_path": "ソース",
+    "status": "indexed"
+   },
+   {
+    "branch": "source",
+    "doc_ingest_no": 0,
+    "doctype": "copybook",
+    "importance": null,
+    "importance_reason": null,
+    "importance_source": null,
+    "ingest_no": 1,
+    "layer": "version",
+    "md_path": null,
+    "name": "ソース/ORDREC.cpy",
+    "original_path": null,
+    "scope_path": "ソース",
+    "status": "indexed"
+   },
+   {
+    "branch": "source",
+    "doc_ingest_no": 0,
+    "doctype": "cobol",
+    "importance": null,
+    "importance_reason": null,
+    "importance_source": null,
+    "ingest_no": 1,
+    "layer": "version",
+    "md_path": null,
+    "name": "ソース/ORDRPT.cbl",
+    "original_path": null,
+    "scope_path": "ソース",
+    "status": "indexed"
+   },
+   {
+    "branch": "office",
+    "doc_ingest_no": 0,
+    "doctype": "Excel",
+    "importance": null,
+    "importance_reason": null,
+    "importance_source": null,
+    "ingest_no": 1,
+    "layer": "version",
+    "md_path": "<TMP>/derived/golden_worker/md/設計/受注一覧.xlsx.md",
+    "name": "設計/受注一覧.xlsx",
+    "original_path": null,
+    "scope_path": "設計",
+    "status": "indexed"
+   },
+   {
+    "branch": "office",
+    "doc_ingest_no": 0,
+    "doctype": "Word",
+    "importance": null,
+    "importance_reason": null,
+    "importance_source": null,
+    "ingest_no": 1,
+    "layer": "version",
+    "md_path": "<TMP>/derived/golden_worker/md/設計/受注手順書.docx.md",
+    "name": "設計/受注手順書.docx",
+    "original_path": null,
+    "scope_path": "設計",
+    "status": "indexed"
+   },
+   {
+    "branch": "office",
+    "doc_ingest_no": 0,
+    "doctype": "設計書",
+    "importance": null,
+    "importance_reason": null,
+    "importance_source": null,
+    "ingest_no": 1,
+    "layer": "version",
+    "md_path": null,
+    "name": "設計/受注集計仕様.md",
+    "original_path": null,
+    "scope_path": "設計",
+    "status": "indexed"
+   }
+  ],
+  "ingest_replacements": [],
+  "ingest_runs": [
+   {
+    "created_by": "admin",
+    "extraction_snapshot": {
+     "counts": {
+      "conversion": {
+       "actual": 2,
+       "actual_cumulative_ms": "<VOLATILE>",
+       "by_format": {
+        ".docx": 1,
+        ".xlsx": 1
+       },
+       "cache_restore_ms": "<VOLATILE>",
+       "cache_restored": 0,
+       "completed": 2,
+       "content_cache_restored": {
+        "count": null,
+        "unavailable_reason": "content_hash_cache_not_implemented"
+       },
+       "prefetch": {
+        "child_cumulative_ms": "<VOLATILE>",
+        "converted": 0
+       },
+       "targeted": 2,
+       "wall_ms": "<VOLATILE>"
+      },
+      "converted": 2,
+      "embedded_chunks": 0,
+      "embedding": {
+       "api_calls": 0,
+       "api_cumulative_ms": 0,
+       "available": false,
+       "bundle_count": 0,
+       "distinct_inputs": 0,
+       "new": 0,
+       "new_input_tokens": 0,
+       "reused": {
+        "same_text_other_path": null,
+        "total": 0,
+        "unavailable_reason": "embedding_disabled",
+        "unchanged": null
+       },
+       "unavailable_reason": "embedding_disabled",
+       "wall_ms": "<VOLATILE>"
+      },
+      "es_indexed": 3,
+      "failed": 0,
+      "legacy_converted": 0,
+      "legacy_failed": 0,
+      "reused_chunks": 0,
+      "scale": {
+       "embedding": {
+        "bundles": 0,
+        "distinct_inputs": 0
+       },
+       "formats": {
+        ".docx": 1,
+        ".xlsx": 1
+       },
+       "graph": {
+        "edges": 4,
+        "nodes": 5
+       }
+      },
+      "scan_passes": 1,
+      "scanned": 6,
+      "sensitive_excluded": 0,
+      "targeted": 6,
+      "unreachable_as_text": 0,
+      "unsupported": 0
+     },
+     "docs": 6,
+     "edges": 4,
+     "es": {
+      "available": true,
+      "chunks": 41,
+      "embed_elapsed_ms": null,
+      "embed_metrics": {
+       "api_calls": 0,
+       "api_cumulative_ms": 0,
+       "available": false,
+       "bundle_count": 0,
+       "distinct_inputs": 0,
+       "new": 0,
+       "new_input_tokens": 0,
+       "reused": {
+        "same_text_other_path": null,
+        "total": 0,
+        "unavailable_reason": "embedding_disabled",
+        "unchanged": null
+       },
+       "unavailable_reason": "embedding_disabled",
+       "wall_ms": "<VOLATILE>"
+      },
+      "embedded": 0,
+      "error": null,
+      "indexed": 3,
+      "reused": 0,
+      "update": {
+       "mode": "full",
+       "reason": "marks_missing"
+      },
+      "vectors_missing": 41
+     },
+     "failed_files": {
+      "by_reason": {},
+      "items": [],
+      "total": 0,
+      "truncated": false
+     },
+     "flags": [],
+     "neo4j": {
+      "duration_sec": "<VOLATILE>",
+      "edges": 4,
+      "nodes": 5
+     },
+     "nodes": 5,
+     "office_md": {
+      "converted": 2,
+      "failed": 0,
+      "unsupported": 0
+     },
+     "partial_extraction_suspected": {
+      "items": [],
+      "total": 0,
+      "truncated": false
+     },
+     "resource": "<VOLATILE>",
+     "stage_timings": {
+      "es_index": {
+       "elapsed_ms": "<VOLATILE>",
+       "finished_at": "<VOLATILE>",
+       "mem": "<VOLATILE>",
+       "observed_at": "<VOLATILE>",
+       "started_at": "<VOLATILE>"
+      },
+      "finalize": {
+       "elapsed_ms": "<VOLATILE>",
+       "finished_at": "<VOLATILE>",
+       "mem": "<VOLATILE>",
+       "observed_at": "<VOLATILE>",
+       "started_at": "<VOLATILE>"
+      },
+      "graph_build": {
+       "elapsed_ms": "<VOLATILE>",
+       "finished_at": "<VOLATILE>",
+       "mem": "<VOLATILE>",
+       "observed_at": "<VOLATILE>",
+       "started_at": "<VOLATILE>"
+      },
+      "office_md": {
+       "elapsed_ms": "<VOLATILE>",
+       "finished_at": "<VOLATILE>",
+       "mem": "<VOLATILE>",
+       "observed_at": "<VOLATILE>",
+       "started_at": "<VOLATILE>"
+      },
+      "scanning": {
+       "elapsed_ms": "<VOLATILE>",
+       "finished_at": "<VOLATILE>",
+       "observed_at": "<VOLATILE>",
+       "started_at": "<VOLATILE>"
+      }
+     }
+    },
+    "id": 1,
+    "layer": "version",
+    "progress": null,
+    "published": true,
+    "published_snapshot": {
+     "edges": 4,
+     "nodes": 5
+    },
+    "source_doc_ids": [
+     "ソース/ORDCALC.cbl",
+     "ソース/ORDREC.cpy",
+     "ソース/ORDRPT.cbl",
+     "設計/受注一覧.xlsx",
+     "設計/受注手順書.docx",
+     "設計/受注集計仕様.md"
+    ],
+    "status": "auto_published"
+   }
+  ],
+  "name_ledger": [
+   {
+    "ingest_no": 1,
+    "kind": "Module",
+    "name": "ORDCALC",
+    "rel_path": "ソース/ORDCALC.cbl",
+    "source": "declared"
+   },
+   {
+    "ingest_no": 1,
+    "kind": "Module",
+    "name": "ORDCALC",
+    "rel_path": "ソース/ORDCALC.cbl",
+    "source": "filename"
+   },
+   {
+    "ingest_no": 1,
+    "kind": "Copybook",
+    "name": "ORDREC",
+    "rel_path": "ソース/ORDREC.cpy",
+    "source": "declared"
+   },
+   {
+    "ingest_no": 1,
+    "kind": "Copybook",
+    "name": "ORDREC",
+    "rel_path": "ソース/ORDREC.cpy",
+    "source": "filename"
+   },
+   {
+    "ingest_no": 1,
+    "kind": "Module",
+    "name": "ORDRPT",
+    "rel_path": "ソース/ORDRPT.cbl",
+    "source": "declared"
+   },
+   {
+    "ingest_no": 1,
+    "kind": "Module",
+    "name": "ORDRPT",
+    "rel_path": "ソース/ORDRPT.cbl",
+    "source": "filename"
+   }
+  ],
+  "name_ledger_built": [
+   {
+    "ingest_no": 1
+   }
+  ],
+  "world_failed_docs": [],
+  "worlds": [
+   {
+    "label": null,
+    "last_doc_count": 6,
+    "last_manifest": {
+     "ソース/ORDCALC.cbl": [
+      1700000000000000000,
+      "<ctime_ns>",
+      108
+     ],
+     "ソース/ORDREC.cpy": [
+      1700000000000000000,
+      "<ctime_ns>",
+      56
+     ],
+     "ソース/ORDRPT.cbl": [
+      1700000000000000000,
+      "<ctime_ns>",
+      212
+     ],
+     "設計/受注一覧.xlsx": [
+      1700000000000000000,
+      "<ctime_ns>",
+      8564
+     ],
+     "設計/受注手順書.docx": [
+      1700000000000000000,
+      "<ctime_ns>",
+      37663
+     ],
+     "設計/受注集計仕様.md": [
+      1700000000000000000,
+      "<ctime_ns>",
+      123
+     ]
+    },
+    "last_scan_report": {
+     "analyzer_declined": 0,
+     "analyzer_declined_as_document": 0,
+     "by_doctype": {
+      "Excel": 1,
+      "Word": 1,
+      "cobol": 2,
+      "copybook": 1,
+      "設計書": 1
+     },
+     "document_count": 6,
+     "encoding_detect_version": 3,
+     "encoding_partial_count": 0,
+     "indexed": 6,
+     "office_failed": 0,
+     "office_md": 2,
+     "scanned": 6,
+     "sensitive_excluded": 0,
+     "skipped_ext": {},
+     "skipped_office": 0,
+     "skipped_other": 0,
+     "unreachable_as_text": 0,
+     "unreachable_as_text_by_ext": {},
+     "unreachable_by_reason": {},
+     "unreadable": 0,
+     "walk_skipped": {}
+    },
+    "last_sig": "<SIG#1>",
+    "resolve_applied_sig": "",
+    "root_path": "<TMP>/root",
+    "shown_ingest_no": 1,
+    "storage_mode": "external_reference",
+    "synced": true,
+    "world_id": "golden_worker"
+   }
+  ]
+ }
+}

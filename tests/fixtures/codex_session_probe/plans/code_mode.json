@@ -1,0 +1,3 @@
+{"parent": [
+  {"type": "custom_tool_call", "name": "exec", "input": "const r = await tools.exec_command({cmd: \"cat src/sample_calc.cbl\"});\ntext(r);"}
+]}

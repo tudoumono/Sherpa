@@ -5,17 +5,16 @@
 各サイトの形:
 - evidence.grep: `{doc_id, line, span, text, match}`（path/ext は出さない）。
 - QA/agentic citation: `{doc_id, span, quote, ext}`（agentic は match 無し）。
-- ES citation: span=`[line, line]`・`match`=query。
 
 守ること: citation dict はここで返す形のまま公開・保存される。rag_chunks 由来の `locator`/`chunk_id` を
 キーとして持たせない（出典フッターに内部表現を出さない）。
-加算フィールド `excerpt_source`・`locator_hint`・`tier` は `with_display_excerpt` が付与する（`quote` は利用者向けの本文に上書きされる）。
+加算フィールド `excerpt_source`・`locator_hint` は `with_display_text` が付与する（`text` は利用者向けの本文に上書きされる）。
 加算フィールド `generation`（資料フォルダ直下のフォルダ＝世代）・`modified_at`（原本の更新時刻）は `with_provenance` が付与し、値の取れた欄だけキーを立てる。
 """
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 
 
 def public_grep_hit(h: Mapping) -> dict:
@@ -31,15 +30,6 @@ def from_grep_hit(h: Mapping, *, quote: str | None = None, include_match: bool =
          "quote": h.get("text", "") if quote is None else quote, "ext": h.get("ext")}
     if include_match:
         c["match"] = h.get("match")
-    return c
-
-
-def from_es_hit(h: Mapping, query: str, *, quote: str | None = None, include_match: bool = True) -> dict:
-    """ES ヒット → citation。span は `[line, line]`、`match`=query（include_match 時）。`locator`/`chunk_id` は付けない。"""
-    c = {"doc_id": h["doc_id"], "span": [h.get("line"), h.get("line")],
-         "quote": h.get("text", "") if quote is None else quote, "ext": h.get("ext")}
-    if include_match:
-        c["match"] = query
     return c
 
 
@@ -84,23 +74,9 @@ def locator_hint(locator: Mapping | None) -> str:
     return ""
 
 
-def with_display_excerpt(citation: Mapping, *, quote: str, excerpt_source: str,
-                         locator_hint: str | None = None, tier: str | None = None) -> dict:
-    """citation の `quote` を利用者向けに引き直した本文へ差し替える（`excerpts.display_quote` の結果を渡す）。
-    `excerpt_source` は常に付与し、`locator_hint`/`tier` は値があるときだけキーを立てる。
-    非 agentic 経路（`chat_service`/`lens_service`）専用。
-    """
-    out = {**citation, "quote": quote, "excerpt_source": excerpt_source}
-    if locator_hint:
-        out["locator_hint"] = locator_hint
-    if tier:
-        out["tier"] = tier
-    return out
-
-
 def with_display_text(evidence: Mapping, *, text: str, excerpt_source: str,
                       locator_hint: str | None = None) -> dict:
-    """`with_display_excerpt` の evidence.grep 形（`quote` でなく `text` キー）向け。"""
+    """evidence.grep 形（`text` キー）の本文を利用者向けに引き直した本文へ差し替える。`excerpt_source` は常に付与し、`locator_hint` は値があるときだけキーを立てる。"""
     out = {**evidence, "text": text, "excerpt_source": excerpt_source}
     if locator_hint:
         out["locator_hint"] = locator_hint
@@ -125,26 +101,3 @@ def with_provenance(item: Mapping, modified_at: str | None = None) -> dict:
     if isinstance(modified_at, str) and modified_at:
         out["modified_at"] = modified_at
     return out
-
-
-def citation_dedupe_key(c: Mapping) -> tuple:
-    """citation の重複排除鍵。既定 `(doc_id, span)`。span が行番号を持たない（rag_chunks 由来）ときは `quote` も鍵に加える。
-    `dedupe_round_robin_by_doc_span` と `providers/base.py` の agentic citation 集約が共用する。
-    """
-    span = tuple(c.get("span") or ())
-    return (c.get("doc_id"), span) if any(span) else (c.get("doc_id"), span, c.get("quote"))
-
-
-def dedupe_round_robin_by_doc_span(*groups: Iterable[Mapping]) -> list:
-    """複数 citation 群を渡した順に round-robin で並べ、`citation_dedupe_key` で重複排除する。doc_id 無しは捨てる。"""
-    gs = [list(g) for g in groups]
-    merged, seen = [], set()
-    for i in range(max((len(g) for g in gs), default=0)):
-        for g in gs:
-            if i < len(g):
-                c = g[i]
-                key = citation_dedupe_key(c)
-                if c.get("doc_id") and key not in seen:
-                    seen.add(key)
-                    merged.append(c)
-    return merged

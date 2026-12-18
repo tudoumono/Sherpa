@@ -12,12 +12,14 @@ K12: 「確実/要確認」の2値判定は機構ごと撤去（全件同格）�
 from __future__ import annotations
 
 from _world_setup import TEST_WORLD_ID, driver, ensure_v1
+from sherpa import scope_sel
 
 V = TEST_WORLD_ID   # 旧固定 'v1' から移行（2026-07-03 インシデント対応 HIGH#2・_world_setup.py 参照）
 
 
 def _run(term, **kw):
     from sherpa.impact_service import run_impact
+    kw.setdefault("scope_prefixes", scope_sel.ALL)   # 範囲を渡さないと未選択（何も見ない）になるため、全体は明示する
     ensure_v1()
     drv = driver()
     try:
@@ -49,25 +51,11 @@ def test_business_term_has_no_structural_bridge_falls_back_to_presumed():
     assert {"BILLGEN", "TAXCALC"} <= presumed_names
 
 
-def test_code_silent_steers_to_search():
-    """構造的な影響が0件（presumed のみ/0件）なら検索へ誘導＋code_silent。構造的な影響ありなら誘導しない。純関数・DB不要。"""
-    from sherpa.chat_service import _answer_impact
-    silent = {"start": "夜間バッチ", "presumed": [], "starts": [], "items": []}
-    env = _answer_impact(silent, "test")
-    assert env["summary"]["code_silent"] is True and "検索" in env["headline"]
-    assert env["suggest"] and env["suggest"]["lens"] == "qa" and env["suggest"]["query"] == "夜間バッチ"
-    none_ = {"start": "未知語", "items": [], "presumed": [], "starts": []}
-    assert _answer_impact(none_, "test")["summary"]["code_silent"] is True
-    code = {"start": "TAX-RATE", "presumed": [], "starts": [],
-            "items": [{"name": "TAXCALC", "category": "ソース", "evidence": []}]}
-    env2 = _answer_impact(code, "test")
-    assert env2["summary"]["code_silent"] is False and "検索" not in env2["headline"] and env2["suggest"] is None
-
-
 def test_scope_bounds_impact():
     """範囲（フォルダ prefix）で絞ると影響は増えない（鏡＝フォルダ prefix・共通の自動合流はしない）。
     起点（TAX-RATE＝`4期/00_共通/標準コピーブック`）を含まない範囲は起点ごと引けず0件。
-    起点を含む世代全体まで広げれば unscoped と一致する（世代内で完結・過不足なし）。
+    起点を含む世代全体まで広げれば全体（`scope_sel.ALL`）と一致する（世代内で完結・過不足なし）。
+    範囲を渡さない（未選択）と何も見ずに 0 件。
     """
     full = {i["name"] for i in _run("TAX-RATE")["items"]}
     assert full   # 網羅性の前提（他テストで固定済みの中身は _run("TAX-RATE") 側の別テストに委ねる）
@@ -75,6 +63,7 @@ def test_scope_bounds_impact():
     assert same_gen == full
     other = {i["name"] for i in _run("TAX-RATE", scope_prefixes=["4期/02_設計"])["items"]}
     assert other == set()
+    assert _run("TAX-RATE", scope_prefixes=[])["items"] == []
 
 
 def test_golden_structural_impact_fee_theme():

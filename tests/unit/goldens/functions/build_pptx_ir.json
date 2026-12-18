@@ -1,0 +1,1118 @@
+{
+ "synthetic/deck": {
+  "unclosed": 0,
+  "sha256": "eb34240a082e8791f9176cce3f6bb0b6f2f9268cec19f3c2fa0df2c1016a92e9",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "deck.pptx",
+    "content_hash": "sha256:bc21aab23ba98a510f3cbf0d51bc8507e3c56822b171b03802e8b1cdd4058cb5",
+    "file_type": "pptx"
+   },
+   "elements": [
+    {
+     "element_id": "slide:1",
+     "type": "slide",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "part": "ppt/slides/slide2.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:1",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 1,
+     "visibility": "hidden",
+     "status": "active",
+     "text": "塗りで隠れる文字",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 0,
+      "shape_id": 2,
+      "shape_name": "背面A",
+      "bounds": [
+       0,
+       0,
+       4000000,
+       2000000
+      ],
+      "occluded_by": {
+       "kind": "solid_shape",
+       "z_index": 1,
+       "shape_id": 3
+      },
+      "fronts": [
+       {
+        "z_index": 1,
+        "shape_id": 3,
+        "fill": "opaque",
+        "covers_bbox": true
+       }
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "occluded"
+    },
+    {
+     "element_id": "shape:2",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 2,
+     "visibility": "hidden",
+     "status": "active",
+     "text": "画像で隠れる文字",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 2,
+      "shape_id": 4,
+      "shape_name": "背面B",
+      "bounds": [
+       5000000,
+       0,
+       2000000,
+       2000000
+      ],
+      "occluded_by": {
+       "kind": "picture",
+       "z_index": 3
+      }
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "occluded"
+    },
+    {
+     "element_id": "shape:3",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 3,
+     "visibility": "visible",
+     "status": "active",
+     "text": "上書きされる文字",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 4,
+      "shape_id": 6,
+      "shape_name": "背面C",
+      "bounds": [
+       0,
+       3000000,
+       2000000,
+       1000000
+      ],
+      "fronts": [
+       {
+        "z_index": 5,
+        "shape_id": 7,
+        "fill": "none_with_text",
+        "covers_bbox": true
+       }
+      ],
+      "covered_by_text": "shape:4"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:4",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 4,
+     "visibility": "visible",
+     "status": "active",
+     "text": "上書きの文字",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 5,
+      "shape_id": 7,
+      "shape_name": "前面の文字",
+      "bounds": [
+       0,
+       3000000,
+       2000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:5",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 5,
+     "visibility": "visible",
+     "status": "active",
+     "text": "隠れた前面文字の下",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 6,
+      "shape_id": 8,
+      "shape_name": "背面D",
+      "bounds": [
+       0,
+       6000000,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:6",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 6,
+     "visibility": "hidden",
+     "status": "active",
+     "text": "隠れた上書き",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 7,
+      "shape_id": 9,
+      "shape_name": "隠れる前面の文字",
+      "bounds": [
+       0,
+       6000000,
+       1000000,
+       2000000
+      ],
+      "occluded_by": {
+       "kind": "solid_shape",
+       "z_index": 8,
+       "shape_id": 10
+      },
+      "fronts": [
+       {
+        "z_index": 8,
+        "shape_id": 10,
+        "fill": "opaque",
+        "covers_bbox": true
+       }
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "occluded"
+    },
+    {
+     "element_id": "shape:7",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 7,
+     "visibility": "hidden",
+     "status": "active",
+     "text": "画面の外の文字",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 9,
+      "shape_id": 11,
+      "shape_name": "画面の外",
+      "bounds": [
+       20000000,
+       20000000,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "off_slide"
+    },
+    {
+     "element_id": "shape:8",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 8,
+     "visibility": "visible",
+     "status": "active",
+     "text": "まとまりの中の文字",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 10,
+      "shape_id": 12,
+      "shape_name": "まとまり",
+      "group": true
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:9",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 9,
+     "visibility": "visible",
+     "status": "active",
+     "text": "横長の画面の右端",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 12,
+      "shape_id": 15,
+      "shape_name": "右端",
+      "bounds": [
+       10000000,
+       0,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:10",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 10,
+     "visibility": "visible",
+     "status": "active",
+     "text": "二つに上書きされる文字",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 13,
+      "shape_id": 16,
+      "shape_name": "背面E",
+      "bounds": [
+       2000000,
+       4000000,
+       2000000,
+       1000000
+      ],
+      "fronts": [
+       {
+        "z_index": 14,
+        "shape_id": 17,
+        "fill": "none_with_text",
+        "covers_bbox": true
+       },
+       {
+        "z_index": 15,
+        "shape_id": 18,
+        "fill": "none_with_text",
+        "covers_bbox": true
+       }
+      ],
+      "covered_by_text": "shape:11"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:11",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 11,
+     "visibility": "visible",
+     "status": "active",
+     "text": "先の上書き",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 14,
+      "shape_id": 17,
+      "shape_name": "前面の文字一",
+      "bounds": [
+       2000000,
+       4000000,
+       2000000,
+       1000000
+      ],
+      "fronts": [
+       {
+        "z_index": 15,
+        "shape_id": 18,
+        "fill": "none_with_text",
+        "covers_bbox": true
+       }
+      ],
+      "covered_by_text": "shape:12"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:12",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 12,
+     "visibility": "visible",
+     "status": "active",
+     "text": "後の上書き",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 15,
+      "shape_id": 18,
+      "shape_name": "前面の文字二",
+      "bounds": [
+       2000000,
+       4000000,
+       2000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "slide:2",
+     "type": "slide",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "hidden",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "slide": 2,
+      "part": "ppt/slides/slide1.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "hidden_slide"
+    },
+    {
+     "element_id": "shape:13",
+     "type": "shape",
+     "parent_id": "slide:2",
+     "order": 1,
+     "visibility": "hidden",
+     "status": "active",
+     "text": "隠しスライドの文字",
+     "cells": null,
+     "source_map": {
+      "slide": 2,
+      "z_index": 0,
+      "shape_id": 2,
+      "shape_name": "隠しスライドの図形",
+      "bounds": [
+       0,
+       0,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "hidden_slide_inherited"
+    },
+    {
+     "element_id": "shape:14",
+     "type": "shape",
+     "parent_id": "slide:2",
+     "order": 2,
+     "visibility": "hidden",
+     "status": "active",
+     "text": "二つ目の文字",
+     "cells": null,
+     "source_map": {
+      "slide": 2,
+      "z_index": 1,
+      "shape_id": 3,
+      "shape_name": "隠しスライドの二つ目",
+      "bounds": [
+       2000000,
+       0,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "hidden_slide_inherited"
+    },
+    {
+     "element_id": "notes:1",
+     "type": "notes",
+     "parent_id": "slide:2",
+     "order": 1,
+     "visibility": "hidden",
+     "status": "active",
+     "text": "隠しスライドのノート",
+     "cells": null,
+     "source_map": {
+      "slide": 2,
+      "part": "ppt/notesSlides/notesSlide1.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "hidden_slide_inherited"
+    }
+   ],
+   "picture_count": 0
+  },
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "synthetic/broken_slide": {
+  "unclosed": 0,
+  "sha256": "758fc386227793d7586327f4aa17c12a1e77f61d1c2331934fd605bf659ef861",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "broken_slide.pptx",
+    "content_hash": "sha256:7e29b193a7b8b0b0070145c702e06a05b568199e3fa1a07b6ca8d4a25c1902c4",
+    "file_type": "pptx"
+   },
+   "elements": [
+    {
+     "element_id": "slide:1",
+     "type": "slide",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "part": "ppt/slides/slide1.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:1",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "前の文字",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 0,
+      "shape_id": 2,
+      "shape_name": "前のスライド",
+      "bounds": [
+       0,
+       0,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "notes:1",
+     "type": "notes",
+     "parent_id": "slide:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "前のノート",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "part": "ppt/notesSlides/notesSlide1.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "slide:2",
+     "type": "slide",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "slide": 2,
+      "part": "ppt/slides/slide2.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "notes:2",
+     "type": "notes",
+     "parent_id": "slide:2",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "壊れたスライドのノート",
+     "cells": null,
+     "source_map": {
+      "slide": 2,
+      "part": "ppt/notesSlides/notesSlide2.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "slide:3",
+     "type": "slide",
+     "parent_id": null,
+     "order": 3,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "slide": 3,
+      "part": "ppt/slides/slide3.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:2",
+     "type": "shape",
+     "parent_id": "slide:3",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "後の文字",
+     "cells": null,
+     "source_map": {
+      "slide": 3,
+      "z_index": 0,
+      "shape_id": 2,
+      "shape_name": "後のスライド",
+      "bounds": [
+       0,
+       0,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    }
+   ],
+   "picture_count": 0
+  },
+  "convert": {
+   "result": null
+  }
+ },
+ "synthetic/numeric_order": {
+  "unclosed": 0,
+  "sha256": "af821c248fc47cac6300997035887383b900a7efc03dd6a7e8f28df3cb86f34f",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "numeric_order.pptx",
+    "content_hash": "sha256:4cdd10dbd5147335db62a16d2d05801d5287d758bd2ea4eba6853c8422d35613",
+    "file_type": "pptx"
+   },
+   "elements": [
+    {
+     "element_id": "slide:1",
+     "type": "slide",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "part": "ppt/slides/slide1.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:1",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "一枚目の文字",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 0,
+      "shape_id": 2,
+      "shape_name": "一枚目",
+      "bounds": [
+       0,
+       0,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "slide:2",
+     "type": "slide",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "slide": 2,
+      "part": "ppt/slides/slide2.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:2",
+     "type": "shape",
+     "parent_id": "slide:2",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "二枚目の文字",
+     "cells": null,
+     "source_map": {
+      "slide": 2,
+      "z_index": 0,
+      "shape_id": 2,
+      "shape_name": "二枚目",
+      "bounds": [
+       30000000,
+       0,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "slide:3",
+     "type": "slide",
+     "parent_id": null,
+     "order": 3,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "slide": 3,
+      "part": "ppt/slides/slide10.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:3",
+     "type": "shape",
+     "parent_id": "slide:3",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "十枚目の文字",
+     "cells": null,
+     "source_map": {
+      "slide": 3,
+      "z_index": 0,
+      "shape_id": 2,
+      "shape_name": "十枚目",
+      "bounds": [
+       30000000,
+       0,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    }
+   ],
+   "picture_count": 0
+  },
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "synthetic/empty_notes": {
+  "unclosed": 0,
+  "sha256": "c012cdb332da24f478230737eab954224b4f906422492d433df5f5513c3c95bb",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "empty_notes.pptx",
+    "content_hash": "sha256:c66a35e637c84f52f4aeee6a11a6260798c8fbebbe88928dbbd976249811b029",
+    "file_type": "pptx"
+   },
+   "elements": [
+    {
+     "element_id": "slide:1",
+     "type": "slide",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "part": "ppt/slides/slide1.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "shape:1",
+     "type": "shape",
+     "parent_id": "slide:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "文字",
+     "cells": null,
+     "source_map": {
+      "slide": 1,
+      "z_index": 0,
+      "shape_id": 2,
+      "shape_name": "一つ",
+      "bounds": [
+       0,
+       0,
+       1000000,
+       1000000
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    }
+   ],
+   "picture_count": 0
+  },
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "synthetic/no_slides": {
+  "unclosed": 0,
+  "ir": null,
+  "convert": {
+   "result": null
+  }
+ },
+ "synthetic/not_a_zip": {
+  "unclosed": 0,
+  "ir": {
+   "raises": "BadZipFile",
+   "message": "File is not a zip file"
+  },
+  "convert": {
+   "result": null
+  }
+ },
+ "eval/deprecation_markers/inputs/DEP-PPTX-MARKERS.pptx": {
+  "unclosed": 0,
+  "sha256": "1345731884e58c5f52a5b780aaeab31fa31027cade091dddc778c5ae839c0a3f",
+  "ordered_sha256": "1bb076fe21aeee91b9797f3e9128a7da465b1e447857099f9a3f34c89c014653",
+  "elements": 9,
+  "element_types": {
+   "shape": 5,
+   "slide": 4
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/office_ja/inputs/OJA-PPTX-EASY.pptx": {
+  "unclosed": 0,
+  "sha256": "5dc50858d6b7b003a0a21b75ec12f140df32727a67a8f08095ef5b60907d927f",
+  "ordered_sha256": "fe331f478468b4a7ab3e83ca1bb9946141f00228a8cabf4fa63ef67ffc21b488",
+  "elements": 7,
+  "element_types": {
+   "shape": 5,
+   "slide": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/office_ja/inputs/OJA-PPTX-HARD.pptx": {
+  "unclosed": 0,
+  "sha256": "068efa0806fe3b6c40f903d24e31fdaa2250bba2b2336c05f3af203a181a38cb",
+  "ordered_sha256": "c5a3cbb574b1a8838e46b87f302e0261fe9ec73d2f268e661f1b56b4ec0584c9",
+  "elements": 13,
+  "element_types": {
+   "notes": 1,
+   "shape": 9,
+   "slide": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/office_ja/inputs/OJA-PPTX-LARGE-TABLE.pptx": {
+  "unclosed": 0,
+  "sha256": "7249383bb0199dd38d0f7a00f226289ff96f29d5ede1730331e9bc143b9e3911",
+  "ordered_sha256": "d0de14dd270a506ccfd0c2f608fe597dd0b9dc30fc0150ac41821135d2a8e377",
+  "elements": 360,
+  "element_types": {
+   "shape": 240,
+   "slide": 120
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/office_ja/inputs/OJA-PPTX-LONG-DESIGN.pptx": {
+  "unclosed": 0,
+  "sha256": "eb46bb314a921f1aae139ae9695b96a1ceaf7f632fe9e33864267c643be643c3",
+  "ordered_sha256": "9bea805ec0a2645f0bdbeda341177ebfb6db96814411255b7608eaad1df5d74f",
+  "elements": 3,
+  "element_types": {
+   "shape": 2,
+   "slide": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/office_ja/inputs/OJA-PPTX-MEDIUM.pptx": {
+  "unclosed": 0,
+  "sha256": "ae162a651af9b771fcbc8b25d9d7b7b30cc3da1d09ad25e201cc0b09c1f640dd",
+  "ordered_sha256": "784ed41995fcd078bde66ee04aec82b18290fc747edfded2fb8b80a887b20776",
+  "elements": 6,
+  "element_types": {
+   "shape": 5,
+   "slide": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/01_基本設計/貸出条件の改定案.pptx": {
+  "unclosed": 0,
+  "sha256": "78a1c66b4f3816ac2617b37443f57b9ac604399b1b2dbd6cee2088815e89a644",
+  "ordered_sha256": "c9210ca68a76a1139d8dd19f2a22fbd45d29bdbcbe787094b6750f88964086b1",
+  "elements": 4,
+  "element_types": {
+   "shape": 3,
+   "slide": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/03_画面/受付案内図.pptx": {
+  "unclosed": 0,
+  "sha256": "b9bde26ace666808eb83f86cd450b293f667163e64854fea418936b4e2d2f762",
+  "ordered_sha256": "5e3ab37de4733e8bffcdde372ae74e18d2133d341888f1e4087534a6a8a8a2fa",
+  "elements": 6,
+  "element_types": {
+   "shape": 4,
+   "slide": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/03_画面/承認画面の構成.pptx": {
+  "unclosed": 0,
+  "sha256": "bb799ad9af8c4fb30a73b23e0d9e1c1902c5040da54358265357d8445f993e7c",
+  "ordered_sha256": "0e56bfa939c5c96c4fc37ae4aa1c06141067eb0ae35d347e5c859fc51e014bdd",
+  "elements": 5,
+  "element_types": {
+   "shape": 4,
+   "slide": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/04_添付/貸出台帳の添付.pptx": {
+  "unclosed": 0,
+  "sha256": "847c3ddbc5d45cda3046aad6cfcc058c012361ba0cb00619ca431fe7f74f90e0",
+  "ordered_sha256": "2b61e6eb42299ba3549783f4cca211d8174cee3dc702374991b5dbf859b911ba",
+  "elements": 3,
+  "element_types": {
+   "shape": 2,
+   "slide": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/05_検証/避難経路の案内.pptx": {
+  "unclosed": 0,
+  "sha256": "0481e616797ac61d7a4dcb688e633ce1cac23d0487e915e3e0e95ffc9a696273",
+  "ordered_sha256": "6bc66fa66df7d32677f105cfa3154786358918f7df2bce15403d82e771011d46",
+  "elements": 6,
+  "element_types": {
+   "shape": 4,
+   "slide": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ }
+}

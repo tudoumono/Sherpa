@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from sherpa import documents, worlds
+from sherpa import documents, scope_sel, worlds
 
 
 @pytest.fixture
@@ -31,4 +31,5 @@ def test_symlinked_scope_is_refused_and_file_scope_is_kept(root):
 
 
 def test_no_scope_is_the_whole_folder(root):
-    assert documents.scope_rel_set("w", []) == documents.world_rel_set("w")
+    assert documents.scope_rel_set("w", scope_sel.ALL) == documents.world_rel_set("w")
+    assert documents.scope_rel_set("w", []) == set()   # 未選択は何も歩かない

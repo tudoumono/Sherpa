@@ -18,8 +18,7 @@ import pytest
 
 from _common import _login, _try_init
 from _test_users import register_test_uid
-from sherpa import auth, deps, store
-from sherpa.providers.codex.turn_prepare import _conversation_lock
+from sherpa import auth, deps, runtime_deps, store
 
 
 def _sfx() -> str:
@@ -35,7 +34,7 @@ def _mk_user(uid: str, password: str) -> None:
 def _session_dir(uid: str, cid: int):
     """`.codex-sessions/{cid}` の実パス（実行中プロセスが使っている `SHERPA_USERS_DIR` 基準・
     `_delete_codex_sessions_for_conversation` と同じ組み立て方）。"""
-    return deps._USERS_DIR.resolve() / uid / "workspace" / ".codex-sessions" / str(cid)
+    return runtime_deps._USERS_DIR.resolve() / uid / "workspace" / ".codex-sessions" / str(cid)
 
 
 def _mk_session_files(uid: str, cid: int):
@@ -98,7 +97,7 @@ def test_delete_conversation_symlinked_session_dir_unlinks_link_not_target():
     conv = store.create_conversation(user_id=uid, world="v1", title="会話3")
     cid = conv["id"]
 
-    users_dir = deps._USERS_DIR.resolve()
+    users_dir = runtime_deps._USERS_DIR.resolve()
     sessions_root = users_dir / uid / "workspace" / ".codex-sessions"
     sessions_root.mkdir(parents=True)
     real_target = users_dir / uid / "workspace" / "elsewhere-real-session"
@@ -149,31 +148,144 @@ def test_delete_conversation_rmtree_failure_is_fail_open(caplog):
     assert "delete_codex_sessions_for_conversation" in caplog.text, "失敗時の warning ログが出ていない"
 
 
-def test_delete_conversation_blocked_while_codex_execution_lock_held():
-    """実行中（`CodexProvider._conversation_lock` を保持中）の削除は 409・DB もファイルも
-    変更しない。ロック解放後の削除は 200 で両方消える（provider.py の実行系列化ロックと同じものを
-    削除エンドポイントが DB 変更前に取る・RV指摘の是正）。"""
+def _add_turn_row(uid: str, cid: int, status: str) -> str:
+    """会話に実行の記録を 1 行足す。`reserved`＝会話に結び付いた予約・`published`＝取り出し待ち（ほかの版＝回答のワーカーに拾われない）・ほかは状態そのまま。"""
+    import uuid
+
+    from psycopg.types.json import Json
+
+    from sherpa.store import chat_runs
+    chat_runs._ensure_table()
+    turn_id = uuid.uuid4().hex
+    db_status = "queued" if status in ("reserved", "published") else status
+    with store._connect() as c:
+        c.execute(
+            "INSERT INTO chat_turn_runs (turn_id, conversation_id, conversation_ref, user_id, status, started_at, "
+            "  finished_at, request, app_version, claimed_by) "
+            "VALUES (%s,%s,%s,%s,%s,now(),CASE WHEN %s THEN now() END,%s,%s,%s)",
+            (turn_id, cid, cid, uid, db_status, db_status not in ("queued", "running"),
+             Json({"message": "q"}) if status == "published" else None, "test-not-claimed", _HOLDER))
+    return turn_id
+
+
+def _turn_exists(turn_id: str) -> bool:
+    with store._connect() as c:
+        return c.execute("SELECT 1 FROM chat_turn_runs WHERE turn_id=%s", (turn_id,)).fetchone() is not None
+
+
+def _message_count(cid: int) -> int:
+    with store._connect() as c:
+        return c.execute("SELECT count(*) AS n FROM messages WHERE conversation_id=%s", (cid,)).fetchone()["n"]
+
+
+_HOLDER = f"answer:test-convdel:{time.time_ns()}"
+
+
+@pytest.fixture
+def live_holder():
+    """実行中の行の持ち主として生死の lock を持つ（回収が中断にしない）。"""
+    from sherpa.store import workers as store_workers
+    conn = store_workers.hold_liveness_lock(_HOLDER)
+    yield
+    conn.close()
+
+
+@pytest.mark.parametrize("agent", ["codex", "simple"])
+@pytest.mark.parametrize("unfinished", ["reserved", "published", "running"])
+def test_delete_conversation_refused_while_turn_unfinished(unfinished, agent, live_holder):
+    """終わっていないターン（予約・公開済み・実行中）がある会話の削除は、頭脳によらず 409 で、会話・メッセージ・作業フォルダを変えない。
+    ターンが終わった後の削除は 200 で、会話・作業フォルダ・終わった実行の記録が消える。"""
     if not _try_init():
         pytest.skip("DB down")
     sfx = _sfx()
     uid, pw = f"convdelu5{sfx}", f"ConvDelPw5{sfx}"
     _mk_user(uid, pw)
-    conv = store.create_conversation(user_id=uid, world="v1", title="会話5")
-    cid = conv["id"]
+    store.update_settings(uid, agent=agent)
+    cid = store.create_conversation(user_id=uid, world="v1", title="会話5")["id"]
+    store.add_message(cid, "user", "質問")
     d = _mk_session_files(uid, cid)
+    turn_id = _add_turn_row(uid, cid, unfinished)
 
-    lock = _conversation_lock(cid)
-    assert lock.acquire(blocking=False), "テスト前提: ロックを取得できるはず"
     c = _login(uid, pw)
-    try:
-        r = c.delete(f"/conversations/{cid}")
-        assert r.status_code == 409, r.text
-        assert store.owns_conversation(uid, cid) is True, "実行中は DB 行を変更してはいけない"
-        assert d.is_dir(), "実行中はセッションディレクトリを変更してはいけない"
-    finally:
-        lock.release()
+    r = c.delete(f"/conversations/{cid}")
+    assert r.status_code == 409, r.text
+    assert store.owns_conversation(uid, cid) is True, "終わっていないターンがあるのに DB 行を変えた"
+    assert _message_count(cid) == 1
+    assert d.is_dir(), "終わっていないターンがあるのにセッションディレクトリを変えた"
+    assert _turn_exists(turn_id)
 
+    with store._connect() as conn:
+        conn.execute("UPDATE chat_turn_runs SET status='completed', finished_at=now(), request=NULL "
+                     "WHERE turn_id=%s", (turn_id,))
     r2 = c.delete(f"/conversations/{cid}")
     assert r2.status_code == 200, r2.text
-    assert store.owns_conversation(uid, cid) is False, "解放後の削除で DB 行が消えていない"
-    assert not d.exists(), "解放後の削除でセッションディレクトリが消えていない"
+    assert store.owns_conversation(uid, cid) is False, "終わった後の削除で DB 行が消えていない"
+    assert not d.exists(), "終わった後の削除でセッションディレクトリが消えていない"
+    assert not _turn_exists(turn_id), "終わった実行の記録が会話と一緒に消えていない"
+
+
+def test_delete_conversation_with_only_finished_turns_deletes_them():
+    """終わった行（完了・停止・失敗・中断）だけなら 200 で、終わった行も消える。"""
+    if not _try_init():
+        pytest.skip("DB down")
+    sfx = _sfx()
+    uid, pw = f"convdelu7{sfx}", f"ConvDelPw7{sfx}"
+    _mk_user(uid, pw)
+    cid = store.create_conversation(user_id=uid, world="v1", title="会話7")["id"]
+    turn_ids = [_add_turn_row(uid, cid, s) for s in ("completed", "stopped", "failed", "interrupted")]
+    r = _login(uid, pw).delete(f"/conversations/{cid}")
+    assert r.status_code == 200, r.text
+    assert store.owns_conversation(uid, cid) is False
+    assert not any(_turn_exists(t) for t in turn_ids)
+
+
+def test_delete_shared_conversation_refused_while_turn_unfinished(live_holder):
+    """受領した共有が参照している会話（論理削除の道）も、終わっていないターンがあれば 409 で、論理削除の印を付けない。"""
+    if not _try_init():
+        pytest.skip("DB down")
+    sfx = _sfx()
+    uid, pw = f"convdelu8{sfx}", f"ConvDelPw8{sfx}"
+    _mk_user(uid, pw)
+    invitee = f"convdeli8{sfx}"
+    _mk_user(invitee, f"ConvDelPwI8{sfx}")
+    cid = store.create_conversation(user_id=uid, world="v1", title="会話8")["id"]
+    store.add_message(cid, "user", "質問")
+    sid = store.create_share(cid, uid, f"convdeltok{sfx}", None, [invitee])
+    store.accept_share(sid, invitee)
+    d = _mk_session_files(uid, cid)
+    turn_id = _add_turn_row(uid, cid, "running")
+
+    c = _login(uid, pw)
+    r = c.delete(f"/conversations/{cid}")
+    assert r.status_code == 409, r.text
+    with store._connect() as conn:
+        assert conn.execute("SELECT deleted_at FROM conversations WHERE id=%s", (cid,)).fetchone()["deleted_at"] is None
+    assert _message_count(cid) == 1
+    assert d.is_dir()
+
+    with store._connect() as conn:
+        conn.execute("UPDATE chat_turn_runs SET status='completed', finished_at=now() WHERE turn_id=%s", (turn_id,))
+    r2 = c.delete(f"/conversations/{cid}")
+    assert r2.status_code == 200, r2.text
+    with store._connect() as conn:
+        assert conn.execute("SELECT deleted_at FROM conversations WHERE id=%s", (cid,)).fetchone()["deleted_at"] is not None
+
+
+def test_delete_conversation_reports_when_session_dir_cannot_be_removed(monkeypatch):
+    """継続セッションを消せなかったら、会話の削除は成功でも sessions_removed:false で知らせる。"""
+    if not _try_init():
+        pytest.skip("DB down")
+    sfx = _sfx()
+    uid, pw = f"convdelu6{sfx}", f"ConvDelPw6{sfx}"
+    _mk_user(uid, pw)
+    cid = store.create_conversation(user_id=uid, world="v1", title="会話6")["id"]
+    d = _mk_session_files(uid, cid)
+
+    def _fail(target, base):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(deps, "_remove_codex_session_dir", _fail)
+    r = _login(uid, pw).delete(f"/conversations/{cid}")
+    assert r.status_code == 200, r.text
+    assert r.json()["sessions_removed"] is False
+    assert d.is_dir()

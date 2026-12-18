@@ -41,7 +41,7 @@ import atexit  # noqa: E402
 try:
     from sherpa import store as _store
 
-    _ORIG_SETTINGS = _store.get_settings()
+    _ORIG_SETTINGS = _store.get_settings("admin")
 
     def _restore_settings():
         f = {}
@@ -88,12 +88,12 @@ def ensure_v1():
     （要 Neo4j・冪等）。関数名は既存の import 箇所を壊さないため `ensure_v1` のまま維持している
     （実体の world_id は 'v1' ではない・上のモジュール docstring 参照）。
 
-    文書台帳（Postgres `documents`）も `worker._ledger_rows`＋`store.replace_documents` で同じ内容
+    文書台帳（Postgres `documents`）も `runs.ledger_rows._ledger_rows`＋`store.replace_documents` で同じ内容
     へ揃える——`/documents/download` は台帳の正準一致確認を持つため（別名/列挙不能ディレクトリ
     対策）、台帳が空のままだと本関数が用意した実ファイルも DL できない。
     """
     from sherpa import store, worlds
-    from sherpa.ingest import worker, world_graph, world_neo4j
+    from sherpa.ingest import world_graph, world_neo4j; from sherpa.ingest.runs import ledger_rows
     from _world_registry import _is_protected, _query_real_registered_world_ids, register_test_world
     # load_world()（Neo4j への破壊的 DETACH DELETE＋書込み）の**前**に base registry を照会し、
     # SHERPA_TEST_WORLD_ID が実登録 world と同名なら明示エラーで停止する（'pytest-' 接頭辞の
@@ -121,10 +121,11 @@ def ensure_v1():
     # S3（2026-09-04-グラフのソース正典化.md §4・K9-K11）: 意味層フル抽出・REALIZES 橋は撤去済み
     # ＝`build_world` は骨格（Pass1/Pass2）＋言及エッジ（Pass3）のみを構築する。
     nodes, edges, _flags = world_graph.build_world(wd, TEST_WORLD_ID)
+    from tests._replace_row import offline_row
     env = world_neo4j._env()
-    world_neo4j.load_world(nodes, edges, TEST_WORLD_ID, env["uri"], env["user"], env["pw"])
+    world_neo4j.load_world(nodes, edges, TEST_WORLD_ID, env["uri"], env["user"], env["pw"], row=offline_row(TEST_WORLD_ID))
     # Neo4j 反映**直後**（PG 台帳書込より前）に登録する——ここで例外が飛ぶと Neo4j にはもう
     # 書き込み済みなのに登録簿に無いまま関数が抜け、session teardown の一括削除がその Neo4j
     # 残骸を拾えなくなる（PG 障害時の孤立データ漏れ防止）。
     register_test_world(TEST_WORLD_ID)   # セッション終了時にまとめて削除（tests/_world_registry.py）
-    store.replace_documents(TEST_WORLD_ID, worker._ledger_rows(TEST_WORLD_ID))
+    store.replace_documents(TEST_WORLD_ID, ledger_rows._ledger_rows(TEST_WORLD_ID), row=offline_row(TEST_WORLD_ID))

@@ -6,7 +6,7 @@
 - rebind 直後は新 root の取り込みが終わるまで `last_doc_count`/`last_sig` が確定しない
   （旧世代の値を新 root に結び付けない）ことを、実際の rebind 経由で固定する。
 - `last_doc_count` 列の導入前に成功同期が確定していた既存 world（NULL のまま残る）は、内容が
-  不変（unchanged 経路）のまま `worker.sync()` を呼ぶだけで後追い補完される・`last_synced_at`
+  不変（unchanged 経路）のまま `runs.change_sync.sync()` を呼ぶだけで後追い補完される・`last_synced_at`
   は書き換えない。
 """
 from __future__ import annotations
@@ -18,9 +18,10 @@ import threading
 
 from _world_setup import driver
 
-from sherpa import store, worlds
+from sherpa import corpus_docs, store, text_encoding, worlds
 
 W = "test_ext_doc_count_real"
+_STAMPED = text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())   # 版の印だけの集計は「集計の失敗」扱いで別経路になるため、項目の揃った集計にする
 
 
 def _mk_cbl(root, gen, prog):
@@ -81,7 +82,7 @@ def test_document_count_matches_manifest_doctype_count_not_hardcoded():
     弱いテストになっていた。
     """
     from sherpa import corpus_docs
-    from sherpa.ingest import worker
+    from sherpa.ingest.runs import full_run
 
     a = tempfile.mkdtemp()
     _mk_cbl(a, "案件X", "REALCOUNT1")
@@ -98,7 +99,7 @@ def test_document_count_matches_manifest_doctype_count_not_hardcoded():
 
         # 独立した再スキャン（register 内部の manifest とは別に、この場でもう一度 world_state を
         # 引き直す）。中身は変えていないので同じ集合になるはず。
-        _, manifest = worker.world_state(wid)
+        _, manifest = full_run.world_state(wid)
         expected = corpus_docs.manifest_doctype_count(manifest, wid)
         ledger_count = len(store.list_documents(wid))
         assert expected >= 3, "少なくとも .cbl・.doc・.bmp の3件は doctype 対応原本のはず"
@@ -107,7 +108,7 @@ def test_document_count_matches_manifest_doctype_count_not_hardcoded():
             "食い違っていない＝ .bmp が意図せず変換されている可能性（vision が既定 ON になった等）")
         assert row["last_doc_count"] == expected, (
             f"last_doc_count={row['last_doc_count']} が manifest_doctype_count()={expected} と不一致"
-            "（worker.py の確定呼び出しが len(rows) 等へ回帰していないか確認）")
+            "（runs/full_run.py の確定呼び出しが len(rows) 等へ回帰していないか確認）")
     finally:
         _cleanup(wid, [a], drv)
 
@@ -197,11 +198,11 @@ def test_rebind_exposes_invalidated_transient_state_and_preserves_storage_mode()
 
 def test_sync_backfills_last_doc_count_for_existing_null_row():
     """`last_doc_count` 列の導入前に成功同期が確定していた（NULL のまま残っている）既存 world は、
-    内容不変（unchanged 経路）のまま `worker.sync()` を呼ぶだけで後追い補完される。
+    内容不変（unchanged 経路）のまま `runs.change_sync.sync()` を呼ぶだけで後追い補完される。
     `last_synced_at` は書き換えない（「いつ確定したか」の事実を後追い補完で偽らない）。
     Neo4j 不要（unchanged 経路は Neo4j に触れない・`worlds.register` を経由しない）。
     """
-    from sherpa.ingest import worker
+    from sherpa.ingest.runs import full_run, change_sync
 
     root = pathlib.Path(tempfile.mkdtemp())
     wid = W + "_backfill_null"
@@ -212,15 +213,15 @@ def test_sync_backfills_last_doc_count_for_existing_null_row():
         # `worlds.register()`（Neo4j 込みの本反映）を経由せず、「last_doc_count 列の導入前に
         # 成功同期が確定していた」状態を直接組み立てる（sig/manifest は確定済み・doc_count だけ無い）。
         store.upsert_world(wid, str(root.resolve()))
-        sig, manifest = worker.world_state(wid)
+        sig, manifest = full_run.world_state(wid)
         assert sig is not None
-        store.set_world_sig(wid, sig, manifest=manifest)   # doc_count 省略＝旧仕様を模擬
+        store.set_world_sig(wid, sig, manifest=manifest, scan_report=_STAMPED)   # doc_count 省略＝旧仕様を模擬
         before = store.get_world(wid)
         assert before["last_doc_count"] is None
         assert before["last_synced_at"] is not None
         synced_at_before = before["last_synced_at"]
 
-        res = worker.sync(wid)   # 内容不変＝unchanged 経路（Neo4j に触れない）
+        res = change_sync.sync(wid)   # 内容不変＝unchanged 経路（Neo4j に触れない）
 
         assert res["changed"] is False
         assert res["status"] == "unchanged"
@@ -237,12 +238,12 @@ def test_sync_backfills_last_doc_count_for_existing_null_row():
 def test_sync_backfills_manifest_and_doc_count_together_when_both_null():
     """`last_manifest`・`last_doc_count` が**両方** NULL のまま残っている、より古い既存 world
     （両列の導入前に成功同期が確定していた行）は、内容不変（unchanged 経路）のまま
-    `worker.sync()` を呼ぶだけで両方まとめて補完される。`last_synced_at` は書き換えない
+    `runs.change_sync.sync()` を呼ぶだけで両方まとめて補完される。`last_synced_at` は書き換えない
     （`store.backfill_manifest_and_doc_count()` が1回の UPDATE でまとめて書くため・2ステップに
     分けて先に `set_world_sig()` で manifest だけ書くと、そちらが `last_synced_at=now()` を
     書いてしまい「いつ確定したか」を偽ってしまう）。Neo4j 不要。
     """
-    from sherpa.ingest import worker
+    from sherpa.ingest.runs import full_run, change_sync
 
     root = pathlib.Path(tempfile.mkdtemp())
     wid = W + "_backfill_both_null"
@@ -251,16 +252,16 @@ def test_sync_backfills_manifest_and_doc_count_together_when_both_null():
         _mk_cbl(root, "案件X", "BOTHNULL2")   # .cbl 2件
 
         store.upsert_world(wid, str(root.resolve()))
-        sig, _manifest = worker.world_state(wid)
+        sig, _manifest = full_run.world_state(wid)
         assert sig is not None
-        store.set_world_sig(wid, sig)   # manifest/doc_count 両方省略＝より古い旧仕様を模擬
+        store.set_world_sig(wid, sig, scan_report=_STAMPED)   # manifest/doc_count 両方省略＝より古い旧仕様を模擬
         before = store.get_world(wid)
         assert before["last_manifest"] is None
         assert before["last_doc_count"] is None
         assert before["last_synced_at"] is not None
         synced_at_before = before["last_synced_at"]
 
-        res = worker.sync(wid)   # 内容不変＝unchanged 経路（Neo4j に触れない）
+        res = change_sync.sync(wid)   # 内容不変＝unchanged 経路（Neo4j に触れない）
 
         assert res["changed"] is False
         assert res["status"] == "unchanged"
@@ -277,24 +278,24 @@ def test_sync_backfills_manifest_and_doc_count_together_when_both_null():
 
 def test_sync_of_empty_world_does_not_bump_last_synced_at_on_repeated_calls():
     """本文ファイルが1件も無い world（`last_manifest` が正当な空 dict `{}` で確定済み）は、
-    `worker.sync()` を連続で呼んでも `last_synced_at` が書き換わらない。
+    `runs.change_sync.sync()` を連続で呼んでも `last_synced_at` が書き換わらない。
 
     `last_manifest`/`last_doc_count` の「欠落」判定は `is None` で行うべきところ、
     `not cur.get("last_manifest")` のような truthy 判定だと `{}`（正当な空値）を「未設定」と
     取り違え、確定済みの空 world を同期のたびに毎回バックフィル対象と誤認して
     `last_synced_at` を書き換えてしまう。Neo4j 不要（unchanged 経路）。
     """
-    from sherpa.ingest import worker
+    from sherpa.ingest.runs import full_run, change_sync
 
     root = pathlib.Path(tempfile.mkdtemp())   # 本文ファイルは1件も置かない＝意図的に空
     wid = W + "_empty_world"
     try:
         store.upsert_world(wid, str(root.resolve()))
-        sig, manifest = worker.world_state(wid)
+        sig, manifest = full_run.world_state(wid)
         assert sig is not None
         assert manifest == {}, "前提: 空ディレクトリの manifest は空 dict のはず"
         # `_run_locked` の確定パスと同じ形（manifest・doc_count を両方渡す）で確定済み状態を作る。
-        store.set_world_sig(wid, sig, manifest=manifest, doc_count=0)
+        store.set_world_sig(wid, sig, manifest=manifest, doc_count=0, scan_report=_STAMPED)
         before = store.get_world(wid)
         assert before["last_manifest"] == {}
         assert before["last_doc_count"] == 0
@@ -302,7 +303,7 @@ def test_sync_of_empty_world_does_not_bump_last_synced_at_on_repeated_calls():
         synced_at_before = before["last_synced_at"]
 
         for _ in range(3):   # 連続同期（毎回 unchanged のはず）
-            res = worker.sync(wid)
+            res = change_sync.sync(wid)
             assert res["changed"] is False
             assert res["status"] == "unchanged"
 

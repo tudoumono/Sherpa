@@ -1,0 +1,32 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT world_id, root_path, label, storage_mode, last_sig, last_synced_at, last_doc_count, created_at, updated_at FROM worlds WHERE kb_id=%s ORDER BY world_id",
+   [
+    "global"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

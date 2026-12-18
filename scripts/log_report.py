@@ -8,9 +8,9 @@
 
 対象:
   - convert.log: 「MD化を開始します: <rel>」の開始時刻の差から1ファイルの所要秒を推定する
-    （`office_md.py::_log.info("MD化を開始します: %s", rel)` が出す行）。
+    （`derived/build_file.py` の `base._log.info("MD化を開始します: %s", rel)` が出す行）。
   - embed.log: 「embed 進捗 n/m チャンク（world=w）」からスループット（チャンク/分）を推定する
-    （`es_index.py::_embed_log` が出す行）。
+    （`sherpa/es/embed_fill.py::_embed_log` が出す行）。
   - usage.log: `metering.log_usage_line()` が出す `kind=... provider=... ... in=.. cached=.. out=..
     calls=.. elapsed=..s world=..` 形式の行を kind 別に集計する。
   - 全対象ログ横断のエラー/警告要約（メッセージ先頭60字で正規化してグループ化）。
@@ -140,7 +140,7 @@ def analyze_convert(generations: list) -> dict:
 
 # ---- embed.log --------------------------------------------------------------------------------
 
-# es_index.py::_embed_log.info("es_index: embed 進捗 %d/%d チャンク（world=%s）", ...) の実メッセージ形。
+# sherpa/es/embed_fill.py::_embed_log.info("es_index: embed 進捗 %d/%d チャンク（world=%s）", ...) の実メッセージ形。
 _EMBED_PROGRESS_RE = re.compile(r"embed 進捗 (?P<n>\d+)/(?P<m>\d+) チャンク（world=(?P<world>[^）]*)）")
 
 

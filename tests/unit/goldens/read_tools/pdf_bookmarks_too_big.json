@@ -1,0 +1,33 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "error": "大きすぎて開けません（サイズ）"
+    },
+    [],
+    [],
+    []
+   ],
+   "unclosed": 0
+  },
+  {
+   "ret": [
+    {
+     "error": "offset は 0 以上の整数で指定してください",
+     "error_code": "read_invalid_args"
+    },
+    [],
+    [],
+    []
+   ],
+   "unclosed": 0
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

@@ -1,0 +1,108 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "## 税\n税率 TAX-RATE を掛ける。",
+       "char": 3
+      },
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 3,
+       "text": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CALCFEE.\n       COMPUTE X = Y * TAX-RATE.",
+       "char": 23
+      },
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "line": 3,
+       "text": "# 運用\n\n夜間バッチで TAX-RATE を読み込む。",
+       "char": 7
+      }
+     ]
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysA/src/calc.cbl",
+     "sysB/docs/運用手順.md"
+    ],
+    [
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       6,
+       7
+      ],
+      "quote": "## 税\n税率 TAX-RATE を掛ける。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "span": [
+       1,
+       3
+      ],
+      "quote": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CALCFEE.\n       COMPUTE X = Y * TAX-RATE.",
+      "ext": ".cbl"
+     },
+     {
+      "doc_id": "sysB/docs/運用手順.md",
+      "span": [
+       1,
+       3
+      ],
+      "quote": "# 運用\n\n夜間バッチで TAX-RATE を読み込む。",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": [
+   1,
+   2,
+   3
+  ]
+ },
+ "events": [
+  [
+   "proc",
+   "rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e TAX-RATE -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "pg.connect"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "grep_search: OCR が済んでいない文書の数を読めませんでした"
+  ]
+ ]
+}

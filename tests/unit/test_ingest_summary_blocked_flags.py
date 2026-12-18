@@ -1,11 +1,11 @@
-"""`routers.worlds._ingest_summary` の単体テスト。
+"""`routers.world_admin.run_summary._ingest_summary` の単体テスト。
 
 `last_run_warnings` は blocked flag の `reason` のみ（`doc` は含まれない）。対象ファイルを取り込み
 画面へ届けるには `last_run_blocked`（`doc`/`reason` 併記）を別途通す必要がある——不可読コードによる
 全体停止（`unreadable_code_file`）でも対象ファイルが分かるようにする（§7）。
 
 `_ingest_summary` は呼び出し元が取得済みの world 行（`row`）を受け取り、
-`corpus_docs.scan_report`／`graph_view`／`es_index.count` を一切呼ばない（フォルダを歩かない・
+`corpus_docs.scan_report`／`graph_view`／`es.indices.count` を一切呼ばない（フォルダを歩かない・
 graph/ES へ live 照会しない）。`store.get_latest_run_summary`/`get_latest_published_run_summary`/
 `get_latest_es_run_summary`（いずれも狭い SELECT）だけを stub する。
 """
@@ -15,7 +15,7 @@ import pytest
 
 from _run_status_view import status_view
 from sherpa import store
-from sherpa.routers import worlds as worlds_router
+from sherpa.routers.world_admin import run_summary
 
 
 @pytest.fixture(autouse=True)
@@ -43,7 +43,7 @@ def test_ingest_summary_surfaces_doc_for_unreadable_code_file_blocked_flag(monke
         "flags": [{"doc": "broken.cbl", "reason": "unreadable_code_file", "action": "blocked"}]}}
     _stub_common(monkeypatch, run)
 
-    summary = worlds_router._ingest_summary("w", _row())
+    summary = run_summary._ingest_summary("w", _row())
 
     assert summary["last_run_blocked"] == [{"doc": "broken.cbl", "reason": "unreadable_code_file"}]
     assert summary["last_run_warnings"] == ["unreadable_code_file"]
@@ -56,7 +56,7 @@ def test_ingest_summary_blocked_excludes_flags_without_doc(monkeypatch):
         "flags": [{"doc": None, "reason": "world_unresolved", "action": "blocked"}]}}
     _stub_common(monkeypatch, run)
 
-    summary = worlds_router._ingest_summary("w", _row())
+    summary = run_summary._ingest_summary("w", _row())
 
     assert summary["last_run_blocked"] == []
     assert summary["last_run_warnings"] == ["world_unresolved"]
@@ -66,7 +66,7 @@ def test_ingest_summary_blocked_empty_when_no_run(monkeypatch):
     """直近の ingest run が無ければ `last_run_blocked`/`last_run_warnings` とも空。"""
     _stub_common(monkeypatch, None)
 
-    summary = worlds_router._ingest_summary("w", _row())
+    summary = run_summary._ingest_summary("w", _row())
 
     assert summary["last_run_blocked"] == []
     assert summary["last_run_warnings"] == []

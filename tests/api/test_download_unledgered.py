@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient   # noqa: E402
 
 from sherpa import store   # noqa: E402
 from sherpa.api import app   # noqa: E402
+from tests._replace_row import offline_row   # noqa: E402
 
 W = f"dlunledger{os.getpid()}"
 _CLIENT = TestClient(app)
@@ -37,7 +38,7 @@ def _setup(monkeypatch):
     monkeypatch.setenv("SHERPA_DISABLE_EMBED", "1")
     (_ROOT / "設計").mkdir(parents=True, exist_ok=True)
     (_ROOT / LEDGERED).write_text("台帳にある本文", encoding="utf-8")
-    store.replace_documents(W, [{"name": LEDGERED}])
+    store.replace_documents(W, [{"name": LEDGERED}], row=offline_row(W))
     yield
     shutil.rmtree(_ROOT, ignore_errors=True)
 

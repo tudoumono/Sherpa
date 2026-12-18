@@ -3,11 +3,11 @@
 進む。本ファイルのテストはクラウドを一度も選んでいない構成（`cloud_provider` 未設定）で検証する
 ため、鍵が無ければ Ollama（既定 URL）まで落ちる（FBK-1・クラウド明示選択時の fail-loud は
 `tests/unit/test_llm_select_provider.py` 参照）。`llm.select_provider` 単体と、その消費側
-（`graph_extract.available`／`intent_llm._cfg`／`embeddings.cfg`）の両方でこれを確認する。
+（`graph_extract.available`／`embeddings.cfg`）の両方でこれを確認する。
 """
 from __future__ import annotations
 
-from sherpa import embeddings, intent_llm, llm
+from sherpa import embeddings, llm
 from sherpa.ingest import graph_extract
 
 
@@ -54,38 +54,23 @@ def test_graph_extract_available_ignores_graph_provider_uses_auto(monkeypatch):
     assert cfg["provider"] == "openai"
 
 
-def test_graph_extract_available_usage_render_falls_back_to_extract_model(monkeypatch):
-    """`usage="render"`（`sherpa/ingest/llm_render.py` 用・L5 残課題の是正）は model_catalog の
-    `render` セルが未設定なら、`extract` の解決結果と同じモデルを使う
-    （`model_catalog._USAGE_FALLBACK`）。管理者が `render` を明示設定すればそちらに従う。"""
+def test_graph_extract_available_usage_render_uses_render_cell(monkeypatch):
+    """`usage="render"`（`sherpa/ingest/llm_render.py` 用）は model_catalog の `render` セルで解決する。
+    前の版の DB で render が未設定なら、前の版の実効値だった `extract` を render として引き継ぐ（`model_catalog.carry_legacy_extract`）。"""
     _no_env(monkeypatch)
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {
         "personal_api_keys_allowed": True,
         "model_catalog": {"openai": {"extract": {"allowed": ["custom-extract"], "default": "custom-extract"}}},
     })
     settings = {"openai_api_key": "o"}
-    cfg_extract = graph_extract.available(settings, usage="extract")
-    cfg_render = graph_extract.available(settings, usage="render")
-    assert cfg_extract["model"] == "custom-extract"
-    assert cfg_render["model"] == "custom-extract"
+    assert graph_extract.available(settings, usage="render")["model"] == "custom-extract"
 
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {
         "personal_api_keys_allowed": True,
-        "model_catalog": {"openai": {
-            "extract": {"allowed": ["custom-extract"], "default": "custom-extract"},
-            "render": {"allowed": ["custom-render"], "default": "custom-render"},
-        }},
+        "model_catalog": {"openai": {"extract": {"allowed": ["custom-extract"], "default": "custom-extract"},
+                                     "render": {"allowed": ["custom-render"], "default": "custom-render"}}},
     })
     assert graph_extract.available(settings, usage="render")["model"] == "custom-render"
-
-
-def test_intent_cfg_ignores_intent_provider_uses_auto(monkeypatch):
-    """`intent_llm._cfg` は `intent_provider` を読まない＝auto 解決に従う。"""
-    _no_env(monkeypatch)
-    settings = {"extract_provider": "ollama", "intent_provider": "ollama",
-                "ollama_url": "http://localhost:11434", "openai_api_key": "o"}
-    cfg = intent_llm._cfg(settings)
-    assert cfg["provider"] == "openai"
 
 
 def test_embeddings_cfg_ignores_embed_provider_uses_auto(monkeypatch):
@@ -93,11 +78,13 @@ def test_embeddings_cfg_ignores_embed_provider_uses_auto(monkeypatch):
     到達可能）に従う。"""
     _no_env(monkeypatch)
     monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)
+    monkeypatch.setattr(llm, "post_json", lambda *a, **k: {"data": [{"index": 0, "embedding": [0.1] * 768}]})
+    monkeypatch.setattr(embeddings, "_ollama_dim_cache", {})
     settings = {"extract_provider": "openai", "embed_provider": "openai",
                 "ollama_url": "http://localhost:11434"}
     cfg = embeddings.cfg(settings)
     assert cfg == {"provider": "ollama", "url": "http://localhost:11434",
-                   "model": "nomic-embed-text", "dim": 768, "parallel": 4}
+                   "model": "bge-m3", "dim": 768, "parallel": 4}
 
 
 def test_embeddings_cfg_openai_default_model_unchanged(monkeypatch):
@@ -147,6 +134,9 @@ def test_embeddings_cfg_ollama_embed_model_catalog_override(monkeypatch):
         "model_catalog": {"ollama": {"embed": {"allowed": ["my-ollama-embed"],
                                                "default": "my-ollama-embed"}}}})
     monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)
+    monkeypatch.setattr(embeddings.llm, "post_json", lambda *a, **k: {"data": [{"index": 0, "embedding": [0.1] * 768}]})  # 次元の実測（Ollama の境界）
+    embeddings._ollama_dim_cache.clear()
+    embeddings._ollama_dim_failed.clear()
     cfg = embeddings.cfg({"extract_provider": "ollama", "ollama_url": "http://localhost:11434"})
     assert cfg == {"provider": "ollama", "url": "http://localhost:11434",
                    "model": "my-ollama-embed", "dim": 768, "parallel": 4}

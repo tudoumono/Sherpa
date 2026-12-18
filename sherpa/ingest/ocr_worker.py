@@ -1,4 +1,4 @@
-"""隔離 PaddleOCR worker の実行契約。公開済み Canonical generation に紐づく DB job だけを処理する。
+"""隔離 PaddleOCR worker の実行契約。公開中の証跡と同じ中身のハッシュの DB job だけを処理し、終えた文書ごとに観測を公開する。
 
 Paddle は lazy import し、固定 version・固定 model hash が offline cache に揃わない限り起動しない。
 既存の MD 変換 arm からは呼ばない。
@@ -6,761 +6,33 @@ Paddle は lazy import し、固定 version・固定 model hash が offline cach
 """
 from __future__ import annotations
 
-import atexit
-import hashlib
-import importlib.metadata
-import io
+import contextlib
 import json
 import logging
-import multiprocessing
 import os
-import queue
-import shutil
 import signal
 import socket
-import tempfile
 import time
-import uuid
-from collections import OrderedDict
-from dataclasses import asdict, dataclass
-from functools import lru_cache
+from collections import Counter
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
-from threading import Event, Lock
-from typing import Any, Callable, Protocol
+from threading import Event
+from typing import Any, Callable
 
-from . import ai_observation, evidence_ir, observation_render, ocr_router, ocr_switch, text_kind
-from ..store import ocr_jobs
-from ..store.db import world_lock
+from . import ai_observation, evidence_ir, ocr_engine, ocr_input, ocr_memgate, ocr_priority, ocr_publish, ocr_router, ocr_switch, ocr_tidy, text_kind
+from .ocr_errors import (  # noqa: F401
+    OCRBindingError, OCRInferenceProcessError, OCRInputEscapedError, OCRInputNotFoundError, OCRInputSymlinkError,
+    OCRInputTooLargeError, OCRLeaseLostError, OCRResourceExhaustedError, OCRStoppingError, OCRUnavailableError,
+    OCRUnsupportedImageError, OCRWorkerError, OUT_OF_MEMORY_ERROR_CODE, TIMEOUT_ERROR_CODE, UNEXPECTED_ERROR_CODE,
+)
+from .ocr_memgate import IdleUnload, _idle_unload_seconds
+from .ocr_settings import DEFAULT_OCR_MODEL, OCR_MODEL_SETS  # noqa: F401
+from ..canonical_json import canonical_json
+from ..store import ocr_documents, ocr_jobs, ocr_refresh_runs, ocr_rush
 
 
 _log = logging.getLogger("sherpa")
-
-
-OCR_ENGINE_RESULT_SCHEMA = "ocr-engine-lines-v1"
-OCR_PROMPT_SCHEMA_VERSION = "ocr-text-lines-v1"
-
-
-@dataclass(frozen=True)
-class PaddleCPUProfile:
-    engine: str = "paddleocr"
-    paddleocr_version: str = "3.7.0"
-    paddlepaddle_version: str = "3.3.0"
-    pypdfium2_version: str = "5.11.0"
-    pillow_version: str = "12.3.0"
-    device: str = "cpu"
-    enable_mkldnn: bool = False
-    detection_model: str = "PP-OCRv6_medium_det"
-    # model 本体だけの tree hash（取得メタデータ `.cache/` は除く）
-    detection_model_tree_sha256: str = "f74ebd70d463d5fe627dd1d0d235bc5097acda0ff1c05f527c363054bd6975ee"
-    recognition_model: str = "PP-OCRv6_medium_rec"
-    recognition_model_tree_sha256: str = "a0e6515f7e4c2745c07de72ffa867836f68a7aec988989754b8afb0d019bf3db"
-    runtime_model_download: bool = False
-    max_input_seconds: int = 600
-
-
-PADDLE_CPU_PROFILE = PaddleCPUProfile()
-
-
-def _canonical(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-
-
-def profile_hash(profile: PaddleCPUProfile = PADDLE_CPU_PROFILE) -> str:
-    return "sha256:" + hashlib.sha256(_canonical(asdict(profile)).encode("utf-8")).hexdigest()
-
-
-@dataclass(frozen=True)
-class OCRAvailability:
-    available: bool
-    unavailable_reason: str | None
-    model_hashes_valid: bool
-    cache_home: str
-    paddleocr_version: str | None
-    paddlepaddle_version: str | None
-    pypdfium2_version: str | None
-    pillow_version: str | None
-    model_hashes: dict[str, str]
-    engine_profile_hash: str
-
-
-def _default_cache_home() -> Path:
-    configured = os.environ.get("PADDLE_PDX_CACHE_HOME")
-    return Path(configured) if configured else Path.home() / ".paddlex"
-
-
-# downloader が書く取得メタデータ（取得時刻・etag・lock）は取得のたびに変わるため、tree hash には含めず model 本体だけを対象にする
-_VOLATILE_CACHE_DIRS = frozenset({".cache"})
-
-
-def _tree_digest(path: Path) -> str:
-    digest = hashlib.sha256()
-    for item in sorted(path.rglob("*"), key=lambda candidate: candidate.relative_to(path).as_posix()):
-        if _VOLATILE_CACHE_DIRS & set(item.relative_to(path).parts):
-            continue
-        if item.is_symlink():
-            raise ValueError("model cache contains symlink")
-        if not item.is_file():
-            continue
-        relative = item.relative_to(path).as_posix().encode("utf-8")
-        file_digest = hashlib.sha256()
-        with item.open("rb") as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                file_digest.update(block)
-        encoded_hash = file_digest.hexdigest().encode("ascii")
-        digest.update(len(relative).to_bytes(4, "big"))
-        digest.update(relative)
-        digest.update(encoded_hash)
-    return digest.hexdigest()
-
-
-def _installed_version(distribution: str) -> str | None:
-    try:
-        return importlib.metadata.version(distribution)
-    except importlib.metadata.PackageNotFoundError:
-        return None
-
-
-@lru_cache(maxsize=8)
-def _paddle_availability_cached(cache_home_value: str) -> OCRAvailability:
-    cache_home = Path(cache_home_value)
-    paddleocr_version = _installed_version("paddleocr")
-    paddlepaddle_version = _installed_version("paddlepaddle")
-    pypdfium2_version = _installed_version("pypdfium2")
-    pillow_version = _installed_version("Pillow")
-    versions_valid = (
-        paddleocr_version == PADDLE_CPU_PROFILE.paddleocr_version
-        and paddlepaddle_version == PADDLE_CPU_PROFILE.paddlepaddle_version
-        and pypdfium2_version == PADDLE_CPU_PROFILE.pypdfium2_version
-        and pillow_version == PADDLE_CPU_PROFILE.pillow_version
-    )
-    model_root = cache_home / "official_models"
-    expected = {
-        PADDLE_CPU_PROFILE.detection_model: PADDLE_CPU_PROFILE.detection_model_tree_sha256,
-        PADDLE_CPU_PROFILE.recognition_model: PADDLE_CPU_PROFILE.recognition_model_tree_sha256,
-    }
-    actual: dict[str, str] = {}
-    missing = False
-    invalid_cache = False
-    for name in sorted(expected):
-        directory = model_root / name
-        if not directory.is_dir() or directory.is_symlink():
-            missing = True
-            continue
-        try:
-            actual[name] = _tree_digest(directory)
-        except (OSError, ValueError):
-            invalid_cache = True
-    hashes_valid = not missing and not invalid_cache and actual == expected
-    if None in {paddleocr_version, paddlepaddle_version, pypdfium2_version, pillow_version}:
-        reason = "dependency_missing"
-    elif not versions_valid:
-        reason = "version_mismatch"
-    elif missing:
-        reason = "offline_model_missing"
-    elif invalid_cache:
-        reason = "model_cache_invalid"
-    elif not hashes_valid:
-        reason = "model_hash_mismatch"
-    else:
-        reason = None
-    return OCRAvailability(
-        available=reason is None,
-        unavailable_reason=reason,
-        model_hashes_valid=hashes_valid,
-        cache_home=str(cache_home),
-        paddleocr_version=paddleocr_version,
-        paddlepaddle_version=paddlepaddle_version,
-        pypdfium2_version=pypdfium2_version,
-        pillow_version=pillow_version,
-        model_hashes=actual,
-        engine_profile_hash=profile_hash(),
-    )
-
-
-def paddle_availability(cache_home: Path | None = None) -> OCRAvailability:
-    """依存 version と offline model hash を検査する（model は download しない）。"""
-    selected = (cache_home or _default_cache_home()).expanduser().resolve()
-    return _paddle_availability_cached(str(selected))
-
-
-@dataclass(frozen=True)
-class EngineLine:
-    text: str
-    confidence: float
-    bbox: list[int | float]
-    line_id: str
-
-
-@dataclass(frozen=True)
-class OCRPrediction:
-    observations: list[EngineLine]
-
-    def to_payload(self) -> dict[str, Any]:
-        return {"schema": OCR_ENGINE_RESULT_SCHEMA, "observations": [asdict(item) for item in self.observations]}
-
-    @classmethod
-    def from_payload(cls, payload: dict[str, Any]) -> "OCRPrediction":
-        if payload.get("schema") != OCR_ENGINE_RESULT_SCHEMA or not isinstance(payload.get("observations"), list):
-            raise ValueError("invalid OCR engine result")
-        observations = [EngineLine(**item) for item in payload["observations"]]
-        for item in observations:
-            if (not item.text.strip() or not 0 <= item.confidence <= 1 or len(item.bbox) != 4
-                    or item.bbox[2] <= item.bbox[0] or item.bbox[3] <= item.bbox[1]):
-                raise ValueError("invalid OCR engine observation")
-        return cls(observations=observations)
-
-
-class OCREngine(Protocol):
-    engine_profile_hash: str
-    model_revision: str
-
-    def predict(self, image_bytes: bytes, *, media_type: str) -> OCRPrediction: ...
-
-
-class OCRWorkerError(RuntimeError):
-    error_code = "worker_error"
-    retryable = True
-
-
-class OCRUnavailableError(OCRWorkerError):
-    error_code = "engine_unavailable"
-    retryable = False
-
-
-class OCRBindingError(OCRWorkerError):
-    error_code = "input_binding_failed"
-    retryable = False
-
-
-class OCRUnsupportedImageError(OCRWorkerError):
-    error_code = ocr_router.UNSUPPORTED_IMAGE_FORMAT
-    retryable = False
-
-
-class OCRInferenceProcessError(OCRWorkerError):
-    error_code = "engine_process_failed"
-    retryable = True
-
-
-class OCRStoppingError(OCRWorkerError):
-    error_code = "worker_stopping"
-    retryable = True
-
-
-class OCRLeaseLostError(RuntimeError):
-    """lease を失った推論結果を cache/job へ書かないための内部制御例外。"""
-
-
-def _never_stop() -> bool:
-    return False
-
-
-def _paddle_bbox(box: Any) -> list[float]:
-    if len(box) == 4 and not isinstance(box[0], (list, tuple)):
-        result = [float(value) for value in box]
-    else:
-        xs = [float(point[0]) for point in box]
-        ys = [float(point[1]) for point in box]
-        result = [min(xs), min(ys), max(xs), max(ys)]
-    if result[2] <= result[0] or result[3] <= result[1]:
-        raise ValueError("PaddleOCR returned invalid bbox")
-    return result
-
-
-
-# PaddleOCR は入力ファイルの拡張子で形式を判定する。一時ファイルの拡張子は media_type から Paddle が受理するものへ写像し、未知は `.png` にする
-_PADDLE_SUFFIX_BY_MEDIA_TYPE = {
-    "image/png": ".png", "image/jpeg": ".jpg", "image/bmp": ".bmp", "image/x-ms-bmp": ".bmp",
-    "image/webp": ".webp", "image/tiff": ".tiff", "image/x-portable-bitmap": ".pbm",
-    "image/x-portable-graymap": ".pgm", "image/x-portable-pixmap": ".ppm",
-    "image/x-portable-anymap": ".pnm", "image/x-cmu-raster": ".ras", "application/pdf": ".pdf",
-}
-
-
-def _paddle_input_suffix(media_type: str) -> str:
-    return _PADDLE_SUFFIX_BY_MEDIA_TYPE.get((media_type or "").split(";")[0].strip().lower(), ".png")
-
-
-class PaddleOCREngine:
-    """offline cache 検証後だけ初期化できる固定 CPU PaddleOCR adapter。"""
-
-    engine_profile_hash = profile_hash()
-    model_revision = profile_hash()
-
-    def __init__(self, cache_home: Path | None = None):
-        availability = paddle_availability(cache_home)
-        if not availability.available:
-            raise OCRUnavailableError(availability.unavailable_reason or "PaddleOCR unavailable")
-        os.environ["PADDLE_PDX_CACHE_HOME"] = availability.cache_home
-        os.environ["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] = "True"
-        from paddleocr import PaddleOCR
-        self._ocr = PaddleOCR(
-            device="cpu",
-            enable_mkldnn=False,
-            text_detection_model_name=PADDLE_CPU_PROFILE.detection_model,
-            text_recognition_model_name=PADDLE_CPU_PROFILE.recognition_model,
-            use_doc_orientation_classify=False,
-            use_doc_unwarping=False,
-            use_textline_orientation=False,
-        )
-
-    def predict(self, image_bytes: bytes, *, media_type: str) -> OCRPrediction:
-        suffix = _paddle_input_suffix(media_type)
-        temporary_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(prefix="sherpa-ocr-", suffix=suffix, delete=False) as stream:
-                stream.write(image_bytes)
-                temporary_path = Path(stream.name)
-            results = list(self._ocr.predict(str(temporary_path)))
-        finally:
-            if temporary_path is not None:
-                temporary_path.unlink(missing_ok=True)
-        if len(results) != 1:
-            raise ValueError(f"PaddleOCR returned {len(results)} results for one image")
-        payload: Any = results[0].json if hasattr(results[0], "json") else results[0]
-        if isinstance(payload, str):
-            payload = json.loads(payload)
-        values = payload.get("res", payload)
-        texts = values.get("rec_texts") or []
-        scores = values.get("rec_scores") or []
-        boxes = values.get("rec_boxes") or values.get("rec_polys") or []
-        if not (len(texts) == len(scores) == len(boxes)):
-            raise ValueError("PaddleOCR result arrays differ in length")
-        lines = []
-        for index, (text, score, box) in enumerate(zip(texts, scores, boxes, strict=True)):
-            # 識別子や空白を直さず、engine 出力の文字列をそのまま保存する
-            raw_text = str(text)
-            if not raw_text.strip():
-                continue
-            lines.append(EngineLine(
-                text=raw_text, confidence=round(float(score), 6), bbox=_paddle_bbox(box), line_id=str(index),
-            ))
-        return OCRPrediction(lines)
-
-
-def _paddle_inference_child(cache_home: str, request_queue: Any, response_queue: Any) -> None:
-    """Paddle runtime を FastAPI/worker supervisor から隔離する永続 child process。"""
-    try:
-        engine = PaddleOCREngine(Path(cache_home))
-    except BaseException as exc:
-        response_queue.put({"kind": "startup_error", "error_type": exc.__class__.__name__})
-        return
-    response_queue.put({"kind": "ready"})
-    while True:
-        request = request_queue.get()
-        if request is None:
-            return
-        request_id = str(request.get("request_id") or "")
-        try:
-            prediction = engine.predict(request["image_bytes"], media_type=request["media_type"])
-            response_queue.put({"kind": "result", "request_id": request_id, "payload": prediction.to_payload()})
-        except MemoryError:
-            response_queue.put({"kind": "oom", "request_id": request_id})
-        except BaseException as exc:
-            # 原本文字列や engine message を IPC/error log へ運ばず、分類に必要な型名だけを返す
-            response_queue.put({"kind": "error", "request_id": request_id, "error_type": exc.__class__.__name__})
-
-
-class PaddleProcessSupervisor:
-    """Paddle 推論を停止可能な child process に閉じ込める1-concurrency supervisor。
-
-    child は model を一度だけ load して複数 job で再利用する。timeout・lease 喪失・SIGTERM 時は child を terminate/kill する。
-    """
-
-    engine_profile_hash = profile_hash()
-    model_revision = profile_hash()
-
-    def __init__(
-        self,
-        cache_home: Path | None = None,
-        *,
-        start_method: str = "spawn",
-        process_target: Callable[[str, Any, Any], None] = _paddle_inference_child,
-    ):
-        self.cache_home = str((cache_home or _default_cache_home()).expanduser().resolve())
-        self._context = multiprocessing.get_context(start_method)
-        self._process_target = process_target
-        self._process: Any = None
-        self._requests: Any = None
-        self._responses: Any = None
-
-    def _start(self) -> None:
-        if self._process is not None and self._process.is_alive():
-            return
-        self.close()
-        self._requests = self._context.Queue(maxsize=1)
-        self._responses = self._context.Queue(maxsize=2)
-        self._process = self._context.Process(
-            target=self._process_target,
-            args=(self.cache_home, self._requests, self._responses),
-            name="sherpa-paddle-inference",
-            daemon=True,
-        )
-        self._process.start()
-
-    def _terminate(self) -> None:
-        process = self._process
-        if process is None:
-            return
-        if process.is_alive():
-            process.terminate()
-            process.join(timeout=3)
-        if process.is_alive():  # SIGTERM を握り潰した場合の最終境界
-            process.kill()
-            process.join(timeout=3)
-
-    def close(self) -> None:
-        process = self._process
-        if process is not None and process.is_alive():
-            try:
-                self._requests.put_nowait(None)
-            except (AttributeError, queue.Full):
-                pass
-            process.join(timeout=3)
-        if process is not None and process.is_alive():
-            self._terminate()
-        for channel in (self._requests, self._responses):
-            if channel is not None:
-                try:
-                    # kill 直後は、未送信 IPC を破棄して supervisor を優先する（feeder thread の join で停止が hang しうる）
-                    channel.cancel_join_thread()
-                    channel.close()
-                except (AttributeError, ValueError):
-                    pass
-        self._process = self._requests = self._responses = None
-
-    def predict_monitored(
-        self,
-        image_bytes: bytes,
-        *,
-        media_type: str,
-        timeout_seconds: float,
-        on_tick: Callable[[], None],
-        poll_seconds: float = 1.0,
-    ) -> OCRPrediction:
-        if timeout_seconds <= 0 or poll_seconds <= 0:
-            raise ValueError("positive Paddle timeout and poll interval are required")
-        self._start()
-        request_id = uuid.uuid4().hex
-        self._requests.put({"request_id": request_id, "image_bytes": image_bytes, "media_type": media_type})
-        deadline = time.monotonic() + timeout_seconds
-        try:
-            while True:
-                on_tick()
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise TimeoutError("OCR inference exceeded worker timeout")
-                try:
-                    response = self._responses.get(timeout=min(poll_seconds, remaining))
-                except queue.Empty:
-                    if self._process is None or not self._process.is_alive():
-                        raise OCRInferenceProcessError("Paddle inference child exited without a result")
-                    continue
-                kind = response.get("kind")
-                if kind == "ready":
-                    continue
-                if kind == "startup_error":
-                    raise OCRInferenceProcessError(
-                        f"Paddle inference child could not start ({response.get('error_type', 'unknown')})"
-                    )
-                if response.get("request_id") != request_id:
-                    raise OCRInferenceProcessError("Paddle inference response id mismatch")
-                if kind == "result":
-                    return OCRPrediction.from_payload(response["payload"])
-                if kind == "oom":
-                    raise MemoryError("Paddle inference child reported OOM")
-                raise OCRInferenceProcessError(
-                    f"Paddle inference failed ({response.get('error_type', 'unknown')})"
-                )
-        except BaseException:
-            # timeout/lease 喪失/stopping 時は推論を必ず止める（CPU や原本 bytes を保持し続けないため）
-            self._terminate()
-            self.close()
-            raise
-
-    def predict(self, image_bytes: bytes, *, media_type: str) -> OCRPrediction:
-        """Protocol 互換。製品の `run_once` は `predict_monitored` を使う。"""
-        return self.predict_monitored(
-            image_bytes,
-            media_type=media_type,
-            timeout_seconds=PADDLE_CPU_PROFILE.max_input_seconds,
-            on_tick=lambda: None,
-        )
-
-
-@dataclass(frozen=True)
-class PreparedOCRInput:
-    image_bytes: bytes
-    asset_sha256: str
-    media_type: str
-    pixel_size: list[int]
-    input_kind: str
-    render_profile: dict[str, Any] | None
-
-
-def _sha256_bytes(value: bytes) -> str:
-    return "sha256:" + hashlib.sha256(value).hexdigest()
-
-
-_SOURCE_HASH_CACHE_LIMIT = 64
-_SOURCE_HASH_CACHE: OrderedDict[tuple[str, int, int, int, int, int, str], str] = OrderedDict()
-_SOURCE_HASH_CACHE_LOCK = Lock()
-
-
-def _source_identity(path: Path) -> tuple[Path, tuple[str, int, int, int, int, int]]:
-    try:
-        resolved = path.resolve(strict=True)
-        stat = resolved.stat()
-    except OSError as exc:
-        raise OCRBindingError("source file is unavailable") from exc
-    if not resolved.is_file():
-        raise OCRBindingError("source path is not a regular file")
-    return resolved, (
-        str(resolved), int(stat.st_dev), int(stat.st_ino), int(stat.st_size),
-        int(stat.st_mtime_ns), int(stat.st_ctime_ns),
-    )
-
-
-def _source_hash_uncached(path: Path, *, on_progress: Callable[[], None] | None = None) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-            if on_progress is not None:
-                on_progress()
-    return "sha256:" + digest.hexdigest()
-
-
-def _source_hash(
-    path: Path,
-    *,
-    expected_hash: str | None = None,
-    on_progress: Callable[[], None] | None = None,
-) -> str:
-    """同じ read-only 原本を job ごとに全量再読しない、有界かつ stat 拘束済みの hash。"""
-    resolved, identity = _source_identity(path)
-    cache_key = (*identity, expected_hash or "")
-    with _SOURCE_HASH_CACHE_LOCK:
-        cached = _SOURCE_HASH_CACHE.get(cache_key)
-        if cached is not None:
-            _SOURCE_HASH_CACHE.move_to_end(cache_key)
-    if cached is not None:
-        _resolved_after, identity_after = _source_identity(resolved)
-        if identity_after == identity:
-            return cached
-        raise OCRBindingError("source file changed while validating cached hash")
-
-    actual = _source_hash_uncached(resolved, on_progress=on_progress)
-    _resolved_after, identity_after = _source_identity(resolved)
-    if identity_after != identity:
-        raise OCRBindingError("source file changed while hashing")
-    with _SOURCE_HASH_CACHE_LOCK:
-        _SOURCE_HASH_CACHE[cache_key] = actual
-        _SOURCE_HASH_CACHE.move_to_end(cache_key)
-        while len(_SOURCE_HASH_CACHE) > _SOURCE_HASH_CACHE_LIMIT:
-            _SOURCE_HASH_CACHE.popitem(last=False)
-    return actual
-
-
-def _clear_source_hash_cache() -> None:
-    """test/process lifecycle 用。通常の worker は LRU eviction に任せる。"""
-    with _SOURCE_HASH_CACHE_LOCK:
-        _SOURCE_HASH_CACHE.clear()
-
-
-def _read_bytes(path: Path, *, on_progress: Callable[[], None] | None = None) -> bytes:
-    payload = bytearray()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            payload.extend(block)
-            if on_progress is not None:
-                on_progress()
-    return bytes(payload)
-
-
-def _image_size(raw: bytes) -> list[int]:
-    from PIL import Image, UnidentifiedImageError
-    try:
-        with Image.open(io.BytesIO(raw)) as image:
-            return [image.width, image.height]
-    except UnidentifiedImageError as exc:
-        raise OCRUnsupportedImageError("image format is not readable") from exc
-
-
-def _safe_asset(asset_root: Path, relative_path: str) -> Path:
-    root = asset_root.resolve()
-    candidate = root.joinpath(*Path(relative_path).parts)
-    try:
-        resolved = candidate.resolve(strict=True)
-        resolved.relative_to(root)
-    except (OSError, ValueError) as exc:
-        raise OCRBindingError("asset path escaped generation root") from exc
-    current = candidate
-    while current != root:
-        if current.is_symlink():
-            raise OCRBindingError("asset path contains symlink")
-        current = current.parent
-    if not resolved.is_file():
-        raise OCRBindingError("asset is not a file")
-    return resolved
-
-
-_PDF_DOCUMENT_CACHE_LOCK = Lock()
-_PDF_DOCUMENT_CACHE_KEY: tuple[str, int, int, int, int, int] | None = None
-_PDF_DOCUMENT_CACHE: Any | None = None
-
-
-def _open_pdf_document(path: Path):
-    try:
-        import pypdfium2
-    except ImportError as exc:
-        raise OCRUnavailableError("pypdfium2 is unavailable in OCR worker") from exc
-    return pypdfium2.PdfDocument(str(path))
-
-
-def _clear_pdf_document_cache() -> None:
-    global _PDF_DOCUMENT_CACHE, _PDF_DOCUMENT_CACHE_KEY
-    with _PDF_DOCUMENT_CACHE_LOCK:
-        if _PDF_DOCUMENT_CACHE is not None:
-            try:
-                _PDF_DOCUMENT_CACHE.close()
-            except Exception:
-                pass
-        _PDF_DOCUMENT_CACHE = None
-        _PDF_DOCUMENT_CACHE_KEY = None
-
-
-atexit.register(_clear_pdf_document_cache)
-
-
-def _render_pdf_page(source_path: Path, render_profile: dict[str, Any]) -> bytes:
-    global _PDF_DOCUMENT_CACHE, _PDF_DOCUMENT_CACHE_KEY
-    if render_profile != {**ocr_router.PAGE_RENDER_PROFILE, "page_1_based": render_profile.get("page_1_based")}:
-        raise OCRBindingError("unsupported PDF page render profile")
-    page_number = render_profile.get("page_1_based")
-    if not isinstance(page_number, int) or page_number <= 0:
-        raise OCRBindingError("invalid PDF page number")
-    resolved, identity = _source_identity(source_path)
-    # lock 内で page/bitmap まで閉じる（並行呼出しにも備える）
-    with _PDF_DOCUMENT_CACHE_LOCK:
-        if _PDF_DOCUMENT_CACHE_KEY != identity:
-            if _PDF_DOCUMENT_CACHE is not None:
-                _PDF_DOCUMENT_CACHE.close()
-            _PDF_DOCUMENT_CACHE = _open_pdf_document(resolved)
-            _PDF_DOCUMENT_CACHE_KEY = identity
-        document = _PDF_DOCUMENT_CACHE
-        if page_number > len(document):
-            raise OCRBindingError("PDF page no longer exists")
-        page = document[page_number - 1]
-        try:
-            bitmap = page.render(scale=float(render_profile["dpi"]) / 72.0)
-            try:
-                image = bitmap.to_pil().convert("RGB")
-                buffer = io.BytesIO()
-                image.save(buffer, format="PNG", optimize=False)
-                raw = buffer.getvalue()
-            finally:
-                bitmap.close()
-        finally:
-            page.close()
-        _resolved_after, identity_after = _source_identity(resolved)
-        if identity_after != identity:
-            _PDF_DOCUMENT_CACHE.close()
-            _PDF_DOCUMENT_CACHE = None
-            _PDF_DOCUMENT_CACHE_KEY = None
-            raise OCRBindingError("PDF source changed while rendering")
-        return raw
-
-
-def prepare_input(
-    job: dict[str, Any],
-    decision: ocr_router.OCRRouteDecision,
-    *,
-    source_path: Path,
-    asset_root: Path,
-    on_progress: Callable[[], None] | None = None,
-) -> PreparedOCRInput:
-    """source/asset を read-only で再 hash し、worker へ渡す画素 bytes を固定する。"""
-    expected_source_hash = str(job["source_content_hash"])
-    if _source_hash(
-        source_path, expected_hash=expected_source_hash, on_progress=on_progress,
-    ) != expected_source_hash:
-        raise OCRBindingError("source content hash changed")
-    if decision.input_kind == "asset":
-        if not decision.asset_rel_path or not decision.asset_sha256 or not decision.media_type:
-            raise OCRBindingError("asset route is incomplete")
-        raw = _read_bytes(_safe_asset(asset_root, decision.asset_rel_path), on_progress=on_progress)
-        if _sha256_bytes(raw) != decision.asset_sha256:
-            raise OCRBindingError("asset hash mismatch")
-        if ocr_router.raster_media_type(raw[:16]) is None:
-            raise OCRUnsupportedImageError("image format is not readable")
-        return PreparedOCRInput(
-            image_bytes=raw, asset_sha256=decision.asset_sha256, media_type=decision.media_type,
-            pixel_size=decision.pixel_size or _image_size(raw), input_kind="asset", render_profile=None,
-        )
-    if decision.input_kind == "page_render" and decision.page_render is not None:
-        if source_path.suffix.lower() != ".pdf":
-            raise OCRBindingError("page render source must be PDF")
-        raw = _render_pdf_page(source_path, decision.page_render)
-        if on_progress is not None:
-            on_progress()
-        return PreparedOCRInput(
-            image_bytes=raw, asset_sha256=_sha256_bytes(raw), media_type="image/png",
-            pixel_size=_image_size(raw), input_kind="page_render", render_profile=decision.page_render,
-        )
-    raise OCRBindingError("unsupported OCR route input")
-
-
-def build_observation_set(
-    *,
-    ir: evidence_ir.EvidenceIR,
-    decision: ocr_router.OCRRouteDecision,
-    prepared: PreparedOCRInput,
-    prediction: OCRPrediction,
-    canonical_generation_id: str,
-    engine: OCREngine,
-) -> ai_observation.AIObservationSet:
-    """Paddle の行を `ocr_text` の検索可能な Observation Set に固定する。
-
-    `use_for_answer` は、行ごとの実測 confidence が `ai_observation.MIN_ANSWER_CONFIDENCE`（VLM と同じ閾値）以上のとき True にする。
-    """
-    payload = prediction.to_payload()
-    return ai_observation.build(
-        ir=ir, provider="paddleocr", model=(
-            f"{PADDLE_CPU_PROFILE.detection_model}+{PADDLE_CPU_PROFILE.recognition_model}"
-        ), model_revision=engine.model_revision, execution_mode="local",
-        prompt_schema_version=OCR_PROMPT_SCHEMA_VERSION,
-        preprocessing_profile=(prepared.render_profile or {}).get("profile", "embedded-asset-original-v1"),
-        engine_profile_hash=engine.engine_profile_hash,
-        canonical_generation_id=canonical_generation_id,
-        raw_response=_canonical(payload),
-        inputs=[{
-            "input_id": decision.route_input_id,
-            "target_evidence_id": decision.target_evidence_id,
-            "asset_sha256": prepared.asset_sha256,
-            "media_type": prepared.media_type,
-            "pixel_size": prepared.pixel_size,
-            "input_kind": prepared.input_kind,
-            "render_profile": prepared.render_profile,
-            "parent_asset_sha256": (decision.detail or {}).get("parent_asset_sha256"),
-        }],
-        observations=[{
-            "input_id": decision.route_input_id,
-            "kind": "ocr_text",
-            "text": line.text,
-            "confidence": line.confidence,
-            "pixel_bbox": line.bbox,
-            "searchable": True,
-            "use_for_answer": bool(line.confidence >= ai_observation.MIN_ANSWER_CONFIDENCE),
-            "numeric_verified": False,
-            "attributes": {
-                "line_id": line.line_id,
-                "engine": "paddleocr",
-                "engine_profile_hash": engine.engine_profile_hash,
-                "text_normalized": False,
-            },
-        } for line in prediction.observations],
-    )
 
 
 @dataclass(frozen=True)
@@ -783,9 +55,11 @@ class _JobLeaseMonitor:
         interval_seconds: float,
         heartbeat: Callable[[str], None] | None,
         should_stop: Callable[[], bool],
+        renew: Callable[..., bool] | None = None,
     ):
         if lease_seconds <= 0 or interval_seconds <= 0 or interval_seconds >= lease_seconds:
             raise ValueError("lease monitor interval must be shorter than the positive lease TTL")
+        self.renew = renew or ocr_jobs.renew_lease
         self.worker_id = worker_id
         self.job_id = job_id
         self.lease_token = lease_token
@@ -801,7 +75,7 @@ class _JobLeaseMonitor:
         now = time.monotonic()
         if not force and now < self._next_update:
             return
-        if not ocr_jobs.renew_lease(self.job_id, self.lease_token, lease_seconds=self.lease_seconds):
+        if not self.renew(self.job_id, self.lease_token, lease_seconds=self.lease_seconds):
             raise OCRLeaseLostError("OCR job lease was lost")
         if self.heartbeat is not None:
             self.heartbeat("processing")
@@ -809,12 +83,12 @@ class _JobLeaseMonitor:
 
 
 def _predict_with_monitor(
-    engine: OCREngine,
-    prepared: PreparedOCRInput,
+    engine: ocr_engine.OCREngine,
+    prepared: ocr_input.PreparedOCRInput,
     *,
     timeout_seconds: float,
     monitor: _JobLeaseMonitor,
-) -> OCRPrediction:
+) -> ocr_engine.OCRPrediction:
     monitored = getattr(engine, "predict_monitored", None)
     if callable(monitored):
         return monitored(
@@ -831,40 +105,147 @@ def _predict_with_monitor(
     return prediction
 
 
-def _publish_terminal_generation(
-    job: dict[str, Any],
-    publish_observation: Callable[[dict[str, Any], ai_observation.AIObservationSet | None], None] | None,
-    observation_set: ai_observation.AIObservationSet | None,
-) -> bool:
-    if publish_observation is None:
+_Publisher = Callable[[dict[str, Any]], None] | None
+
+
+def _publish_document_if_needed(world: str, rel: str, publish_document: _Publisher, engine_profile_hash: str) -> bool:
+    """文書が公開を要するなら公開する。公開を呼んだら True。"""
+    if publish_document is None:
         return False
-    if not ocr_jobs.generation_ready_for_publication(job["world"], job["canonical_generation_id"]):
+    if not ocr_documents.needs_publication(world, rel, engine_profile_hash=engine_profile_hash):
         return False
-    publish_observation(job, observation_set)
+    publish_document({"world": world, "source_rel_path": rel, "engine_profile_hash": engine_profile_hash})
     return True
+
+
+def _published(result: WorkerResult, ended: dict[str, Any] | None, publish_document: _Publisher,
+               engine_profile_hash: str) -> WorkerResult:
+    """終端にした仕事の文書が公開を要するなら公開する。完了した仕事の公開の失敗だけ `publish_failed` で返し、ほかの失敗は握りつぶす。"""
+    if ended is None:
+        return result
+    try:
+        _publish_document_if_needed(str(ended["world"]), str(ended["source_rel_path"]), publish_document, engine_profile_hash)
+    except Exception:
+        # OCR 結果は DB へ完了済み。文書の公開は idle 時に再試行できる
+        if result.status == "succeeded":
+            return replace(result, status="publish_failed", error_code="artifact_publish_failed")
+    return result
+
+
+_Ended = tuple[WorkerResult, dict[str, Any] | None]
+
+
+def _stale_job(job_id: int, lease_token: str, *, status: str = "stale", reason: str | None = None,
+               cache_hit: bool = False) -> _Ended:
+    """仕事を古い扱いで終え、結果と終端にした行を返す。"""
+    stale = ocr_jobs.mark_stale(job_id, lease_token, **({} if reason is None else {"reason": reason}))
+    return WorkerResult(status=status, job_id=job_id, cache_hit=cache_hit), stale
+
+
+def _fail_job(job_id: int, lease_token: str, *, error_code: str, error_detail: str, retryable: bool) -> _Ended:
+    """仕事を失敗として書き、結果と、失敗で終端になった行を返す。"""
+    failed = ocr_jobs.fail_job(job_id, lease_token, error_code=error_code, error_detail=error_detail, retryable=retryable)
+    ended = failed if failed is not None and failed.get("status") == "failed" else None
+    return WorkerResult(status="failed", job_id=job_id, error_code=error_code), ended
+
+
+def _job_prediction(job: dict[str, Any], prepared: ocr_input.PreparedOCRInput, *, engine: ocr_engine.OCREngine, monitor: _JobLeaseMonitor,
+                    inference_timeout_seconds: float) -> tuple[ocr_engine.OCRPrediction, bool]:
+    """推論の結果と、キャッシュを使ったかを返す。キャッシュに無ければ推論し、lease を確かめてからキャッシュへ書く。"""
+    cached = ocr_jobs.get_cached_result(job["world"], prepared.asset_sha256, engine.engine_profile_hash)
+    if cached is not None:
+        return ocr_engine.OCRPrediction.from_payload(cached["result_payload"]), True
+    prediction = _predict_with_monitor(engine, prepared, timeout_seconds=inference_timeout_seconds, monitor=monitor)
+    # lease を失った worker は共有 cache にも推論結果を commit しない
+    monitor.tick(force=True)
+    cached = ocr_jobs.put_cached_result_for_lease(
+        int(job["id"]), str(job["lease_token"]), job["world"], prepared.asset_sha256, engine.engine_profile_hash,
+        prediction.to_payload(),
+    )
+    if cached is None:
+        raise OCRLeaseLostError("OCR job lease was lost before cache commit")
+    return ocr_engine.OCRPrediction.from_payload(cached["result_payload"]), False
+
+
+def _process_job(
+    job: dict[str, Any], monitor: _JobLeaseMonitor, *, engine: ocr_engine.OCREngine, job_is_current: Callable[[dict[str, Any]], bool],
+    load_ir: Callable[[dict[str, Any]], evidence_ir.EvidenceIR], resolve_source: Callable[[dict[str, Any]], Path],
+    resolve_asset_root: Callable[[dict[str, Any]], Path], inference_timeout_seconds: float,
+) -> _Ended:
+    """取った仕事を 1 件処理し、結果と終端にした行を返す。失敗は例外のまま呼び出し元の後始末へ返す。"""
+    # ① 文書の中身・profile・振り分け・秘匿名を確かめる ② 入力を用意する ③ 推論の結果を得る ④ 観測を作り完了を書く
+    job_id, lease_token = int(job["id"]), str(job["lease_token"])
+    started = time.monotonic()
+    monitor.tick(force=True)
+    if not job_is_current(job):
+        return _stale_job(job_id, lease_token)
+    if job["engine_profile_hash"] != engine.engine_profile_hash:
+        raise OCRUnavailableError("worker profile does not match queued job")
+    decision = ocr_router.OCRRouteDecision(**job["route_input"])
+    if decision.status != "selected":
+        raise OCRBindingError("leased route is not selected")
+    # 更新前に投入された秘匿名ジョブは、本文を読む前に対象外にする（再試行せず失敗件数にも数えない）
+    if text_kind.is_sensitive_doc_id(job["source_rel_path"]):
+        _log.warning(
+            "ocr_worker: 秘匿名のためOCRジョブを対象外にしました（ext=%s）",
+            Path(job["source_rel_path"]).suffix.lower(),
+        )
+        return _stale_job(job_id, lease_token, status="excluded_sensitive", reason="sensitive_source_excluded")
+    ir = load_ir(job)
+    prepared = ocr_input.prepare_input(
+        job, decision, source_path=resolve_source(job), asset_root=resolve_asset_root(job),
+        on_progress=monitor.tick,
+    )
+    monitor.tick(force=True)
+    prediction, cache_hit = _job_prediction(
+        job, prepared, engine=engine, monitor=monitor, inference_timeout_seconds=inference_timeout_seconds,
+    )
+    observation_set = ocr_input.build_observation_set(
+        ir=ir, decision=decision, prepared=prepared, prediction=prediction, engine=engine,
+    )
+    if not job_is_current(job):
+        return _stale_job(job_id, lease_token, reason="source_document_changed_after_inference", cache_hit=cache_hit)
+    monitor.tick(force=True)
+    completed = ocr_jobs.complete_job(
+        job_id, lease_token, observation_set_hash=observation_set.observation_set_hash,
+        result_payload=json.loads(ai_observation.to_json_str(observation_set)),
+        cache_hit=cache_hit, observation_count=len(observation_set.observations),
+        cache_input_fingerprint=prepared.asset_sha256,
+        processing_ms=None if cache_hit else max(0, round((time.monotonic() - started) * 1000)),
+    )
+    if completed is None:
+        return WorkerResult(status="lease_lost", job_id=job_id, cache_hit=cache_hit), None
+    return WorkerResult(
+        status="succeeded", job_id=job_id, observation_set_hash=observation_set.observation_set_hash,
+        cache_hit=cache_hit,
+    ), completed
 
 
 def run_once(
     worker_id: str,
     *,
-    engine: OCREngine,
-    canonical_is_current: Callable[[str, str], bool],
+    engine: ocr_engine.OCREngine,
+    job_is_current: Callable[[dict[str, Any]], bool],
     load_ir: Callable[[dict[str, Any]], evidence_ir.EvidenceIR],
     resolve_source: Callable[[dict[str, Any]], Path],
     resolve_asset_root: Callable[[dict[str, Any]], Path],
-    publish_observation: Callable[[dict[str, Any], ai_observation.AIObservationSet | None], None] | None = None,
+    publish_document: _Publisher = None,
     lease_seconds: int = 90,
     lease_renew_interval_seconds: float = 15.0,
-    inference_timeout_seconds: float = PADDLE_CPU_PROFILE.max_input_seconds,
+    inference_timeout_seconds: float = ocr_engine.PADDLE_CPU_PROFILE.max_input_seconds,
     heartbeat: Callable[[str], None] | None = None,
-    should_stop: Callable[[], bool] = _never_stop,
+    should_stop: Callable[[], bool] = ocr_engine._never_stop,
 ) -> WorkerResult:
-    """queue を1件処理する。Canonical 生成・RAG 登録の成功状態は変更しない。"""
+    """queue を1件処理する。取り込みの派生・検索への反映の状態は変えない。"""
+    # ① 引数を確かめる ② 仕事を取る ③ lease の見張りを作る ④ 仕事を処理する ⑤ 失敗の種類ごとに後始末する
+    # ⑥ 終端にした行があれば、その文書の公開を 1 回試みる
     if inference_timeout_seconds <= 0 or lease_seconds <= 0:
         raise ValueError("inference timeout and lease TTL must be positive")
     if lease_renew_interval_seconds <= 0 or lease_renew_interval_seconds >= lease_seconds:
         raise ValueError("lease monitor interval must be shorter than the lease TTL")
-    job = ocr_switch.lease_next(worker_id, lease_seconds=lease_seconds)
+    job = ocr_switch.lease_next(
+        worker_id, lease_seconds=lease_seconds, engine_profile_hash=engine.engine_profile_hash,
+    )
     if job is None:
         return WorkerResult(status="idle")
     job_id, lease_token = int(job["id"]), str(job["lease_token"])
@@ -878,78 +259,10 @@ def run_once(
         should_stop=should_stop,
     )
     try:
-        monitor.tick(force=True)
-        if not canonical_is_current(job["world"], job["canonical_generation_id"]):
-            ocr_jobs.mark_stale(job_id, lease_token)
-            return WorkerResult(status="stale", job_id=job_id)
-        if job["engine_profile_hash"] != engine.engine_profile_hash:
-            raise OCRUnavailableError("worker profile does not match queued job")
-        decision = ocr_router.OCRRouteDecision(**job["route_input"])
-        if decision.status != "selected":
-            raise OCRBindingError("leased route is not selected")
-        # 更新前に投入された秘匿名ジョブは、本文を読む前に対象外にする（再試行せず失敗件数にも数えない）
-        if text_kind.is_sensitive_doc_id(job["source_rel_path"]):
-            _log.warning(
-                "ocr_worker: 秘匿名のためOCRジョブを対象外にしました（ext=%s）",
-                Path(job["source_rel_path"]).suffix.lower(),
-            )
-            ocr_jobs.mark_stale(job_id, lease_token, reason="sensitive_source_excluded")
-            return WorkerResult(status="excluded_sensitive", job_id=job_id)
-        ir = load_ir(job)
-        prepared = prepare_input(
-            job, decision, source_path=resolve_source(job), asset_root=resolve_asset_root(job),
-            on_progress=monitor.tick,
-        )
-        monitor.tick(force=True)
-        cached = ocr_jobs.get_cached_result(job["world"], prepared.asset_sha256, engine.engine_profile_hash)
-        cache_hit = cached is not None
-        if cached is not None:
-            prediction = OCRPrediction.from_payload(cached["result_payload"])
-        else:
-            prediction = _predict_with_monitor(
-                engine, prepared, timeout_seconds=inference_timeout_seconds, monitor=monitor,
-            )
-            # lease を失った worker は共有 cache にも推論結果を commit しない
-            monitor.tick(force=True)
-            cached = ocr_jobs.put_cached_result_for_lease(
-                job_id,
-                lease_token,
-                job["world"],
-                prepared.asset_sha256,
-                engine.engine_profile_hash,
-                prediction.to_payload(),
-            )
-            if cached is None:
-                raise OCRLeaseLostError("OCR job lease was lost before cache commit")
-            prediction = OCRPrediction.from_payload(cached["result_payload"])
-        observation_set = build_observation_set(
-            ir=ir, decision=decision, prepared=prepared, prediction=prediction,
-            canonical_generation_id=job["canonical_generation_id"], engine=engine,
-        )
-        if not canonical_is_current(job["world"], job["canonical_generation_id"]):
-            ocr_jobs.mark_stale(job_id, lease_token, reason="canonical_generation_changed_after_inference")
-            return WorkerResult(status="stale", job_id=job_id, cache_hit=cache_hit)
-        monitor.tick(force=True)
-        completed = ocr_jobs.complete_job(
-            job_id, lease_token, observation_set_hash=observation_set.observation_set_hash,
-            result_payload=json.loads(ai_observation.to_json_str(observation_set)),
-            cache_hit=cache_hit, observation_count=len(observation_set.observations),
-            cache_input_fingerprint=prepared.asset_sha256,
-        )
-        if completed is None:
-            return WorkerResult(status="lease_lost", job_id=job_id, cache_hit=cache_hit)
-        try:
-            _publish_terminal_generation(completed, publish_observation, observation_set)
-        except Exception:
-            # OCR 結果は DB へ完了済み。別観測 pointer の再構築は idle 時に再試行できる
-            return WorkerResult(
-                status="publish_failed", job_id=job_id,
-                observation_set_hash=observation_set.observation_set_hash, error_code="artifact_publish_failed",
-                cache_hit=cache_hit,
-            )
-        return WorkerResult(
-            status="succeeded", job_id=job_id, observation_set_hash=observation_set.observation_set_hash,
-            cache_hit=cache_hit,
+        result, ended = _process_job(
+            job, monitor, engine=engine, job_is_current=job_is_current, load_ir=load_ir,
+            resolve_source=resolve_source, resolve_asset_root=resolve_asset_root,
+            inference_timeout_seconds=inference_timeout_seconds,
         )
     except OCRLeaseLostError:
         return WorkerResult(status="lease_lost", job_id=job_id)
@@ -960,53 +273,21 @@ def run_once(
         )
         return WorkerResult(status="stopping", job_id=job_id, error_code=exc.error_code)
     except OCRUnsupportedImageError as exc:
-        cancelled = ocr_jobs.cancel_unsupported_image_job(job_id, lease_token)
-        if cancelled is not None:
-            try:
-                _publish_terminal_generation(cancelled, publish_observation, None)
-            except Exception:
-                pass
-        return WorkerResult(status="cancelled", job_id=job_id, error_code=exc.error_code)
+        ended = ocr_jobs.cancel_unsupported_image_job(job_id, lease_token)
+        result = WorkerResult(status="cancelled", job_id=job_id, error_code=exc.error_code)
     except OCRWorkerError as exc:
-        failed = ocr_jobs.fail_job(
-            job_id, lease_token, error_code=exc.error_code, error_detail=str(exc), retryable=exc.retryable,
-        )
-        if failed is not None and failed.get("status") == "failed":
-            try:
-                _publish_terminal_generation(failed, publish_observation, None)
-            except Exception:
-                pass
-        return WorkerResult(status="failed", job_id=job_id, error_code=exc.error_code)
+        result, ended = _fail_job(job_id, lease_token, error_code=exc.error_code, error_detail=str(exc),
+                                  retryable=exc.retryable)
     except TimeoutError as exc:
-        failed = ocr_jobs.fail_job(
-            job_id, lease_token, error_code="timeout", error_detail=str(exc), retryable=True,
-        )
-        if failed is not None and failed.get("status") == "failed":
-            try:
-                _publish_terminal_generation(failed, publish_observation, None)
-            except Exception:
-                pass
-        return WorkerResult(status="failed", job_id=job_id, error_code="timeout")
+        result, ended = _fail_job(job_id, lease_token, error_code=TIMEOUT_ERROR_CODE, error_detail=str(exc),
+                                  retryable=True)
     except MemoryError as exc:
-        failed = ocr_jobs.fail_job(
-            job_id, lease_token, error_code="oom", error_detail=str(exc), retryable=False,
-        )
-        if failed is not None:
-            try:
-                _publish_terminal_generation(failed, publish_observation, None)
-            except Exception:
-                pass
-        return WorkerResult(status="failed", job_id=job_id, error_code="oom")
+        result, ended = _fail_job(job_id, lease_token, error_code=OUT_OF_MEMORY_ERROR_CODE, error_detail=str(exc),
+                                  retryable=False)
     except Exception as exc:
-        failed = ocr_jobs.fail_job(
-            job_id, lease_token, error_code="engine_failure", error_detail=exc.__class__.__name__, retryable=True,
-        )
-        if failed is not None and failed.get("status") == "failed":
-            try:
-                _publish_terminal_generation(failed, publish_observation, None)
-            except Exception:
-                pass
-        return WorkerResult(status="failed", job_id=job_id, error_code="engine_failure")
+        result, ended = _fail_job(job_id, lease_token, error_code=UNEXPECTED_ERROR_CODE,
+                                  error_detail=exc.__class__.__name__, retryable=True)
+    return _published(result, ended, publish_document, engine.engine_profile_hash)
 
 
 @dataclass(frozen=True)
@@ -1018,24 +299,38 @@ class RefreshWorkerResult:
     error_code: str | None = None
 
 
+def _walk_key(relative: str, *, directory: bool = False) -> tuple:
+    """`_route_manifest_paths` の歩く順（その階層のファイルが先・下のフォルダが後・それぞれ名前の順）に単調な鍵。"""
+    parts = relative.split("/")
+    return tuple((1, name) for name in parts[:-1]) + ((1 if directory else 0, parts[-1]),)
+
+
 def _route_manifest_paths(
     generation_root: Path,
     *,
     after: str | None,
     on_directory: Callable[[], None],
 ):
-    """全 path を memory へ載せず、決定順で route manifest を stream する。"""
+    """全 path を memory へ載せず、決定順で route manifest を stream する。`after`（cursor）があれば、歩く順でそれより後だけを出す。
+
+    守ること: cursor との比べは歩く順の鍵（`_walk_key`）で行う（文字列の大小では比べない）。
+    """
     candidate_root = Path(generation_root)
     if candidate_root.is_symlink():
         raise OCRBindingError("Canonical generation root is invalid")
     root = candidate_root.resolve(strict=True)
     if not root.is_dir():
         raise OCRBindingError("Canonical generation root is invalid")
+    cursor = _walk_key(after) if after is not None else None
     for directory, directory_names, file_names in os.walk(root, topdown=True, followlinks=False):
         on_directory()
         current = Path(directory)
+        base = current.relative_to(root).as_posix()
+        prefix = "" if base == "." else base + "/"
+        # cursor より前に歩き終えるフォルダは、中へ入らずに飛ばす
         directory_names[:] = sorted(
             name for name in directory_names if not (current / name).is_symlink()
+            and (cursor is None or _walk_key(prefix + name, directory=True) >= cursor[:prefix.count("/") + 1])
         )
         for name in sorted(file_names):
             if not name.endswith(".ocr_route.json"):
@@ -1044,9 +339,63 @@ def _route_manifest_paths(
             if path.is_symlink() or not path.is_file():
                 raise OCRBindingError("OCR route manifest must be a regular non-symlink file")
             relative = path.relative_to(root).as_posix()
-            if after is not None and relative <= after:
+            if cursor is not None and _walk_key(relative) <= cursor:
                 continue
             yield relative, path
+
+
+def _enqueue_route_manifest(
+    run: dict[str, Any], root: Path, relative: str, route_path: Path, priority_context: Any, *,
+    engine_profile_hash: str, lease_seconds: int, publish_document: _Publisher = None,
+) -> int | None:
+    """route manifest 1 つの仕事を積み、進みを書き、原本の中身が変わった文書の古い平文を消し、その文書が公開を要するなら公開する。
+    積んだ数を返す（秘匿名で除外したら None）。"""
+    run_id, lease_token = int(run["id"]), str(run["lease_token"])
+    world = str(run["world"])
+    source_rel_path = relative[: -len(".ocr_route.json")]
+    if text_kind.is_sensitive_doc_id(source_rel_path):
+        # 更新前に投入された秘匿名の Evidence は、本文を読まずに除外する（再投入せず、次回も同じ判定で除外する）
+        _log.warning(
+            "ocr_worker: 秘匿名のためEvidenceを対象外にしました（ext=%s）",
+            Path(source_rel_path).suffix.lower(),
+        )
+        return None
+    evidence_path = root.joinpath(*Path(source_rel_path + ".evidence.json").parts)
+    if evidence_path.is_symlink() or not evidence_path.is_file():
+        raise OCRBindingError(f"Evidence missing for route manifest: {source_rel_path}")
+    ir = evidence_ir.read_json_file(evidence_path)
+    manifest = ocr_router.from_json_str(route_path.read_text(encoding="utf-8"), ir=ir)
+    counts = Counter(decision.status for decision in manifest.decisions)
+    if not ocr_switch.enabled():
+        raise OCRStoppingError("OCR was switched off during refresh")
+    rows = ocr_jobs.enqueue_manifest_jobs(
+        world,
+        manifest,
+        engine_profile_hash=engine_profile_hash,
+        refresh_run=(run_id, lease_token),
+        priority_bonus=ocr_priority.bonus(priority_context, source_rel_path),
+    )
+    if rows is None:
+        raise OCRLeaseLostError("OCR refresh run was removed or lost before enqueue")
+    if not ocr_refresh_runs.update_refresh_run_progress(
+        run_id,
+        lease_token,
+        cursor_rel_path=relative,
+        selected_delta=counts["selected"],
+        excluded_delta=counts["excluded"],
+        failed_binding_delta=counts["failed_binding"],
+        jobs_delta=len(rows),
+        lease_seconds=lease_seconds,
+    ):
+        raise OCRLeaseLostError("OCR refresh lease was lost while committing cursor")
+    with contextlib.suppress(Exception):
+        if publish_document is not None:
+            from .. import worlds
+            ocr_publish.drop_stale_text(world, source_rel_path, manifest.source_content_hash,
+                                        observation_root=worlds.observation_dir(world))
+    with contextlib.suppress(Exception):
+        _publish_document_if_needed(world, source_rel_path, publish_document, engine_profile_hash)
+    return len(rows)
 
 
 def run_refresh_once(
@@ -1055,18 +404,29 @@ def run_refresh_once(
     engine_profile_hash: str,
     canonical_is_current: Callable[[str, str], bool],
     resolve_generation_root: Callable[[str, str], Path],
+    publish_document: _Publisher = None,
     lease_seconds: int = 90,
     lease_renew_interval_seconds: float = 15.0,
     heartbeat: Callable[[str], None] | None = None,
-    should_stop: Callable[[], bool] = _never_stop,
+    should_stop: Callable[[], bool] = ocr_engine._never_stop,
+    tidy: bool = False,
+    yield_to_rush: Callable[[], bool] | None = None,
 ) -> RefreshWorkerResult:
-    """1 refresh run を stream 展開する。HTTP request はこの走査を実行しない。"""
+    """1 refresh run を stream 展開する。HTTP request はこの走査を実行しない。
+    `tidy` が真なら、展開の終わりに、原本から消えた文書の OCR の記録を片付け、使われていない推論の結果の取り置きを消す。
+    `yield_to_rush` が文書 1 つを積むごとに真を返したら、run を続きから再開できる形で待ちへ戻し `yielded` で返す。
+    """
+    # ① 引数を確かめる ② run を取る ③ lease の見張りを作る ④ route manifest を順に積む（急ぎがあれば譲る）⑤ 片付ける
+    # ⑥ 失敗の種類ごとに後始末する
     if lease_seconds <= 0 or lease_renew_interval_seconds <= 0 or lease_renew_interval_seconds >= lease_seconds:
         raise ValueError("refresh lease interval must be shorter than the positive lease TTL")
-    run = ocr_switch.lease_refresh_run(worker_id, lease_seconds=lease_seconds)
+    run = ocr_switch.lease_refresh_run(
+        worker_id, lease_seconds=lease_seconds, engine_profile_hash=engine_profile_hash,
+    )
     if run is None:
         return RefreshWorkerResult(status="idle")
     run_id, lease_token = int(run["id"]), str(run["lease_token"])
+    started_at = datetime.now(timezone.utc)
     next_update = 0.0
 
     def tick(*, force: bool = False) -> None:
@@ -1076,13 +436,18 @@ def run_refresh_once(
         now = time.monotonic()
         if not force and now < next_update:
             return
-        if not ocr_jobs.renew_refresh_run(run_id, lease_token, lease_seconds=lease_seconds):
+        if not ocr_refresh_runs.renew_refresh_run(run_id, lease_token, lease_seconds=lease_seconds):
             raise OCRLeaseLostError("OCR refresh lease was lost")
         if heartbeat is not None:
             heartbeat("processing")
         next_update = now + lease_renew_interval_seconds
 
     processed = jobs_enqueued = 0
+
+    def done(status: str, error_code: str | None = None) -> RefreshWorkerResult:
+        return RefreshWorkerResult(status=status, run_id=run_id, manifests_processed=processed,
+                                   jobs_enqueued=jobs_enqueued, error_code=error_code)
+
     try:
         tick(force=True)
         world = str(run["world"])
@@ -1090,232 +455,46 @@ def run_refresh_once(
         if run["engine_profile_hash"] != engine_profile_hash:
             raise OCRUnavailableError("refresh run profile does not match worker")
         if not canonical_is_current(world, generation):
-            ocr_jobs.mark_refresh_run_stale(run_id, lease_token)
-            return RefreshWorkerResult(status="stale", run_id=run_id)
+            ocr_refresh_runs.mark_refresh_run_stale(run_id, lease_token)
+            return done("stale")
         root = resolve_generation_root(world, generation)
-        cursor = run.get("cursor_rel_path")
-        for relative, route_path in _route_manifest_paths(root, after=cursor, on_directory=tick):
+        priority_context = ocr_priority.context_for(world)
+        for relative, route_path in _route_manifest_paths(root, after=run.get("cursor_rel_path"), on_directory=tick):
             tick()
-            source_rel_path = relative[: -len(".ocr_route.json")]
-            if text_kind.is_sensitive_doc_id(source_rel_path):
-                # 更新前に投入された秘匿名の Evidence は、本文を読まずに除外する（再投入せず、次回も同じ判定で除外する）
-                _log.warning(
-                    "ocr_worker: 秘匿名のためEvidenceを対象外にしました（ext=%s）",
-                    Path(source_rel_path).suffix.lower(),
-                )
-                continue
-            evidence_path = root.joinpath(*Path(source_rel_path + ".evidence.json").parts)
-            if evidence_path.is_symlink() or not evidence_path.is_file():
-                raise OCRBindingError(f"Evidence missing for route manifest: {source_rel_path}")
-            ir = evidence_ir.read_json_file(evidence_path)
-            manifest = ocr_router.from_json_str(route_path.read_text(encoding="utf-8"), ir=ir)
-            counts = {"selected": 0, "excluded": 0, "failed_binding": 0}
-            for decision in manifest.decisions:
-                counts[decision.status] += 1
-            if not ocr_switch.enabled():
-                raise OCRStoppingError("OCR was switched off during refresh")
-            rows = ocr_jobs.enqueue_manifest_jobs(
-                world,
-                manifest,
-                canonical_generation_id=generation,
-                engine_profile_hash=engine_profile_hash,
-                refresh_run=(run_id, lease_token),
-            )
-            if rows is None:
-                raise OCRLeaseLostError("OCR refresh run was removed or lost before enqueue")
-            if not ocr_jobs.update_refresh_run_progress(
-                run_id,
-                lease_token,
-                cursor_rel_path=relative,
-                selected_delta=counts["selected"],
-                excluded_delta=counts["excluded"],
-                failed_binding_delta=counts["failed_binding"],
-                jobs_delta=len(rows),
-                lease_seconds=lease_seconds,
-            ):
-                raise OCRLeaseLostError("OCR refresh lease was lost while committing cursor")
-            processed += 1
-            jobs_enqueued += len(rows)
-            next_update = time.monotonic() + lease_renew_interval_seconds
+            enqueued = _enqueue_route_manifest(run, root, relative, route_path, priority_context,
+                                               engine_profile_hash=engine_profile_hash, lease_seconds=lease_seconds,
+                                               publish_document=publish_document)
+            if enqueued is not None:
+                processed += 1
+                jobs_enqueued += enqueued
+                next_update = time.monotonic() + lease_renew_interval_seconds
+            if yield_to_rush is not None and yield_to_rush():
+                ocr_refresh_runs.pause_refresh_run(run_id, lease_token, error_code="yield_to_rush",
+                                                   error_detail="rush OCR work is waiting")
+                return done("yielded")
         tick(force=True)
         if not canonical_is_current(world, generation):
-            ocr_jobs.mark_refresh_run_stale(run_id, lease_token)
-            return RefreshWorkerResult(
-                status="stale", run_id=run_id, manifests_processed=processed, jobs_enqueued=jobs_enqueued,
-            )
-        completed = ocr_jobs.complete_refresh_run(run_id, lease_token)
-        if completed is None:
-            return RefreshWorkerResult(
-                status="lease_lost", run_id=run_id, manifests_processed=processed, jobs_enqueued=jobs_enqueued,
-            )
-        return RefreshWorkerResult(
-            status="refresh_completed", run_id=run_id,
-            manifests_processed=processed, jobs_enqueued=jobs_enqueued,
-        )
+            ocr_refresh_runs.mark_refresh_run_stale(run_id, lease_token)
+            return done("stale")
+        if tidy:
+            ocr_tidy.after_expansion(world, root, is_current=lambda: canonical_is_current(world, generation),
+                                     tick=tick, started_at=started_at, run_id=run_id)
+        return done("lease_lost" if ocr_refresh_runs.complete_refresh_run(run_id, lease_token) is None else "refresh_completed")
     except OCRLeaseLostError:
-        return RefreshWorkerResult(
-            status="lease_lost", run_id=run_id, manifests_processed=processed, jobs_enqueued=jobs_enqueued,
-        )
+        return done("lease_lost")
     except OCRStoppingError as exc:
-        ocr_jobs.pause_refresh_run(run_id, lease_token, error_code=exc.error_code, error_detail=str(exc))
-        return RefreshWorkerResult(
-            status="stopping", run_id=run_id, manifests_processed=processed,
-            jobs_enqueued=jobs_enqueued, error_code=exc.error_code,
-        )
+        ocr_refresh_runs.pause_refresh_run(run_id, lease_token, error_code=exc.error_code, error_detail=str(exc))
+        return done("stopping", exc.error_code)
     except OCRWorkerError as exc:
-        ocr_jobs.fail_refresh_run(
+        ocr_refresh_runs.fail_refresh_run(
             run_id, lease_token, error_code=exc.error_code, error_detail=str(exc), retryable=exc.retryable,
         )
-        return RefreshWorkerResult(
-            status="failed", run_id=run_id, manifests_processed=processed,
-            jobs_enqueued=jobs_enqueued, error_code=exc.error_code,
-        )
+        return done("failed", exc.error_code)
     except Exception as exc:
-        ocr_jobs.fail_refresh_run(
+        ocr_refresh_runs.fail_refresh_run(
             run_id, lease_token, error_code="refresh_failed", error_detail=exc.__class__.__name__, retryable=True,
         )
-        return RefreshWorkerResult(
-            status="failed", run_id=run_id, manifests_processed=processed,
-            jobs_enqueued=jobs_enqueued, error_code="refresh_failed",
-        )
-
-
-def garbage_collect_observation_generations(
-    observation_root: str | Path,
-    *,
-    active_canonical_generation_id: str,
-    keep_current: int = 2,
-    remove_noncurrent: bool = True,
-) -> dict[str, int]:
-    """不変な観測 generation を現行＋直前に制限する。Canonical 成果物には触れない。"""
-    if keep_current < 1:
-        raise ValueError("at least one observation generation must be retained")
-    active = active_canonical_generation_id.strip().lower()
-    if len(active) != 64 or any(character not in "0123456789abcdef" for character in active):
-        raise ValueError("invalid canonical generation id")
-    root = Path(observation_root)
-    generations_root = root / observation_render.OBSERVATION_GENERATIONS_NAME
-    if not generations_root.exists():
-        return {"generations_removed": 0, "canonical_roots_removed": 0}
-    if generations_root.is_symlink() or not generations_root.is_dir():
-        raise ValueError("observation generations root must be a directory")
-    pointer_path = root / observation_render.OBSERVATION_POINTER_NAME
-    try:
-        pointer = json.loads(pointer_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        pointer = {}
-    preferred = [
-        value for value in (
-            pointer.get("observation_generation_id"), pointer.get("previous_observation_generation_id"),
-        ) if isinstance(value, str)
-    ] if pointer.get("canonical_generation_id") == active else []
-    removed = removed_roots = 0
-    for canonical_root in sorted(generations_root.iterdir(), key=lambda path: path.name):
-        if canonical_root.is_symlink():
-            canonical_root.unlink()
-            removed_roots += 1
-            continue
-        if not canonical_root.is_dir():
-            continue
-        if canonical_root.name != active and remove_noncurrent:
-            shutil.rmtree(canonical_root)
-            removed_roots += 1
-            continue
-        children = [
-            path for path in canonical_root.iterdir()
-            if path.is_dir() and not path.is_symlink() and not path.name.startswith(".staging-")
-        ]
-        by_newest = sorted(children, key=lambda path: (path.stat().st_mtime_ns, path.name), reverse=True)
-        keep: list[str] = []
-        for generation_id in preferred + [path.name for path in by_newest]:
-            if generation_id not in keep and (canonical_root / generation_id).is_dir():
-                keep.append(generation_id)
-            if len(keep) >= keep_current:
-                break
-        for child in canonical_root.iterdir():
-            if child.name in keep or child.name.startswith(".staging-"):
-                continue
-            if child.is_symlink() or child.is_file():
-                child.unlink()
-            else:
-                shutil.rmtree(child)
-            removed += 1
-        if canonical_root.name != active and not any(canonical_root.iterdir()):
-            canonical_root.rmdir()
-            removed_roots += 1
-    return {"generations_removed": removed, "canonical_roots_removed": removed_roots}
-
-
-def build_standard_publish_callback(
-    *,
-    resolve_derived_root: Callable[[str], Path],
-    canonical_is_current: Callable[[str, str], bool],
-    load_ir: Callable[[dict[str, Any]], evidence_ir.EvidenceIR],
-    on_published: Callable[[str, str], None] | None = None,
-) -> Callable[[dict[str, Any], ai_observation.AIObservationSet | None], None]:
-    """全成功 job を snapshot 化して単一 pointer へ公開し、任意の後処理を行う callback を返す。
-
-    `on_published` は world lock 取得後に Canonical generation を再確認してから同じ lock 内で呼ぶ
-    （ES の delete→create→bulk を rebind/Canonical 公開と直列化し、旧 callback が新索引を壊さないため）。
-    失敗または stale のときは job を artifact 公開済みにしない。
-    """
-    def publish(job: dict[str, Any], _current_set: ai_observation.AIObservationSet | None) -> None:
-        world = str(job["world"])
-        canonical_generation_id = str(job["canonical_generation_id"])
-        snapshot = ocr_jobs.succeeded_results_snapshot(world, canonical_generation_id)
-
-        def records():
-            previous_source: str | None = None
-            current_ir: evidence_ir.EvidenceIR | None = None
-            for row in ocr_jobs.iter_succeeded_results(
-                world, canonical_generation_id, observation_render._relative_source_path,
-            ):
-                source_rel = str(row["source_rel_path"])
-                # 更新前に成功した秘匿名ジョブの再公開経路。Evidence を読み直さず観測を保存しない
-                if text_kind.is_sensitive_doc_id(source_rel):
-                    _log.warning("ocr publish: 秘匿名のため再公開を対象外にしました（ext=%s）",
-                                 Path(source_rel).suffix.lower())
-                    continue
-                if source_rel != previous_source:
-                    current_ir = load_ir(row)
-                    previous_source = source_rel
-                if current_ir is None:  # pragma: no cover - loop invariant
-                    raise RuntimeError("OCR Evidence IR was not loaded")
-                payload = row.get("result_payload")
-                if not isinstance(payload, dict):
-                    raise ValueError("succeeded OCR job has no Observation Set payload")
-                observation_set = ai_observation.from_json_str(_canonical(payload), ir=current_ir)
-                if observation_set.observation_set_hash != row.get("result_observation_set_hash"):
-                    raise ValueError("OCR result hash does not match Observation Set payload")
-                yield observation_render.ObservationRecord(
-                    source_rel_path=source_rel,
-                    ir=current_ir,
-                    observation_set=observation_set,
-                )
-
-        result = observation_render.publish_snapshot_stream(
-            resolve_derived_root(world),
-            canonical_generation_id=canonical_generation_id,
-            records=records(),
-            canonical_is_current=lambda: canonical_is_current(world, canonical_generation_id),
-            snapshot_is_current=lambda: (
-                ocr_jobs.succeeded_results_snapshot(world, canonical_generation_id) == snapshot
-            ),
-            publish_guard=lambda: world_lock(world),
-        )
-        if result.get("status") == "published":
-            with world_lock(world):
-                # lock 待ちの間に rebind/Canonical generation 切替が完了しうる。stale callback は ES に触れず、published marker も残さない
-                if not canonical_is_current(world, canonical_generation_id):
-                    return
-                if on_published is not None:
-                    on_published(world, canonical_generation_id)
-                garbage_collect_observation_generations(
-                    resolve_derived_root(world),
-                    active_canonical_generation_id=canonical_generation_id,
-                )
-                ocr_jobs.mark_snapshot_artifacts_published(world, canonical_generation_id, snapshot)
-    return publish
+        return done("failed", "refresh_failed")
 
 
 def _safe_world_file(root: Path, relative: str) -> Path:
@@ -1324,25 +503,14 @@ def _safe_world_file(root: Path, relative: str) -> Path:
     if relative_path.is_absolute() or any(part in {"", ".", ".."} for part in relative_path.parts):
         raise OCRBindingError("world source path must be relative")
     candidate = resolved_root.joinpath(*relative_path.parts)
-    try:
-        resolved = candidate.resolve(strict=True)
-        resolved.relative_to(resolved_root)
-    except (OSError, ValueError) as exc:
-        raise OCRBindingError("world source path escaped root") from exc
-    current = candidate
-    while current != resolved_root:
-        if current.is_symlink():
-            raise OCRBindingError("world source path contains symlink")
-        if resolved_root not in current.parents:
-            raise OCRBindingError("world source path escaped root")
-        current = current.parent
+    resolved = ocr_input._resolve_inside_root(resolved_root, candidate, "world source")
     if not resolved.is_file():
         raise OCRBindingError("world source path is not a regular non-symlink file")
     return resolved
 
 
 def _runtime_callbacks():
-    """製品 worker CLI 用の World/Canonical resolver。絶対 path を job payload へ保存しない。"""
+    """製品 worker CLI 用の、資料フォルダと公開中の派生の場所を解決する関数の組。絶対 path を job payload へ保存しない。"""
     from . import derived_generation
     from .. import worlds
 
@@ -1351,20 +519,8 @@ def _runtime_callbacks():
     worlds.observation_dir("ocr-worker-validation", validate_registered=True)
     allowed_ocr_root = worlds.validate_ocr_registered_sources()
 
-    def current(world: str, generation_id: str) -> bool:
+    def generation_is_current(world: str, generation_id: str) -> bool:
         return derived_generation.active_generation_id(worlds.derived_dir(world)) == generation_id
-
-    def active_ir_root(job: dict[str, Any]) -> Path:
-        derived_root = worlds.derived_dir(job["world"])
-        if derived_generation.active_generation_id(derived_root) != job["canonical_generation_id"]:
-            raise OCRBindingError("Canonical generation is no longer active")
-        return derived_generation.active_ir_dir(derived_root)
-
-    def active_rag_root(job: dict[str, Any]) -> Path:
-        derived_root = worlds.derived_dir(job["world"])
-        if derived_generation.active_generation_id(derived_root) != job["canonical_generation_id"]:
-            raise OCRBindingError("Canonical generation is no longer active")
-        return derived_generation.active_rag_dir(derived_root)
 
     def generation_root(world: str, generation_id: str) -> Path:
         # `.ocr_route.json`/`.evidence.json` はいずれも ir 層に置く
@@ -1374,8 +530,34 @@ def _runtime_callbacks():
         return derived_generation.active_ir_dir(derived_root)
 
     def load_ir(job: dict[str, Any]) -> evidence_ir.EvidenceIR:
-        path = active_ir_root(job).joinpath(*Path(job["source_rel_path"] + ".evidence.json").parts)
-        return evidence_ir.read_json_file(path)
+        root = derived_generation.active_ir_dir(worlds.derived_dir(job["world"]))
+        return ocr_input.read_evidence_cached(root.joinpath(*Path(job["source_rel_path"] + ".evidence.json").parts))
+
+    def tree_settled(job: dict[str, Any]) -> bool:
+        # 公開中の派生の木がそろい（世代の印・ir 層がある）、層の差し替え（退避の `.retired`）も 1 文書の差し替え（控え）も途中でなく、証跡がまだ無い
+        from . import derived_swap
+        from .derived import publish as derived_publish
+        derived_root = worlds.derived_dir(job["world"])
+        ir_dir = derived_generation.active_ir_dir(derived_root)
+        evidence = ir_dir.joinpath(*Path(job["source_rel_path"] + ".evidence.json").parts)
+        return (derived_generation.active_generation_id(derived_root) is not None and ir_dir.is_dir()
+                and not ir_dir.with_name(ir_dir.name + derived_swap._RETIRED_SUFFIX).exists()
+                and not evidence.with_name(evidence.name + derived_publish._RECONVERT_BACKUP_SUFFIX).exists()
+                and not evidence.exists())
+
+    def job_is_current(job: dict[str, Any]) -> bool:
+        # 公開中の証跡が壊れている・公開中の木がそろっているのに証跡が無い（文書が消えた）ときは古い扱い。
+        # それ以外で読めない（OSError）ときは再試行できる失敗（`OCRWorkerError`）
+        try:
+            return load_ir(job).source.content_hash == job["source_content_hash"]
+        except FileNotFoundError as exc:
+            if tree_settled(job):
+                return False
+            raise OCRWorkerError("公開中の証跡を読めません") from exc
+        except OSError as exc:
+            raise OCRWorkerError("公開中の証跡を読めません") from exc
+        except ValueError:
+            return False
 
     def resolve_source(job: dict[str, Any]) -> Path:
         root = worlds.world_dir(job["world"])
@@ -1389,26 +571,34 @@ def _runtime_callbacks():
         return _safe_world_file(Path(root), job["source_rel_path"])
 
     def resolve_assets(job: dict[str, Any]) -> Path:
-        return active_rag_root(job).joinpath(*Path(job["source_rel_path"] + ".assets").parts)
+        rag_root = derived_generation.active_rag_dir(worlds.derived_dir(job["world"]))
+        return rag_root.joinpath(*Path(job["source_rel_path"] + ".assets").parts)
 
-    def reindex_observations(world: str, canonical_generation_id: str) -> None:
-        # Canonical 全再索引は行わない。世代の整合性だけを公開直後に再確認する
-        if not current(world, canonical_generation_id):
-            raise OCRBindingError("Canonical generation changed before observation reindex")
-        # ocr_worker は ES・human_md マーカーに触れない（隔離 profile では `/derived` が read-only で ES にも到達できない）。
-        # OCR 観測の rag.md への合流と ES 反映は、通常の sync（`worker._refresh_derived_representations` の `.rag_sig` OCR 観測次元）が行う
+    def publish(document: dict[str, Any]) -> None:
+        # ocr_worker は ES・グラフ・rag.md・human_md マーカーにも更新の予約にも触れない（grep 用の平文と公開の記録だけ）
+        ocr_publish.publish_document(
+            document, observation_root=Path(worlds.observation_dir(document["world"])), load_ir=load_ir,
+        )
 
-    publisher = build_standard_publish_callback(
-        resolve_derived_root=lambda world: Path(worlds.observation_dir(world)),
-        canonical_is_current=current,
-        load_ir=load_ir,
-        on_published=reindex_observations,
-    )
-    return current, load_ir, resolve_source, resolve_assets, generation_root, publisher
+    return generation_is_current, job_is_current, load_ir, resolve_source, resolve_assets, generation_root, publish
 
 
-def main(argv: list[str] | None = None) -> int:
-    """隔離 Compose profile から起動する1-concurrency worker loop。"""
+def _heartbeat_metadata(availability: ocr_engine.OCRAvailability, *, idle_unloaded: bool, gate: ocr_memgate.MemGate) -> dict[str, Any]:
+    """生存の記録（heartbeat）の metadata。空きメモリ待ちとそのときの空きを含む。"""
+    return {
+        "paddleocr_version": availability.paddleocr_version,
+        "paddlepaddle_version": availability.paddlepaddle_version,
+        "pypdfium2_version": availability.pypdfium2_version,
+        "pillow_version": availability.pillow_version,
+        "model_hashes": availability.model_hashes,
+        "cache_home": availability.cache_home,
+        "idle_unloaded": idle_unloaded,
+        **gate.fields(),
+    }
+
+
+def _parse_worker_args(argv: list[str] | None):
+    """worker の引数を読み、範囲を確かめる（外れたら argparse の誤りで終わる）。"""
     import argparse
 
     parser = argparse.ArgumentParser(description="Slouch offline PaddleOCR observation worker")
@@ -1418,95 +608,155 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--paddle-cache", type=Path)
     parser.add_argument("--lease-seconds", type=int, default=90)
     parser.add_argument("--heartbeat-seconds", type=float, default=15.0)
-    parser.add_argument("--inference-timeout-seconds", type=float, default=PADDLE_CPU_PROFILE.max_input_seconds)
+    parser.add_argument("--inference-timeout-seconds", type=float, default=ocr_engine.PADDLE_CPU_PROFILE.max_input_seconds)
     args = parser.parse_args(argv)
     if args.poll_seconds <= 0:
         parser.error("--poll-seconds must be positive")
     if args.lease_seconds <= 0 or not 0 < args.heartbeat_seconds < args.lease_seconds:
         parser.error("--heartbeat-seconds must be positive and shorter than --lease-seconds")
-    if not 0 < args.inference_timeout_seconds <= PADDLE_CPU_PROFILE.max_input_seconds:
+    if not 0 < args.inference_timeout_seconds <= ocr_engine.PADDLE_CPU_PROFILE.max_input_seconds:
         parser.error("--inference-timeout-seconds exceeds the fixed profile limit")
-    availability = paddle_availability(args.paddle_cache)
+    return args
+
+
+def _live_worker_ids(engine_profile_hash: str, within_seconds: float) -> list[str] | None:
+    """順位を決める生きているワーカーの一覧。DB を読めないときは None。"""
+    try:
+        return ocr_jobs.live_worker_ids(engine_profile_hash, within_seconds=within_seconds)
+    except Exception:
+        _log.warning("ocr_worker: 生きているワーカーを読めないため、前の順位のまま空きを見ます", exc_info=True)
+        return None
+
+
+def _heartbeat_recorder(worker_id: str, availability: ocr_engine.OCRAvailability, idle_unload: IdleUnload,
+                        gate: ocr_memgate.MemGate, interval_seconds: float) -> Callable[[str], None]:
+    """worker の生存の記録を書き、空きを見るときは順位を読み直す関数を返す。"""
+    # ① 生存の記録を書く ② 空きを見るときだけ、記録の間隔の 3 倍以内に生きているワーカーから順位を決め直す
+    def heartbeat(status: str) -> None:
+        ocr_jobs.record_worker_heartbeat(
+            worker_id,
+            engine_profile_hash=availability.engine_profile_hash,
+            available=availability.available,
+            unavailable_reason=availability.unavailable_reason,
+            model_hashes_valid=availability.model_hashes_valid,
+            status=status,
+            metadata=_heartbeat_metadata(availability, idle_unloaded=status == "idle" and idle_unload.unloaded, gate=gate),
+        )
+        if gate.min_free_mb > 0:
+            gate.set_rank(worker_id, _live_worker_ids(availability.engine_profile_hash, 3 * interval_seconds))
+    return heartbeat
+
+
+def _publish_unpublished(publisher: Callable[[dict[str, Any]], None], engine_profile_hash: str,
+                         rush_waiting: Callable[[], bool] | None) -> None:
+    """公開が要る文書を公開する。`rush_waiting` があれば 1 件ごとに急ぎを見て、あれば残りを次の手すきへ回す。"""
+    for candidate in ocr_documents.list_unpublished_documents(engine_profile_hash=engine_profile_hash):
+        try:
+            publisher(candidate)
+        except Exception:
+            _log.warning("ocr_worker: 文書の観測の公開に失敗しました（次の手すきで再試行）", exc_info=True)
+        if rush_waiting is not None and rush_waiting():
+            return
+
+
+def _worker_loop(args: Any, engine: Any, callbacks: tuple, heartbeat: Callable[[str], None], stopping: Event,
+                 idle_unload: IdleUnload, gate: ocr_memgate.MemGate) -> int:
+    """止める合図が来るまで、空きメモリの確かめ・仕事・refresh・公開が要る文書の公開・待ちを回す。`--once` は 1 件で返す。"""
+    generation_is_current, job_is_current, load_ir, resolve_source, resolve_assets, generation_root, publisher = callbacks
+    last_printed: str | None = None
+
+    def rush_waiting() -> bool:
+        return ocr_rush.rush_pending(engine_profile_hash=engine.engine_profile_hash)
+
+    # 現行でない profile の未着手の仕事を、最初の lease の前に終端する
+    ocr_jobs.retire_other_profile_work(engine.engine_profile_hash)
+    # 空きを見るときは、同時に起動したワーカーの生存の記録がそろうまで待ってから順位を読み直し、最初の仕事を取る
+    if gate.min_free_mb > 0 and not stopping.wait(args.heartbeat_seconds):
+        heartbeat("starting")
+    while not stopping.is_set():
+        decision = gate.check(getattr(engine, "loaded", False))
+        if decision == ocr_memgate.RELEASE:
+            idle_unload.released(engine)
+        result = WorkerResult(status="memory_wait") if decision != ocr_memgate.GO else run_once(
+            args.worker_id, engine=engine, job_is_current=job_is_current, load_ir=load_ir,
+            resolve_source=resolve_source, resolve_asset_root=resolve_assets, publish_document=publisher,
+            lease_seconds=args.lease_seconds, lease_renew_interval_seconds=args.heartbeat_seconds,
+            inference_timeout_seconds=args.inference_timeout_seconds, heartbeat=heartbeat,
+            should_stop=stopping.is_set,
+        )
+        waiting = result.status in {"idle", "memory_wait"}
+        if not waiting:
+            idle_unload.worked()
+        if not stopping.is_set():
+            heartbeat("idle")
+        # 待機（idle・空きメモリ待ち）は続く間に 1 回だけ出す
+        if not waiting or last_printed != result.status:
+            print(canonical_json(asdict(result)), flush=True)
+            last_printed = result.status
+        if not waiting and args.once:
+            return 0 if result.status not in {"failed", "publish_failed"} else 1
+        if waiting:
+            # 急ぎに譲るのは仕事が無かったときだけ（空きメモリ待ちの間は譲らない）
+            yield_to_rush = rush_waiting if result.status == "idle" else None
+            refresh_result = run_refresh_once(
+                args.worker_id,
+                engine_profile_hash=engine.engine_profile_hash,
+                canonical_is_current=generation_is_current,
+                resolve_generation_root=generation_root,
+                publish_document=publisher,
+                lease_seconds=args.lease_seconds,
+                lease_renew_interval_seconds=args.heartbeat_seconds,
+                heartbeat=heartbeat,
+                should_stop=stopping.is_set,
+                tidy=True,
+                yield_to_rush=yield_to_rush,
+            )
+            if refresh_result.status != "idle":
+                idle_unload.worked()
+                if not stopping.is_set():
+                    heartbeat("idle")
+                print(canonical_json(asdict(refresh_result)), flush=True)
+                last_printed = refresh_result.status
+                if args.once:
+                    return 0 if refresh_result.status != "failed" else 1
+                continue
+            if args.once:
+                return 0
+            # OCR 成功後に文書の公開だけ失敗した場合や worker 再起動後も自己修復する
+            _publish_unpublished(publisher, engine.engine_profile_hash, yield_to_rush)
+            if idle_unload.idle(engine):
+                print(canonical_json({"status": "idle_unloaded"}), flush=True)
+                if not stopping.is_set():
+                    heartbeat("idle")
+            stopping.wait(args.poll_seconds)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """隔離 Compose profile から起動する1-concurrency worker loop。"""
+    # ① 引数を読む ② 合図の受け口と生存の記録を用意する ③ 使えなければ記録して終わる ④ 回す ⑤ 子と合図を戻す
+    args = _parse_worker_args(argv)
+    availability = ocr_engine.paddle_availability(args.paddle_cache)
     stopping = Event()
+    idle_unload = IdleUnload(_idle_unload_seconds())
+    gate = ocr_memgate.MemGate()
 
     def request_stop(_signum: int, _frame: Any) -> None:
         stopping.set()
 
     previous_sigterm = signal.signal(signal.SIGTERM, request_stop)
     previous_sigint = signal.signal(signal.SIGINT, request_stop)
-
-    def heartbeat(status: str) -> None:
-        ocr_jobs.record_worker_heartbeat(
-            args.worker_id,
-            engine_profile_hash=availability.engine_profile_hash,
-            available=availability.available,
-            unavailable_reason=availability.unavailable_reason,
-            model_hashes_valid=availability.model_hashes_valid,
-            status=status,
-            metadata={
-                "paddleocr_version": availability.paddleocr_version,
-                "paddlepaddle_version": availability.paddlepaddle_version,
-                "pypdfium2_version": availability.pypdfium2_version,
-                "pillow_version": availability.pillow_version,
-                "model_hashes": availability.model_hashes,
-                "cache_home": availability.cache_home,
-            },
-        )
-
+    heartbeat = _heartbeat_recorder(args.worker_id, availability, idle_unload, gate, args.heartbeat_seconds)
     heartbeat("starting" if availability.available else "unavailable")
     if not availability.available:
-        print(_canonical(asdict(availability)), flush=True)
+        print(canonical_json(asdict(availability)), flush=True)
         signal.signal(signal.SIGTERM, previous_sigterm)
         signal.signal(signal.SIGINT, previous_sigint)
         return 2
-    engine = PaddleProcessSupervisor(args.paddle_cache)
-    current, load_ir, resolve_source, resolve_assets, generation_root, publisher = _runtime_callbacks()
-    last_printed: str | None = None
+    engine = ocr_engine.PaddleProcessSupervisor(args.paddle_cache)
+    callbacks = _runtime_callbacks()
     try:
-        while not stopping.is_set():
-            result = run_once(
-                args.worker_id, engine=engine, canonical_is_current=current, load_ir=load_ir,
-                resolve_source=resolve_source, resolve_asset_root=resolve_assets, publish_observation=publisher,
-                lease_seconds=args.lease_seconds, lease_renew_interval_seconds=args.heartbeat_seconds,
-                inference_timeout_seconds=args.inference_timeout_seconds, heartbeat=heartbeat,
-                should_stop=stopping.is_set,
-            )
-            if not stopping.is_set():
-                heartbeat("idle")
-            # 待機（idle）は続く間に 1 回だけ出す
-            if result.status != "idle" or last_printed != "idle":
-                print(_canonical(asdict(result)), flush=True)
-                last_printed = result.status
-            if result.status != "idle" and args.once:
-                return 0 if result.status not in {"failed", "publish_failed"} else 1
-            if result.status == "idle":
-                refresh_result = run_refresh_once(
-                    args.worker_id,
-                    engine_profile_hash=engine.engine_profile_hash,
-                    canonical_is_current=current,
-                    resolve_generation_root=generation_root,
-                    lease_seconds=args.lease_seconds,
-                    lease_renew_interval_seconds=args.heartbeat_seconds,
-                    heartbeat=heartbeat,
-                    should_stop=stopping.is_set,
-                )
-                if refresh_result.status != "idle":
-                    if not stopping.is_set():
-                        heartbeat("idle")
-                    print(_canonical(asdict(refresh_result)), flush=True)
-                    last_printed = refresh_result.status
-                    if args.once:
-                        return 0 if refresh_result.status != "failed" else 1
-                    continue
-                if args.once:
-                    return 0
-                # OCR 成功後に pointer 公開だけ失敗した場合や worker 再起動後も自己修復する
-                for candidate in ocr_jobs.list_unpublished_generations():
-                    if current(candidate["world"], candidate["canonical_generation_id"]):
-                        publisher(candidate, None)
-                        break
-                stopping.wait(args.poll_seconds)
-        return 0
+        return _worker_loop(args, engine, callbacks, heartbeat, stopping, idle_unload, gate)
     finally:
         engine.close()
         try:

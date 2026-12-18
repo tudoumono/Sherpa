@@ -6,10 +6,10 @@
 
 const $ = Sherpa.$, esc = Sherpa.esc, api = Sherpa.api, getJSON = Sherpa.getJSON, fmtDateTime = Sherpa.fmtDateTime;
 
-function toast(msg) {
+function toast(msg, ms = 2000) {
   const t = $('toast'); if (!t) return;
   t.textContent = msg; t.classList.add('show');
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2000);
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 function fmtSize(bytes) {
@@ -70,8 +70,12 @@ document.addEventListener('click', async (ev) => {
   if (!confirm(`「${name}」を削除しますか？`)) return;
   btn.disabled = true;
   try {
-    await api('DELETE', `/workspace/files/${fid}`);
-    toast('削除しました');
+    const r = await api('DELETE', `/workspace/files/${fid}`);
+    if (r && r.physical_deleted === false) {
+      toast('一覧からは外しましたが、ファイル本体を消せませんでした。管理者に連絡してください', 10000);
+    } else {
+      toast('削除しました');
+    }
     loadFiles();
   } catch (e) {
     btn.disabled = false;
@@ -149,16 +153,22 @@ async function doSearch() {
     const params = new URLSearchParams({ q });
     const data = await getJSON(`/workspace/search?${params}`);
     const hits = data.hits || [];
+    const unsearched = data.unsearched || [];
+    const gap = unsearched.length
+      ? `<div style="color:var(--danger);font-size:var(--text-small);padding:8px 0">読み取れなかったファイルが ${esc(String(unsearched.length))} 件あり、検索できていません: ${esc(unsearched.join('、'))}</div>`
+      : '';
     if (!hits.length) {
-      res.innerHTML = '<div class="muted" style="padding:8px 0">一致なし</div>';
+      res.innerHTML = unsearched.length
+        ? `<div class="muted" style="padding:8px 0">検索できたファイルに一致はありません</div>${gap}`
+        : '<div class="muted" style="padding:8px 0">一致なし</div>';
       return;
     }
     // 個人ファイル内ヒットバッジ付きで表示。
     const badge = '<span class="personal-badge" style="margin-right:6px">個人ファイル内ヒット</span>';
-    res.innerHTML = `<div style="font-size:var(--text-small);color:var(--ink-3);margin-bottom:8px">${badge}${esc(String(hits.length))} 件</div>`
+    res.innerHTML = `<div style="font-size:var(--text-small);color:var(--ink-3);margin-bottom:8px">${badge}${esc(String(hits.length))} 件</div>${gap}`
       + hits.map((h) =>
         `<div class="hit-card">
-          <div class="hit-meta">${esc(h.rel_path)} — ${esc(String(h.line))} 行目</div>
+          <div class="hit-meta">${esc(h.rel_path)} — ${h.where ? esc(h.where) : esc(String(h.line)) + ' 行目'}</div>
           <pre>${esc(h.text)}</pre>
         </div>`
       ).join('');

@@ -14,10 +14,12 @@ import time
 import pytest
 from _corpus_helpers import _mk
 from _ingest_queue import drain_ingest_queue
+from _replace_row import row_for
 from _world_setup import driver
 
 from sherpa import store, worlds
-from sherpa.ingest import worker
+from sherpa.ingest.runs import full_run, change_sync
+from sherpa import scope_sel
 
 W = "test_world_admin"
 OK_STATUS = ("auto_published", "auto_published_with_flags")
@@ -165,7 +167,7 @@ def test_delete_neo4j_success_then_pg_failure_self_heals(sb, monkeypatch):
     sig0 = store.get_world(wid)["last_sig"]
     assert sig0
 
-    def _boom(world, rows):
+    def _boom(world, rows, **_kw):
         raise RuntimeError("pg replace fault (after neo4j delete commit)")
 
     with monkeypatch.context() as m:
@@ -178,7 +180,7 @@ def test_delete_neo4j_success_then_pg_failure_self_heals(sb, monkeypatch):
     assert row["last_sig"] == ""                                   # 旧実装は sig0 のまま残り穴になった
     assert sb.names(wid) == []                                     # Neo4j は削除済み
 
-    r = worker.sync(wid)                                           # 次回 sync＝自己修復
+    r = change_sync.sync(wid)                                           # 次回 sync＝自己修復
     assert r["changed"] is True
     assert r["status"] in OK_STATUS
     assert sb.names(wid) == ["DELFOO"]
@@ -261,7 +263,7 @@ def test_rebind_failure_preserves_derived_and_binding(sb, monkeypatch):
     def _boom(*aa, **kk):                                          # rebind は lock-free の `_run_locked` を直接呼ぶ
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(worker, "_run_locked", _boom)
+    monkeypatch.setattr(full_run, "_run_locked", _boom)
     with pytest.raises(RuntimeError):
         worlds.rebind(W, str(_resolved(b)))
 
@@ -279,17 +281,17 @@ def test_rebind_neo4j_committed_then_pg_replace_fails_restores_old_graph(sb, mon
     worlds.register(wid, str(_resolved(a)))
     assert sb.names(wid) == ["FOOPROG"]
 
-    real_replace = store.replace_documents
+    real_switch = store.switch_ledger
     calls = {"n": 0}
 
-    def _fail_first(world, rows):
+    def _fail_first(world, **_kw):
         calls["n"] += 1
-        if calls["n"] == 1:                                        # rebind の B に対する replace だけ失敗
+        if calls["n"] == 1:                                        # rebind の B に対する切り替えだけ失敗
             raise RuntimeError("pg replace fault (after neo4j commit)")
-        return real_replace(world, rows)                           # rollback の A 即時再構築は成功させる
+        return real_switch(world, **_kw)                           # rollback の A 即時再構築は成功させる
 
     with monkeypatch.context() as m:
-        m.setattr(store, "replace_documents", _fail_first)
+        m.setattr(store, "switch_ledger", _fail_first)
         with pytest.raises(RuntimeError, match="pg replace fault"):
             worlds.rebind(wid, str(_resolved(b)))
 
@@ -321,7 +323,7 @@ def test_rebind_failure_preserves_original_exception_even_if_restore_fails(sb, m
     def _secondary(*aa, **kk):
         raise RuntimeError("restore-secondary (これが元例外を隠したら NG)")
 
-    monkeypatch.setattr(worker, "_run_locked", _primary)
+    monkeypatch.setattr(full_run, "_run_locked", _primary)
     monkeypatch.setattr(store, "restore_bind_invalidate_sig", _secondary)
     with pytest.raises(ValueError, match="rebind-primary"):        # (a)
         worlds.rebind(wid, str(_resolved(b)))
@@ -345,7 +347,7 @@ def test_rebind_recovery_rebuild_failure_still_propagates_original_exception(sb,
             raise ValueError("rebind-primary (取り込み失敗)")
         raise RuntimeError("recovery-secondary (復旧の再構築失敗・元例外を隠したら NG)")   # 復旧（A）
 
-    monkeypatch.setattr(worker, "_run_locked", _run)               # restore は本物＝bind 復元成功で復旧経路へ
+    monkeypatch.setattr(full_run, "_run_locked", _run)               # restore は本物＝bind 復元成功で復旧経路へ
     with pytest.raises(ValueError, match="rebind-primary"):
         worlds.rebind(wid, str(_resolved(b)))
     assert calls["n"] == 2
@@ -358,7 +360,7 @@ def test_rebind_run_id_recovery_success_finalizes_once_with_rolled_back_reason(s
     b = sb.folder("案件Y", "BARPROG")
     wid = sb.world("test_world_admin_rv2_recovery_ok")
     worlds.register(wid, str(_resolved(a)))
-    orig_run = worker._run_locked
+    orig_run = full_run._run_locked
     calls = {"n": 0}
 
     def _run(*aa, **kk):
@@ -367,8 +369,9 @@ def test_rebind_run_id_recovery_success_finalizes_once_with_rolled_back_reason(s
             raise ValueError("rebind-primary (取り込み失敗)")
         return orig_run(*aa, **kk)                                 # 復旧（旧 root A）は本物を通す
 
-    run_id = store.start_ingest_run(wid, scan_root=None, created_by="admin")["id"]
-    monkeypatch.setattr(worker, "_run_locked", _run)
+    run_id = store.start_ingest_run(wid, created_by="admin")["id"]
+    row_for(wid, "", lock_id=run_id)                               # 本番どおり、回を拾った worker がその回の lock と行を持つ
+    monkeypatch.setattr(full_run, "_run_locked", _run)
     with pytest.raises(ValueError, match="rebind-primary"):
         worlds.rebind(wid, str(_resolved(b)), run_id=run_id)
     assert calls["n"] == 2
@@ -394,8 +397,9 @@ def test_rebind_run_id_recovery_failure_uses_rollback_failed_reason(sb, monkeypa
         calls["n"] += 1
         raise RuntimeError(f"boom-{calls['n']}")                   # 新 root 試行・復旧再構築ともに失敗
 
-    run_id = store.start_ingest_run(wid, scan_root=None, created_by="admin")["id"]
-    monkeypatch.setattr(worker, "_run_locked", _run)
+    run_id = store.start_ingest_run(wid, created_by="admin")["id"]
+    row_for(wid, "", lock_id=run_id)                               # 本番どおり、回を拾った worker がその回の lock と行を持つ
+    monkeypatch.setattr(full_run, "_run_locked", _run)
     with pytest.raises(RuntimeError, match="boom-1"):
         worlds.rebind(wid, str(_resolved(b)), run_id=run_id)
     assert calls["n"] == 2
@@ -419,7 +423,7 @@ def test_rebind_admin_error_message_follows_restore_outcome(sb, monkeypatch, res
     b = sb.folder("案件Y", "BARPROG")
     wid = sb.world("test_world_admin_rebind_msg_%s" % restore)
     worlds.register(wid, str(_resolved(a)))
-    orig_run = worker._run_locked
+    orig_run = full_run._run_locked
     calls = {"n": 0}
 
     def _run(*aa, **kk):
@@ -433,7 +437,7 @@ def test_rebind_admin_error_message_follows_restore_outcome(sb, monkeypatch, res
                        {"doc": None, "action": "warn", "reason": "es_index_failed:ConnectionError@es"}]}
         return res
 
-    monkeypatch.setattr(worker, "_run_locked", _run)
+    monkeypatch.setattr(full_run, "_run_locked", _run)
     monkeypatch.setattr(world_admin_service, "resolve_root", lambda p: str(_resolved(p)))
     with pytest.raises(world_admin_service.WorldAdminUnavailableError) as ei:
         world_admin_service.rebind(wid, str(_resolved(b)))
@@ -548,8 +552,8 @@ def test_status_reports_indexed_and_skipped_office(sb):
     c = _client()
     assert c.post("/worlds", json={"path": str(_resolved(a)), "world_id": wid}).status_code == 202
     s = _wait_ingest_idle(c, wid)
-    from sherpa.ingest import office_md
-    pdf_on = ".pdf" in office_md.convertible_exts()                # PDF はバックエンド導入時のみ変換対象
+    from sherpa.ingest.derived import arms_state
+    pdf_on = ".pdf" in arms_state.convertible_exts()                # PDF はバックエンド導入時のみ変換対象
     failed_notices = 3 if pdf_on else 2
     # 内容抽出に失敗した文書も locator/理由つきの「失敗の記録」として索引する（追跡できなくなるのを防ぐ）
     assert s["indexed"] == 1 + failed_notices
@@ -578,7 +582,7 @@ def test_office_indexed_and_searchable(sb):
     assert c.post("/worlds", json={"path": str(_resolved(a)), "world_id": wid}).status_code == 202
     s = _wait_ingest_idle(c, wid)
     assert s["office_md"] == 1 and s["indexed"] == 1 and s["skipped_office"] == 0
-    hits = grep_search("消費税率テスト値ZZZ", wid, max_hits=10)
+    hits = grep_search("消費税率テスト値ZZZ", wid, max_hits=10, scope_paths=scope_sel.ALL)
     assert hits and hits[0]["doc_id"] == rel and hits[0]["ext"] == ".xlsx"   # 派生MD→元 xlsx の rel
     p = documents.resolve(rel, wid)                                          # DL は原本（.xlsx）に解決
     assert p and p.is_file() and p.suffix == ".xlsx"
@@ -598,14 +602,14 @@ def test_sync_rebuilds_when_derived_missing(sb):
     der = worlds.derived_dir(wid)
     assert der.is_dir() and any(der.rglob("*.md"))
     shutil.rmtree(der)                                             # 派生だけ消す（ソースは無変更）
-    r = worker.sync(wid)
+    r = change_sync.sync(wid)
     assert r["changed"] is True
     assert der.is_dir() and any(der.rglob("*.md"))
 
 
 def test_fs_subdirs_skips_inaccessible(monkeypatch):
     """フォルダ一覧は 1 件の権限エラー（Windows システムファイル等）で全体が止まらない（per-entry skip）。"""
-    import sherpa.api as api
+    from sherpa.routers.world_admin import listing
     base = tempfile.mkdtemp()
     try:
         for n in ("aaa", "mmm", "zzz"):
@@ -619,7 +623,7 @@ def test_fs_subdirs_skips_inaccessible(monkeypatch):
             return real_is_dir(self)
 
         monkeypatch.setattr(pathlib.Path, "is_dir", fake_is_dir)
-        names = [e["name"] for e in api._subdirs(pathlib.Path(base))]
+        names = [e["name"] for e in listing._subdirs(pathlib.Path(base))]
         assert names == ["aaa", "mmm", "zzz"], names
     finally:
         shutil.rmtree(base, ignore_errors=True)
@@ -644,9 +648,9 @@ def test_refresh_change_detection(sb):
     wid = sb.world(W + "_sync")
     worlds.register(wid, str(_resolved(a)))
     assert sb.names(wid) == ["SYNCA"]
-    assert worker.sync(wid)["changed"] is False                    # 変更なし＝no-op
+    assert change_sync.sync(wid)["changed"] is False                    # 変更なし＝no-op
     _mk(a, "案件X", "SYNCB")                                       # フォルダに直接ファイル追加
-    r = worker.sync(wid)
+    r = change_sync.sync(wid)
     assert r["changed"] is True and set(sb.names(wid)) == {"SYNCA", "SYNCB"}
     # 手動 refresh API: 受付処理自身が run 行を確保するため run_id は必ず非 null（無変化でも terminal 化・joined=False）
     c = _client()
@@ -704,7 +708,7 @@ def test_diff_robust_and_id_mismatch(sb):
         cc.execute("UPDATE worlds SET last_manifest=NULL WHERE world_id=%s", (wid,))
     d = c.post("/worlds/diff", json={"path": root}).json()
     assert d["added"] == [] and d["changed"] == [] and d["removed"] == []      # 全件 added にならない
-    worker.sync(wid)
+    change_sync.sync(wid)
     assert store.get_world(wid).get("last_manifest")
 
 

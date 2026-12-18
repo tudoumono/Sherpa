@@ -13,6 +13,7 @@ import pytest
 
 from sherpa import grep_tool as G
 from sherpa import path_rules as PR
+from sherpa import scope_sel
 
 pytestmark = pytest.mark.usefixtures("upstream_only_registry")
 
@@ -43,7 +44,7 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(W, "derived_md_dir", lambda w: der_md)
     monkeypatch.setattr(W, "derived_rag_dir", lambda w: der_rag)
     monkeypatch.setattr(W, "archives_dir", lambda w: tmp_path / "arch")
-    monkeypatch.setattr(W, "observation_current_dir", lambda w: None)
+    monkeypatch.setattr(W, "observation_tree_dir", lambda w: None)
     monkeypatch.delenv(PR.ENV_KEY, raising=False)
     return root
 
@@ -58,6 +59,8 @@ def _docs(hits):
 
 
 def _grep(**kw):
+    if kw.get("scope_paths") is None:  # 指定なしは全体（明示）として流す
+        kw["scope_paths"] = scope_sel.ALL
     return G.grep_search(NEEDLE, WORLD, max_hits=50, **kw)
 
 
@@ -112,10 +115,10 @@ def test_rules_judgement_and_scope_extension():
     ext = r.extend_scope(["ZZsysB"])
     assert list(ext) == ["ZZsysB", "ZZcommon", "ZZone.md"]
     assert r.extend_scope(ext) is ext                      # 足し込み済みは足し直さない
-    assert r.extend_scope(None) is None and r.extend_scope([]) == []   # 範囲なし（全体）はそのまま
+    assert r.extend_scope(scope_sel.ALL) is scope_sel.ALL and r.extend_scope([]) == []   # 全体・未選択はそのまま
     assert list(r.extend_scope(["ZZcommon"])) == ["ZZcommon", "ZZone.md"]  # すでに範囲に入っている分は足さない
     assert r.outside_note("ZZcommon/a.md", ["ZZsysB"]) == PR.NOTE_OUTSIDE_SCOPE
-    assert r.outside_note("ZZcommon/a.md", None) is None
+    assert r.outside_note("ZZcommon/a.md", scope_sel.ALL) is None
     assert r.outside_note("ZZsysB/a.md", ["ZZsysB"]) is None
     assert r.outside_note("ZZspec/a.md", ["ZZsysB"]) is None   # 範囲の外でも読むが付いていない優先には注記しない
     hits = [{"doc_id": "x.md"}, {"doc_id": "ZZspec/a.md"}, {"doc_id": "y.md"}, {"doc_id": "ZZspec/b.md"}]
@@ -177,7 +180,7 @@ def test_grep_priority_comes_first_in_the_selection(world, monkeypatch, engine):
     _set_rules(monkeypatch, [{"path": "ZZsysB", "kind": "priority"}])
     got = _docs(_grep(engine=engine))
     assert got[0] == "ZZsysB/ZZnote.md" and sorted(got) == sorted(base)
-    one = G.grep_search(NEEDLE, WORLD, max_hits=1, engine=engine)
+    one = G.grep_search(NEEDLE, WORLD, max_hits=1, engine=engine, scope_paths=scope_sel.ALL)
     assert _docs(one) == ["ZZsysB/ZZnote.md"]       # 発見順の先頭 1 件でも優先が残る
     # 優先どうし・それ以外どうしの並びは従来のまま
     assert [d for d in got if d != "ZZsysB/ZZnote.md"] == [d for d in base if d != "ZZsysB/ZZnote.md"]
@@ -187,26 +190,26 @@ def test_grep_priority_comes_first_in_the_selection(world, monkeypatch, engine):
 
 def test_verify_doc_exists_and_sources(world, monkeypatch):
     from sherpa import chat_service
-    from sherpa.parts.read.tools import verify_doc_exists
+    from sherpa.parts.read.kb_tools import doc_paths
     _set_rules(monkeypatch, [{"path": "ZZsysA/ZZold", "kind": "exclude"},
                              {"path": "ZZcommon", "kind": "priority", "outside_scope": True}])
-    assert verify_doc_exists("ZZsysA/ZZspec/ZZmain.md", WORLD, ["ZZsysA"])
-    assert not verify_doc_exists("ZZsysA/ZZold/ZZold.md", WORLD)
-    assert not verify_doc_exists("ZZsysA/ZZold/ZZkeep.md", WORLD, ["ZZsysA"])
-    assert verify_doc_exists("ZZcommon/ZZrule.md", WORLD, ["ZZsysB"])         # 範囲の外でも読む
-    assert not verify_doc_exists("ZZsysA/ZZspec/ZZmain.md", WORLD, ["ZZsysB"])  # 普通の範囲外は従来どおり
+    assert doc_paths.verify_doc_exists("ZZsysA/ZZspec/ZZmain.md", WORLD, ["ZZsysA"])
+    assert not doc_paths.verify_doc_exists("ZZsysA/ZZold/ZZold.md", WORLD, scope_sel.ALL)
+    assert not doc_paths.verify_doc_exists("ZZsysA/ZZold/ZZkeep.md", WORLD, ["ZZsysA"])
+    assert doc_paths.verify_doc_exists("ZZcommon/ZZrule.md", WORLD, ["ZZsysB"])         # 範囲の外でも読む
+    assert not doc_paths.verify_doc_exists("ZZsysA/ZZspec/ZZmain.md", WORLD, ["ZZsysB"])  # 普通の範囲外は従来どおり
     docs = ["ZZsysA/ZZspec/ZZmain.md", "ZZsysA/ZZold/ZZold.md", "ZZcommon/ZZrule.md"]
     src = chat_service._sources(docs, WORLD, ["ZZsysA"])
     assert [s["doc_id"] for s in src] == ["ZZsysA/ZZspec/ZZmain.md", "ZZcommon/ZZrule.md"]
     assert "note" not in src[0] and src[1]["note"] == PR.NOTE_OUTSIDE_SCOPE
-    assert all("note" not in s for s in chat_service._sources(docs, WORLD, None))
+    assert all("note" not in s for s in chat_service._sources(docs, WORLD, scope_sel.ALL))
 
 
 # ---- 読み取りの道具 ----
 
-def _run(name, args, scope=None, **kw):
-    from sherpa.parts.read import tools
-    return tools.run_tool(name, args, WORLD, scope, **kw)[0]
+def _run(name, args, scope=scope_sel.ALL, **kw):
+    from sherpa.parts.read.kb_tools import dispatch
+    return dispatch.run_tool(name, args, WORLD, scope, **kw)[0]
 
 
 def test_read_tools_refuse_excluded_with_a_reason(world, monkeypatch):
@@ -236,12 +239,12 @@ def test_ripgrep_tool_hides_excluded_and_reads_outside_scope(world, monkeypatch)
 
 def test_list_tools_hide_excluded(world, monkeypatch):
     from sherpa import doc_ledger
-    from sherpa.parts.read import tools
+    from sherpa.parts.read.kb_tools import dispatch
     rows = [{"name": rel, "branch": "docs", "doctype": "md", "state": "ready"} for rel in FILES]
 
     from types import SimpleNamespace
     listing = SimpleNamespace(rows=rows, ledger_at=None)
-    monkeypatch.setattr(doc_ledger, "listing_documents", lambda w, deadline=None: listing)
+    monkeypatch.setattr(doc_ledger, "listing_documents", lambda w, deadline=None, prefixes=None: listing)
     _set_rules(monkeypatch, [{"path": "ZZsysA/ZZold", "kind": "exclude"}])
     names = [d["rel_path"] for d in _run("list_docs", {})["docs"]]
     assert "ZZsysA/ZZold/ZZold.md" not in names and "ZZsysA/ZZspec/ZZmain.md" in names
@@ -249,7 +252,7 @@ def test_list_tools_hide_excluded(world, monkeypatch):
     assert "ZZsysA/ZZold/ZZkeep.md" not in paths and "ZZsysB/ZZnote.md" in paths
     tree = _run("folder_tree", {"depth": 3})["folders"]
     assert "ZZsysA/ZZold" not in [f["path"] for f in tree]
-    assert tools  # import 確認
+    assert dispatch  # import 確認
 
 
 # ---- グラフ ----
@@ -259,8 +262,8 @@ def test_graph_hides_excluded_documents(monkeypatch):
     token = graph_tools._RULES.set(PR.Rules(PR.validate_entries([{"path": "ZZold", "kind": "exclude"}])))
     try:
         assert graph_tools._sensitive_path("ZZold/a.cbl") and not graph_tools._sensitive_path("ZZnew/a.cbl")
-        assert graph_tools._route_doc("ZZold/a.cbl", None) is None
-        assert graph_tools._route_doc("ZZnew/a.cbl", None) == "ZZnew/a.cbl"
+        assert graph_tools._route_doc("ZZold/a.cbl", scope_sel.ALL) is None
+        assert graph_tools._route_doc("ZZnew/a.cbl", scope_sel.ALL) == "ZZnew/a.cbl"
     finally:
         graph_tools._RULES.reset(token)
     assert not graph_tools._sensitive_path("ZZold/a.cbl")      # 設定が無い間は従来どおり
@@ -270,21 +273,23 @@ def test_graph_hides_excluded_documents(monkeypatch):
         {"name": "mixed", "evidence": {"edges": [{"doc": "ZZold/a.md"}, {"doc": "ZZnew/b.md"}], "grep": []}},
         {"name": "no-evidence"},
     ]
-    out = scope.filter_items(items, None, rules)
+    out = scope.filter_items(items, scope_sel.ALL, rules)
     assert [i["name"] for i in out] == ["mixed", "no-evidence"]
     assert out[0]["evidence"]["edges"] == [{"doc": "ZZnew/b.md"}]
-    assert scope.filter_items(items, None) is items            # 設定が無ければ素通し
+    assert scope.filter_items(items, scope_sel.ALL) is items            # 設定が無ければ素通し
 
 
 # ---- ES ----
 
 @pytest.fixture
 def es_calls(monkeypatch):
-    from sherpa import es_index
+    from sherpa.es import base as es_base
     calls = []
-    monkeypatch.setattr(es_index, "available", lambda: True)
+    monkeypatch.setattr(es_base, "available", lambda: True)
 
     def _req(method, path, body=None, **kw):
+        if path.startswith("/_alias/"):
+            return {}
         calls.append(body)
         hx = [{"_id": "1", "_score": 1.0, "_source": {"doc_id": "x.md", "line": 1, "text": "t", "ext": ".md"}},
               {"_id": "2", "_score": 0.5, "_source": {"doc_id": "ZZspec/p.md", "line": 1, "text": "t", "ext": ".md"}}]
@@ -292,21 +297,21 @@ def es_calls(monkeypatch):
                 and '"should": [{"terms": {"scopes": ["ZZspec"]}}' in json.dumps(body.get("query", {})):
             hx = hx[1:]  # 優先の下だけに絞った問い合わせ
         return {"hits": {"hits": hx[:body.get("size", 99)]}}
-    monkeypatch.setattr(es_index, "_req", _req)
+    monkeypatch.setattr(es_base, "_req", _req)
     return calls
 
 
 def test_es_filters_exclusions_and_boosts_priority(monkeypatch, es_calls):
-    from sherpa import es_index
-    monkeypatch.setattr(es_index, "_embed_system_settings_snapshot", lambda: None)
+    from sherpa.es import base as es_base, search
+    monkeypatch.setattr(es_base, "_embed_system_settings_snapshot", lambda: None)
     # 設定なし: 従来のクエリのまま
-    hits, _ = es_index.search(WORLD, "q", scope_paths=["ZZsysA"], vector=False)
+    hits, _ = search.search(WORLD, "q", scope_paths=["ZZsysA"], vector=False)
     plain = es_calls[-1]
     assert plain["query"]["bool"]["filter"] == [{"terms": {"scopes": ["ZZsysA"]}}]
     assert "should" not in plain["query"]["bool"] and [h["doc_id"] for h in hits] == ["x.md", "ZZspec/p.md"]
     _set_rules(monkeypatch, [{"path": "ZZold", "kind": "exclude"},
                              {"path": "ZZspec", "kind": "priority", "outside_scope": True}])
-    hits, _ = es_index.search(WORLD, "q", scope_paths=["ZZsysA"], vector=False)
+    hits, _ = search.search(WORLD, "q", scope_paths=["ZZsysA"], vector=False)
     assert len(es_calls) == 3                                                       # 優先の下だけを別に取り、通常の取得と統合する
     b = es_calls[-1]["query"]["bool"]
     assert {"bool": {"must_not": [{"terms": {"scopes": ["ZZold"]}}, {"terms": {"doc_id": ["ZZold"]}}]}} in b["filter"]
@@ -314,10 +319,10 @@ def test_es_filters_exclusions_and_boosts_priority(monkeypatch, es_calls):
     assert "should" not in b                                                         # 取った後の並べ替えや押し上げに頼らない
     assert [h["doc_id"] for h in hits] == ["ZZspec/p.md", "x.md"]                   # 優先が上
     # 範囲なし（全体）でも除外は効く
-    es_index.search(WORLD, "q", scope_paths=None, vector=False)
+    search.search(WORLD, "q", scope_paths=scope_sel.ALL, vector=False)
     assert es_calls[-1]["query"]["bool"]["filter"] == [
         {"bool": {"must_not": [{"terms": {"scopes": ["ZZold"]}}, {"terms": {"doc_id": ["ZZold"]}}]}}]
-    es_index.search_exact(WORLD, ["ID1"], scope_paths=["ZZsysA"])
+    search.search_exact(WORLD, ["ID1"], scope_paths=["ZZsysA"])
     assert any("must_not" in json.dumps(f) for f in es_calls[-1]["query"]["bool"]["filter"])
 
 
@@ -343,7 +348,7 @@ def test_mcp_env_passes_snapshot_and_child_reads_it(monkeypatch):
     monkeypatch.setenv(PR.ENV_KEY, env[PR.ENV_KEY])
     monkeypatch.setenv("SHERPA_MCP_WORLD", WORLD)
     r = PR.rules_for(WORLD)
-    assert r.excluded("ZZold/a.md") and r.outside_paths == ("ZZcommon",)
+    assert r.excluded("ZZold/a.md") and r._outside == ("ZZcommon",)
     monkeypatch.delenv(PR.ENV_KEY)
     assert PR.rules_for(WORLD).empty                                    # 写しが無い子は設定なし（DB は読まない）
 
@@ -488,33 +493,20 @@ def test_neighbor_unresolved_hides_excluded(monkeypatch):
     assert [u["name"] for u in cards.unresolved["items"]] == ["OK"]
 
 
-def test_dispatch_passes_effective_scope_and_notes_outside_sources(world, monkeypatch):
-    """2・7: 影響調査・原因候補へ範囲の外でも読むを足した範囲を渡し、回答の出典に注記を付ける。"""
+def test_graph_run_passes_effective_scope_and_sources_note_outside_scope(world, monkeypatch):
+    """2・7: グラフの道具へ範囲の外でも読むを足した範囲を渡し、回答の出典に注記を付ける。"""
     from sherpa import chat_service as CS
+    from sherpa import graph_tools
     _set_rules(monkeypatch, [{"path": "ZZcommon", "kind": "priority", "outside_scope": True}])
     cap = {}
 
-    def run_impact(session, payload, world, scope_prefixes=None, depth=None):
-        cap["impact"] = list(scope_prefixes)
-        return {"items": [{"name": "n", "evidence": [{"doc": "ZZcommon/ZZrule.md"}]}], "presumed": [], "start": payload, "starts": []}
-
-    def run_ts(session, symptom, world, scope_paths=None, depth=None):
-        cap["ts"] = list(scope_paths)
-        return {"type": "troubleshoot", "world": world, "symptom": symptom, "anchors": [],
-                "candidates": [{"name": "c", "evidence": {"edges": [{"doc": "ZZcommon/ZZrule.md"}], "grep": []}}]}
-    monkeypatch.setattr(CS, "run_impact", run_impact)
-    monkeypatch.setattr(CS, "run_troubleshoot", run_ts)
-    monkeypatch.setattr(CS, "_merge_troubleshoot_with_es", lambda r, w, q, sp: r)
-    sm = {"world": WORLD, "scope_paths": ["ZZsysB"], "source": "explicit", "layer": "both"}
-    for lens, key in (("impact", "impact"), ("troubleshoot", "ts")):
-        env = CS._dispatch(None, lens, "x", WORLD, sm)
-        assert cap[key] == ["ZZsysB", "ZZcommon"]
-        assert env["sources"][0]["note"] == PR.NOTE_OUTSIDE_SCOPE
-    monkeypatch.setattr(CS, "run_qa", lambda *a, **k: {"type": "qa", "question": "x", "answered": True,
-                        "citations": [{"doc_id": "ZZcommon/ZZrule.md", "span": [1, 1], "quote": "q", "ext": ".md"}]})
-    monkeypatch.setattr(CS, "_merge_qa_with_es", lambda r, *a, **k: r)
-    env = CS._dispatch(None, "qa", "x", WORLD, sm)
-    assert env["sources"][0]["note"] == PR.NOTE_OUTSIDE_SCOPE
+    def fake_run(name, args, world, scope_paths, *a, **k):
+        cap["sp"] = list(scope_paths)
+        return {}
+    monkeypatch.setattr(graph_tools, "_run", fake_run)
+    graph_tools.run("graph_impact", {}, WORLD, ["ZZsysB"])
+    assert cap["sp"] == ["ZZsysB", "ZZcommon"]
+    assert CS._sources(["ZZcommon/ZZrule.md"], WORLD, ["ZZsysB"])[0]["note"] == PR.NOTE_OUTSIDE_SCOPE
 
 
 def test_compare_documents_rejects_excluded_counterpart(world, monkeypatch, tmp_path):
@@ -529,15 +521,15 @@ def test_compare_documents_rejects_excluded_counterpart(world, monkeypatch, tmp_
         p.write_text(body, encoding="utf-8")
     monkeypatch.setattr(W, "rag_md_path", lambda w, d: rag / (d + ".rag.md"))
     monkeypatch.setattr(compare_docs, "_doc_exists", lambda d, w: True)
-    monkeypatch.setattr(doc_ledger, "listing_documents", lambda w, deadline=None: SimpleNamespace(
+    monkeypatch.setattr(doc_ledger, "listing_documents", lambda w, deadline=None, prefixes=None: SimpleNamespace(
         rows=[{"name": "ZZsysB/ZZx.docx"}, {"name": "ZZsysB/ZZy.docx"}], ledger_at=None))
     args = {"source_doc_id": "ZZsysA/ZZx.docx", "target_generation": "ZZsysB"}
-    assert compare_docs.compare(WORLD, args)["status"] == "comparable"        # 設定なしは従来どおり
+    assert compare_docs.compare(WORLD, args, scope_paths=scope_sel.ALL)["status"] == "comparable"        # 設定なしは従来どおり
     _set_rules(monkeypatch, [{"path": "ZZsysB/ZZx.docx", "kind": "exclude"}])
-    out = compare_docs.compare(WORLD, args)
+    out = compare_docs.compare(WORLD, args, scope_paths=scope_sel.ALL)
     assert out["status"] == "needs_disambiguation" and "ZZsysB/ZZx.docx" not in out["candidates"]
     assert "SECRETBODY" not in json.dumps(out, ensure_ascii=False)
-    pair = compare_docs.compare(WORLD, {"left_doc_id": "ZZsysA/ZZx.docx", "right_doc_id": "ZZsysB/ZZx.docx"})
+    pair = compare_docs.compare(WORLD, {"left_doc_id": "ZZsysA/ZZx.docx", "right_doc_id": "ZZsysB/ZZx.docx"}, scope_paths=scope_sel.ALL)
     assert "error" in pair and "diff" not in pair
     res = _run("compare_documents", args)
     assert "SECRETBODY" not in json.dumps(res, ensure_ascii=False)

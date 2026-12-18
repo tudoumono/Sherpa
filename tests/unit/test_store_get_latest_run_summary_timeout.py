@@ -62,7 +62,7 @@ def test_get_latest_run_summary_select_excludes_source_doc_ids(monkeypatch):
 
 def test_get_latest_run_summary_without_timeout_args_passes_no_extra_kwargs(monkeypatch):
     """省略時（既定 None）は connect_timeout を一切渡さず、SET LOCAL statement_timeout も発行しない
-    ——既存呼び出し元（`routers/worlds.py::_ingest_summary`）は無変更。"""
+    ——既存呼び出し元（`routers/world_admin/run_summary.py::_ingest_summary`）は無変更。"""
     fake, seen_kwargs = _patch(monkeypatch)
     store_ingest.get_latest_run_summary("w1")
     assert seen_kwargs == {}

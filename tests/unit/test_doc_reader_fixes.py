@@ -13,10 +13,10 @@ os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 import openpyxl
 import pytest
 
-from sherpa import doc_readers as DR
-from sherpa import mcp_server
+from sherpa.original_read import xlsx_extras, xlsx, pdf_text, page_spec
+from sherpa import mcp_result_clip
 from sherpa.agentic_search import _redact
-from sherpa.parts.read import tools as RT
+from sherpa.parts.read.kb_tools import reader_finish
 from sherpa.providers.codex import usage as codex_usage
 
 BEGIN = "-----BEGIN RSA PRIVATE KEY-----"
@@ -93,8 +93,8 @@ def _wide_row_xlsx(path: Path, cell_chars: int, cols: int = 50) -> None:
 def test_xlsx_range_row_larger_than_budget_returns_leading_columns_not_empty_rows(tmp):
     p = tmp / "wide.xlsx"
     _wide_row_xlsx(p, cell_chars=1200)  # 1 行 60KB 超
-    raw = DR.xlsx_range(_open(p), "大")
-    out = RT._finish_reader_result("xlsx_range", raw, "wide.xlsx", 30000)
+    raw = xlsx.xlsx_range(_open(p), "大")
+    out = reader_finish._finish_reader_result("xlsx_range", raw, "wide.xlsx", 30000)
     assert "error" not in out and _size(out) <= 30000
     assert len(out["rows"]) == 1 and 0 < len(out["rows"][0]) < 50
     assert out["cols_clipped"] is True and out["truncated"] is True and out["byte_clipped"] is True
@@ -112,15 +112,15 @@ def test_xlsx_range_cols_clipped_keeps_display_for_window_starting_right_of_a(tm
         if c % 2:
             ws.cell(1, c).number_format = "0.0%"
     wb.save(p)
-    raw = DR.xlsx_range(_open(p), "大", range_a1="N1:AQ1")
-    out = RT._finish_reader_result("xlsx_range", raw, "disp.xlsx", 30000)
+    raw = xlsx.xlsx_range(_open(p), "大", range_a1="N1:AQ1")
+    out = reader_finish._finish_reader_result("xlsx_range", raw, "disp.xlsx", 30000)
     assert out["cols_clipped"] is True and len(out["display"]) == len(out["rows"][0]) // 2
 
 
 def test_xlsx_range_single_cell_larger_than_budget_is_an_error_not_empty_rows(tmp):
     p = tmp / "huge.xlsx"
     _wide_row_xlsx(p, cell_chars=32000, cols=2)
-    out = RT._finish_reader_result("xlsx_range", DR.xlsx_range(_open(p), "大"), "huge.xlsx", 30000)
+    out = reader_finish._finish_reader_result("xlsx_range", xlsx.xlsx_range(_open(p), "大"), "huge.xlsx", 30000)
     assert out.get("error") and "rows" not in out
 
 
@@ -129,8 +129,8 @@ def test_xlsx_range_single_cell_larger_than_budget_is_an_error_not_empty_rows(tm
 def test_reader_result_has_no_duplicate_text_and_fits_budget(tmp):
     p = tmp / "t.pdf"
     _pdf(p, [{"lines": ["x" * 200] * 150, "font": 1, "leading": 4} for _ in range(3)])
-    raw = DR.pdf_pages(_open(p), pages="1-3")
-    out = RT._finish_reader_result("pdf_pages", raw, "t.pdf", 12000)
+    raw = pdf_text.pdf_pages(_open(p), pages="1-3")
+    out = reader_finish._finish_reader_result("pdf_pages", raw, "t.pdf", 12000)
     assert "text" not in out and out["doc_id"] == "t.pdf" and out["locator"].startswith("pages[")
     assert _size(out) <= 12000 and out["truncated"] is True and out["byte_clipped"] is True
 
@@ -138,13 +138,13 @@ def test_reader_result_has_no_duplicate_text_and_fits_budget(tmp):
 def test_mcp_reader_tools_use_the_smaller_reader_budget(monkeypatch):
     monkeypatch.setenv("SHERPA_MCP_TOOL_BUDGET_BYTES", "65536")
     monkeypatch.setenv("SHERPA_MCP_READER_BUDGET_BYTES", "30000")
-    assert mcp_server._tool_budget_bytes("pdf_pages") == 30000
-    assert mcp_server._tool_budget_bytes("xlsx_range") == 30000
-    assert mcp_server._tool_budget_bytes("read_doc") == 30000
-    assert mcp_server._tool_budget_bytes("read_around") == 30000
-    assert mcp_server._tool_budget_bytes("ripgrep_search") == 65536
+    assert mcp_result_clip._tool_budget_bytes("pdf_pages") == 30000
+    assert mcp_result_clip._tool_budget_bytes("xlsx_range") == 30000
+    assert mcp_result_clip._tool_budget_bytes("read_doc") == 30000
+    assert mcp_result_clip._tool_budget_bytes("read_around") == 30000
+    assert mcp_result_clip._tool_budget_bytes("ripgrep_search") == 65536
     monkeypatch.delenv("SHERPA_MCP_READER_BUDGET_BYTES")
-    assert mcp_server._tool_budget_bytes("pdf_pages") == 65536
+    assert mcp_result_clip._tool_budget_bytes("pdf_pages") == 65536
 
 
 def test_codex_reader_budget_stays_under_codex_cut():
@@ -157,19 +157,19 @@ def test_codex_reader_budget_stays_under_codex_cut():
 def test_pdf_pages_text_offset_continues_a_long_page(tmp):
     p = tmp / "long.pdf"
     _pdf(p, [{"lines": ["abcdefghij" * 20] * 150, "font": 1, "leading": 4}, {"lines": ["second"]}])
-    first = DR.pdf_pages(_open(p), pages="1")["pages"][0]
+    first = pdf_text.pdf_pages(_open(p), pages="1")["pages"][0]
     assert first["text_truncated"] is True and first["next_text_offset"] == len(first["text"]) == 20000
-    rest = DR.pdf_pages(_open(p), pages="1", text_offset=first["next_text_offset"])["pages"][0]
+    rest = pdf_text.pdf_pages(_open(p), pages="1", text_offset=first["next_text_offset"])["pages"][0]
     full = first["text"] + rest["text"]
     assert rest["text_offset"] == 20000 and "text_truncated" not in rest
     assert len(full.replace("\n", "")) == 30000
-    assert "error" in DR.pdf_pages(_open(p), pages="1-2", text_offset=5)
+    assert "error" in pdf_text.pdf_pages(_open(p), pages="1-2", text_offset=5)
 
 
 def test_pdf_pages_tells_scan_from_blank_and_counts_images(tmp):
     p = tmp / "mix.pdf"
     _pdf(p, [{"lines": ["hello"], "image": True}, {"image": True}, {}, {"rect": True}])
-    pages = {pg["no"]: pg for pg in DR.pdf_pages(_open(p), pages="1-4")["pages"]}
+    pages = {pg["no"]: pg for pg in pdf_text.pdf_pages(_open(p), pages="1-4")["pages"]}
     assert pages[1]["image_count"] == 1 and "no_text_layer" not in pages[1]
     assert pages[2]["no_text_layer"] and pages[2]["image_count"] == 1 and "画像あり" in pages[2]["note"]
     assert pages[3]["no_text_layer"] and pages[3]["blank"] is True and "白紙" in pages[3]["note"]
@@ -193,7 +193,7 @@ def test_pdf_pages_lookback_is_skipped_when_earlier_pages_have_no_key_marker(tmp
     p = tmp / "many.pdf"
     _pdf(p, [{"lines": [f"page {i}"]} for i in range(1, 61)])
     calls = _count_extract(monkeypatch)
-    r = DR.pdf_pages(_open(p), pages="55", clean=_redact)
+    r = pdf_text.pdf_pages(_open(p), pages="55", clean=_redact)
     assert [pg["text"] for pg in r["pages"]] == ["page 55"]
     assert calls == [55]
 
@@ -204,7 +204,7 @@ def test_pdf_pages_lookback_still_tracks_a_key_block_started_earlier(tmp, monkey
     pages[9] = {"lines": ["-----BEGIN RSA PRIVATE KEY-----", "MIIEabc"]}
     _pdf(p, pages)
     calls = _count_extract(monkeypatch)
-    r = DR.pdf_pages(_open(p), pages="55", clean=_redact)
+    r = pdf_text.pdf_pages(_open(p), pages="55", clean=_redact)
     assert r["pages"][0]["text"] == "[REDACTED]"
     assert calls == [10, 55]  # 記号のあるページと選択ページだけ抽出し、記号の無い先読みページは省く
 
@@ -212,9 +212,9 @@ def test_pdf_pages_lookback_still_tracks_a_key_block_started_earlier(tmp, monkey
 # ===== ページ指定・range =====
 
 def test_partial_page_range_is_not_reported_as_ignored():
-    nos, trunc, err, notes = DR._resolve_pages("11-30", 25, "1-10", 10, 20)
+    nos, trunc, err, notes = page_spec._resolve_pages("11-30", 25, "1-10", 10, 20)
     assert nos == list(range(11, 26)) and err is None and "pages_ignored" not in notes
-    _nos, _t, _e, notes = DR._resolve_pages("1,30-40", 25, "1-10", 10, 20)
+    _nos, _t, _e, notes = page_spec._resolve_pages("1,30-40", 25, "1-10", 10, 20)
     assert notes["pages_ignored"] == ["30-40"]
 
 
@@ -231,8 +231,8 @@ def _simple_xlsx(path: Path) -> None:
 def test_xlsx_range_rejects_zero_based_range_and_normalizes_reversed(tmp):
     p = tmp / "a.xlsx"
     _simple_xlsx(p)
-    assert DR.xlsx_range(_open(p), "S", "A0:B2") == {"error": "range が不正です"}
-    r = DR.xlsx_range(_open(p), "S", "C3:A1")
+    assert xlsx.xlsx_range(_open(p), "S", "A0:B2") == {"error": "range が不正です"}
+    r = xlsx.xlsx_range(_open(p), "S", "C3:A1")
     assert r["range"] == "A1:C3" and len(r["rows"]) == 3 and r["rows"][0] == ["11", "12", "13"]
 
 
@@ -261,14 +261,14 @@ def _layout_xlsx(path: Path) -> None:
 def test_xlsx_sheets_marks_hidden_sheet(tmp):
     p = tmp / "l.xlsx"
     _layout_xlsx(p)
-    sheets = {s["name"]: s for s in DR.xlsx_sheets(_open(p))["sheets"]}
+    sheets = {s["name"]: s for s in xlsx.xlsx_sheets(_open(p))["sheets"]}
     assert sheets["前年度"]["hidden"] is True and "hidden" not in sheets["予算"]
 
 
 def test_xlsx_range_reports_hidden_merged_and_display_without_changing_values(tmp):
     p = tmp / "l.xlsx"
     _layout_xlsx(p)
-    r = DR.xlsx_range(_open(p), "予算", "A1:E4")
+    r = xlsx.xlsx_range(_open(p), "予算", "A1:E4")
     assert r["hidden_rows"] == [4] and r["hidden_cols"] == ["E"] and r["merged"] == ["A1:C1"]
     assert r["rows"][1][1] == "0.125" and r["rows"][3] == ["非表示行", "940", "", "", ""]  # 値は従来どおり返す
     assert r["display"]["B2"] == "12.5%" and r["display"]["B3"] == "2019/7/1"
@@ -276,17 +276,17 @@ def test_xlsx_range_reports_hidden_merged_and_display_without_changing_values(tm
     assert "D2" in r["display"] or "D2" in r["display_format"]
     assert "sheet_hidden" not in r
     # 2 回目（キャッシュ命中）でも同じ・読み位置が狂わない
-    assert DR.xlsx_range(_open(p), "予算", "A1:E4") == r
-    assert DR.xlsx_range(_open(p), "前年度", "A1:A1")["sheet_hidden"] is True
+    assert xlsx.xlsx_range(_open(p), "予算", "A1:E4") == r
+    assert xlsx.xlsx_range(_open(p), "前年度", "A1:A1")["sheet_hidden"] is True
 
 
 @pytest.mark.parametrize("chunk", [1 << 20, 97, 7])
 def test_xlsx_layout_scan_is_the_same_for_any_chunk_size(tmp, monkeypatch, chunk):
     """シート XML を小さな塊で読んでも（タグや行が塊をまたいでも）同じ結果。"""
-    monkeypatch.setattr(DR, "_LAYOUT_CHUNK_BYTES", chunk)
+    monkeypatch.setattr(xlsx_extras, "_LAYOUT_CHUNK_BYTES", chunk)
     p = tmp / "l.xlsx"
     _layout_xlsx(p)
-    r = DR.xlsx_range(_open(p), "予算", "A1:E4")
+    r = xlsx.xlsx_range(_open(p), "予算", "A1:E4")
     assert r["hidden_rows"] == [4] and r["hidden_cols"] == ["E"] and r["merged"] == ["A1:C1"]
     assert r["display"]["B2"] == "12.5%" and r["display"]["B3"] == "2019/7/1"
 
@@ -294,13 +294,14 @@ def test_xlsx_layout_scan_is_the_same_for_any_chunk_size(tmp, monkeypatch, chunk
 def test_xlsx_range_row_clip_drops_extras_of_removed_rows():
     result = {"sheet": "S", "range": "A1:B50", "rows": [[f"v{r}" * 100, "x"] for r in range(50)], "truncated": False,
               "hidden_rows": [2, 40], "display": {"B1": "1%", "B45": "2%"}, "merged": ["A1:B1", "A44:B44"]}
-    out = RT._finish_reader_result("xlsx_range", result, "a.xlsx", 8192)
+    out = reader_finish._finish_reader_result("xlsx_range", result, "a.xlsx", 8192)
     n = len(out["rows"])
     assert 0 < n < 40 and out["hidden_rows"] == [2] and out["display"] == {"B1": "1%"} and out["merged"] == ["A1:B1"]
 
 
 # ===== xlsx_range: 切り詰めた続きを最後まで読める =====
 
+@pytest.mark.slow
 def test_xlsx_range_continuation_ranges_read_every_cell_beyond_50_cols_and_200_rows(tmp):
     from openpyxl.utils.cell import range_boundaries
     p = tmp / "wide.xlsx"
@@ -320,9 +321,9 @@ def test_xlsx_range_continuation_ranges_read_every_cell_beyond_50_cols_and_200_r
         guard += 1
         assert guard < 200
         rng = todo.pop()
-        raw = DR.xlsx_range(_open(p), "S", rng, max_rows=5000, max_cols=1000, budget_chars=3000) if rng else \
-            DR.xlsx_range(_open(p), "S", budget_chars=3000)
-        out = RT._finish_reader_result("xlsx_range", raw, "wide.xlsx", 6000)
+        raw = xlsx.xlsx_range(_open(p), "S", rng, max_rows=5000, max_cols=1000, budget_chars=3000) if rng else \
+            xlsx.xlsx_range(_open(p), "S", budget_chars=3000)
+        out = reader_finish._finish_reader_result("xlsx_range", raw, "wide.xlsx", 6000)
         assert "error" not in out and _size(out) <= 6000
         c0, r0, _c1, _r1 = range_boundaries(out["range"])
         for i, row in enumerate(out["rows"]):
@@ -336,17 +337,17 @@ def test_xlsx_range_continuation_ranges_read_every_cell_beyond_50_cols_and_200_r
 def test_xlsx_range_has_no_continuation_when_everything_is_returned(tmp):
     p = tmp / "small.xlsx"
     _wide_row_xlsx(p, cell_chars=5, cols=3)
-    out = RT._finish_reader_result("xlsx_range", DR.xlsx_range(_open(p), "大"), "small.xlsx", 30000)
+    out = reader_finish._finish_reader_result("xlsx_range", xlsx.xlsx_range(_open(p), "大"), "small.xlsx", 30000)
     assert "next_range" not in out and "next_cols_range" not in out and out["truncated"] is False
 
 
 def test_xlsx_range_first_row_columns_result_survives_mcp_clip_with_next_cols_range(tmp):
     p = tmp / "mid.xlsx"
     _wide_row_xlsx(p, cell_chars=46, cols=120)
-    raw = DR.xlsx_range(_open(p), "大", "A1:DP1", max_rows=5000, max_cols=120)
-    out = RT._finish_reader_result("xlsx_range", raw, "mid.xlsx", 3000)
+    raw = xlsx.xlsx_range(_open(p), "大", "A1:DP1", max_rows=5000, max_cols=120)
+    out = reader_finish._finish_reader_result("xlsx_range", raw, "mid.xlsx", 3000)
     assert _size(out) <= 3000 and out["cols_clipped"] is True and out.get("next_cols_range")
-    clipped, was_clipped = mcp_server._clip_tool_result(out, name="xlsx_range", args={})
+    clipped, was_clipped = mcp_result_clip._clip_tool_result(out, name="xlsx_range", args={})
     assert not was_clipped and clipped["next_cols_range"] == out["next_cols_range"]
 
 
@@ -359,5 +360,5 @@ def test_xlsx_range_sparse_wide_sheet_stops_early_instead_of_stacking_empty_cell
         ws.cell(r, 1, "a")
         ws.cell(r, 700, "z")
     wb.save(p)
-    out = DR.xlsx_range(_open(p), "S", max_rows=5000, max_cols=1000, budget_chars=3000)
+    out = xlsx.xlsx_range(_open(p), "S", max_rows=5000, max_cols=1000, budget_chars=3000)
     assert len(out["rows"]) < 20 and out["next_range"]

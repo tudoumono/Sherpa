@@ -1,0 +1,512 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "neighbors": [],
+     "unverified": {
+      "cards": 1
+     },
+     "excluded": {
+      "data_items": 1
+     },
+     "truncated": true,
+     "count": 4,
+     "next_offset": 1,
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "card_cap",
+        "stage": "cards"
+       }
+      ],
+      "omitted": 3,
+      "depth": {
+       "requested": 4,
+       "truncated": null
+      }
+     },
+     "unresolved": {
+      "available": true,
+      "items": [
+       {
+        "path": "sysA/src/calc.cbl",
+        "name": "CALCFEE",
+        "reason": "unresolved",
+        "line": 3,
+        "kind": "CALL"
+       }
+      ],
+      "omitted": 0
+     }
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "neighbors": [
+      {
+       "name": "SUBPGM",
+       "role": "実装",
+       "category": "ソース",
+       "path": [
+        "CALCFEE",
+        "SUBPGM"
+       ],
+       "distance": 1,
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "SUBPGM",
+         "doc": "sysA/src/calc.cbl",
+         "via": "call",
+         "line": 3,
+         "sources": [
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          },
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          },
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          }
+         ],
+         "sources_overflow_count": 3
+        }
+       ]
+      }
+     ],
+     "offset": 1,
+     "excluded": {
+      "data_items": 1
+     },
+     "truncated": true,
+     "count": 4,
+     "next_offset": 2,
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "card_cap",
+        "stage": "cards"
+       }
+      ],
+      "omitted": 2,
+      "depth": {
+       "requested": 4,
+       "truncated": null
+      }
+     },
+     "unresolved": {
+      "available": true,
+      "items": [
+       {
+        "path": "sysA/src/calc.cbl",
+        "name": "CALCFEE",
+        "reason": "unresolved",
+        "line": 3,
+        "kind": "CALL"
+       }
+      ],
+      "omitted": 0
+     }
+    },
+    [
+     "sysA/src/calc.cbl"
+    ],
+    [],
+    [
+     {
+      "name": "SUBPGM",
+      "label": "Module",
+      "category": "ソース",
+      "role": "実装",
+      "distance": 1,
+      "path": [
+       "CALCFEE",
+       "SUBPGM"
+      ],
+      "source": "graph",
+      "evidence": {
+       "edges": [
+        {
+         "type": "INVOKES",
+         "from": "CALCFEE",
+         "to": "SUBPGM",
+         "doc": "sysA/src/calc.cbl",
+         "line": 3,
+         "via": "call",
+         "sources": [
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          },
+          {
+           "doc_id": "消えた/旧.cbl",
+           "line": 1
+          },
+          {
+           "file": "sysA/docs/secret.env"
+          },
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          },
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          },
+          {
+           "doc_id": "sysA/src/calc.cbl",
+           "line": 3,
+           "evidence_text": "CALL 'SUBPGM'"
+          }
+         ],
+         "sources_overflow_count": 2
+        }
+       ],
+       "grep": []
+      },
+      "cid": "Module:SUBPGM",
+      "_verified_doc_ids": [
+       "sysA/src/calc.cbl"
+      ]
+     }
+    ]
+   ]
+  },
+  {
+   "ret": [
+    {
+     "neighbors": [],
+     "unverified": {
+      "cards": 1
+     },
+     "excluded": {
+      "data_items": 1
+     },
+     "truncated": true,
+     "count": 4,
+     "next_offset": 1,
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "card_cap",
+        "stage": "cards"
+       }
+      ],
+      "omitted": 3,
+      "depth": {
+       "requested": 4,
+       "truncated": null
+      }
+     },
+     "unresolved": {
+      "available": true,
+      "items": [
+       {
+        "path": "sysA/src/calc.cbl",
+        "name": "CALCFEE",
+        "reason": "unresolved",
+        "line": 3,
+        "kind": "CALL"
+       }
+      ],
+      "omitted": 0
+     }
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…c849aebe",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (a:Entity) …a5fd9627",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm MATCH (a:Enti…64916065",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "view": null,
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) WITH m AS gm, m OPTIONAL MATCH (n:E…033b6c1e",
+   {
+    "cap": 50,
+    "names": [
+     "calcfee"
+    ],
+    "prefixes": [],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…c849aebe",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (a:Entity) …a5fd9627",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm MATCH (a:Enti…64916065",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "view": null,
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) WITH m AS gm, m OPTIONAL MATCH (n:E…033b6c1e",
+   {
+    "cap": 50,
+    "names": [
+     "calcfee"
+    ],
+    "prefixes": [],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…c849aebe",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (a:Entity) …a5fd9627",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm MATCH (a:Enti…64916065",
+   {
+    "anchors": [
+     "Module:CALCFEE"
+    ],
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "view": null,
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) WITH m AS gm, m OPTIONAL MATCH (n:E…033b6c1e",
+   {
+    "cap": 50,
+    "names": [
+     "calcfee"
+    ],
+    "prefixes": [],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ]
+ ],
+ "logs": []
+}

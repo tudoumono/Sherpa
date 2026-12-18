@@ -1,0 +1,49 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "error": "管理者が検索から外している資料です",
+     "error_code": "path_excluded"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "o/循環.pdf",
+     "total_pages": 3,
+     "has_bookmarks": true,
+     "count": 2,
+     "bookmarks": [
+      {
+       "level": 1,
+       "title": "A",
+       "page": 1
+      },
+      {
+       "level": 1,
+       "title": "B",
+       "page": 2
+      }
+     ],
+     "truncated": false
+    },
+    [
+     "o/循環.pdf"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

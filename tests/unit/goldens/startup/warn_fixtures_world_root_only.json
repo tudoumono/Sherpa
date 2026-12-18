@@ -1,0 +1,37 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT world_id, root_path, label, storage_mode, last_sig, last_synced_at, last_doc_count, created_at, updated_at FROM worlds WHERE kb_id=%s ORDER BY world_id",
+   [
+    "global"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n!! DEV/TEST MODE: fixtures（架空 golden コーパス）に到達し得る設定です。\n!!   理由: 登録 world 'w-fx' の root_path が fixtures を指す\n!! これはテスト/開発専用です。本番環境では絶対に設定しないでください（本番非参照）。\n!! 本番起動は `make serve`（フラグ無し・SHERPA_ENV=production）を使用してください。\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

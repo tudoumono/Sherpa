@@ -28,6 +28,7 @@ __pycache__/
 venv/
 # OCR 用の隔離 venv（コアと numpy が両立しないため別建て・requirements-ocr.txt から再作成できる）
 .venv-ocr/
+.venv-mcp/
 
 # Node/build outputs（make dist の本番配布 tarball も dist/ 配下＝git に上げない）
 node_modules/
@@ -36,6 +37,8 @@ build/
 coverage/
 # 固定版 Codex CLI の導入先（scripts/codex_install.sh が生成・展開先ごとに異なるので追跡しない）
 tools/codex/
+# Chromium の置き場（閉域キットの導入が展開する・PDF/PPTX の書き出し用）
+tools/ms-playwright/
 # pytest-cov のローカル成果物（CI と同じ --cov をローカル実行すると生成される）
 .coverage
 

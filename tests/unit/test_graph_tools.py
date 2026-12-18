@@ -7,13 +7,14 @@ from __future__ import annotations
 import os
 
 import pytest
+from sherpa import scope_sel
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
-from sherpa import graph_tools, simple_chat, tool_dispatch  # noqa: E402
+from sherpa import graph_tools, tool_dispatch  # noqa: E402
 
 
 def _run(name, args, layer=None):
-    return tool_dispatch.run_tool(name, args, "v1", None, layer=layer)[0]
+    return tool_dispatch.run_tool(name, args, "v1", scope_sel.ALL, layer=layer)[0]
 
 
 @pytest.mark.parametrize("name,args", [
@@ -86,17 +87,12 @@ def test_fit_to_bytes_drops_related_documents_before_impact():
     assert tiny["related_documents"] == [] and tiny["related_documents_omitted"] == 20 and len(tiny["impact"]) == 3
 
 
-def test_simple_chat_does_not_offer_the_impact_tools():
-    names = {t["function"]["name"] for t in simple_chat._build_tools({"fulltext": True, "graph": True})}
-    assert "graph_neighbors" in names and not (set(graph_tools.TOOL_NAMES) & names)
-
-
 def test_result_summary_survives_conversation_save_and_restore():
     """思考ノードの補足（結果の要約）は、会話の保存の上限（200 文字）で切られず、保存した trace に残る。"""
     import json
     import time
 
-    from sherpa import chat_service, store
+    from sherpa import chat_trace_cap, store
     from sherpa.providers.codex import mcp as codex_mcp
     try:
         store.init_schema()
@@ -106,10 +102,10 @@ def test_result_summary_survives_conversation_save_and_restore():
     data = {"candidates": rows, "count": 5, "coverage": {"complete": False, "limits": [{"kind": "result_cap"}], "omitted": None}}
     item = {"result": {"content": [{"type": "text", "text": json.dumps(data)}]}}
     summary = codex_mcp._graph_tool_summary("graph_resolve", item)
-    assert len(summary) <= codex_mcp.GRAPH_SUMMARY_MAX_CHARS == chat_service._MAX_TRACE_DETAIL_CHARS
+    assert len(summary) <= codex_mcp.GRAPH_SUMMARY_MAX_CHARS == chat_trace_cap._MAX_TRACE_DETAIL_CHARS
     node = {"id": "n1", "kind": "tool", "label": "影響調査の起点を探す", "detail": summary, "status": "done",
             "parent_id": None, "v": 2}
-    trace = chat_service._cap_trace_v2({"n1": node})
+    trace = chat_trace_cap._cap_trace_v2({"n1": node})
     conv = store.create_conversation(user_id=f"unit-s6-{int(time.time() * 1000) % 10**8}", world="v1", title="t")
     saved = store.add_message(conv["id"], "assistant", content="x", trace=trace)
     assert saved["trace"][0]["detail"] == summary and "未完了" in summary
@@ -117,8 +113,8 @@ def test_result_summary_survives_conversation_save_and_restore():
 
 def test_graph_neighbors_edge_view_passes_evidence_but_only_for_verified_documents(monkeypatch):
     """graph_neighbors の辺に via・line・rule・sources を通す。根拠の資料が実在しない・秘匿名なら根拠から除き、件数は足さない。"""
-    from sherpa.parts.read import tools
-    monkeypatch.setattr(tools, "verify_doc_exists", lambda d, w, sp=None: d != "gone.c")
+    from sherpa.parts.read.kb_tools import doc_paths, graph_cards
+    monkeypatch.setattr(doc_paths, "verify_doc_exists", lambda d, w, sp=None: d != "gone.c")
     card = {"evidence": {"edges": [{
         "type": "INVOKES", "from": "A", "to": "B", "doc": "a.c", "line": 4, "via": "call", "rule": "same_dir",
         "sources": [{"via": "call", "doc_id": "a.c", "file": "a.c", "line": 4, "rule": "same_dir"},
@@ -127,7 +123,7 @@ def test_graph_neighbors_edge_view_passes_evidence_but_only_for_verified_documen
                     {"via": "call", "doc_id": "gone.c", "file": "gone.c", "line": 1},
                     {"via": "call", "doc_id": "credentials.c", "file": "credentials.c", "line": 2}],
         "sources_overflow_count": 7}]}, "_verified_doc_ids": ["a.c"]}
-    (e,) = tools._card_edges_view(card, "v1", None)
+    (e,) = graph_cards._card_edges_view(card, "v1", None)
     assert (e["via"], e["line"], e["rule"], e["doc"]) == ("call", 4, "same_dir", "a.c")
     assert e["sources"] == [{"via": "call", "doc_id": "a.c", "file": "a.c", "line": 4, "rule": "same_dir"}]
     assert e["sources_overflow_count"] == 7
@@ -163,9 +159,9 @@ def test_start_lookup_overload_is_an_unfinished_coverage_not_an_internal_error(m
 def test_code_layer_drops_non_source_paths_from_route_evidence_and_unresolved():
     srcs = [{"doc_id": "a/spec.md", "file": "a/spec.md", "line": 1},
             {"doc_id": "a/B.java", "file": "a/B.java", "line": 2, "from_def": {"file": "a/spec.md", "key": "k"}}]
-    assert [s["doc_id"] for s in graph_tools._safe_sources(srcs, None, False)] == ["a/spec.md", "a/B.java"]
-    assert graph_tools._safe_sources(srcs, None, True) == []  # 資料を指す根拠・資料の定義ファイルを持つ根拠は根拠ごと除く
-    assert graph_tools._route_doc("a/spec.md", None, True) is None and graph_tools._route_doc("a/B.java", None, True)
+    assert [s["doc_id"] for s in graph_tools._safe_sources(srcs, scope_sel.ALL, False)] == ["a/spec.md", "a/B.java"]
+    assert graph_tools._safe_sources(srcs, scope_sel.ALL, True) == []  # 資料を指す根拠・資料の定義ファイルを持つ根拠は根拠ごと除く
+    assert graph_tools._route_doc("a/spec.md", scope_sel.ALL, True) is None and graph_tools._route_doc("a/B.java", scope_sel.ALL, True)
 
 
 def test_source_view_is_a_whitelist_and_drops_the_whole_source_when_any_document_fails():

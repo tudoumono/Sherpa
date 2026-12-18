@@ -1,10 +1,9 @@
 """Codex authoring 用サンドボックス機構（permission profile による読取封じ込め・Marp/Chrome バイナリ検出・web_search ポリシー）。
-`mcp.py` の `_mcp_env`・`_toml_str` を直接 import する（依存は一方向 sandbox → mcp）。
+`mcp.py` の `_toml_str` などを直接 import する（依存は一方向 sandbox → mcp）。
 設計: docs/design/safety.md「Codex サンドボックス（permission profile）」
 """
 from __future__ import annotations
 
-import errno
 import os
 import re
 import shutil
@@ -14,9 +13,13 @@ import threading
 import time
 from pathlib import Path
 
-from ... import derived_suffixes, path_rules
+from ... import path_rules
 from ..base import _log
-from .mcp import NETWORK_PASSTHROUGH_ENV, _mcp_env, _toml_str
+from . import fixed_input
+from .mcp_http_turn import http_server_lines
+from .mcp import NETWORK_PASSTHROUGH_ENV, SHELL_ENV_POLICY_LINES, _toml_str
+from .process import _masked_run_dir_path
+from .sandbox_exclude import _derived_read_roots, _exclude_deny_entries, _sensitive_glob_bases, strict_for, turn_deny  # noqa: F401  除外の deny（他の部品がここから引く）
 
 
 # ---- Codex authoring の permission-profile サンドボックス（読取封じ込め）----
@@ -27,7 +30,7 @@ def _codex_sandbox_enabled() -> bool:
 
 
 # 素の Codex モード（管理画面の設定 `codex_mode`）。
-# "standard"＝Sherpa の標準構成・"plain"＝台帳・出力スキーマ・multi_agent・検索/読取ツール一式を外し、Codex 本来の調べ方に任せる。
+# "standard"＝Sherpa の標準構成・"plain"＝台帳・出力スキーマ・検索/読取ツール一式を外し、Codex 本来の調べ方に任せる。
 CODEX_MODES = ("standard", "plain")
 
 
@@ -42,118 +45,34 @@ def codex_mode(system_settings: dict | None = None) -> str:
     return "standard"
 
 
-# `[agents.worker]` の `model` は Codex CLI 自身のモデルカタログ（`codex debug models`）にある値でなければ spawn_agent が解決エラーになる。
-_CODEX_WORKER_MODEL_FALLBACK = "gpt-5.6-sol"
-
-# `[agents].max_concurrent_threads_per_session`。worker/evaluator の同時起動を抑える固定値。
-_CODEX_MAX_CONCURRENT_SUBAGENTS = 2
-
-
-def codex_multi_agent_enabled(*, ollama_base_url: str | None, system_settings: dict | None = None) -> bool:
-    """`[agents.worker]`/`[agents.evaluator]` を有効にするかどうかの唯一の判定。呼び出し元は条件式を複製しない。
-    真になるのは次を全て満たすときだけ:
-      - サンドボックスが有効（`[agents.*]` は per-request の `codex_home` の config.toml に書くため）。
-      - Codex(Ollama) 構成なら常に有効（worker/evaluator の `model` は `_codex_worker_model()` が本体と同じタグへ倒す）。
-      - Codex(OpenAI) 構成では、接続先が既定／Azure、または custom でも `codex_worker_model` が明示設定済み（custom は本体のモデル名を流用できないため必須）。
-    """
-    if not _codex_sandbox_enabled():
-        return False
-    if ollama_base_url is not None:
-        return True
-    if _openai_endpoint_kind(system_settings) == "custom":
-        # `system_settings` は省略可（省略時は DB から読む）。`_openai_endpoint_kind` と同じ解決規則（`llm._openai_endpoint_settings`）を使う。
-        from ... import llm as _llm
-        _resolved = _llm._openai_endpoint_settings(system_settings)
-        return isinstance(_resolved, dict) and bool(
-            str(_resolved.get("codex_worker_model") or "").strip())
-    return True
-
-
-# 役割ファイルの developer_instructions（Codex(Ollama) 構成のみ）。
-_WORKER_ROLE_INSTRUCTIONS = (
-    "あなたは下調べ役です。親から渡された項目について資料とソースを検索・精読し、"
-    "見つけた事実を根拠（資料・箇所）付きで返してください。推測は推測と明記してください。")
-_EVALUATOR_ROLE_INSTRUCTIONS = (
-    "あなたは見直し役です。親の下書きと根拠を別の観点から確かめ、根拠と食い違う主張や"
-    "確かめていない項目を具体的に指摘してください。")
-
-
-def _codex_worker_model(system_settings: dict | None = None, *, main_model: str | None = None,
-                        ollama: bool = False) -> str:
-    """`[agents.worker]` の `model` に使う値。
-    優先順位: ① 管理画面の `codex_worker_model` ② Ollama 構成または Azure 接続で `main_model` が渡されていればそれ ③ それ以外は `_CODEX_WORKER_MODEL_FALLBACK`。
-    """
-    if isinstance(system_settings, dict):
-        configured = system_settings.get("codex_worker_model")
-        if isinstance(configured, str) and configured.strip():
-            return configured.strip()
-    if main_model:
-        if ollama:
-            return main_model
-        from ... import llm as _llm
-        if _llm.openai_endpoint_kind(system_settings) == "azure":
-            return main_model
-    return _CODEX_WORKER_MODEL_FALLBACK
-
-
-def _write_codex_agent_role_configs(codex_home: Path, *, worker_model: str, worker_reasoning: str,
-                                    evaluator_model: str, evaluator_reasoning: str,
-                                    provider_lines: list | None = None) -> tuple[str, str]:
-    """`[agents.worker]`/`[agents.evaluator]` の `config_file` 実体（モデル・推論レベルだけの最小 TOML）を `codex_home/agent-roles/` 配下に書く。戻り値は (worker の絶対パス, evaluator の絶対パス)。
-    `codex_home` は `":root" = "deny"` の外側＝model-shell から不可視。
-    `provider_lines`（省略可）: 親 config.toml と同じ `model_provider` 行。子 Codex が既定の `openai` provider へ出て資料本文が意図しない宛先へ渡らないよう、Azure/custom/Ollama 構成では必ず渡す。
-    """
-    d = codex_home / "agent-roles"
-    d.mkdir(parents=True, exist_ok=True)
-    worker_path = d / "worker.toml"
-    evaluator_path = d / "evaluator.toml"
-    _provider_block = ("\n" + "\n".join(provider_lines) + "\n") if provider_lines else ""
-    # 役割ファイルに developer_instructions が無いと Codex は役割を黙って捨てる（multi_agent が効かない）。全接続先で常に書く。
-    _worker_role = f'developer_instructions = {_toml_str(_WORKER_ROLE_INSTRUCTIONS)}\n'
-    _evaluator_role = f'developer_instructions = {_toml_str(_EVALUATOR_ROLE_INSTRUCTIONS)}\n'
-    worker_path.write_text(
-        f'model = {_toml_str(worker_model)}\n'
-        f'model_reasoning_effort = {_toml_str(worker_reasoning)}\n' + _worker_role + _provider_block,
-        encoding="utf-8")
-    evaluator_path.write_text(
-        f'model = {_toml_str(evaluator_model)}\n'
-        f'model_reasoning_effort = {_toml_str(evaluator_reasoning)}\n' + _evaluator_role + _provider_block,
-        encoding="utf-8")
-    try:
-        legacy_fd = os.open(codex_home / "agents", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    except FileNotFoundError:
-        pass
-    else:
-        try:
-            for name in ("worker.toml", "evaluator.toml"):
-                try:
-                    os.unlink(name, dir_fd=legacy_fd)
-                except FileNotFoundError:
-                    pass
-        finally:
-            os.close(legacy_fd)
-    return str(worker_path), str(evaluator_path)
-
-
 def _kb_read_roots(world: str) -> list:
-    """permission profile に read を許す KB の絶対パス（fixtures か実 world root・無ければ data/kb 全体）。"""
+    """permission profile に read を許す KB の絶対パス（fixtures か実 world root）。
+
+    fixtures の形で資料フォルダが無いときだけ data/kb 全体を返す。実の資料フォルダの root が決まらない
+    （登録の表へ届かない・登録先が無い・解決できない）ときは data/kb 全体へ広げず送出する。
+    """
     from ... import worlds
     repo_root = Path(__file__).resolve().parents[3]
-    roots: list = []
+    if worlds._fixtures():
+        base = repo_root / "fixtures" / "corpus" / world
+        if base.exists():
+            return [str(base.resolve())]
+        return [str((repo_root / "data" / "kb").resolve())]
+    wd = worlds.world_dir(world)
+    if not wd:
+        raise RuntimeError(f"kb_root_unavailable:{world}")
     try:
-        if worlds._fixtures():
-            base = repo_root / "fixtures" / "corpus" / world
-            if base.exists():
-                roots.append(str(base.resolve()))
-        else:
-            wd = worlds.world_dir(world)
-            if wd:
-                roots.append(str(Path(wd).resolve()))
-    except Exception:
-        pass
-    if not roots:
-        roots.append(str((repo_root / "data" / "kb").resolve()))
-    return roots
+        return [str(Path(wd).resolve())]
+    except (OSError, RuntimeError) as e:
+        raise RuntimeError(f"kb_root_unavailable:{world}") from e
+
+
+def _kb_roots_for_deny(world: str) -> list:
+    """deny に使う KB の root（`_kb_read_roots`。root が決まらなければ data/kb 全体＝deny の向きなので広くてよい）。"""
+    try:
+        return _kb_read_roots(world)
+    except RuntimeError:
+        return [str((Path(__file__).resolve().parents[3] / "data" / "kb").resolve())]
 
 
 def _direct_read_roots(world: str) -> list:
@@ -174,41 +93,29 @@ def _direct_read_roots(world: str) -> list:
     return roots
 
 
-def _derived_read_roots(world: str, strict: bool = False) -> dict:
-    """`_direct_read_roots` のうち、派生の md／rag の置き場の絶対パス→層（除外されたファイルの生成物がある場所）。
-    `strict`（除外の設定があるとき）は、置き場の確認を例外を隠さない `lstat` で行い、ENOENT・ENOTDIR 以外の失敗は `RuntimeError`（直読み全体を止める）。
-    そうしないと、read に採った置き場の接尾の列挙を飛ばして、除外のファイルの派生物を読めてしまう。"""
-    from ... import worlds
-
-    out = {}
-    for fn, layer in ((worlds.derived_md_dir, "md"), (worlds.derived_rag_dir, "rag")):
+def _scope_keep(root_r: Path, sel: list) -> list:
+    """`root_r` 配下に実在する選ばれた範囲（相対パス・symlink と root の外は捨てる・親子で選ばれたら親だけ）。"""
+    keep: list = []
+    for sp in sel:
+        cand = root_r / sp
         try:
-            d = fn(world)
-            if strict:
-                try:
-                    present = path_rules.lstat_or_none(d) is not None
-                except OSError as e:
-                    raise RuntimeError(f"derived_roots_failed:{type(e).__name__}") from e
-            else:
-                present = d.exists()
-            if present:
-                out[str(d.resolve())] = layer
-        except OSError:
-            if strict:
-                raise RuntimeError("derived_roots_failed:resolve")
+            cand.resolve().relative_to(root_r)
+        except (OSError, ValueError):
             continue
-    return out
+        if cand.exists() and not cand.is_symlink():
+            keep.append(Path(sp))
+    return [k for k in keep if not any(a != k and a in k.parents for a in keep)]
 
 
 def _scope_deny_entries(roots: list, scope_paths, *, max_entries: int = 2000) -> list:
     """範囲（scope）を permission profile で効かせるための deny 一覧（絶対パス）。
     各 root で、選択された scope パスの経路上にあり、かつ経路上でも選択先でもない兄弟エントリを deny にする。symlink は deny に書かない（bubblewrap が起動に失敗する）。
-    選択された scope が root 配下に無い root は root ごと deny、scope が空なら空リスト。deny 件数が `max_entries` を超える・走査中の OSError は `RuntimeError`（fail-closed＝直読を許可しない）。
+    選択された scope が root 配下に無い root と、未選択（空）のときの全 root は root ごと deny。deny 件数が `max_entries` を超える・走査中の OSError は `RuntimeError`（fail-closed＝直読を許可しない）。
     """
-    from ...scope import normalize_scope_paths
+    from ...scope import is_all, normalize_scope_paths
 
     sel = normalize_scope_paths(scope_paths)
-    if not sel:
+    if is_all(sel):  # 全体は範囲の deny なし
         return []
     out: list = []
 
@@ -216,26 +123,14 @@ def _scope_deny_entries(roots: list, scope_paths, *, max_entries: int = 2000) ->
         raise RuntimeError(f"scope_enum_failed:{reason}")
 
     for root_s in roots:
-        root = Path(root_s)
         try:
-            root_r = root.resolve()
+            root_r = Path(root_s).resolve()
         except OSError as e:
             _fail(type(e).__name__)
-        keep: list = []  # root 配下に実在する scope（相対の PurePath）
-        for sp in sel:
-            cand = root_r / sp
-            try:
-                cand_r = cand.resolve()
-                cand_r.relative_to(root_r)  # `..`／symlink 脱出は捨てる
-            except (OSError, ValueError):
-                continue
-            if cand.exists() and not cand.is_symlink():
-                keep.append(Path(sp))
+        keep = _scope_keep(root_r, sel)
         if not keep:
             out.append(str(root_r))  # 範囲がこの root に無い＝root ごと deny
             continue
-        # 親子で選ばれた scope（A と A/sub）は親だけ残す
-        keep = [k for k in keep if not any(a != k and a in k.parents for a in keep)]
         # 経路上のフォルダ（root, root/a, root/a/b, ...）を重複なく列挙する
         chain_dirs: list = [Path()]
         for k in keep:
@@ -262,63 +157,6 @@ def _scope_deny_entries(roots: list, scope_paths, *, max_entries: int = 2000) ->
     return out
 
 
-def _exclude_deny_entries(roots: list, rules, scope_deny=(), *, max_entries: int = path_rules.DENY_MAX_ENTRIES,
-                          derived_roots=()) -> list:
-    """管理者の除外（`path_rules`）を permission profile で効かせるための deny 一覧（絶対パス）。
-    各 root（原本・派生の md／rag・展開先）で、除外の場所そのもの（フォルダ・ファイル）のうち実在するものを deny にする。除外の対象がファイルと確かめられているときだけ、`derived_roots`（派生の md／rag）で、その層の `<名前><生成物の接尾>`（`derived_suffixes.BY_LAYER`）も deny にする。symlink は書かない（bubblewrap が起動に失敗する）。
-    範囲の deny（`scope_deny`）の配下は、親の deny で読めないため重ねて書かない（子の deny は親が見えない場所を指して起動に失敗するため）。
-    件数が `max_entries` を超える・走査中の OSError は `RuntimeError`（fail-closed＝直読を許可しない）。設定が無ければ空リスト。
-    """
-    paths = list(getattr(rules, "exclude_paths", ()) or ())
-    if not paths:
-        return []
-    denied = [Path(d) for d in scope_deny]
-    # 派生の置き場ごとの接尾（`derived_roots` が {置き場: 層} なら層の分だけ。列なら md・rag の両方の層）
-    layers = derived_roots if isinstance(derived_roots, dict) else {r: None for r in derived_roots}
-    derived = {str(r): (derived_suffixes.BY_LAYER[layer] if layer else derived_suffixes.BY_LAYER["md"] + derived_suffixes.BY_LAYER["rag"])
-               for r, layer in layers.items()}
-    out: list = []
-
-    def _add(cand: Path) -> None:
-        try:
-            st = path_rules.lstat_or_none(cand)  # 例外を隠さない確認（ENOENT・ENOTDIR だけが「無い」）
-            if st is None:
-                return
-            if stat.S_ISLNK(st.st_mode):
-                # 除外の対象（や派生物）が symlink に置き換わった: deny に書けず、リンク先を除外のパス経由で読めてしまうので、直読み全体を止める（fail-closed）
-                raise RuntimeError("exclude_enum_failed:symlink")
-            if cand.resolve() != cand:
-                raise RuntimeError("exclude_enum_failed:symlink")  # 途中の階層が symlink（別名経由）
-        except RuntimeError:
-            raise
-        except OSError as e:
-            if e.errno in (errno.ENOENT, errno.ENOTDIR):
-                return  # 無いと確かめられた
-            # 確かめられない（権限・入出力の失敗）: その対象を deny せずに直読みを許さない（fail-closed）
-            raise RuntimeError(f"exclude_enum_failed:{type(e).__name__}") from e
-        if any(d == cand or d in cand.parents for d in denied):
-            return
-        if str(cand) not in out:
-            out.append(str(cand))
-        if len(out) > max_entries:
-            raise RuntimeError("exclude_enum_failed:max_entries_exceeded")
-
-    for root_s in roots:
-        try:
-            root_r = Path(root_s).resolve()
-        except OSError as e:
-            raise RuntimeError(f"exclude_enum_failed:{type(e).__name__}")
-        for rel in paths:
-            target = root_r.joinpath(*rel.split("/"))
-            _add(target)  # 原本（または派生の同じ場所）
-            # 除外がファイルのとき、派生の置き場（md／rag）にある生成物（`<名前><接尾>`）も deny にする。フォルダ・拡張子の無い名前には当てない
-            if root_s in derived and rel in rules.file_exclude_paths:
-                for sfx in derived[root_s]:
-                    _add(target.parent / (target.name + sfx))
-    kept = [p for p in out if not any(Path(q) in Path(p).parents for q in out)]  # 親の deny があれば子は書かない
-    return sorted(kept)
-
-
 def _venv_root() -> Path | None:
     """app の Python 実行環境（`.venv`）の絶対パス。venv 内で動いているときだけ返し、Codex へ read で見せる（Office ライブラリを使わせる）。それ以外は None。"""
     if sys.prefix != sys.base_prefix:
@@ -327,6 +165,18 @@ def _venv_root() -> Path | None:
         except OSError:
             return None
     return None
+
+
+# read の行に書けない文字（Codex の glob の記号）。
+_READ_META = frozenset("*?[]")
+
+
+def _sensitive_name_globs() -> list:
+    """秘匿の判定（`text_kind.is_sensitive`）と同じデータから、秘匿名に当たるファイル名の glob を作る（大文字・小文字を問わない）。"""
+    from ...ingest import text_kind
+    names = sorted(text_kind._SENSITIVE_NAME_EXACT) + [p + "*" for p in text_kind._SENSITIVE_NAME_PREFIXES]
+    names += ["*" + e for e in sorted(text_kind.SENSITIVE_EXT)]
+    return ["".join(f"[{c.lower()}{c.upper()}]" if c.isalpha() else c for c in n) for n in names]
 
 
 def _enumerate_sensitive(roots: list, *, max_hits: int = 200, max_files: int = 200_000) -> list:
@@ -344,6 +194,8 @@ def _enumerate_sensitive(roots: list, *, max_hits: int = 200, max_files: int = 2
             root_paths.append(Path(r).resolve())
         except OSError as e:
             raise RuntimeError(f"sensitive_enum_failed:{type(e).__name__}")
+        if _READ_META & set(str(r) + str(root_paths[-1])):  # read の行に書けない root は直読みさせない
+            raise RuntimeError("sensitive_enum_failed:read_unsafe_root")
 
     def _fail(reason: str) -> None:
         raise RuntimeError(f"sensitive_enum_failed:{reason}")
@@ -479,8 +331,23 @@ def _marp_bin() -> str | None:
     return None
 
 
+def _app_playwright_dir() -> Path:
+    """アプリのフォルダの Chromium の置き場（`tools/ms-playwright`・閉域キットの導入が入れる）。"""
+    return Path(__file__).resolve().parents[3] / "tools" / "ms-playwright"
+
+
+def _playwright_dirs() -> list[Path]:
+    """Chromium を探す置き場の順: `PLAYWRIGHT_BROWSERS_PATH` → アプリの `tools/ms-playwright` → ホームの `~/.cache/ms-playwright`（Playwright の既定）。"""
+    pw_env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    if pw_env:
+        return [Path(os.path.expanduser(pw_env))]
+    home = Path(os.environ.get("HOME") or os.path.expanduser("~"))
+    return [_app_playwright_dir(), home / ".cache" / "ms-playwright"]
+
+
 def _detect_chrome_path() -> str | None:
-    """CHROME_PATH（PDF/PPTX レンダに必須の Chromium）。既存 env（CHROME_PATH/CHROMIUM_PATH）を尊重し、無ければ Playwright の既存 chromium を自動検出する。見つからなければ None。"""
+    """CHROME_PATH（PDF/PPTX レンダに必須の Chromium）。既存 env（CHROME_PATH/CHROMIUM_PATH）を尊重し、無ければ `_playwright_dirs()` の順に Playwright の chromium を探す。見つからなければ None。
+    守ること: 読めない置き場（systemd の ProtectHome で見えないホームなど）は飛ばす（例外にしない）。"""
     for k in ("CHROME_PATH", "CHROMIUM_PATH"):
         v = os.environ.get(k)
         if v:
@@ -488,20 +355,22 @@ def _detect_chrome_path() -> str | None:
             p = Path(os.path.abspath(os.path.expanduser(v)))
             if p.is_file() and os.access(str(p), os.X_OK):
                 return str(p)
-    home = Path(os.environ.get("HOME") or os.path.expanduser("~"))
-    pw_env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
-    pw_home = Path(os.path.expanduser(pw_env)) if pw_env else home / ".cache" / "ms-playwright"
-    cands = list(pw_home.glob("chromium-*/chrome-linux64/chrome"))
-    cands += pw_home.glob("chromium-*/chrome-mac*/Chromium.app/Contents/MacOS/Chromium")
-    if not cands:
-        return None
 
     def _ver(p: Path) -> int:  # chromium-1228 の数値部で最新を選ぶ
         m = re.search(r"chromium-(\d+)", str(p))
         return int(m.group(1)) if m else -1
 
-    latest = max((c for c in cands if c.is_file() and os.access(str(c), os.X_OK)), key=_ver, default=None)
-    return str(latest) if latest else None
+    for pw_home in _playwright_dirs():
+        try:
+            cands = list(pw_home.glob("chromium-*/chrome-linux64/chrome"))
+            cands += pw_home.glob("chromium-*/chrome-linux/chrome")   # Linux arm64 の Playwright の置き方
+            cands += pw_home.glob("chromium-*/chrome-mac*/Chromium.app/Contents/MacOS/Chromium")
+            latest = max((c for c in cands if c.is_file() and os.access(str(c), os.X_OK)), key=_ver, default=None)
+        except OSError:
+            continue
+        if latest:
+            return str(latest)
+    return None
 
 
 # Codex の機能のうち、資料を Sherpa の外のサービス・画面へ渡せるもの。常に無効にする（ターンの設定・-c の両経路）。
@@ -671,15 +540,6 @@ def _codex_link_dirs() -> list[Path]:
     return out
 
 
-def _codex_launcher_dir() -> Path | None:
-    """macOS で `codex` が symlink（Homebrew Cask 等）のとき、その symlink を置いたフォルダ（`_codex_link_dirs` の最初）。"""
-    exe = shutil.which("codex")
-    if sys.platform != "darwin" or not exe or not Path(exe).is_symlink():
-        return None
-    first = Path(os.path.abspath(exe)).parent
-    return first if first in _codex_link_dirs() else None
-
-
 def _codex_bundled_rg_dir() -> Path | None:
     """Codex の導入先に同梱された ripgrep のフォルダ（`<root>/codex-path` または `vendor/<triple>/codex-path`）。無ければ None。"""
     root = _codex_install_root()
@@ -694,33 +554,8 @@ def _codex_bundled_rg_dir() -> Path | None:
     return None
 
 
-def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
-                                  mcp: bool, world: str, scope_paths,
-                                  web_search_enabled: bool = False,
-                                  ask_disabled: bool = False,
-                                  ollama_base_url: str | None = None,
-                                  system_settings: dict | None = None,
-                                  layer=None,
-                                  direct_read_roots: list | None = None,
-                                  sensitive_deny: list | None = None,
-                                  deny_roots: list | None = None,
-                                  sidecar_path: str | None = None,
-                                  multi_agent: bool = False,
-                                  orchestrator_model: str | None = None,
-                                  extra_mcp_env: dict | None = None,
-                                  rules=None,
-                                  link_auth: bool = True) -> None:
-    """per-request CODEX_HOME に permission profile（＋任意で MCP 設定）を書く。creds は config ファイル内に閉じる（コマンドライン `-c` に出さない）。auth.json は実 home から symlink。
-    `layer`: `_mcp_env` へ転送するだけ。Codex は層の指定を強制せず、層のフィルタは MCP ツール側が担う。
-    `direct_read_roots`: 渡されたとき `kb_roots` の代わりにそれを read する。明示的な空リスト `[]` は「直読は許可しない（MCP のみ）」で、`None`（従来どおり `kb_roots`）と区別する。
-    `sensitive_deny`: 個別 `deny` にする絶対パス（秘匿ファイルと範囲外エントリ）。read 行より後に書き、`_prune_deny_paths` で整形する。
-    `deny_roots`: `direct_read_roots == []` のときに明示 deny する root。
-    `extra_mcp_env`: `_mcp_env` の結果に上書きマージする追加 env（`mcp` が偽なら無視）。
-    `rules`: 1 回の依頼で `turn_prepare` が読んだ管理者の除外の規則（deny の strict の判定と MCP の子へ渡す env に同じものを使う。省略時は読む）。
-    `sidecar_path`: MCP サーバ env に `SHERPA_MCP_SIDECAR` を足す（子の読取記録の唯一の観測経路）。codex_home 配下（`":root" = "deny"` の外側）に置くこと（run_dir 直下は shell が偽の行を書ける）。
-    Python 実行環境（`_venv_root()`）は venv で動いているときだけ常に read で足す。
-    `multi_agent`: 真のとき `[agents]`／`[agents.worker]`／`[agents.evaluator]` を足す（worker の model は `_codex_worker_model`、evaluator は `orchestrator_model`、推論レベルは `reason`）。層の実体は `_write_codex_agent_role_configs` が書く。
-    """
+def _prepare_codex_home(codex_home: Path, ollama_base_url: str | None, link_auth: bool) -> None:
+    """ターン用の CODEX_HOME を 0700 で作り、実 home の auth.json を symlink する。"""
     codex_home.mkdir(parents=True, exist_ok=True)
     try:
         os.chmod(codex_home, 0o700)  # creds を含む CODEX_HOME を同ホスト他プロセス/ユーザから守る
@@ -733,17 +568,26 @@ def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
     real_home = Path(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"))
     src = real_home / "auth.json"
     dst = codex_home / "auth.json"
+    if ollama_base_url is not None:
+        # 守ること: Codex(Ollama) の作業場所に Codex のログイン情報を置かない（前の質問が落ちて残った分も起動の前に消す）。
+        if codex_home.resolve() != real_home.resolve():
+            dst.unlink(missing_ok=True)
+        return
     try:
         # `link_auth=False`（点検用）: 認証ファイルに触れない。
         if link_auth and src.exists() and not dst.exists():
             dst.symlink_to(src.resolve())
     except Exception:
         pass
+
+
+def _endpoint_lines(web_search_enabled: bool, ollama_base_url: str | None,
+                    system_settings: dict | None) -> list[str]:
+    """config.toml の先頭（権限・web 検索・接続先・`[features]`）の行を返す。"""
     lines = [
         'default_permissions = "sherpa-authoring"',
         'approval_policy = "never"',
-        # 作業領域そのものを根にする（上の階層の `.git`・AGENTS.md を探しに行かない）
-        'project_root_markers = []',
+        'project_root_markers = []',  # 作業領域そのものを根にする（上の階層の `.git`・AGENTS.md を探しに行かない）
     ]
     # Codex(OpenAI) 構成のときだけ、実際の接続先が既定以外かを見る。
     _endpoint_kind = "openai" if ollama_base_url else _openai_endpoint_kind(system_settings)
@@ -754,21 +598,23 @@ def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
         lines.append(f'web_search = {_toml_str(_ws_value)}')
     if not ollama_base_url:  # Codex(OpenAI)（Azure 含む）構成だけ回答を省略させない。ローカルモデルは verbosity を持たない
         lines.append('model_verbosity = "high"')
-    # role config（worker/evaluator）にも同じ provider 行を書けるよう控える（`None`＝既定 OpenAI）。
-    _role_provider_lines: list | None = None
     if ollama_base_url:  # Codex(Ollama) 構成のときだけ接続先を差し替える
-        _role_provider_lines = _ollama_provider_lines(ollama_base_url)
-        lines += _role_provider_lines
+        lines += _ollama_provider_lines(ollama_base_url)
     elif _endpoint_kind != "openai":  # Codex(OpenAI) 構成で接続先が Azure 等のときだけ
         from ... import llm as _llm
         # kind・base_url・auth_header・api_version はすべて同じ `system_settings` から読む。
-        _role_provider_lines = _openai_compat_provider_lines(
+        lines += _openai_compat_provider_lines(
             _openai_compat_base_url(system_settings),
             api_version=_llm.openai_api_version(system_settings) or None,
             auth_header=_llm.openai_auth_header_style(system_settings))
-        lines += _role_provider_lines
-    lines += ['', '[features]'] + [f'{f} = false' for f in EXTERNAL_FEATURES_OFF]
-    lines += [
+    lines += SHELL_ENV_POLICY_LINES + ['', '[features]'] + [f'{f} = false' for f in EXTERNAL_FEATURES_OFF]
+    return lines
+
+
+def _filesystem_lines(kb_roots: list, world: str, rules, direct_read_roots: list | None,
+                      sensitive_deny: list | None, deny_roots: list | None) -> list[str]:
+    """`[permissions.sherpa-authoring]` の行（読む root・deny・作業領域の書込・ネットワーク遮断）を返す。"""
+    lines = [
         '',
         '[permissions.sherpa-authoring]',
         'extends = ":workspace"',
@@ -801,16 +647,14 @@ def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
     else:
         _all_roots = _read_roots + ([str(_venv)] if _venv is not None else [])
         # read 行より後＝範囲外の兄弟・秘匿ファイルは個別 deny（具体パスほど優先）。整形は `_prune_deny_paths`。
-        try:
-            # 除外の設定がある資料フォルダでは deny をすべて strict に整形する（`rules` は 1 回の依頼で読んだものを使い、読み直さない）
-            _strict = bool((rules if rules is not None else path_rules.rules_for(world)).exclude_paths)
-        except path_rules.PathRulesUnavailable:
-            _strict = True
-        _deny_lines = _prune_deny_paths(list(sensitive_deny or []), _all_roots, strict=_strict)
+        _deny_lines = _prune_deny_paths(list(sensitive_deny or []), _all_roots, strict=strict_for(world, rules))  # 除外の設定がある資料フォルダでは strict（`rules` は 1 回の依頼で読んだものを使い、読み直さない）
         _deny_set = set(_deny_lines)
         for r in _all_roots:  # root ごと deny する root には read 行を書かない
             if r not in _deny_set:
                 lines.append(f'{_toml_str(r)} = "read"')
+        _bases = _sensitive_glob_bases([r for r in _read_roots if r not in _deny_set], kb_roots, world)
+        for b in _bases:  # ターンの間に置かれた秘匿ファイルも読ませない（実在を見ないので `_prune_deny_paths` に通さない）
+            lines += [f'{_toml_str(b + "/**/" + g)} = "deny"' for g in _sensitive_name_globs()]
         for p in _deny_lines:
             lines.append(f'{_toml_str(p)} = "deny"')
     lines += [
@@ -821,49 +665,18 @@ def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
         '[permissions.sherpa-authoring.network]',
         'enabled = false',  # model-shell の egress 遮断
     ]
-    if mcp:
-        py = sys.executable or "python3"
-        menv = _mcp_env(world, scope_paths, ask_disabled, layer=layer, rules=rules)
-        if extra_mcp_env:
-            menv.update(extra_mcp_env)
-        if sidecar_path:
-            # 子エージェント（mcp_servers.sherpa を継承する）も同じサイドカーへ書く。
-            menv["SHERPA_MCP_SIDECAR"] = str(sidecar_path)
-        # クリーン env 下でも MCP サブプロセスが動くよう PATH/PYTHONPATH を補う。
-        menv.setdefault("PATH", os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"))
-        menv.setdefault("PYTHONPATH", str(Path(__file__).resolve().parents[3]))
-        env_toml = "{" + ", ".join(f"{k} = {_toml_str(v)}" for k, v in menv.items()) + "}"
-        lines += [
-            '',
-            '[mcp_servers.sherpa]',
-            f'command = {_toml_str(py)}',
-            'args = ["-m", "sherpa.mcp_server"]',
-            'default_tools_approval_mode = "approve"',
-            f'env = {env_toml}',
-        ]
-    if multi_agent:
-        # `main_model=orchestrator_model`: Ollama／Azure で worker 未設定のとき本体と同じモデルへ倒す。
-        _worker_model = _codex_worker_model(
-            system_settings, main_model=orchestrator_model, ollama=bool(ollama_base_url))
-        _worker_path, _evaluator_path = _write_codex_agent_role_configs(
-            codex_home, worker_model=_worker_model, worker_reasoning="medium",
-            evaluator_model=orchestrator_model or _worker_model, evaluator_reasoning=reason,
-            provider_lines=_role_provider_lines)
-        lines += [
-            '',
-            '[agents]',
-            f'default_subagent_model = {_toml_str(_worker_model)}',
-            'default_subagent_reasoning_effort = "medium"',
-            f'max_concurrent_threads_per_session = {_CODEX_MAX_CONCURRENT_SUBAGENTS}',
-            '',
-            '[agents.worker]',
-            'description = "資料の検索・精読と一次判断だけを担当。最終回答は書かない。"',
-            f'config_file = {_toml_str(_worker_path)}',
-            '',
-            '[agents.evaluator]',
-            'description = "根拠と一次判断を別観点で査読し、反証・条件例外・回答漏れ・未探索の範囲を返す。書き直さない。"',
-            f'config_file = {_toml_str(_evaluator_path)}',
-        ]
+    return lines
+
+
+def _mcp_server_lines(mcp_http) -> list[str]:
+    """`[mcp_servers.sherpa]` の行（HTTP の窓口）を返す。窓口の鍵（`mcp_http`）が無ければ書かずに止める。"""
+    if mcp_http is None:
+        raise ValueError("mcp_http is required when mcp is enabled")
+    return http_server_lines(mcp_http)
+
+
+def _write_config_toml(codex_home: Path, lines: list[str]) -> None:
+    """`config.toml` を 0600・排他で書く。"""
     cfg = codex_home / "config.toml"
     # creds を含むため 0600 で書く（O_CREAT|O_EXCL|O_NOFOLLOW）。
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
@@ -873,6 +686,34 @@ def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
         os.write(fd, ("\n".join(lines) + "\n").encode("utf-8"))
     finally:
         os.close(fd)
+
+
+def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
+                                  mcp: bool, world: str, scope_paths,
+                                  web_search_enabled: bool = False,
+                                  ask_disabled: bool = False,
+                                  ollama_base_url: str | None = None,
+                                  system_settings: dict | None = None,
+                                  direct_read_roots: list | None = None,
+                                  sensitive_deny: list | None = None,
+                                  deny_roots: list | None = None,
+                                  rules=None, link_auth: bool = True, mcp_http=None) -> None:
+    """per-request CODEX_HOME に permission profile（＋任意で MCP 設定）を書く。creds は config ファイル内に閉じる（コマンドライン `-c` に出さない）。auth.json は実 home から symlink。
+    `reason`・`scope_paths`・`ask_disabled`: 使わない（推論の強さは `-c` で渡し、範囲・質問の無効化は窓口の鍵の文脈が持つ）。
+    `direct_read_roots`: 渡されたとき `kb_roots` の代わりにそれを read する。明示的な空リスト `[]` は「直読は許可しない（MCP のみ）」で、`None`（従来どおり `kb_roots`）と区別する。
+    `sensitive_deny`: 個別 `deny` にする絶対パス（秘匿ファイルと範囲外エントリ）。read 行より後に書き、`_prune_deny_paths` で整形する。
+    `deny_roots`: `direct_read_roots == []` のときに明示 deny する root。
+    `rules`: 1 回の依頼で `turn_prepare` が読んだ管理者の除外の規則（deny の strict の判定に使う。省略時は読む）。
+    Python 実行環境（`_venv_root()`）は venv で動いているときだけ常に read で足す。
+    `mcp_http`: `mcp` が真のとき必須。`[mcp_servers.sherpa]` を HTTP の窓口の `url` と鍵を読む環境変数の名前だけで書く。
+    """
+    # ① CODEX_HOME の作成と認証の symlink ② 接続先・web 検索・provider の行 ③ ファイルの権限の行 ④ 道具のサーバーの行 ⑤ 固定の入力を減らす設定を足して config.toml を書く
+    _prepare_codex_home(codex_home, ollama_base_url, link_auth)
+    lines = _endpoint_lines(web_search_enabled, ollama_base_url, system_settings)
+    lines += _filesystem_lines(kb_roots, world, rules, direct_read_roots, sensitive_deny, deny_roots)
+    if mcp:
+        lines += _mcp_server_lines(mcp_http)
+    _write_config_toml(codex_home, fixed_input.apply_config(lines))
 
 
 def _safe_workspace_authoring(users_dir: Path, uid: str):
@@ -913,15 +754,6 @@ def _release_active_run_dir(run_dir: Path) -> None:
         _ACTIVE_RUN_DIRS.discard(run_dir)
 
 
-def _mask_path_relative_to(fp, root: Path) -> str:
-    """失敗ログにフルパス（uid を含む）を出さず、`root` からの相対部分だけを `run-<乱数>` に付けて返す。"""
-    try:
-        rel = Path(fp).resolve().relative_to(root.resolve())
-        return f"{root.name}/{rel}"
-    except (OSError, ValueError):
-        return root.name
-
-
 def _chmod_if_not_symlink(path) -> None:
     """symlink には絶対に chmod しない（リンク先の権限を変えないため）。`follow_symlinks=False` が使えない環境では chmod 自体を諦める。"""
     try:
@@ -960,7 +792,7 @@ def _remove_dir_best_effort(root: Path) -> None:
 
     def _onexc(func, path, exc):
         _log.warning("run dir cleanup left an entry: %s type=%s errno=%s",
-                    _mask_path_relative_to(path, root), type(exc).__name__, getattr(exc, "errno", None))
+                    _masked_run_dir_path(path, root), type(exc).__name__, getattr(exc, "errno", None))
 
     shutil.rmtree(str(root), onexc=_onexc)
 

@@ -32,8 +32,8 @@ for _p in (ROOT, TESTS):
 
 from _ai_env_isolation import strip_ai_env_from_os_environ  # noqa: E402 (sys.path 準備の後で import する)
 
-# 他のどのテストモジュールよりも先に AI 系 env を隔離する（`sherpa.llm.OPENAI_CHAT_URL` 等は
-# import 時に一度だけ env を読む定数のため、個々のテストの monkeypatch では手遅れ＝
+# 他のどのテストモジュールよりも先に AI 系 env を隔離する（import 時に一度だけ env を読む
+# 定数があるため、個々のテストの monkeypatch では手遅れ＝
 # `_ai_env_isolation.py` 参照）。
 strip_ai_env_from_os_environ()
 
@@ -442,6 +442,13 @@ def upstream_only_registry(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_same_call_record(monkeypatch):
+    """調べ用の入口の既定の文脈（`mcp_context.DEFAULT`）はプロセスの間ずっと残るので、同じ呼び出しの記録をテストごとに空にする。"""
+    from sherpa import mcp_context, mcp_same_call
+    monkeypatch.setattr(mcp_context.DEFAULT, "same_calls", mcp_same_call.SameCalls())
+
+
+@pytest.fixture(autouse=True)
 def _restore_no_proxy_env(monkeypatch):
     """`proxy_bypass.apply()` が書く NO_PROXY／no_proxy をテストの外へ漏らさない。"""
     import os
@@ -459,15 +466,21 @@ def _restore_no_proxy_env(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _ledger_style_default_for_tests(monkeypatch):
-    """既存のテストは JSON 台帳（A）の挙動を確かめるため、方式を指定していないテストは json で動かす（外の環境の値も持ち込まない）。
-    製品の既定（C-check）は tests/unit/test_ledger_style_default.py が確かめる。"""
-    monkeypatch.setenv("SHERPA_LEDGER_STYLE", "json")
+    """既存のテストは JSON 台帳（A）の挙動を確かめるため、方式を選ばないテストは json で動かす。
+    計画書方式（C）を動かすテストは `plan_ledger.effective_style` を `plan_main` を返す関数へ差し替える。
+    製品の判定そのものは `effective_style.real`（tests/unit/test_ledger_style_default.py）。"""
+    from sherpa.providers.codex import plan_ledger
 
+    def _json_style(**_kw):
+        return "json"
+
+    _json_style.real = plan_ledger.effective_style
+    monkeypatch.setattr(plan_ledger, "effective_style", _json_style)
 
 
 @pytest.fixture(autouse=True)
 def _run_state_cache_off_for_tests(monkeypatch):
-    """状態の API の覚え（`routers.worlds._run_state_cached`）は、同じテストの中で stub や DB の状態を変えて続けて呼ぶ前提を崩すため、既定では覚えない。覚えを確かめるテストが秒数を明示で戻す。"""
-    from sherpa.routers import worlds as worlds_routes
-    monkeypatch.setattr(worlds_routes, "_RUN_STATE_TTL_SEC", 0.0)
-    worlds_routes._run_state_cache.clear()
+    """状態の API の覚え（`routers.world_admin.run_summary._run_state_cached`）は、同じテストの中で stub や DB の状態を変えて続けて呼ぶ前提を崩すため、既定では覚えない。覚えを確かめるテストが秒数を明示で戻す。"""
+    from sherpa.routers.world_admin import run_summary
+    monkeypatch.setattr(run_summary, "_RUN_STATE_TTL_SEC", 0.0)
+    run_summary._run_state_cache.clear()

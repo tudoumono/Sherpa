@@ -1,0 +1,7 @@
+{"parent": [
+  {"type": "function_call", "name": "spawn_agent", "namespace": "multi_agent_v1", "arguments": "{\"message\": \"CHILD_TASK sed で読む\", \"agent_type\": \"worker\"}"},
+  {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"sleep 4\"}"}
+],
+ "child": [
+  {"type": "function_call", "name": "exec_command", "arguments": "{\"cmd\": \"sed -n 5,7p src/sample_calc.cbl\"}"}
+]}

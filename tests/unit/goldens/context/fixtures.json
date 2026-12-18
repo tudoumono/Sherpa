@@ -1,0 +1,1732 @@
+{
+ "fixtures/eval/deprecation_markers/inputs/DEP-DOCX-MARKERS.docx": {
+  "chars": 923,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 3,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "989a4c290b9e6084d69a2639d24d1f3f275f784518460c99f7c659a93ee2024b",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/deprecation_markers/inputs/DEP-PPTX-MARKERS.pptx": {
+  "chars": 911,
+  "document_titles": 4,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "40e43ebb3e3f6ad6b88f10001cd132da9f07a277d3954767cdcaf415fc32a297",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/deprecation_markers/inputs/DEP-XLSX-MARKERS.xlsx": {
+  "chars": 8618,
+  "document_titles": 0,
+  "element_mentions": 7,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 2,
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 7,
+  "records": 5,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "b39c55490ad4a3ac72722e9a8ff9b82b237122ab13db89c9652a78ede719a70a",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-001.xlsx": {
+  "chars": 2226,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 1,
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 2,
+  "regions": 2,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "9c50a30478a9f21e4b802325116ec6f312cebe27048b30d96cdaef3d3e85f16a",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-002.xlsx": {
+  "chars": 2709,
+  "document_titles": 1,
+  "element_mentions": 1,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 1,
+  "records": 2,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "3b825fd2ecef80ad0ceacb1587788657810b9524e40ef5b1c9d0cb9c93bbf73e",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-003.xlsx": {
+  "chars": 4301,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 2,
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 6,
+  "regions": 4,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "65cfc559be85e343a1ea8c8d88eeba5fa6c7ecfab375c0c3cb6312e87dba2096",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-004.xlsx": {
+  "chars": 1528,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 1,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "5ddce0d9cbdc7b1549e048b9ce5f676c5854ec83656173d6b76c93285a99be58",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-005.xlsx": {
+  "chars": 1497,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 1,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "637fecbc456994d513d3d290145100751d7f759603997e2aacb585b60df939f5",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-006.xlsx": {
+  "chars": 5326,
+  "document_titles": 0,
+  "element_mentions": 3,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 2,
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 3,
+  "records": 4,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "695f57d063ce3ebb802da023ac4681d7f6526b10232ffc1988ea3b5cee144b0d",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-007.xlsx": {
+  "chars": 2910,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 3
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 3,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "9ba31414e8485ba02eb25786d6ed95887f2680770ff1761b8f60f6831fdbc764",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-008.xlsx": {
+  "chars": 5563,
+  "document_titles": 0,
+  "element_mentions": 3,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 2,
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 3,
+  "records": 5,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "905e1aae0f4432e1bda0a3c1d2a212b5c2b260e89e78aa6c183dd94ad28ac2fd",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-009.xlsx": {
+  "chars": 11527,
+  "document_titles": 0,
+  "element_mentions": 9,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 9,
+  "records": 9,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "e9aeaea1cf4bd97c716bebe3b5251dd31405d1e4e6b3aca1c7a9ff40e674f9ba",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-010.xlsx": {
+  "chars": 2528,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 4,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "684cff717a65c8b6fc8b5b207e79207f7cb6267f33281c9a40de2017464a6370",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-011.xlsx": {
+  "chars": 4380,
+  "document_titles": 0,
+  "element_mentions": 3,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 3,
+  "records": 3,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "19ea4442542eec0feaae82dd8b6475668016b484046981a20e47fffaceae243e",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-012.xlsx": {
+  "chars": 4328,
+  "document_titles": 0,
+  "element_mentions": 2,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 1,
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 2,
+  "records": 4,
+  "regions": 2,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "76a5b72cf5ee14505850923b2aaa126ff75d6a08a593b1c5e1fde7c408cbe545",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-013.xlsx": {
+  "chars": 3623,
+  "document_titles": 0,
+  "element_mentions": 3,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 1,
+  "records": 2,
+  "regions": 2,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "dfef4c42560e72c33146067b80ae365c82f397162b70cae56768d40cb036df67",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-014.xlsx": {
+  "chars": 1495,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 1,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "db75c06b098703b7a02990e86405fa27d85d28dafa1584cc876b53e5003dd26f",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-015.xlsx": {
+  "chars": 789,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "86186b8d65d3229a6438c983b1eaa00c1128ba2db4cdff50255cefa094eb14b5",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-016.xlsx": {
+  "chars": 7909,
+  "document_titles": 1,
+  "element_mentions": 5,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 1,
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 5,
+  "records": 7,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "4b9b4058dcc49aea9e06c6ce9860567d8322c009ac8d55c16695608beea0999e",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-017.xlsx": {
+  "chars": 1826,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 2,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "0754cf63463e6e79fcd80507644c94fc859498022db545178c5c0fb598d5d6df",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-019.xlsx": {
+  "chars": 9147956,
+  "document_titles": 1,
+  "element_mentions": 12016,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 3
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 12014,
+  "records": 2408,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "aa1f71e3bbc42993a3f82289f07f6a50b9b5607aaf4e16ca7c831a4ae533351a",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-020.xlsx": {
+  "chars": 1467435,
+  "document_titles": 2,
+  "element_mentions": 1961,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 8,
+   "header_record": 4
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 1953,
+  "records": 337,
+  "regions": 12,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "d9b4c19fd41f095873358ebe16d691399e04d662d9390d444c599fdfd90fc689",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-021.xlsx": {
+  "chars": 3195295,
+  "document_titles": 1,
+  "element_mentions": 3882,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 19,
+   "header_record": 10
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 3870,
+  "records": 689,
+  "regions": 29,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "ecbca7b192a423bdb6c4c209bc73eaf9e1adf096de7038ca3e17fbd7bc2ddbf9",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-022.xlsx": {
+  "chars": 84798,
+  "document_titles": 0,
+  "element_mentions": 128,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 1033,
+  "record_mentions": 1161,
+  "records": 1,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "b4d53e28acc33cbf43507a375e45e195bc1fc2f73dba489ad95ef6d86ec0a0c6",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-023.xlsx": {
+  "chars": 19276,
+  "document_titles": 1,
+  "element_mentions": 19,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 1,
+   "header_record": 3
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 18,
+  "records": 9,
+  "regions": 4,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "03660e241514a5822c5e5aa4ea7dfdc4e530777320d7a5107d2c0d03a0154c79",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/excel_ja/inputs/JPX-099.xlsx": {
+  "chars": 8236,
+  "document_titles": 1,
+  "element_mentions": 4,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 3,
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 4,
+  "records": 7,
+  "regions": 5,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "2d1cadc4cd03b1288c1200a437de64d4fe7008e9cb86d47987710076abd3ed46",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-DOCX-EASY.docx": {
+  "chars": 5320,
+  "document_titles": 1,
+  "element_mentions": 6,
+  "element_sections": 4,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 3,
+  "records": 2,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "baffcda7363582839176823c55964c35ca3aefba3941fe541984ad7d64ba9f8e",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-DOCX-HARD.docx": {
+  "chars": 1387358,
+  "document_titles": 1,
+  "element_mentions": 2313,
+  "element_sections": 643,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 1025,
+  "records": 512,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "e128b9f5cf4aae0bd057d37b58198b24d70b090bd24beb2d5be31ea337328725",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-DOCX-LARGE-TABLE.docx": {
+  "chars": 7774250,
+  "document_titles": 0,
+  "element_mentions": 9603,
+  "element_sections": 1,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 9603,
+  "records": 2400,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "88619d4c3dcca03a1ddab3c8e040eb7571578c3bd11c8cfca039bacc97b5e579",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-DOCX-LONG-DESIGN.docx": {
+  "chars": 80435,
+  "document_titles": 0,
+  "element_mentions": 128,
+  "element_sections": 1,
+  "modes": {
+   "coordinate_fallback": 1
+  },
+  "record_mention_overflow": 1077,
+  "record_mentions": 1205,
+  "records": 1,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "ca256e5f0fa0d0da5acc46edd137c707d001944fd2e557fdb0f11128135683be",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-DOCX-MEDIUM.docx": {
+  "chars": 11621,
+  "document_titles": 1,
+  "element_mentions": 15,
+  "element_sections": 6,
+  "modes": {
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 8,
+  "records": 4,
+  "regions": 2,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "1c79dcec13265d733d0dc4823f1619bbb517092ea189a945b67888b83d0fda33",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PDF-EASY.pdf": {
+  "chars": 8329,
+  "document_titles": 2,
+  "element_mentions": 14,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 3,
+  "records": 2,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "d7fcbd770f0b69890f2bcaad71ef1581da3ede4ec517aa024192f2e332515296",
+  "versions": {
+   "analyzer_version": "pdf-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PDF-HARD.pdf": {
+  "chars": 1503,
+  "document_titles": 0,
+  "element_mentions": 2,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "5cb95d1777c60f05fc6e760440b851b7cc08e8204e426c81e5b49c3b92f4fb3e",
+  "versions": {
+   "analyzer_version": "pdf-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PDF-LARGE-TABLE.pdf": {
+  "chars": 11192436,
+  "document_titles": 60,
+  "element_mentions": 17283,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 60
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 9603,
+  "records": 2400,
+  "regions": 60,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "4d087a0595e58a28773e55e53f7294c6d0e905fa65b0a5b0aa1d2fc8038dc18e",
+  "versions": {
+   "analyzer_version": "pdf-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PDF-LONG-DESIGN.pdf": {
+  "chars": 862533,
+  "document_titles": 20,
+  "element_mentions": 2488,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "175ab3d0c84b02596263915e9b2a944c5e1e1d0bb9cdd1079451a52185678294",
+  "versions": {
+   "analyzer_version": "pdf-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PDF-MEDIUM.pdf": {
+  "chars": 799,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "5b0f12cfd0aeac37ce58a2a548461414b99d3aa118ee49d84ef6dba106a8b0eb",
+  "versions": {
+   "analyzer_version": "pdf-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PPTX-EASY.pptx": {
+  "chars": 8269,
+  "document_titles": 2,
+  "element_mentions": 14,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 3,
+  "records": 2,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "d46c324a56e0fed130db32b019348df4f8923aad18e4e637c67e7d193f3d0e06",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PPTX-HARD.pptx": {
+  "chars": 10683,
+  "document_titles": 3,
+  "element_mentions": 27,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "f6e4e7e99cac12bfaa433999798d1a5eafac6f8758e96cdfccd38f020aa859b9",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PPTX-LARGE-TABLE.pptx": {
+  "chars": 11165871,
+  "document_titles": 120,
+  "element_mentions": 19446,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 120
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 9603,
+  "records": 2400,
+  "regions": 120,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "55066d0089d6c2e44878e23f1738ed6e5e2fd5251ae3b4e3b01de0db93704faf",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PPTX-LONG-DESIGN.pptx": {
+  "chars": 91113,
+  "document_titles": 1,
+  "element_mentions": 258,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "fea11e54859bf7c02e9e173f3c0fec08be6cd3a4c21151b6b3edde8b806e6449",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/office_ja/inputs/OJA-PPTX-MEDIUM.pptx": {
+  "chars": 12639,
+  "document_titles": 1,
+  "element_mentions": 22,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 6,
+  "records": 4,
+  "regions": 2,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "27913f6353d20b7abaca3b5a6d8cbe00f2a38fed4a373ffdedf80ac7c95fdbf4",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval/xlsx_shape_overlay/inputs/SHAPE-OVERLAY.xlsx": {
+  "chars": 36910,
+  "document_titles": 1,
+  "element_mentions": 30,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 1,
+   "header_record": 8
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 30,
+  "records": 33,
+  "regions": 9,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "ee737cde57f0178a83584228631155321b3d2497ea980f51558048f85c7dd1a4",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/ポイント管理/02_設計/01_基本設計/ポイント付与仕様書.xlsx": {
+  "chars": 6359,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 5
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 11,
+  "regions": 5,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "b2b4f70caa17bb5c41290f01b73f0e640cd03daaf9bae45f425b358af28a6cf5",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/ポイント管理/02_設計/01_基本設計/ポイント失効設計書.docx": {
+  "chars": 1242,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 9,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "e8e2f6ed657a91bb3cbea85e4433ea220b764eb303c780ab15d9d7e9ecd5642d",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理/02_設計/01_基本設計/在庫引当設計書.docx": {
+  "chars": 2765,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 12,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 3,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "c5032b960c2982bd43390605b4e56c43d8d5ee56fa6d704516f2e0255344e37d",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理/02_設計/01_基本設計/在庫引当設計書_旧.docx": {
+  "chars": 1221,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 8,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "ac0c65f169c465384542f6eb1e32a94f53a9a56d51a77cff82cf6fdcc074d55c",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理/02_設計/01_基本設計/在庫項目定義書.xlsx": {
+  "chars": 8681,
+  "document_titles": 0,
+  "element_mentions": 5,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 3
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 5,
+  "records": 10,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "68033aebefb0fb10a1542e6369d9ff3c15670d2dbdd74c9dce87881a4f3f194f",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理_識別子置換/02_設計/01_基本設計/在庫引当設計書.docx": {
+  "chars": 2765,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 12,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 3,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "b7322ba9c612db2dd2cbf6f826d14fd562ad028753beccbb658809b5ec5f45c9",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理_識別子置換/02_設計/01_基本設計/在庫引当設計書_旧.docx": {
+  "chars": 1221,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 8,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "ac0c65f169c465384542f6eb1e32a94f53a9a56d51a77cff82cf6fdcc074d55c",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理_識別子置換/02_設計/01_基本設計/在庫項目定義書.xlsx": {
+  "chars": 8681,
+  "document_titles": 0,
+  "element_mentions": 5,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 3
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 5,
+  "records": 10,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "2223afe9a363ca5293e36c2a30f1e58c824b76b32043b7065130facc33fb535d",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理_資料追加/02_設計/01_基本設計/勤怠集計設計書.docx": {
+  "chars": 1042,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 5,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "0994b7ffc2491c57d213ce46f4a4c79533e1347dbba909f86e0a755256751bd6",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理_資料追加/02_設計/01_基本設計/勤怠項目定義書.xlsx": {
+  "chars": 4251,
+  "document_titles": 0,
+  "element_mentions": 3,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 3,
+  "records": 3,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "484dcb684b5fcac204e3ad193939aa41d8203831650d68027105de5fbe2e5508",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理_資料追加/02_設計/01_基本設計/在庫引当設計書.docx": {
+  "chars": 2765,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 12,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 3,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "c5032b960c2982bd43390605b4e56c43d8d5ee56fa6d704516f2e0255344e37d",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理_資料追加/02_設計/01_基本設計/在庫引当設計書_旧.docx": {
+  "chars": 1221,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 8,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "ac0c65f169c465384542f6eb1e32a94f53a9a56d51a77cff82cf6fdcc074d55c",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/在庫管理_資料追加/02_設計/01_基本設計/在庫項目定義書.xlsx": {
+  "chars": 8681,
+  "document_titles": 0,
+  "element_mentions": 5,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 3
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 5,
+  "records": 10,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "68033aebefb0fb10a1542e6369d9ff3c15670d2dbdd74c9dce87881a4f3f194f",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/経費精算/02_設計/01_基本設計/経費承認フロー設計書.docx": {
+  "chars": 1148,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 7,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "e8c20d7d95efa858b60e71c1fbc7133ac32e68a9bc7b8184ad391e2903d5bbb0",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/経費精算/02_設計/01_基本設計/費目別限度額.xlsx": {
+  "chars": 3537,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 6,
+  "regions": 2,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "154795a8cf009763ec7b2a04f430e864dce6d62e721bc7c097e17c1971bd45de",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/配送料金/02_設計/01_基本設計/料金表.xlsx": {
+  "chars": 4891,
+  "document_titles": 0,
+  "element_mentions": 1,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 1,
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 1,
+  "records": 7,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "3651b5af29ec0d1ef436a7815818196a028442f6360e3f2a522843e7bb1ff4d1",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/配送料金/02_設計/01_基本設計/配送料金計算設計書.docx": {
+  "chars": 1338,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 11,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "06d79c783a084d6da64baf69f55c25632490a8526797ad7ce0045a775fc4fdd8",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/配送料金_加算変更/02_設計/01_基本設計/料金表.xlsx": {
+  "chars": 4891,
+  "document_titles": 0,
+  "element_mentions": 1,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 1,
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 1,
+  "records": 7,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "7b4d8f5cd5f01065148872c9621614c3e8c68a5c32cf7d3517dae15220a45dd6",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/配送料金_加算変更/02_設計/01_基本設計/配送料金計算設計書.docx": {
+  "chars": 1338,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 11,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "eec3fe7e6a88dfea99ec68d0371357ec421e23f865d518642d80a5ce73912e2b",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/配送料金_単位変更/02_設計/01_基本設計/料金表.xlsx": {
+  "chars": 4898,
+  "document_titles": 0,
+  "element_mentions": 1,
+  "element_sections": 0,
+  "modes": {
+   "coordinate_fallback": 1,
+   "header_record": 2
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 1,
+  "records": 7,
+  "regions": 3,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "c50440856ef35e0bb6206df52b2d624e88b2ea431a1e460b4b5f5fbce3b339ae",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v020/配送料金_単位変更/02_設計/01_基本設計/配送料金計算設計書.docx": {
+  "chars": 1338,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 11,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "290f1262937f8de563533dc2cac3e570753d2a1c37ddde27d7798169ee994cbe",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/01_基本設計/貸出条件の改定案.pptx": {
+  "chars": 811,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "0f90891c6f0368c7b3470472cc499dbde7b5b880b3f58a7a40731b44ff8678c0",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/01_基本設計/貸出条件書.docx": {
+  "chars": 1175,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 8,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "601c2f66956713647bd4065eddd4e1addb36ffb64b390dbd133fb9985e46c40d",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/02_運用/運用手引き.docx": {
+  "chars": 1158,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 7,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "44ff680595039a6fdaadf47ce171183f2236da6a4394d49f5f29fb82529c2144",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/03_画面/受付案内図.pptx": {
+  "chars": 821,
+  "document_titles": 2,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "9b19334746f55ec97192900c938dc579a2decd59d20c907e060823cc3c3bfe4f",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/03_画面/承認画面の構成.pptx": {
+  "chars": 808,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "97ca2e50d5e07737339a1cc9fbae60639f04fa9d6fc2acf6ef86734d508e354f",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/04_添付/機器一覧と添付.docx": {
+  "chars": 944,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 3,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "aa0f5f67aef9ad28aa94382ae581354ad03fdbdc7159a3693e6fa3116539b6f0",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/04_添付/貸出台帳の添付.pptx": {
+  "chars": 808,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "5b18e5e5f0ffb94c90a650a6d2c7da123262d42d809ae199155fdf2072e8ad9e",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/05_検証/品目別の値.xlsx": {
+  "chars": 1820,
+  "document_titles": 0,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 2,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "0741b68515555087c2731f7c7dab9a58bf696834c8e98dae56373618d7c5607d",
+  "versions": {
+   "analyzer_version": "xlsx-context-rules-v9",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/05_検証/基準値の枠.docx": {
+  "chars": 932,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 3,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "f61d96615f8a57ad39293698b5026ef2c8f00262aee1bd7e2acdd30ebb3388ec",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/05_検証/条件の比較図.docx": {
+  "chars": 938,
+  "document_titles": 1,
+  "element_mentions": 0,
+  "element_sections": 3,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "2c87b0e7f7109cf9334f2d1044569b58e4c4caad2dd11c8500f5754209a47e6a",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/eval_v021/備品貸出/02_設計/05_検証/避難経路の案内.pptx": {
+  "chars": 827,
+  "document_titles": 2,
+  "element_mentions": 0,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "26542a8d8ef8a0d708dfb33d7e61ef95c064af8af6d4fecec013d1001732df67",
+  "versions": {
+   "analyzer_version": "pptx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/pdf_export/OJA-DOCX-EASY.pdf": {
+  "chars": 5265,
+  "document_titles": 1,
+  "element_mentions": 12,
+  "element_sections": 0,
+  "modes": {},
+  "record_mention_overflow": 0,
+  "record_mentions": 0,
+  "records": 0,
+  "regions": 0,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "0da4d4fbb75f34b09fb5548364ed3730d4f1c3c0fc08a30b39453d1457eac13c",
+  "versions": {
+   "analyzer_version": "pdf-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/pdf_export/PDFX-MERGED.docx": {
+  "chars": 5027,
+  "document_titles": 1,
+  "element_mentions": 3,
+  "element_sections": 3,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 3,
+  "records": 4,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "45a9ff1f41073d352353cb0d0f3633ce59bc29a1e4c7f717ba29e21afba0fbce",
+  "versions": {
+   "analyzer_version": "docx-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ },
+ "fixtures/pdf_export/PDFX-MERGED.pdf": {
+  "chars": 6167,
+  "document_titles": 1,
+  "element_mentions": 6,
+  "element_sections": 0,
+  "modes": {
+   "header_record": 1
+  },
+  "record_mention_overflow": 0,
+  "record_mentions": 3,
+  "records": 4,
+  "regions": 1,
+  "related_links": 0,
+  "related_records": 0,
+  "sha256": "d45cef8c54c820835083e9f6cd2b2eab9603a02086d0dc0b15c01b5d9eca8ffa",
+  "versions": {
+   "analyzer_version": "pdf-context-rules-v1",
+   "identifier_max_mentions": 128,
+   "identifier_metadata_schema_version": "identifier-metadata-v1",
+   "identifier_role_analyzer_version": "identifier-role-rules-v1",
+   "schema_version": "context-ir-v1alpha2"
+  }
+ }
+}

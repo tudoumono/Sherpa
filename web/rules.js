@@ -244,7 +244,7 @@ function openConfirm() {
     ? `<div class="banner">親のフォルダに設定を付けたため、その下に個別に付けていた設定 ${dropped.length} 件は保存と同時に消えます。<br>`
       + dropped.map((p) => esc(p)).join('<br>') + '</div>' : '';
   $('dlgbody').innerHTML = (ch.length ? `<div>${ch.length} 件を変えます。保存すると、次の質問からすぐ検索に効きます（作り直しは要りません）。</div>${note}${rows}` : '')
-    + (bch.length ? `<div>ビルドの定義の印を ${bch.length} 件変えます。次の「更新」でグラフだけを作り直して効かせます。</div>${buildRows}` : '');
+    + (bch.length ? `<div>ビルドの定義の印を ${bch.length} 件変えます。次の取り込みから効きます（グラフと台帳が作り直されます。検索の索引は作り直しません）。</div>${buildRows}` : '');
   $('rules-ovl').hidden = false;
   $('okbtn').focus();
 }

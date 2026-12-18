@@ -1,0 +1,57 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "hits": [],
+     "mode_used": "hybrid",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す",
+     "degrade_reason": "es_unavailable"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": {
+    "scores": [],
+    "ranks": []
+   }
+  },
+  {
+   "ret": [
+    {
+     "hits": [],
+     "mode_used": "hybrid",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す",
+     "degrade_reason": "es_unavailable"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ]
+ ],
+ "logs": []
+}

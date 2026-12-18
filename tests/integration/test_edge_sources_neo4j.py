@@ -12,6 +12,8 @@ import pytest
 from sherpa import impact_service, lens_service
 from sherpa.ingest import world_graph, world_neo4j
 from _world_registry import register_test_world
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 WORLD = "s7_sources_test"          # 使い捨て（テスト後に削除）
 
@@ -37,7 +39,7 @@ def _load_files(tmp_path, files: dict):
         p.write_text(text, encoding="utf-8")
     nodes, edges, flags = world_graph.build_world(tmp_path, WORLD)
     env = world_neo4j._env()
-    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"])
+    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"], row=offline_row(WORLD))
     register_test_world(WORLD)
     return nodes, edges, flags
 
@@ -56,14 +58,14 @@ def _main_edge(r):
 
 def test_impact_edges_carry_via_rule_and_the_first_sources(session, tmp_path):
     _load_files(tmp_path, _FILES)
-    e = _main_edge(impact_service.run_impact(session, "helper", WORLD))
+    e = _main_edge(impact_service.run_impact(session, "helper", WORLD, scope_sel.ALL))
     assert (e["via"], e["rule"], e["line"]) == ("call", "nearest_name", 2)
     assert [s["line"] for s in e["sources"]] == [2, 3, 4]                       # 既定は先頭 3 件
     assert e["sources_overflow_count"] == 2
     assert all(s["from_def"] == {"file": "g/main.c", "key": "main.c.main"} for s in e["sources"])
-    e = _main_edge(impact_service.run_impact(session, "helper", WORLD, evidence_limit=10))
+    e = _main_edge(impact_service.run_impact(session, "helper", WORLD, scope_sel.ALL, evidence_limit=10))
     assert [s["line"] for s in e["sources"]] == [2, 3, 4, 5, 6] and e["sources_overflow_count"] == 0
-    e = _main_edge(impact_service.run_impact(session, "helper", WORLD, evidence_limit=0))
+    e = _main_edge(impact_service.run_impact(session, "helper", WORLD, scope_sel.ALL, evidence_limit=0))
     assert e["sources"] == [] and e["sources_overflow_count"] == 5
 
 
@@ -72,7 +74,7 @@ def test_edge_and_impact_counts_do_not_grow_with_the_number_of_references(sessio
     triples = {(e["type"], e["src"], e["dst"]) for e in edges}
     stored = session.run("MATCH (a:Entity {world_id:$w})-[r]->() RETURN count(r) AS c", w=WORLD).single()["c"]
     assert stored == len(edges) == len(triples)
-    r = world_neo4j.run_world_impact(session, "helper", WORLD)
+    r = world_neo4j.run_world_impact(session, "helper", WORLD, scope_prefixes=scope_sel.ALL)
     assert sorted(i["name"] for i in r["items"]) == ["helper.c", "main", "main.c"]
     assert all(len(i["trace"]) == len(i["evidence"]) + 1 for i in r["items"])      # 代表経路は最短 1 本のまま
 
@@ -86,7 +88,7 @@ def test_the_old_edge_properties_are_not_written(session, tmp_path):
 
 def test_neighbors_return_via_rule_and_where_the_document_mentions_the_code(session, tmp_path):
     _load_files(tmp_path, _FILES)
-    cards = lens_service.neighbor_cards_graph_only(WORLD, "helper")
+    cards = lens_service.neighbor_cards_graph_only(WORLD, "helper", scope_paths=scope_sel.ALL)
     (doc,) = [c for c in cards if c["name"] == "g/設計書.md"]
     (e,) = doc["evidence"]["edges"]
     assert (e["type"], e["via"], e["from"], e["to"]) == ("DOCUMENTS", "mention", "g/設計書.md", "helper")
@@ -102,7 +104,7 @@ def test_a_graph_with_an_older_storage_version_is_refused_until_rebuilt(session,
     session.run("MATCH (m:SherpaMeta {world_id:$w}) SET m.schema_era='old-storage'", w=WORLD)
     assert world_neo4j.check_graph_counts(WORLD, env["uri"], env["user"], env["pw"]) == "era_mismatch"
     with pytest.raises(world_neo4j.GraphSchemaEraError):
-        world_neo4j.run_world_impact(session, "helper", WORLD)
-    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"])      # 今すぐ更新での作り直し
+        world_neo4j.run_world_impact(session, "helper", WORLD, scope_prefixes=scope_sel.ALL)
+    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"], row=offline_row(WORLD))      # 今すぐ更新での作り直し
     assert world_neo4j.check_graph_counts(WORLD, env["uri"], env["user"], env["pw"]) is None
-    assert world_neo4j.run_world_impact(session, "helper", WORLD)["items"]
+    assert world_neo4j.run_world_impact(session, "helper", WORLD, scope_prefixes=scope_sel.ALL)["items"]

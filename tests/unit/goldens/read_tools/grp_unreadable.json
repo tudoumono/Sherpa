@@ -1,0 +1,49 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "u/読める.txt",
+     "path": "<BASE>/kb/rt-golden/u/読める.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      1
+     ],
+     "text": "FIND-ME",
+     "match": "FIND-ME",
+     "char": 0
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {
+    "unreadable_files": 2
+   },
+   "clock": 9,
+   "events": [
+    "t*4",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e FIND-ME -- <BASE>/kb/rt-golden",
+    "t*1",
+    "open kb:u/中身不明.dat2",
+    "t*1",
+    "open kb:u/読める.txt",
+    "fstat kb:u/読める.txt",
+    "open kb:u/読める.txt",
+    "t*1",
+    "fstat kb:u/読める.txt",
+    "t*1",
+    "open kb:u/閉じた.txt",
+    "open kb:u/閉じた.txt",
+    "t*1"
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

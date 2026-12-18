@@ -112,10 +112,10 @@ def test_response_time_stats_does_not_mutate_input_order():
 def test_session_counts_survive_api_response_schema(pairs, eligible, recorded):
     """画面に渡すAPIモデルのシリアライズで母数と分子を落とさない。"""
     from pydantic import TypeAdapter
-    from sherpa.schemas import AdminUsageStatsResponse
+    from sherpa.api_models import usage
 
     turns, _ = _usage_ref._compute_conversation_turn_stats(_rows(*pairs))
-    adapter = TypeAdapter(AdminUsageStatsResponse.model_fields["conversation_turns"].annotation)
+    adapter = TypeAdapter(usage.AdminUsageStatsResponse.model_fields["conversation_turns"].annotation)
     data = adapter.dump_python(adapter.validate_python(turns), mode="json")
     assert data["session_eligible"] == eligible
     assert data["session_recorded"] == recorded

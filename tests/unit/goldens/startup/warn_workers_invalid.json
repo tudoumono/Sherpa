@@ -1,0 +1,14 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

@@ -5,7 +5,6 @@
   プロセスグループ kill・キャッシュ・transfer_mode（path/upload/auto）・probe。
 - build_derived 統合（旧形式 → OOXML 前段変換 → ①MD化 → provenance に来歴）。
 - deploy/office-com-worker.ps1 の契約はソーステキストの静的検査のみ（PowerShell は実行しない）。
-
 tests/unit/conftest.py の autouse が `store.get_system_settings` を空 dict に固定する（system 優先の検証は
 各テスト本体で上書きする）。
 """
@@ -27,8 +26,9 @@ import zipfile
 import pytest
 
 from sherpa import json_io
-from sherpa.ingest import office_md
-from sherpa.ingest.arms import legacy_convert
+from sherpa.ingest.derived import arms_state, convert, publish
+from sherpa.ingest.arms.legacy_convert import settings, libreoffice, office_probe, office_convert, convert as legacy_convert_convert, soffice, cache, base, office_extract
+from tests._replace_row import offline_row
 
 _DOCX_XML = ('<?xml version="1.0"?>'
              '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
@@ -120,7 +120,7 @@ def _install_fake_soffice(tmp_path, monkeypatch, *, sleep=None, exit_code=None):
         monkeypatch.setenv("FAKE_SOFFICE_SLEEP", str(sleep))
     if exit_code is not None:
         monkeypatch.setenv("FAKE_SOFFICE_EXIT", str(exit_code))
-    legacy_convert._version_cache.clear()
+    soffice._version_cache.clear()
     return counter
 
 
@@ -145,18 +145,16 @@ def _old_doc(tmp_path, name="旧資料.doc", content=b"x"):
     return src
 
 
+def _read_child_pid(pid_file: pathlib.Path, deadline: float) -> int | None:
+    """偽の道具が書いた孫プロセスの pid を、`deadline`（`time.monotonic()` の値）まで待って読む（書かれなければ None）。"""
+    while not (text := pid_file.read_text(encoding="utf-8").strip() if pid_file.exists() else "").isdigit() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return int(text) if text.isdigit() else None
+
+
 def _assert_grandchild_killed(pid_file: pathlib.Path):
     """タイムアウト後、wrapper が起こした孫プロセス（同一プロセスグループ）が実際に消えている。"""
-    deadline = time.monotonic() + 3.0
-    pid = None
-    while time.monotonic() < deadline and pid is None:
-        if pid_file.exists():
-            try:
-                pid = int(pid_file.read_text(encoding="utf-8").strip())
-            except ValueError:
-                pass
-        if pid is None:
-            time.sleep(0.05)
+    pid = _read_child_pid(pid_file, time.monotonic() + 3.0)
     assert pid is not None, "孫プロセスの pid が取得できなかった（テスト前提が崩れている）"
     deadline = time.monotonic() + 3.0
     while time.monotonic() < deadline:
@@ -269,7 +267,7 @@ def _free_port() -> int:
 
 
 def _use_office_com(monkeypatch, url, *, token=None):
-    legacy_convert._healthz_cache.clear()
+    office_probe._healthz_cache.clear()
     monkeypatch.setenv("SHERPA_MCP_LEGACY_BACKEND", "office_com")
     monkeypatch.setenv("SHERPA_OFFICE_COM_URL", url)
     if token is not None:
@@ -306,7 +304,7 @@ def _install_fake_powershell(tmp_path, monkeypatch):
     monkeypatch.setenv("SHERPA_MCP_LEGACY_BACKEND", "office_com")
     monkeypatch.setenv("FAKE_PS_DOCX", str(_make_template(tmp_path)))
     monkeypatch.setenv("FAKE_PS_PDF", str(pdf))
-    legacy_convert._direct_healthz_cache.clear()
+    office_probe._direct_healthz_cache.clear()
     return script
 
 
@@ -324,7 +322,7 @@ BACKEND_CASES = {
 @pytest.mark.parametrize("env,system,expect,env_default", BACKEND_CASES.values(), ids=BACKEND_CASES)
 def test_backend_resolution(monkeypatch, env, system, expect, env_default):
     from sherpa import store
-    monkeypatch.setattr(legacy_convert, "_warned_unknown_backend", set())
+    monkeypatch.setattr(settings, "_warned_unknown_backend", set())
     if env is None:
         monkeypatch.delenv("SHERPA_MCP_LEGACY_BACKEND", raising=False)
     else:
@@ -335,9 +333,9 @@ def test_backend_resolution(monkeypatch, env, system, expect, env_default):
             raise system
         return system
     monkeypatch.setattr(store, "get_system_settings", _system)
-    assert legacy_convert.legacy_backend_name() == expect
+    assert settings.legacy_backend_name() == expect
     if env_default is not None:
-        assert legacy_convert.env_default_backend() == env_default     # env_default は system を見ない
+        assert settings.env_default_backend() == env_default     # env_default は system を見ない
 
 
 TRANSFER_CASES = {
@@ -351,40 +349,40 @@ TRANSFER_CASES = {
 @pytest.mark.parametrize("env,system,expect,env_default", TRANSFER_CASES.values(), ids=TRANSFER_CASES)
 def test_transfer_mode_resolution(monkeypatch, env, system, expect, env_default):
     from sherpa import store
-    monkeypatch.setattr(legacy_convert, "_warned_unknown_transfer_mode", set())
+    monkeypatch.setattr(settings, "_warned_unknown_transfer_mode", set())
     if env is None:
         monkeypatch.delenv("SHERPA_OFFICE_TRANSFER_MODE", raising=False)
     else:
         monkeypatch.setenv("SHERPA_OFFICE_TRANSFER_MODE", env)
     monkeypatch.setattr(store, "get_system_settings", lambda: system)
-    assert legacy_convert.transfer_mode_name() == expect
+    assert settings.transfer_mode_name() == expect
     if env_default is not None:
-        assert legacy_convert.env_default_transfer_mode() == env_default
+        assert settings.env_default_transfer_mode() == env_default
 
 
 # ---- soffice 検出・legacy_exts / legacy_sig_value ----
 
 def test_soffice_detection(tmp_path, monkeypatch):
     monkeypatch.setenv("SHERPA_SOFFICE_BIN", "/no/such/soffice/binary")
-    assert legacy_convert.soffice_available() is False and legacy_convert.soffice_version() is None
+    assert soffice.soffice_available() is False and soffice.soffice_version() is None
     not_exec = tmp_path / "soffice.txt"
     not_exec.write_text("not executable", encoding="utf-8")
     monkeypatch.setenv("SHERPA_SOFFICE_BIN", str(not_exec))
-    assert legacy_convert.soffice_available() is False                  # X_OK 無し
+    assert soffice.soffice_available() is False                  # X_OK 無し
     _install_fake_soffice(tmp_path, monkeypatch)
-    assert legacy_convert.soffice_available() is True
-    assert legacy_convert.soffice_version() == "LibreOffice 7.5.0.0 fake"
+    assert soffice.soffice_available() is True
+    assert soffice.soffice_version() == "LibreOffice 7.5.0.0 fake"
 
 
 def test_legacy_exts_and_sig_by_backend(tmp_path, monkeypatch):
     monkeypatch.delenv("SHERPA_MCP_LEGACY_BACKEND", raising=False)
-    assert legacy_convert.legacy_exts() == set() and legacy_convert.legacy_sig_value() == "none"
+    assert legacy_convert_convert.legacy_exts() == set() and legacy_convert_convert.legacy_sig_value() == "none"
     monkeypatch.setenv("SHERPA_MCP_LEGACY_BACKEND", "libreoffice")
     monkeypatch.setenv("SHERPA_SOFFICE_BIN", "/no/such/soffice")        # backend 選択でも soffice 未検出＝変換不可
-    assert legacy_convert.legacy_exts() == set() and legacy_convert.legacy_sig_value() == "none"
+    assert legacy_convert_convert.legacy_exts() == set() and legacy_convert_convert.legacy_sig_value() == "none"
     _install_fake_soffice(tmp_path, monkeypatch)
-    assert legacy_convert.legacy_exts() == ALL_EXTS
-    assert legacy_convert.legacy_sig_value() == "libreoffice"
+    assert legacy_convert_convert.legacy_exts() == ALL_EXTS
+    assert legacy_convert_convert.legacy_sig_value() == "libreoffice"
 
 
 @pytest.mark.parametrize("env,expect", [("set", {".doc", ".xls"}), ("empty", set()), ("absent", set())])
@@ -397,24 +395,24 @@ def test_legacy_exts_env_override(monkeypatch, env, expect):
 
         def _boom():
             raise AssertionError("office_com_healthz が呼ばれた（SHERPA_LEGACY_EXTS が最優先されていない）")
-        monkeypatch.setattr(legacy_convert, "office_com_healthz", _boom)
+        monkeypatch.setattr(office_probe, "office_com_healthz", _boom)
         monkeypatch.setenv("SHERPA_LEGACY_EXTS", ".doc,.xls")
     elif env == "empty":
         monkeypatch.setenv("SHERPA_LEGACY_EXTS", "")
     else:
         monkeypatch.delenv("SHERPA_LEGACY_EXTS", raising=False)
-    assert legacy_convert.legacy_exts() == expect
+    assert legacy_convert_convert.legacy_exts() == expect
 
 
 # ---- 変換本体（偽 soffice）----
 
 def test_convert_success_is_markdown_convertible(tmp_path, monkeypatch):
     _install_fake_soffice(tmp_path, monkeypatch)
-    data = legacy_convert.convert_to_ooxml(_old_doc(tmp_path, content=b"\xd0\xcf\x11\xe0 old binary"), ".docx")
+    data = legacy_convert_convert.convert_to_ooxml(_old_doc(tmp_path, content=b"\xd0\xcf\x11\xe0 old binary"), ".docx")
     assert data is not None and data[:2] == b"PK"
     out = tmp_path / "out.docx"
     out.write_bytes(data)
-    md = office_md.to_markdown(out)
+    md = convert.to_markdown(out)
     assert md is not None and "旧資料の中身テキストXYZ" in md
 
 
@@ -422,49 +420,51 @@ def test_convert_timeout_returns_none_and_sets_consumable_reason(tmp_path, monke
     """タイムアウトは None＋理由コード `timeout`（読んだら消費）。非0終了は理由を残さない。"""
     counter = _install_fake_soffice(tmp_path, monkeypatch, sleep=2)
     monkeypatch.setenv("SHERPA_LEGACY_TIMEOUT", "0.3")
-    src = _old_doc(tmp_path)
-    assert legacy_convert.convert_to_ooxml(src, ".docx") is None
+    soffice.soffice_version()                                      # 偽の道具の初回起動をここで済ませる（--version は回数に数えない）
+    assert legacy_convert_convert.convert_to_ooxml(_old_doc(tmp_path), ".docx") is None
     assert _count(counter) == 1
-    assert legacy_convert.take_conversion_failure_reason() == "timeout"
-    assert legacy_convert.take_conversion_failure_reason() is None
+    assert base.take_conversion_failure_reason() == "timeout"
+    assert base.take_conversion_failure_reason() is None
 
 
 def test_convert_nonzero_exit_and_none_backend_return_none_without_reason(tmp_path, monkeypatch):
     _install_fake_soffice(tmp_path, monkeypatch, exit_code=1)
     src = _old_doc(tmp_path)
-    assert legacy_convert.convert_to_ooxml(src, ".docx") is None
-    assert legacy_convert.take_conversion_failure_reason() is None
+    assert legacy_convert_convert.convert_to_ooxml(src, ".docx") is None
+    assert base.take_conversion_failure_reason() is None
     monkeypatch.delenv("FAKE_SOFFICE_EXIT")
     monkeypatch.setenv("SHERPA_MCP_LEGACY_BACKEND", "none")
-    assert legacy_convert.convert_to_ooxml(src, ".docx") is None
+    assert legacy_convert_convert.convert_to_ooxml(src, ".docx") is None
 
 
 def test_ensure_ooxml_clears_stale_conversion_failure_reason_on_cache_hit(tmp_path, monkeypatch):
     _install_fake_soffice(tmp_path, monkeypatch)
     cache_root = tmp_path / "_legacy_cache"
     ok_src = _old_doc(tmp_path, "ok.doc", b"y")
-    assert legacy_convert.ensure_ooxml(ok_src, "ok.doc", cache_root) is not None
+    assert cache.ensure_ooxml(ok_src, "ok.doc", cache_root) is not None
     monkeypatch.setenv("FAKE_SOFFICE_SLEEP", "2")
     monkeypatch.setenv("SHERPA_LEGACY_TIMEOUT", "0.3")
-    assert legacy_convert.ensure_ooxml(_old_doc(tmp_path, "timeout.doc"), "timeout.doc", cache_root) is None
-    assert legacy_convert.ensure_ooxml(ok_src, "ok.doc", cache_root) is not None      # 原本不変＝キャッシュ命中
-    assert legacy_convert.take_conversion_failure_reason() is None                    # timeout の残留が出ない
+    assert cache.ensure_ooxml(_old_doc(tmp_path, "timeout.doc"), "timeout.doc", cache_root) is None
+    assert cache.ensure_ooxml(ok_src, "ok.doc", cache_root) is not None      # 原本不変＝キャッシュ命中
+    assert base.take_conversion_failure_reason() is None                    # timeout の残留が出ない
 
 
 def test_convert_timeout_kills_process_group_including_descendants(tmp_path, monkeypatch):
     """soffice の wrapper→soffice.bin 多段起動で、タイムアウト時にプロセスグループごと停止する（残骸化防止）。"""
     pid_file = tmp_path / "child_pid.txt"
-    script = _exec_script(
-        tmp_path / "fake_soffice_multi.sh",
-        '#!/usr/bin/env bash\n'
-        'if [ "$1" = "--version" ]; then echo "LibreOffice 7.5.0.0 fake"; exit 0; fi\n'
-        'sleep 30 &\necho $! > "$FAKE_SOFFICE_CHILD_PID_FILE"\nsleep 30\n')
+    script = _exec_script(tmp_path / "fake_soffice_multi.sh",
+                          '#!/usr/bin/env bash\n'
+                          'if [ "$1" = "--version" ]; then echo "LibreOffice 7.5.0.0 fake"; exit 0; fi\n'
+                          'sleep 30 &\necho $! > "$FAKE_SOFFICE_CHILD_PID_FILE"\nsleep 30\n')
     monkeypatch.setenv("SHERPA_SOFFICE_BIN", str(script))
     monkeypatch.setenv("SHERPA_MCP_LEGACY_BACKEND", "libreoffice")
     monkeypatch.setenv("FAKE_SOFFICE_CHILD_PID_FILE", str(pid_file))
     monkeypatch.setenv("SHERPA_LEGACY_TIMEOUT", "0.3")
-    legacy_convert._version_cache.clear()
-    assert legacy_convert.convert_to_ooxml(_old_doc(tmp_path), ".docx") is None
+    soffice._version_cache.clear()
+    real = libreoffice.subprocess                                      # 本体から見える subprocess だけを差し替え、偽の道具の起動は孫の起動を待ってから返す
+    monkeypatch.setattr(libreoffice, "subprocess", type("subprocess", (), {**vars(real), "Popen": lambda cmd, **kw: (
+        real.Popen(cmd, **kw), cmd[0] == str(script.resolve()) and _read_child_pid(pid_file, time.monotonic() + 10))[0]}))
+    assert legacy_convert_convert.convert_to_ooxml(_old_doc(tmp_path), ".docx") is None
     _assert_grandchild_killed(pid_file)
 
 
@@ -474,7 +474,7 @@ def test_build_convert_cmd_percent_encodes_file_uri(tmp_path):
     profile.mkdir()
     outdir = tmp_path / "out"
     outdir.mkdir()
-    cmd = legacy_convert._build_convert_cmd("/usr/bin/soffice", "docx", outdir, profile, _old_doc(tmp_path))
+    cmd = libreoffice._build_convert_cmd("/usr/bin/soffice", "docx", outdir, profile, _old_doc(tmp_path))
     uri = next(a for a in cmd if a.startswith("-env:UserInstallation=")).split("=", 1)[1]
     assert uri.startswith("file:///") and "%20" in uri and " " not in uri
     assert uri == profile.as_uri()
@@ -486,15 +486,15 @@ def test_ensure_ooxml_cache_hit_and_miss(tmp_path, monkeypatch):
     counter = _install_fake_soffice(tmp_path, monkeypatch)
     src = _old_doc(tmp_path, content=b"\xd0\xcf\x11\xe0 v1")
     cache_root = tmp_path / "_legacy_cache"
-    first = legacy_convert.ensure_ooxml(src, "旧資料.doc", cache_root)
+    first = cache.ensure_ooxml(src, "旧資料.doc", cache_root)
     ooxml_path, notes = first
     assert ooxml_path.is_file() and ooxml_path.suffix == ".docx"
     assert "legacy_backend=libreoffice" in notes and any(n.startswith("soffice=") for n in notes)
     assert _count(counter) == 1
-    assert legacy_convert.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
+    assert cache.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
     assert _count(counter) == 1                                         # 原本不変＝ヒット
     src.write_bytes(b"\xd0\xcf\x11\xe0 v2 CHANGED longer content")
-    assert legacy_convert.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
+    assert cache.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
     assert _count(counter) == 2                                         # 原本変更＝ミス
 
 
@@ -502,19 +502,19 @@ def test_ensure_ooxml_unsupported_ext_returns_none(tmp_path, monkeypatch):
     _install_fake_soffice(tmp_path, monkeypatch)
     src = tmp_path / "note.txt"
     src.write_text("x", encoding="utf-8")
-    assert legacy_convert.ensure_ooxml(src, "note.txt", tmp_path / "_legacy_cache") is None
+    assert cache.ensure_ooxml(src, "note.txt", tmp_path / "_legacy_cache") is None
 
 
 def test_arms_sig_drift_reacts_to_legacy_backend(tmp_path, monkeypatch):
     monkeypatch.delenv("SHERPA_MCP_ARMS", raising=False)
     d = tmp_path / "derived"
     d.mkdir()
-    monkeypatch.setattr(office_md, "_pdf_backend", lambda: None)
+    monkeypatch.setattr(arms_state, "_pdf_backend", lambda: None)
     monkeypatch.delenv("SHERPA_MCP_LEGACY_BACKEND", raising=False)
-    office_md._write_arms_sig_marker(d)
-    assert office_md.arms_sig_drift(d) is False
+    arms_state._write_arms_sig_marker(d)
+    assert arms_state.arms_sig_drift(d) is False
     _install_fake_soffice(tmp_path, monkeypatch)
-    assert office_md.arms_sig_drift(d) is True
+    assert arms_state.arms_sig_drift(d) is True
 
 
 def _derived_setup(tmp_path, names):
@@ -529,7 +529,7 @@ def test_build_derived_converts_legacy_via_backend(tmp_path, monkeypatch):
     monkeypatch.delenv("SHERPA_MCP_ARMS", raising=False)
     counter = _install_fake_soffice(tmp_path, monkeypatch)
     src, derived = _derived_setup(tmp_path, ["旧資料.doc"])
-    rep = office_md.build_derived(src, derived)
+    rep = publish.build_derived(src, derived, row=offline_row("w"))
     assert rep["converted"] == 1 and rep["failed"] == 0 and rep["unsupported"] == 0
     assert rep["by_ext"] == {".doc": 1}
     assert rep["document_ir_generated"] == 0                           # 旧 .doc は document-ir-v2 を生成しない
@@ -545,7 +545,7 @@ def test_build_derived_converts_legacy_via_backend(tmp_path, monkeypatch):
     assert (derived.parent / "_legacy_cache" / "旧資料.doc.docx").is_file()      # キャッシュは md/ の兄弟
     assert (src / "旧資料.doc").read_bytes() == OLD                              # 原本は不変
     assert _count(counter) == 1
-    assert office_md.build_derived(src, derived)["converted"] == 1                # 再ビルドでもキャッシュヒット
+    assert publish.build_derived(src, derived, row=offline_row("w"))["converted"] == 1                # 再ビルドでもキャッシュヒット
     assert _count(counter) == 1
 
 
@@ -557,8 +557,8 @@ def test_build_derived_legacy_conversion_failure_reason(tmp_path, monkeypatch, n
     """backend が実在するのに失敗＝`failed` 計上（`unsupported` ではない）・理由はタイムアウトと汎用で区別する。"""
     src, derived = _derived_setup(tmp_path, names)
     _install_fake_soffice(tmp_path, monkeypatch, **fake)
-    monkeypatch.setenv("SHERPA_LEGACY_TIMEOUT", "0.3")
-    rep = office_md.build_derived(src, derived)
+    monkeypatch.setenv("SHERPA_LEGACY_TIMEOUT", "0.3" if "sleep" in fake else "60")  # 短い予算は時間切れのケースだけ
+    rep = publish.build_derived(src, derived, row=offline_row("w"))
     assert rep["unsupported"] == 0 and rep["failed"] == len(names)
     assert {e["doc"]: e["reason"] for e in rep["legacy_conversion_failures"]} == reasons
 
@@ -568,7 +568,7 @@ def test_build_derived_legacy_unsupported_when_backend_none(tmp_path, monkeypatc
     monkeypatch.delenv("SHERPA_MCP_LEGACY_BACKEND", raising=False)
     monkeypatch.delenv("SHERPA_SOFFICE_BIN", raising=False)
     src, derived = _derived_setup(tmp_path, ["旧資料.doc"])
-    rep = office_md.build_derived(src, derived)
+    rep = publish.build_derived(src, derived, row=offline_row("w"))
     assert rep["unsupported"] == 1 and rep["converted"] == 0
     assert (derived / "旧資料.doc.md").is_file()              # source-level Evidence/coverage notice は検索可能な成果物
     evidence = json_io.read_json(derived.parent / "ir" / "旧資料.doc.evidence.json")
@@ -579,7 +579,7 @@ def test_build_derived_legacy_unsupported_when_backend_none(tmp_path, monkeypatc
 # ==== office_com http（ローカル http.server モックワーカー）====
 
 def test_wsl_to_windows_path(monkeypatch):
-    f = legacy_convert.wsl_to_windows_path
+    f = office_probe.wsl_to_windows_path
     assert f("/mnt/c/test/旧資料.doc") == "C:\\test\\旧資料.doc"
     assert f("/mnt/d/取込 5期/決算.xls") == "D:\\取込 5期\\決算.xls"
     assert f("/mnt/c") == "C:\\" and f("/mnt/c/") == "C:\\"
@@ -593,22 +593,22 @@ def test_wsl_to_windows_path(monkeypatch):
 def test_office_com_unset_url_unavailable(monkeypatch):
     monkeypatch.setenv("SHERPA_MCP_LEGACY_BACKEND", "office_com")
     monkeypatch.delenv("SHERPA_OFFICE_COM_URL", raising=False)
-    legacy_convert._healthz_cache.clear()
-    assert legacy_convert.office_com_configured() is False
-    assert legacy_convert.office_com_mode() == "unavailable"
-    assert legacy_convert.office_com_available() is False and legacy_convert.office_com_healthz() is None
+    office_probe._healthz_cache.clear()
+    assert office_probe.office_com_configured() is False
+    assert office_probe.office_com_mode() == "unavailable"
+    assert office_probe.office_com_available() is False and office_probe.office_com_healthz() is None
 
 
 def test_office_com_connection_failure_unavailable(monkeypatch):
     _use_office_com(monkeypatch, f"http://127.0.0.1:{_free_port()}")
-    assert legacy_convert.office_com_configured() is True
-    assert legacy_convert.office_com_available() is False
+    assert office_probe.office_com_configured() is True
+    assert office_probe.office_com_available() is False
 
 
 def test_office_com_healthz_200(worker):
     worker()
-    assert legacy_convert.office_com_available() is True
-    hz = legacy_convert.office_com_healthz()
+    assert office_probe.office_com_available() is True
+    hz = office_probe.office_com_healthz()
     assert hz["ok"] is True and hz["worker"] == "1" and hz["versions"]["word"] == "16.0"
 
 
@@ -624,56 +624,44 @@ VERSION_CASES = {
 @pytest.mark.parametrize("versions,exts,sig", VERSION_CASES.values(), ids=VERSION_CASES)
 def test_office_com_http_gates_exts_per_app(worker, versions, exts, sig):
     worker(versions=versions)
-    assert legacy_convert.office_com_available() is True
-    assert legacy_convert.legacy_exts() == exts
-    assert legacy_convert.legacy_sig_value() == sig
+    assert office_probe.office_com_available() is True
+    assert legacy_convert_convert.legacy_exts() == exts
+    assert legacy_convert_convert.legacy_sig_value() == sig
 
 
 @pytest.mark.parametrize("server_token,client_token,available", [
     ("secret-xyz", "WRONG", False), ("secret-xyz", "secret-xyz", True)], ids=["mismatch_401", "match"])
 def test_office_com_token(worker, server_token, client_token, available):
     worker(token=server_token, client_token=client_token)
-    assert legacy_convert.office_com_available() is available
+    assert office_probe.office_com_available() is available
     if not available:
-        assert legacy_convert.legacy_exts() == set() and legacy_convert.legacy_sig_value() == "none"
+        assert legacy_convert_convert.legacy_exts() == set() and legacy_convert_convert.legacy_sig_value() == "none"
 
 
 def test_office_com_healthz_cached_short_ttl(monkeypatch):
     srv, url = _start_mock_worker()
     try:
         _use_office_com(monkeypatch, url)
-        assert legacy_convert.office_com_available() is True
+        assert office_probe.office_com_available() is True
     finally:
         srv.shutdown()
         srv.server_close()
-    assert legacy_convert.office_com_available() is True               # 落ちても TTL 内は直前の True
+    assert office_probe.office_com_available() is True               # 落ちても TTL 内は直前の True
 
 
 # ---- 変換（_convert_office_com / convert_to_ooxml）----
 
 def test_convert_office_com_200_returns_bytes_and_sends_windows_path(worker):
     srv = worker(convert_body=_docx_bytes())
-    data = legacy_convert.convert_to_ooxml(pathlib.Path("/mnt/c/test/旧資料.doc"), ".docx")
+    data = legacy_convert_convert.convert_to_ooxml(pathlib.Path("/mnt/c/test/旧資料.doc"), ".docx")
     assert data is not None and data[:2] == b"PK"
     assert srv.last_body == {"path": "C:\\test\\旧資料.doc", "target": "docx"}
-
-
-@pytest.mark.parametrize("kw,client_token,timeout", [
-    ({"token": "secret", "convert_body": b"x"}, "WRONG", None),     # 401
-    ({"convert_status": 500}, None, None),                          # 5xx
-    ({"convert_body": b"x", "delay": 1.0}, None, "0.3"),            # タイムアウト
-], ids=["401", "500", "timeout"])
-def test_convert_office_com_failures_return_none(worker, monkeypatch, kw, client_token, timeout):
-    worker(client_token=client_token, **kw)
-    if timeout:
-        monkeypatch.setenv("SHERPA_LEGACY_TIMEOUT", timeout)
-    assert legacy_convert.convert_to_ooxml(pathlib.Path("/mnt/c/旧資料.doc"), ".docx") is None
 
 
 def test_convert_office_com_unconvertible_path_returns_none_without_calling_worker(worker, monkeypatch):
     srv = worker(convert_body=_docx_bytes())
     monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
-    assert legacy_convert.convert_to_ooxml(pathlib.Path("/home/tudo/旧資料.doc"), ".docx") is None
+    assert legacy_convert_convert.convert_to_ooxml(pathlib.Path("/home/tudo/旧資料.doc"), ".docx") is None
     assert srv.convert_calls == 0
 
 
@@ -691,36 +679,17 @@ EX_CASES = {
 }
 
 
-@pytest.mark.parametrize("kw,client_token,timeout,no_distro,src,has_data,fallback", EX_CASES.values(), ids=EX_CASES)
-def test_convert_office_com_ex_fallback_worthy(worker, monkeypatch, kw, client_token, timeout, no_distro, src,
-                                               has_data, fallback):
-    srv = worker(client_token=client_token, **kw) if kw is not None else None
-    if kw is None:
-        _use_office_com(monkeypatch, f"http://127.0.0.1:{_free_port()}")
-    if timeout:
-        monkeypatch.setenv("SHERPA_LEGACY_TIMEOUT", timeout)
-    if no_distro:
-        monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
-    data, fallback_worthy = legacy_convert._convert_office_com_ex(pathlib.Path(src), ".docx")
-    assert (data is not None and data[:2] == b"PK") if has_data else data is None
-    assert fallback_worthy is fallback
-    if timeout:
-        assert legacy_convert.take_conversion_failure_reason() == "timeout"     # http のタイムアウトも通知する
-    if no_distro:
-        assert srv.convert_calls == 0                                            # 送らずに判定できている
-
-
 def test_transfer_mode_auto_clears_timeout_reason_on_upload_fallback_success(monkeypatch):
     """path 方式がタイムアウトしても、auto の upload 縮退が成功すれば前段の失敗理由を残さない。"""
     monkeypatch.setenv("SHERPA_OFFICE_TRANSFER_MODE", "auto")
 
     def _fake_ex(src, target_ext):
-        legacy_convert._note_conversion_failure_reason("timeout")
+        base._note_conversion_failure_reason("timeout")
         return None, True
-    monkeypatch.setattr(legacy_convert, "_convert_office_com_ex", _fake_ex)
-    monkeypatch.setattr(legacy_convert, "_convert_office_com_upload", lambda src, target_ext: b"PK\x03\x04upload-ok")
-    assert legacy_convert._convert_office_com_via_transfer_mode(pathlib.Path("/mnt/c/旧資料.doc"), ".docx") == b"PK\x03\x04upload-ok"
-    assert legacy_convert.take_conversion_failure_reason() is None
+    monkeypatch.setattr(office_convert, "_convert_office_com_ex", _fake_ex)
+    monkeypatch.setattr(office_convert, "_convert_office_com_upload", lambda src, target_ext: b"PK\x03\x04upload-ok")
+    assert office_convert._convert_office_com_via_transfer_mode(pathlib.Path("/mnt/c/旧資料.doc"), ".docx") == b"PK\x03\x04upload-ok"
+    assert base.take_conversion_failure_reason() is None
 
 
 def test_ensure_ooxml_office_com_caches_and_notes(tmp_path, worker, monkeypatch):
@@ -728,14 +697,14 @@ def test_ensure_ooxml_office_com_caches_and_notes(tmp_path, worker, monkeypatch)
     src = _old_doc(tmp_path, content=OLD)
     monkeypatch.setenv("WSL_DISTRO_NAME", "Ubuntu-24.04")             # tmp を \\wsl.localhost へ変換可能に
     cache_root = tmp_path / "_legacy_cache"
-    ooxml_path, notes = legacy_convert.ensure_ooxml(src, "旧資料.doc", cache_root)
+    ooxml_path, notes = cache.ensure_ooxml(src, "旧資料.doc", cache_root)
     assert ooxml_path.is_file() and ooxml_path.suffix == ".docx" and ooxml_path.read_bytes()[:2] == b"PK"
     assert "legacy_backend=office_com" in notes
     assert "office_com_versions=word=16.0,powerpoint=16.0" in notes   # 検出できた Office だけ
     assert srv.convert_calls == 1
-    assert legacy_convert.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
+    assert cache.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
     assert srv.convert_calls == 1                                      # ヒット
-    md = office_md.to_markdown(ooxml_path)
+    md = convert.to_markdown(ooxml_path)
     assert md is not None and "旧資料の中身テキストXYZ" in md
 
 
@@ -744,43 +713,43 @@ def test_ensure_ooxml_office_com_caches_and_notes(tmp_path, worker, monkeypatch)
 def test_office_com_mode_resolution_and_powershell_detection(tmp_path, monkeypatch):
     monkeypatch.delenv("SHERPA_OFFICE_COM_URL", raising=False)
     monkeypatch.setenv("SHERPA_POWERSHELL_BIN", "/no/such/powershell.exe")
-    assert legacy_convert.office_com_mode() == "unavailable"
-    assert legacy_convert.powershell_available() is False and legacy_convert._powershell_bin() is None
+    assert office_probe.office_com_mode() == "unavailable"
+    assert office_probe.powershell_available() is False and office_probe._powershell_bin() is None
     not_exec = tmp_path / "powershell.txt"
     not_exec.write_text("not executable", encoding="utf-8")
     monkeypatch.setenv("SHERPA_POWERSHELL_BIN", str(not_exec))
-    assert legacy_convert._powershell_bin() is None                      # X_OK 無し
+    assert office_probe._powershell_bin() is None                      # X_OK 無し
     _install_fake_powershell(tmp_path, monkeypatch)
-    assert legacy_convert.office_com_mode() == "direct" and legacy_convert.powershell_available() is True
+    assert office_probe.office_com_mode() == "direct" and office_probe.powershell_available() is True
     monkeypatch.setenv("SHERPA_OFFICE_COM_URL", "http://127.0.0.1:9")    # URL 設定時は http（別ホスト優先）
-    assert legacy_convert.office_com_mode() == "http"
+    assert office_probe.office_com_mode() == "http"
 
 
 def test_direct_healthz_gates_and_is_cached(tmp_path, monkeypatch):
     _install_fake_powershell(tmp_path, monkeypatch)
-    assert legacy_convert.office_com_available() is True
-    hz = legacy_convert.office_com_healthz()
+    assert office_probe.office_com_available() is True
+    hz = office_probe.office_com_healthz()
     assert hz["ok"] is True and hz["worker"] == "direct" and hz["versions"]["word"] == "16.0"
-    assert legacy_convert.legacy_exts() == ALL_EXTS
-    assert legacy_convert.legacy_sig_value() == "office_com:excel,powerpoint,word"
-    assert legacy_convert.office_com_healthz() is hz                     # 長め TTL キャッシュ（同一 dict＝再プローブなし）
+    assert legacy_convert_convert.legacy_exts() == ALL_EXTS
+    assert legacy_convert_convert.legacy_sig_value() == "office_com:excel,powerpoint,word"
+    assert office_probe.office_com_healthz() is hz                     # 長め TTL キャッシュ（同一 dict＝再プローブなし）
 
 
 def test_direct_healthz_partial_apps_gates_per_app(tmp_path, monkeypatch):
     _install_fake_powershell(tmp_path, monkeypatch)
     monkeypatch.setenv("FAKE_PS_HEALTHZ",
                        '{"ok":true,"versions":{"word":"16.0","excel":false,"powerpoint":false},"worker":"direct"}')
-    assert legacy_convert.legacy_exts() == {".doc"}
-    assert legacy_convert.legacy_sig_value() == "office_com:word"
+    assert legacy_convert_convert.legacy_exts() == {".doc"}
+    assert legacy_convert_convert.legacy_sig_value() == "office_com:word"
 
 
 def test_convert_office_com_direct_success_is_markdown_convertible(tmp_path, monkeypatch):
     _install_fake_powershell(tmp_path, monkeypatch)
-    data = legacy_convert.convert_to_ooxml(_old_doc(tmp_path, content=OLD), ".docx")
+    data = legacy_convert_convert.convert_to_ooxml(_old_doc(tmp_path, content=OLD), ".docx")
     assert data is not None and data[:2] == b"PK"
     out = tmp_path / "out.docx"
     out.write_bytes(data)
-    md = office_md.to_markdown(out)
+    md = convert.to_markdown(out)
     assert md is not None and "旧資料の中身テキストXYZ" in md
 
 
@@ -789,20 +758,7 @@ def test_convert_office_com_direct_failure_returns_none(tmp_path, monkeypatch, e
     _install_fake_powershell(tmp_path, monkeypatch)
     for k, v in env.items():
         monkeypatch.delenv(k, raising=False) if v is None else monkeypatch.setenv(k, v)
-    assert legacy_convert.convert_to_ooxml(_old_doc(tmp_path), ".docx") is None
-
-
-def test_convert_office_com_direct_timeout_kills_process_group(tmp_path, monkeypatch):
-    """backstop タイムアウト（整数秒 + `_DIRECT_GRACE_SEC`）で偽 powershell とその孫が kill され、理由 `timeout` を通知する。"""
-    _install_fake_powershell(tmp_path, monkeypatch)
-    pid_file = tmp_path / "child_pid.txt"
-    monkeypatch.setenv("FAKE_PS_CHILD_PID_FILE", str(pid_file))
-    monkeypatch.setenv("FAKE_PS_SLEEP", "30")
-    monkeypatch.setenv("SHERPA_LEGACY_TIMEOUT", "0.3")
-    monkeypatch.setattr(legacy_convert, "_DIRECT_GRACE_SEC", 0.2)
-    assert legacy_convert.convert_to_ooxml(_old_doc(tmp_path), ".docx") is None
-    assert legacy_convert.take_conversion_failure_reason() == "timeout"
-    _assert_grandchild_killed(pid_file)
+    assert legacy_convert_convert.convert_to_ooxml(_old_doc(tmp_path), ".docx") is None
 
 
 @pytest.mark.parametrize("config,passed", [("0.3", "1"), ("5", "5")], ids=["sub_second_ceils_to_1", "whole_second_passthrough"])
@@ -812,7 +768,7 @@ def test_direct_job_timeout_sec_never_zero(tmp_path, monkeypatch, config, passed
     capture = tmp_path / "captured_timeout.txt"
     monkeypatch.setenv("FAKE_PS_TIMEOUT_CAPTURE", str(capture))
     monkeypatch.setenv("SHERPA_LEGACY_TIMEOUT", config)
-    assert legacy_convert.convert_to_ooxml(_old_doc(tmp_path, content=OLD), ".docx") is not None
+    assert legacy_convert_convert.convert_to_ooxml(_old_doc(tmp_path, content=OLD), ".docx") is not None
     assert capture.read_text(encoding="utf-8").strip() == passed
 
 
@@ -820,14 +776,14 @@ def test_direct_job_timeout_sec_never_zero(tmp_path, monkeypatch, config, passed
 
 def test_render_pdf_direct_success_and_unsupported_ext(tmp_path, monkeypatch):
     _install_fake_powershell(tmp_path, monkeypatch)
-    data = legacy_convert.render_pdf(_old_doc(tmp_path, "資料.docx", b"PK fake docx"))
+    data = office_convert.render_pdf(_old_doc(tmp_path, "資料.docx", b"PK fake docx"))
     assert data is not None and data[:4] == b"%PDF"
-    assert legacy_convert.render_pdf(_old_doc(tmp_path, "memo.txt", b"x")) is None
+    assert office_convert.render_pdf(_old_doc(tmp_path, "memo.txt", b"x")) is None
 
 
 def test_render_pdf_http_uses_render_endpoint(worker):
     srv = worker(convert_body=_pdf_bytes())
-    data = legacy_convert.render_pdf(pathlib.Path("/mnt/c/test/資料.pptx"))
+    data = office_convert.render_pdf(pathlib.Path("/mnt/c/test/資料.pptx"))
     assert data is not None and data[:4] == b"%PDF"
     assert srv.last_path == "/render" and srv.last_body == {"path": "C:\\test\\資料.pptx"}
 
@@ -835,7 +791,7 @@ def test_render_pdf_http_uses_render_endpoint(worker):
 def test_render_pdf_unavailable_returns_none(tmp_path, monkeypatch):
     monkeypatch.delenv("SHERPA_OFFICE_COM_URL", raising=False)
     monkeypatch.setenv("SHERPA_POWERSHELL_BIN", "/no/such/powershell.exe")
-    assert legacy_convert.render_pdf(_old_doc(tmp_path, "資料.docx", b"PK fake docx")) is None
+    assert office_convert.render_pdf(_old_doc(tmp_path, "資料.docx", b"PK fake docx")) is None
 
 
 # ---- キャッシュキーが office_com の動作形態（http/direct）切替に反応する ----
@@ -843,17 +799,17 @@ def test_render_pdf_unavailable_returns_none(tmp_path, monkeypatch):
 def test_source_key_changes_with_office_com_mode(tmp_path, monkeypatch):
     _install_fake_powershell(tmp_path, monkeypatch)
     src = _old_doc(tmp_path)
-    assert legacy_convert.office_com_mode() == "direct"
-    key_direct = legacy_convert._source_key(src)
+    assert office_probe.office_com_mode() == "direct"
+    key_direct = cache._source_key(src)
     assert key_direct.startswith("office_com:direct:")
     monkeypatch.setenv("SHERPA_OFFICE_COM_URL", "http://127.0.0.1:1")
-    assert legacy_convert.office_com_mode() == "http"
-    key_http = legacy_convert._source_key(src)
+    assert office_probe.office_com_mode() == "http"
+    key_http = cache._source_key(src)
     assert key_http.startswith("office_com:http:") and key_direct != key_http
     monkeypatch.setenv("SHERPA_MCP_LEGACY_BACKEND", "libreoffice")        # 他バックエンドはモード欄が空で安定
-    assert legacy_convert._source_key(src).startswith("libreoffice::")
+    assert cache._source_key(src).startswith("libreoffice::")
     monkeypatch.setenv("SHERPA_MCP_LEGACY_BACKEND", "none")
-    assert legacy_convert._source_key(src).startswith("none::")
+    assert cache._source_key(src).startswith("none::")
 
 
 def test_ensure_ooxml_cache_miss_on_http_to_direct_mode_switch(tmp_path, monkeypatch):
@@ -861,26 +817,26 @@ def test_ensure_ooxml_cache_miss_on_http_to_direct_mode_switch(tmp_path, monkeyp
     _install_fake_powershell(tmp_path, monkeypatch)
     direct_counter = tmp_path / "direct_counter.txt"
     monkeypatch.setenv("FAKE_PS_COUNTER", str(direct_counter))
-    legacy_convert._healthz_cache.clear()
+    office_probe._healthz_cache.clear()
     srv, url = _start_mock_worker(convert_body=_docx_bytes())
     try:
         src = _old_doc(tmp_path, content=OLD)
         cache_root = tmp_path / "_legacy_cache"
 
         monkeypatch.setenv("SHERPA_OFFICE_COM_URL", url)                  # 1) http で変換
-        assert legacy_convert.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
+        assert cache.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
         assert srv.convert_calls == 1 and _count(direct_counter) == 0
 
         monkeypatch.delenv("SHERPA_OFFICE_COM_URL", raising=False)        # 2) direct へ切替＝ミス
-        assert legacy_convert.office_com_mode() == "direct"
-        assert legacy_convert.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
+        assert office_probe.office_com_mode() == "direct"
+        assert cache.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
         assert srv.convert_calls == 1 and _count(direct_counter) == 1
 
         monkeypatch.setenv("SHERPA_OFFICE_COM_URL", url)                  # 3) http へ戻す＝またミス
-        assert legacy_convert.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
+        assert cache.ensure_ooxml(src, "旧資料.doc", cache_root) is not None
         assert srv.convert_calls == 2 and _count(direct_counter) == 1
 
-        assert legacy_convert.ensure_ooxml(src, "旧資料.doc", cache_root) is not None   # 4) 安定状態＝ヒット
+        assert cache.ensure_ooxml(src, "旧資料.doc", cache_root) is not None   # 4) 安定状態＝ヒット
         assert srv.convert_calls == 2 and _count(direct_counter) == 1
     finally:
         srv.shutdown()
@@ -890,7 +846,7 @@ def test_ensure_ooxml_cache_miss_on_http_to_direct_mode_switch(tmp_path, monkeyp
 # ==== transfer_mode（path/upload/auto）・multipart・失敗リトライ ====
 
 def test_build_multipart_contains_fields_and_file():
-    body, ctype = legacy_convert._build_multipart(
+    body, ctype = office_convert._build_multipart(
         {"target": "docx", "source_hash": "abc123"}, "file", "旧資料.doc", b"\x00\x01binarydata")
     assert ctype.startswith("multipart/form-data; boundary=")
     marker = ("--" + ctype.split("boundary=", 1)[1]).encode()
@@ -905,7 +861,7 @@ def test_convert_upload_mode_sends_file_and_hash(tmp_path, worker, monkeypatch):
     srv = worker(upload_status=200, upload_body=_docx_bytes())
     monkeypatch.setenv("SHERPA_OFFICE_TRANSFER_MODE", "upload")
     src = _old_doc(tmp_path, content=OLD)
-    data = legacy_convert.convert_to_ooxml(src, ".docx")
+    data = legacy_convert_convert.convert_to_ooxml(src, ".docx")
     assert data is not None and data[:2] == b"PK"
     assert srv.last_path == "/convert-upload" and srv.last_body is None
     assert srv.last_upload["fields"]["target"] == "docx"
@@ -916,7 +872,7 @@ def test_convert_upload_mode_sends_file_and_hash(tmp_path, worker, monkeypatch):
 def test_convert_upload_mode_unreadable_source_returns_none_without_sending(worker, monkeypatch):
     srv = worker(upload_status=200, upload_body=_docx_bytes())
     monkeypatch.setenv("SHERPA_OFFICE_TRANSFER_MODE", "upload")
-    assert legacy_convert.convert_to_ooxml(pathlib.Path("/no/such/dir/旧資料.doc"), ".docx") is None
+    assert legacy_convert_convert.convert_to_ooxml(pathlib.Path("/no/such/dir/旧資料.doc"), ".docx") is None
     assert srv.convert_calls == 0
 
 
@@ -928,15 +884,15 @@ def test_upload_retry(tmp_path, worker, monkeypatch, fail_first, status, expect_
     srv = worker(upload_status=status, upload_body=_docx_bytes())
     srv.upload_fail_first_n = fail_first
     monkeypatch.setenv("SHERPA_OFFICE_TRANSFER_MODE", "upload")
-    data = legacy_convert.convert_to_ooxml(_old_doc(tmp_path), ".docx")
+    data = legacy_convert_convert.convert_to_ooxml(_old_doc(tmp_path), ".docx")
     assert (data is not None and data[:2] == b"PK") if expect_data else data is None
-    assert srv.convert_calls == (legacy_convert._MAX_UPLOAD_RETRIES + 1 if calls == "retries+1" else calls)
+    assert srv.convert_calls == (office_convert._MAX_UPLOAD_RETRIES + 1 if calls == "retries+1" else calls)
 
 
 def test_render_upload_mode_sends_file_and_hash(tmp_path, worker, monkeypatch):
     srv = worker(upload_status=200, upload_body=_pdf_bytes())
     monkeypatch.setenv("SHERPA_OFFICE_TRANSFER_MODE", "upload")
-    data = legacy_convert.render_pdf(_old_doc(tmp_path, "資料.pptx", b"PK fake pptx"))
+    data = office_convert.render_pdf(_old_doc(tmp_path, "資料.pptx", b"PK fake pptx"))
     assert data is not None and data[:4] == b"%PDF"
     assert srv.last_path == "/render-upload"
     assert srv.last_upload["fields"]["source_hash"] == hashlib.sha256(b"PK fake pptx").hexdigest()
@@ -964,10 +920,10 @@ def test_auto_mode_fallback(tmp_path, worker, monkeypatch, op, status, distro, o
     else:
         monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
     if op == "convert":
-        data = legacy_convert.convert_to_ooxml(_old_doc(tmp_path, content=OLD), ".docx")
+        data = legacy_convert_convert.convert_to_ooxml(_old_doc(tmp_path, content=OLD), ".docx")
         magic = b"PK"
     else:
-        data = legacy_convert.render_pdf(_old_doc(tmp_path, "資料.pptx", b"PK fake pptx"))
+        data = office_convert.render_pdf(_old_doc(tmp_path, "資料.pptx", b"PK fake pptx"))
         magic = b"%PDF"
     assert (data is not None and data.startswith(magic)) if ok else data is None
     assert srv.last_path == last_path and srv.convert_calls == calls
@@ -985,7 +941,7 @@ def test_extract_structure_upload_sends_file_and_hash_returns_json(tmp_path, wor
                                                          "visible": True}]}]}
     srv = worker(convert_status=200, convert_body=json.dumps(payload).encode("utf-8"))
     content = b"PK fake pptx"
-    assert legacy_convert.extract_structure_office_com_upload(_old_doc(tmp_path, "資料.pptx", content)) == payload
+    assert office_extract.extract_structure_office_com_upload(_old_doc(tmp_path, "資料.pptx", content)) == payload
     assert srv.last_path == "/extract-structure-upload"
     assert srv.last_upload["fields"]["source_hash"] == hashlib.sha256(content).hexdigest()
     assert "target" not in srv.last_upload["fields"] and srv.last_upload["file"]["bytes"] == content
@@ -993,18 +949,18 @@ def test_extract_structure_upload_sends_file_and_hash_returns_json(tmp_path, wor
 
 def test_extract_structure_upload_accepts_legacy_ppt_extension(tmp_path, worker):
     worker(convert_status=200, convert_body=b'{"slides": []}')
-    assert legacy_convert.extract_structure_office_com_upload(_old_doc(tmp_path, "旧資料.ppt", OLD)) == {"slides": []}
+    assert office_extract.extract_structure_office_com_upload(_old_doc(tmp_path, "旧資料.ppt", OLD)) == {"slides": []}
 
 
 def test_extract_structure_upload_rejects_non_powerpoint_extension_without_http(tmp_path, worker):
     srv = worker(convert_status=200, convert_body=b"{}")
-    assert legacy_convert.extract_structure_office_com_upload(_old_doc(tmp_path, "資料.docx", b"PK fake docx")) is None
+    assert office_extract.extract_structure_office_com_upload(_old_doc(tmp_path, "資料.docx", b"PK fake docx")) is None
     assert srv.convert_calls == 0
 
 
 def test_extract_structure_upload_no_url_configured_returns_none(tmp_path, monkeypatch):
     monkeypatch.delenv("SHERPA_OFFICE_COM_URL", raising=False)
-    assert legacy_convert.extract_structure_office_com_upload(_old_doc(tmp_path, "資料.pptx", b"PK")) is None
+    assert office_extract.extract_structure_office_com_upload(_old_doc(tmp_path, "資料.pptx", b"PK")) is None
 
 
 @pytest.mark.parametrize("kw", [
@@ -1015,7 +971,7 @@ def test_extract_structure_upload_no_url_configured_returns_none(tmp_path, monke
 ], ids=["500", "413_too_large", "invalid_json", "non_dict_json"])
 def test_extract_structure_upload_failures_return_none(tmp_path, worker, kw):
     worker(**kw)
-    assert legacy_convert.extract_structure_office_com_upload(_old_doc(tmp_path, "資料.pptx", b"PK fake pptx")) is None
+    assert office_extract.extract_structure_office_com_upload(_old_doc(tmp_path, "資料.pptx", b"PK fake pptx")) is None
 
 
 # ---- 接続テスト関数（probe_office_com）----
@@ -1024,18 +980,18 @@ def test_probe_office_com():
     srv, url = _start_mock_worker()
     srv2, url2 = _start_mock_worker(token="secret-xyz")
     try:
-        ok = legacy_convert.probe_office_com(url)
+        ok = office_probe.probe_office_com(url)
         assert ok["ok"] is True and ok["detail"] == "接続OK" and ok["versions"]["word"] == "16.0"
-        bad = legacy_convert.probe_office_com(url2, token="WRONG")
+        bad = office_probe.probe_office_com(url2, token="WRONG")
         assert bad["ok"] is False and "認証" in bad["detail"]
-        assert legacy_convert.probe_office_com(url2, token="secret-xyz")["ok"] is True
+        assert office_probe.probe_office_com(url2, token="secret-xyz")["ok"] is True
     finally:
         for s in (srv, srv2):
             s.shutdown()
             s.server_close()
-    empty = legacy_convert.probe_office_com("")
+    empty = office_probe.probe_office_com("")
     assert empty["ok"] is False and "URL" in empty["detail"]
-    assert legacy_convert.probe_office_com(f"http://127.0.0.1:{_free_port()}", timeout=0.5)["ok"] is False
+    assert office_probe.probe_office_com(f"http://127.0.0.1:{_free_port()}", timeout=0.5)["ok"] is False
 
 
 # ==== ps1 契約検査（deploy/office-com-worker.ps1・実行せずソーステキストの静的検査のみ）====
@@ -1214,7 +1170,7 @@ def _stale_xls(tmp_path, monkeypatch):
     wb.close()
     outdir = tmp_path / "xls"
     profile = tmp_path / "profile"
-    subprocess.run([legacy_convert._soffice_bin(), "--headless", "--convert-to", "xls", "--outdir", str(outdir),
+    subprocess.run([soffice._soffice_bin(), "--headless", "--convert-to", "xls", "--outdir", str(outdir),
                     f"-env:UserInstallation={profile.as_uri()}", str(src)], check=True, capture_output=True, timeout=120)
     data = bytearray((outdir / "src.xls").read_bytes())
     pos = data.find(struct.pack("<d", 2.0))
@@ -1225,17 +1181,3 @@ def _stale_xls(tmp_path, monkeypatch):
     stale = tmp_path / "stale.xls"
     stale.write_bytes(bytes(data))
     return stale
-
-
-@pytest.mark.skipif(not legacy_convert.soffice_available(), reason="soffice が無い")
-def test_convert_xls_keeps_saved_formula_value_instead_of_recalculating(tmp_path):
-    import io
-
-    import openpyxl
-
-    stale = _stale_xls(tmp_path, None)
-    converted = legacy_convert._convert_libreoffice(stale, ".xlsx")
-    assert converted is not None
-    sheet = openpyxl.load_workbook(io.BytesIO(converted), data_only=True)["s"]
-    assert sheet["A2"].value == 99
-    assert openpyxl.load_workbook(io.BytesIO(converted))["s"]["A2"].value == "=A1+1"

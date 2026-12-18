@@ -11,7 +11,7 @@ import {
   setSendButtonStopping, startFlow, subscribeTurn, resetFlow, _questionAnswerState, appendRestoredQuestion,
   invalidateStopContext, startThinkingTicker,
 } from './stream.js';
-import { renderScopePanel, setScopeLabel, applyConversationScope, applyRunningTurnScope, setKb } from './scope.js';
+import { renderScopePanel, setScopeLabel, applyConversationScope, applyRunningTurnScope } from './scope.js';
 import { resetInquiryForNewConversation, applyInquiryOpenDefault } from './inquiry.js';
 import { toast, updateShareButtonState } from '../chat.js';
 
@@ -79,7 +79,7 @@ function _ownConvHTML(c) {
 }
 
 // 会話一覧を取得して描く。取得が重なったときは後から始めた取得の結果だけを描く。
-// 失敗時は今の一覧を残し、まだ何も描いていないときだけ空の案内を出す。
+// 失敗時は今の一覧を残し、まだ何も描いていないときだけ読み込み失敗の案内を出す。
 let _convListGen = 0, _convListShown = 0;
 export async function loadConversations() {
   const myGen = ++_convListGen;
@@ -87,7 +87,8 @@ export async function loadConversations() {
   try { list = await getJSON('/conversations'); } catch (e) { /* 下で扱う */ }
   if (list === null) {
     if (_convListShown || $('convlist').querySelector('.conv')) return;
-    list = [];
+    $('convlist').innerHTML = '<div role="alert" style="color:var(--danger);font-size:var(--text-small);padding:6px">会話の一覧を読み込めませんでした。ページを再読み込みしてください。</div>';
+    return;
   } else {
     if (myGen < _convListShown) return;
     _convListShown = myGen;
@@ -125,9 +126,14 @@ export async function loadConversations() {
 
 export async function deleteConversation(id) {                 // 確認してから削除（メッセージも消える）
   if (!confirm('このチャット履歴を削除します。元に戻せません。よろしいですか？')) return;
-  try { await Sherpa.api('DELETE', '/conversations/' + id); }
+  let body = null;
+  try { body = await Sherpa.api('DELETE', '/conversations/' + id); }
   catch (e) { toast(e.message); return; }
   if (id === S.cid) newConversation(); else loadConversations();
+  if (body && body.sessions_removed === false) {
+    alert('履歴は削除しましたが、続きの調査に使う作業データを消せませんでした。管理者に連絡してください。');
+    return;
+  }
   toast('履歴を削除しました');
 }
 export async function togglePin(id, pinned) {                  // ピン止め/解除
@@ -173,9 +179,7 @@ export function newConversation() {
   syncConvParam(null);
   // 遅延中の /world-options 応答が旧会話の設定を新規会話へ再適用しないよう null にする
   S.pendingConvWorld = null; S.currentScopeMeta = null;
-  S.scope = []; if (S.scopeTree) renderScopePanel(S.scopeTree); setScopeLabel('全体');   // 範囲を全体に戻す
-  // 資料参照は既定ONに戻す（資料フォルダが未登録と確定している S.kbForcedOff のときだけOFF）
-  setKb(!S.kbForcedOff);
+  S.scope = []; S.scopeAll = false; if (S.scopeTree) renderScopePanel(S.scopeTree); setScopeLabel('未選択');   // 範囲を未選択に戻す
   resetInquiryForNewConversation();   // 調べ方/資料中心を調べる・オフに戻す
   S.convHasPersonal = false; updateShareButtonState();
   updateForkButtonState(null);
@@ -274,7 +278,7 @@ export async function resumeRunningTurn(cid, turns) {
   if (S.es && S.turnId === hit.turn_id) return;
   // 別の turnId を購読済みなら上書きしない
   if (S.es && S.turnId && S.turnId !== hit.turn_id) return;
-  if (Array.isArray(hit.scope_paths)) applyRunningTurnScope(hit.scope_paths);
+  if (Array.isArray(hit.scope_paths)) applyRunningTurnScope(hit.scope_paths, hit.scope_all === true);
   S.turnId = hit.turn_id;
   // 経過秒はサーバの started_at を起点にする
   S.turnStartedAtMs = Date.parse(hit.started_at) || Date.now();

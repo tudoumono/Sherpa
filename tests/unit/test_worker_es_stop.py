@@ -1,9 +1,10 @@
-"""ES 索引の区切りでの停止と、ベクトルの足し直しの取り込み側の扱い（`ingest/worker.py`）。"""
+"""ES 索引の区切りでの停止と、ベクトルの足し直しの取り込み側の扱い（`ingest/runs/`）。"""
 from __future__ import annotations
 
 import pytest
 
-from sherpa.ingest import background, worker
+from sherpa.ingest import background, es_reflect; from sherpa.ingest.runs import change_sync, es_step; from sherpa import store; from sherpa.es import build, missing_vectors
+from tests._replace_row import offline_row
 
 
 def test_holdback_passes_stop_request_through_without_recording_a_failure(monkeypatch):
@@ -14,11 +15,11 @@ def test_holdback_passes_stop_request_through_without_recording_a_failure(monkey
     def stop(*a, **k):
         raise background.StopRequested()
 
-    monkeypatch.setattr(worker.es_index, "index_world", stop)
+    monkeypatch.setattr(build, "index_world", stop)
     recorded = []
-    monkeypatch.setattr(worker, "_record_es_index_failure", lambda *a, **k: recorded.append(a))
+    monkeypatch.setattr(es_reflect, "_record_es_index_failure", lambda *a, **k: recorded.append(a))
     with pytest.raises(background.StopRequested):
-        worker.index_world_with_human_md_holdback("w", content_sig="s")
+        es_step.index_world_with_human_md_holdback("w", content_sig="s", row=offline_row("w"))
     assert recorded == []
 
 
@@ -29,10 +30,10 @@ def test_holdback_still_records_other_exceptions_as_failure(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("x")
 
-    monkeypatch.setattr(worker.es_index, "index_world", boom)
+    monkeypatch.setattr(build, "index_world", boom)
     recorded = []
-    monkeypatch.setattr(worker, "_record_es_index_failure", lambda *a, **k: recorded.append(a))
-    assert worker.index_world_with_human_md_holdback("w", content_sig="s")["error"] == "RuntimeError"
+    monkeypatch.setattr(es_reflect, "_record_es_index_failure", lambda *a, **k: recorded.append(a))
+    assert es_step.index_world_with_human_md_holdback("w", content_sig="s", row=offline_row("w"))["error"] == "RuntimeError"
     assert recorded
 
 
@@ -41,37 +42,37 @@ def test_sync_records_a_stop_in_the_unchanged_branch_as_interrupted(monkeypatch)
     def stop(*a, **k):
         raise background.StopRequested()
 
-    monkeypatch.setattr(worker, "_sync_impl", stop)
+    monkeypatch.setattr(change_sync, "_sync_impl", stop)
     finished = []
-    monkeypatch.setattr(worker.store, "finish_ingest_run", lambda run_id, **kw: finished.append((run_id, kw)))
-    res = worker.sync("w", run_id=7, op="sync")
+    monkeypatch.setattr(store, "finish_ingest_run", lambda run_id, **kw: finished.append((run_id, kw)))
+    res = change_sync.sync("w", run_id=7, op="sync")
     assert res["interrupted"] is True and res["status"] == "failed" and res["changed"] is False
     assert finished[0][0] == 7 and finished[0][1]["extraction_snapshot"]["interrupted"] is True
 
 
 def test_with_fill_overlays_the_remaining_and_filled_counts():
     base = {"available": True, "chunks": 10, "vectors_missing": 5}
-    out = worker._with_fill(base, {"filled": 5, "missing": 0}, "w")
+    out = es_step._with_fill(base, {"filled": 5, "missing": 0}, "w")
     assert "vectors_missing" not in out and out["vectors_filled"] == 5      # 全部足せたので残りの印は消える
-    out = worker._with_fill(base, {"filled": 2, "missing": 3}, "w")
+    out = es_step._with_fill(base, {"filled": 2, "missing": 3}, "w")
     assert out["vectors_missing"] == 3 and out["vectors_filled"] == 2
-    assert worker._with_fill(base, {"filled": 0, "missing": 0}, "w") is base   # 何も起きなければそのまま
-    assert worker._with_fill(None, None, "w") is None
+    assert es_step._with_fill(base, {"filled": 0, "missing": 0}, "w") is base   # 何も起きなければそのまま
+    assert es_step._with_fill(None, None, "w") is None
 
 
 def test_fill_step_is_best_effort_but_lets_a_stop_through(monkeypatch):
-    def boom(world):
+    def boom(world, **kw):
         raise RuntimeError("es down")
 
-    monkeypatch.setattr(worker.es_index, "fill_missing_vectors", boom)
-    assert worker._fill_missing_vectors_step("w") is None
+    monkeypatch.setattr(missing_vectors, "fill_missing_vectors", boom)
+    assert es_step._fill_missing_vectors_step("w", 0) is None
 
-    def stop(world):
+    def stop(world, **kw):
         raise background.StopRequested()
 
-    monkeypatch.setattr(worker.es_index, "fill_missing_vectors", stop)
+    monkeypatch.setattr(missing_vectors, "fill_missing_vectors", stop)
     with pytest.raises(background.StopRequested):
-        worker._fill_missing_vectors_step("w")
+        es_step._fill_missing_vectors_step("w", 0)
 
 
 def test_sync_records_low_disk_stop_so_that_resume_skips_it(monkeypatch):
@@ -79,10 +80,10 @@ def test_sync_records_low_disk_stop_so_that_resume_skips_it(monkeypatch):
     def stop(*a, **k):
         raise background.LowDiskStop(8 * 1024 ** 3)
 
-    monkeypatch.setattr(worker, "_sync_impl", stop)
+    monkeypatch.setattr(change_sync, "_sync_impl", stop)
     finished = []
-    monkeypatch.setattr(worker.store, "finish_ingest_run", lambda run_id, **kw: finished.append((run_id, kw)))
-    assert worker.sync("w", run_id=7, op="sync")["interrupted"] is True
+    monkeypatch.setattr(store, "finish_ingest_run", lambda run_id, **kw: finished.append((run_id, kw)))
+    assert change_sync.sync("w", run_id=7, op="sync")["interrupted"] is True
     snap = finished[0][1]["extraction_snapshot"]
     assert snap["interrupted"] is True and snap["stop_reason"] == "low_disk"
     assert snap["flags"] == [{"doc": None, "action": "warn", "reason": "low_disk_stop:8.0"}]

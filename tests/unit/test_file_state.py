@@ -10,7 +10,10 @@ import uuid
 import pytest
 
 from sherpa import file_state, preview_service, store, tool_dispatch, worlds
-from sherpa.ingest import worker
+from sherpa.ingest import name_rows, source_scan; from sherpa.ingest.runs import full_run, ledger_rows
+from sherpa.store import name_ledger
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 pytestmark = pytest.mark.unit
 
@@ -37,14 +40,14 @@ def world(monkeypatch, tmp_path):
     store.upsert_world(wid, str(wd), label="t")
     _ingest(wid)
     yield wid
-    store.replace_documents(wid, [])
+    store.replace_documents(wid, [], row=offline_row(wid))
     store.delete_world_row(wid)
 
 
 def _ingest(wid):
     """取り込みが台帳・署名・明細を書いた後と同じ状態にする。"""
-    sig, manifest = worker.world_state(wid)
-    store.replace_documents(wid, worker._ledger_rows(wid))
+    sig, manifest = full_run.world_state(wid)
+    store.replace_documents(wid, ledger_rows._ledger_rows(wid), row=offline_row(wid))
     store.set_world_sig(wid, sig, manifest=manifest, doc_count=len(manifest))
 
 
@@ -75,7 +78,7 @@ def test_added_file_is_listed_as_partial_including_unconverted_office(world):
     view = {r["name"]: (r, s) for r, s in preview_service._read_ledger_view(world).rows}
     row, status = view["gen1/design/sheet.xlsx"]
     assert preview_service._row_with_state(row, status, {})["label"] == "一部使えます"
-    listed, _d, _c, _k = tool_dispatch.run_tool("list_docs", {"state": "partial"}, world, None)
+    listed, _d, _c, _k = tool_dispatch.run_tool("list_docs", {"state": "partial"}, world, scope_sel.ALL)
     assert {d["rel_path"] for d in listed["docs"]} == {"gen1/design/new_spec.md", "gen1/design/sheet.xlsx"}
     assert listed["partial"] == 2 and "意味の索引" in listed["partial_notice"]
 
@@ -88,6 +91,22 @@ def test_removed_file_row_disappears_and_unchanged_rows_are_untouched(world):
     after = _ledger(world)
     assert set(after) == set(before) - {"gen1/design/old.md"}
     assert all(after[n] == before[n] for n in after)
+
+
+def test_name_ledger_follows_removed_and_added_files(world):
+    rows = ledger_rows._ledger_rows(world)
+    store.replace_documents(world, rows, names=name_rows.build_rows(rows, []), row=offline_row(world))
+    (worlds.world_dir(world) / "gen1/src/PROG1.cbl").unlink()
+    _put(world, "gen1/src/PROG2.cbl", "       PROGRAM-ID. PROG2.\n")
+    _update(world)
+    assert {(r["name"], r["rel_path"]) for r in name_ledger.read_rows(world)} == {("PROG2", "gen1/src/PROG2.cbl")}
+
+
+def test_name_ledger_is_not_started_by_a_file_state_update(world):
+    (worlds.world_dir(world) / "gen1/src/PROG1.cbl").unlink()
+    _put(world, "gen1/src/PROG2.cbl", "       PROGRAM-ID. PROG2.\n")
+    _update(world)
+    assert not name_ledger.is_built(world) and name_ledger.read_rows(world) == []
 
 
 def test_changed_file_is_reported_but_ledger_and_signature_stay(world):
@@ -105,7 +124,7 @@ def test_changed_file_is_reported_but_ledger_and_signature_stay(world):
     now = store.get_world(world)
     assert (now["last_sig"], now["last_manifest"], now["last_synced_at"]) == \
         (row["last_sig"], row["last_manifest"], row["last_synced_at"])
-    assert worker.world_signature(world) != now["last_sig"]   # 次の「今すぐ更新」は変更を検知する
+    assert source_scan.world_signature(world) != now["last_sig"]   # 次の「今すぐ更新」は変更を検知する
 
 
 def test_next_full_ingest_turns_partial_into_ready(world):
@@ -175,7 +194,7 @@ def test_ledger_replaced_before_write_aborts_with_409(world):
     job = file_state._Job(world=world)
     plan = file_state._begin(world)
     found = file_state._walk(job, plan)
-    store.replace_documents(world, worker._ledger_rows(world))
+    store.replace_documents(world, ledger_rows._ledger_rows(world), row=offline_row(world))
     with pytest.raises(file_state.FileStateError) as e:
         file_state._commit(world, plan, found)
     assert e.value.status == 409
@@ -241,7 +260,7 @@ def test_partial_notice_says_legacy_office_cannot_be_opened_until_converted(worl
     _put(world, "gen1/design/old_sheet.xls", "not really xls")
     file_state_res = _update(world)
     assert file_state_res["added"] == ["gen1/design/old_sheet.xls"]
-    listed = tool_dispatch.run_tool("list_docs", {"state": "partial"}, world, None)[0]
+    listed = tool_dispatch.run_tool("list_docs", {"state": "partial"}, world, scope_sel.ALL)[0]
     assert "旧形式" in listed["partial_notice"] and "開けない" in listed["partial_notice"]
 
 

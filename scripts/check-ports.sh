@@ -24,7 +24,7 @@ cd "$ROOT"
 # が拾わず、コマンドラインで明示しない限り効かなかった（別ホストのストアをまだ起動していない構成で
 # make start が fail-close する）。既存の優先順（明示指定 ＞ .env ＞ 既定）は変えない。
 sherpa_env_default PGPORT SHERPA_ES_PORT SHERPA_NEO4J_BOLT_PORT SHERPA_NEO4J_HTTP_PORT \
-                   SHERPA_PG_DSN DATABASE_URL ES_URL NEO4J_URI COMPOSE_PROJECT_NAME \
+                   SHERPA_PG_DSN DATABASE_URL ES_URL NEO4J_URI COMPOSE_PROJECT_NAME SHERPA_COMPOSE_PROJECT \
                    SHERPA_SKIP_PORT_CHECK
 
 note() { echo "・ $*"; }
@@ -174,7 +174,18 @@ ESPORT_V="${SHERPA_ES_PORT:-9200}"
 BOLT_V="${SHERPA_NEO4J_BOLT_PORT:-7687}"
 HTTP_V="${SHERPA_NEO4J_HTTP_PORT:-7474}"
 APP_V="${SHERPA_PORT:-8000}"
-PROJECT="${COMPOSE_PROJECT_NAME:-sherpa-mvp}"
+PROJECT_OK=0
+sherpa_project 2>/dev/null || PROJECT_OK=$?
+PROJECT="${SHERPA_PROJECT:-sherpa-mvp}"
+if [ "$PROJECT_OK" = 3 ]; then
+  rows+=("設定ファイル|SHERPA_ENV_FILE=${SHERPA_ENV_FILE:-}|-|**無いか読めない**|NG")
+  fail "指定された SHERPA_ENV_FILE が無いか読めません（${SHERPA_ENV_FILE:-}）"
+  fixes+=("設定ファイル: SHERPA_ENV_FILE に、読める設定ファイルのパスを指定してください。")
+elif [ "$PROJECT_OK" != 0 ]; then
+  rows+=("箱の名前|起動に使う名前=$PROJECT|SHERPA_COMPOSE_PROJECT=$SHERPA_COMPOSE_PROJECT|**食い違い**|NG")
+  fail "箱の名前が食い違っています（起動に使う名前=${PROJECT} ／ SHERPA_COMPOSE_PROJECT=${SHERPA_COMPOSE_PROJECT}）"
+  fixes+=("箱の名前: 今までの環境を使い続けるなら SHERPA_COMPOSE_PROJECT を $PROJECT に直してください（データはこの名前の箱にあります）。新しい環境を作るなら COMPOSE_PROJECT_NAME と SHERPA_COMPOSE_PROJECT の両方を新しい名前にしてください。")
+fi
 
 # 値が不正なまま ss / docker の検索条件へ渡さない。整合表には項目ごとに1度だけ出す。
 # 連想配列（bash 4+）は macOS 標準の bash 3.2 に無いので、空白区切りの変数名の列で持つ（変数名に空白は入らない）。

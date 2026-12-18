@@ -1,0 +1,25 @@
+{
+ "calls": [
+  {
+   "ret": "<Thread sherpa-ws-maintenance daemon=True>"
+  }
+ ],
+ "events": [
+  [
+   "thread.start",
+   "sherpa-ws-maintenance",
+   true
+  ],
+  [
+   "stop.wait",
+   3600.0,
+   true
+  ]
+ ],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

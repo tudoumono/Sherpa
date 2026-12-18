@@ -1,0 +1,24 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "thread.start",
+   "sherpa-reconcile",
+   true
+  ],
+  [
+   "fault",
+   "sherpa.reconcile.reconcile_derivatives"
+  ]
+ ],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

@@ -180,7 +180,7 @@ def test_list_and_revoke_api_keys_owner_scoped():
         assert revoked["id"] == mine["id"]
 
 
-def test_revoke_self_issued_api_keys_purges_only_owned_active_keys():
+def test_turning_off_purges_only_owned_active_keys():
     """トグル OFF 時の一括失効は owner_uid 非 NULL の未失効キーだけが対象（admin 発行は対象外）。"""
     _try_init()
     sfx = _sfx()
@@ -189,11 +189,25 @@ def test_revoke_self_issued_api_keys_purges_only_owned_active_keys():
         self_issued = _ins(sfx, "pg", uid, owner_uid=uid)
         admin_key = _ins(sfx, "pg2")
 
-        store.revoke_self_issued_api_keys(actor="admin")
+        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": False})
 
         assert _listed(self_issued["id"])["revoked_at"] is not None
         assert _listed(admin_key["id"])["revoked_at"] is None
-        assert store.revoke_self_issued_api_keys(actor="admin") == 0   # 冪等
+
+
+def test_turning_off_again_with_nothing_to_purge_writes_no_audit_row():
+    """失効するキーが 0 件の OFF は、一括失効の監査の行を作らない。"""
+    _try_init()
+    sfx = _sfx()
+    uid = f"purge2-{sfx}"
+    purged = lambda: len(store.list_audit(action="ext_api.user_keys_purged", limit=1000))   # noqa: E731
+    with _user_keys_allowed():
+        _ins(sfx, "pg3", uid, owner_uid=uid)
+        before = purged()
+        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": False})
+        assert purged() == before + 1
+        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": False})
+        assert purged() == before + 1
 
 
 def test_count_self_issued_active_api_keys_excludes_revoked_and_expired():
@@ -434,74 +448,6 @@ def _poll_blocking(stop, on_rows, state):
                 time.sleep(0.02)
     except Exception as e:
         state["errors"].append(repr(e))
-
-
-def test_no_deadlock_between_settings_toggle_and_standalone_revoke_concurrently():
-    """設定トグルと単体の一括失効を並行実行してもデッドロックせず、`pg_blocking_pids()` で
-    相互待ち（サイクル）も観測されない（両経路は `_USER_KEY_LOCK`→`_AUDIT_CHAIN_LOCK` の順）。"""
-    _try_init()
-    sfx = _sfx()
-    uid = f"race-{sfx}"
-    iterations = 25
-    errors: list[tuple[str, int, str]] = []
-    cycle_observed: list[tuple[int, int]] = []
-    state = {"polls": 0, "errors": []}
-    stop = threading.Event()
-
-    def worker_a():
-        for i in range(iterations):
-            try:
-                store.apply_system_settings_and_revoke_if_disabled(
-                    "admin", {"user_api_keys_allowed": bool(i % 2)})
-            except Exception as e:
-                errors.append(("a", i, repr(e)))
-
-    def worker_b():
-        for i in range(iterations):
-            try:
-                store.insert_api_key(f"hash-race-{sfx}-{i}", f"pfxr{i}"[:12], f"race-{i}",
-                                     uid, owner_uid=uid)
-            except store.UserApiKeysDisallowedError:
-                continue   # トグルが一時的に OFF＝想定内
-            except Exception as e:
-                errors.append(("b-insert", i, repr(e)))
-                continue
-            try:
-                store.revoke_self_issued_api_keys(actor="admin")
-            except Exception as e:
-                errors.append(("b-revoke", i, repr(e)))
-
-    def on_rows(rows):
-        blocked_by = {r["pid"]: set(r["blockers"]) for r in rows}
-        for pid, blockers in blocked_by.items():
-            for b in blockers:
-                if pid in blocked_by.get(b, set()):
-                    cycle_observed.append((pid, b))
-
-    t_mon = threading.Thread(target=_poll_blocking, args=(stop, on_rows, state), daemon=True)
-    t_a = threading.Thread(target=worker_a)
-    t_b = threading.Thread(target=worker_b)
-    try:
-        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": True})
-        t_mon.start()
-        t_a.start()
-        t_b.start()
-        t_a.join(timeout=60)
-        t_b.join(timeout=60)
-        stop.set()
-        t_mon.join(timeout=5)
-
-        assert not t_a.is_alive() and not t_b.is_alive(), "ワーカーがタイムアウトした（ハング疑い）"
-        deadlock_errors = [e for e in errors if "deadlock" in e[2].lower()]
-        assert not deadlock_errors, f"デッドロックを検出した: {deadlock_errors}"
-        assert not errors, f"予期しない例外が発生した: {errors}"
-        assert not state["errors"], f"監視スレッドで例外が発生した（監視が機能していない）: {state['errors']}"
-        assert state["polls"] > 0, "監視スレッドが一度もポーリングできなかった（監視が機能していない）"
-        assert not cycle_observed, f"pg_blocking_pids で相互待ちのサイクルを観測した: {cycle_observed}"
-    finally:
-        stop.set()
-        store.revoke_self_issued_api_keys(actor="admin")
-        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": None})
 
 
 @pytest.mark.parametrize("updates", [

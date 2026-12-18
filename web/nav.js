@@ -206,7 +206,14 @@
       const logoutBtn = document.getElementById('um-logout');
       if (logoutBtn) logoutBtn.addEventListener('click', async () => {
         if (!confirm('ログアウトしますか？')) return;
-        try { await fetch('/auth/logout', { method: 'POST' }); } catch (_) { /* best-effort */ }
+        // 401 は既に無効なセッション＝ログアウト済みとして扱う。それ以外の失敗ではログイン画面へ移らない。
+        try {
+          const r = await fetch('/auth/logout', { method: 'POST' });
+          if (!r.ok && r.status !== 401) throw new Error(String(r.status));
+        } catch (_) {
+          alert('ログアウトできませんでした。ログイン状態のままです。しばらくしてからもう一度お試しください。');
+          return;
+        }
         location.href = '/ui/login.html';
       });
       const changePwLink = document.getElementById('um-changepw');

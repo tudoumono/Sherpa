@@ -1,6 +1,6 @@
 """テスト専用の決定的な頭脳（プロダクトには存在しない）。
 
-チャットの頭脳は Codex 調査と簡易だけで、AI なしの定型回答は閉じている。ただし /chat・SSE・保存・
+チャットの頭脳は Codex だけで、AI なしの定型回答は閉じている。ただし /chat・SSE・保存・
 監査の配線テストは LLM を起動せずに「取得は本物（Neo4j/grep）・生成はテンプレ」の回答を要るため、
 保存済み agent が `heuristic`（テストの既定・`tests/_world_setup.py`）のときだけ、`tests/conftest.py` が
 `sherpa.providers.get_provider` をこの頭脳を返すものへ差し替える。差し替え前の実体は
@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 from typing import Iterator
 
-from sherpa.providers.base import Ctx, Provider, _node, _plain_run
+from sherpa.providers.base import Ctx, Provider, _node, _refuse_run
 
 
 class DeterministicTestProvider(Provider):
@@ -19,8 +19,8 @@ class DeterministicTestProvider(Provider):
     provider_id = "heuristic"    # LLM を呼ばない＝usage なし
 
     def run(self, ctx: Ctx) -> Iterator[dict]:
-        if not ctx.knowledge:
-            yield from _plain_run(self, ctx)
+        if ctx.personal_only:
+            yield from _refuse_run(self, ctx, "個人ワークスペースだけの回答は、テスト用の頭脳では作りません。")
             return
         # `agents._gather` の monkeypatch を効かせるため facade 経由で実行時解決する。
         from sherpa import agents as _facade

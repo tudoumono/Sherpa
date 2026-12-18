@@ -3,7 +3,7 @@
 - `cfg()` は system_settings 読取失敗を `{}` へ縮退させず、そのまま伝播する（黙って
   「クラウド未選択」に化けて Ollama へ倒れない・`sherpa/llm.py::resolve_auto_provider` 参照）。
 - `cloud_selected_but_unavailable()` は「クラウド未選択（通常の埋め込み未設定）」と
-  「A7 で明示選択したクラウドが解決できない」を区別する（`es_index.py` の再索引/検索が
+  「A7 で明示選択したクラウドが解決できない」を区別する（`sherpa/es/` の再索引/検索が
   この区別で BM25-only への静かな縮退を避ける）。
 """
 from __future__ import annotations

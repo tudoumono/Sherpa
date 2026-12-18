@@ -7,7 +7,7 @@
 #   sudo bash scripts/setup-codex-sandbox.sh apply   # 制限を緩和する（root 必須・OS の設定を変更）
 #
 # 実機の事故（何か月もサンドボックス内のコマンドが全部失敗していたのに気付けなかった）を踏まえ、
-# `make doctor` の「Codex のサンドボックス」検査（scripts/doctor_checks.py::check_codex_sandbox）と
+# `make doctor` の「Codex のサンドボックス」検査（scripts/doctor_parts/codex_checks.py::check_codex_sandbox）と
 # 対になる——このスクリプトは OS 側の前提条件、doctor は Codex 自身が実際にコマンドを実行できるかを見る。
 set -euo pipefail
 

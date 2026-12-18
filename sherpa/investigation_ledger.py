@@ -102,11 +102,13 @@ class LedgerSnapshot:
     `manifest`: 読めた manifest。無い／壊れている／`items` が文字列の配列でない場合は `None`。
     `items`: 有効な item のみ（id＝ファイル名の stem をキーとする辞書）。
     `invalid_ids`: 壊れている/無効な item の id（昇順）。
+    `unpersisted_ids`: `apply_unverified_downgrades` が `unverified` へ置き換えたが、ファイルへ書けなかった item の id。
     """
 
     manifest: dict | None
     items: dict[str, dict]
     invalid_ids: tuple[str, ...]
+    unpersisted_ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -289,7 +291,10 @@ def load_ledger(dir: Path) -> LedgerSnapshot:
     - `items/` 自体が symlink なら中を列挙せず items を空にし、manifest も無効にする。
     - 各 `items/*.json` が symlink ならリンク先を読まず、その id を `invalid_ids` に入れる。
     - `items/` の列挙（`glob`）自体が失敗したら manifest を無効にする。
+    - `dir` が None（`trusted_dir` が置き場を確かめられなかった）なら空のスナップショット。
     """
+    if dir is None:
+        return LedgerSnapshot(manifest=None, items={}, invalid_ids=())
     dir = Path(dir)
     if _is_symlink_fail_closed(dir) or not dir.is_dir():
         return LedgerSnapshot(manifest=None, items={}, invalid_ids=())
@@ -460,6 +465,32 @@ def _validate_safe_id(item_id) -> str:
     return item_id
 
 
+def resolves_to(path, resolved: str | None) -> bool:
+    """`path` を今解決した先が、ターンの準備のときに解決したパス `resolved` と同じなら True。
+    途中（作業フォルダの `.tmp` を含む）にリンクが挟まっていれば False。台帳を読む・写す前に確かめる。
+    """
+    return bool(resolved) and os.path.realpath(path) == resolved
+
+
+def trusted_dir(st) -> Path | None:
+    """ターンの台帳の置き場（`st._investigation_dir`）を、準備のときに解決したパスと同じ場所のときだけ返す。
+    置き場が未確定・道がすり替えられていれば None（読む関数は None を「台帳が読めない」として扱う）。
+    守ること: 親の側で台帳の置き場を読む・書くときは、必ずこれを通す。
+    """
+    directory = getattr(st, "_investigation_dir", None)
+    if directory is None or not resolves_to(directory, getattr(st, "_investigation_dir_real", None)):
+        return None
+    return directory
+
+
+def manifest_file_exists(st) -> bool:
+    """台帳の `manifest.json` があるか。置き場が未確定なら False、道がすり替えられていれば True（壊れた台帳として扱う）。"""
+    if getattr(st, "_investigation_dir", None) is None:
+        return False
+    directory = trusted_dir(st)
+    return directory is None or (directory / _MANIFEST_FILENAME).is_file()
+
+
 def _reject_symlinked_dir(directory: Path) -> None:
     """書込先ディレクトリの経路に symlink が含まれていれば `PermissionError`。台帳 dir は model-shell から書ける場所にあり、symlink に置き換えられるとサンドボックス外の MCP サーバがリンク先へ書いてしまう。
     呼出側は解決済み（realpath）のパスを渡す。
@@ -469,20 +500,61 @@ def _reject_symlinked_dir(directory: Path) -> None:
         raise PermissionError(errno.EPERM, "台帳の書込先に symlink が含まれる", raw)
 
 
-def _write_json_atomic(path: Path, data: dict) -> Path:
-    """tmp→`os.replace` の原子置換（`json_io.write_json_atomic` と同じ方式の独立実装）。"""
-    _reject_symlinked_dir(path.parent)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+# ディレクトリを中身を読まずに開く印（Linux は O_PATH・macOS は O_SEARCH・どちらも無ければ読み取りで開く）
+_DIR_OPEN_FLAGS = (getattr(os, "O_PATH", 0) or getattr(os, "O_SEARCH", 0) or os.O_RDONLY) | os.O_DIRECTORY | os.O_NOFOLLOW
+
+
+def _open_dir_nofollow(directory: Path, *, create: bool = False) -> int:
+    """解決済みのパス `directory` を、根から部品ごとにリンクをたどらずに開き、開いた物（fd）を返す（呼び出し側が閉じる）。
+    道のどこかがリンク・ディレクトリでなければ `PermissionError`。`create` が真なら無い部品だけを作る。
+    守ること: 台帳の置き場の下の作成・書き込み・置き換えは、ここで開いた物を基準（`dir_fd`）に行う。
+    """
+    _reject_symlinked_dir(directory)
+    raw = os.path.abspath(directory)
+    fd = os.open("/", _DIR_OPEN_FLAGS)
     try:
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+        for part in Path(raw).parts[1:]:
+            try:
+                try:
+                    nxt = os.open(part, _DIR_OPEN_FLAGS, dir_fd=fd)
+                except FileNotFoundError:
+                    if not create:
+                        raise
+                    try:
+                        os.mkdir(part, dir_fd=fd)
+                    except FileExistsError:
+                        pass
+                    nxt = os.open(part, _DIR_OPEN_FLAGS, dir_fd=fd)
+            except OSError as e:
+                if e.errno in (errno.ELOOP, errno.ENOTDIR):
+                    raise PermissionError(errno.EPERM, "台帳の書込先に symlink が含まれる", raw) from e
+                raise
+            os.close(fd)
+            fd = nxt
+        return fd
+    except BaseException:
+        os.close(fd)
         raise
+
+
+def _write_json_atomic(path: Path, data: dict) -> Path:
+    """tmp→置き換えの原子置換（`json_io.write_json_atomic` と同じ方式の独立実装）。置き場は `_open_dir_nofollow` で開いた物を基準にする。"""
+    dir_fd = _open_dir_nofollow(path.parent, create=True)
+    try:
+        tmp = f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o666, dir_fd=dir_fd)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(data, ensure_ascii=False, indent=2))
+            os.rename(tmp, path.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        except OSError:
+            try:
+                os.unlink(tmp, dir_fd=dir_fd)
+            except OSError:
+                pass
+            raise
+    finally:
+        os.close(dir_fd)
     return path
 
 
@@ -502,7 +574,6 @@ def write_manifest_atomic(dir: Path, manifest: dict) -> Path:
 
 
 # 項目ごとの調査カバレッジ記録。`dir/coverage.jsonl`（台帳と同じ置き場）に、item 引数つきの検索・読取ツール呼出し 1 回ごとの結果区分だけを追記する（`mcp_server.py` が呼ぶ・本文/引数の中身は書かない）。
-# 親と子（`spawn_agent` の worker）は同じ `SHERPA_MCP_LEDGER_DIR` を共有するため、このファイルも親子共有になる。
 COVERAGE_OUTCOMES: frozenset[str] = frozenset({
     "hit", "no_hits", "truncated", "limit", "timeout", "unreadable", "error"})
 _COVERAGE_FILENAME = "coverage.jsonl"
@@ -526,26 +597,30 @@ def append_coverage_atomic(dir: Path, item_id: str, tool: str, outcome: str,
     if outcome not in COVERAGE_OUTCOMES:
         raise ValueError(f"unknown coverage outcome: {outcome!r}")
     dir = Path(dir)
-    path = dir / _COVERAGE_FILENAME
-    _reject_symlinked_dir(dir)
-    dir.mkdir(parents=True, exist_ok=True)
     entry = {"item": item_id, "tool": tool, "outcome": outcome, "ts": time.time()}
     for key in COVERAGE_DETAIL_KEYS:
         value = (detail or {}).get(key)
         if isinstance(value, str) and value.strip():
             entry[key] = value.strip()[:COVERAGE_DETAIL_MAX_LEN]
     line = (json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8")
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o644)
+    dir_fd = _open_dir_nofollow(dir, create=True)
+    try:
+        fd = os.open(_COVERAGE_FILENAME, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o644,
+                     dir_fd=dir_fd)
+    finally:
+        os.close(dir_fd)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise OSError(errno.ELOOP, "coverage.jsonl is not a regular file", str(path))
+            raise OSError(errno.ELOOP, "coverage.jsonl is not a regular file", str(dir / _COVERAGE_FILENAME))
         os.write(fd, line)
     finally:
         os.close(fd)
 
 
 def _read_coverage_entries(dir: Path) -> list[dict]:
-    """`dir/coverage.jsonl` の正規の行（必須 4 キー＋任意の `COVERAGE_DETAIL_KEYS` だけ・語彙内の `outcome`）を記録順で返す。壊れた行・型不正・symlink・読めないファイルは無視する。"""
+    """`dir/coverage.jsonl` の正規の行（必須 4 キー＋任意の `COVERAGE_DETAIL_KEYS` だけ・語彙内の `outcome`）を記録順で返す。壊れた行・型不正・symlink・読めないファイル・`dir` が None は無視する。"""
+    if dir is None:
+        return []
     dir = Path(dir)
     path = dir / _COVERAGE_FILENAME
     if _is_symlink_fail_closed(path) or not path.is_file():
@@ -619,11 +694,14 @@ def apply_unverified_downgrades(dir: Path, snapshot: LedgerSnapshot,
     - 記録が `hit`／`no_hits` だけなら置き換えない（切り詰めの無い 0 件のままなら `not_found_in_scope`）。
     `not_found_in_scope` 以外の状態と未登録 item は対象外。
     `exclude_ids`（このターン開始時点で既に `not_found_in_scope` だった id の集合・既定は空）は、記録が 1 件も無いときだけ対象外にする（前ターンで確定した項目を `not_searched` へ降格しない）。
-    対象 item ファイルを `write_item_atomic` で書き換える。書換えに失敗（`OSError`）した item は元の状態のまま返す（fail-open）。戻り値は置き換え後の `LedgerSnapshot`。
+    対象 item ファイルを `write_item_atomic` で書き換える。書換えに失敗（`OSError`）しても戻り値では `unverified` にし、その id を `unpersisted_ids` に残す。戻り値は置き換え後の `LedgerSnapshot`。
+    `dir` が None なら何も書かずに `snapshot` を返す。
     """
+    if dir is None:
+        return snapshot
     coverage = load_coverage(dir)
     manifest_ids = set(snapshot.manifest["items"]) if snapshot.manifest is not None else set()
-    new_items = dict(snapshot.items)
+    new_items, unpersisted = dict(snapshot.items), []
     for item_id, item in snapshot.items.items():
         if item_id not in manifest_ids or item.get("status") != "not_found_in_scope":
             continue
@@ -642,9 +720,10 @@ def apply_unverified_downgrades(dir: Path, snapshot: LedgerSnapshot,
         try:
             write_item_atomic(dir, new_item)
         except (OSError, ValueError):
-            continue  # 書換え失敗は元の状態のまま（fail-open）
+            unpersisted.append(item_id)  # 守ること: 書けなくても「範囲に無い」のまま返さない
         new_items[item_id] = new_item
-    return LedgerSnapshot(manifest=snapshot.manifest, items=new_items, invalid_ids=snapshot.invalid_ids)
+    return LedgerSnapshot(manifest=snapshot.manifest, items=new_items, invalid_ids=snapshot.invalid_ids,
+                          unpersisted_ids=tuple(unpersisted))
 
 
 # 中間の見直し。`dir/reviews.jsonl`（台帳・coverage.jsonl と同じ置き場）に、回答を確定する前の「目的・観点の見直し」を 1 行 1 件で追記する。
@@ -770,23 +849,18 @@ def append_review_atomic(dir: Path, entry: dict) -> None:
     if _is_symlink_fail_closed(dir) or not dir.is_dir():
         raise PermissionError(errno.EPERM, "台帳ディレクトリが symlink またはディレクトリでない", str(dir))
     path = dir / _REVIEWS_FILENAME
-    _reject_symlinked_dir(dir)
-    dir.mkdir(parents=True, exist_ok=True)
     line = (json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8")
-    existing_size = 0
-    existing_count = 0
-    if path.is_file() and not path.is_symlink():
-        try:
-            existing = path.read_bytes()
-        except OSError:
-            existing = b""
-        existing_size = len(existing)
-        existing_count = existing.count(b"\n")
-    if existing_count >= REVIEWS_MAX_COUNT:
-        raise ValueError(f"reviews が上限({REVIEWS_MAX_COUNT}件)に達しています")
-    if existing_size + len(line) > REVIEWS_MAX_BYTES:
-        raise ValueError(f"reviews.jsonl が上限({REVIEWS_MAX_BYTES}バイト)を超えます")
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o644)
+    dir_fd = _open_dir_nofollow(dir)
+    try:
+        existing = _read_regular_file(_REVIEWS_FILENAME, dir_fd)
+        if existing.count(b"\n") >= REVIEWS_MAX_COUNT:
+            raise ValueError(f"reviews が上限({REVIEWS_MAX_COUNT}件)に達しています")
+        if len(existing) + len(line) > REVIEWS_MAX_BYTES:
+            raise ValueError(f"reviews.jsonl が上限({REVIEWS_MAX_BYTES}バイト)を超えます")
+        fd = os.open(_REVIEWS_FILENAME, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o644,
+                     dir_fd=dir_fd)
+    finally:
+        os.close(dir_fd)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise OSError(errno.ELOOP, "reviews.jsonl is not a regular file", str(path))
@@ -795,9 +869,30 @@ def append_review_atomic(dir: Path, entry: dict) -> None:
         os.close(fd)
 
 
+def _read_regular_file(name: str, dir_fd: int) -> bytes:
+    """`dir_fd` の下の通常ファイル `name` をリンクをたどらずに読む。無い・リンク・通常ファイルでない・読めないときは空。"""
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+    except OSError:
+        return b""
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return b""
+        with os.fdopen(fd, "rb") as f:
+            fd = -1
+            return f.read()
+    except OSError:
+        return b""
+    finally:
+        if fd != -1:
+            os.close(fd)
+
+
 def load_reviews_report(dir: Path) -> tuple[tuple[dict, ...], dict]:
     """`load_reviews` と同じ読み取りに、省略の内訳を添えて返す。`report` は `{"invalid": 不正行で除いた件数, "over_count": 件数の上限 `REVIEWS_MAX_COUNT` で読まなかった件数, "over_bytes": 容量の上限 `REVIEWS_MAX_BYTES` で読まなかったか}`（総数が分からない読み捨ては件数でなく真偽）。"""
     report = {"invalid": 0, "over_count": 0, "over_bytes": False}
+    if dir is None:
+        return (), report
     dir = Path(dir)
     if _is_symlink_fail_closed(dir) or not dir.is_dir():
         return (), report

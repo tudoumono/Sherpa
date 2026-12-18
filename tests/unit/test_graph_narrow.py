@@ -6,8 +6,9 @@ from __future__ import annotations
 
 import pytest
 
-from sherpa import graph_coverage, lens_service as ls, mcp_server as M
+from sherpa import graph_coverage, lens_service as ls
 from sherpa import tool_dispatch as TD
+from sherpa import scope_sel
 
 
 def test_narrow_required_is_a_known_coverage_kind():
@@ -63,13 +64,13 @@ def test_graph_neighbors_path_prefix_outside_scope_is_rejected_without_querying(
     calls = _record_calls(monkeypatch)
     res, *_ = TD.run_tool("graph_neighbors", {"name": "X", "path_prefix": "b"}, "w1", ["a"])
     assert res["error"] == "graph_invalid_args" and "範囲の外" in res["message"] and calls == []
-    res, *_ = TD.run_tool("graph_neighbors", {"name": "X", "path_prefix": "../etc"}, "w1", None)
+    res, *_ = TD.run_tool("graph_neighbors", {"name": "X", "path_prefix": "../etc"}, "w1", scope_sel.ALL)
     assert res["error"] == "graph_invalid_args" and calls == []
 
 
 def test_graph_neighbors_unknown_kind_is_rejected(monkeypatch):
     calls = _record_calls(monkeypatch)
-    res, *_ = TD.run_tool("graph_neighbors", {"name": "X", "kind": "Nope"}, "w1", None)
+    res, *_ = TD.run_tool("graph_neighbors", {"name": "X", "kind": "Nope"}, "w1", scope_sel.ALL)
     assert res["error"] == "graph_invalid_args" and "kind" in res["message"] and calls == []
 
 
@@ -79,12 +80,11 @@ def test_too_broad_cards_become_a_narrowing_request(monkeypatch):
     cards = ls._Cards([], cov)
     cards.too_broad = {"anchors": 80, "limit": 50, "by_folder": {"a": 55, "b": 25}, "by_kind": {"Module": 60, "Copybook": 20}}
     monkeypatch.setattr(ls, "neighbor_cards", lambda world, term, sp=None: cards)
-    res, *_ = TD.run_tool("graph_neighbors", {"name": "X"}, "w1", None)
+    res, *_ = TD.run_tool("graph_neighbors", {"name": "X"}, "w1", scope_sel.ALL)
     assert res["neighbors"] == [] and res["too_broad"]["anchors"] == 80
     assert res["too_broad"]["by_folder"] == {"a": 55, "b": 25} and "path_prefix" in res["too_broad"]["message"]
     assert res["coverage"]["complete"] is False
     assert res["coverage"]["limits"] == [{"kind": "narrow_required", "stage": "anchor"}]
-    assert M._coverage_outcome("graph_neighbors", res, False) == "limit"   # 空でも「近傍なし」にしない
 
 
 @pytest.mark.parametrize("name", ["graph_resolve", "graph_impact"])

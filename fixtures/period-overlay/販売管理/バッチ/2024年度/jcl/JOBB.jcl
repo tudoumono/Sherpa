@@ -1,0 +1,2 @@
+//JOBB     JOB (ACCT),'BATCH'
+//STEP1    EXEC PGM=PGMA

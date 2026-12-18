@@ -1,20 +1,48 @@
-"""管理者の「つながりの確認」（`POST /admin/connectivity/check`）。確認の中身は `sherpa/connectivity.py`。`sherpa.api` を import しない。
-設計: docs/design/operations.md「つながりの確認」
+"""管理者の「実際に送って確かめる」確認（システム状態画面・`POST /admin/connectivity/check`）。確認の中身は `sherpa/connectivity.py`。`sherpa.api` を import しない。
+設計: docs/design/operations.md「システム状態とつながりの確認」
 """
 from __future__ import annotations
 
 import concurrent.futures
 import logging
 import threading
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 
-from sherpa import connectivity, store
+from sherpa import connectivity, connectivity_tools, store
 from sherpa.deps import _current_user, _require_admin
 from sherpa.ingest import connectivity_relay
-from sherpa.schemas import ConnectivityCheckRequest, ConnectivityCheckResponse
 
 _log = logging.getLogger("sherpa")
+
+class ConnectivityCheckRequest(BaseModel):
+    include_paid: bool = False
+
+
+class ConnectivityResult(BaseModel):
+    id: str
+    label: str
+    status: Literal["ok", "ng", "skipped", "incomplete"]
+    route: str | None = None
+    host: str | None = None
+    elapsed_ms: int = 0
+    reason: str | None = None
+    paid: bool = False
+    note: str | None = None
+
+
+class ConnectivityPath(BaseModel):
+    path: str
+    label: str
+    results: list[ConnectivityResult]
+
+
+class ConnectivityCheckResponse(BaseModel):
+    """実際に送る確認の結果（POST /admin/connectivity/check）。"""
+    paths: list[ConnectivityPath]
+
 
 connectivity_admin_router = APIRouter()
 
@@ -28,7 +56,7 @@ def admin_connectivity_check(req: ConnectivityCheckRequest, request: Request):
     u = _current_user(request)
     _require_admin(u)
     if not _running.acquire(blocking=False):
-        raise HTTPException(409, "つながりの確認が実行中です。終わってからもう一度お試しください")
+        raise HTTPException(409, "実際に送る確認が実行中です。終わってからもう一度お試しください")
     try:
         if req.include_paid:
             try:
@@ -38,11 +66,12 @@ def admin_connectivity_check(req: ConnectivityCheckRequest, request: Request):
                 _log.critical("audit write failed for admin.connectivity_check_paid – fail-closed")
                 raise HTTPException(500, "監査ログの記録に失敗しました（fail-closed）")
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:  # 4 つの経路を同時に流す
-            child = pool.submit(connectivity.run_mcp_child, req.include_paid)
             ingest = pool.submit(connectivity_relay.request_and_wait, req.include_paid)
-            codex = pool.submit(connectivity.run_checks, req.include_paid, path="codex", uid=u["uid"])
+            codex = pool.submit(connectivity.run_checks, req.include_paid, path="codex")
+            tools = pool.submit(connectivity_tools.run_server_checks, req.include_paid, uid=u["uid"])
             api_rows = connectivity.run_checks(req.include_paid)
-            mcp_rows, ingest_rows, codex_rows = child.result(), ingest.result(), codex.result()
+            mcp_rows = tools.result()
+            ingest_rows, codex_rows = ingest.result(), codex.result()
         return {"paths": [
             {"path": "api", "label": "画面と回答の受付", "results": api_rows},
             {"path": "mcp", "label": "調べものの道具（Codex から呼ぶ）", "results": mcp_rows},

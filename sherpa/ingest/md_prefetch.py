@@ -11,6 +11,7 @@ import multiprocessing
 import os
 import shutil
 import sys
+import time
 from collections import deque
 from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -18,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..env_int import env_int
-from . import child_registry, mem_guard
+from . import child_registry, mem_guard, resource_meter
 
 _log = logging.getLogger("sherpa.ingest.convert")   # 変換ログ（make logs convert）と同じ名前
 
@@ -50,7 +51,7 @@ class Job:
     """先読み 1 件（原本 rel・原本の絶対パス・担当アーム名・拡張子）。
 
     `render`＝子で rag.md の描画まで行う（親が判定済み。VLM の補足観測が起きない・xlsx の Office 表示補完が無効のとき）。
-    `assets_dir`＝子が素材を書く `dr_rag/(rel+".assets")`、`obs_dir`＝公開済み OCR 観測の置き場（親が解決済み）。
+    `assets_dir`＝子が素材を書く `dr_rag/(rel+".assets")`。
     `size`＝計画で測った原本のサイズ（大きいものを先に出す並びに使う。None なら `Prefetcher` が測る）。
     """
     rel: str
@@ -59,8 +60,21 @@ class Job:
     ext: str
     render: bool = False
     assets_dir: str | None = None
-    obs_dir: str | None = None
     size: int | None = None
+    content_key: str | None = None
+
+
+def dedupe_jobs(jobs: list[Job]) -> list[Job]:
+    """同じ内容・種別の仕事は先頭だけを子へ渡す。後続は親が先頭の保存済みキャッシュを使う。"""
+    seen: set[str] = set()
+    unique: list[Job] = []
+    for job in jobs:
+        if job.content_key is not None:
+            if job.content_key in seen:
+                continue
+            seen.add(job.content_key)
+        unique.append(job)
+    return unique
 
 
 @dataclass
@@ -92,6 +106,7 @@ class Prefetched:
     guard_ok: bool = True
     rendered: Rendered | None = None
     max_rss_kb: int = 0
+    elapsed_ms: float = 0.0
 
 
 def source_stat(path) -> tuple | None:
@@ -114,24 +129,26 @@ def _max_rss_kb() -> int:
 
 
 def compute(path_str: str, arm_name: str, ext: str, rel: str, render: bool = False,
-            assets_dir: str | None = None, obs_dir: str | None = None) -> Prefetched:
+            assets_dir: str | None = None) -> Prefetched:
     """子プロセスで動く。結果に子の最大メモリを載せる（`_compute`）。"""
-    got = _compute(path_str, arm_name, ext, rel, render, assets_dir, obs_dir)
+    started = time.monotonic()
+    got = _compute(path_str, arm_name, ext, rel, render, assets_dir)
+    got.elapsed_ms = (time.monotonic() - started) * 1000
     got.max_rss_kb = _max_rss_kb()
     return got
 
 
 def _compute(path_str: str, arm_name: str, ext: str, rel: str, render: bool = False,
-             assets_dir: str | None = None, obs_dir: str | None = None) -> Prefetched:
+             assets_dir: str | None = None) -> Prefetched:
     """子プロセスで動く。① 原本の stat を取り入口ガードを判定し直す ② アームで変換 ③ 消費前の Document IR から部分抽出の疑いを作る
     ④ Evidence を抽出する（pdf_text は人向け MD を組むため②の直後に抽出し `result.md` を差し替える）⑤ `render` のときは素材の書出し・描画まで行い、親が書く中身を返す（失敗したら素材を消して Evidence までで返す）。"""
-    from . import evidence_spike, excel_display, office_md
+    from . import evidence as ingest_evidence, excel_display; from .derived import convert, pdf_md, base, evidence_build, plan
     from .arms import ooxml_arm, pdf_text_arm
 
     arm = {"ooxml": ooxml_arm.OoxmlArm, "pdf_text": pdf_text_arm.PdfTextArm}[arm_name]()
     path = Path(path_str)
     stat = source_stat(path)
-    if office_md._precheck_target(path, ext, {ext})[0] != "ok":      # ガードに掛かる原本は子で開かない
+    if plan._precheck_target(path, ext, {ext})[0] != "ok":      # ガードに掛かる原本は子で開かない
         return Prefetched(arm_name, None, False, [], None, stat, guard_ok=False)
     result = arm.convert(path)
     if result is None:
@@ -142,22 +159,22 @@ def _compute(path_str: str, arm_name: str, ext: str, rel: str, render: bool = Fa
         return Prefetched(arm_name, result, document is not None, [], None, stat)
     evidence = None
     if ext == ".pdf" and arm_name == "pdf_text":                     # 人向け MD は Evidence から組むので、先に抽出して差し替える
-        evidence = evidence_spike.extract(path)
-        office_md._apply_pdf_human_md(result, evidence, path)
+        evidence = ingest_evidence.extract(path)
+        pdf_md._apply_pdf_human_md(result, evidence, path)
     partial: list[dict] = []
-    office_md._check_partial_extraction(path, result.md, rel, document, partial)
+    convert._check_partial_extraction(path, result.md, rel, document, partial)
     if ext in ooxml_arm._IR_EXTS and document is not None:
         document.doc_id = rel
         document.source.path = rel
-    if evidence is None and ext in office_md.EVIDENCE_EXT and office_md._evidence_arm_selected(ext, arm_name):
-        evidence = evidence_spike.extract(path, legacy_ir=document, consume_legacy=document is not None)
+    if evidence is None and ext in base.EVIDENCE_EXT and evidence_build._evidence_arm_selected(ext, arm_name):
+        evidence = ingest_evidence.extract(path, legacy_ir=document, consume_legacy=document is not None)
         if path.suffix.lower() == ".xlsx":
             excel_display.enrich_evidence(evidence, path)
     rendered = None
     if render and evidence is not None and assets_dir is not None:
         try:
-            rendered = office_md._render_evidence_for_prefetch(
-                path, rel, evidence, Path(assets_dir), Path(obs_dir) if obs_dir else None)
+            rendered = evidence_build._render_evidence_for_prefetch(
+                path, rel, evidence, Path(assets_dir))
         except Exception:
             _log.warning("MD化の先読みでの描画に失敗しました（親が計算し直します）: %s", rel, exc_info=True)
             shutil.rmtree(assets_dir, ignore_errors=True)
@@ -177,6 +194,7 @@ class Prefetcher:
     """
 
     def __init__(self, jobs: list[Job], workers: int):
+        jobs = dedupe_jobs(jobs)
         self._order = {j.rel: i for i, j in enumerate(jobs)}
         sizes = {j.rel: j.size if j.size is not None else (source_stat(j.path) or (0,))[0] for j in jobs}
         largest = sorted(jobs, key=lambda j: (-sizes[j.rel], j.rel))[:workers]
@@ -208,7 +226,7 @@ class Prefetcher:
     def _submit(self, job: Job) -> bool:
         try:
             fut = self._pool.submit(compute, job.path, job.arm_name, job.ext, job.rel,
-                                    job.render, job.assets_dir, job.obs_dir)
+                                    job.render, job.assets_dir)
         except Exception:
             _log.warning("MD化の先読みを提出できませんでした（直列で処理します）", exc_info=True)
             self._queue.clear()
@@ -222,7 +240,9 @@ class Prefetcher:
             return True
         if not wait:
             return False
-        if not mem_guard.wait_for_free_memory("MD化の先読み"):
+        with resource_meter.waiting(resource_meter.RESOURCE, task="md_prefetch_memory"):
+            freed = mem_guard.wait_for_free_memory("MD化の先読み")
+        if not freed:
             self._parallel -= 1
             _log.warning("メモリの空きが戻らないため、MD化の先読みの並列を %d に減らして進めます", self._parallel)
         return True
@@ -276,7 +296,11 @@ class Prefetcher:
         self._known.discard(rel)
         self._pump()
         try:
-            got = fut.result()
+            if fut.done():
+                got = fut.result()
+            else:
+                with resource_meter.waiting(resource_meter.WORKING, task="md_prefetch_result"):
+                    got = fut.result()
         except Exception as exc:
             _log.warning("MD化の先読みに失敗しました（直列で計算し直します）: %s", exc.__class__.__name__)
             if isinstance(exc, BrokenProcessPool):

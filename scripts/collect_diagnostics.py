@@ -59,12 +59,12 @@ for _p in (str(_ROOT), str(_SCRIPTS_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from sherpa import es_index, log_setup, redact_keys, store, worlds as worlds_mod  # noqa: E402
+from sherpa import log_setup, redact_keys, store, worlds as worlds_mod; from sherpa.es import base, indices  # noqa: E402
 from sherpa.ingest import graph_extract, world_neo4j  # noqa: E402
 from sherpa.store import db as db_mod  # noqa: E402
 from sherpa.store.settings import _URL_SETTINGS_KEYS  # noqa: E402
 
-from scripts import doctor_checks, log_report  # noqa: E402
+from scripts import log_report; from scripts.doctor_parts import runner  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 伏せ字・ハッシュの共通部品
@@ -591,7 +591,7 @@ def _mask_path_tokens(text: str) -> str:
 
 
 def _mask_secret_patterns(text: str) -> str:
-    """秘密パターンだけを伏せる（`doctor_checks._sanitize_text` と同じ組み合わせ・同じ順序）。"""
+    """秘密パターンだけを伏せる（`doctor_parts.base._sanitize_text` と同じ組み合わせ・同じ順序）。"""
     t = graph_extract._mask_secrets(text, None)
     t = graph_extract._redact_reflected_urls(t, None)
     return t
@@ -1045,20 +1045,20 @@ def _world_ids() -> list:
 
 def _collect_es_counts(world_ids: list) -> dict:
     try:
-        es_index._req("GET", "/_cluster/health", timeout=5)
+        base._req("GET", "/_cluster/health", timeout=5)
     except Exception as e:
         return {"status": "unavailable", "error": type(e).__name__}
     out = {}
     for wid in world_ids:
-        idx = es_index._index(wid)
+        idx = base._index(wid)
         entry: dict = {}
         try:
-            resp = es_index._req("GET", f"/{idx}/_count")
+            resp = base._req("GET", f"/{idx}/_count")
             entry["doc_count"] = resp.get("count")
         except Exception as e:
             entry["doc_count"] = {"error": type(e).__name__}
         try:
-            meta = es_index._index_meta(wid) or {}
+            meta = indices._index_meta(wid) or {}
             if isinstance(meta.get("world_id"), str):
                 meta = {**meta, "world_id": _hash_id(meta["world_id"])}
             entry["meta"] = meta
@@ -1108,7 +1108,7 @@ def build_db_counts_snapshot() -> dict:
 # ---------------------------------------------------------------------------
 
 def build_doctor_snapshot() -> list:
-    results = doctor_checks.run_all(probe_cloud=False)
+    results = runner.run_all(probe_cloud=False)
     out = []
     for r in results:
         d = dataclasses.asdict(r)

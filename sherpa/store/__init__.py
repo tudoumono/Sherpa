@@ -8,6 +8,8 @@ Postgres の読み書きはドメイン別モジュールに分かれる:
     workspace_files.py 個人 workspace ファイル台帳・TTL
     documents.py      文書台帳
     ingest.py         ingest_runs
+    schema_ingest.py  ingest_runs・名前の台帳・入れ替えの行の DDL（`db._SCHEMA` に展開される）
+    replace_rows.py   入れ替えの行 ingest_replacements・取り込みの番号
     worlds.py         world レジストリ
     audit.py          監査ログ・チェーン検証
     settings.py       ユーザー設定＋全体設定 system_settings
@@ -68,24 +70,18 @@ from .api_keys import (
     list_webhook_keys_for_world,
     resolve_self_issued_daily_quota_cap,
     revoke_api_key,
-    revoke_self_issued_api_keys,
     revoke_unconfirmed_key_by_client_op_id,
     touch_api_key,
 )  # noqa: F401
 
 # usage の全名（私的名含む）を re-export する。
-from .usage import (
-    _JST,
-    UsagePeriodError,
-    _USAGE_TOKEN_WHERE,
-    _USAGE_TURN_CTE,
-    _usage_period_bounds,
-    _usage_tok,
-    _usage_token_sum_cols,
-    depth_quality_stats,
-    record_depth_quality_run,
-    usage_stats,
-)  # noqa: F401
+from .usage_agg import answer_sql as _usage_answer_sql, base as _usage_base, quality as _usage_quality, summary as _usage_summary
+_JST, UsagePeriodError, _usage_period_bounds = _usage_base._JST, _usage_base.UsagePeriodError, _usage_base._usage_period_bounds
+_USAGE_TOKEN_WHERE, _USAGE_TURN_CTE = _usage_answer_sql._USAGE_TOKEN_WHERE, _usage_answer_sql._USAGE_TURN_CTE
+_usage_tok, _usage_token_sum_cols = _usage_answer_sql._usage_tok, _usage_answer_sql._usage_token_sum_cols
+depth_quality_stats = _usage_quality.depth_quality_stats
+record_depth_quality_run = _usage_quality.record_depth_quality_run
+usage_stats = _usage_summary.usage_stats
 
 # usage_events（チャット以外の LLM 呼び出し計測）を re-export する。`sherpa/metering.py` は `sherpa.store.usage_events` を直接 import する。
 from .usage_events import add_usage_event  # noqa: F401
@@ -96,15 +92,17 @@ from .failed_docs import (  # noqa: F401
     summarize_failed_docs,
 )
 
-# documents・ingest の re-export。
+# documents・ingest・replace_rows の re-export。
+from .ledger_stage import purge_stale_ledger, stage_ledger, switch_ledger  # noqa: F401
 from .documents import (  # noqa: F401
-    apply_file_state_delta, count_and_list_documents, count_documents, document_exists, get_document,
-    list_document_names, list_document_worlds, list_documents, list_documents_page, ledger_stamp,
+    apply_file_state_delta, count_and_list_documents, document_exists, document_names_match, get_document,
+    list_document_names, list_document_worlds, list_documents, ledger_stamp,
     read_ledger_for_listing, replace_document, replace_documents,
 )
 from .ingest import (  # noqa: F401
     add_ingest_run,
     claim_queued_run,
+    close_dead_extracting,
     count_queued_runs,
     downgrade_orphaned_extracting_runs,
     enqueue_ingest_run,
@@ -112,23 +110,27 @@ from .ingest import (  # noqa: F401
     finish_ingest_run,
     finish_ingest_run_and_confirm_world,
     finish_ingest_run_and_delete_world,
+    finish_ingest_run_and_drop_row,
     get_last_finished_run_brief,
     get_latest_completed_run_at,
     get_latest_es_run_summary,
+    get_latest_es_success,
     get_latest_terminal_run_failure,
     get_recent_es_attempts,
     get_latest_published_run_summary,
     get_latest_run_progress,
     get_latest_run_summary,
+    get_run_mark,
     get_latest_run_status,
     list_claimants_of_extracting_runs,
     list_ingest_runs,
     list_worlds_with_interrupted_latest_run,
-    note_ingest_run_op,
     restamp_queued_runs,
     start_ingest_run,
     update_ingest_run_progress,
+    update_ingest_run_snapshot,
 )
+from .replace_rows import unfinished_docs, unfinished_state  # noqa: F401
 
 # worlds の re-export。`rebind_bind_invalidate_sig` は内部専用のため re-export せず、必要なら `from sherpa.store.worlds import ...` の直 import を使う。
 from .worlds import (
@@ -136,12 +138,14 @@ from .worlds import (
     backfill_manifest_and_doc_count,
     delete_world_row,
     get_world,
+    read_resolve_settings,
     get_world_root,
     get_world_status_row,
     list_worlds_db,
     restore_bind_invalidate_sig,
     set_resolve_settings,
     set_scan_report,
+    set_scan_report_and_doc_count,
     set_scan_report_if_unchanged,
     set_world_sig,
     upsert_world,
@@ -173,9 +177,12 @@ from .settings import (
     _system_settings_cache,
     _system_settings_cache_ts,
     count_users_with_personal_keys,
+    get_key_settings,
     get_settings,
+    get_system_run_settings,
     get_system_settings,
     modify_system_setting,
+    openai_key_target_updates,
     purge_personal_api_keys,
     seed_user_agent_once,
     seed_system_settings_once,
@@ -188,6 +195,7 @@ from .users import (
     create_session,
     create_user,
     create_users_bulk,
+    ensure_passwordless_user,
     get_user,
     get_user_by_email,
     get_user_by_uid,
@@ -213,12 +221,14 @@ from .workspace_files import (
 
 # conversations・shares の全名（私的名含む）を re-export する。
 from .conversations import (
+    ConversationBusy,
     add_message,
     append_answer_notice,
     conversation_has_personal_message,
     create_conversation,
     delete_conversation,
     get_codex_usage_total,
+    get_session,
     get_session_id,
     is_personal_tainted,
     conversation_is_personal_tainted,
@@ -226,6 +236,7 @@ from .conversations import (
     list_export_messages,
     owns_assistant_message,
     owns_conversation,
+    question_targets,
     recent_messages,
     rename_conversation,
     search_conversations,

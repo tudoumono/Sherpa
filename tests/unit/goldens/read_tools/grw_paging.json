@@ -1,0 +1,471 @@
+{
+ "calls": [
+  {
+   "ret": [],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 10,
+   "events": [
+    "t*5",
+    "open kb:sysA/docs/設計.md",
+    "fstat kb:sysA/docs/設計.md",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*2",
+    "open kb:sysA/src/calc.py",
+    "fstat kb:sysA/src/calc.py",
+    "open kb:sysA/src/calc.py",
+    "t*1",
+    "fstat kb:sysA/src/calc.py",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "FIND-ME は見出しより前の行。\n前置きの続き。",
+     "match": "FIND-ME",
+     "char": 0
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 7,
+   "events": [
+    "t*5",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "FIND-ME は見出しより前の行。\n前置きの続き。",
+     "match": "FIND-ME",
+     "char": 0
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 4,
+     "span": [
+      3,
+      6
+     ],
+     "text": "# 第1節\n本文に FIND-ME がある。\n続きの行。\nFIND-ME 二つ目（同じ節）。",
+     "match": "FIND-ME",
+     "char": 4
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 7,
+   "events": [
+    "t*5",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 4,
+     "span": [
+      3,
+      6
+     ],
+     "text": "# 第1節\n本文に FIND-ME がある。\n続きの行。\nFIND-ME 二つ目（同じ節）。",
+     "match": "FIND-ME",
+     "char": 4
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 10,
+     "span": [
+      9,
+      10
+     ],
+     "text": "## 第3節\nここにも find-me（小文字）。",
+     "match": "FIND-ME",
+     "char": 5
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 7,
+   "events": [
+    "t*5",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 12,
+     "span": [
+      11,
+      12
+     ],
+     "text": "# 最後の節\n最後の行に FIND-ME",
+     "match": "FIND-ME",
+     "char": 6
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 7,
+   "events": [
+    "t*5",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 10,
+     "span": [
+      9,
+      10
+     ],
+     "text": "## 第3節\nここにも find-me（小文字）。",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 12,
+     "span": [
+      11,
+      12
+     ],
+     "text": "# 最後の節\n最後の行に FIND-ME",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 2,
+     "span": [
+      1,
+      4
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x",
+     "match": "FIND-ME",
+     "char": 6
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 10,
+   "events": [
+    "t*5",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*2",
+    "open kb:sysA/src/calc.py",
+    "t*1",
+    "fstat kb:sysA/src/calc.py",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 3,
+     "span": [
+      1,
+      5
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x\nline5 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 12,
+     "span": [
+      10,
+      14
+     ],
+     "text": "line10 x\nline11 x\nline12 FIND-ME x\nline13 x\nline14 x",
+     "match": "FIND-ME",
+     "char": 7
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 10,
+   "events": [
+    "t*5",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*2",
+    "open kb:sysA/src/calc.py",
+    "t*1",
+    "fstat kb:sysA/src/calc.py",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 2,
+     "span": [
+      1,
+      4
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 3,
+     "span": [
+      1,
+      5
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x\nline5 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 12,
+     "span": [
+      10,
+      14
+     ],
+     "text": "line10 x\nline11 x\nline12 FIND-ME x\nline13 x\nline14 x",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 19,
+     "span": [
+      17,
+      20
+     ],
+     "text": "line17 x\nline18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 10,
+   "events": [
+    "t*5",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*2",
+    "open kb:sysA/src/calc.py",
+    "t*1",
+    "fstat kb:sysA/src/calc.py",
+    "t*1"
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 1,
+     "span": [
+      1,
+      2
+     ],
+     "text": "FIND-ME は見出しより前の行。\n前置きの続き。",
+     "match": "FIND-ME",
+     "char": 0
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 4,
+     "span": [
+      3,
+      6
+     ],
+     "text": "# 第1節\n本文に FIND-ME がある。\n続きの行。\nFIND-ME 二つ目（同じ節）。",
+     "match": "FIND-ME",
+     "char": 4
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 10,
+     "span": [
+      9,
+      10
+     ],
+     "text": "## 第3節\nここにも find-me（小文字）。",
+     "match": "FIND-ME",
+     "char": 5
+    },
+    {
+     "doc_id": "sysA/docs/設計.md",
+     "path": "<BASE>/kb/rt-golden/sysA/docs/設計.md",
+     "ext": ".md",
+     "line": 12,
+     "span": [
+      11,
+      12
+     ],
+     "text": "# 最後の節\n最後の行に FIND-ME",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 2,
+     "span": [
+      1,
+      4
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 3,
+     "span": [
+      1,
+      5
+     ],
+     "text": "line1 x\nline2 FIND-ME x\nline3 FIND-ME x\nline4 x\nline5 x",
+     "match": "FIND-ME",
+     "char": 6
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 12,
+     "span": [
+      10,
+      14
+     ],
+     "text": "line10 x\nline11 x\nline12 FIND-ME x\nline13 x\nline14 x",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 19,
+     "span": [
+      17,
+      20
+     ],
+     "text": "line17 x\nline18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 7
+    },
+    {
+     "doc_id": "sysA/src/calc.py",
+     "path": "<BASE>/kb/rt-golden/sysA/src/calc.py",
+     "ext": ".py",
+     "line": 20,
+     "span": [
+      18,
+      20
+     ],
+     "text": "line18 x\nline19 FIND-ME x\nend FIND-ME",
+     "match": "FIND-ME",
+     "char": 4
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 10,
+   "events": [
+    "t*5",
+    "open kb:sysA/docs/設計.md",
+    "t*1",
+    "fstat kb:sysA/docs/設計.md",
+    "t*2",
+    "open kb:sysA/src/calc.py",
+    "t*1",
+    "fstat kb:sysA/src/calc.py",
+    "t*1"
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

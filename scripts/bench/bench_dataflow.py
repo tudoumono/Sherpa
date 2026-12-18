@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from sherpa.ingest.world_graph import build_world
+from sherpa.ingest.graph import build_world
 
 
 def main() -> int:

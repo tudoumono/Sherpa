@@ -12,6 +12,7 @@ import stat
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from sherpa import scope_sel
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
@@ -43,8 +44,8 @@ def _write_session(home: Path, tid: str, records: list, mtime: float | None = No
     return path
 
 
-def _summarize(home, parents, *, base, children=None, settings=None, phases_ms=None):
-    return AC.summarize_turn(home, parent_thread_ids=parents, child_thread_ids=children or set(),
+def _summarize(home, parents, *, base, settings=None, phases_ms=None):
+    return AC.summarize_turn(home, parent_thread_ids=parents,
                              turn_started_wall=base, settings=settings or {},
                              phases_ms=phases_ms or {"prepare": 0, "agent": 0})
 
@@ -132,6 +133,64 @@ def test_mcp_call_recorded_twice_counts_once_and_keeps_parent(tmp_path):
     assert tools["exec_command"] == {"calls": 1, "bytes": 2, "max_bytes": 2}
 
 
+def _item_completed_mcp(ts, *, item_id, tool, text="{}", ok=True):
+    item = {"type": "McpToolCall", "id": item_id, "server": "sherpa", "tool": tool, "arguments": {},
+            "status": "completed" if ok else "failed",
+            "duration": {"secs": 0, "nanos": 5_000_000}}
+    if ok:
+        item["result"] = {"content": [{"type": "text", "text": text}], "isError": False}
+    return {"type": "event_msg", "timestamp": _iso(ts), "payload": {"type": "item_completed", "item": item}}
+
+
+def _tools_of(home, tid, base):
+    return _summarize(home, [tid], base=base)["agents"][0]["tools"]
+
+
+def test_code_mode_exec_counts_code_run_and_inner_mcp_tools_separately(tmp_path):
+    """luna 型: exec（コードの実行）の中から呼んだ Sherpa の道具は item_completed の McpToolCall だけに出る。"""
+    base = time.time()
+    _write_session(tmp_path, "luna", [
+        _session_meta("luna"), _turn_context(base + 1, "gpt-6-luna"),
+        _custom_tool_call(base + 2, name="exec", call_id="c1"),
+        _item_completed_mcp(base + 3, item_id="exec-aaa", tool="list_docs"),
+        _item_completed_mcp(base + 4, item_id="exec-bbb", tool="read_doc"),
+        _item_completed_mcp(base + 5, item_id="exec-ccc", tool="read_doc", ok=False),
+        _custom_tool_call_output(base + 6, call_id="c1", blocks=[{"type": "input_text", "text": "Script completed"}]),
+    ])
+    tools = _tools_of(tmp_path, "luna", base)
+    assert tools["exec"]["calls"] == 1
+    assert tools["list_docs"]["calls"] == 1
+    assert tools["read_doc"]["calls"] == 2 and tools["read_doc"]["errors"] == 1
+    assert set(tools) == {"exec", "list_docs", "read_doc"}
+
+
+def test_direct_function_calls_with_item_completed_are_not_double_counted(tmp_path):
+    """gpt-5.5 型: 直接の function_call と同じ id の item_completed は 1 回だけ数える。"""
+    base = time.time()
+    recs = [_session_meta("g55"), _turn_context(base + 1, "gpt-5.5")]
+    for i, tool in enumerate(("es_search", "read_doc", "read_doc")):
+        recs.append(_function_call(base + 2 + i, name=tool, call_id=f"call_{i}", namespace="mcp__sherpa"))
+        recs.append(_item_completed_mcp(base + 2.5 + i, item_id=f"call_{i}", tool=tool))
+        recs.append(_function_call_output(base + 2.6 + i, call_id=f"call_{i}", output="{}"))
+    _write_session(tmp_path, "g55", recs)
+    tools = _tools_of(tmp_path, "g55", base)
+    assert {k: v["calls"] for k, v in tools.items()} == {"es_search": 1, "read_doc": 2}
+
+
+def test_plain_shell_exec_command_stays_shell(tmp_path):
+    base = time.time()
+    _write_session(tmp_path, "sh", [
+        _session_meta("sh"), _turn_context(base + 1, "gpt-5.5"),
+        _function_call(base + 2, name="exec_command", call_id="s1"),
+        _function_call_output(base + 3, call_id="s1", output="Exit code: 0\n"),
+        _function_call(base + 4, name="exec_command", call_id="s2"),
+        _function_call_output(base + 5, call_id="s2", output="Exit code: 1\n"),
+    ])
+    tools = _tools_of(tmp_path, "sh", base)
+    assert {k: v["calls"] for k, v in tools.items()} == {"exec_command": 2}
+    assert tools["exec_command"]["errors"] == 1
+
+
 def test_exec_command_errors_and_sandbox_errors_counted_without_leaking_body(tmp_path):
     """exec（custom_tool_call・output は exec_command の JSON ブロック）の終了コード 0（成功）・127（一般失敗）・
     サンドボックス起因（bwrap の RTM_NEWADDR・通常の JSON にならない）を数え分ける。成功は errors に数えず、
@@ -174,9 +233,8 @@ def test_exec_command_errors_and_sandbox_errors_counted_without_leaking_body(tmp
 # ===== summarize_turn: 形・フィルタ・打切り・引数/本文の非漏洩 =====
 
 def test_summarize_turn_matches_v1_shape(tmp_path):
-    """親1体（resume＝前ターンの行を含む）＋子2体の記録から v1 の形どおりの要約ができる。
-    ターン開始より前の行は親・子とも数えない。往復1000件の打切りは rounds 配列の大きさだけを抑え、
-    tokens 集計はファイル最後まで続く（圧縮位置は実際の往復数で決まる）。不正な token 値（bool を含む
+    """親1体（resume＝前ターンの行を含む）の記録から v1 の形どおりの要約ができ、子（下調べ役）の記録が
+    残っていても要約に載せない。ターン開始より前の行は数えない。不正な token 値（bool を含む
     非 int）・型が壊れた type・timestamp が読めない行・不正 UTF-8 行・未知の種類は unparsed へ計上して
     その行だけ飛ばす。function_call 系は calls/bytes/max_bytes だけ（測っていないキーを0で残さない）・
     web_search_call は calls だけ。session_meta.payload.id が壊れた記録や stat() が失敗する候補があっても
@@ -270,7 +328,7 @@ def test_summarize_turn_matches_v1_shape(tmp_path):
     _session_path(tmp_path, "broken-stat").symlink_to(_session_path(tmp_path, "does-not-exist"))
 
     settings = {"provider": "codex", "config": "openai", "model": "gpt-5.5-test", "reasoning": "medium",
-                "depth": "standard", "review_rounds": 2, "schema_level": 2, "multi_agent": True,
+                "depth": "standard", "schema_level": 2,
                 "budget_per_result": 65536, "max_hits": 45, "window_cap": 60}
     phases_ms = {"prepare": 120, "agent": 5000}
     result = _summarize(tmp_path, [parent_id], base=base, settings=settings, phases_ms=phases_ms)
@@ -279,8 +337,8 @@ def test_summarize_turn_matches_v1_shape(tmp_path):
     assert result["source"] == "codex_rollout"
     assert result["settings"] == settings
     assert result["phases_ms"] == phases_ms
-    # 壊れた id の記録・stat() 失敗の候補は読み飛ばし、parent 1・child 2 のまま。
-    assert [a["role"] for a in result["agents"]] == ["parent", "child", "child"]
+    # 壊れた id の記録・stat() 失敗の候補は読み飛ばし、子の記録も載せない＝parent 1 だけ。
+    assert [a["role"] for a in result["agents"]] == ["parent"]
 
     parent = result["agents"][0]
     assert parent["model"] == "gpt-5.5-test"                              # 前ターンの turn_context は数えない
@@ -312,14 +370,6 @@ def test_summarize_turn_matches_v1_shape(tmp_path):
     assert parent["unparsed"].get("token_count") == 2                     # 文字列・bool の往復
     assert parent["unparsed"].get("invalid_type") == 3
     assert parent["unparsed"].get("timestamp") == 1
-
-    children = result["agents"][1:]
-    small = next(c for c in children if c["tokens"]["input_tokens"] == 11)
-    assert small["model"] == "gpt-5.4-mini"
-    capped = next(c for c in children if c is not small)
-    assert len(capped["rounds"]) == 1000                                  # 配列は1000で打切り
-    assert capped["tokens"]["input_tokens"] == 1003                       # tokens は全行分
-    assert capped["compactions"] == [1003]                                # 実往復数1002の次（旧実装は1001に固定）
 
     dumped = json.dumps(result, ensure_ascii=False)
     assert secret_query not in dumped
@@ -482,10 +532,7 @@ def _activity_ctx(uid: str, turn_started_mono: float | None = None):
         message="活動要約テスト用の質問",
         world="v1",
         route=lambda msg: {"lens": "qa", "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "lens": lens_, "headline": "dispatch-headline", "summary": {"total": 0},
-            "data": {}, "sources": []},
-        knowledge=True, uid=uid, make_sources=lambda docs: [],
+        scope_meta={"world": "v1", "scope_paths": [], "source": "all"}, uid=uid, make_sources=lambda docs: [],
         turn_started_mono=turn_started_mono,
     )
 
@@ -496,9 +543,9 @@ def _result_env(events: list) -> dict:
     return results[0]["env"]
 
 
-def test_fake_codex_success_turn_has_activity_with_children_matching_usage_breakdown(tmp_path, monkeypatch):
-    """成功ターンで env["activity"] が載り、親のトークンはセッション記録どおり。子の検出数は既存の
-    _collect_child_token_usage（env["codex_usage_children"]）と一致する。env["usage"] は子込みの合計。
+def test_fake_codex_success_turn_has_activity_and_ignores_child_rollouts(tmp_path, monkeypatch):
+    """成功ターンで env["activity"] が載り、親のトークンはセッション記録どおり。子の rollout が残っていても
+    activity にも env["usage"] にも子を足さない。
     prepare は ctx.turn_started_mono（chat_service がプロバイダ呼出し前に取る起点）から測る。"""
     from sherpa import agents as A
     parent = "fake-parent-success-1"
@@ -528,12 +575,11 @@ def test_fake_codex_success_turn_has_activity_with_children_matching_usage_break
     assert parent["tokens"] == {"input_tokens": 111, "cached_input_tokens": 22,
                                 "output_tokens": 33, "reasoning_output_tokens": 4}
     assert parent["tools"]["ripgrep_search"]["calls"] == 1
-    assert len([a for a in activity["agents"] if a["role"] == "child"]) == env["codex_usage_children"]["found"] == 2
+    assert [a["role"] for a in activity["agents"]] == ["parent"] and "codex_usage_children" not in env
 
     usage = env.get("usage")
     assert usage is not None
-    # 子が見つかると env["usage"] は親（turn.completed）＋子2体の合計: 500+10+11=521・50+2+2=54
-    assert usage["input_tokens"] == 521 and usage["output_tokens"] == 54
+    assert usage["input_tokens"] == 500 and usage["output_tokens"] == 50 and "codex_usage_breakdown" not in usage
 
 
 def test_fake_codex_context_window_exceeded_turn_has_nonzero_activity_tokens(tmp_path, monkeypatch):
@@ -569,16 +615,16 @@ def _mock_store_no_db(monkeypatch):
     counter = [0]
 
     def fake_add_message(conversation_id, role, content="", lens=None, route=None, trace=None,
-                         answer=None, personal=False):
+                         answer=None, personal=False, sent_to=None, drop_session=False):
         counter[0] += 1
         row = {"id": counter[0], "conversation_id": conversation_id, "role": role, "content": content,
-               "lens": lens, "route": route, "trace": trace, "answer": answer, "personal": personal}
+               "lens": lens, "route": route, "trace": trace, "answer": answer, "personal": personal, "sent_to": sent_to}
         saved.append(row)
         return row
 
     monkeypatch.setattr(store, "add_message", fake_add_message)
     monkeypatch.setattr(store, "recent_messages", lambda conversation_id, limit: [])
-    monkeypatch.setattr(store, "get_session_id", lambda conversation_id: None)
+    monkeypatch.setattr(store, "get_session", lambda conversation_id: (None, None))
     monkeypatch.setattr(store, "get_codex_usage_total", lambda conversation_id: None)
     monkeypatch.setattr(store, "get_settings", lambda user_id: {})
     monkeypatch.setattr(store, "_read_system_settings_fresh", lambda **kw: {})
@@ -614,11 +660,10 @@ def test_chat_service_fills_app_version_and_phases_ms_for_both_paths(monkeypatch
     from sherpa import app_version as AV
 
     saved_none = _mock_store_no_db(monkeypatch)
-    monkeypatch.setattr(CS, "plain_provider_for", lambda *a, **k: None)
     monkeypatch.setattr(CS, "get_provider", lambda settings, **kw: _FakeChatProvider(
         [_fixed_chat_result("provider に activity 無し")]))
     list(CS.stream_message(None, "activity 無し経路のテスト", world="v1", conversation_id=999,
-                           user_id="admin", knowledge=False))
+                           user_id="admin", scope_paths=scope_sel.ALL, ))
     answer_none = saved_none[-1]["answer"]
     activity_none = answer_none["activity"]
     assert activity_none["v"] == 1 and activity_none["source"] == "none"
@@ -628,11 +673,10 @@ def test_chat_service_fills_app_version_and_phases_ms_for_both_paths(monkeypatch
     saved = _mock_store_no_db(monkeypatch)
     provider_activity = {"v": 1, "source": "codex_rollout", "settings": {"model": "gpt-5.5-test"},
                          "phases_ms": {"prepare": 120, "agent": 340}, "agents": []}
-    monkeypatch.setattr(CS, "plain_provider_for", lambda *a, **k: None)
     monkeypatch.setattr(CS, "get_provider", lambda settings, **kw: _FakeChatProvider(
         [_fixed_chat_result("provider に activity 有り", activity=provider_activity)]))
     list(CS.stream_message(None, "activity 有り経路のテスト", world="v1", conversation_id=999,
-                           user_id="admin", knowledge=False))
+                           user_id="admin", scope_paths=scope_sel.ALL, ))
     answer_full = saved[-1]["answer"]
     activity_full = answer_full["activity"]
     assert activity_full["source"] == "codex_rollout"                    # provider の値を保つ
@@ -660,10 +704,9 @@ def test_confirm_question_turn_carries_provider_activity_into_saved_card(monkeyp
                       "allow_free_text": False, "activity": provider_activity}
 
     saved = _mock_store_no_db(monkeypatch)
-    monkeypatch.setattr(CS, "plain_provider_for", lambda *a, **k: None)
     monkeypatch.setattr(CS, "get_provider", lambda settings, **kw: _FakeChatProvider([question_event]))
     events = list(CS.stream_message(None, "確認質問経路のテスト", world="v1", conversation_id=999,
-                                    user_id="admin", knowledge=False))
+                                    user_id="admin", scope_paths=scope_sel.ALL, ))
     assert any(e.get("type") == "question" for e in events)
     answer = saved[-1]["answer"]
     assert answer["lens"] == "clarify"

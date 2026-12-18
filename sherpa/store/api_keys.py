@@ -1,4 +1,4 @@
-"""外部連携 API キーの台帳（`api_keys`）。プレーンキーは DB に残さず key_hash のみ持つ。認証・監査は `sherpa/ext_api.py`。
+"""外部連携 API キーの台帳（`api_keys`）。プレーンキーは DB に残さず key_hash のみ持つ。認証・監査は `sherpa/ext/`。
 `expires_at`/`daily_quota`（NULL＝無期限/無制限）・`owner_uid`（自己発行キーの所有者・NULL＝admin 発行）を持つ。
 設計: docs/design/users.md「外部 API の鍵（`/ext/v1/*`）」
 """
@@ -122,7 +122,7 @@ def list_api_keys(owner_uid: str | None = None) -> list:
 
 def list_webhook_keys_for_world(world: str) -> list:
     """`world` を許可する、Webhook 宛先が登録済みの有効キー一覧。
-    有効＝失効しておらず・期限切れでなく・所有ユーザーが active（admin 発行は判定なし）で、`allowed_worlds` が `world` を許可する（`ext_api._enforce_world_scope` と同じ判定）。
+    有効＝失効しておらず・期限切れでなく・所有ユーザーが active（admin 発行は判定なし）で、`allowed_worlds` が `world` を許可する（`ext.auth._enforce_world_scope` と同じ判定）。
     `webhook_secret`（署名生成用）も返す。呼び出し側は送信直後に破棄し、ログ/監査に残さない。
     """
     _ensure()
@@ -201,7 +201,7 @@ def revoke_unconfirmed_key_by_client_op_id(client_op_id: str, revoked_by: str, *
 
 
 def _revoke_self_issued_api_keys_in_tx(conn, actor: str) -> int:
-    """`revoke_self_issued_api_keys` の本体（呼び出し側の接続/トランザクションに載る）。
+    """利用者発行キー（`owner_uid` が非 NULL）を一括失効する（呼び出し側の接続/トランザクションに載る）。
     `_USER_KEY_LOCK` は呼び出し側が取得済みであること。冪等で、実際に失効した行数だけが `RETURNING` に乗り、0件なら監査行も作らない。
     """
     from sherpa import store as _facade
@@ -214,16 +214,6 @@ def _revoke_self_issued_api_keys_in_tx(conn, actor: str) -> int:
         _facade._audit_insert(conn, actor, "ext_api.user_keys_purged", "api_key", None,
                       detail={"count": count}, severity="warning")
     return count
-
-
-def revoke_self_issued_api_keys(actor: str = "system") -> int:
-    """`user_api_keys_allowed` が偽へ戻ったとき、利用者発行キー（`owner_uid` が非 NULL）を一括失効する（単独呼び出し用）。
-    設定変更と同一トランザクションで行うなら `apply_system_settings_and_revoke_if_disabled` を使う。
-    """
-    _ensure()
-    with _connect() as c:
-        c.execute("SELECT pg_advisory_xact_lock(%s)", (_USER_KEY_LOCK,))
-        return _revoke_self_issued_api_keys_in_tx(c, actor)
 
 
 def count_self_issued_active_api_keys() -> int:

@@ -223,7 +223,7 @@ def test_save_without_touching_anything_sends_empty_body(page, web_base_url, key
     _save_ok(page)
     put = _last_put(records)
     for key in ("arms_enabled", "legacy_backend", "rag_llm_render", "vlm", "cloud_provider",
-                "openai_api_key", "research_default_provider", "openai_endpoint_kind",
+                "openai_api_key", "openai_endpoint_kind",
                 "openai_base_url", "openai_auth_header", "openai_api_version"):
         assert key not in put
     assert put == {}
@@ -298,17 +298,11 @@ def _hl_budget(v):
     v["agentic_budget"]["per_result"] = {"configured": 100_000, "effective": 100_000, "default": 262144}
 
 
-def _hl_codex(v):
-    v["codex_worker_model"] = {"configured": "gpt-5.6-sol-mini", "effective": "gpt-5.6-sol-mini",
-                               "default": "gpt-5.6-sol"}
-
-
 @pytest.mark.parametrize("tab,patch,selector,cls", [
     ("ingest", _hl_ingest, "#arms-list", "cfg-changed"),
     ("ingest", _hl_rag, "#rag-llm-render-card", CHANGED),
     ("research", _hl_budget, "#agentic-budget-per-result", CHANGED),
-    ("research", _hl_codex, "#codex-worker-model", CHANGED),
-], ids=["arms", "rag-llm-render", "agentic-budget", "codex-worker-model"])
+], ids=["arms", "rag-llm-render", "agentic-budget"])
 def test_highlight_only_items_that_differ_from_default(page, web_base_url, tab, patch, selector, cls):
     view = _view()
     patch(view)
@@ -443,8 +437,6 @@ def _pin_extkeys(v):
 
 
 def _pin_research(v):
-    v["ext_keys"]["research_default_provider"] = {"configured": "openai", "effective": "openai",
-                                                  "default": "ollama"}
     v["depth_profile"]["grep_max_hits"] = {"configured": 20, "effective": 20, "default": 30}
     v["embed_parallel"] = {"configured": 8, "effective": 8, "default": 4}
 
@@ -462,8 +454,8 @@ def _pin_cloud_provider(v):
      {"user_api_keys_allowed": False, "user_api_keys_daily_quota_default": None},
      ("#ext-keys-user-quota-default", "")),
     ("research", _pin_research,
-     {"research_default_provider": None, "depth_base_grep_max_hits": None},
-     ("#ext-research-default-provider", "ollama")),
+     {"depth_base_grep_max_hits": None},
+     ("#depth-base-grep-max-hits", "")),
     ("provider", _pin_cloud_provider, {"cloud_provider": None, "openai_endpoint_kind": None}, ("#embed-provider", "")),
 ], ids=["ingest", "extkeys", "research", "provider"])
 def test_tab_reset_only_fills_fields_and_save_sends_null(page, web_base_url, tab, patch, expected, field_after):
@@ -1210,13 +1202,12 @@ def test_openai_endpoint_save_does_not_mutate_source_system_settings(page, web_b
 def test_research_tab_groups_settings_and_saves_search_base(page, web_base_url):
     records = _admin(page, web_base_url, url="/admin-settings.html#research")
     expect(page.locator('#tabpanel-provider [id^="depth-base-"]')).to_have_count(0)
-    expect(page.locator('#max-review-rounds')).to_have_value('')
-    expect(page.locator('#max-review-rounds-hint')).to_contain_text('現在の適用値: 7 回。既定: 7 回。')
+    expect(page.locator('#max-review-rounds, #codex-worker-model')).to_have_count(0)
     expect(page.locator('#search-investigation-card #depth-base-grep-max-hits')).to_be_visible()
     expect(page.locator('#search-investigation-card #depth-base-read-window')).to_be_visible()
     expect(page.locator('#codex-investigation-card #depth-base-codex-reasoning')).to_be_visible()
     expect(page.locator('#depth-base-max-turns')).to_have_count(0)
-    expect(page.locator('#search-investigation-card #depth-base-impact-depth')).to_have_count(1)
+    expect(page.locator('#depth-base-qa-max-hits, #depth-base-impact-depth, #depth-base-troubleshoot-depth')).to_have_count(0)
     expect(page.locator('#agentic-max-tools-per-turn')).to_have_count(0)
     expect(page.locator('#research-api-heading')).to_have_count(0)
     expect(page.locator('#tabpanel-research')).not_to_contain_text('共通')
@@ -1224,7 +1215,7 @@ def test_research_tab_groups_settings_and_saves_search_base(page, web_base_url):
     expect(page.locator('#research-codex-heading + #codex-mode-card')).to_have_count(1)
     expect(page.locator('#research-codex-heading ~ #agentic-budget-card')).to_have_count(1)
     expect(page.locator('#search-investigation-card')).to_contain_text('資料検索・関係探索の基準値')
-    expect(page.locator('#simple-answer-card #ext-research-default-provider')).to_be_visible()
+    expect(page.locator('#simple-answer-card, #ext-research-default-provider')).to_have_count(0)   # 簡易回答のカードは無い
     expect(page.locator('#embed-parallel')).to_have_count(1)
     expect(page.locator('#tabpanel-research #embed-parallel')).to_have_count(0)
     expect(page.locator('#tabpanel-ingest #embed-dim')).to_have_count(1)
@@ -1235,25 +1226,6 @@ def test_research_tab_groups_settings_and_saves_search_base(page, web_base_url):
     assert _last_put(records) == {'depth_base_grep_max_hits': 6}
     page.reload()
     expect(page.locator('#depth-base-grep-max-hits')).to_have_value('6')
-
-
-def test_codex_worker_model_default_placeholder_save_and_clear(page, web_base_url):
-    records = _admin(page, web_base_url, url="/admin-settings.html#research")
-    field = page.locator('#codex-worker-model-card #codex-worker-model')
-    expect(field).to_have_value('')
-    expect(field).to_have_attribute('placeholder', '既定: gpt-5.6-sol')
-    expect(page.locator('#codex-worker-model-hint')).to_contain_text('未設定です（実際に適用される値: gpt-5.6-sol。')
-    field.fill('gpt-5.6-sol-mini')
-    expect(page.locator('#tab-dot-research')).to_be_visible()
-    _save_ok(page)
-    assert _last_put(records) == {'codex_worker_model': 'gpt-5.6-sol-mini'}
-    page.reload()
-    expect(page.locator('#codex-worker-model')).to_have_value('gpt-5.6-sol-mini')
-    expect(page.locator('#codex-worker-model-hint')).to_contain_text('固定中')
-
-    page.locator('#codex-worker-model').fill('')
-    _save_ok(page)
-    assert _last_put(records) == {'codex_worker_model': None}
 
 
 def test_embed_parallel_saves_rejects_out_of_range_and_clears(page, web_base_url):
@@ -1317,7 +1289,7 @@ def test_depth_profile_card_unset_then_saves_changed_fields_only(page, web_base_
     body = _last_put(records)
     assert body.get("depth_base_grep_max_hits") == 30
     assert body.get("depth_base_codex_reasoning") == "xhigh"
-    assert "depth_base_qa_max_hits" not in body
+    assert "depth_base_read_window" not in body
 
 
 def test_depth_profile_card_configured_values_and_clearing_send_null(page, web_base_url):
@@ -1341,19 +1313,18 @@ def test_depth_profile_card_configured_values_and_clearing_send_null(page, web_b
     body = _last_put(records)
     assert body.get("depth_base_read_window") is None
     assert body.get("depth_base_codex_reasoning") is None
-    assert "depth_base_qa_max_hits" not in body
     assert "depth_base_grep_max_hits" not in body
 
 
 @pytest.mark.parametrize("tab,selector,value,message", [
     ("research", "#depth-base-grep-max-hits", "1001", "資料検索のヒット件数上限は1〜1000の整数で指定してください"),
-    ("research", "#depth-base-troubleshoot-depth", "0", "原因調査でたどる段数は1〜16の整数で指定してください"),
+    ("research", "#depth-base-read-window", "9", "1回に読み取る前後の行数は10〜400の整数で指定してください"),
     ("research", "#agentic-budget-per-result", "8193",
      "ツール結果1件あたりの上限は1〜8192（KB）の整数で指定してください"),
     ("research", "#agentic-budget-per-result", "0",
      "ツール結果1件あたりの上限は1〜8192（KB）の整数で指定してください"),
     ("chat", "#chat-max-turns-global", "65", "同時に実行できる質問の数（全員の合計）は1〜64の整数で指定してください"),
-], ids=["depth-hits", "depth-troubleshoot-zero", "budget-over", "budget-zero", "chat-turns-global"])
+], ids=["depth-hits", "depth-read-window-low", "budget-over", "budget-zero", "chat-turns-global"])
 def test_out_of_range_numeric_input_rejected_client_side(page, web_base_url, tab, selector, value, message):
     """範囲外の値は日本語エラーを出して PUT 自体を送らない（422 の配列表示が読めなくなるのを防ぐ）。"""
     records = _admin(page, web_base_url, tab=tab)
@@ -1403,7 +1374,7 @@ def test_chat_max_turns_card_configured_clear_and_tab_reset(page, web_base_url):
     assert "chat_max_turns_global" not in body
 
 
-# ===== 外部連携タブ（利用者キー許可）・簡易回答 AI（調査・回答タブ） =====
+# ===== 外部連携タブ（利用者キー許可） =====
 
 def test_user_api_keys_toggle_off_confirms_with_count_and_cancel_aborts(page, web_base_url):
     view = _view()
@@ -1437,84 +1408,6 @@ def test_user_api_keys_toggle_on_and_quota_default_save(page, web_base_url):
     put = _last_put(records)
     assert put["user_api_keys_allowed"] is True
     assert put["user_api_keys_daily_quota_default"] == 30
-
-
-def test_research_default_provider_renders_saves_and_dirty_by_value(page, web_base_url):
-    """簡易回答に使う AI は render 時の値との差で dirty 判定する（戻すと丸印が消える）。"""
-    view = _view()
-    view["cloud"]["openai_key_set"] = True   # 保存時 preflight を通す
-    records = _admin(page, web_base_url, tab="research", system_settings=view)
-
-    sel = page.locator("#ext-research-default-provider")
-    expect(sel).to_have_value("ollama")
-    hint = page.locator("#ext-research-default-provider-hint")
-    expect(hint).to_contain_text("未設定")
-    expect(hint).to_contain_text("ローカル（Ollama）")
-
-    sel.select_option("openai")
-    expect(page.locator("#tab-dot-research")).to_be_visible()
-    expect(page.locator("#tab-dot-extkeys")).to_be_hidden()
-    sel.select_option("ollama")
-    expect(page.locator("#tab-dot-research")).to_be_hidden()
-
-    sel.select_option("openai")
-    _save_ok(page)
-    assert _last_put(records)["research_default_provider"] == "openai"
-    expect(hint).to_contain_text("固定中")
-
-
-def test_research_default_provider_invalid_saved_value_shown_not_rounded(page, web_base_url):
-    """破損した保存値は黙って Ollama に丸めず、そのまま示して注意を出す。この状態の保存では何も送らず、
-    選び直せば通常どおり保存でき、警告は消える。"""
-    view = _view()
-    view["ext_keys"]["research_default_provider"] = {
-        "configured": "gemini", "effective": "(不正な保存値)", "default": "ollama"}
-    records = _admin(page, web_base_url, tab="research", system_settings=view)
-
-    sel = page.locator("#ext-research-default-provider")
-    expect(sel).to_have_value("__invalid__")
-    expect(sel.locator("option:checked")).to_have_text("(不正な保存値)")
-    expect(page.locator("#ext-research-default-provider-invalid")).to_be_visible()
-    expect(page.locator("#ext-research-default-provider-invalid")).to_contain_text("正しくありません")
-
-    _save_ok(page)
-    assert "research_default_provider" not in _last_put(records)
-
-    sel.select_option("ollama")
-    _save_ok(page)
-    assert _last_put(records)["research_default_provider"] == "ollama"
-    expect(page.locator("#ext-research-default-provider-invalid")).to_be_hidden()
-
-
-def test_put_rejected_by_research_provider_preflight_does_not_revoke_self_issued_keys(page, web_base_url):
-    """中央 OpenAI キー未設定のまま簡易回答 AI を OpenAI にすると保存全体が 422 で拒否され、同じ PUT の
-    「利用者のキー発行を許可」OFF による自己発行キーの失効も実行されない（部分的な副作用が残らない）。"""
-    view = _view()
-    view["ext_keys"]["user_api_keys_allowed"] = True
-    view["ext_keys"]["self_issued_active_count"] = 1
-    _admin(page, web_base_url, system_settings=view)
-    page.evaluate("""() => fetch('/ext/v1/keys', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({label: 'atomic-test-self-key'}),
-    })""")
-    page.reload()   # 一覧はページ読み込み時に1回だけ取得される
-    open_tab(page, "extkeys")
-    expect(page.locator("#ext-keys-list")).to_contain_text("atomic-test-self-key")
-    expect(page.locator("#ext-keys-list")).to_contain_text("有効")
-
-    page.locator("#ext-keys-user-allowed").uncheck()
-    open_tab(page, "research")
-    page.locator("#ext-research-default-provider").select_option("openai")
-    page.once("dialog", lambda d: d.accept())
-    page.locator("#save").click()
-    expect(page.locator("#msg")).to_contain_text("OpenAI にできません")
-    expect(page.locator("#msg")).not_to_contain_text("保存しました")
-
-    page.reload()   # 失敗時は一覧を再取得しないため、権威ある状態を取り直す
-    open_tab(page, "extkeys")
-    expect(page.locator("#ext-keys-user-allowed")).to_be_checked()
-    expect(page.locator("#ext-keys-list")).to_contain_text("atomic-test-self-key")
-    expect(page.locator("#ext-keys-list")).to_contain_text("有効")
 
 
 # ===== 外部連携キー（管理画面・個人設定共通の発行モーダル） =====
@@ -2017,7 +1910,7 @@ def test_mock_validate_depth_base_matches_real_api_ranges_and_error_shape():
     v = mock_api._mock_validate_depth_base
     for body in ({"depth_base_grep_max_hits": -1}, {"depth_base_grep_max_hits": 0},
                  {"depth_base_grep_max_hits": 1001}, {"depth_base_read_window": 9},
-                 {"depth_base_read_window": 401}, {"depth_base_troubleshoot_depth": 17}):
+                 {"depth_base_read_window": 401}):
         assert v(body) is not None, body
     for body in ({"depth_base_grep_max_hits": 1}, {"depth_base_grep_max_hits": 1000},
                  {"depth_base_read_window": 10}, {"depth_base_read_window": 400},
@@ -2088,7 +1981,7 @@ def test_mock_admin_put_normalizes_codex_reasoning_and_returns_422_for_out_of_ra
     ("auto", {"provider_raw": None, "openai_key_set": False}, "クラウドが未設定なので Ollama で埋め込みます"),
     ("auto", {"provider_raw": "openai", "openai_key_set": False}, "埋め込みができません"),
     ("auto", {"provider_raw": "gemini", "openai_key_set": True}, "埋め込みができません"),
-    ("ollama", {"provider_raw": None, "openai_key_set": False}, "ローカル（Ollama）で埋め込みます。使うモデル: nomic-embed-text"),
+    ("ollama", {"provider_raw": None, "openai_key_set": False}, "ローカル（Ollama）で埋め込みます。使うモデル: bge-m3"),
 ])
 def test_embed_provider_hint_says_where_embeddings_actually_go(page, web_base_url, embed_effective, cloud, expected):
     """埋め込みの接続先の説明は、保存済みの設定で実際に埋め込む先を言う（既定でクラウド未設定なら Ollama）。"""

@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from _test_users import register_test_uid
 from sherpa import auth, store
 from sherpa.api import app
-from sherpa.ingest import arms, office_md
+from sherpa.ingest import arms; from sherpa.ingest.derived import arms_state
 
 _ADMIN = "/admin/settings"
 
@@ -87,8 +87,8 @@ def _put(admin, body):
 
 def _soffice_present(monkeypatch) -> None:
     """libreoffice を保存対象にするテストは soffice の有無に依らず通す（未導入なら保存は 422）。"""
-    from sherpa.ingest.arms import legacy_convert
-    monkeypatch.setattr(legacy_convert, "soffice_available", lambda: True)
+    from sherpa.ingest.arms.legacy_convert import soffice
+    monkeypatch.setattr(soffice, "soffice_available", lambda: True)
 
 
 def _insert_raw_setting(key, value):
@@ -117,12 +117,12 @@ def test_admin_settings_gates(body):
 # ===== GET の形（未設定） =====
 
 def test_admin_settings_get_shape(admin):
-    from sherpa import schemas as sc
+    from sherpa.api_models import settings_view
     r = admin.get(_ADMIN)
     assert r.status_code == 200, r.text
     body = r.json()
     # 余剰キーを無視する pydantic でも、スキーマへの追加漏れを検出できるよう完全一致で固定する
-    assert set(body.keys()) == set(sc.AdminSettingsView.model_fields.keys())
+    assert set(body.keys()) == set(settings_view.AdminSettingsView.model_fields.keys())
     assert body["arms"]["known"] == arms.known_arm_names()
     assert set(body["arms"]["known"]) == {"ooxml", "pdf_text", "vision"}
     assert body["arms"]["configured"] is None
@@ -158,30 +158,25 @@ def test_admin_settings_get_shape(admin):
 
 
 def test_admin_settings_get_unset_defaults(admin):
-    from sherpa import agentic_search, chat_turns, depth_profile, impact_service, lens_service, chat_service
+    from sherpa import agentic_search, chat_turns, depth_profile, mcp_view_record
     from sherpa import chat_examples as ce
     body = admin.get(_ADMIN).json()
-
-    rdp = body["ext_keys"]["research_default_provider"]
-    assert rdp == {"configured": None, "effective": "ollama", "default": "ollama"}
 
     cmt = body["chat_max_turns"]
     assert set(cmt.keys()) == {"per_user", "global"}
     for key, default in (("per_user", chat_turns.MAX_TURNS_PER_USER), ("global", chat_turns.MAX_TURNS_GLOBAL)):
         assert cmt[key] == {"configured": None, "effective": default, "default": default}
 
-    ab = body["agentic_budget"]
-    assert set(ab.keys()) == {"per_result"}   # モデル窓由来の上限は撤去済み
-    assert ab["per_result"] == {"configured": None, "effective": agentic_search.TOOL_RESULT_MAX_BYTES,
-                                "default": agentic_search.TOOL_RESULT_MAX_BYTES}
+    ab, pages = body["agentic_budget"], mcp_view_record.SECTION_PAGES_DEFAULT
+    assert set(ab.keys()) == {"per_result", "pdf_image_section_pages"}   # モデル窓由来の上限は撤去済み
+    for key, default in (("per_result", agentic_search.TOOL_RESULT_MAX_BYTES), ("pdf_image_section_pages", pages)):
+        assert ab[key] == {"configured": None, "effective": default, "default": default}
 
     dp = body["depth_profile"]
     assert set(dp.keys()) == set(depth_profile.BASE_SETTINGS_KEYS)
     for key, default in (
         ("grep_max_hits", agentic_search.MAX_HITS),
-        ("qa_max_hits", chat_service.QA_MAX_HITS_DEFAULT), ("read_window", agentic_search.READ_WINDOW),
-        ("impact_depth", impact_service.IMPACT_MAX_DEPTH),
-        ("troubleshoot_depth", lens_service.TROUBLESHOOT_GRAPH_DEPTH),
+        ("read_window", agentic_search.READ_WINDOW),
     ):
         assert dp[key] == {"configured": None, "effective": default, "default": default}, key
     assert dp["codex_reasoning"]["configured"] is None
@@ -205,7 +200,7 @@ def test_admin_settings_get_unset_defaults(admin):
     assert mc["effective"]["codex"]["codex"]["default"] == "gpt-5.5"
     assert "bedrock" not in mc["effective"] and "gemini" not in mc["effective"]
     assert set(mc["providers"]) == {"openai", "ollama", "codex"}
-    assert set(mc["usages"]) == {"chat", "intent", "embed", "subsearch", "codex", "render"}
+    assert set(mc["usages"]) == {"chat", "embed", "codex", "render"}
 
 
 # ===== 検証（422・保存されない） =====
@@ -236,16 +231,14 @@ _REJECTED_BODIES = [
     {"model_catalog": {"openai": {"bogus-usage": {"allowed": ["x"], "default": "x"}}}},   # 未知 usage
     # 真偽値・語彙
     {"web_search_allowed": "yes"}, {"web_search_allowed": 1}, {"web_search_allowed": "true"}, {"ocr_enabled": "yes"}, {"ocr_enabled": 1},
-    {"research_default_provider": "gemini"}, {"codex_default_model_provider": "gemini"}, {"codex_default_model_provider": 3},
+    {"codex_default_model_provider": "gemini"}, {"codex_default_model_provider": 3},
     {"depth_base_codex_reasoning": "ultra"}, {"codex_mode": "invalid"},
     {"embed_provider": "gemini"}, {"embed_provider": ""}, {"embed_provider": 3},
     # 整数の範囲（StrictInt+Field(ge,le)）・非整数・bool
     {"depth_base_grep_max_hits": 0}, {"depth_base_grep_max_hits": 5000}, {"depth_base_read_window": 5},
-    {"depth_base_impact_depth": 100}, {"depth_base_troubleshoot_depth": 0},
     {"depth_base_grep_max_hits": "twelve"}, {"depth_base_grep_max_hits": True},
     *[{"embed_parallel": b} for b in (0, -1, 17, True, "3", 1.5)],
     *[{"embed_dim": b} for b in (0, 63, 4097, True, "512", 1.5)],
-    *[{"max_review_rounds": b} for b in (0, -1, 33, True, "3", 1.5)],
     {"chat_max_turns_per_user": 0}, {"chat_max_turns_per_user": 17},
     {"chat_max_turns_global": 0}, {"chat_max_turns_global": 65},
     {"chat_max_turns_per_user": "five"}, {"chat_max_turns_per_user": True},
@@ -254,9 +247,6 @@ _REJECTED_BODIES = [
     {"agentic_budget_per_result": "big"}, {"agentic_budget_per_result": True},
     {"workspace_max_bytes": 1024}, {"workspace_max_bytes": 2 * 1024 ** 3},
     {"workspace_ttl_days": -1}, {"workspace_ttl_days": 3651},
-    # codex_worker_model の制御文字（TOML の 1 行文字列を壊す）
-    {"codex_worker_model": "gpt-5.9\rinjected"}, {"codex_worker_model": "gpt-5.9\ninjected"},
-    {"codex_worker_model": "gpt-5.9\x7f"},
     # chat_examples の形
     {"chat_examples": "not-a-dict"}, {"chat_examples": 123}, {"chat_examples": {"enabled": "yes"}},
     {"chat_examples": {"items": "not-a-list"}}, {"chat_examples": {"items": [1, 2]}},
@@ -290,6 +280,18 @@ def test_admin_settings_retired_provider_keys_are_ignored(admin):
     assert "gemini_key_set" not in r.json()["cloud"] and "bedrock_key_set" not in r.json()["cloud"]
 
 
+def test_admin_settings_ignores_stored_values_of_retired_depth_keys(admin):
+    """廃止した影響・原因の段数と内容の質問の件数が DB に残っていても、画面の応答には出ず、別の項目の保存も通る。"""
+    for key, value in (("depth_base_qa_max_hits", 25), ("depth_base_impact_depth", 12),
+                       ("depth_base_troubleshoot_depth", 6), ("depth_base_read_window", 80)):
+        _insert_raw_setting(key, value)
+    store._invalidate_system_settings_cache()
+    dp = admin.get(_ADMIN).json()["depth_profile"]
+    assert set(dp) == {"grep_max_hits", "read_window", "codex_reasoning"}
+    assert dp["read_window"]["configured"] == 80
+    assert _put(admin, {"depth_base_grep_max_hits": 50}).status_code == 200
+
+
 def test_admin_settings_cloud_provider_raw_persists_even_when_equal_to_default(admin):
     """既定と同じ openai を明示 PUT しても生の保存値が残る（A7 の fail-loud 判定が効く前提）。"""
     assert admin.get(_ADMIN).json()["cloud"]["provider_raw"] is None
@@ -302,9 +304,9 @@ def test_admin_settings_cloud_provider_raw_persists_even_when_equal_to_default(a
 
 def test_admin_settings_legacy_backend_rejected_when_libreoffice_missing(monkeypatch, admin):
     from sherpa import required_tools
-    from sherpa.ingest.arms import legacy_convert
-    monkeypatch.setattr(legacy_convert, "soffice_available", lambda: False)
-    monkeypatch.setattr(legacy_convert, "soffice_version", lambda: None)
+    from sherpa.ingest.arms.legacy_convert import soffice
+    monkeypatch.setattr(soffice, "soffice_available", lambda: False)
+    monkeypatch.setattr(soffice, "soffice_version", lambda: None)
     required_tools.snapshot(force=True)
     tools = {t["id"]: t for t in admin.get(_ADMIN).json()["required_tools"]}
     assert tools["libreoffice"]["installed"] is False
@@ -329,23 +331,17 @@ def test_put_settings_agent_codex_rejected_when_codex_cli_missing(monkeypatch, a
 # (PUT のキー, 値, 応答内の view への経路, null 後の既定値（None なら view["default"]）)
 _ROUNDTRIPS = [
     ("depth_base_grep_max_hits", 50, ("depth_profile", "grep_max_hits"), None),
-    ("depth_base_qa_max_hits", 25, ("depth_profile", "qa_max_hits"), None),
     ("depth_base_read_window", 80, ("depth_profile", "read_window"), None),
-    ("depth_base_impact_depth", 12, ("depth_profile", "impact_depth"), None),
-    ("depth_base_troubleshoot_depth", 6, ("depth_profile", "troubleshoot_depth"), None),
     ("depth_base_codex_reasoning", "high", ("depth_profile", "codex_reasoning"), None),
     ("chat_max_turns_per_user", 5, ("chat_max_turns", "per_user"), None),
     ("chat_max_turns_global", 30, ("chat_max_turns", "global"), None),
     ("agentic_budget_per_result", 100_000, ("agentic_budget", "per_result"), None),
     ("embed_parallel", 8, ("embed_parallel",), 4),
     ("embed_dim", 512, ("embed_dim",), 1536),
-    ("max_review_rounds", 3, ("max_review_rounds",), 7),
     ("embed_provider", "ollama", ("embed_provider",), "auto"),
     ("codex_mode", "plain", ("codex_mode",), "standard"),
-    ("codex_worker_model", "gpt-5.9-custom", ("codex_worker_model",), None),
     ("codex_session_retention_days", 14, ("codex_session_retention_days",), 30),
     ("codex_session_retention_days", 0, ("codex_session_retention_days",), 30),   # 0＝明示的に無制限
-    ("research_default_provider", "ollama", ("ext_keys", "research_default_provider"), "ollama"),
 ]
 
 
@@ -380,13 +376,13 @@ def test_admin_settings_arms_enabled_reflects_in_convertible_exts_and_resets(adm
     assert r.status_code == 200, r.text
     assert r.json()["arms"]["configured"] == ["ooxml"]
     assert r.json()["arms"]["enabled"] == ["ooxml"]
-    exts = office_md.convertible_exts()
+    exts = arms_state.convertible_exts()
     assert ".pdf" not in exts and ".docx" in exts   # pdf_text 無効＝PDF は MD 化対象外
 
     r2 = _put(admin, {"arms_enabled": None})
     assert r2.status_code == 200, r2.text
     assert r2.json()["arms"]["configured"] is None
-    assert set(office_md.convertible_exts()) >= {".docx"}
+    assert set(arms_state.convertible_exts()) >= {".docx"}
     assert set(r2.json()["arms"]["enabled"]) == set(arms.env_default_arm_names())
 
 
@@ -463,20 +459,12 @@ def test_admin_settings_web_search_allowed_round_trip(admin):
     assert r2.json()["cloud"]["web_search_allowed"] is False
 
 
-def test_admin_settings_codex_worker_model_blank_resets_and_azure_effective_uses_main_model(admin):
-    assert _put(admin, {"codex_worker_model": "gpt-5.9-custom"}).status_code == 200
-    blank = _put(admin, {"codex_worker_model": "  "})
-    assert blank.status_code == 200, blank.text
-    w = blank.json()["codex_worker_model"]
-    assert w["configured"] is None and w["effective"] == w["default"]
-
-    # Azure 接続先で未設定なら、effective は実際に適用される本体 Codex のカタログ既定（固定フォールバックではない）
-    r = _put(admin, {"openai_endpoint_kind": "azure", "openai_base_url": "https://myres.openai.azure.com/openai/v1"})
+def test_admin_settings_retired_subagent_keys_are_ignored(admin):
+    """撤去した設定（下調べ役のモデル・最大の見直しの回数）は、送られても保存せず、応答にも出さない（古い画面からの PUT で 422 にしない）。"""
+    r = _put(admin, {"codex_worker_model": "gpt-5.9-custom", "max_review_rounds": 3})
     assert r.status_code == 200, r.text
-    worker = r.json()["codex_worker_model"]
-    assert worker["configured"] is None
-    assert worker["effective"] == "gpt-5.5"
-    assert worker["effective"] != worker["default"]
+    view = admin.get(_ADMIN).json()
+    assert "codex_worker_model" not in view and "max_review_rounds" not in view
 
 
 # ===== 使えるモデル（model_catalog） =====
@@ -518,7 +506,7 @@ def test_admin_settings_view_catalog_and_allowlist_share_one_snapshot(monkeypatc
     `_allowlisted_hosts` へ渡す（`configured` と `effective` が別時点にならない）。HTTP 経由だと他ヘルパーが
     独自に読み直して混線するため直接呼ぶ。"""
     from sherpa import llm, model_catalog
-    from sherpa.routers import system_extras as sysx
+    from sherpa.routers.extras import settings_view as extras_settings_view
 
     sentinel = store.get_system_settings()
     monkeypatch.setattr(store, "get_system_settings", lambda: sentinel)
@@ -532,7 +520,7 @@ def test_admin_settings_view_catalog_and_allowlist_share_one_snapshot(monkeypatc
 
     monkeypatch.setattr(model_catalog, "get_catalog", _spy("get_catalog", model_catalog.get_catalog))
     monkeypatch.setattr(llm, "_allowlisted_hosts", _spy("_allowlisted_hosts", llm._allowlisted_hosts))
-    sysx._admin_settings_view()
+    extras_settings_view._admin_settings_view()
 
     assert {"get_catalog", "_allowlisted_hosts"} <= set(seen)
     assert any(arg is sentinel for arg in seen["get_catalog"])
@@ -674,7 +662,6 @@ def test_set_system_settings_raises_conflict_exception_directly():
 
 @pytest.mark.parametrize("body, key, value", [
     ({"legacy_backend": "libreoffice"}, "legacy_backend", "libreoffice"),
-    ({"research_default_provider": "ollama"}, "research_default_provider", "ollama"),
     ({"depth_base_grep_max_hits": 30}, "depth_base_grep_max_hits", 30),
     ({"chat_max_turns_global": 30}, "chat_max_turns_global", 30),
     ({"agentic_budget_per_result": 300_000}, "agentic_budget_per_result", 300_000),
@@ -725,43 +712,6 @@ def test_compat_mode_admin(auth_disabled):
     assert r.json()["legacy_backend"]["configured"] == "libreoffice"
 
 
-# ===== store.seed_system_settings_once（実 DB での意味論） =====
-
-def test_seed_system_settings_once_inserts_when_absent_and_never_overwrites():
-    """未設定は INSERT され、既存値は上書きせず conflicts に現在値を返す。マーカー確認後に管理者が先に
-    入れた値も上書きしない（マーカー自体は新規なので書ける）。"""
-    secret = frozenset({"openai_api_key"})
-    applied1, conflicts1 = store.seed_system_settings_once(
-        {"openai_api_key": "sk-first-seed"}, guard_key="env_seed_version", secret_keys=secret)
-    assert applied1 == {"openai_api_key": "sk-first-seed"} and conflicts1 == {}
-    assert store.get_system_settings()["openai_api_key"] == "sk-first-seed"
-
-    applied2, conflicts2 = store.seed_system_settings_once(
-        {"openai_api_key": "sk-would-clobber"}, guard_key="env_seed_version", secret_keys=secret)
-    assert applied2 == {} and conflicts2 == {"openai_api_key": "sk-first-seed"}
-    assert store.get_system_settings()["openai_api_key"] == "sk-first-seed"
-
-    _clear_system_settings()
-    store.set_system_settings("admin-uid", {"openai_api_key": "sk-admin-entered"}, secret_keys=secret)
-    applied, conflicts = store.seed_system_settings_once(
-        {"openai_api_key": "sk-env-value", "env_seed_version": 1}, guard_key="env_seed_version",
-        secret_keys=secret)
-    assert applied == {"env_seed_version": 1}
-    assert conflicts["openai_api_key"] == "sk-admin-entered"
-    assert store.get_system_settings()["openai_api_key"] == "sk-admin-entered"
-
-
-def test_seed_system_settings_once_does_not_reinsert_key_deleted_after_marker_set():
-    """マーカーが既にあり、キー自体は無い（管理者が削除した）状態では、キー単体の挿入も起きない。"""
-    store.set_system_settings("admin-uid", {"env_seed_version": 1})
-    applied, conflicts = store.seed_system_settings_once(
-        {"openai_api_key": "sk-old-env-value"}, guard_key="env_seed_version",
-        secret_keys=frozenset({"openai_api_key"}))
-    assert applied == {}
-    assert conflicts == {"openai_api_key": None}
-    assert store.get_system_settings().get("openai_api_key") is None
-
-
 # ===== A6: personal_api_keys_allowed=false → 個人キーの一括削除 =====
 
 def _user_with_key(prefix, key, **extra):
@@ -773,21 +723,15 @@ def _user_with_key(prefix, key, **extra):
 
 
 def test_put_personal_keys_off_purges_all_users_and_audits_count(admin):
-    """false 保存で全ユーザーの個人秘密キー（openai と閉じたプロバイダの旧キー列）が NULL になり、監査に削除件数が残る。"""
+    """false 保存で全ユーザーの個人の OpenAI キーが NULL になり、監査に削除件数が残る。"""
     u1 = _user_with_key("pkoff1", "sk-u1")
-    u2 = f"pkoff2{_sfx()}"
-    _mk_user(u2, f"pw-{u2}")
-    store.update_settings(u2, agent="simple")
-    with store._connect() as c:   # 閉じたプロバイダの旧キー列（アプリは書かない）を直接仕込む
-        c.execute("UPDATE user_settings SET bedrock_api_key=%s WHERE user_id=%s", ("bk-u2", u2))
+    u2 = _user_with_key("pkoff2", "sk-u2")
     assert store.get_settings(u1)["openai_api_key"] == "sk-u1"
 
     assert _put(admin, {"personal_api_keys_allowed": False}).status_code == 200
 
     assert store.get_settings(u1)["openai_api_key"] is None
-    with store._connect() as c:
-        legacy = c.execute("SELECT bedrock_api_key FROM user_settings WHERE user_id=%s", (u2,)).fetchone()
-    assert legacy["bedrock_api_key"] is None
+    assert store.get_settings(u2)["openai_api_key"] is None
     rows = store.list_audit(action="user_settings.personal_keys_purged", limit=5)
     assert rows, "監査行が記録されていない"
     assert rows[0]["detail"]["count"] >= 2
@@ -1003,7 +947,7 @@ def test_settings_put_shares_one_system_settings_snapshot(monkeypatch):
     monkeypatch.setattr(keys, "personal_keys_allowed", _spy("personal_keys_allowed", keys.personal_keys_allowed))
     monkeypatch.setattr(llm, "_allowlisted_hosts", _spy("_allowlisted_hosts", llm._allowlisted_hosts))
 
-    r = c.put("/settings", json={"agent": "simple", "ollama_url": "http://localhost:11434"})
+    r = c.put("/settings", json={"agent": "codex", "ollama_url": "http://localhost:11434"})
     assert r.status_code == 200, r.text
 
     missing = {"personal_keys_allowed", "_allowlisted_hosts"} - set(first_call_value)
@@ -1011,36 +955,6 @@ def test_settings_put_shares_one_system_settings_snapshot(monkeypatch):
     for name, v in first_call_value.items():
         assert v is not None, f"{name} の最初の呼び出しが system_settings=None だった（未伝播の回帰）"
     assert len({v["_call_id"] for v in first_call_value.values()}) == 1, first_call_value
-
-
-# ===== research_default_provider（保存時 preflight） =====
-
-def test_admin_settings_research_default_provider_accepts_openai_when_key_present_in_same_put(admin):
-    """同一 PUT の openai_api_key を重ねた実効設定で preflight が通る。"""
-    r = _put(admin, {"openai_api_key": "sk-test-real-key-1234567890", "research_default_provider": "openai"})
-    assert r.status_code == 200, r.text
-    rdp = r.json()["ext_keys"]["research_default_provider"]
-    assert rdp["configured"] == "openai" and rdp["effective"] == "openai"
-
-
-_AZURE_CHAT_ONLY_SETUP = {
-    "openai_api_key": "sk-test-real-key-1234567890", "openai_endpoint_kind": "azure",
-    "openai_base_url": "https://example.openai.azure.com/openai/v1",
-    "model_catalog": {"openai": {"chat": {"allowed": ["my-chat-deployment"], "default": "my-chat-deployment"}}}}
-
-
-@pytest.mark.parametrize("setup", [
-    None,                                       # キー未設定
-    {"openai_api_key": "sk-REPLACE_ME"},        # プレースホルダは「キーあり」と誤認しない
-    _AZURE_CHAT_ONLY_SETUP,                     # 実際に送る用途（subsearch）のデプロイ名が未設定
-], ids=["no-key", "placeholder-key", "chat-only-deployment"])
-def test_admin_settings_research_default_provider_openai_rejected_when_not_sendable(admin, setup):
-    """保存時点で送信不可能な組み合わせは 422 で、保存されない。"""
-    if setup:
-        assert _put(admin, setup).status_code == 200, setup
-    r = _put(admin, {"research_default_provider": "openai"})
-    assert r.status_code == 422, r.text
-    assert admin.get(_ADMIN).json()["ext_keys"]["research_default_provider"]["configured"] is None
 
 
 # ===== チャットの質問例 =====
@@ -1099,7 +1013,7 @@ def test_chat_max_turns_effective_limits_prefers_db_value(admin):
 # ===== env→設定の初回シード（実 DB） =====
 
 def test_seed_user_agent_from_env_fills_only_unselected_users(monkeypatch):
-    """`SHERPA_AGENT=simple` は、頭脳が未選択の利用者（設定行なしを含む）だけへ一度だけ保存する。選択済みは変えない。"""
+    """`SHERPA_AGENT=codex` は、頭脳が未選択の利用者（設定行なしを含む）だけへ一度だけ保存する。保存できない値（`simple`）は無視してマーカーも立てない。"""
     from sherpa import api as api_mod
     sfx = _sfx()
     no_row, empty_row, chosen = f"agnone{sfx}", f"agempty{sfx}", f"agcodex{sfx}"
@@ -1112,13 +1026,17 @@ def test_seed_user_agent_from_env_fills_only_unselected_users(monkeypatch):
     try:
         monkeypatch.setenv("SHERPA_AGENT", "simple")
         api_mod._seed_user_agent_from_env()
-        assert store.get_settings(no_row)["agent"] == "simple"
-        assert store.get_settings(empty_row)["agent"] == "simple"
+        assert not store.get_settings(no_row)["agent"]
+        assert store.get_system_settings().get(api_mod._USER_AGENT_SEED_MARKER_KEY) is None
+        monkeypatch.setenv("SHERPA_AGENT", "codex")
+        api_mod._seed_user_agent_from_env()
+        assert store.get_settings(no_row)["agent"] == "codex"
+        assert store.get_settings(empty_row)["agent"] == "codex"
         assert store.get_settings(chosen)["agent"] == "codex"
         assert store.get_system_settings().get(api_mod._USER_AGENT_SEED_MARKER_KEY) == 1
-        monkeypatch.setenv("SHERPA_AGENT", "codex")  # 印があれば再実行しても変えない
-        api_mod._seed_user_agent_from_env()
-        assert store.get_settings(no_row)["agent"] == "simple"
+        store.update_settings(no_row, agent="")
+        api_mod._seed_user_agent_from_env()  # 印があれば再実行しても変えない
+        assert not store.get_settings(no_row)["agent"]
     finally:
         with store._connect() as c:
             for r in c.execute("SELECT user_id FROM user_settings").fetchall():

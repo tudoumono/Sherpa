@@ -1,0 +1,23 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "起動時シード（個人設定の頭脳）に失敗しました（DB 不達の可能性）: database unavailable (fake)"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

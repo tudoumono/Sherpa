@@ -1,11 +1,12 @@
 """grep の候補発見に使う ripgrep の呼び出し（read-only）。ファイルの中身は読まず、候補のファイルだけを返す。
 rg は「どのファイルに当たりがあるか」を速く絞るためだけに使い、ヒットの確定（行・節・前後行・秘匿・上限）は `grep_tool` が Python で行う。
-rg の探索順: Codex 同梱の rg（`sandbox._codex_bundled_rg_dir` と同じ規則）→ リポジトリの `tools/codex` 配下の同梱 rg → PATH 上の rg。どれも無ければ None（呼び出し元が純 Python 走査に縮退する）。
+rg の探索順: Codex 同梱の rg（`sandbox._codex_bundled_rg_dir` と同じ規則）→ リポジトリの `tools/codex` 配下の同梱 rg → PATH 上の rg。どれも無ければ None（grep は `RgUnavailable` で止まる）。
 設計: docs/design/rag.md「読み取り部品の道具」
 """
 from __future__ import annotations
 
 import base64
+import contextlib
 import functools
 import itertools
 import json
@@ -28,7 +29,7 @@ _LINE_BREAK_CHARS = "\n\r\v\f\x1c\x1d\x1e\x85  \x00"
 
 
 class RgUnavailable(Exception):
-    """rg を使えない（見つからない・起動できない・途中で失敗した）。呼び出し元が純 Python 走査に縮退する。"""
+    """rg を使えない（見つからない・起動できない・途中で失敗した）。grep は縮退せずにこの例外で止まる。"""
 
 
 class RgDeadlineExceeded(Exception):
@@ -223,7 +224,7 @@ def scope_prefixes(scope_paths) -> list[str] | None:
 
 def _whitelist(derived: bool, prefixes: list[str] | None) -> list[str]:
     """含める条件の引数。範囲なしの派生 MD の木は `.md`／`.markdown` だけ。範囲ありは、範囲が指す物理ファイルだけ
-    （派生 MD の木は、原本 rel が範囲の下にある `.md`／`.markdown` と、範囲がファイルを指すときの物理名 `p`・`p.rag.md`・`p.md`）。
+    （派生 MD の木は、原本 rel が範囲の下にある `.md`／`.markdown` と、範囲がファイルを指すときの物理名 `p`・`p.rag.md`・`p.md`・`p.ocr.md`）。
     範囲の部分は大文字小文字を区別する（`--iglob` にしない）。拡張子は `[mM][dD]` の形で畳む。
     """
     if prefixes is None:
@@ -233,7 +234,7 @@ def _whitelist(derived: bool, prefixes: list[str] | None) -> list[str]:
         if not derived:
             globs += [p, p + "/**"]
             continue
-        globs += [p, p + ".rag.md", p + ".md"]
+        globs += [p, p + ".rag.md", p + ".md", p + ".ocr.md"]
         globs += [f"{p}/**/*.{fold_case(e)}" for e in ("md", "markdown")]
     return [a for g in globs for a in ("-g", g)]
 
@@ -276,9 +277,57 @@ def _error_paths(err, cwd: str | None = None) -> list[str]:
     return out
 
 
-def _run(cmd: list[str], budget: Budget | None, unreadable: list, cwd: str | None = None):
+def _error_dirs(err, cwd: str | None = None) -> list[str]:
+    """rg が標準エラーに出した `rg: <パス>: <理由>` の行から、読めなかったフォルダのパスを取り出す。"""
+    err.seek(0)
+    out = []
+    for raw in err.read().splitlines():
+        line = os.fsdecode(raw)
+        if not line.startswith("rg: ") or ": " not in line[4:]:
+            continue
+        path = _absolute(cwd, line[4:line.rindex(": ")])
+        if os.path.isdir(path) and not os.path.islink(path):
+            out.append(path)
+    return out
+
+
+_LIMIT: tuple | None = None   # (同時の本数を数える semaphore, rg の -j)。None は上限なし（窓口の外）
+
+
+def configure_limit(slots, threads: int) -> None:
+    """プロセス内で同時に走る rg の本数の上限（`slots` は acquire/release できる semaphore）と、1 本あたりの `-j` を決める。`slots=None` で上限なしに戻す。"""
+    global _LIMIT
+    _LIMIT = None if slots is None else (slots, max(1, int(threads)))
+
+
+@contextlib.contextmanager
+def limited(budget: Budget | None):
+    """rg を 1 本起こす間だけ上限の枠を取り、渡すべき追加の引数（`-j`）を返す。枠が `budget` の残りで取れなければ `RgDeadlineExceeded`。"""
+    limit = _LIMIT
+    if limit is None:
+        yield []
+        return
+    slots, threads = limit
+    if not slots.acquire(timeout=budget.remaining() if budget is not None else None):
+        raise RgDeadlineExceeded("rg の同時実行の待ちが期限を超えました")
+    try:
+        yield ["-j", str(threads)]
+    finally:
+        slots.release()
+
+
+def _run(cmd: list[str], budget: Budget | None, unreadable: list, unreadable_dirs: list | None = None,
+         cwd: str | None = None):
+    """上限の枠を取ってから `_run_rg` で rg を走らせる。上限なし（窓口の外）のときは `_run_rg` と同じ。"""
+    with limited(budget) as extra:
+        yield from _run_rg([cmd[0], *extra, *cmd[1:]], budget, unreadable, unreadable_dirs, cwd)
+
+
+def _run_rg(cmd: list[str], budget: Budget | None, unreadable: list, unreadable_dirs: list | None = None,
+            cwd: str | None = None):
     """rg を走らせ、JSON の match イベントを順に返す。正常終了（summary イベントを受信）しなければ `RgUnavailable`。
-    rg が読めなかったファイルのパスを `unreadable` に足す（呼び出し元が候補に加え、純 Python 走査と同じ「読めなかったファイル」の扱いにする）。
+    rg が読めなかったファイルのパスを `unreadable` に、読めなかったフォルダのパスを `unreadable_dirs` に足す（ファイルは呼び出し元が候補に加え、純 Python 走査と同じ「読めなかったファイル」の扱いにする）。
+    終了コードが 0・1 以外で、読めなかった場所を特定できないときは `RgUnavailable`（呼び出し元が純 Python 走査で全体をやり直す）。
     """
     err = tempfile.TemporaryFile()
     try:
@@ -311,22 +360,29 @@ def _run(cmd: list[str], budget: Budget | None, unreadable: list, cwd: str | Non
         proc.wait()
         if proc.stdout is not None:
             proc.stdout.close()
-        unreadable.extend(_error_paths(err, cwd))
+        files, dirs = _error_paths(err, cwd), _error_dirs(err, cwd)
+        unreadable.extend(files)
+        if unreadable_dirs is not None:
+            unreadable_dirs.extend(dirs)
         err.close()
     if killed.is_set():
         raise RgDeadlineExceeded("rg の走査が期限を超えました")
     if not summary:
         raise RgUnavailable(f"rg が正常に終わりませんでした (rc={proc.returncode})")
+    if proc.returncode not in (0, 1) and not (files or dirs):
+        raise RgUnavailable(f"rg が異常終了しました (rc={proc.returncode})")
 
 
 def discover(terms: list[str], roots, *, derived: bool, budget: Budget | None = None,
-             first_only: bool = False, exclude_exts=(), prefixes: list[str] | None = None) -> dict[str, dict[int, int]]:
+             first_only: bool = False, exclude_exts=(), prefixes: list[str] | None = None,
+             unreadable_dirs: list | None = None) -> dict[str, dict[int, int]]:
     """`roots`（フォルダの列）を rg で走査し、`terms` のどれかを含む行があるファイルを `{パス: {語の添字: 最初の行番号}}` で返す。
     `derived=True` は派生 MD の木（`.md`／`.markdown` だけ・UTF-8 のみ）。それ以外は原本の木で、非 ASCII の語は UTF-8・CP932・EUC-JP のバイト列のどれかを 1 回の走査で探す（`_term_pattern`）。
     `\ufffd` を含む語があるときだけ、今までどおり CP932・EUC-JP で解読する 2・3 回目を走らせる。
     `first_only=True` は 1 語専用で、ファイルごとに最初の 1 行で止める（語の添字は 0）。複数語は行の本文から語ごとの当たりを判定し、判定できない行はすべての語に当たったものとして残す（候補は漏らさない）。
     `exclude_exts`（`.pdf` のような拡張子の列）に一致するファイルは歩かない。呼び出し元が、同じ綴りのフォルダが木に無いことを確かめてから渡す（フォルダにも当たり中身ごと消えるため）。
     `prefixes`（`scope_prefixes` の結果）があれば、根はそのまま起点にし、範囲に当たるファイルだけを含める条件（`-g`）で絞る。起点のパスを範囲の中へ明示して渡さないので、根の中の symlink は辿らない。空の列は何も歩かない。
+    `unreadable_dirs` を渡すと、読めなかったフォルダのパスを足す（重複あり）。
     ASCII の語は大文字小文字を区別せず探す。非 ASCII の畳み方は rg の簡易ケースフォールディングで、Python の `lower()` とは一部異なる（確定は呼び出し元が Python で行う）。
     """
     rg = find_rg()
@@ -349,7 +405,7 @@ def discover(terms: list[str], roots, *, derived: bool, budget: Budget | None = 
             cmd += ["-e", t if fixed else _term_pattern(t, True)]
         cmd += ["--", *begin]
         unreadable: list = []
-        for data in _run(cmd, budget, unreadable, cwd):
+        for data in _run(cmd, budget, unreadable, unreadable_dirs, cwd):
             path = _decode_path(data.get("path") or {})
             if path is None:
                 continue

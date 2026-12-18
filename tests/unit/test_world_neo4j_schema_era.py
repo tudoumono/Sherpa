@@ -61,10 +61,10 @@ def test_compute_graph_schema_era_changes_when_analyzer_registry_config_signatur
 
 
 def test_compute_graph_schema_era_changes_when_mention_schema_version_bumps(monkeypatch):
-    """`world_graph.MENTION_SCHEMA_VERSION` の版を1つ上げると era も変わる。"""
-    from sherpa.ingest import world_graph
+    """`graph.MENTION_SCHEMA_VERSION` の版を1つ上げると era も変わる。"""
+    from sherpa.ingest import graph
     before = wn._compute_graph_schema_era()
-    monkeypatch.setattr(world_graph, "MENTION_SCHEMA_VERSION", world_graph.MENTION_SCHEMA_VERSION + 1)
+    monkeypatch.setattr(graph, "MENTION_SCHEMA_VERSION", graph.MENTION_SCHEMA_VERSION + 1)
     after = wn._compute_graph_schema_era()
     assert after != before
 
@@ -119,12 +119,6 @@ def test_check_schema_era_no_op_when_era_matches():
     wn.check_schema_era(s, "w1")   # raise しない
 
 
-def test_check_schema_era_reads_graph_from_before_the_executable_vocabulary(monkeypatch):
-    prior = wn._era_of(wn.NODE_LABELS - {"Executable"}, wn.EDGE_TYPES - {"BUILT_FROM"})
-    assert prior != wn.GRAPH_SCHEMA_ERA
-    wn.check_schema_era(_FakeSession(rows=[{"c": 3, "era": prior}]), "w1", lens="impact")   # 止めない
-
-
 def test_check_schema_era_raises_when_era_mismatches():
     s = _FakeSession(rows=[{"c": 3, "era": "old-era-stamp"}])
     try:
@@ -170,3 +164,30 @@ def test_check_schema_era_probe_query_limits_existence_check_to_one_row():
     wn.check_schema_era(s, "w1")
     query, _params = s.calls[0]
     assert "LIMIT 1" in query
+
+
+def test_graph_built_before_latest_marks_and_edge_views_is_rejected(monkeypatch):
+    """最新の時点の印（`latest`）と辺の見え方（`views`）を持たない版 4 のグラフは、現行の世代と違うので読まれない（作り直しを求める）。"""
+    assert wn.GRAPH_STORAGE_VERSION == 5
+    monkeypatch.setattr(wn, "GRAPH_STORAGE_VERSION", 4)
+    era_v4 = wn._compute_graph_schema_era()
+    monkeypatch.undo()
+    assert era_v4 != wn.GRAPH_SCHEMA_ERA
+    try:
+        wn.check_schema_era(_FakeSession(rows=[{"c": 3, "era": era_v4}]), "w1")
+        assert False, "版 4 のグラフは raise するはず"
+    except wn.GraphSchemaEraError as e:
+        assert e.stored_era == era_v4
+
+
+def test_graph_built_before_period_and_confirm_fields_is_rejected(monkeypatch):
+    """期（`period`）と確かさ（`confirm`）を持たない版 3 のグラフは、現行の世代と違うので読まれない。"""
+    monkeypatch.setattr(wn, "GRAPH_STORAGE_VERSION", 3)
+    era_v3 = wn._compute_graph_schema_era()
+    monkeypatch.undo()
+    assert era_v3 != wn.GRAPH_SCHEMA_ERA
+    try:
+        wn.check_schema_era(_FakeSession(rows=[{"c": 3, "era": era_v3}]), "w1")
+        assert False, "版 3 のグラフは raise するはず"
+    except wn.GraphSchemaEraError as e:
+        assert e.stored_era == era_v3

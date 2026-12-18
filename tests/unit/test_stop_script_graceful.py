@@ -52,6 +52,7 @@ def _setup(tmp_path: Path):
     return root, proc, release, env
 
 
+@pytest.mark.slow
 def test_stop_waits_for_current_ingest_file_then_exits(tmp_path):
     root, proc, release, env = _setup(tmp_path)
     try:
@@ -72,6 +73,7 @@ def test_stop_waits_for_current_ingest_file_then_exits(tmp_path):
         proc.kill() if proc.poll() is None else None
 
 
+@pytest.mark.slow
 def test_stop_force_does_not_wait_for_ingest(tmp_path):
     root, proc, release, env = _setup(tmp_path)
     try:
@@ -126,6 +128,7 @@ def _log_line(msg: str, age_sec: int) -> str:
     return f"{ts},123 INFO sherpa.ingest.convert: {msg}\n"
 
 
+@pytest.mark.slow
 def test_old_app_stop_waits_until_a_file_has_just_started(tmp_path):
     root, proc, log, term, env = _old_app(tmp_path)
     try:
@@ -145,6 +148,7 @@ def test_old_app_stop_waits_until_a_file_has_just_started(tmp_path):
         proc.kill() if proc.poll() is None else None
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("last", [("MD化を開始します: a.xls", 1), ("MD化が完了しました: a.xls", 300), None])
 def test_old_app_stop_sends_signal_at_once_when_not_mid_file(tmp_path, last):
     root, proc, log, term, env = _old_app(tmp_path)
@@ -184,6 +188,7 @@ def test_new_app_marker_skips_the_old_version_wait(tmp_path):
         proc.kill() if proc.poll() is None else None
 
 
+@pytest.mark.slow
 def test_stop_reports_leftover_child_processes(tmp_path):
     """アプリが終わった後も残った子（soffice 相当）を、停止前に控えた一覧から知らせる（止めはしない）。"""
     root, proc, log, term, env = _old_app(tmp_path)
@@ -237,6 +242,7 @@ def _app_and_worker(tmp_path: Path):
     return root, app, worker, term, release, {**env, "WORKER_PROC_NEEDLE": "fake_ingest_runner"}
 
 
+@pytest.mark.slow
 def test_stop_waits_for_the_worker_but_not_for_the_web_app(tmp_path):
     root, app, worker, term, release, env = _app_and_worker(tmp_path)
     try:
@@ -273,6 +279,7 @@ def test_stop_only_app_leaves_the_worker_running(tmp_path):
             p.kill() if p.poll() is None else None
 
 
+@pytest.mark.slow
 def test_stop_only_worker_force_does_not_wait_and_leaves_the_app(tmp_path):
     root, app, worker, term, release, env = _app_and_worker(tmp_path)
     try:
@@ -305,7 +312,8 @@ def test_watcher_stops_relaunching_when_files_are_replaced_by_another_version(tm
     """見張りは、起動後にファイルが別の版へ置き換えられたら、次のワーカーを起動せずに終わる（版の混ざったコードで動かさない）。"""
     root = tmp_path / "app"
     (root / "scripts" / "lib").mkdir(parents=True)
-    for rel in ("scripts/run-ingest-worker.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh"):
+    for rel in ("scripts/run-ingest-worker.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh",
+                "scripts/lib/restore_state.sh"):
         shutil.copy(_REPO / rel, root / rel)
     (root / "VERSION").write_text("0.19.0\n", encoding="utf-8")
     (root / "data" / "run").mkdir(parents=True)
@@ -323,3 +331,39 @@ def test_watcher_stops_relaunching_when_files_are_replaced_by_another_version(tm
     assert r.returncode == 0, r.stderr
     assert (root / "runs").read_text() == "1"          # 2 件目のワーカーは起動していない
     assert "別の版" in r.stderr
+
+
+# ---- ストア（docker compose） ----
+
+def _stores_sandbox(tmp_path: Path):
+    """docker の代わりに、渡された引数を 1 行ずつ控える偽物を PATH の先頭に置いた stop.sh の置き場。"""
+    root = tmp_path / "app"
+    (root / "scripts" / "lib").mkdir(parents=True)
+    for rel in ("scripts/stop.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh", "scripts/lib/mem_budget.sh"):
+        shutil.copy(_REPO / rel, root / rel)
+    (root / "data" / "run").mkdir(parents=True)
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    calls = tmp_path / "docker_calls"
+    (fake / "docker").write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\nexit 0\n', encoding="utf-8")
+    (fake / "docker").chmod(0o755)
+    (tmp_path / "e.env").write_text("", encoding="utf-8")
+    env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "RUN_DIR": str(root / "data" / "run"),
+           "SHERPA_ENV_FILE": str(tmp_path / "e.env"), "SHERPA_SYSTEMD_RUN_DIR": str(tmp_path / "no-systemd")}
+    env.pop("KEEP_STORES", None)
+    env.pop("COMPOSE_PROFILES", None)
+    return root, calls, env
+
+
+def _compose_downs(calls: Path) -> list[str]:
+    lines = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
+    return [line for line in lines if line.startswith("compose ") and " down" in f" {line} "]
+
+
+def test_full_stop_also_takes_down_the_ocr_worker(tmp_path):
+    root, calls, env = _stores_sandbox(tmp_path)
+    r = subprocess.run(["bash", "scripts/stop.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    downs = _compose_downs(calls)
+    assert len(downs) == 1 and "--profile ocr" in downs[0], downs
+

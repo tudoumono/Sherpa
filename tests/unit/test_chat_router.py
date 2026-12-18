@@ -1,6 +1,6 @@
-"""chat_router の hybrid 判定（Tier1）単体テスト: 確信度・clarify 回答の再開（ループ回避）・clarify 形。
+"""chat_router の手がかり語の判定の単体テスト: 確信度・clarify 回答の再開（ループ回避）・clarify 形。
 
-依存ゼロ（LLM/DB 不要）。Tier2(LLM)/Tier3(ask_user emit) は chat_service/agents 側の結合で別途検証。
+依存ゼロ（LLM/DB 不要）。確認カード（ask_user emit）は chat_service/agents 側の結合で別途検証。
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def test_confident_single_strong_cue():
 
 def test_ambiguous_only_on_conflict():
     r = R.route("税率を変えたら夜間バッチが落ちる？")            # 影響(変え)＋障害(落ち)＝衝突
-    assert r["confident"] is False and r["lens"] == "qa"        # 既定 qa だが confident=False で Tier2/3 へ
+    assert r["confident"] is False and r["lens"] == "qa"        # 既定 qa だが confident=False で確認へ
     r2 = R.route("消費税について")                              # cue 無し＝素の検索（clarify 乱発しない）
     assert r2["confident"] is True and r2["lens"] == "qa"
 
@@ -60,10 +60,10 @@ def test_clarify_decision_shape():
 
 
 def test_decision_for_maps_and_guards():
-    assert R.decision_for("troubleshoot", "夜間バッチの話")["lens"] == "troubleshoot"
-    assert R.decision_for("bogus", "なにか")["lens"] == "qa"     # 不正 lens は qa にフォールバック
-    assert R.decision_for("impact", "税率を変えたい", ["税率"])["input"] == "税率"
-    assert R.decision_for("author", "パワポにして")["lens"] == "author"   # P1-a: author は有効な lens
+    assert R.decision_for("troubleshoot", "夜間バッチの話", reason="明示指定")["lens"] == "troubleshoot"
+    assert R.decision_for("bogus", "なにか", reason="明示指定")["lens"] == "qa"     # 不正 lens は qa にフォールバック
+    assert R.decision_for("impact", "税率を変えたい", ["税率"], reason="明示指定")["input"] == "税率"
+    assert R.decision_for("author", "パワポにして", reason="明示指定")["lens"] == "author"   # P1-a: author は有効な lens
 
 
 # ---- P1-a（Codex 強化計画 Phase1）: 作成インテント（author）----
@@ -78,7 +78,7 @@ def test_author_confident_single_strong_cue():
 
 
 def test_author_ambiguous_when_combined_with_other_strong_cue():
-    """作成語が影響/障害の強い cue と同居すると曖昧（Tier2/3 へ）。既存の「2カテゴリ以上で曖昧」設計を踏襲。"""
+    """作成語が影響/障害の強い cue と同居すると曖昧（確認へ）。既存の「2カテゴリ以上で曖昧」設計を踏襲。"""
     r = R.route("消費税率を変更してExcelにまとめて")   # 影響(変更) + 作成(Excel)
     assert r["confident"] is False and r["lens"] == "qa"
 

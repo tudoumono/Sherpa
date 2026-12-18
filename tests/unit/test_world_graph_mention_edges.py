@@ -11,6 +11,7 @@ import pathlib
 
 from sherpa import lens_service
 from sherpa.ingest import world_graph
+from sherpa.ingest.graph import mention
 from sherpa.ingest.analyzers import registry
 from sherpa.ingest.analyzers._base import Analyzer, DefItem, DefResult, RefResult
 
@@ -62,7 +63,7 @@ def test_mention_tokenize_containment_boundary_hyphen_and_japanese_mix():
     """`[A-Za-z0-9_-]+` の最大連続——包含（XXX_A/XXX_AA）は別トークンに分かれ部分文字列一致は
     構造的に起きない（K4①）。ハイフンは1トークンを構成し、日本語は自然な境界になる。"""
     text = "XXX_A と XXX_AA と TAX-RATE税率（消費税）を扱う。"
-    toks = world_graph._mention_tokenize(text)
+    toks = mention.mention_tokenize(text)
     assert "XXX_A" in toks
     assert "XXX_AA" in toks
     assert "TAX-RATE" in toks                    # ハイフン込みで1トークン
@@ -70,7 +71,7 @@ def test_mention_tokenize_containment_boundary_hyphen_and_japanese_mix():
     assert not any("税率" in t for t in toks)     # 日本語文字はトークン化されない
 
     # 重複トークンは初出順で1つにまとめる（探索・上限判定を軽くするだけ）。
-    toks2 = world_graph._mention_tokenize("AAA BBB AAA")
+    toks2 = mention.mention_tokenize("AAA BBB AAA")
     assert toks2 == ["AAA", "BBB"]
 
 
@@ -79,7 +80,7 @@ def test_mention_tokenize_includes_cobol_identifier_chars_hash_at_dollar():
     `[A-Z0-9#@$-]`）と揃える（rv-s2-mention #3）——`#`/`@`/`$` を含む識別子も1トークンとして
     扱う。以前は `BILL@01` が `BILL`/`01` に分割され、無関係な定義（`BILL`）へ誤って言及
     リンクしていた。"""
-    toks = world_graph._mention_tokenize("この文書は BILL@01 を扱う。")
+    toks = mention.mention_tokenize("この文書は BILL@01 を扱う。")
     assert "BILL@01" in toks
     assert "BILL" not in toks
     assert "01" not in toks
@@ -111,7 +112,7 @@ def test_min_len_filters_short_names_by_constant(tmp_path, monkeypatch):
     _, edges, _ = world_graph.build_world(wd, "w")
     assert _mention_edges(edges) == []
 
-    monkeypatch.setattr(world_graph, "_MENTION_MIN_LEN", 3)
+    monkeypatch.setattr("sherpa.ingest.graph.mention._MENTION_MIN_LEN", 3)
     _, edges, _ = world_graph.build_world(wd, "w")
     doc_edges = _mention_edges(edges)
     assert len(doc_edges) == 1
@@ -211,8 +212,8 @@ def test_duplicate_dst_from_qualified_and_simple_alias_collapses_to_one_edge():
         "GROUPALIAS": [("DataItem", "g1/a.fk", "GROUP.LEAFNAME")],   # 同じ定義を指す別名エントリ
     }
     text = "この文書は LEAFNAME と GROUPALIAS の両方に言及する。"
-    world_graph._mention_edges_for_doc("g1/note.md", text, mdict, min_len=4, max_per_doc=200,
-                                       world_id="w", nodes=nodes, edges=edges, flags=flags)
+    mention.mention_edges_for_doc("g1/note.md", text, mdict, min_len=4, max_per_doc=200,
+                                  world_id="w", nodes=nodes, edges=edges, flags=flags)
     doc_edges = _mention_edges(edges)
     assert len(doc_edges) == 1
     assert doc_edges[0]["dst"] == world_graph._cid("DataItem", "w", "g1/a.fk", "GROUP.LEAFNAME")
@@ -265,7 +266,7 @@ def test_mention_overflow_caps_edges_and_flags_the_excess(tmp_path, monkeypatch)
     })
     defs = {"g1/a.fk": _def("Module", "NAME-ONE"), "g1/b.fk": _def("Module", "NAME-TWO")}
     monkeypatch.setattr(registry, "_ANALYZERS", (_FakeAnalyzer(defs),))
-    monkeypatch.setattr(world_graph, "_MENTION_MAX_PER_DOC", 1)
+    monkeypatch.setattr("sherpa.ingest.graph.mention._MENTION_MAX_PER_DOC", 1)
 
     _, edges, flags = world_graph.build_world(wd, "w")
     doc_edges = _mention_edges(edges)
@@ -332,23 +333,23 @@ def test_mention_edge_is_documents_type_reachable_via_related_rel(tmp_path, monk
 # ---- 言及エッジの実効設定は world 署名の材料に含まれる（rv-s2-mention #2） ------------------------
 
 def test_world_signature_changes_with_mention_min_len_and_max_per_doc(monkeypatch, tmp_path):
-    """言及エッジのしきい値（`_MENTION_MIN_LEN`/`_MENTION_MAX_PER_DOC`）の実効値は `worker.world_signature`
-    （`worker._sig` の材料）に含まれる——値を変えると、ソースファイル自体が不変でも署名が
+    """言及エッジのしきい値（`_MENTION_MIN_LEN`/`_MENTION_MAX_PER_DOC`）の実効値は `source_scan.world_signature`
+    （`source_scan._sig` の材料）に含まれる——値を変えると、ソースファイル自体が不変でも署名が
     変わる。旧実装は `world_graph.MENTION_SCHEMA_VERSION`（仕様版）だけを材料にしており、
     設定変更後も既存 world の言及エッジが旧しきい値のまま素通りしていた。"""
-    from sherpa.ingest import worker
+    from sherpa.ingest import source_scan
     wd = tmp_path / "world"
     wd.mkdir()
     (wd / "a.md").write_text("x", encoding="utf-8")
 
-    sig_default = worker.world_signature_of_root(wd)
+    sig_default = source_scan.world_signature_of_root(wd)
 
     with monkeypatch.context() as m:
-        m.setattr(world_graph, "_MENTION_MIN_LEN", 6)
-        assert worker.world_signature_of_root(wd) != sig_default
-    assert worker.world_signature_of_root(wd) == sig_default, "既定値へ戻せば署名も再現する"
+        m.setattr("sherpa.ingest.graph.mention._MENTION_MIN_LEN", 6)
+        assert source_scan.world_signature_of_root(wd) != sig_default
+    assert source_scan.world_signature_of_root(wd) == sig_default, "既定値へ戻せば署名も再現する"
 
     with monkeypatch.context() as m:
-        m.setattr(world_graph, "_MENTION_MAX_PER_DOC", 50)
-        assert worker.world_signature_of_root(wd) != sig_default
-    assert worker.world_signature_of_root(wd) == sig_default
+        m.setattr("sherpa.ingest.graph.mention._MENTION_MAX_PER_DOC", 50)
+        assert source_scan.world_signature_of_root(wd) != sig_default
+    assert source_scan.world_signature_of_root(wd) == sig_default

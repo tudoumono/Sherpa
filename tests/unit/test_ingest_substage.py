@@ -16,9 +16,11 @@ os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 import pytest  # noqa: E402
 
 from _run_status_view import status_view  # noqa: E402
-from sherpa import api, store  # noqa: E402
-from sherpa.ingest import evidence_ir, ocr_router, office_md, substage, worker  # noqa: E402
-from sherpa.schemas import RunProgress  # noqa: E402
+from sherpa import store  # noqa: E402
+from sherpa.routers.world_admin import run_summary  # noqa: E402
+from sherpa.ingest import evidence_ir, ocr_router, substage; from sherpa.ingest.runs import stage_progress; from sherpa.ingest.derived import build, publish  # noqa: E402
+from sherpa.api_models import folders  # noqa: E402
+from tests._replace_row import offline_row
 
 
 @pytest.fixture(autouse=True)
@@ -43,14 +45,14 @@ def test_ocr_route_step_reports_count_and_logs_start_middle_end(tmp_path, monkey
     n_docs = 20
 
     def _fake_stage(wd, derived, **kw):
-        md, rag, ir = office_md._staging_dirs(derived)
+        md, rag, ir = publish._staging_dirs(derived)
         for d in (md, rag, ir):
             d.mkdir(parents=True, exist_ok=True)
         for i in range(n_docs):
             (ir / f"d{i}.docx.evidence.json").write_text("{}", encoding="utf-8")
         return {"converted": n_docs}
 
-    monkeypatch.setattr(office_md, "_build_derived_into_staging", _fake_stage)
+    monkeypatch.setattr(build, "_build_derived_into_staging", _fake_stage)
     monkeypatch.setattr(evidence_ir, "read_json_file", lambda p: {})
     monkeypatch.setattr(ocr_router, "inventory_assets", lambda p: [])
     monkeypatch.setattr(ocr_router, "build_manifest", lambda ir, **kw: SimpleNamespace(decisions=[]))
@@ -58,12 +60,12 @@ def test_ocr_route_step_reports_count_and_logs_start_middle_end(tmp_path, monkey
 
     src = tmp_path / "src"
     src.mkdir()
-    rp = worker._RunProgress(1, "w", fail_note="test")
+    rp = stage_progress._RunProgress(1, "w", fail_note="test")
     rp.attach()
     rp.set_stage("office_md", done=n_docs, total=n_docs)
     caplog.set_level(logging.INFO, logger="sherpa.ingest.convert")
 
-    office_md.build_derived(str(src), str(tmp_path / "md"))
+    publish.build_derived(str(src), str(tmp_path / "md"), row=offline_row("w"))
 
     route = [p for p in payloads if p.get("step") == "ocr_routes"]
     assert route, "OCR の対象を決める間の progress が無い"
@@ -82,7 +84,7 @@ def test_long_step_without_count_keeps_updated_at_moving_and_logs_still_running(
     monkeypatch.setattr(substage, "HEARTBEAT_SEC", 0.2)
     payloads = _capture_progress(monkeypatch)
     caplog.set_level(logging.INFO, logger="sherpa.ingest.convert")
-    rp = worker._RunProgress(1, "w", fail_note="test")
+    rp = stage_progress._RunProgress(1, "w", fail_note="test")
     rp.attach()
     rp.set_stage("graph_build")
 
@@ -101,7 +103,7 @@ def test_long_step_without_count_keeps_updated_at_moving_and_logs_still_running(
 def test_status_api_running_progress_carries_step_and_counts(monkeypatch):
     """状態 API の running_progress に小さな段と件数が載る（応答モデルに無い項目は黙って落ちる）。"""
     payloads = _capture_progress(monkeypatch)
-    rp = worker._RunProgress(1, "w", fail_note="test")
+    rp = stage_progress._RunProgress(1, "w", fail_note="test")
     rp.attach()
     rp.set_stage("graph_build")
     st = substage.begin("neo4j_load", "Neo4j に反映しています", total=500)
@@ -114,9 +116,9 @@ def test_status_api_running_progress_carries_step_and_counts(monkeypatch):
         "status": "extracting", "extraction_snapshot": {}, "progress": written}))
     monkeypatch.setattr(store, "get_latest_published_run_summary", lambda wid: None)
     monkeypatch.setattr(store, "get_latest_es_run_summary", lambda wid: None)
-    summary = api._ingest_summary("w", {"last_scan_report": None, "last_scan_report_at": None})
+    summary = run_summary._ingest_summary("w", {"last_scan_report": None, "last_scan_report_at": None})
 
-    out = RunProgress.model_validate(summary["running_progress"]).model_dump()
+    out = folders.RunProgress.model_validate(summary["running_progress"]).model_dump()
     assert (out["step"], out["step_label"], out["step_done"], out["step_total"]) == (
         "neo4j_load", "資料どうしの関係を保存しています", 300, 500)
     assert out["stage"] == "graph_build" and out["step_started_at"]

@@ -1,7 +1,10 @@
-"""環境変数の整数読み取り（依存を持たない末端モジュール）。"""
+"""環境変数の数値の読み取り（依存を持たない末端モジュール）。"""
 from __future__ import annotations
 
 import os
+from typing import Callable, TypeVar
+
+_N = TypeVar("_N", int, float)
 
 
 def env_int(name: str, default: int, lo: int, hi: int) -> int:
@@ -17,3 +20,15 @@ def env_int(name: str, default: int, lo: int, hi: int) -> int:
     except ValueError:
         return default
     return v if lo <= v <= hi else default
+
+
+def env_positive(name: str, default: _N, cast: Callable[[str], _N]) -> _N:
+    """env の正の数を `cast`（`int`・`float`）で読む。未設定・空・数でない・0 以下は既定値。"""
+    raw = os.environ.get(name)
+    if not raw:
+        return default
+    try:
+        v = cast(raw)
+    except ValueError:
+        return default
+    return v if v > 0 else default

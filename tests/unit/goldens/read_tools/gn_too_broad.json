@@ -1,0 +1,85 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "neighbors": [],
+     "too_broad": {
+      "anchors": null,
+      "limit": 50,
+      "by_folder": {},
+      "by_kind": {},
+      "message": "起点の候補が多すぎるため、関係をたどっていません。path_prefix（フォルダ）か kind（種類）で絞って聞き直してください（by_folder・by_kind が当てはまる起点の件数）。"
+     },
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "narrow_required",
+        "stage": "anchor"
+       }
+      ],
+      "omitted": null
+     }
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…c849aebe",
+   {
+    "incl": false,
+    "kind": "",
+    "lim": 51,
+    "prefixes": [],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…42f84c42",
+   {
+    "incl": false,
+    "kind": "",
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "term": "CALCFEE",
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ]
+ ],
+ "logs": []
+}

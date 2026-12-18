@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 
 from sherpa import text_encoding as TE
+from sherpa import scope_sel
 
 
 def test_detect_bytes_truncated_multibyte_boundary_stays_utf8(monkeypatch, tmp_path):
@@ -100,14 +101,16 @@ def test_grep_skips_only_the_file_whose_encoding_read_fails(tmp_path, monkeypatc
     (tmp_path / "a_ok.c").write_text("int NEEDLE = 1;\n")
     (tmp_path / "b_bad.c").write_text("int other = 2;\n")
     real = TE.detect_fd
+    bad = (tmp_path / "b_bad.c").stat()
 
     def _boom(fd):
-        if os.readlink(f"/proc/self/fd/{fd}").endswith("b_bad.c"):
+        st = os.fstat(fd)
+        if (st.st_dev, st.st_ino) == (bad.st_dev, bad.st_ino):
             raise OSError(5, "Input/output error")
         return real(fd)
 
     monkeypatch.setattr(TE, "detect_fd", _boom)
-    hits = grep_tool.grep_search("NEEDLE", world="v1", roots=[tmp_path])
+    hits = grep_tool.grep_search("NEEDLE", world="v1", roots=[tmp_path], scope_paths=scope_sel.ALL)
     assert [h["path"].split("/")[-1] for h in hits] == ["a_ok.c"]
 
 

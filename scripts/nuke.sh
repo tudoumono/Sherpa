@@ -46,6 +46,8 @@ fi
 # shellcheck source=scripts/run-common.sh
 . "$ROOT/scripts/run-common.sh"
 sherpa_env_default SHERPA_DERIVED_DIR SHERPA_USERS_DIR SHERPA_OBSERVATION_DIR SHERPA_KB_DIR
+# 箱の名前が食い違うときは、どの箱を消すか決められないので何も消さない。
+sherpa_project || { echo "✗ 何も消していません。" >&2; exit 2; }
 
 # 本番では確認を省く指定を受け付けず、必ず対話で確認する。環境変数に加えて環境変数ファイル
 # （SHERPA_ENV_FILE 指定を含む）の SHERPA_ENV も見る（どちらかが prod/production なら本番）。

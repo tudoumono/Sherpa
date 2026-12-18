@@ -5,7 +5,7 @@ v1 の最小契約 `{type:"node", id, kind, label, detail, status}` を土台に
 `evidence_ids`）を加算的に足す。v1 の平坦描画は先頭5つしか読まないため、新フィールドは無視されても安全。
 `agents.py` 系には依存しない。
 
-`id` の予約名前空間（`RESERVED_ID_PREFIXES`/`BUDGET_LIMIT_REACHED_ID`）は `chat_service._cap_trace_v2` の集約/マーカー
+`id` の予約名前空間（`RESERVED_ID_PREFIXES`/`BUDGET_LIMIT_REACHED_ID`）は `chat_trace_cap._cap_trace_v2` の集約/マーカー
 ノード専用。`build_event` はこれらの id を拒否し、`_build_reserved_event` だけが受け付ける。
 """
 from __future__ import annotations
@@ -28,15 +28,6 @@ EVENT_TYPES = frozenset({
 # 実行フェーズ
 PHASES = frozenset({"gather", "plan", "delegate", "evaluate", "finalize"})
 
-# 描画クラス分岐用の `kind`（`build_event` は検証せず、`kind_for_event_type` の戻り値としてのみ閉じる）
-KINDS = frozenset({"think", "tool", "agent", "evidence", "evaluation", "hook"})
-
-_KIND_EXACT = {"evidence_committed": "evidence", "replan_requested": "evaluation"}
-_KIND_PREFIXES = (
-    ("agent_", "agent"), ("tool_", "tool"), ("candidate_", "evidence"),
-    ("evaluation_", "evaluation"), ("hook_", "hook"),
-)
-
 # 予約名前空間: `_cap_trace_v2` の集約/マーカーノード専用の id（通常イベントは名乗れない）
 BUDGET_LIMIT_REACHED_ID = "trace-budget-limit-reached"
 RESERVED_ID_PREFIXES = ("trace-omitted:", "trace-subtree:")
@@ -44,16 +35,6 @@ RESERVED_ID_PREFIXES = ("trace-omitted:", "trace-subtree:")
 
 def _is_reserved_id(id: str) -> bool:
     return id == BUDGET_LIMIT_REACHED_ID or any(id.startswith(p) for p in RESERVED_ID_PREFIXES)
-
-
-def kind_for_event_type(event_type: str | None) -> str:
-    """event_type → 描画用 kind。未分類/None は think。"""
-    if event_type in _KIND_EXACT:
-        return _KIND_EXACT[event_type]
-    for prefix, kind in _KIND_PREFIXES:
-        if event_type and event_type.startswith(prefix):
-            return kind
-    return "think"
 
 
 def _build(id: str, kind: str, label: str, detail: str, status: str, *,
@@ -100,7 +81,7 @@ def _build_reserved_event(id: str, kind: str, label: str, detail: str, status: s
                           phase: str | None = None, seq: int | None = None,
                           metrics: dict | None = None, evidence_ids: list[str] | None = None) -> dict:
     """集約/マーカーノード専用のビルダ（予約名前空間の id だけを受け付け、そうでなければ `ValueError`）。
-    呼び出し元は `chat_service._cap_trace_v2` のみ。
+    呼び出し元は `chat_trace_cap._cap_trace_v2` のみ。
     """
     if not _is_reserved_id(id):
         raise ValueError(f"id {id!r} は予約名前空間ではない（_build_reserved_event は集約/マーカー専用）")

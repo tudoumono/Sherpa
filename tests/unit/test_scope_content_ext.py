@@ -12,12 +12,12 @@ import os
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 from sherpa import scope  # noqa: E402
-from sherpa.ingest import office_md  # noqa: E402
+from sherpa.ingest.derived import base  # noqa: E402
 
 
 def test_content_ext_covers_ingest_extensions():
-    ingest_exts = (office_md.CONVERTIBLE_EXT | office_md.PDF_EXT
-                   | set(office_md.LEGACY_OFFICE_EXT) | set(office_md.RASTER_EVIDENCE_EXT))
+    ingest_exts = (base.CONVERTIBLE_EXT | base.PDF_EXT
+                   | set(base.LEGACY_OFFICE_EXT) | set(base.RASTER_EVIDENCE_EXT))
     missing = ingest_exts - scope._CONTENT_EXT
     assert not missing, (
         f"取り込み対象の拡張子が範囲ツリーの集合から欠けています: {sorted(missing)}"
@@ -32,7 +32,7 @@ def test_content_ext_includes_plain_text_and_analyzers():
 
 def test_content_ext_includes_text_kind_extension_maps():
     """軽量テキスト枠（`ingest.text_kind`）の第1段拡張子マップも範囲ツリーに数える対象——
-    scope.py は `text_kind` を直接 import する（office_md と違い値を複製しない）ため、この
+    scope.py は `text_kind` を直接 import する（部品 derived と違い値を複製しない）ため、この
     アサーションは drift 検知ではなく契約の明文化（直接参照なので drift しようがない）。
     """
     from sherpa.ingest import text_kind

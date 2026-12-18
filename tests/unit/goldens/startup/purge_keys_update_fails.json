@@ -1,0 +1,61 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1347110233
+   ]
+  ],
+  [
+   "sql",
+   "UPDATE user_settings SET openai_api_key=NULL, updated_at=now() WHERE openai_api_key IS NOT NULL RETURNING user_id",
+   null
+  ],
+  [
+   "sql.raise",
+   "op"
+  ],
+  [
+   "pg.exit",
+   "rollback"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "起動時の個人キー一括削除に失敗しました（DB 不達の可能性）: database unavailable (fake)"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

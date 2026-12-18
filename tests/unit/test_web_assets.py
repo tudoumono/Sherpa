@@ -77,8 +77,8 @@ NAV_SHERPA_MEMBERS = {"$", "esc", "api", "getJSON", "fmtDateTime", "downloadBlob
                       "visibilityInterval",  # POLL-1（性能台帳 QW4）: 非表示タブで止まる setInterval ラッパ
                       "comparePath"}         # 資料の画面の木・表・優先と除外の木の並び
 # 例外は common.js の Sherpa（共通ユーティリティ・フェーズ6 S2 で nav.js から分離）・
-# chat.js の e2e seam __sherpaChatTest・資料の画面のタブ切り替え IngestTabs と優先と除外 RulesTab のみ（危険地雷1・window 公開名 golden 節）。
-WINDOW_ASSIGNMENT_ALLOWLIST = {"Sherpa", "__sherpaChatTest", "IngestTabs", "RulesTab"}
+# chat.js の e2e seam __sherpaChatTest・資料の画面のタブ切り替え IngestTabs と優先と除外 RulesTab・回答の種類の一覧 AnswerKinds のみ（危険地雷1・window 公開名 golden 節）。
+WINDOW_ASSIGNMENT_ALLOWLIST = {"Sherpa", "__sherpaChatTest", "IngestTabs", "RulesTab", "AnswerKinds"}
 
 
 def _web_js_files() -> list[pathlib.Path]:
@@ -116,6 +116,7 @@ def _page_js_closure(html_path: pathlib.Path) -> list[pathlib.Path]:
 
 # ===== 1. node --check 構文ゲート =====
 
+@pytest.mark.slow
 def test_node_check_syntax_all_web_js():
     """全 web JS（vendor 除く）が `node --check` を通ること（node 不在なら skip）。"""
     node = shutil.which("node")
@@ -315,6 +316,68 @@ def test_chat_module_graph_has_no_orphans():
     all_chat_files = {p.resolve() for p in chat_dir.rglob("*.js")} if chat_dir.exists() else set()
     orphans = {p.relative_to(WEB) for p in (all_chat_files - seen)}
     assert not orphans, f"web/chat/ 配下に孤児（どこからも import されない）ファイルがある: {sorted(orphans)}"
+
+
+_ADMIN_SETTINGS_NAMES_GOLDEN = pathlib.Path(__file__).resolve().parent / "goldens" / "admin_settings_names.txt"
+_TOP_LEVEL_DECL_RE = re.compile(r"^(?:async\s+)?function\s+(\w+)|^(?:const|let|var)\s+(\w+)", re.M)
+
+
+def test_admin_settings_scripts_keep_top_level_names_once_and_in_order():
+    """システム管理の script 群（classic script を共有スコープで連結して動かす）が、分割前と同じ
+    トップレベル名（関数・const/let）を過不足なく・重複なく定義し、core（admin-settings.js）が先頭・
+    初期化（admin-settings-tabs.js）が末尾の順で読まれること。"""
+    srcs = [s for s in _own_script_srcs(WEB / "admin-settings.html") if s.startswith("admin-settings")]
+    assert srcs[:3] == ["admin-settings-invalid.js", "admin-settings-ocr.js", "admin-settings.js"]
+    assert srcs[-1] == "admin-settings-tabs.js"
+    defined: list[str] = []
+    for rel in srcs[2:]:
+        text = (WEB / rel).read_text(encoding="utf-8")
+        defined += [a or b for a, b in _TOP_LEVEL_DECL_RE.findall(text)]
+    dup = sorted({n for n in defined if defined.count(n) > 1})
+    assert not dup, f"トップレベル名が複数の script で重複している: {dup}"
+    expected = set(_ADMIN_SETTINGS_NAMES_GOLDEN.read_text(encoding="utf-8").split())
+    assert set(defined) == expected, (
+        f"消えた名前: {sorted(expected - set(defined))} / 増えた名前: {sorted(set(defined) - expected)}")
+
+
+_GOLDENS = pathlib.Path(__file__).resolve().parent / "goldens"
+_TOP_LEVEL_DECL_EXPORT_RE = re.compile(
+    r"^(?:export\s+)?(?:(?:async\s+)?function\s+(\w+)|class\s+(\w+)|(?:const|let|var)\s+(\w+))", re.M)
+
+
+def test_usage_scripts_keep_top_level_names_once_and_in_order():
+    """利用統計画面の script 群（classic script を共有スコープで連結して動かす）が、分割前と同じ
+    トップレベル名を過不足なく・重複なく定義し、core（usage.js）が先頭・初期化（usage-load.js）が末尾の順で読まれること。"""
+    srcs = [s for s in _own_script_srcs(WEB / "usage.html") if s.startswith("usage")]
+    assert srcs[0] == "usage.js" and srcs[-1] == "usage-load.js"
+    defined: list[str] = []
+    for rel in srcs:
+        text = (WEB / rel).read_text(encoding="utf-8")
+        defined += [a or b for a, b in _TOP_LEVEL_DECL_RE.findall(text)]
+    dup = sorted({n for n in defined if defined.count(n) > 1})
+    assert not dup, f"トップレベル名が複数の script で重複している: {dup}"
+    expected = set((_GOLDENS / "usage_names.txt").read_text(encoding="utf-8").split())
+    assert set(defined) == expected, (
+        f"消えた名前: {sorted(expected - set(defined))} / 増えた名前: {sorted(set(defined) - expected)}")
+
+
+def test_chat_render_modules_keep_top_level_names_once():
+    """web/chat/render*.js（render.js が入口・render-*.js が部品）が、分割前と同じトップレベル名を
+    過不足なく・重複なく定義し、入口 render.js が部品 3 本を再公開していること。"""
+    files = ["render.js"] + sorted(p.name for p in (WEB / "chat").glob("render-*.js"))
+    assert files == ["render.js", "render-answer.js", "render-sources.js", "render-trace.js"]
+    defined: list[str] = []
+    for rel in files:
+        text = (WEB / "chat" / rel).read_text(encoding="utf-8")
+        defined += [a or b or c for a, b, c in _TOP_LEVEL_DECL_EXPORT_RE.findall(text)]
+    dup = sorted({n for n in defined if defined.count(n) > 1})
+    assert not dup, f"トップレベル名が複数のファイルで重複している: {dup}"
+    expected = set((_GOLDENS / "chat_render_names.txt").read_text(encoding="utf-8").split())
+    assert set(defined) == expected, (
+        f"消えた名前: {sorted(expected - set(defined))} / 増えた名前: {sorted(set(defined) - expected)}")
+    facade = (WEB / "chat" / "render.js").read_text(encoding="utf-8")
+    for rel in files[1:]:
+        assert f"export * from './{rel}';" in facade
 
 
 def _write_goldens() -> None:

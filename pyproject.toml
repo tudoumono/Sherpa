@@ -19,6 +19,7 @@ markers = [
     "contract: 設計上の契約を固定するテスト（鏡モデル等・外部サービス不要）",
     "integration: Neo4j/Postgres/Elasticsearch など実サービスを使う結合テスト",
     "e2e: Playwright による UI テスト（DB/API はモック・web を静的配信）",
+    "slow: 1 秒以上かかる単体・契約テスト（実プロセスの起動・実時間の待ちなど）。5 分の枠の外で `make test-slow` が流す",
 ]
 
 [tool.ruff]
@@ -40,11 +41,17 @@ ignore = [
     "E702",  # セミコロンによる複文（コードベース全体で多用される既存スタイル）
     "E741",  # 曖昧な変数名 l（既存コード）
     "E743",  # 曖昧な関数/クラス名 I（既存コード）
-    "F401",  # 未使用 import（既存コードに散在・編集不可のため暫定 ignore）
     "F541",  # プレースホルダの無い f-string（既存コード）
     "F811",  # 再定義（既存テストのランナー定義）
-    "F841",  # 未使用のローカル変数（既存テスト）
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# 未使用の import（F401）と未使用のローカル変数（F841）は sherpa/・scripts/ で止める。
+# __init__.py は部品の公開名を出し直す場所、tests/ は既存の書き方が多いので対象外。
+"**/__init__.py" = ["F401"]
+"tests/**" = ["F401", "F841"]
+"scripts/slow_turn_report.py" = ["F401"]
+"sherpa/api.py" = ["F401"]   # 起動時の処理の入口（部品 sherpa.startup の名前を置き場所へ回す）
 
 [tool.coverage.run]
 source = ["sherpa"]

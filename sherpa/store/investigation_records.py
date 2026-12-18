@@ -9,7 +9,6 @@ import json
 
 from psycopg.types.json import Json
 
-from ..investigation_record_render import describe_dropped  # noqa: F401  (呼び出し側が一緒に使う)
 from .db import _connect, _ensure
 
 # 1 件（manifest+items+coverage+reviews+検索語の記録 合算）の大きさの上限。超過時は `trim_record` の順に落として収め、何か落としたら `truncated` を立て、内訳を `detail.dropped` に残す。

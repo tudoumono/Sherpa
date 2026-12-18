@@ -1,0 +1,2872 @@
+{
+ "synthetic/book": {
+  "unclosed": 0,
+  "sha256": "8d7744de7772598a8889b623565b02f353de2002837433d6132f669b1053a795",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "book.xlsx",
+    "content_hash": "sha256:f4e3377e5866c728867a97ecd9e0eee79de236e8ca1dd1f4b07fdc40b2222c80",
+    "file_type": "xlsx"
+   },
+   "elements": [
+    {
+     "element_id": "external_link:1",
+     "type": "external_link",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "target": "file:///架空/先の外部.xlsx"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "external_link:2",
+     "type": "external_link",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "target": "file:///架空/後の外部.xlsx"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "named_range:1",
+     "type": "named_range",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "'一覧'!$F$1:$G$3",
+     "cells": null,
+     "source_map": {
+      "name": "ブックの範囲",
+      "scope": "workbook"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "named_range:2",
+     "type": "named_range",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "'一覧'!$A$1:$D$3",
+     "cells": null,
+     "source_map": {
+      "name": "表の範囲",
+      "scope": "一覧"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "sheet:1",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "一覧",
+      "picture_count": 1
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:1",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "品目",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 2,
+       "text": "数量",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 3,
+       "text": "単価",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 1,
+       "text": "机",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 2,
+       "text": "2",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 3,
+       "text": "15",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 1,
+       "text": "椅子",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 2,
+       "text": "4",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 3,
+       "text": "5",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "一覧",
+      "range": "A1:C3",
+      "hidden_rows": [
+       1,
+       2
+      ],
+      "hidden_columns": [
+       "B"
+      ],
+      "score": 1.0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:2",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 4,
+       "text": "金額",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 4,
+       "text": "30",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "一覧",
+      "range": "D1:D2",
+      "hidden_rows": [
+       1,
+       2
+      ],
+      "hidden_columns": [],
+      "score": 0.5
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:3",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 3,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 6,
+       "text": "結合の見出し",
+       "row_span": 1,
+       "column_span": 2,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 6,
+       "text": "左",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 7,
+       "text": "右",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 6,
+       "text": "下左",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 7,
+       "text": "下右",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "一覧",
+      "range": "F1:G3",
+      "hidden_rows": [
+       1,
+       2
+      ],
+      "hidden_columns": [],
+      "score": 0.833
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "formula:1",
+     "type": "formula",
+     "parent_id": "table:2",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "=B2*C2",
+     "cells": null,
+     "source_map": {
+      "sheet": "一覧",
+      "cell": "D2",
+      "has_cached_value": true
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "formula:2",
+     "type": "formula",
+     "parent_id": "sheet:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "=B3*C3",
+     "cells": null,
+     "source_map": {
+      "sheet": "一覧",
+      "cell": "D3",
+      "has_cached_value": false
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "formula:3",
+     "type": "formula",
+     "parent_id": "sheet:1",
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "=A2&B2",
+     "cells": null,
+     "source_map": {
+      "sheet": "一覧",
+      "cell": "J10",
+      "has_cached_value": false
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "comment:1",
+     "type": "comment",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "品目の注記",
+     "cells": null,
+     "source_map": {
+      "sheet": "一覧",
+      "cell": "A1",
+      "author": "作成者甲"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "hyperlink:1",
+     "type": "hyperlink",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "机",
+     "cells": null,
+     "source_map": {
+      "sheet": "一覧",
+      "cell": "A2",
+      "target": "https://example.invalid/item"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "hyperlink:2",
+     "type": "hyperlink",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "椅子",
+     "cells": null,
+     "source_map": {
+      "sheet": "一覧",
+      "cell": "A3",
+      "target": "#一覧!A1"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "strike:1",
+     "type": "strike_text",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "5",
+     "cells": null,
+     "source_map": {
+      "sheet": "一覧",
+      "cell": "C3",
+      "format_state": {
+       "strike": "whole"
+      }
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "sheet:2",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "hidden",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "隠し"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "hidden_sheet"
+    },
+    {
+     "element_id": "table:4",
+     "type": "table",
+     "parent_id": "sheet:2",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "隠しの値",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 1,
+       "text": "隠しのリンク",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 1,
+       "text": "隠しの取り消し",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "隠し",
+      "range": "A1:A3",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.75
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "comment:2",
+     "type": "comment",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "隠しの注記",
+     "cells": null,
+     "source_map": {
+      "sheet": "隠し",
+      "cell": "A1",
+      "author": "作成者乙"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "hyperlink:3",
+     "type": "hyperlink",
+     "parent_id": null,
+     "order": 3,
+     "visibility": "visible",
+     "status": "active",
+     "text": "隠しのリンク",
+     "cells": null,
+     "source_map": {
+      "sheet": "隠し",
+      "cell": "A2",
+      "target": "https://example.invalid/hidden"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "strike:2",
+     "type": "strike_text",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "隠しの取り消し",
+     "cells": null,
+     "source_map": {
+      "sheet": "隠し",
+      "cell": "A3",
+      "format_state": {
+       "strike": "whole"
+      }
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "sheet:3",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 3,
+     "visibility": "hidden",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "深く隠し"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "very_hidden"
+    },
+    {
+     "element_id": "table:5",
+     "type": "table",
+     "parent_id": "sheet:3",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "画面から戻せない",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "深く隠し",
+      "range": "A1:A1",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.25
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "sheet:4",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 4,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "疎_途中",
+      "partial_extraction_suspected": true,
+      "declared_rows": 150,
+      "extracted_rows": 2
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:6",
+     "type": "table",
+     "parent_id": "sheet:4",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "一行目",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 1,
+       "text": "二行目",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "疎_途中",
+      "range": "A1:A2",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.5
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "sheet:5",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 5,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "疎_末尾"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:7",
+     "type": "table",
+     "parent_id": "sheet:5",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "先頭",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "疎_末尾",
+      "range": "A1:A1",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.25
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:8",
+     "type": "table",
+     "parent_id": "sheet:5",
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 150,
+       "column": 1,
+       "text": "末尾",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "疎_末尾",
+      "range": "A150:A150",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.25
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "sheet:6",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 6,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "疎_百行",
+      "partial_extraction_suspected": true,
+      "declared_rows": 100,
+      "extracted_rows": 4
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:9",
+     "type": "table",
+     "parent_id": "sheet:6",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "値1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 1,
+       "text": "値2",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 1,
+       "text": "値3",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 4,
+       "column": 1,
+       "text": "値4",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "疎_百行",
+      "range": "A1:A4",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 1.0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "sheet:7",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 7,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "疎_境目"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:10",
+     "type": "table",
+     "parent_id": "sheet:7",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "値1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 1,
+       "text": "値2",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 1,
+       "text": "値3",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 4,
+       "column": 1,
+       "text": "値4",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 5,
+       "column": 1,
+       "text": "値5",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "疎_境目",
+      "range": "A1:A5",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 1.0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "sheet:8",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 8,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "幅広"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:11",
+     "type": "table",
+     "parent_id": "sheet:8",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "列1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 2,
+       "text": "列2",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 3,
+       "text": "列3",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 4,
+       "text": "列4",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 5,
+       "text": "列5",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 6,
+       "text": "列6",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 7,
+       "text": "列7",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 8,
+       "text": "列8",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 9,
+       "text": "列9",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 10,
+       "text": "列10",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 11,
+       "text": "列11",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 12,
+       "text": "列12",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 13,
+       "text": "列13",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 14,
+       "text": "列14",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 15,
+       "text": "列15",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 16,
+       "text": "列16",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 17,
+       "text": "列17",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 18,
+       "text": "列18",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 19,
+       "text": "列19",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 20,
+       "text": "列20",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 21,
+       "text": "列21",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 22,
+       "text": "列22",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 23,
+       "text": "列23",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 24,
+       "text": "列24",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 25,
+       "text": "列25",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 26,
+       "text": "列26",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 27,
+       "text": "列27",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 28,
+       "text": "列28",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 1,
+       "text": "1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 2,
+       "text": "2",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 3,
+       "text": "3",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 4,
+       "text": "4",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 5,
+       "text": "5",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 6,
+       "text": "6",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 7,
+       "text": "7",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 8,
+       "text": "8",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 9,
+       "text": "9",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 10,
+       "text": "10",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 11,
+       "text": "11",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 12,
+       "text": "12",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 13,
+       "text": "13",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 14,
+       "text": "14",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 15,
+       "text": "15",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 16,
+       "text": "16",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 17,
+       "text": "17",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 18,
+       "text": "18",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 19,
+       "text": "19",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 20,
+       "text": "20",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 21,
+       "text": "21",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 22,
+       "text": "22",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 23,
+       "text": "23",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 24,
+       "text": "24",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 25,
+       "text": "25",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 26,
+       "text": "26",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 27,
+       "text": "27",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 28,
+       "text": "28",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "幅広",
+      "range": "A1:AB2",
+      "hidden_rows": [],
+      "hidden_columns": [
+       "J",
+       "AA"
+      ],
+      "score": 1.0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    }
+   ],
+   "picture_count": 0
+  },
+  "convert": {
+   "document": true,
+   "notes": [
+    "xlsx_uncached_formulas:2"
+   ],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "synthetic/interlocked": {
+  "unclosed": 0,
+  "sha256": "deb9ffa0dc7bea0ed8eb470630b80c9aa6dbd7718c3352a9d24c6b608c1518bf",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "interlocked.xlsx",
+    "content_hash": "sha256:44c1e5833a22e326248910fe258e31e0ca955deed7a8f98538b655becfefdb56",
+    "file_type": "xlsx"
+   },
+   "elements": [
+    {
+     "element_id": "sheet:1",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "重なり"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:1",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "上A1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 2,
+       "text": "上B1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 3,
+       "text": "上C1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 4,
+       "text": "上D1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "重なり",
+      "range": "A1:D1",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 1.0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:2",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 6,
+       "text": "離れた値",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "重なり",
+      "range": "F1:F1",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.25
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:3",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 3,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 2,
+       "column": 4,
+       "text": "上D2",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 4,
+       "text": "上D3",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 4,
+       "column": 4,
+       "text": "上D4",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "重なり",
+      "range": "D2:D4",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.75
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:4",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 4,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 3,
+       "column": 1,
+       "text": "下A3",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 4,
+       "column": 1,
+       "text": "下の計算値",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 5,
+       "column": 1,
+       "text": "下A5",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 6,
+       "column": 1,
+       "text": "下A6",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "重なり",
+      "range": "A3:A6",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 1.0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:5",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 5,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 6,
+       "column": 2,
+       "text": "下B6",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 6,
+       "column": 3,
+       "text": "下C6",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 6,
+       "column": 4,
+       "text": "下D6",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "重なり",
+      "range": "B6:D6",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.75
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "formula:1",
+     "type": "formula",
+     "parent_id": "sheet:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "=F1",
+     "cells": null,
+     "source_map": {
+      "sheet": "重なり",
+      "cell": "F2",
+      "has_cached_value": false
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "formula:2",
+     "type": "formula",
+     "parent_id": "sheet:1",
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "=A3&A4",
+     "cells": null,
+     "source_map": {
+      "sheet": "重なり",
+      "cell": "B3",
+      "has_cached_value": false
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "formula:3",
+     "type": "formula",
+     "parent_id": "table:4",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "=A3",
+     "cells": null,
+     "source_map": {
+      "sheet": "重なり",
+      "cell": "A4",
+      "has_cached_value": true
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    }
+   ],
+   "picture_count": 0
+  },
+  "convert": {
+   "document": true,
+   "notes": [
+    "xlsx_uncached_formulas:2"
+   ],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "synthetic/interlocked_split_budget": {
+  "unclosed": 0,
+  "sha256": "996e7e42938e2953557268457b58787b586dda9348c9033093d808897ba7199a",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "interlocked.xlsx",
+    "content_hash": "sha256:44c1e5833a22e326248910fe258e31e0ca955deed7a8f98538b655becfefdb56",
+    "file_type": "xlsx"
+   },
+   "elements": [
+    {
+     "element_id": "sheet:1",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "重なり"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:1",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "上A1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 2,
+       "text": "上B1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 3,
+       "text": "上C1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 4,
+       "text": "上D1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 1,
+       "text": "",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 2,
+       "text": "",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 3,
+       "text": "",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 4,
+       "text": "上D2",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 2,
+       "text": "",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 3,
+       "text": "",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 4,
+       "text": "上D3",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 4,
+       "column": 2,
+       "text": "",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 4,
+       "column": 3,
+       "text": "",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 4,
+       "column": 4,
+       "text": "上D4",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "重なり",
+      "range": "A1:D4",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.438,
+      "split_budget_exhausted": true
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:2",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 6,
+       "text": "離れた値",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "重なり",
+      "range": "F1:F1",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.25,
+      "split_budget_exhausted": true
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:3",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 3,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 3,
+       "column": 1,
+       "text": "下A3",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 4,
+       "column": 1,
+       "text": "下の計算値",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 5,
+       "column": 1,
+       "text": "下A5",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 5,
+       "column": 2,
+       "text": "",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 5,
+       "column": 3,
+       "text": "",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 5,
+       "column": 4,
+       "text": "",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 6,
+       "column": 1,
+       "text": "下A6",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 6,
+       "column": 2,
+       "text": "下B6",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 6,
+       "column": 3,
+       "text": "下C6",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 6,
+       "column": 4,
+       "text": "下D6",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "重なり",
+      "range": "A3:D6",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 0.438,
+      "split_budget_exhausted": true
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "formula:1",
+     "type": "formula",
+     "parent_id": "sheet:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "=F1",
+     "cells": null,
+     "source_map": {
+      "sheet": "重なり",
+      "cell": "F2",
+      "has_cached_value": false
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "formula:2",
+     "type": "formula",
+     "parent_id": "table:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "=A3&A4",
+     "cells": null,
+     "source_map": {
+      "sheet": "重なり",
+      "cell": "B3",
+      "has_cached_value": false
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "formula:3",
+     "type": "formula",
+     "parent_id": "table:3",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "=A3",
+     "cells": null,
+     "source_map": {
+      "sheet": "重なり",
+      "cell": "A4",
+      "has_cached_value": true
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    }
+   ],
+   "picture_count": 0
+  },
+  "convert": {
+   "document": true,
+   "notes": [
+    "xlsx_uncached_formulas:2"
+   ],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "synthetic/no_sheets": {
+  "unclosed": 0,
+  "ir": null,
+  "convert": {
+   "document": false,
+   "notes": [
+    "document_ir_failed:malformed_structure"
+   ],
+   "md": false
+  }
+ },
+ "synthetic/truncated": {
+  "unclosed": 0,
+  "sha256": "3a2a454d6404e062ef6ebc970dba44ed833f22cf05a029f98bca5f57f33ddc1f",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "long.xlsx",
+    "content_hash": "sha256:7bb9ccf7bc149f4d102ddb9ebf53c2900aca6eaafe38353095883a2604d8e399",
+    "file_type": "xlsx"
+   },
+   "elements": [
+    {
+     "element_id": "sheet:1",
+     "type": "sheet",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": null,
+     "source_map": {
+      "sheet": "長い",
+      "truncated": true
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:1",
+     "type": "table",
+     "parent_id": "sheet:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "行1",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 1,
+       "text": "行2",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 1,
+       "text": "行3",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 4,
+       "column": 1,
+       "text": "行4",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "sheet": "長い",
+      "range": "A1:A4",
+      "hidden_rows": [],
+      "hidden_columns": [],
+      "score": 1.0,
+      "truncated": true
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    }
+   ],
+   "picture_count": 0
+  },
+  "convert": {
+   "document": true,
+   "notes": [
+    "xlsx_truncated_sheets:1"
+   ],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "synthetic/not_a_zip": {
+  "unclosed": 0,
+  "ir": {
+   "raises": "BadZipFile",
+   "message": "File is not a zip file"
+  },
+  "convert": {
+   "document": false,
+   "notes": [
+    "document_ir_failed:malformed_structure"
+   ],
+   "md": false
+  }
+ },
+ "eval/deprecation_markers/inputs/DEP-XLSX-MARKERS.xlsx": {
+  "unclosed": 0,
+  "sha256": "e47315dff26908593d9bd4e3abb3c47a6081261ee6a7796ff295c8a8ce5c5f47",
+  "ordered_sha256": "0e04f7bf789fa8a06be6440ee8f97537af9615d0fb6c3ab4574975406526b23a",
+  "elements": 7,
+  "element_types": {
+   "sheet": 3,
+   "strike_text": 1,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-001.xlsx": {
+  "unclosed": 0,
+  "sha256": "85788fda25ae6f591a5bcb3e20e6ad1b6bce43264d1b33b9d7a69f686a6820e7",
+  "ordered_sha256": "8f1c2d83c6e2da935c74935574a284ad84789b8f6b3ddb0fa01865955b2588f1",
+  "elements": 3,
+  "element_types": {
+   "sheet": 1,
+   "table": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-002.xlsx": {
+  "unclosed": 0,
+  "sha256": "4d388d1ce6b21e3d05103c2082eb3d70c3b1ef18f2155ad23de0dc71da1888c1",
+  "ordered_sha256": "182f6c9daa9324b56d50f0d73689e87554b919e2294691634e1acd088addf449",
+  "elements": 2,
+  "element_types": {
+   "sheet": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-003.xlsx": {
+  "unclosed": 0,
+  "sha256": "36013443be45fc38c10bd0aea4739ca7607e040efe49bc8ea607fd956fcd4fa9",
+  "ordered_sha256": "3c25eedc0d232967a53b77faf3fc2794c8650d8b2f32d0158f5c3424bcdee958",
+  "elements": 6,
+  "element_types": {
+   "comment": 1,
+   "sheet": 1,
+   "table": 4
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-004.xlsx": {
+  "unclosed": 0,
+  "sha256": "3383137c22c2a8e80b77db8c5526ab3bb6d8c1fabe7cad3b98d5fbc271e64a3a",
+  "ordered_sha256": "abf714ac16292a5c18b04955d0cbb9a8b71f31acc199bf8e53b767391a5ec254",
+  "elements": 2,
+  "element_types": {
+   "sheet": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-005.xlsx": {
+  "unclosed": 0,
+  "sha256": "11c649e48eaf264fe9bdb8ad332eff651988869f6fe55642461db7aedd198f7d",
+  "ordered_sha256": "316e1cb511121d6c2a4202481ba4546c6cc42c403d3a14e46c9ab82bf17c33bb",
+  "elements": 5,
+  "element_types": {
+   "formula": 2,
+   "sheet": 2,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [
+    "xlsx_uncached_formulas:1"
+   ],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-006.xlsx": {
+  "unclosed": 0,
+  "sha256": "78466c473aa4aa03756f62a06db4068908b0b3fbab113ad354541bd4dfafd3f9",
+  "ordered_sha256": "c0284cb67296dfcc248e49a8f3e2f98ddaa92832a75ef39e4142bd6ce9ed093f",
+  "elements": 6,
+  "element_types": {
+   "sheet": 3,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-007.xlsx": {
+  "unclosed": 0,
+  "sha256": "8d2b0b69736d24117c40696bcd0cc1550c5b5ff864488258620d692cd11ba64d",
+  "ordered_sha256": "daed5869ad8bef484e698342cdfa39c676600793d3b7f9fdbc10e8be648c73cb",
+  "elements": 4,
+  "element_types": {
+   "sheet": 1,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-008.xlsx": {
+  "unclosed": 0,
+  "sha256": "17d4e441f27eee99303c9ebd5edce68859f5b2fc34e7d4a0ea0cd06098bcdb75",
+  "ordered_sha256": "8156185873458e7fcd91b7032a424464c6b6a9baffd1f680e3355e5fcb1d3d96",
+  "elements": 4,
+  "element_types": {
+   "sheet": 1,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-009.xlsx": {
+  "unclosed": 0,
+  "sha256": "1d893519d02f6e90a790e0086e340d8b72ce6436ff622af98130050cb30bcbf4",
+  "ordered_sha256": "45adcc185a3fa2c7a70a589509a07c95284fa933b125e331c98d5b4aede13b44",
+  "elements": 2,
+  "element_types": {
+   "sheet": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-010.xlsx": {
+  "unclosed": 0,
+  "sha256": "1cc96f7ec04231699d9502f4ca8fb11ca17b53cacf7e8e5a4f2e500201bd8aa4",
+  "ordered_sha256": "b1e34d537870897867f8d32895385a1ea92d371b7e76719726a135854e6cebeb",
+  "elements": 2,
+  "element_types": {
+   "sheet": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-011.xlsx": {
+  "unclosed": 0,
+  "sha256": "82ab6f11badd160d634933a7d26d68c7e4ee6a7ecab25ab52ed34439fd87d6dc",
+  "ordered_sha256": "d4b59a5c98b05cc742cf42bea9964814ed3d434cb21cbd88112973799f58392b",
+  "elements": 2,
+  "element_types": {
+   "sheet": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-012.xlsx": {
+  "unclosed": 0,
+  "sha256": "5bd85750daad515b84070806c179dc9300a34f873ee7949d274d18f64a599e25",
+  "ordered_sha256": "41678324f955df3857922d2ea6581470d7f3700a35869ab8b3b8e3c668a2f525",
+  "elements": 3,
+  "element_types": {
+   "sheet": 1,
+   "table": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-013.xlsx": {
+  "unclosed": 0,
+  "sha256": "77279f47004541a6feb06750ab9a93a8081d04d1fe323d29d24aefbe937ea454",
+  "ordered_sha256": "2bae03d11da9b56aee881da1d19d49b6a9f68637d9eca9643d85ae512498a69f",
+  "elements": 3,
+  "element_types": {
+   "sheet": 1,
+   "table": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-014.xlsx": {
+  "unclosed": 0,
+  "sha256": "b4c8029472e66eba1c53ad9d1efaf84b97a6e0ad201b3db8c9106c5293bd2c83",
+  "ordered_sha256": "63806b8457c950b9db63e3a983319ac9f5ab0ac61c6bfe2882f913310dd7bcf3",
+  "elements": 2,
+  "element_types": {
+   "sheet": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-015.xlsx": {
+  "unclosed": 0,
+  "sha256": "4cfc1509ed5a9b244be05680927d9fe6f9481c69ba9762293a9aeadb87b95533",
+  "ordered_sha256": "edc95bc27b4c7722b9f8add269c16210487171c9430020325d924c5819bd6bc0",
+  "elements": 1,
+  "element_types": {
+   "sheet": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-016.xlsx": {
+  "unclosed": 0,
+  "sha256": "d061baf1e3f77cbba0e7868b8eee1fb07d3754eaf67f053e7cbd8ef4cc137bdb",
+  "ordered_sha256": "ac9955a9407a0a40985c2f9d7659488d0227628db1c146917dce75e208761f9c",
+  "elements": 4,
+  "element_types": {
+   "sheet": 1,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-017.xlsx": {
+  "unclosed": 0,
+  "sha256": "108d15d93707cacf193eb8435efca74629e317bd468e461661af7c56d81ee049",
+  "ordered_sha256": "ac709f0802e15e588367f6ee44cb48181632088e7a2e95a1b89380b756bd5bc8",
+  "elements": 2,
+  "element_types": {
+   "sheet": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-019.xlsx": {
+  "unclosed": 0,
+  "sha256": "f27f0416124b6e3d275141dcb414c579b2805a4ee60f00ce7d0c99e4e254524b",
+  "ordered_sha256": "d5f95388547a0b554aff1d0428a2229cb1052ddce9e20f99ce7d299074ee1ed1",
+  "elements": 6,
+  "element_types": {
+   "sheet": 3,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-020.xlsx": {
+  "unclosed": 0,
+  "sha256": "66b5e1c9d59c11a7aa3a9495c4272421443b65b82ae0d75b018c547500e8de4a",
+  "ordered_sha256": "04c4d8ada3c875a19a3eaf0075294ae4e823acc2ee14f3e21dc9d4675e9da171",
+  "elements": 17,
+  "element_types": {
+   "sheet": 6,
+   "table": 11
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-021.xlsx": {
+  "unclosed": 0,
+  "sha256": "a45b54ee85bb57f944136206a703137880f21bef9248fffb7c3cadea0638e9bd",
+  "ordered_sha256": "de31b4f503ad353411c48f700d42da77c69d828cf39bbae121b23402236db6d4",
+  "elements": 32,
+  "element_types": {
+   "comment": 2,
+   "sheet": 1,
+   "table": 29
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-022.xlsx": {
+  "unclosed": 0,
+  "sha256": "6e325c0c024720ee91d54eb0cf562271519a5923b857eb4101a2b32312f751c2",
+  "ordered_sha256": "ca92461da88bc776e5878e5369377f10589735e35ec8c95ac595f76a7f168b5e",
+  "elements": 2,
+  "element_types": {
+   "sheet": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-023.xlsx": {
+  "unclosed": 0,
+  "sha256": "c5d915d89a3f8773c87315a26f31acdfc0f851dc8ee133675fbcb87e5c2cb0c2",
+  "ordered_sha256": "234453689c7d6973bab9eff4d9fd5d087994baed48f4f640594efb25cb5014c1",
+  "elements": 5,
+  "element_types": {
+   "sheet": 1,
+   "table": 4
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/excel_ja/inputs/JPX-099.xlsx": {
+  "unclosed": 0,
+  "sha256": "c131ae8aff6fa0b9d526a11c3c815a01880752e09374998d95b40c8012eb60f4",
+  "ordered_sha256": "8fa06456bd47280686bf645e2fd0ddf9ba0dc71b5ec6f8ef8709625f4d93653e",
+  "elements": 10,
+  "element_types": {
+   "formula": 2,
+   "sheet": 3,
+   "table": 5
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [
+    "xlsx_uncached_formulas:2"
+   ],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/xlsx_shape_overlay/inputs/SHAPE-OVERLAY.xlsx": {
+  "unclosed": 0,
+  "sha256": "e326f9d520295c60a199843383ff5737b05a67e9b3fb955429269fd06e20981d",
+  "ordered_sha256": "3134d11fa26027c788dfbca783399d7a88599b08a9e4b8af3c5904d43d4d832d",
+  "elements": 18,
+  "element_types": {
+   "sheet": 9,
+   "table": 9
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/ポイント管理/02_設計/01_基本設計/ポイント付与仕様書.xlsx": {
+  "unclosed": 0,
+  "sha256": "9554bf347b76f7c9d5de9b3bdef538982456ceb780864ef485c3f3ea6da61374",
+  "ordered_sha256": "aadda72b95ef35f9634134d9fa647b4c7e0668657c0bdbd173825447a8b11862",
+  "elements": 9,
+  "element_types": {
+   "sheet": 4,
+   "table": 5
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理/02_設計/01_基本設計/在庫項目定義書.xlsx": {
+  "unclosed": 0,
+  "sha256": "768214eaee371054411c329650a89f6e94d0b26478c7c0a4d2d6428fa0399aad",
+  "ordered_sha256": "c792025803bdda165638d46bc46f003c165ce8c9425caa6549c114780c2469ef",
+  "elements": 6,
+  "element_types": {
+   "sheet": 3,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理_識別子置換/02_設計/01_基本設計/在庫項目定義書.xlsx": {
+  "unclosed": 0,
+  "sha256": "732dce56bd9b9d74d04b658457906378f3716f488e20b06e9f91e57ed323833d",
+  "ordered_sha256": "366f0c068f85a2a30b59806d68776f043090bd485b17e400eea3d0e21d32c20f",
+  "elements": 6,
+  "element_types": {
+   "sheet": 3,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理_資料追加/02_設計/01_基本設計/勤怠項目定義書.xlsx": {
+  "unclosed": 0,
+  "sha256": "b481d40ff68c39d3d25198fad66e3d0645195f1203947c9a6afa50b7489d2f2a",
+  "ordered_sha256": "9939ff25963ae4adf288d35c9d7fcae57bc14c0d363b8e8ad72cc622c2209731",
+  "elements": 2,
+  "element_types": {
+   "sheet": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理_資料追加/02_設計/01_基本設計/在庫項目定義書.xlsx": {
+  "unclosed": 0,
+  "sha256": "0281dbf85257fcf84e98d548e1cc4450e2b965082b4001ab57febc9b69cbbd33",
+  "ordered_sha256": "553f6408cfb1607e756256f471964b988c467e6789d15827bc3a7b9c2834b02c",
+  "elements": 6,
+  "element_types": {
+   "sheet": 3,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/経費精算/02_設計/01_基本設計/費目別限度額.xlsx": {
+  "unclosed": 0,
+  "sha256": "e5938f8c3c1b71997c1e031c2d0f7159d594f7c1086b26d5cd2c16a52a387a24",
+  "ordered_sha256": "0c92e86e917a5be046af547608353adcc703f19c6817ae87e449d1fb6069d546",
+  "elements": 4,
+  "element_types": {
+   "sheet": 2,
+   "table": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/配送料金/02_設計/01_基本設計/料金表.xlsx": {
+  "unclosed": 0,
+  "sha256": "96968470968f96b6d0821885dbcb7b458a76447f204d6c62bda7482f9d039487",
+  "ordered_sha256": "adbf695d2b5ed5dd471dbdaa564183f066d0d57f7d32bb3bb6c868749aa3474d",
+  "elements": 5,
+  "element_types": {
+   "sheet": 2,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/配送料金_加算変更/02_設計/01_基本設計/料金表.xlsx": {
+  "unclosed": 0,
+  "sha256": "6f048140efa1a31b488275bd9470f79da41286b3b00a9ae9959fe17939d8ce88",
+  "ordered_sha256": "75a9b5d51d8757907967db1624b15665c60d512b129b5a689df168a5670d7ead",
+  "elements": 5,
+  "element_types": {
+   "sheet": 2,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/配送料金_単位変更/02_設計/01_基本設計/料金表.xlsx": {
+  "unclosed": 0,
+  "sha256": "036d3a386e7b802440b144fd5c0c5f527b7af3bc597ea6d78a7fcbc18c3fc7b7",
+  "ordered_sha256": "3c44207a4393069ed1a3eeacd045c69ff4e9f25be2b5cc0f98f15471d1422015",
+  "elements": 5,
+  "element_types": {
+   "sheet": 2,
+   "table": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/05_検証/品目別の値.xlsx": {
+  "unclosed": 0,
+  "sha256": "726a33d96564a2d824c964c5f43a4019b383ac7030dbe3eea5a7f4a0e0083408",
+  "ordered_sha256": "d18f097a28dc9078f68380dfc9a2eb66b9e8e22aaecd17cb8459e1454f6cf654",
+  "elements": 2,
+  "element_types": {
+   "sheet": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ }
+}

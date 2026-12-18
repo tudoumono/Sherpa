@@ -110,7 +110,7 @@ def test_received_share_strips_internal_info_but_owner_still_sees_it():
               "detail": "「TAX-RATE」", "status": "done"}]
     route = {"lens": "qa", "path": ["4期/03_開発/01_ソース/TAXCALC.cbl"], "reason": "grep hit"}
     store.add_message(cid, "assistant", "A-route-trace", route=route, trace=trace)
-    # chat_service._finalize は answer envelope 自身にも route を埋め込む（route 列は付けない）。
+    # chat_finalize._finalize は answer envelope 自身にも route を埋め込む（route 列は付けない）。
     store.add_message(cid, "assistant", "A-answer-route",
                       answer={"headline": "h", "lens": "impact", "sources": [],
                               "route": {"lens": "impact", "reason": "AI判定（意図分類）", "path": ["関係を確認"]}})

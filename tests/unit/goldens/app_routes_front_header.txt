@@ -1,0 +1,179 @@
+Route [GET,HEAD] /openapi.json openapi
+APIRoute [GET] /docs swagger_ui_html
+APIRoute [GET] /docs/oauth2-redirect swagger_ui_redirect
+APIRoute [POST] /ext/v1/convert ext_convert
+APIRoute [POST] /ext/v1/search ext_search
+APIRoute [POST] /ext/v1/codex/jobs ext_codex_job_submit
+APIRoute [GET] /ext/v1/codex/jobs/{job_id} ext_codex_job_status
+APIRoute [GET] /ext/v1/codex/jobs/{job_id}/result ext_codex_job_result
+APIRoute [POST] /ext/v1/codex/jobs/{job_id}/cancel ext_codex_job_cancel
+APIRoute [GET] /ext/v1/capabilities ext_capabilities
+APIRoute [GET] /ext/v1/doc ext_doc
+APIRoute [GET] /ext/v1/openapi.json ext_openapi
+APIRoute [GET] /admin/audit admin_audit_list
+APIRoute [GET] /admin/audit/verify admin_audit_verify
+APIRoute [GET] /admin/audit/export admin_audit_export
+APIRoute [GET] /admin/usage/stats admin_usage_stats
+APIRoute [GET] /admin/usage/export admin_usage_export
+APIRoute [POST] /admin/usage/quality-runs admin_usage_quality_run_create
+APIRoute [GET] /admin/improvement-log/export admin_improvement_log_export
+APIRoute [GET] /admin/feedback/summary admin_feedback_summary
+APIRoute [GET] /admin/feedback/items admin_feedback_items
+APIRoute [POST] /admin/connectivity/check admin_connectivity_check
+APIRoute [GET] /admin/path-rules admin_path_rules_get
+APIRoute [GET] /admin/path-rules/files admin_path_rules_files
+APIRoute [PUT] /admin/path-rules admin_path_rules_put
+APIRoute [GET] /admin/build-marks admin_build_marks_get
+APIRoute [PUT] /admin/build-marks admin_build_marks_put
+APIRoute [POST] /workspace/files workspace_file_upload
+APIRoute [GET] /workspace/files workspace_file_list
+APIRoute [DELETE] /workspace/files/{file_id} workspace_file_delete
+APIRoute [GET] /workspace/files/{file_id}/download workspace_file_download
+APIRoute [GET] /workspace/search workspace_search
+APIRoute [GET] /scopes scopes
+APIRoute [GET] /chat/tools-availability chat_tools_availability
+APIRoute [POST] /chat/turns chat_turns_start
+APIRoute [GET] /chat/turns/{turn_id}/stream chat_turns_stream
+APIRoute [GET] /chat/turns/running chat_turns_running
+APIRoute [POST] /chat/turns/{turn_id}/stop chat_turns_stop
+APIRoute [POST] /chat/{conversation_id}/messages/{message_id}/feedback chat_message_feedback
+APIRoute [GET] /config config_get
+APIRoute [GET] /settings settings_get
+APIRoute [PUT] /settings settings_put
+APIRoute [POST] /settings/test settings_test
+APIRoute [GET] /conversations conversations_list
+APIRoute [GET] /conversations/{cid} conversation_get
+APIRoute [DELETE] /conversations/{cid} conversation_delete
+APIRoute [POST] /conversations/{cid}/pin conversation_pin
+APIRoute [PATCH] /conversations/{cid} conversation_rename
+APIRoute [GET] /conversations/{cid}/messages/{message_id}/investigation conversation_investigation_download
+APIRoute [GET] /documents/download doc_download
+APIRoute [GET] /ingest/preview ingest_preview
+APIRoute [GET] /ingest/preview/graph ingest_preview_graph
+APIRoute [GET] /worlds/{wid}/folder-check folder_check
+APIRoute [GET] /documents documents_list
+APIRoute [GET] /admin/es/search _admin_es_search_endpoint
+APIRoute [GET] /world-options world_options
+APIRoute [GET] /fs/list fs_list
+APIRoute [GET] /worlds worlds_list
+APIRoute [GET] /worlds/{wid}/status world_status
+APIRoute [POST] /worlds/{wid}/recount world_recount
+APIRoute [POST] /worlds world_create
+APIRoute [POST] /worlds/diff world_diff_path
+APIRoute [POST] /worlds/disk-estimate world_disk_estimate
+APIRoute [POST] /worlds/{wid}/file-state world_file_state
+APIRoute [GET] /worlds/{wid}/resolve-settings world_resolve_settings_get
+APIRoute [PUT] /worlds/{wid}/resolve-settings world_resolve_settings_put
+APIRoute [POST] /worlds/{wid}/rebind world_rebind
+APIRoute [POST] /worlds/{wid}/refresh world_refresh
+APIRoute [POST] /worlds/{wid}/rag_regenerate_rules world_rag_regenerate_rules
+APIRoute [POST] /worlds/{wid}/reconvert world_reconvert
+APIRoute [DELETE] /worlds/{wid} world_delete
+APIRoute [POST] /ingest/rerun ingest_rerun
+APIRoute [GET] /ingest/workers ingest_workers_status
+APIRoute [GET] /ingest/runs ingest_runs_list
+APIRoute [GET] /ingest/runs/mark ingest_run_mark
+APIRoute [GET] /healthz healthz
+APIRoute [GET] /health/summary health_summary
+APIRoute [GET] /admin/health admin_health
+APIRoute [GET] /notifications notifications_list
+APIRoute [GET] /announcements announcements_list
+APIRoute [POST] /admin/announcements announcement_create
+APIRoute [PATCH] /admin/announcements/{id} announcement_patch
+APIRoute [DELETE] /admin/announcements/{id} announcement_delete
+APIRoute [GET] /admin/settings admin_settings_get
+APIRoute [PUT] /admin/settings admin_settings_put
+APIRoute [POST] /admin/settings/openai-endpoint-test admin_openai_endpoint_test
+APIRoute [POST] /admin/settings/ollama-test admin_ollama_test
+APIRoute [POST] /ext/v1/admin/keys ext_key_create
+APIRoute [GET] /ext/v1/admin/keys ext_key_list
+APIRoute [DELETE] /ext/v1/admin/keys/{key_id} ext_key_revoke
+APIRoute [POST] /ext/v1/admin/keys/recover ext_key_recover
+APIRoute [POST] /ext/v1/keys ext_self_key_create
+APIRoute [GET] /ext/v1/keys ext_self_key_list
+APIRoute [DELETE] /ext/v1/keys/{key_id} ext_self_key_revoke
+APIRoute [POST] /ext/v1/keys/recover ext_self_key_recover
+APIRoute [GET] / _root
+Mount [] /ui/manual-images manual-images
+Mount [] /ui/manual-src manual-src
+Mount [] /ui ui
+openapi /ext/v1/convert
+openapi /ext/v1/search
+openapi /ext/v1/codex/jobs
+openapi /ext/v1/codex/jobs/{job_id}
+openapi /ext/v1/codex/jobs/{job_id}/result
+openapi /ext/v1/codex/jobs/{job_id}/cancel
+openapi /ext/v1/capabilities
+openapi /ext/v1/doc
+openapi /admin/audit
+openapi /admin/audit/verify
+openapi /admin/audit/export
+openapi /admin/usage/stats
+openapi /admin/usage/export
+openapi /admin/usage/quality-runs
+openapi /admin/improvement-log/export
+openapi /admin/feedback/summary
+openapi /admin/feedback/items
+openapi /admin/connectivity/check
+openapi /admin/path-rules
+openapi /admin/path-rules/files
+openapi /admin/build-marks
+openapi /workspace/files
+openapi /workspace/files/{file_id}
+openapi /workspace/files/{file_id}/download
+openapi /workspace/search
+openapi /scopes
+openapi /chat/tools-availability
+openapi /chat/turns
+openapi /chat/turns/{turn_id}/stream
+openapi /chat/turns/running
+openapi /chat/turns/{turn_id}/stop
+openapi /chat/{conversation_id}/messages/{message_id}/feedback
+openapi /config
+openapi /settings
+openapi /settings/test
+openapi /conversations
+openapi /conversations/{cid}
+openapi /conversations/{cid}/pin
+openapi /conversations/{cid}/messages/{message_id}/investigation
+openapi /documents/download
+openapi /ingest/preview
+openapi /ingest/preview/graph
+openapi /worlds/{wid}/folder-check
+openapi /documents
+openapi /admin/es/search
+openapi /world-options
+openapi /fs/list
+openapi /worlds
+openapi /worlds/{wid}/status
+openapi /worlds/{wid}/recount
+openapi /worlds/diff
+openapi /worlds/disk-estimate
+openapi /worlds/{wid}/file-state
+openapi /worlds/{wid}/resolve-settings
+openapi /worlds/{wid}/rebind
+openapi /worlds/{wid}/refresh
+openapi /worlds/{wid}/rag_regenerate_rules
+openapi /worlds/{wid}/reconvert
+openapi /worlds/{wid}
+openapi /ingest/rerun
+openapi /ingest/workers
+openapi /ingest/runs
+openapi /ingest/runs/mark
+openapi /healthz
+openapi /health/summary
+openapi /admin/health
+openapi /notifications
+openapi /announcements
+openapi /admin/announcements
+openapi /admin/announcements/{id}
+openapi /admin/settings
+openapi /admin/settings/openai-endpoint-test
+openapi /admin/settings/ollama-test
+openapi /ext/v1/admin/keys
+openapi /ext/v1/admin/keys/{key_id}
+openapi /ext/v1/admin/keys/recover
+openapi /ext/v1/keys
+openapi /ext/v1/keys/{key_id}
+openapi /ext/v1/keys/recover
+openapi /

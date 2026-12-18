@@ -1,0 +1,2890 @@
+{
+ "bulk_batches": [
+  {
+   "ctype": "application/x-ndjson",
+   "docs": 63,
+   "first_id": "メモ/短いメモ.md#1",
+   "refresh": true
+  }
+ ],
+ "bulk_docs": [
+  {
+   "_id": "ragchunk:0346dba9e20cec2412b41a051f54cfe2b4164118",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:908677a1eac0caeafad67767",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "locator": {
+     "grid": {
+      "column": 1,
+      "column_span": 1,
+      "row": 1,
+      "row_span": 1
+     },
+     "object_id": "table:1/cell:1:1",
+     "part": "word/document.xml"
+    },
+    "logical_record_id": "context-summary:32ecd765e31479826ca1d49f",
+    "next_chunk_id": "rag-chunk:8e1db1156263084fe2cadc21",
+    "parent_id": "context-region:aed9bf6eba4198418df3bd60",
+    "previous_chunk_id": "rag-chunk:5312f003ee51b603dff26048",
+    "region_context": "サンプル運用手順書 注意事項",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「注意事項」",
+     "表「table:1」"
+    ],
+    "text": "## 文書「サンプル運用手順書」 / 節「注意事項」 / 表「table:1」\n\n出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「注意事項」\n\n領域見出し: 「項目」\n\n領域見出し: 「内容」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:139a666c92954e7813476942ac6815e0ae347e7e",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:1e9ed51ade1174d884a0bdb0",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0039",
+     "ITM-005"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A40"
+    },
+    "logical_record_id": "context-record:1a27af7f6322e3a69d0bad0a",
+    "next_chunk_id": "rag-chunk:53c47352ad0ea0a9b3103c70",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:79ba8d0130aa175895742166",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-005」 / 受注番号「ORD-0039」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-005」、受注番号「ORD-0039」\n\n受注番号: 「ORD-0039」\n\n品目コード: 「ITM-005」\n\n数量: 「117」\n\n単価: 「295」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:1f43ffa910a89dc41aea598af424c6caa800144f",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:4e0388dcb63b9171f31c3e1a",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0008",
+     "ITM-002"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A9"
+    },
+    "logical_record_id": "context-record:3b65650fff0dfaaccb072dbb",
+    "next_chunk_id": "rag-chunk:3d4dfdf67aa46682dade346b",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:2fed2e136abaec798fd3016f",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-002」 / 受注番号「ORD-0008」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-002」、受注番号「ORD-0008」\n\n受注番号: 「ORD-0008」\n\n品目コード: 「ITM-002」\n\n数量: 「24」\n\n単価: 「140」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:27d45709211faa3c86c6187959cbd8639f9e8753",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:2fed2e136abaec798fd3016f",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0007",
+     "ITM-001"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A8"
+    },
+    "logical_record_id": "context-record:89d95d94b45a19f13f5047b5",
+    "next_chunk_id": "rag-chunk:4e0388dcb63b9171f31c3e1a",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:fdd8a1cf38a76066f32cd88f",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-001」 / 受注番号「ORD-0007」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-001」、受注番号「ORD-0007」\n\n受注番号: 「ORD-0007」\n\n品目コード: 「ITM-001」\n\n数量: 「21」\n\n単価: 「135」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:283ff274ba1d97afdcc723feacf3dbd8b49b41a8",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:5fbfd80c4e3e2d67c09050af",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0028",
+     "ITM-001"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A29"
+    },
+    "logical_record_id": "context-record:6f0b21024afdcd9230bae5f2",
+    "next_chunk_id": "rag-chunk:d90c1847169a862ca29bb69d",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:2c3edec3a90306116f531431",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-001」 / 受注番号「ORD-0028」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-001」、受注番号「ORD-0028」\n\n受注番号: 「ORD-0028」\n\n品目コード: 「ITM-001」\n\n数量: 「84」\n\n単価: 「240」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:2906496681da5461788b2e44b5f5fc7b19aab687",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:af647b75ffdfa7f425c05b40",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0041",
+     "ITM-007"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A42"
+    },
+    "logical_record_id": "context-record:7d3179f09660e9beb96040fd",
+    "next_chunk_id": "rag-chunk:dc1b3b79f5f8a66e809f23b0",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:53c47352ad0ea0a9b3103c70",
+    "region_context": "受注一覧",
+    "row_group": {
+     "chunk_ids": [
+      "rag-chunk:af647b75ffdfa7f425c05b40",
+      "rag-chunk:dc1b3b79f5f8a66e809f23b0",
+      "rag-chunk:47ae9dec752b4ed6fdb5d263",
+      "rag-chunk:09e623a1036b8098bc673fd2",
+      "rag-chunk:69faa3007c7f0e39c8769275"
+     ],
+     "locator": {
+      "cell_range": "A42:E46",
+      "sheet": "受注一覧"
+     },
+     "rows": 5
+    },
+    "row_group_identifier_rows": [
+     {
+      "chunk_id": "rag-chunk:af647b75ffdfa7f425c05b40",
+      "values": [
+       "ORD-0041",
+       "ITM-007"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:dc1b3b79f5f8a66e809f23b0",
+      "values": [
+       "ORD-0042",
+       "ITM-001"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:47ae9dec752b4ed6fdb5d263",
+      "values": [
+       "ORD-0043",
+       "ITM-002"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:09e623a1036b8098bc673fd2",
+      "values": [
+       "ORD-0044",
+       "ITM-003"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:69faa3007c7f0e39c8769275",
+      "values": [
+       "ORD-0045",
+       "ITM-004"
+      ]
+     }
+    ],
+    "row_group_identifier_values": [
+     "ORD-0041",
+     "ITM-007",
+     "ORD-0042",
+     "ITM-001",
+     "ORD-0043",
+     "ITM-002",
+     "ORD-0044",
+     "ITM-003",
+     "ORD-0045",
+     "ITM-004"
+    ],
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-007」 / 受注番号「ORD-0041」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-007」、受注番号「ORD-0041」\n\n受注番号: 「ORD-0041」\n\n品目コード: 「ITM-007」\n\n数量: 「123」\n\n単価: 「305」\n\n状態: 「確定」",
+    "top_scope": "設計",
+    "vector_text": "受注一覧\n列: 受注番号 | 品目コード | 数量 | 単価 | 状態\nORD-0041 | ITM-007 | 123 | 305 | 確定\nORD-0042 | ITM-001 | 126 | 310 | 確定\nORD-0043 | ITM-002 | 129 | 315 | 確定\nORD-0044 | ITM-003 | 132 | 320 | 保留\nORD-0045 | ITM-004 | 135 | 325 | 確定"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:38e23618b24ef5da1ef177ebbe0da8e21afedc43",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0001",
+     "ITM-002"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A2"
+    },
+    "logical_record_id": "context-record:3015b66008bd644983db1e5b",
+    "next_chunk_id": "rag-chunk:658f9174f5856e456406847d",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:980cd608a10a75529a8b9c9a",
+    "region_context": "受注一覧",
+    "row_group": {
+     "chunk_ids": [
+      "rag-chunk:1eb2b8d573ef035ce4e590bb",
+      "rag-chunk:658f9174f5856e456406847d",
+      "rag-chunk:44320c3ce0139399e4a8d898",
+      "rag-chunk:06383570f7b8d9d7aacd0274",
+      "rag-chunk:7c1781e7698b2c1b8bda49dc",
+      "rag-chunk:fdd8a1cf38a76066f32cd88f",
+      "rag-chunk:2fed2e136abaec798fd3016f",
+      "rag-chunk:4e0388dcb63b9171f31c3e1a",
+      "rag-chunk:3d4dfdf67aa46682dade346b",
+      "rag-chunk:f8d12a8674eea847465c29cf",
+      "rag-chunk:e32733ed23ec609a7959518e",
+      "rag-chunk:1178f8debdb8218f33fa42b9",
+      "rag-chunk:711085bf7bd2ec9528504f8e",
+      "rag-chunk:182b39c1445b453314947b0f",
+      "rag-chunk:477924da88425b3a03f2e320",
+      "rag-chunk:76cdda3904da7a61c009a5e1",
+      "rag-chunk:c18598d7178f56a1e24e7608",
+      "rag-chunk:c0e29a53c91f6d1a96dd757b",
+      "rag-chunk:db77cec7dbed679adefb1e21",
+      "rag-chunk:6e7b5c7b7aa021601c58e19a"
+     ],
+     "locator": {
+      "cell_range": "A2:E21",
+      "sheet": "受注一覧"
+     },
+     "rows": 20
+    },
+    "row_group_identifier_rows": [
+     {
+      "chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+      "values": [
+       "ORD-0001",
+       "ITM-002"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:658f9174f5856e456406847d",
+      "values": [
+       "ORD-0002",
+       "ITM-003"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:44320c3ce0139399e4a8d898",
+      "values": [
+       "ORD-0003",
+       "ITM-004"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:06383570f7b8d9d7aacd0274",
+      "values": [
+       "ORD-0004",
+       "ITM-005"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:7c1781e7698b2c1b8bda49dc",
+      "values": [
+       "ORD-0005",
+       "ITM-006"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:fdd8a1cf38a76066f32cd88f",
+      "values": [
+       "ORD-0006",
+       "ITM-007"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:2fed2e136abaec798fd3016f",
+      "values": [
+       "ORD-0007",
+       "ITM-001"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:4e0388dcb63b9171f31c3e1a",
+      "values": [
+       "ORD-0008",
+       "ITM-002"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:3d4dfdf67aa46682dade346b",
+      "values": [
+       "ORD-0009",
+       "ITM-003"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:f8d12a8674eea847465c29cf",
+      "values": [
+       "ORD-0010",
+       "ITM-004"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:e32733ed23ec609a7959518e",
+      "values": [
+       "ORD-0011",
+       "ITM-005"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:1178f8debdb8218f33fa42b9",
+      "values": [
+       "ORD-0012",
+       "ITM-006"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:711085bf7bd2ec9528504f8e",
+      "values": [
+       "ORD-0013",
+       "ITM-007"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:182b39c1445b453314947b0f",
+      "values": [
+       "ORD-0014",
+       "ITM-001"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:477924da88425b3a03f2e320",
+      "values": [
+       "ORD-0015",
+       "ITM-002"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:76cdda3904da7a61c009a5e1",
+      "values": [
+       "ORD-0016",
+       "ITM-003"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:c18598d7178f56a1e24e7608",
+      "values": [
+       "ORD-0017",
+       "ITM-004"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:c0e29a53c91f6d1a96dd757b",
+      "values": [
+       "ORD-0018",
+       "ITM-005"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:db77cec7dbed679adefb1e21",
+      "values": [
+       "ORD-0019",
+       "ITM-006"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:6e7b5c7b7aa021601c58e19a",
+      "values": [
+       "ORD-0020",
+       "ITM-007"
+      ]
+     }
+    ],
+    "row_group_identifier_values": [
+     "ORD-0001",
+     "ITM-002",
+     "ORD-0002",
+     "ITM-003",
+     "ORD-0003",
+     "ITM-004",
+     "ORD-0004",
+     "ITM-005",
+     "ORD-0005",
+     "ITM-006",
+     "ORD-0006",
+     "ITM-007",
+     "ORD-0007",
+     "ITM-001",
+     "ORD-0008",
+     "ORD-0009",
+     "ORD-0010",
+     "ORD-0011",
+     "ORD-0012",
+     "ORD-0013",
+     "ORD-0014",
+     "ORD-0015",
+     "ORD-0016",
+     "ORD-0017",
+     "ORD-0018",
+     "ORD-0019",
+     "ORD-0020"
+    ],
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-002」 / 受注番号「ORD-0001」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-002」、受注番号「ORD-0001」\n\n受注番号: 「ORD-0001」\n\n品目コード: 「ITM-002」\n\n数量: 「3」\n\n単価: 「105」\n\n状態: 「確定」",
+    "top_scope": "設計",
+    "vector_text": "受注一覧\n列: 受注番号 | 品目コード | 数量 | 単価 | 状態\nORD-0001 | ITM-002 | 3 | 105 | 確定\nORD-0002 | ITM-003 | 6 | 110 | 確定\nORD-0003 | ITM-004 | 9 | 115 | 確定\nORD-0004 | ITM-005 | 12 | 120 | 保留\nORD-0005 | ITM-006 | 15 | 125 | 確定\nORD-0006 | ITM-007 | 18 | 130 | 確定\nORD-0007 | ITM-001 | 21 | 135 | 確定\nORD-0008 | ITM-002 | 24 | 140 | 保留\nORD-0009 | ITM-003 | 27 | 145 | 確定\nORD-0010 | ITM-004 | 30 | 150 | 確定\nORD-0011 | ITM-005 | 33 | 155 | 確定\nORD-0012 | ITM-006 | 36 | 160 | 保留\nORD-0013 | ITM-007 | 39 | 165 | 確定\nORD-0014 | ITM-001 | 42 | 170 | 確定\nORD-0015 | ITM-002 | 45 | 175 | 確定\nORD-0016 | ITM-003 | 48 | 180 | 保留\nORD-0017 | ITM-004 | 51 | 185 | 確定\nORD-0018 | ITM-005 | 54 | 190 | 確定\nORD-0019 | ITM-006 | 57 | 195 | 確定\nORD-0020 | ITM-007 | 60 | 200 | 保留"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:3a0c98b268d67157ca01ac39159155d3eb0c9f18",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:c18598d7178f56a1e24e7608",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0017",
+     "ITM-004"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A18"
+    },
+    "logical_record_id": "context-record:408676565fc83e1d38e13132",
+    "next_chunk_id": "rag-chunk:c0e29a53c91f6d1a96dd757b",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:76cdda3904da7a61c009a5e1",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-004」 / 受注番号「ORD-0017」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-004」、受注番号「ORD-0017」\n\n受注番号: 「ORD-0017」\n\n品目コード: 「ITM-004」\n\n数量: 「51」\n\n単価: 「185」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:3a571f83adc2f72f0f52bb9ea31ead903c252e7c",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:2670961a0634514f8b172766",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0035",
+     "ITM-001"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A36"
+    },
+    "logical_record_id": "context-record:a2bedb1f0d1bf03eeb193910",
+    "next_chunk_id": "rag-chunk:f93e12e030e251522533db36",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:e62d79604738551912dbd77b",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-001」 / 受注番号「ORD-0035」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-001」、受注番号「ORD-0035」\n\n受注番号: 「ORD-0035」\n\n品目コード: 「ITM-001」\n\n数量: 「105」\n\n単価: 「275」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:3cf843a0f6149b930f2a3c0e778b763bbc2f745d",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:5312f003ee51b603dff26048",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "identifier_values": [
+     "ERR-1001"
+    ],
+    "locator": {
+     "object_id": "para:7",
+     "part": "word/document.xml",
+     "source_map": {
+      "paragraph_index": 9
+     }
+    },
+    "logical_record_id": "logical-element:8deb3eaa0ac815671c61babe",
+    "next_chunk_id": "rag-chunk:908677a1eac0caeafad67767",
+    "previous_chunk_id": "rag-chunk:2edda7a99d81bff8ace5153a",
+    "row_group_head_chunk_id": "rag-chunk:2edda7a99d81bff8ace5153a",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「注意事項」"
+    ],
+    "text": "出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「注意事項」\n本文: 「エラー番号 ERR-1001 が出た場合は再実行する。」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:3f5ed9805e1349315f26c21ca94faacdb0042443",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:9392d0cf786a32f85829fc10",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0033",
+     "ITM-006"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A34"
+    },
+    "logical_record_id": "context-record:bdaf11a50acfcc4919c9814c",
+    "next_chunk_id": "rag-chunk:e62d79604738551912dbd77b",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:7dd79e1b5d344a9dca8f19b0",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-006」 / 受注番号「ORD-0033」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-006」、受注番号「ORD-0033」\n\n受注番号: 「ORD-0033」\n\n品目コード: 「ITM-006」\n\n数量: 「99」\n\n単価: 「265」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:455c155d0188057ecd501ffdb32d01d2a59d6ec7",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:e0382dec40ca02592c63bb19",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "locator": {
+     "object_id": "heading:2",
+     "part": "word/document.xml",
+     "source_map": {
+      "level": 2,
+      "paragraph_index": 2
+     }
+    },
+    "logical_record_id": "logical-element:abf8708339b4ffc61412ed77",
+    "next_chunk_id": "rag-chunk:b6e3148aef1f734b8a72e0fd",
+    "previous_chunk_id": "rag-chunk:44491661a83f07b817cd4e00",
+    "row_group": {
+     "chunk_ids": [
+      "rag-chunk:e0382dec40ca02592c63bb19",
+      "rag-chunk:b6e3148aef1f734b8a72e0fd",
+      "rag-chunk:2d01717d82b4f5705f6ab727",
+      "rag-chunk:1c16e24b74d97699653fe1d5",
+      "rag-chunk:2e6e74cc417c0db7d327adf1",
+      "rag-chunk:f7b914352083577882905452"
+     ],
+     "locator": {
+      "object_id": "heading:2",
+      "part": "word/document.xml",
+      "source_map": {
+       "level": 2,
+       "paragraph_index": 2
+      }
+     },
+     "rows": 6
+    },
+    "row_group_identifier_rows": [
+     {
+      "chunk_id": "rag-chunk:b6e3148aef1f734b8a72e0fd",
+      "values": [
+       "ITM-001"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:2d01717d82b4f5705f6ab727",
+      "values": [
+       "ITM-002"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:1c16e24b74d97699653fe1d5",
+      "values": [
+       "ITM-003"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:2e6e74cc417c0db7d327adf1",
+      "values": [
+       "ITM-004"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:f7b914352083577882905452",
+      "values": [
+       "ITM-005"
+      ]
+     }
+    ],
+    "row_group_identifier_values": [
+     "ITM-001",
+     "ITM-002",
+     "ITM-003",
+     "ITM-004",
+     "ITM-005"
+    ],
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「手順」"
+    ],
+    "text": "## 文書「サンプル運用手順書」 / 節「手順」\n\n出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「手順」\n見出し: 「手順」",
+    "top_scope": "設計",
+    "vector_text": "## 文書「サンプル運用手順書」 / 節「手順」\n\n出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「手順」\n見出し: 「手順」\n本文: 「手順1: 項目 ITM-001 の確認を行い、結果を記録する。」\n本文: 「手順2: 項目 ITM-002 の確認を行い、結果を記録する。」\n本文: 「手順3: 項目 ITM-003 の確認を行い、結果を記録する。」\n本文: 「手順4: 項目 ITM-004 の確認を行い、結果を記録する。」\n本文: 「手順5: 項目 ITM-005 の確認を行い、結果を記録する。」"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:45afff30b922cc82008dc0ed6724935e0c40809c",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0021",
+     "ITM-001"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A22"
+    },
+    "logical_record_id": "context-record:43e19074f26186d005eca25a",
+    "next_chunk_id": "rag-chunk:9decc2a5b0bf1be5e2afd983",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:6e7b5c7b7aa021601c58e19a",
+    "region_context": "受注一覧",
+    "row_group": {
+     "chunk_ids": [
+      "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+      "rag-chunk:9decc2a5b0bf1be5e2afd983",
+      "rag-chunk:197d01614e7e9994c0c7a0b6",
+      "rag-chunk:8079586325a08d35614eca51",
+      "rag-chunk:59da24f0cf562c5afa5fdea3",
+      "rag-chunk:0eea261debeea9d2c0efbc61",
+      "rag-chunk:2c3edec3a90306116f531431",
+      "rag-chunk:5fbfd80c4e3e2d67c09050af",
+      "rag-chunk:d90c1847169a862ca29bb69d",
+      "rag-chunk:00511297f153a0ec65500139",
+      "rag-chunk:7c5a97dfaaaa7bbfc87378bd",
+      "rag-chunk:7dd79e1b5d344a9dca8f19b0",
+      "rag-chunk:9392d0cf786a32f85829fc10",
+      "rag-chunk:e62d79604738551912dbd77b",
+      "rag-chunk:2670961a0634514f8b172766",
+      "rag-chunk:f93e12e030e251522533db36",
+      "rag-chunk:516b8ade649ba05af1ac4d52",
+      "rag-chunk:79ba8d0130aa175895742166",
+      "rag-chunk:1e9ed51ade1174d884a0bdb0",
+      "rag-chunk:53c47352ad0ea0a9b3103c70"
+     ],
+     "locator": {
+      "cell_range": "A22:E41",
+      "sheet": "受注一覧"
+     },
+     "rows": 20
+    },
+    "row_group_identifier_rows": [
+     {
+      "chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+      "values": [
+       "ORD-0021",
+       "ITM-001"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:9decc2a5b0bf1be5e2afd983",
+      "values": [
+       "ORD-0022",
+       "ITM-002"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:197d01614e7e9994c0c7a0b6",
+      "values": [
+       "ORD-0023",
+       "ITM-003"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:8079586325a08d35614eca51",
+      "values": [
+       "ORD-0024",
+       "ITM-004"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:59da24f0cf562c5afa5fdea3",
+      "values": [
+       "ORD-0025",
+       "ITM-005"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:0eea261debeea9d2c0efbc61",
+      "values": [
+       "ORD-0026",
+       "ITM-006"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:2c3edec3a90306116f531431",
+      "values": [
+       "ORD-0027",
+       "ITM-007"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:5fbfd80c4e3e2d67c09050af",
+      "values": [
+       "ORD-0028",
+       "ITM-001"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:d90c1847169a862ca29bb69d",
+      "values": [
+       "ORD-0029",
+       "ITM-002"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:00511297f153a0ec65500139",
+      "values": [
+       "ORD-0030",
+       "ITM-003"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:7c5a97dfaaaa7bbfc87378bd",
+      "values": [
+       "ORD-0031",
+       "ITM-004"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:7dd79e1b5d344a9dca8f19b0",
+      "values": [
+       "ORD-0032",
+       "ITM-005"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:9392d0cf786a32f85829fc10",
+      "values": [
+       "ORD-0033",
+       "ITM-006"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:e62d79604738551912dbd77b",
+      "values": [
+       "ORD-0034",
+       "ITM-007"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:2670961a0634514f8b172766",
+      "values": [
+       "ORD-0035",
+       "ITM-001"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:f93e12e030e251522533db36",
+      "values": [
+       "ORD-0036",
+       "ITM-002"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:516b8ade649ba05af1ac4d52",
+      "values": [
+       "ORD-0037",
+       "ITM-003"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:79ba8d0130aa175895742166",
+      "values": [
+       "ORD-0038",
+       "ITM-004"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:1e9ed51ade1174d884a0bdb0",
+      "values": [
+       "ORD-0039",
+       "ITM-005"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:53c47352ad0ea0a9b3103c70",
+      "values": [
+       "ORD-0040",
+       "ITM-006"
+      ]
+     }
+    ],
+    "row_group_identifier_values": [
+     "ORD-0021",
+     "ITM-001",
+     "ORD-0022",
+     "ITM-002",
+     "ORD-0023",
+     "ITM-003",
+     "ORD-0024",
+     "ITM-004",
+     "ORD-0025",
+     "ITM-005",
+     "ORD-0026",
+     "ITM-006",
+     "ORD-0027",
+     "ITM-007",
+     "ORD-0028",
+     "ORD-0029",
+     "ORD-0030",
+     "ORD-0031",
+     "ORD-0032",
+     "ORD-0033",
+     "ORD-0034",
+     "ORD-0035",
+     "ORD-0036",
+     "ORD-0037",
+     "ORD-0038",
+     "ORD-0039",
+     "ORD-0040"
+    ],
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-001」 / 受注番号「ORD-0021」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-001」、受注番号「ORD-0021」\n\n受注番号: 「ORD-0021」\n\n品目コード: 「ITM-001」\n\n数量: 「63」\n\n単価: 「205」\n\n状態: 「確定」",
+    "top_scope": "設計",
+    "vector_text": "受注一覧\n列: 受注番号 | 品目コード | 数量 | 単価 | 状態\nORD-0021 | ITM-001 | 63 | 205 | 確定\nORD-0022 | ITM-002 | 66 | 210 | 確定\nORD-0023 | ITM-003 | 69 | 215 | 確定\nORD-0024 | ITM-004 | 72 | 220 | 保留\nORD-0025 | ITM-005 | 75 | 225 | 確定\nORD-0026 | ITM-006 | 78 | 230 | 確定\nORD-0027 | ITM-007 | 81 | 235 | 確定\nORD-0028 | ITM-001 | 84 | 240 | 保留\nORD-0029 | ITM-002 | 87 | 245 | 確定\nORD-0030 | ITM-003 | 90 | 250 | 確定\nORD-0031 | ITM-004 | 93 | 255 | 確定\nORD-0032 | ITM-005 | 96 | 260 | 保留\nORD-0033 | ITM-006 | 99 | 265 | 確定\nORD-0034 | ITM-007 | 102 | 270 | 確定\nORD-0035 | ITM-001 | 105 | 275 | 確定\nORD-0036 | ITM-002 | 108 | 280 | 保留\nORD-0037 | ITM-003 | 111 | 285 | 確定\nORD-0038 | ITM-004 | 114 | 290 | 確定\nORD-0039 | ITM-005 | 117 | 295 | 確定\nORD-0040 | ITM-006 | 120 | 300 | 保留"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:48cc26d5031b3583f0feca38d9d17a546aef7182",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:00511297f153a0ec65500139",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0030",
+     "ITM-003"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A31"
+    },
+    "logical_record_id": "context-record:7e8cab6416c2417c0cf6e8f7",
+    "next_chunk_id": "rag-chunk:7c5a97dfaaaa7bbfc87378bd",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:d90c1847169a862ca29bb69d",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-003」 / 受注番号「ORD-0030」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-003」、受注番号「ORD-0030」\n\n受注番号: 「ORD-0030」\n\n品目コード: 「ITM-003」\n\n数量: 「90」\n\n単価: 「250」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:490709db3254f144a6a9d264343918015d7b863f",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:1178f8debdb8218f33fa42b9",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0012",
+     "ITM-006"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A13"
+    },
+    "logical_record_id": "context-record:02c65ee0297955a9d8d0c1fe",
+    "next_chunk_id": "rag-chunk:711085bf7bd2ec9528504f8e",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:e32733ed23ec609a7959518e",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-006」 / 受注番号「ORD-0012」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-006」、受注番号「ORD-0012」\n\n受注番号: 「ORD-0012」\n\n品目コード: 「ITM-006」\n\n数量: 「36」\n\n単価: 「160」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:50bec03bb0472e5861e8aba47a20af905171e923",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:44491661a83f07b817cd4e00",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "identifier_values": [
+     "JOB-0042"
+    ],
+    "locator": {
+     "object_id": "para:1",
+     "part": "word/document.xml",
+     "source_map": {
+      "paragraph_index": 1
+     }
+    },
+    "logical_record_id": "logical-element:534689aaed3d4b0d6c0498c5",
+    "next_chunk_id": "rag-chunk:e0382dec40ca02592c63bb19",
+    "previous_chunk_id": "rag-chunk:c21fc70c7e8ac83005fa048a",
+    "row_group_head_chunk_id": "rag-chunk:c21fc70c7e8ac83005fa048a",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」"
+    ],
+    "text": "出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」\n本文: 「この手順書は架空のサンプルです。処理番号 JOB-0042 を月初に実行します。」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:5389c1303e4d27309229c64e1a7b951afd50543d",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:2ad3593244ff21920ae2b2bb",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "identifier_values": [
+     "JOB-0043"
+    ],
+    "labels": [
+     "月末バッチ"
+    ],
+    "locator": {
+     "grid": {
+      "column": 1,
+      "column_span": 1,
+      "row": 3,
+      "row_span": 1
+     },
+     "object_id": "table:1/cell:3:1",
+     "part": "word/document.xml"
+    },
+    "logical_record_id": "context-record:04e5ff045946da9997dd0d4e",
+    "parent_id": "context-region:aed9bf6eba4198418df3bd60",
+    "previous_chunk_id": "rag-chunk:8e1db1156263084fe2cadc21",
+    "region_context": "サンプル運用手順書 注意事項",
+    "row_group_head_chunk_id": "rag-chunk:8e1db1156263084fe2cadc21",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「注意事項」",
+     "表「table:1」"
+    ],
+    "text": "### 項目「JOB-0043」\n\n出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「注意事項」 / 項目「JOB-0043」\n\n項目: 「JOB-0043」\n\n内容: 「月末バッチ」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:5533d2ac641b0d963c106e7661837b06765cd366",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:711085bf7bd2ec9528504f8e",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0013",
+     "ITM-007"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A14"
+    },
+    "logical_record_id": "context-record:177c265295f0c9cdc4d60330",
+    "next_chunk_id": "rag-chunk:182b39c1445b453314947b0f",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:1178f8debdb8218f33fa42b9",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-007」 / 受注番号「ORD-0013」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-007」、受注番号「ORD-0013」\n\n受注番号: 「ORD-0013」\n\n品目コード: 「ITM-007」\n\n数量: 「39」\n\n単価: 「165」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:57b9eb6e9ffea2a3686230859dee73a6729e6ff9",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:658f9174f5856e456406847d",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0002",
+     "ITM-003"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A3"
+    },
+    "logical_record_id": "context-record:e884769ac3562e35ae1df530",
+    "next_chunk_id": "rag-chunk:44320c3ce0139399e4a8d898",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-003」 / 受注番号「ORD-0002」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-003」、受注番号「ORD-0002」\n\n受注番号: 「ORD-0002」\n\n品目コード: 「ITM-003」\n\n数量: 「6」\n\n単価: 「110」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:5e98c350fffc6ec3f1271221b5ade870016ee19a",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:980cd608a10a75529a8b9c9a",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "locator": {
+     "cell_range": "A1"
+    },
+    "logical_record_id": "context-summary:22620d0bb798cf6ce69490a3",
+    "next_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "region_context": "受注一覧",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "## シート「受注一覧」\n\n原本領域: A1:E46\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」\n\n領域見出し: 「受注番号」\n\n領域見出し: 「品目コード」\n\n領域見出し: 「数量」\n\n領域見出し: 「単価」\n\n領域見出し: 「状態」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:65960c369a05258fa3a47b43770342cbc3ea11ef",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:2edda7a99d81bff8ace5153a",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "locator": {
+     "object_id": "heading:3",
+     "part": "word/document.xml",
+     "source_map": {
+      "level": 2,
+      "paragraph_index": 8
+     }
+    },
+    "logical_record_id": "logical-element:d85e00f89e87c18de7e8b559",
+    "next_chunk_id": "rag-chunk:5312f003ee51b603dff26048",
+    "previous_chunk_id": "rag-chunk:f7b914352083577882905452",
+    "row_group": {
+     "chunk_ids": [
+      "rag-chunk:2edda7a99d81bff8ace5153a",
+      "rag-chunk:5312f003ee51b603dff26048"
+     ],
+     "locator": {
+      "object_id": "heading:3",
+      "part": "word/document.xml",
+      "source_map": {
+       "level": 2,
+       "paragraph_index": 8
+      }
+     },
+     "rows": 2
+    },
+    "row_group_identifier_rows": [
+     {
+      "chunk_id": "rag-chunk:5312f003ee51b603dff26048",
+      "values": [
+       "ERR-1001"
+      ]
+     }
+    ],
+    "row_group_identifier_values": [
+     "ERR-1001"
+    ],
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「注意事項」"
+    ],
+    "text": "## 文書「サンプル運用手順書」 / 節「注意事項」\n\n出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「注意事項」\n見出し: 「注意事項」",
+    "top_scope": "設計",
+    "vector_text": "## 文書「サンプル運用手順書」 / 節「注意事項」\n\n出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「注意事項」\n見出し: 「注意事項」\n本文: 「エラー番号 ERR-1001 が出た場合は再実行する。」"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:6922f18f5997b876478aee610b8449485e98e7fd",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:197d01614e7e9994c0c7a0b6",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0023",
+     "ITM-003"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A24"
+    },
+    "logical_record_id": "context-record:68d437c1316eee3bd8f42ba1",
+    "next_chunk_id": "rag-chunk:8079586325a08d35614eca51",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:9decc2a5b0bf1be5e2afd983",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-003」 / 受注番号「ORD-0023」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-003」、受注番号「ORD-0023」\n\n受注番号: 「ORD-0023」\n\n品目コード: 「ITM-003」\n\n数量: 「69」\n\n単価: 「215」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:695aa1087647431f29d816fa4d7effa08268a773",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:dc1b3b79f5f8a66e809f23b0",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0042",
+     "ITM-001"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A43"
+    },
+    "logical_record_id": "context-record:5a3fad2739c92629edc5f91c",
+    "next_chunk_id": "rag-chunk:47ae9dec752b4ed6fdb5d263",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:af647b75ffdfa7f425c05b40",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:af647b75ffdfa7f425c05b40",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-001」 / 受注番号「ORD-0042」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-001」、受注番号「ORD-0042」\n\n受注番号: 「ORD-0042」\n\n品目コード: 「ITM-001」\n\n数量: 「126」\n\n単価: 「310」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:6c08b00f8aa9aeb71895b89a7dcd20ee3f03a1b8",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:db77cec7dbed679adefb1e21",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0019",
+     "ITM-006"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A20"
+    },
+    "logical_record_id": "context-record:b4cc7640d196d04ed93f22a7",
+    "next_chunk_id": "rag-chunk:6e7b5c7b7aa021601c58e19a",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:c0e29a53c91f6d1a96dd757b",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-006」 / 受注番号「ORD-0019」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-006」、受注番号「ORD-0019」\n\n受注番号: 「ORD-0019」\n\n品目コード: 「ITM-006」\n\n数量: 「57」\n\n単価: 「195」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:6f30777372aa6ae37e0f4f3d6a1a0dacd8306946",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:d90c1847169a862ca29bb69d",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0029",
+     "ITM-002"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A30"
+    },
+    "logical_record_id": "context-record:86faae5c52696b6b116e28ba",
+    "next_chunk_id": "rag-chunk:00511297f153a0ec65500139",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:5fbfd80c4e3e2d67c09050af",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-002」 / 受注番号「ORD-0029」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-002」、受注番号「ORD-0029」\n\n受注番号: 「ORD-0029」\n\n品目コード: 「ITM-002」\n\n数量: 「87」\n\n単価: 「245」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:7163219dc1215dd051cbe4683b90d5c7248d25e6",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:e62d79604738551912dbd77b",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0034",
+     "ITM-007"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A35"
+    },
+    "logical_record_id": "context-record:56fc23dcaa9d532f51273850",
+    "next_chunk_id": "rag-chunk:2670961a0634514f8b172766",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:9392d0cf786a32f85829fc10",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-007」 / 受注番号「ORD-0034」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-007」、受注番号「ORD-0034」\n\n受注番号: 「ORD-0034」\n\n品目コード: 「ITM-007」\n\n数量: 「102」\n\n単価: 「270」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:792c809c226139269bdafad65003c0ef4713aa57",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:0eea261debeea9d2c0efbc61",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0026",
+     "ITM-006"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A27"
+    },
+    "logical_record_id": "context-record:b70a069b4e6bc5d381ea24b4",
+    "next_chunk_id": "rag-chunk:2c3edec3a90306116f531431",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:59da24f0cf562c5afa5fdea3",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-006」 / 受注番号「ORD-0026」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-006」、受注番号「ORD-0026」\n\n受注番号: 「ORD-0026」\n\n品目コード: 「ITM-006」\n\n数量: 「78」\n\n単価: 「230」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:83c21cf1969c68620fbc7954dc9067836ef6541a",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:44320c3ce0139399e4a8d898",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0003",
+     "ITM-004"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A4"
+    },
+    "logical_record_id": "context-record:7e1021e6daf4015f41e3d247",
+    "next_chunk_id": "rag-chunk:06383570f7b8d9d7aacd0274",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:658f9174f5856e456406847d",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-004」 / 受注番号「ORD-0003」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-004」、受注番号「ORD-0003」\n\n受注番号: 「ORD-0003」\n\n品目コード: 「ITM-004」\n\n数量: 「9」\n\n単価: 「115」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:884cbe15fb38d58ba4ac727f82355d4854bdb377",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:c0e29a53c91f6d1a96dd757b",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0018",
+     "ITM-005"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A19"
+    },
+    "logical_record_id": "context-record:3b8878b1c18ffe7270bfcb97",
+    "next_chunk_id": "rag-chunk:db77cec7dbed679adefb1e21",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:c18598d7178f56a1e24e7608",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-005」 / 受注番号「ORD-0018」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-005」、受注番号「ORD-0018」\n\n受注番号: 「ORD-0018」\n\n品目コード: 「ITM-005」\n\n数量: 「54」\n\n単価: 「190」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:8dcbe4a7bfedcb5a614769f8fa5a6ede45f5fca0",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:76cdda3904da7a61c009a5e1",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0016",
+     "ITM-003"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A17"
+    },
+    "logical_record_id": "context-record:bd552570e081f749f7caa234",
+    "next_chunk_id": "rag-chunk:c18598d7178f56a1e24e7608",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:477924da88425b3a03f2e320",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-003」 / 受注番号「ORD-0016」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-003」、受注番号「ORD-0016」\n\n受注番号: 「ORD-0016」\n\n品目コード: 「ITM-003」\n\n数量: 「48」\n\n単価: 「180」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:8eecbbcecdfa2fe65e2e4036c84e64e4912f8a2f",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:47ae9dec752b4ed6fdb5d263",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0043",
+     "ITM-002"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A44"
+    },
+    "logical_record_id": "context-record:78627e50496ab46f83cdfe62",
+    "next_chunk_id": "rag-chunk:09e623a1036b8098bc673fd2",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:dc1b3b79f5f8a66e809f23b0",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:af647b75ffdfa7f425c05b40",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-002」 / 受注番号「ORD-0043」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-002」、受注番号「ORD-0043」\n\n受注番号: 「ORD-0043」\n\n品目コード: 「ITM-002」\n\n数量: 「129」\n\n単価: 「315」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:8f69c6fcdb0d6afe96941729afdbd1267476ea78",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:7dd79e1b5d344a9dca8f19b0",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0032",
+     "ITM-005"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A33"
+    },
+    "logical_record_id": "context-record:3cb4ee928d13093f161c2e67",
+    "next_chunk_id": "rag-chunk:9392d0cf786a32f85829fc10",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:7c5a97dfaaaa7bbfc87378bd",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-005」 / 受注番号「ORD-0032」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-005」、受注番号「ORD-0032」\n\n受注番号: 「ORD-0032」\n\n品目コード: 「ITM-005」\n\n数量: 「96」\n\n単価: 「260」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:92377b6a0e4e525b06fb04bcdf62b5f2c01d773b",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:09e623a1036b8098bc673fd2",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0044",
+     "ITM-003"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A45"
+    },
+    "logical_record_id": "context-record:f1c670eb03e0dd7e78cc5fbe",
+    "next_chunk_id": "rag-chunk:69faa3007c7f0e39c8769275",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:47ae9dec752b4ed6fdb5d263",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:af647b75ffdfa7f425c05b40",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-003」 / 受注番号「ORD-0044」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-003」、受注番号「ORD-0044」\n\n受注番号: 「ORD-0044」\n\n品目コード: 「ITM-003」\n\n数量: 「132」\n\n単価: 「320」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:94723e52d97491c9317f2af839f657bd13c89bab",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:2e6e74cc417c0db7d327adf1",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "identifier_values": [
+     "ITM-004"
+    ],
+    "locator": {
+     "object_id": "para:5",
+     "part": "word/document.xml",
+     "source_map": {
+      "paragraph_index": 6
+     }
+    },
+    "logical_record_id": "logical-element:f475d6e94d36baebc1d77e2f",
+    "next_chunk_id": "rag-chunk:f7b914352083577882905452",
+    "previous_chunk_id": "rag-chunk:1c16e24b74d97699653fe1d5",
+    "row_group_head_chunk_id": "rag-chunk:e0382dec40ca02592c63bb19",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「手順」"
+    ],
+    "text": "出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「手順」\n本文: 「手順4: 項目 ITM-004 の確認を行い、結果を記録する。」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:a0a749023b1090a4b778979043cc2d17eed3b31e",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:79ba8d0130aa175895742166",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0038",
+     "ITM-004"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A39"
+    },
+    "logical_record_id": "context-record:59cd9ad5552840e2b07c3c4c",
+    "next_chunk_id": "rag-chunk:1e9ed51ade1174d884a0bdb0",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:516b8ade649ba05af1ac4d52",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-004」 / 受注番号「ORD-0038」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-004」、受注番号「ORD-0038」\n\n受注番号: 「ORD-0038」\n\n品目コード: 「ITM-004」\n\n数量: 「114」\n\n単価: 「290」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:a51b471c60a6d33bc779d1020724b3b7aa406f4e",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:9decc2a5b0bf1be5e2afd983",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0022",
+     "ITM-002"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A23"
+    },
+    "logical_record_id": "context-record:87a2f67fddecfcbc901bf1c4",
+    "next_chunk_id": "rag-chunk:197d01614e7e9994c0c7a0b6",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-002」 / 受注番号「ORD-0022」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-002」、受注番号「ORD-0022」\n\n受注番号: 「ORD-0022」\n\n品目コード: 「ITM-002」\n\n数量: 「66」\n\n単価: 「210」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:a625216776a2b6ee569a21eafa2037e16a9b2e2e",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:b6e3148aef1f734b8a72e0fd",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "identifier_values": [
+     "ITM-001"
+    ],
+    "locator": {
+     "object_id": "para:2",
+     "part": "word/document.xml",
+     "source_map": {
+      "paragraph_index": 3
+     }
+    },
+    "logical_record_id": "logical-element:5eda0859aefbbd434de9cd16",
+    "next_chunk_id": "rag-chunk:2d01717d82b4f5705f6ab727",
+    "previous_chunk_id": "rag-chunk:e0382dec40ca02592c63bb19",
+    "row_group_head_chunk_id": "rag-chunk:e0382dec40ca02592c63bb19",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「手順」"
+    ],
+    "text": "出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「手順」\n本文: 「手順1: 項目 ITM-001 の確認を行い、結果を記録する。」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:a6fbbb7f9d7cf52b9309a3254f58bdaaadcad4f8",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:2d01717d82b4f5705f6ab727",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "identifier_values": [
+     "ITM-002"
+    ],
+    "locator": {
+     "object_id": "para:3",
+     "part": "word/document.xml",
+     "source_map": {
+      "paragraph_index": 4
+     }
+    },
+    "logical_record_id": "logical-element:8695a95427cc98514cc70277",
+    "next_chunk_id": "rag-chunk:1c16e24b74d97699653fe1d5",
+    "previous_chunk_id": "rag-chunk:b6e3148aef1f734b8a72e0fd",
+    "row_group_head_chunk_id": "rag-chunk:e0382dec40ca02592c63bb19",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「手順」"
+    ],
+    "text": "出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「手順」\n本文: 「手順2: 項目 ITM-002 の確認を行い、結果を記録する。」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:a7d0553eb59041f4a9c6255a2f6c0bcdc86139b1",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:516b8ade649ba05af1ac4d52",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0037",
+     "ITM-003"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A38"
+    },
+    "logical_record_id": "context-record:d0aec2a0dd9c8c91996511cf",
+    "next_chunk_id": "rag-chunk:79ba8d0130aa175895742166",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:f93e12e030e251522533db36",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-003」 / 受注番号「ORD-0037」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-003」、受注番号「ORD-0037」\n\n受注番号: 「ORD-0037」\n\n品目コード: 「ITM-003」\n\n数量: 「111」\n\n単価: 「285」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:ab9f46c4561c3ce64c4f093a6dab76c2d0f89869",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:182b39c1445b453314947b0f",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0014",
+     "ITM-001"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A15"
+    },
+    "logical_record_id": "context-record:1eeb581b45c330abe85ffd55",
+    "next_chunk_id": "rag-chunk:477924da88425b3a03f2e320",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:711085bf7bd2ec9528504f8e",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-001」 / 受注番号「ORD-0014」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-001」、受注番号「ORD-0014」\n\n受注番号: 「ORD-0014」\n\n品目コード: 「ITM-001」\n\n数量: 「42」\n\n単価: 「170」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:adff2e3391ceb159ed04576db8e560162211c3c3",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:6e7b5c7b7aa021601c58e19a",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0020",
+     "ITM-007"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A21"
+    },
+    "logical_record_id": "context-record:2f1fd330bf76b23f2ff14684",
+    "next_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:db77cec7dbed679adefb1e21",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-007」 / 受注番号「ORD-0020」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-007」、受注番号「ORD-0020」\n\n受注番号: 「ORD-0020」\n\n品目コード: 「ITM-007」\n\n数量: 「60」\n\n単価: 「200」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:b12678ea3050673c0cc5fd89839c6b633e514006",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:e32733ed23ec609a7959518e",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0011",
+     "ITM-005"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A12"
+    },
+    "logical_record_id": "context-record:c3aa9423f4b7145f3c96877e",
+    "next_chunk_id": "rag-chunk:1178f8debdb8218f33fa42b9",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:f8d12a8674eea847465c29cf",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-005」 / 受注番号「ORD-0011」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-005」、受注番号「ORD-0011」\n\n受注番号: 「ORD-0011」\n\n品目コード: 「ITM-005」\n\n数量: 「33」\n\n単価: 「155」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:b2e074263b37b6b7420f3f923f52e46a980fbbe6",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:477924da88425b3a03f2e320",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0015",
+     "ITM-002"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A16"
+    },
+    "logical_record_id": "context-record:45d8d95d551fbb437cc07072",
+    "next_chunk_id": "rag-chunk:76cdda3904da7a61c009a5e1",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:182b39c1445b453314947b0f",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-002」 / 受注番号「ORD-0015」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-002」、受注番号「ORD-0015」\n\n受注番号: 「ORD-0015」\n\n品目コード: 「ITM-002」\n\n数量: 「45」\n\n単価: 「175」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:b747782128c9bb421fe5550a56f7317c8f798f04",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:8079586325a08d35614eca51",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0024",
+     "ITM-004"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A25"
+    },
+    "logical_record_id": "context-record:a7eee694f88165961b090004",
+    "next_chunk_id": "rag-chunk:59da24f0cf562c5afa5fdea3",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:197d01614e7e9994c0c7a0b6",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-004」 / 受注番号「ORD-0024」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-004」、受注番号「ORD-0024」\n\n受注番号: 「ORD-0024」\n\n品目コード: 「ITM-004」\n\n数量: 「72」\n\n単価: 「220」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:b88a1e42b168f3057dcc69bd7964e8bc7f8d93e1",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:06383570f7b8d9d7aacd0274",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0004",
+     "ITM-005"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A5"
+    },
+    "logical_record_id": "context-record:e8608828c4de7675ee1ebf8b",
+    "next_chunk_id": "rag-chunk:7c1781e7698b2c1b8bda49dc",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:44320c3ce0139399e4a8d898",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-005」 / 受注番号「ORD-0004」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-005」、受注番号「ORD-0004」\n\n受注番号: 「ORD-0004」\n\n品目コード: 「ITM-005」\n\n数量: 「12」\n\n単価: 「120」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:cdc8c57f02b0b8359bfda149c2f0855a865b133c",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:fdd8a1cf38a76066f32cd88f",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0006",
+     "ITM-007"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A7"
+    },
+    "logical_record_id": "context-record:3dea2ee439c86b8a97e03c6a",
+    "next_chunk_id": "rag-chunk:2fed2e136abaec798fd3016f",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:7c1781e7698b2c1b8bda49dc",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-007」 / 受注番号「ORD-0006」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-007」、受注番号「ORD-0006」\n\n受注番号: 「ORD-0006」\n\n品目コード: 「ITM-007」\n\n数量: 「18」\n\n単価: 「130」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:d16556f140b643efc5ed8d473946db3fa1eaefff",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:8e1db1156263084fe2cadc21",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "identifier_values": [
+     "JOB-0042"
+    ],
+    "labels": [
+     "月初バッチ"
+    ],
+    "locator": {
+     "grid": {
+      "column": 1,
+      "column_span": 1,
+      "row": 2,
+      "row_span": 1
+     },
+     "object_id": "table:1/cell:2:1",
+     "part": "word/document.xml"
+    },
+    "logical_record_id": "context-record:ddef64e22b9760acf763ba08",
+    "next_chunk_id": "rag-chunk:2ad3593244ff21920ae2b2bb",
+    "parent_id": "context-region:aed9bf6eba4198418df3bd60",
+    "previous_chunk_id": "rag-chunk:908677a1eac0caeafad67767",
+    "region_context": "サンプル運用手順書 注意事項",
+    "row_group": {
+     "chunk_ids": [
+      "rag-chunk:8e1db1156263084fe2cadc21",
+      "rag-chunk:2ad3593244ff21920ae2b2bb"
+     ],
+     "locator": {
+      "grid": {
+       "column": 1,
+       "column_span": 1,
+       "row": 2,
+       "row_span": 1
+      },
+      "object_id": "table:1/cell:2:1",
+      "part": "word/document.xml"
+     },
+     "rows": 2
+    },
+    "row_group_identifier_rows": [
+     {
+      "chunk_id": "rag-chunk:8e1db1156263084fe2cadc21",
+      "values": [
+       "JOB-0042"
+      ]
+     },
+     {
+      "chunk_id": "rag-chunk:2ad3593244ff21920ae2b2bb",
+      "values": [
+       "JOB-0043"
+      ]
+     }
+    ],
+    "row_group_identifier_values": [
+     "JOB-0042",
+     "JOB-0043"
+    ],
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「注意事項」",
+     "表「table:1」"
+    ],
+    "text": "### 項目「JOB-0042」\n\n出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「注意事項」 / 項目「JOB-0042」\n\n項目: 「JOB-0042」\n\n内容: 「月初バッチ」",
+    "top_scope": "設計",
+    "vector_text": "サンプル運用手順書 注意事項\n列: 項目 | 内容\nJOB-0042 | 月初バッチ\nJOB-0043 | 月末バッチ"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:d2c3f954fb46c252932de92211bc830dcbc1408b",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:c21fc70c7e8ac83005fa048a",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "locator": {
+     "object_id": "heading:1",
+     "part": "word/document.xml",
+     "source_map": {
+      "level": 1,
+      "paragraph_index": 0
+     }
+    },
+    "logical_record_id": "logical-element:1057ff26014d59054b847787",
+    "next_chunk_id": "rag-chunk:44491661a83f07b817cd4e00",
+    "row_group": {
+     "chunk_ids": [
+      "rag-chunk:c21fc70c7e8ac83005fa048a",
+      "rag-chunk:44491661a83f07b817cd4e00"
+     ],
+     "locator": {
+      "object_id": "heading:1",
+      "part": "word/document.xml",
+      "source_map": {
+       "level": 1,
+       "paragraph_index": 0
+      }
+     },
+     "rows": 2
+    },
+    "row_group_identifier_rows": [
+     {
+      "chunk_id": "rag-chunk:44491661a83f07b817cd4e00",
+      "values": [
+       "JOB-0042"
+      ]
+     }
+    ],
+    "row_group_identifier_values": [
+     "JOB-0042"
+    ],
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」"
+    ],
+    "text": "## 文書「サンプル運用手順書」\n\n出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」\n見出し: 「サンプル運用手順書」",
+    "top_scope": "設計",
+    "vector_text": "## 文書「サンプル運用手順書」\n\n出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」\n見出し: 「サンプル運用手順書」\n本文: 「この手順書は架空のサンプルです。処理番号 JOB-0042 を月初に実行します。」"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:d3658f433e12e5b5b73802ca2b1b113a76d14aea",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:f93e12e030e251522533db36",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0036",
+     "ITM-002"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A37"
+    },
+    "logical_record_id": "context-record:a60ee857f8fe0595595fb0e0",
+    "next_chunk_id": "rag-chunk:516b8ade649ba05af1ac4d52",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:2670961a0634514f8b172766",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-002」 / 受注番号「ORD-0036」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-002」、受注番号「ORD-0036」\n\n受注番号: 「ORD-0036」\n\n品目コード: 「ITM-002」\n\n数量: 「108」\n\n単価: 「280」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:d6bbefbd02aa9d7baf93156fb1a23af716b41626",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:7c1781e7698b2c1b8bda49dc",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0005",
+     "ITM-006"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A6"
+    },
+    "logical_record_id": "context-record:be2e86224ab5ada5a8e23b24",
+    "next_chunk_id": "rag-chunk:fdd8a1cf38a76066f32cd88f",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:06383570f7b8d9d7aacd0274",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-006」 / 受注番号「ORD-0005」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-006」、受注番号「ORD-0005」\n\n受注番号: 「ORD-0005」\n\n品目コード: 「ITM-006」\n\n数量: 「15」\n\n単価: 「125」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:e57f8c5894a9745ef8c168ae5c3fd7afea756436",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:2c3edec3a90306116f531431",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0027",
+     "ITM-007"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A28"
+    },
+    "logical_record_id": "context-record:adadd384117dae0d7e900aa9",
+    "next_chunk_id": "rag-chunk:5fbfd80c4e3e2d67c09050af",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:0eea261debeea9d2c0efbc61",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-007」 / 受注番号「ORD-0027」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-007」、受注番号「ORD-0027」\n\n受注番号: 「ORD-0027」\n\n品目コード: 「ITM-007」\n\n数量: 「81」\n\n単価: 「235」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:e605018aa51c0d28ddbab63fd3d411fcdc080bf7",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:53c47352ad0ea0a9b3103c70",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0040",
+     "ITM-006"
+    ],
+    "labels": [
+     "保留"
+    ],
+    "locator": {
+     "cell_range": "A41"
+    },
+    "logical_record_id": "context-record:80949561e43a9ac288c0ce11",
+    "next_chunk_id": "rag-chunk:af647b75ffdfa7f425c05b40",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:1e9ed51ade1174d884a0bdb0",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-006」 / 受注番号「ORD-0040」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-006」、受注番号「ORD-0040」\n\n受注番号: 「ORD-0040」\n\n品目コード: 「ITM-006」\n\n数量: 「120」\n\n単価: 「300」\n\n状態: 「保留」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:e84bdef21c568a78be9885552e80388f977ba93b",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:3d4dfdf67aa46682dade346b",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0009",
+     "ITM-003"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A10"
+    },
+    "logical_record_id": "context-record:6edf1dab732615c67166a8eb",
+    "next_chunk_id": "rag-chunk:f8d12a8674eea847465c29cf",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:4e0388dcb63b9171f31c3e1a",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-003」 / 受注番号「ORD-0009」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-003」、受注番号「ORD-0009」\n\n受注番号: 「ORD-0009」\n\n品目コード: 「ITM-003」\n\n数量: 「27」\n\n単価: 「145」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:e98b3362cd45c2e39a51e55dee98576cd5c36d28",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:1c16e24b74d97699653fe1d5",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "identifier_values": [
+     "ITM-003"
+    ],
+    "locator": {
+     "object_id": "para:4",
+     "part": "word/document.xml",
+     "source_map": {
+      "paragraph_index": 5
+     }
+    },
+    "logical_record_id": "logical-element:19010254495b3ea4a903a94c",
+    "next_chunk_id": "rag-chunk:2e6e74cc417c0db7d327adf1",
+    "previous_chunk_id": "rag-chunk:2d01717d82b4f5705f6ab727",
+    "row_group_head_chunk_id": "rag-chunk:e0382dec40ca02592c63bb19",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「手順」"
+    ],
+    "text": "出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「手順」\n本文: 「手順3: 項目 ITM-003 の確認を行い、結果を記録する。」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:ef91e2252db163f7e0c5fc5672aa061727c1247d",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:69faa3007c7f0e39c8769275",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0045",
+     "ITM-004"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A46"
+    },
+    "logical_record_id": "context-record:d3ac251e7012a756b14af9ff",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:09e623a1036b8098bc673fd2",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:af647b75ffdfa7f425c05b40",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-004」 / 受注番号「ORD-0045」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-004」、受注番号「ORD-0045」\n\n受注番号: 「ORD-0045」\n\n品目コード: 「ITM-004」\n\n数量: 「135」\n\n単価: 「325」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:efbc319a9477fc8afc6d3b1f9999385c76d31fd3",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:7c5a97dfaaaa7bbfc87378bd",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0031",
+     "ITM-004"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A32"
+    },
+    "logical_record_id": "context-record:3a7f6e56eea9af30dc9c1d64",
+    "next_chunk_id": "rag-chunk:7dd79e1b5d344a9dca8f19b0",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:00511297f153a0ec65500139",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-004」 / 受注番号「ORD-0031」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-004」、受注番号「ORD-0031」\n\n受注番号: 「ORD-0031」\n\n品目コード: 「ITM-004」\n\n数量: 「93」\n\n単価: 「255」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:f9b89318cfaffb20781c2320eaeda3b4b816a853",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:f7b914352083577882905452",
+    "doc_id": "設計/運用手順書.docx",
+    "ext": ".docx",
+    "identifier_values": [
+     "ITM-005"
+    ],
+    "locator": {
+     "object_id": "para:6",
+     "part": "word/document.xml",
+     "source_map": {
+      "paragraph_index": 7
+     }
+    },
+    "logical_record_id": "logical-element:39a960ae34aa4fdb043858e9",
+    "next_chunk_id": "rag-chunk:2edda7a99d81bff8ace5153a",
+    "previous_chunk_id": "rag-chunk:2e6e74cc417c0db7d327adf1",
+    "row_group_head_chunk_id": "rag-chunk:e0382dec40ca02592c63bb19",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "文書「サンプル運用手順書」",
+     "節「手順」"
+    ],
+    "text": "出所: 原本「運用手順書.docx」 / 文書「サンプル運用手順書」 / 節「手順」\n本文: 「手順5: 項目 ITM-005 の確認を行い、結果を記録する。」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:fbf825fb763758666c04a07f62cb9ec13cace78e",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:59da24f0cf562c5afa5fdea3",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0025",
+     "ITM-005"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A26"
+    },
+    "logical_record_id": "context-record:634ae0987b39f7138e3786c5",
+    "next_chunk_id": "rag-chunk:0eea261debeea9d2c0efbc61",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:8079586325a08d35614eca51",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:7bd7c80757058ac5b3f0fe0b",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-005」 / 受注番号「ORD-0025」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-005」、受注番号「ORD-0025」\n\n受注番号: 「ORD-0025」\n\n品目コード: 「ITM-005」\n\n数量: 「75」\n\n単価: 「225」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "ragchunk:ff2614601c7f71c0cb79840445d3df2382ab71e9",
+   "doc": {
+    "branch": "office",
+    "chunk_id": "rag-chunk:f8d12a8674eea847465c29cf",
+    "doc_id": "設計/受注一覧.xlsx",
+    "ext": ".xlsx",
+    "identifier_values": [
+     "ORD-0010",
+     "ITM-004"
+    ],
+    "labels": [
+     "確定"
+    ],
+    "locator": {
+     "cell_range": "A11"
+    },
+    "logical_record_id": "context-record:2e3da4f806c1e90db2dd08d8",
+    "next_chunk_id": "rag-chunk:e32733ed23ec609a7959518e",
+    "parent_id": "context-region:bf45c11aeb8299ac7a749320",
+    "previous_chunk_id": "rag-chunk:3d4dfdf67aa46682dade346b",
+    "region_context": "受注一覧",
+    "row_group_head_chunk_id": "rag-chunk:1eb2b8d573ef035ce4e590bb",
+    "scopes": [
+     "設計"
+    ],
+    "section_path": [
+     "シート「受注一覧」"
+    ],
+    "text": "### 品目コード「ITM-004」 / 受注番号「ORD-0010」\n\n出所: 原本「受注一覧.xlsx」 / シート「受注一覧」 / 品目コード「ITM-004」、受注番号「ORD-0010」\n\n受注番号: 「ORD-0010」\n\n品目コード: 「ITM-004」\n\n数量: 「30」\n\n単価: 「150」\n\n状態: 「確定」",
+    "top_scope": "設計"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "メモ/短いメモ.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "メモ/短いメモ.md",
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "メモ"
+    ],
+    "text": "# 短いメモ\n\n月次の確認は処理番号 JOB-0042 を使う。",
+    "top_scope": "メモ"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "メモ/長い手順メモ.md#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "メモ/長い手順メモ.md",
+    "ext": ".md",
+    "line": 1,
+    "scopes": [
+     "メモ"
+    ],
+    "text": "# 架空の運用メモ\n\n手順1: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4001 の結果を記録する。\n手順2: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4002 の結果を記録する。\n手順3: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4003 の結果を記録する。\n手順4: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4004 の結果を記録する。\n手順5: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4005 の結果を記録する。\n手順6: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4006 の結果を記録する。\n手順7: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4007 の結果を記録する。\n手順8: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4008 の結果を記録する。\n手順9: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4009 の結果を記録する。\n手順10: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4010 の結果を記録する。\n手順11: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4011 の結果を記録する。\n手順12: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4012 の結果を記録する。\n手順13: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4013 の結果を記録する。\n手順14: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4014 の結果を記録する。\n手順15: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4015 の結果を記録する。\n手順16: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4016 の結果を記録する。\n手順17: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4017 の結果を記録する。\n手順18: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4018 の結果を記録する。\n手順19: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4019 の結果を記録する。\n手順20: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4020 の結果を記録する。\n手順21: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4021 の結果を記録する。\n手順22: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4022 の結果を記録する。\n手順23: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4023 の結果を記録する。\n手順24: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4024 の結果を記録する。\n手順25: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4025 の結果を記録する。\n手順26: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4026 の結果を記録する。\n手順27: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4027 の結果を記録する。\n手順28: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4028 の結果を記録する。\n手順29: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4029 の結果を記録する。\n手順30: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4030 の結果を記録する。\n手順31: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4031 の結果を記録する。\n手順32: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4032 の結果を記録する。\n手順33: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4033 の結果を記録する。\n手順34: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4034 の結果を記録する。\n手順35: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4035 の結果を記録する。\n手順36: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4036 の結果を記録する。\n手順37: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4037 の結果を記録する。\n手順38: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4038 の結果を記録する。",
+    "top_scope": "メモ"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "メモ/長い手順メモ.md#41",
+   "doc": {
+    "branch": "office",
+    "doc_id": "メモ/長い手順メモ.md",
+    "ext": ".md",
+    "line": 41,
+    "scopes": [
+     "メモ"
+    ],
+    "text": "手順39: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4039 の結果を記録する。\n手順40: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4040 の結果を記録する。\n手順41: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4041 の結果を記録する。\n手順42: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4042 の結果を記録する。\n手順43: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4043 の結果を記録する。\n手順44: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4044 の結果を記録する。\n手順45: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4045 の結果を記録する。\n手順46: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4046 の結果を記録する。\n手順47: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4047 の結果を記録する。\n手順48: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4048 の結果を記録する。\n手順49: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4049 の結果を記録する。\n手順50: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4050 の結果を記録する。\n手順51: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4051 の結果を記録する。\n手順52: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4052 の結果を記録する。\n手順53: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4053 の結果を記録する。\n手順54: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4054 の結果を記録する。\n手順55: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4055 の結果を記録する。\n手順56: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4056 の結果を記録する。\n手順57: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4057 の結果を記録する。\n手順58: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4058 の結果を記録する。\n手順59: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4059 の結果を記録する。\n手順60: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4060 の結果を記録する。\n手順61: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4061 の結果を記録する。\n手順62: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4062 の結果を記録する。\n手順63: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4063 の結果を記録する。\n手順64: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4064 の結果を記録する。\n手順65: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4065 の結果を記録する。\n手順66: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4066 の結果を記録する。\n手順67: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4067 の結果を記録する。\n手順68: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4068 の結果を記録する。\n手順69: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4069 の結果を記録する。\n手順70: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4070 の結果を記録する。\n手順71: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4071 の結果を記録する。\n手順72: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4072 の結果を記録する。\n手順73: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4073 の結果を記録する。\n手順74: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4074 の結果を記録する。\n手順75: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4075 の結果を記録する。\n手順76: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4076 の結果を記録する。\n手順77: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4077 の結果を記録する。\n手順78: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4078 の結果を記録する。",
+    "top_scope": "メモ"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  },
+  {
+   "_id": "メモ/長い手順メモ.md#81",
+   "doc": {
+    "branch": "office",
+    "doc_id": "メモ/長い手順メモ.md",
+    "ext": ".md",
+    "line": 81,
+    "scopes": [
+     "メモ"
+    ],
+    "text": "手順79: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4079 の結果を記録する。\n手順80: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4080 の結果を記録する。\n手順81: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4081 の結果を記録する。\n手順82: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4082 の結果を記録する。\n手順83: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4083 の結果を記録する。\n手順84: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4084 の結果を記録する。\n手順85: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4085 の結果を記録する。\n手順86: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4086 の結果を記録する。\n手順87: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4087 の結果を記録する。\n手順88: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4088 の結果を記録する。\n手順89: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4089 の結果を記録する。\n手順90: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4090 の結果を記録する。\n手順91: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4091 の結果を記録する。\n手順92: 品目 ITM-002 の在庫を確認し、処理番号 JOB-4092 の結果を記録する。\n手順93: 品目 ITM-003 の在庫を確認し、処理番号 JOB-4093 の結果を記録する。\n手順94: 品目 ITM-004 の在庫を確認し、処理番号 JOB-4094 の結果を記録する。\n手順95: 品目 ITM-005 の在庫を確認し、処理番号 JOB-4095 の結果を記録する。\n手順96: 品目 ITM-006 の在庫を確認し、処理番号 JOB-4096 の結果を記録する。\n手順97: 品目 ITM-007 の在庫を確認し、処理番号 JOB-4097 の結果を記録する。\n手順98: 品目 ITM-008 の在庫を確認し、処理番号 JOB-4098 の結果を記録する。\n手順99: 品目 ITM-000 の在庫を確認し、処理番号 JOB-4099 の結果を記録する。\n手順100: 品目 ITM-001 の在庫を確認し、処理番号 JOB-4100 の結果を記録する。",
+    "top_scope": "メモ"
+   },
+   "index": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_bulk"
+  }
+ ],
+ "embed_metrics_available": false,
+ "requests": [
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-golden_es-9c455a1089"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-golden_es-9c455a1089*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-golden_es-9c455a1089*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "body": {
+    "mappings": {
+     "_meta": {
+      "analyzer_config_sig": "<SIG>",
+      "arms_sig": "<SIG>",
+      "human_md_sig": "<SIG>",
+      "mapping_version": "15",
+      "source_excluded": true,
+      "world_id": "golden_es"
+     },
+     "properties": {
+      "branch": {
+       "type": "keyword"
+      },
+      "chunk_id": {
+       "type": "keyword"
+      },
+      "confidence": {
+       "type": "float"
+      },
+      "doc_id": {
+       "type": "keyword"
+      },
+      "ext": {
+       "type": "keyword"
+      },
+      "extraction_method": {
+       "type": "keyword"
+      },
+      "has_conflicts": {
+       "type": "boolean"
+      },
+      "identifier_values": {
+       "type": "keyword"
+      },
+      "importance": {
+       "type": "keyword"
+      },
+      "importance_reason": {
+       "index": false,
+       "type": "keyword"
+      },
+      "labels": {
+       "analyzer": "kuromoji",
+       "type": "text"
+      },
+      "line": {
+       "type": "integer"
+      },
+      "locator": {
+       "enabled": false,
+       "type": "object"
+      },
+      "logical_record_id": {
+       "type": "keyword"
+      },
+      "next_chunk_id": {
+       "type": "keyword"
+      },
+      "parent_id": {
+       "type": "keyword"
+      },
+      "previous_chunk_id": {
+       "type": "keyword"
+      },
+      "record_identity_values": {
+       "type": "keyword"
+      },
+      "region_context": {
+       "analyzer": "kuromoji",
+       "type": "text"
+      },
+      "row_group": {
+       "enabled": false,
+       "type": "object"
+      },
+      "row_group_head_chunk_id": {
+       "type": "keyword"
+      },
+      "row_group_identifier_rows": {
+       "enabled": false,
+       "type": "object"
+      },
+      "row_group_identifier_values": {
+       "type": "keyword"
+      },
+      "scopes": {
+       "type": "keyword"
+      },
+      "section_path": {
+       "type": "keyword"
+      },
+      "text": {
+       "analyzer": "kuromoji",
+       "type": "text"
+      },
+      "top_scope": {
+       "type": "keyword"
+      },
+      "vector_status": {
+       "type": "keyword"
+      },
+      "vector_text": {
+       "index": false,
+       "type": "text"
+      }
+     }
+    },
+    "settings": {
+     "index": {
+      "refresh_interval": "-1"
+     }
+    }
+   },
+   "method": "PUT",
+   "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>"
+  },
+  {
+   "body": {
+    "index": {
+     "refresh_interval": null
+    }
+   },
+   "method": "PUT",
+   "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_settings"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_count"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_mapping"
+  },
+  {
+   "body": {
+    "_meta": {
+     "analyzer_config_sig": "<SIG>",
+     "arms_sig": "<SIG>",
+     "content_sig": "golden-content-sig",
+     "doc_count": 63,
+     "human_md_sig": "<SIG>",
+     "ingest_no": 1,
+     "mapping_version": "15",
+     "settings_sig": "44136fa355b3678a",
+     "source_excluded": true,
+     "world_id": "golden_es"
+    }
+   },
+   "method": "PUT",
+   "path": "/sherpa-kb-golden_es-9c455a1089-g<GEN>/_mapping"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-golden_es-9c455a1089"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-golden_es-9c455a1089*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "body": {
+    "actions": [
+     {
+      "add": {
+       "alias": "sherpa-kb-golden_es-9c455a1089",
+       "index": "sherpa-kb-golden_es-9c455a1089-g<GEN>"
+      }
+     }
+    ]
+   },
+   "method": "POST",
+   "path": "/_aliases"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-golden_es-9c455a1089"
+  }
+ ],
+ "result": {
+  "available": true,
+  "chunks": 63,
+  "embedded": 0,
+  "indexed": 4,
+  "rag_degraded": 0,
+  "reused": 0,
+  "vectors": false
+ },
+ "stray": []
+}

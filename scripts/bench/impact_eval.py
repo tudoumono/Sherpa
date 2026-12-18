@@ -4,12 +4,12 @@ import json, resource, subprocess, sys, time
 from collections import defaultdict
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from sherpa.ingest import world_graph
+from sherpa.ingest import graph
 corpus = Path(sys.argv[1]); label = sys.argv[2]; out_dir = Path(sys.argv[3])
 gold = json.loads((corpus / "gold.json").read_text(encoding="utf-8"))
 def cpu(): r = resource.getrusage(resource.RUSAGE_SELF); return r.ru_utime + r.ru_stime
 t0, c0 = time.monotonic(), cpu()
-nodes, edges, flags = world_graph.build_world(corpus, "bench")
+nodes, edges, flags = graph.build_world(corpus, "bench")
 build_wall, build_cpu = time.monotonic() - t0, cpu() - c0
 by_cid = {n["cid"]: n for n in nodes}
 IMPACT = {"COPIES", "CONTAINS", "INVOKES", "ACCESSES"}

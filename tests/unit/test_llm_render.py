@@ -11,7 +11,7 @@ import json
 import pytest
 
 from sherpa import json_io, llm, metering, store, worlds
-from sherpa.ingest import evidence_render, graph_extract, llm_render
+from sherpa.ingest import graph_extract, llm_render; from sherpa.ingest.rag_render import figure_records
 from sherpa.store import usage_events as ue
 
 CFG = {"provider": "openai", "model": "gpt-5.5"}
@@ -38,7 +38,7 @@ def _isolate(monkeypatch, tmp_path, world: str = "v1") -> str:
 
 
 def _build_markdown(records: list[tuple]) -> str:
-    """`evidence_render._markdown()` と同じ組み立てで rag.md を作る
+    """`rag_render.finalize._markdown()` と同じ組み立てで rag.md を作る
     （`chunk_id, section, key_heading, body, region` のタプル列）。"""
     lines = ["# AI検索用文書", "", "原本: a.xlsx", "変換プロファイル: p1 / evidence-rag-renderer-v1alpha9", ""]
     last_section = None
@@ -477,10 +477,10 @@ def test_run_world_pass_without_metering_restored_records_nothing(monkeypatch, t
 
 
 def test_flow_diagram_record_is_never_llm_formatted():
-    # Mermaid（決定的成果物）は成形対象外。マーカーは evidence_render と同一 literal。
+    # Mermaid（決定的成果物）は成形対象外。マーカーは rag_render と同一 literal。
     L = llm_render
-    assert L._FLOW_DIAGRAM_BODY_MARKER == evidence_render.FLOW_DIAGRAM_BODY_MARKER
-    body = evidence_render.FLOW_DIAGRAM_BODY_MARKER + "\n出所: 原本「a.xlsx」\n```mermaid\nflowchart TD\n```"
+    assert L._FLOW_DIAGRAM_BODY_MARKER == figure_records.FLOW_DIAGRAM_BODY_MARKER
+    body = figure_records.FLOW_DIAGRAM_BODY_MARKER + "\n出所: 原本「a.xlsx」\n```mermaid\nflowchart TD\n```"
     assert L._is_machine_artifact_body(body)
     assert L._is_machine_artifact_body(L._AI_OBSERVATION_BODY_MARKER + " x")
     assert not L._is_machine_artifact_body("通常のレコード本文")

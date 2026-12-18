@@ -169,8 +169,8 @@ def test_effective_layer_none_scope_meta_is_safe():
 
 def test_scope_with_layer_default_when_scope_meta_is_none():
     sm = L.scope_with_layer(None, world="w1", lens="qa")
-    assert sm == {"world": "w1", "scope_paths": [], "source": "all", "layer": "both",
-                 "layer_applied": True}
+    assert sm == {"world": "w1", "scope_paths": [], "source": "none", "layer": "both",
+                 "layer_applied": True}   # 範囲の記録が無いときは未選択
 
 
 def test_scope_with_layer_preserves_existing_fields_and_adds_layer_applied():

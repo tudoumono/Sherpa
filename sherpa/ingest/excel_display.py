@@ -443,7 +443,12 @@ def _cell_position(coordinate: str) -> tuple[int, int]:
 def _iter_cell_metadata(
     path: str | Path, targets: dict[str, set[str]],
 ) -> Iterator[tuple[tuple[str, str], dict[str, Any]]]:
-    """`extract_cell_metadata` と同じ内容を、セルごとに（シート名・座標の昇順で）返す。全セル分の辞書を持たずに済む。"""
+    """対象セルの 10 項目契約を、セルごとに（シート名・座標の昇順で）返す。targets は ``{sheet: {A1, ...}}``。全セル分の辞書を持たずに済む。
+
+    ① OOXML から原値・数式を読む ② 値ブック（data_only=True）を 1 冊だけ読み、書式・型付き値・表示値を決める。
+    数式ブック（data_only=False）が要るのは、OOXML 直読で式が空の共有数式の従属セルと、座標の無いセルを持つシートの未解決セルだけで、
+    その値だけを読み取り専用で読む（式の無いセルの値は 2 冊で同じ）。
+    """
     source = Path(path)
     normalized_targets = {
         sheet: {coordinate.upper() for coordinate in coordinates if _CELL_REF_RE.fullmatch(coordinate.upper())}
@@ -509,16 +514,6 @@ def _iter_cell_metadata(
                 }
     finally:
         wb_values.close()
-
-
-def extract_cell_metadata(path: str | Path, targets: dict[str, set[str]]) -> dict[tuple[str, str], dict[str, Any]]:
-    """対象セルの 10 項目契約を返す。targets は ``{sheet: {A1, ...}}``。
-
-    ① OOXML から原値・数式を読む ② 値ブック（data_only=True）を 1 冊だけ読み、書式・型付き値・表示値を決める。
-    数式ブック（data_only=False）が要るのは、OOXML 直読で式が空の共有数式の従属セルと、座標の無いセルを持つシートの未解決セルだけで、
-    その値だけを読み取り専用で読む（式の無いセルの値は 2 冊で同じ）。
-    """
-    return dict(_iter_cell_metadata(path, targets))
 
 
 @relaxed_gc

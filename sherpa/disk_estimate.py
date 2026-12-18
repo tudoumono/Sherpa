@@ -18,10 +18,10 @@ import threading
 import time
 import zipfile
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
-from . import es_index, log_setup, scope_infer, store, worlds
-from .ingest import office_md, text_kind
+from . import es_publish, log_setup, scope_infer, store, worlds; from .es import indices
+from .ingest import text_kind; from .ingest.derived import base, ocr_routes
 from .ingest.analyzers import registry as analyzer_registry
 from .ingest.archive_extract import archive_kind
 from .ingest.ooxml import word as ooxml_word
@@ -48,7 +48,7 @@ _CONV_CACHE_OVERHEAD = 0.02
 # 取り込み中は一時的な写し（recovery source）で膨らむので終わった後の 1.5 倍で見る。
 # 埋め込みキャッシュ（SQLite）は 1 次元 1B ＋ 1 行ぶんの固定分。
 _ES_VECTOR_BYTES_PER_DIM = 3.5
-_ES_PEAK_FACTOR = 1.5
+_ES_PEAK_FACTOR = es_publish.ES_PEAK_FACTOR
 _EMBED_CACHE_BYTES_PER_DIM = 1
 _EMBED_CACHE_ROW_BYTES = 700
 # 埋め込みの次元を設定から読めないときの値（OpenAI の既定次元＝最大側）。
@@ -110,6 +110,7 @@ _STUCK_GRACE_SEC = 60
 # 数え終えた結果を覚えておく時間（秒）。
 _RESULT_TTL_SEC = 300
 _FAILED_RETRY_SEC = 10
+_MAX_RUNNING = 2  # 同時に数える場所の上限（超えた依頼は数え始めずに「数え中」を返し、画面の次の問い合わせで始める）
 
 
 @dataclass(frozen=True)
@@ -498,14 +499,14 @@ def family_of(rel: str, source_ext: frozenset, text_ext: frozenset) -> str:
     """原本の種類（係数の族）。拡張子だけで決める（中身は読まない）。"""
     if archive_kind(rel):
         return "archive"
-    ext = PurePosixPath(rel).suffix.lower()
+    ext = os.path.splitext(rel.rpartition("/")[2])[1].lower()   # 守ること: 1 件ごとにパスの部品（PurePosixPath）を作らない
     if ext == ".pdf":
         return "pdf"
     if ext in _OOXML:
         return _OOXML[ext]
-    if ext in office_md.LEGACY_OFFICE_EXT:
+    if ext in base.LEGACY_OFFICE_EXT:
         return "legacy"
-    if ext in office_md.RASTER_EVIDENCE_EXT:
+    if ext in base.RASTER_EVIDENCE_EXT:
         return "image"
     if ext in source_ext:
         return "source"
@@ -535,7 +536,8 @@ def count_sources(root, *, manifest: dict | None = None, deadline: float | None 
     ① 取り込みと同じ歩き方（`scope_infer.safe_files`）で列挙する ② 種類別に件数と大きさを足す
     ③ docx／xlsx／pptx は ZIP の中の XML を軽く数えて派生物とチャンクの見積もりを添える（`measure_ooxml`・時間の上限つき）
     ④ `manifest`（前回取り込みの明細）があれば、無いもの・値が違うものを「追加・変更分」にも足す。
-    原本には書かない。
+    ⑤ 走査を終えたら、明細にあって見つからなかった件数（明細の件数－見つかった件数）を「消えた分」にする（列挙は同じ原本を 2 回出さない）。
+    原本には書かない。パスは 1 件ずつ見て持ち続けない。
     """
     source_ext, text_ext = _family_sets()
     total, delta = _new_counts(), _new_counts()
@@ -543,7 +545,7 @@ def count_sources(root, *, manifest: dict | None = None, deadline: float | None 
     measure_until = started + _MEASURE_BUDGET_SEC
     if deadline is not None:
         measure_until = min(measure_until, started + max(0.0, deadline - started) / 2)
-    n = 0
+    n = known = 0
     for rp, rel in scope_infer.safe_files(root, deadline=deadline):
         try:
             st = rp.stat()
@@ -553,6 +555,7 @@ def count_sources(root, *, manifest: dict | None = None, deadline: float | None 
         changed = False
         if manifest is not None:
             prev = manifest.get(rel)
+            known += prev is not None
             changed = prev is None or list(prev) != [st.st_mtime_ns, st.st_ctime_ns, st.st_size]
         est = None
         # 更新で変わっていないファイルは数えない（足すのは追加・変更ぶんだけ。ES は今の実測と比べる）。
@@ -566,21 +569,37 @@ def count_sources(root, *, manifest: dict | None = None, deadline: float | None 
             progress(n)
     if progress is not None:
         progress(n)
+    if manifest is not None and (deadline is None or time.monotonic() < deadline):
+        delta["removed"] = len(manifest) - known  # 消えた原本だけでも索引は全部作り直す
     return total, delta
 
 
 # ---- 必要量の計算 ----
 
-def _embed_dim() -> int:
-    """埋め込みの次元。無効なら 0。設定を読めないときは最大側。"""
+def _embed_dim(world_id: str | None = None) -> tuple[int, bool]:
+    """`(埋め込みの次元, 次元が分かっているか)`。無効なら `(0, True)`。
+    設定を読めない・設定済みの Ollama で次元を測れないときは、索引のメタの保存値、無ければ最大側で見て「分かっていない」を返す（0 にしない）。
+    """
     if os.environ.get("SHERPA_DISABLE_EMBED"):
-        return 0
+        return 0, True
     try:
         from . import embeddings
         cfg = embeddings.cfg()
     except Exception:
-        return _DEFAULT_EMBED_DIM
-    return int(cfg["dim"]) if cfg else 0
+        return _DEFAULT_EMBED_DIM, False
+    if not cfg:
+        return 0, True
+    if cfg.get("dim") is not None:
+        return int(cfg["dim"]), True
+    try:
+        meta = (indices._index_meta(world_id) or {}) if world_id else {}
+    except Exception:
+        meta = {}
+    same_model = meta.get("embed_provider") == cfg.get("provider") and meta.get("embed_model") == cfg.get("model")
+    stored = meta.get("dim") if same_model else None
+    if isinstance(stored, int) and not isinstance(stored, bool) and stored > 0:
+        return stored, True
+    return embeddings.EMBED_DIM_MAX, False  # 必要量を少なく見積もらない
 
 
 def _family_needs(counts: dict, dim: int) -> dict:
@@ -618,7 +637,7 @@ def _family_needs(counts: dict, dim: int) -> dict:
             need["ocr"] += mb * _OCR_PDF_BYTES_PER_MB
     need["derived"] += files * _DERIVED_ALL_FILE_BYTES
     need["derived"] *= 1 + _CONV_CACHE_OVERHEAD
-    if not office_md.ocr_enabled():
+    if not ocr_routes.ocr_enabled():
         need["ocr"] = 0.0
     return need
 
@@ -646,6 +665,7 @@ def compute_needs(total: dict, delta: dict | None, *, mode: str, dim: int, linke
     更新: 今使っている分は空きに含まれているので足さない。足すのは、追加・変更ぶんの新しい派生物
     （変換のキャッシュが派生物とリンクしていなければ全ぶん）・追加・変更ぶんの埋め込み・グラフ・OCR、
     ES は作り直し中に新旧 2 世代が並ぶので新しい 1 世代ぶん（今の実測が詰めた後の大きさなので、取り込み中の最大に直して比べる）。
+    グラフは全体を新しい世代に書いてから古い世代を消すので、全ファイルぶん。
     """
     peak = 1.0 if settled else _ES_PEAK_FACTOR
     if mode == "register" or delta is None:
@@ -655,14 +675,14 @@ def compute_needs(total: dict, delta: dict | None, *, mode: str, dim: int, linke
         need["logs"] = _logs_need(_file_total(total), log_bytes)
         need["tmp"] = _tmp_need(total)
         return {k: int(math.ceil(v)) for k, v in need.items()}
-    changed = _file_total(delta)
+    changed = _file_total(delta) + int(delta.get("removed") or 0)
     full = _family_needs(total, dim)
     part = _family_needs(delta, dim)
     need = {
         "derived": part["derived"] if linked else full["derived"],
         "embed": part["embed"],
         "es": max(full["es"], float(es_actual or 0)) * peak if changed else 0.0,
-        "neo4j": part["neo4j"] + (_NEO4J_FIXED_UPDATE if changed else 0),
+        "neo4j": full["neo4j"] + _NEO4J_FIXED_UPDATE if changed else 0.0,
         "ocr": part["ocr"],
         "logs": _logs_need(changed, log_bytes) if changed else 0.0,
         "tmp": _tmp_need(delta) if changed else 0.0,
@@ -736,7 +756,7 @@ def docker_filesystems() -> tuple[Fs, Fs]:
     neo_mp = _docker_mountpoint(f"{proj}_neo4j")
     es_fs = _fs_of_exact(es_mp) if es_mp else None
     if es_fs is None:
-        st = es_index.fs_stats()
+        st = indices.fs_stats()
         es_fs = Fs(("es",), st["free"], st["total"]) if st else Fs(None, reason="全文検索の仕組みに問い合わせられません")
     neo_fs = _fs_of_exact(neo_mp) if neo_mp else None
     if neo_fs is None:
@@ -805,9 +825,10 @@ def judge(need: int, free: int) -> str:
     return "ok"
 
 
-def assess(needs: dict, fss: dict[str, Fs], es_settled: int | None = None) -> dict:
+def assess(needs: dict, fss: dict[str, Fs], es_settled: int | None = None, es_old: int | None = None) -> dict:
     """置き場ごとの必要量（ES は取り込み中の最大）を、同じファイルシステム同士で合算して空きと比べる。
-    `es_settled` は ES が取り込みの終わりに詰まった後の大きさ（画面に添えるだけで判定には使わない）。
+    ES の置き場は実行時の確かめと同じ `es_publish.space_need`（`es_old`＝今の索引の大きさ）で、埋め込みキャッシュだけの置き場は
+    増分に途中で止める下限を足して見る。`es_settled` は ES が取り込みの終わりに詰まった後の大きさ（画面に添えるだけで判定には使わない）。
     """
     groups: dict = {}
     for place in PLACES:
@@ -821,7 +842,12 @@ def assess(needs: dict, fss: dict[str, Fs], es_settled: int | None = None) -> di
         places = [p for p in g["places"] if needs.get(p, 0) > 0]
         if not places:
             continue
-        need = sum(needs[p] for p in places)
+        grow = sum(needs[p] for p in places)
+        need = grow
+        if "es" in places:
+            need = es_publish.space_need(es_old or 0, needs["es"], other_bytes=grow - needs["es"])
+        elif "embed" in places:
+            need = grow + es_publish.MIN_FREE_BYTES
         names = "・".join(PLACE_LABELS[p] for p in places)
         if fs.key is None:
             lines.append({"status": "unknown", "label": names, "need_bytes": need, "free_bytes": None,
@@ -830,9 +856,11 @@ def assess(needs: dict, fss: dict[str, Fs], es_settled: int | None = None) -> di
             continue
         status = judge(need, fs.free)
         note = ""
-        if status == "ok" and "es" in places and fs.total and (fs.total - fs.free + need) / fs.total >= ES_WATERMARK:
+        if need > grow:
+            note = f"。途中で止めないための空き {fmt_bytes(es_publish.MIN_FREE_BYTES)} を含みます"
+        if status == "ok" and "es" in places and fs.total and (fs.total - fs.free + grow) / fs.total >= ES_WATERMARK:
             status = "tight"
-            note = "。全文検索は使用率が9割を超えると新しい索引を作れなくなります"
+            note += "。全文検索は使用率が9割を超えると新しい索引を作れなくなります"
         if "es" in places and es_settled:
             note += f"。全文検索の索引は取り込みが終わると約{fmt_bytes(es_settled)}に詰まります"
         verdict = {"ok": "足ります", "tight": "余裕が少ない見込みです", "short": "足りない見込みです"}[status]
@@ -873,23 +901,26 @@ def estimate_now(root: str, world_id: str | None, *, progress=None, deadline: fl
         manifest = row.get("last_manifest") or {}
     total, delta = count_sources(root, manifest=manifest, deadline=deadline, progress=progress)
     # 更新の足場: 今の ES の実測・キャッシュのリンク状況
-    es_actual = es_index.store_bytes(world_id) if world_id else None
+    es_actual = indices.store_bytes(world_id) if world_id else None
     linked = conv_cache_linked(world_id) if world_id else True
-    needs = compute_needs(total, delta if world_id else None, mode=mode, dim=_embed_dim(), linked=linked,
+    dim, dim_known = _embed_dim(world_id)
+    needs = compute_needs(total, delta if world_id else None, mode=mode, dim=dim, linked=linked,
                           es_actual=es_actual, log_bytes=_log_bytes())
     fss = place_filesystems(world_id or "_new")
-    settled = compute_needs(total, delta if world_id else None, mode=mode, dim=_embed_dim(), linked=linked,
+    settled = compute_needs(total, delta if world_id else None, mode=mode, dim=dim, linked=linked,
                             es_actual=es_actual, log_bytes=_log_bytes(), settled=True)
-    res = assess(needs, fss, es_settled=settled["es"])
+    res = assess(needs, fss, es_settled=settled["es"], es_old=es_actual)
     res["es_settled_bytes"] = settled["es"]
     changed = _file_total(delta) if world_id else None
+    removed = int(delta.get("removed") or 0) if world_id else 0
     res.update({
         "mode": mode,
         "files": _file_total(total),
         "bytes": sum(v[1] for v in total["families"].values()),
         "changed_files": changed,
         "needs": needs,
-        "unchanged": bool(world_id) and not changed,
+        "unchanged": bool(world_id) and not changed and not removed,
+        "embed_dim_known": dim_known,  # 偽のとき、ベクトルの分は最大側の次元で見た概算
     })
     return res
 
@@ -918,7 +949,8 @@ def _snapshot(job: _Job) -> dict:
 
 
 def request_estimate(root: str, world_id: str | None) -> dict:
-    """見積もりを始める（同じ場所を数え中ならそれに合流）。数え終えていればその結果を返す。何度呼んでもよい。"""
+    """見積もりを始める（同じ場所を数え中ならそれに合流・数えている場所が `_MAX_RUNNING` あれば始めずに「数え中」を返す）。
+    数え終えていればその結果を返す。何度呼んでもよい。"""
     key = f"{world_id or '-'}|{root}"
     now = time.monotonic()
     with _LOCK:
@@ -931,7 +963,10 @@ def request_estimate(root: str, world_id: str | None) -> dict:
         if job is not None and not job.finished and now - job.started > _WALK_DEADLINE_SEC + _STUCK_GRACE_SEC:
             job = None   # 1 回のシステムコールで止まった走査（応答しないマウント先）には合流し続けない
         if job is None:
-            job = _JOBS[key] = _Job(root=root, world_id=world_id, mode="update" if world_id else "register")
+            mode = "update" if world_id else "register"
+            if sum(not j.finished and now - j.started <= _WALK_DEADLINE_SEC + _STUCK_GRACE_SEC for j in _JOBS.values()) >= _MAX_RUNNING:
+                return {"state": "counting", "mode": mode, "scanned": 0}
+            job = _JOBS[key] = _Job(root=root, world_id=world_id, mode=mode)
             threading.Thread(target=_run, args=(key,), name="disk-estimate", daemon=True).start()
         return _snapshot(job)
 

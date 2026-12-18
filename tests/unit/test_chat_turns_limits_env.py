@@ -5,8 +5,8 @@
 `effective_limits()` は `store.get_system_settings()` を monkeypatch して DB 値あり／なし／不正／
 DB 不達／`None` 返り値の5パターンを検証する（`tests/unit/test_agentic_search.py` の BUDGET-1 段
 （settings > コード既定）テストと同型）。加えて、`effective_limits()`（DB 読み取りを伴いうる）が
-`chat_turns.start_turn` の `_REGISTRY_LOCK` 取得前に解決されること（ロック保持中に DB を
-読まないこと）をスレッドで固定する。
+`chat_turns.start_turn` が受付の lock（DB の advisory lock）を取る前に解決されること（lock を持ったまま
+設定を読まないこと）をスレッドで固定する。
 """
 from __future__ import annotations
 
@@ -74,19 +74,22 @@ def test_effective_limits_settings_none_return_falls_back(monkeypatch):
     assert CT.effective_limits() == (2, 8)
 
 
-# ===== start_turn: _REGISTRY_LOCK 保持中に DB を読まない（呼び出し順序）=====
+# ===== start_turn: 受付の lock を持ったまま設定を読まない（呼び出し順序）=====
 
-def test_start_turn_resolves_effective_limits_before_acquiring_registry_lock(monkeypatch):
-    """`effective_limits()`（キャッシュミス時に DB へ読みに行きうる）は `start_turn` が
-    `_REGISTRY_LOCK` を取得する**前**に解決される契約——DB 読み取りが詰まっている間も
-    `_REGISTRY_LOCK` は空いたままで、同じロックを取る `get_turn`/`list_running`/`stop_turn` を
-    待たせない（`conversation_factory()` を lock の外で呼ぶのと同じ「DB I/O をロック保持中に
-    行わない」原則の一部）。`store.get_system_settings` を意図的に足止めし、その間に
-    `_REGISTRY_LOCK` を非ブロッキングで取得できることを確認する。
-    """
+def test_start_turn_resolves_effective_limits_before_taking_the_admission_lock(monkeypatch):
+    """`effective_limits()`（DB へ読みに行きうる）は `start_turn` が受付の lock を取る**前**に解決される。
+    設定の読み取りを足止めしている間も、別の受付（`chat_runs.reserve_turn`）は待たされずに通る。"""
+    from datetime import datetime, timezone
+    import uuid
+    import pytest
+    from sherpa.store import chat_runs
+    try:
+        store.init_schema()
+        chat_runs._ensure_table()
+    except Exception as e:
+        pytest.skip(f"DB down: {e}")
     entered = threading.Event()
     release = threading.Event()
-    holder: dict = {}
 
     def _blocking_get_system_settings(**kw):
         entered.set()
@@ -95,27 +98,34 @@ def test_start_turn_resolves_effective_limits_before_acquiring_registry_lock(mon
 
     monkeypatch.setattr(store, "get_system_settings", _blocking_get_system_settings)
 
-    def _noop_run(stop_event, emit):
-        pass
+    def _refused_factory():
+        raise RuntimeError("not reached")
+
+    holder: dict = {}
 
     def _call():
-        holder["rec"] = CT.start_turn(uid="lock-order-check", conversation_factory=lambda: 999,
-                                      run_fn_factory=lambda cid: _noop_run)
+        try:
+            CT.start_turn(uid="lock-order-check", conversation_factory=_refused_factory,
+                          request={"uid": "lock-order-check"})
+        except Exception as e:
+            holder["err"] = e
 
     t = threading.Thread(target=_call, daemon=True)
     t.start()
+    other_turn = uuid.uuid4().hex
     try:
-        assert entered.wait(timeout=2), "DB 読み取り（store.get_system_settings）に入っていない"
-        got = CT._REGISTRY_LOCK.acquire(blocking=False)
-        try:
-            assert got, "_REGISTRY_LOCK が DB 読み取り中に保持されている（ロック取得前に解決すべき）"
-        finally:
-            if got:
-                CT._REGISTRY_LOCK.release()
+        assert entered.wait(timeout=2), "設定の読み取り（store.get_system_settings）に入っていない"
+        done = threading.Event()
+
+        def _reserve():
+            chat_runs.reserve_turn(turn_id=other_turn, user_id="lock-order-other",
+                                   started_at=datetime.now(timezone.utc), conversation_id=None,
+                                   scope_paths=None, max_per_user=99, max_global=999)
+            done.set()
+
+        threading.Thread(target=_reserve, daemon=True).start()
+        assert done.wait(timeout=2), "設定の読み取り中に受付の lock が持たれている"
     finally:
         release.set()
         t.join(timeout=5)
-    rec = holder.get("rec")
-    if rec is not None:
-        with CT._REGISTRY_LOCK:
-            CT._REGISTRY.pop(rec.turn_id, None)   # テストの後始末（レジストリを汚染しない）
+        chat_runs.cancel_reservation(other_turn)

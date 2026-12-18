@@ -1,0 +1,202 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "o/深い.pdf",
+     "total_pages": 2,
+     "has_bookmarks": true,
+     "count": 16,
+     "bookmarks": [
+      {
+       "level": 1,
+       "title": "L1",
+       "page": 1
+      },
+      {
+       "level": 2,
+       "title": "L2",
+       "page": 1
+      },
+      {
+       "level": 3,
+       "title": "L3",
+       "page": 1
+      },
+      {
+       "level": 4,
+       "title": "L4",
+       "page": 1
+      },
+      {
+       "level": 5,
+       "title": "L5",
+       "page": 1
+      },
+      {
+       "level": 6,
+       "title": "L6",
+       "page": 1
+      },
+      {
+       "level": 7,
+       "title": "L7",
+       "page": 1
+      },
+      {
+       "level": 8,
+       "title": "L8",
+       "page": 1
+      },
+      {
+       "level": 9,
+       "title": "L9",
+       "page": 1
+      },
+      {
+       "level": 10,
+       "title": "L10",
+       "page": 1
+      },
+      {
+       "level": 11,
+       "title": "L11",
+       "page": 1
+      },
+      {
+       "level": 12,
+       "title": "L12",
+       "page": 1
+      },
+      {
+       "level": 13,
+       "title": "L13",
+       "page": 1
+      },
+      {
+       "level": 14,
+       "title": "L14",
+       "page": 1
+      },
+      {
+       "level": 15,
+       "title": "L15",
+       "page": 1
+      },
+      {
+       "level": 1,
+       "title": "後ろ",
+       "page": 2
+      }
+     ],
+     "truncated": true,
+     "depth_capped": true
+    },
+    [
+     "o/深い.pdf"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "o/ちょうど.pdf",
+     "total_pages": 2,
+     "has_bookmarks": true,
+     "count": 15,
+     "bookmarks": [
+      {
+       "level": 1,
+       "title": "L1",
+       "page": 1
+      },
+      {
+       "level": 2,
+       "title": "L2",
+       "page": 1
+      },
+      {
+       "level": 3,
+       "title": "L3",
+       "page": 1
+      },
+      {
+       "level": 4,
+       "title": "L4",
+       "page": 1
+      },
+      {
+       "level": 5,
+       "title": "L5",
+       "page": 1
+      },
+      {
+       "level": 6,
+       "title": "L6",
+       "page": 1
+      },
+      {
+       "level": 7,
+       "title": "L7",
+       "page": 1
+      },
+      {
+       "level": 8,
+       "title": "L8",
+       "page": 1
+      },
+      {
+       "level": 9,
+       "title": "L9",
+       "page": 1
+      },
+      {
+       "level": 10,
+       "title": "L10",
+       "page": 1
+      },
+      {
+       "level": 11,
+       "title": "L11",
+       "page": 1
+      },
+      {
+       "level": 12,
+       "title": "L12",
+       "page": 1
+      },
+      {
+       "level": 13,
+       "title": "L13",
+       "page": 1
+      },
+      {
+       "level": 14,
+       "title": "L14",
+       "page": 1
+      },
+      {
+       "level": 15,
+       "title": "L15",
+       "page": 1
+      }
+     ],
+     "truncated": false
+    },
+    [
+     "o/ちょうど.pdf"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

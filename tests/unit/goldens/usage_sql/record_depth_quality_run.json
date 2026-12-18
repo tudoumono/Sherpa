@@ -1,0 +1,47 @@
+{
+ "connections": 1,
+ "events": [
+  {
+   "op": "connect",
+   "conn": 1
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "INSERT INTO depth_quality_runs (rounds,run_id,condition,executed_from,executed_to,correct,wrong_assertion,missing,regressed,unrated,cost_usd) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (run_id) WHERE run_id IS NOT NULL DO NOTHING RETURNING id",
+   "params": [
+    2,
+    "架空の採点-1",
+    "depth2-standard",
+    "2001-02-06T09:00:00+09:00",
+    "2001-02-06T18:00:00+09:00",
+    3,
+    0,
+    1,
+    0,
+    0,
+    0.5
+   ]
+  },
+  {
+   "op": "audit_insert",
+   "conn": 1,
+   "actor": "架空の管理者",
+   "action": "admin.usage_quality_run_recorded",
+   "resource_type": "usage",
+   "resource_id": null,
+   "detail": {
+    "rounds": 2,
+    "condition": "depth2-standard"
+   },
+   "outcome": "success",
+   "severity": "info"
+  },
+  {
+   "op": "close",
+   "conn": 1,
+   "error": null
+  }
+ ],
+ "result": true
+}

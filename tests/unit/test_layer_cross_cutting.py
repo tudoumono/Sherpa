@@ -3,7 +3,7 @@
 `sherpa.layer.layer_of()`（拡張子だけの近似・`CODE_EXT` membership）は、CODE-1a の `accepts()`
 全滅時の資料落ち（§7 裁定10）を表現できない——登録拡張子でも `accepts()` が全滅すれば資料/未対応へ
 倒れるため、拡張子だけでは「実際に code と確定したか」を判定できない。grep_tool（`classify_document`
-直接呼び出し）・agentic_search（`doc_ledger` の `branch` 経由）・es_index（索引時に保存する `branch`
+直接呼び出し）・agentic_search（`doc_ledger` の `branch` 経由）・ES の部品（索引時に保存する `branch`
 フィールド）の3経路すべてが、同じ確定判定（`layer_of_code()`/`in_layer_code()`）に一致することを、
 `.txt` を巡って受理/拒否する1つのダミーアナライザ（rel_path で結果が分かれる＝accepts 全滅の
 資料落ち経路を実際に踏む）を使い、実ファイル・実 `classify_document` で横断固定する。
@@ -13,10 +13,12 @@ from __future__ import annotations
 import json
 
 from sherpa import tool_dispatch
-from sherpa.parts.read import tools as read_tools
-from sherpa import corpus_docs, es_index, grep_tool, worlds
+from sherpa.parts.read.kb_tools import doc_paths
+from sherpa import corpus_docs, embeddings, es_publish, grep_tool, worlds; from sherpa.es import base, indices, build
 from sherpa.ingest.analyzers import registry
 from sherpa.ingest.analyzers._base import Analyzer, DefResult, RefResult
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 
 class _ConditionalTxtAnalyzer(Analyzer):
@@ -45,7 +47,7 @@ def _setup_world(monkeypatch, tmp_path):
     (wd / "declined.txt").write_text("TARGETWORD 拒否された内容", encoding="utf-8")
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: der)
-    monkeypatch.setattr(worlds, "observation_current_dir", lambda w: None)
+    monkeypatch.setattr(worlds, "observation_tree_dir", lambda w: None)
     return wd, der
 
 
@@ -60,30 +62,29 @@ def test_accept_vs_decline_classification_agrees_across_grep_agentic_es(monkeypa
     assert docs["declined.txt"]["doctype"] == "テキスト"
 
     # ---- grep_tool: layer="code" は accepted のみ、layer="docs" は declined のみヒットする ----
-    code_hits = {h["doc_id"] for h in grep_tool.grep_search("TARGETWORD", world=world, layer="code")}
-    docs_hits = {h["doc_id"] for h in grep_tool.grep_search("TARGETWORD", world=world, layer="docs")}
+    code_hits = {h["doc_id"] for h in grep_tool.grep_search("TARGETWORD", world=world, layer="code", scope_paths=scope_sel.ALL)}
+    docs_hits = {h["doc_id"] for h in grep_tool.grep_search("TARGETWORD", world=world, layer="docs", scope_paths=scope_sel.ALL)}
     assert code_hits == {"accepted.txt"}
     assert docs_hits == {"declined.txt"}
 
-    # ---- parts/read/tools._safe_doc_path: 同じ確定判定で層外を拒否する（read_around の実行ゲート） ----
-    assert read_tools._safe_doc_path(world, "accepted.txt", layer="code") is not None
-    assert read_tools._safe_doc_path(world, "accepted.txt", layer="docs") is None
-    assert read_tools._safe_doc_path(world, "declined.txt", layer="docs") is not None
-    assert read_tools._safe_doc_path(world, "declined.txt", layer="code") is None
+    # ---- parts/read/kb_tools/doc_paths._safe_doc_path: 同じ確定判定で層外を拒否する（read_around の実行ゲート） ----
+    assert doc_paths._safe_doc_path(world, "accepted.txt", layer="code") is not None
+    assert doc_paths._safe_doc_path(world, "accepted.txt", layer="docs") is None
+    assert doc_paths._safe_doc_path(world, "declined.txt", layer="docs") is not None
+    assert doc_paths._safe_doc_path(world, "declined.txt", layer="code") is None
 
     # ---- agentic_search list_docs ツール: 同じ確定判定（doc_ledger の branch）で一覧を絞る ----
-    res_code, _, _, _ = tool_dispatch.run_tool("list_docs", {"limit": 50}, world, None, layer="code")
-    res_docs, _, _, _ = tool_dispatch.run_tool("list_docs", {"limit": 50}, world, None, layer="docs")
+    res_code, _, _, _ = tool_dispatch.run_tool("list_docs", {"limit": 50}, world, scope_sel.ALL, layer="code")
+    res_docs, _, _, _ = tool_dispatch.run_tool("list_docs", {"limit": 50}, world, scope_sel.ALL, layer="docs")
     assert {d["rel_path"] for d in res_code["docs"]} == {"accepted.txt"}
     assert {d["rel_path"] for d in res_docs["docs"]} == {"declined.txt"}
 
-    # ---- es_index: 索引時に保存する branch フィールドが同じ確定判定と一致する
+    # ---- ES の部品: 索引時に保存する branch フィールドが同じ確定判定と一致する
     # （実 ES 不要・bulk ボディを捕捉し、`layer.es_filter` と同じ term 一致を素の Python で模す）。
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "delete_world", lambda w: True)
-    monkeypatch.setattr(es_index, "ensure_index", lambda w, dim=None, emeta=None: True)
-    monkeypatch.setattr(es_index, "_embed_cached", lambda *a, **k: (None, 0, 0))
-    monkeypatch.setattr(es_index.embeddings, "cfg", lambda settings=None, **kw: None)
+    monkeypatch.setattr(base, "available", lambda: True)
+    monkeypatch.setattr(es_publish, "delete_world", lambda w: True)
+    monkeypatch.setattr(indices, "ensure_index", lambda w, dim=None, emeta=None: True)
+    monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: None)
     captured: dict = {}
 
     def fake_req(method, path, body=None, **kw):
@@ -91,8 +92,8 @@ def test_accept_vs_decline_classification_agrees_across_grep_agentic_es(monkeypa
             captured["bulk"] = body
         return {}
 
-    monkeypatch.setattr(es_index, "_req", fake_req)
-    r = es_index.index_world(world)
+    monkeypatch.setattr(base, "_req", fake_req)
+    r = build.index_world(world, row=offline_row(world))
     assert r["indexed"] == 1                                 # ソース（受理）は ES に入れない。資料落ちだけが入る
     bodies = [json.loads(ln) for i, ln in enumerate(captured["bulk"].strip().split("\n")) if i % 2 == 1]
     by_doc = {b["doc_id"]: b for b in bodies}

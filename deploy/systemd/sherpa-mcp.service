@@ -1,0 +1,35 @@
+# 道具のサーバー（MCP）の HTTP の窓口（sherpa-api.service と対）。127.0.0.1 だけで待ち、API とは別のプロセスで常に動く。
+# 回答（Codex）はこの窓口につなぐ。止まっている間は Codex の回答が失敗する。
+# sherpa-api.service と同じ Sherpa フォルダ・同じ env ファイル・同じ利用者で動かす（道具の結果を API と同じ設定で出すため）。
+[Unit]
+Description=Sherpa MCP tool server (HTTP)
+Documentation=file:/opt/sherpa/Sherpa/README.md
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+User=sherpa-api
+Group=sherpa-workspace
+WorkingDirectory=/opt/sherpa/Sherpa
+Environment=SHERPA_ENV_FILE=/etc/sherpa/sherpa.env
+Environment=PYTHON_BIN=/opt/sherpa/Sherpa/.venv/bin/python
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+UMask=0007
+ExecStart=/opt/sherpa/Sherpa/scripts/run-mcp.sh serve
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=78
+TimeoutStopSec=30
+KillMode=mixed
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadOnlyPaths=/srv/sherpa/kb
+ReadWritePaths=/opt/sherpa/Sherpa/data -/srv/sherpa/users -/srv/sherpa/derived -/var/log/sherpa
+
+[Install]
+WantedBy=multi-user.target

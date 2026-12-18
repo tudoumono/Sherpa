@@ -1,6 +1,6 @@
 """停止要求での取り込みの中断と、起動時の自動再開（`make stop` / `make restart` で中途半端な状態を作らない）。
 
-- office_md の本体ループ: 停止要求が立つと次のファイルへ進まず、処理中の 1 件は変換キャッシュまで保存し、公開しない
+- 派生物の部品（derived）の本体ループ: 停止要求が立つと次のファイルへ進まず、処理中の 1 件は変換キャッシュまで保存し、公開しない
 - worker: 中断した run は失敗ではなく「中断」として記録し、署名を確定せず、Webhook を送らない
 - 起動時の再開（取り込みワーカーが行う）: 中断した run の資料フォルダの同期の依頼を 1 回だけ積む（無効化 env で積まない・積み済みなら何もしない）
 - 取り込みワーカーの処理状況ファイル（stop.sh が待ち状況を出すために読む）
@@ -8,15 +8,18 @@
 from __future__ import annotations
 
 import contextlib
+import shutil
 import threading
 from pathlib import Path
 
 import openpyxl
 import pytest
 
-from sherpa import corpus_docs, es_index, reconcile, store, webhooks, worlds
-from sherpa.ingest import background, ingest_worker, office_md, resume, world_neo4j, worker
+from sherpa import corpus_docs, reconcile, store, webhooks, worlds; from sherpa.es import build
+from sherpa.ingest import background, ingest_worker, resume, world_neo4j; from sherpa.ingest.runs import full_run, graph_reflect, ledger_rows; from sherpa.ingest.derived import convert, conv_cache, publish
 from sherpa.store import workers as store_workers
+from tests._replace_row import use_offline_rows, offline_row
+from tests._ingest_stubs import stub_es_index, stub_graph_load
 
 
 @pytest.fixture(autouse=True)
@@ -66,7 +69,7 @@ def test_stop_request_finishes_current_file_then_stops_without_publishing(monkey
     source = _make_source(tmp_path, monkeypatch, "stop-w", names)
     dmd = worlds.derived_md_dir("stop-w")
     calls: list[str] = []
-    orig = office_md._convert_with_arms
+    orig = convert._convert_with_arms
 
     def counting(path, enabled):
         name = Path(path).name
@@ -75,12 +78,12 @@ def test_stop_request_finishes_current_file_then_stops_without_publishing(monkey
             background.request_stop()        # b の処理中に停止要求が立つ
         return orig(path, enabled)
 
-    monkeypatch.setattr(office_md, "_convert_with_arms", counting)
+    monkeypatch.setattr(convert, "_convert_with_arms", counting)
     with _as_background_run(), pytest.raises(background.StopRequested):
-        office_md.build_derived(source, dmd, world_sig="s1")
+        publish.build_derived(source, dmd, world_sig="s1", row=offline_row("w"))
 
     assert calls == ["a.xlsx", "b.xlsx"]                       # c へは進まない
-    cache = office_md._conv_cache_root_for(dmd)
+    cache = conv_cache._conv_cache_root_for(dmd)
     assert (cache / "a.xlsx.key.json").is_file() and (cache / "b.xlsx.key.json").is_file()   # 処理中だった b もキャッシュまで済む
     assert not (cache / "c.xlsx.key.json").exists()
     assert not dmd.exists()                                      # 公開していない
@@ -89,13 +92,16 @@ def test_stop_request_finishes_current_file_then_stops_without_publishing(monkey
     # 再開: 済んだ a・b はキャッシュから取れ、c だけ変換する。通しでやった場合と派生物が同じ
     background._stop_event.clear()
     calls.clear()
-    office_md.build_derived(source, dmd, world_sig="s1")
+    publish.build_derived(source, dmd, world_sig="s1", row=offline_row("w"))
     assert calls == ["c.xlsx"]
     resumed = _snapshot("stop-w")
 
-    ref = _make_source(tmp_path, monkeypatch, "stop-ref", names)
-    monkeypatch.setattr(office_md, "_convert_with_arms", orig)
-    office_md.build_derived(ref, worlds.derived_md_dir("stop-ref"), world_sig="s1")
+    ref = tmp_path / "kb" / "stop-ref"                              # 原本は stop-w と同じバイト列にする
+    ref.mkdir()
+    for name in names:
+        shutil.copyfile(source / name, ref / name)
+    monkeypatch.setattr(convert, "_convert_with_arms", orig)
+    publish.build_derived(ref, worlds.derived_md_dir("stop-ref"), world_sig="s1", row=offline_row("w"))
     full = {k.replace("stop-ref", "stop-w"): v for k, v in _snapshot("stop-ref").items()}
     assert resumed == full
 
@@ -103,23 +109,26 @@ def test_stop_request_finishes_current_file_then_stops_without_publishing(monkey
 def test_stop_request_is_ignored_outside_background_runs(monkeypatch, tmp_path):
     source = _make_source(tmp_path, monkeypatch, "stop-direct", ["a.xlsx"])
     background.request_stop()
-    rep = office_md.build_derived(source, worlds.derived_md_dir("stop-direct"), world_sig="s1")
+    rep = publish.build_derived(source, worlds.derived_md_dir("stop-direct"), world_sig="s1", row=offline_row("w"))
     assert rep.get("error") is None and rep["converted"] == 1
 
 
 @pytest.fixture
 def _stub_pipeline(monkeypatch):
-    monkeypatch.setattr(worker, "world_state", lambda world, progress=None: ("sig", {"a": [1, 2, 3]}))
-    monkeypatch.setattr(worker, "build_world_graph", lambda world: ([], [], []))
-    monkeypatch.setattr(worker, "_ledger_rows", lambda world, *, sig: [])
+    use_offline_rows(monkeypatch)
+    monkeypatch.setattr(full_run, "world_state", lambda world, progress=None: ("sig", {"a": [1, 2, 3]}))
+    monkeypatch.setattr(graph_reflect, "build_world_graph", lambda world: ([], [], []))
+    monkeypatch.setattr(ledger_rows, "_ledger_rows", lambda world, *, sig: [])
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
     loaded = []
-    monkeypatch.setattr(world_neo4j, "load_world", lambda *a, **kw: loaded.append(1) or (0, 0))
-    monkeypatch.setattr(es_index, "index_world", lambda world, content_sig=None, **kw: {"available": True, "chunks": 0})
+    stub_graph_load(monkeypatch, lambda *a, **kw: loaded.append(1) or (0, 0))
+    stub_es_index(monkeypatch, lambda world, content_sig=None, **kw: {"available": True, "chunks": 0})
     monkeypatch.setattr(reconcile, "reconcile_derivatives", lambda reflect=True: None)
     monkeypatch.setattr(corpus_docs, "scan_report", lambda world, expected_rels=None: {"document_count": 0})
     monkeypatch.setattr(store, "set_scan_report", lambda world, report: None)
-    monkeypatch.setattr(store, "replace_documents", lambda world, rows: 0)
+    monkeypatch.setattr(store, "replace_documents", lambda world, rows, **_kw: 0)
+    monkeypatch.setattr(store, "stage_ledger", lambda w, rows, names, **_kw: len(rows))
+    monkeypatch.setattr(store, "switch_ledger", lambda w, **_kw: None)
     monkeypatch.setattr(store, "update_ingest_run_progress", lambda run_id, progress: None)
     monkeypatch.setattr(store, "downgrade_orphaned_extracting_runs", lambda world=None: [])
     monkeypatch.setattr(store, "start_ingest_run", lambda world, **kw: {"id": 1})
@@ -141,41 +150,41 @@ def _stub_pipeline(monkeypatch):
 def test_worker_records_interrupt_without_confirming_signature(monkeypatch, _stub_pipeline):
     def stopped(world, **_kw):
         raise background.StopRequested()
-    monkeypatch.setattr(worker, "_build_derived", stopped)
+    monkeypatch.setattr(full_run, "_build_derived", stopped)
 
-    res = worker.run("w", op="refresh")
+    res = full_run.run("w", op="refresh")
 
     assert res["status"] == "failed" and res["interrupted"] is True
     snap = _stub_pipeline["finished"][0]["extraction_snapshot"]
     assert snap["interrupted"] is True and snap["op"] == "refresh"
-    assert _stub_pipeline["sigs"] == [""]                 # 署名は pre-invalidate のまま＝次回の同期が続きを走らせる
+    assert _stub_pipeline["sigs"] == []                   # 公開の窓の前に止まった＝署名は前回のまま（何も公開していない）
     assert _stub_pipeline["confirmed"] == [] and _stub_pipeline["loaded"] == []
     assert _stub_pipeline["webhooks"] == []                # 停止による中断は失敗として通知しない
 
 
 def test_worker_stops_between_stages_before_touching_graph(monkeypatch, _stub_pipeline):
-    monkeypatch.setattr(worker, "_build_derived",
+    monkeypatch.setattr(full_run, "_build_derived",
                         lambda world, **_kw: background.request_stop() or {"converted": 0, "failed": 0, "unsupported": 0, "by_ext": {}})
     with _as_background_run():
-        res = worker.run("w")
+        res = full_run.run("w")
     assert res["status"] == "failed" and res["interrupted"] is True
     assert _stub_pipeline["loaded"] == [] and _stub_pipeline["confirmed"] == []
 
 
 def test_worker_stops_inside_the_es_stage_without_confirming_signature(monkeypatch, _stub_pipeline):
     """ES 索引の区切りで止まった run は ES の失敗扱いにせず、中断として記録する（署名は確定しない・Webhook なし）。"""
-    monkeypatch.setattr(worker, "_build_derived", lambda world, **_kw: {"converted": 0, "failed": 0, "unsupported": 0, "by_ext": {}})
+    monkeypatch.setattr(full_run, "_build_derived", lambda world, **_kw: {"converted": 0, "failed": 0, "unsupported": 0, "by_ext": {}})
 
     def stopped(world, content_sig=None, **_kw):
         raise background.StopRequested()
-    monkeypatch.setattr(es_index, "index_world", stopped)
+    stub_es_index(monkeypatch, stopped)
 
-    res = worker.run("w", op="refresh")
+    res = full_run.run("w", op="refresh")
 
     assert res["status"] == "failed" and res["interrupted"] is True
     snap = _stub_pipeline["finished"][0]["extraction_snapshot"]
     assert snap["interrupted"] is True and not any("es_index_failed" in str(f) for f in snap["flags"])
-    assert _stub_pipeline["sigs"] == [""] and _stub_pipeline["confirmed"] == []
+    assert _stub_pipeline["sigs"] == [] and _stub_pipeline["confirmed"] == []   # 公開の窓の前に止まった
     assert _stub_pipeline["webhooks"] == []
 
 
@@ -194,6 +203,32 @@ def test_resume_starts_one_sync_per_interrupted_world(monkeypatch):
 
     assert resume.resume_interrupted() == ["w1", "w3"]
     assert started == [("w1", "refresh"), ("w3", "refresh")]
+
+
+def test_resume_requeues_an_interrupted_delete_only_while_its_delete_row_remains(monkeypatch):
+    """中断した削除は、消す仕事の行が残っているときだけ削除を積み直す（元の依頼の引数を引き継ぐ）。行が無い古い中断は再開しない。"""
+    monkeypatch.setattr(store, "list_worlds_with_interrupted_latest_run", lambda: [
+        {"world_id": "w1", "run_id": 5, "op": "delete", "delete_pending": True, "payload": {"uid": "u1"}},
+        {"world_id": "w2", "run_id": 6, "op": "delete", "delete_pending": False, "payload": {"uid": "u2"}}])
+    started = []
+    monkeypatch.setattr(background, "submit",
+                        lambda wid, op, fp, payload=None, **kw: started.append((wid, op, fp, payload)) or (1, False))
+
+    assert resume.resume_interrupted() == ["w1"]
+    assert started == [("w1", "delete", "{}", {"uid": "u1"})]
+
+
+@pytest.mark.parametrize("op", ["register", "sync", "rerun", "refresh"])
+def test_resume_of_an_interrupted_non_delete_run_queues_a_refresh(monkeypatch, op):
+    """中断した register・sync・rerun も、積むのは payload の要らない refresh（元の操作のまま積まない）。"""
+    monkeypatch.setattr(store, "list_worlds_with_interrupted_latest_run", lambda: [
+        {"world_id": "w1", "run_id": 5, "op": op, "delete_pending": False, "payload": {"path": "/x"}}])
+    started = []
+    monkeypatch.setattr(background, "submit",
+                        lambda wid, o, fp, payload=None, **kw: started.append((wid, o, payload)) or (1, False))
+
+    assert resume.resume_interrupted() == ["w1"]
+    assert started == [("w1", "refresh", None)]
 
 
 def test_resume_disabled_by_env(monkeypatch):
@@ -216,7 +251,7 @@ def test_interrupted_latest_run_query_against_db():
     store.upsert_world(wid, f"/tmp/{wid}", label=wid)
     try:
         run = store.start_ingest_run(wid)
-        store.note_ingest_run_op(run["id"], "register")
+        store.update_ingest_run_snapshot(run["id"], {"op": "register"})
         store.downgrade_orphaned_extracting_runs(wid)
         got = [r for r in store.list_worlds_with_interrupted_latest_run() if r["world_id"] == wid]
         assert got and got[0]["run_id"] == run["id"] and got[0]["op"] == "register"

@@ -9,17 +9,17 @@ import re
 import uuid
 from dataclasses import asdict
 from pathlib import PurePosixPath
-from collections.abc import Callable, Iterator
+from collections.abc import Sequence
 from typing import Any
 
 import psycopg
 from psycopg.types.json import Json
 
-from .db import _connect, _connect_bounded, _ensure, _ensure_unless_bounded
+from .db import _connect, _ensure
+from .replace_rows import ReplaceRow, check_held_in
 
 
 _SHA256_RE = re.compile(r"^(?:sha256:)?([0-9a-f]{64})$")
-_GENERATION_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _tagged_hash(value: str) -> str:
@@ -36,13 +36,6 @@ def _relative_path(value: str) -> str:
     return path.as_posix()
 
 
-def _generation_id(value: str) -> str:
-    generation = value.strip().lower()
-    if _GENERATION_RE.fullmatch(generation) is None:
-        raise ValueError("invalid canonical generation id")
-    return generation
-
-
 def _world_id(value: str) -> str:
     world = value.strip()
     if not world:
@@ -50,21 +43,42 @@ def _world_id(value: str) -> str:
     return world
 
 
+def _profile_filter(engine_profile_hash: str | None) -> tuple[str, list[str]]:
+    """現行 engine profile の行だけに絞る句と引数。None は絞らない。"""
+    if engine_profile_hash is None:
+        return "", []
+    return " AND engine_profile_hash=%s", [_tagged_hash(engine_profile_hash)]
+
+
+def _progressable_work(alias: str = "") -> str:
+    """queued/leased のうち、将来の lease または現在の有効 lease で進みうる行の条件。"""
+    prefix = f"{alias}." if alias else ""
+    return (
+        f"(({prefix}status='queued' AND {prefix}attempts<{prefix}max_attempts) OR "
+        f"({prefix}status='leased' AND {prefix}lease_expires_at IS NOT NULL AND "
+        f"({prefix}attempts<{prefix}max_attempts OR {prefix}lease_expires_at>now())))"
+    )
+
+
+# 今すぐ取り出せる行の条件と、急ぎの期限の中の行の条件（`lease_next`・急ぎがあるかの問い合わせが使う）。
+LEASEABLE = (
+    "((status='queued' AND available_at<=now()) OR (status='leased' AND lease_expires_at<=now())) "
+    "AND attempts < max_attempts"
+)
+RUSHING = "rush_until IS NOT NULL AND rush_until > now() AND status IN ('queued','leased')"
+
+
 def _job_values(
     *,
     world: str,
     source_rel_path: str,
-    canonical_generation_id: str,
     source_content_hash: str,
     route_manifest_hash: str,
     route_input: dict[str, Any],
     engine_profile_hash: str,
-) -> tuple[str, str, str, str, str, str, dict[str, Any], str]:
+) -> tuple[str, str, str, str, str, dict[str, Any], str]:
     if not world.strip():
         raise ValueError("world is required")
-    generation = canonical_generation_id.strip().lower()
-    if _GENERATION_RE.fullmatch(generation) is None:
-        raise ValueError("invalid canonical generation id")
     if not isinstance(route_input, dict) or route_input.get("status") != "selected":
         raise ValueError("only selected OCR route inputs can be enqueued")
     route_input_id = str(route_input.get("route_input_id") or "")
@@ -79,317 +93,184 @@ def _job_values(
     else:
         raise ValueError("invalid OCR input kind")
     return (
-        world.strip(), _relative_path(source_rel_path), generation, _tagged_hash(source_content_hash),
+        world.strip(), _relative_path(source_rel_path), _tagged_hash(source_content_hash),
         _tagged_hash(route_manifest_hash), route_input_id, route_input, _tagged_hash(engine_profile_hash),
     )
 
 
+_BUMP_CHANGED = (
+    "INSERT INTO ocr_documents AS doc (world, source_rel_path) "
+    "SELECT DISTINCT world, source_rel_path FROM changed ORDER BY world, source_rel_path "
+    "ON CONFLICT (world, source_rel_path) DO UPDATE SET change_seq=doc.change_seq+1, updated_at=now()"
+)
+
+
+def _bumped(update_sql: str, tail: str = "SELECT * FROM changed") -> str:
+    """ocr_jobs を書き換える 1 文に、行が変わった文書の ocr_documents の change_seq を進める CTE を付ける。
+
+    守ること: `update_sql` は `RETURNING` に world と source_rel_path を含める。
+    """
+    return f"WITH changed AS ({update_sql}), bumped AS ({_BUMP_CHANGED}) {tail}"
+
+
 def _insert_job(connection, values, priority: int, max_attempts: int) -> dict[str, Any]:
+    """仕事の行を積む（あれば優先度を上げ、入力の記述を今の振り分けの値にする）。返す行の `_inserted` は新しく入ったか。"""
     return connection.execute(
-        "INSERT INTO ocr_jobs (world, source_rel_path, canonical_generation_id, source_content_hash, "
+        "INSERT INTO ocr_jobs (world, source_rel_path, source_content_hash, "
         "route_manifest_hash, route_input_id, route_input, engine_profile_hash, priority, max_attempts) "
-        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-        "ON CONFLICT (world, canonical_generation_id, route_input_id, engine_profile_hash) DO UPDATE SET "
-        "priority=GREATEST(ocr_jobs.priority, EXCLUDED.priority), updated_at=now() "
-        "RETURNING *",
-        (*values[:6], Json(values[6]), values[7], priority, max_attempts),
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+        "ON CONFLICT (world, source_rel_path, source_content_hash, route_input_id, engine_profile_hash) DO UPDATE SET "
+        "priority=GREATEST(ocr_jobs.priority, EXCLUDED.priority), route_input=EXCLUDED.route_input, updated_at=now() "
+        "RETURNING *, (xmax = 0) AS _inserted",
+        (*values[:5], Json(values[5]), values[6], priority, max_attempts),
     ).fetchone()
 
 
-def unsupported_route_ids(manifest: Any) -> list[str]:
-    """manifest のうち「読めない画像形式」として対象外になった入力の route_input_id。"""
-    return [
-        decision.route_input_id for decision in manifest.decisions
-        if decision.status == "excluded" and decision.reason_code in (
-            "unsupported_image_format", "metafile_expanded", "metafile_render_unavailable", "metafile_render_failed",
-            "metafile_render_pending", "metafile_too_large")
-    ]
+def _reconcile_document(
+    connection, world: str, source_rel_path: str, source_content_hash: str, engine_profile_hash: str,
+    prepared: list, max_attempts: int,
+) -> list[dict]:
+    """1 文書の仕事の行を今の振り分けに合わせ、文書ごとの状態の行を今の値にする。"""
+    # ① 中身のハッシュが違う行・今の振り分けに無い入力の行を消す（期限内の lease の行と、ほかの設定の行は残す）
+    # ② 選ばれた入力を積む（ある行は入力の記述を今の値にする）
+    # ③ 文書ごとの状態の行を今の値にし、何か変わった・入力の記述が変わった・行が無かったなら change_seq を進める
+    removed = connection.execute(
+        "DELETE FROM ocr_jobs WHERE world=%s AND source_rel_path=%s AND engine_profile_hash=%s "
+        "AND (source_content_hash<>%s OR NOT (route_input_id = ANY(%s))) "
+        "AND NOT (status='leased' AND COALESCE(lease_expires_at>now(), false))",
+        (world, source_rel_path, engine_profile_hash, source_content_hash,
+         [values[4] for values, _ in prepared]),
+    ).rowcount
+    before = {row["route_input_id"]: row["route_input"] for row in connection.execute(
+        "SELECT route_input_id, route_input FROM ocr_jobs WHERE world=%s AND source_rel_path=%s "
+        "AND source_content_hash=%s AND engine_profile_hash=%s",
+        (world, source_rel_path, source_content_hash, engine_profile_hash),
+    ).fetchall()}
+    relocated = any(values[4] in before and before[values[4]] != values[5] for values, _ in prepared)
+    rows = [_insert_job(connection, values, priority, max_attempts) for values, priority in prepared]
+    inserted = [bool(row.pop("_inserted")) for row in rows]
+    _upsert_document(connection, world, source_rel_path, source_content_hash, engine_profile_hash,
+                     changed=bool(removed) or any(inserted) or relocated)
+    return rows
 
 
-def cancel_unsupported_routes(
-    world: str, canonical_generation_id: str, source_rel_path: str, route_input_ids: list[str],
-) -> int:
-    """読めない画像形式になった入力の過去の queued/failed job を cancelled へ終端する（leased は触らない）。"""
-    if not route_input_ids:
-        return 0
-    generation = _generation_id(canonical_generation_id)
-    _ensure()
-    with _connect() as connection:
-        cursor = connection.execute(
-            "UPDATE ocr_jobs SET status='cancelled', lease_owner=NULL, lease_token=NULL, "
-            "lease_expires_at=NULL, error_code='unsupported_image_format', "
-            "error_detail='image format is not readable', updated_at=now(), finished_at=now() "
-            "WHERE world=%s AND canonical_generation_id=%s AND source_rel_path=%s "
-            "AND route_input_id = ANY(%s) AND status IN ('queued','failed')",
-            (world, generation, _relative_path(source_rel_path), list(route_input_ids)),
-        )
-        return int(cursor.rowcount)
+def _upsert_document(
+    connection, world: str, source_rel_path: str, source_content_hash: str, engine_profile_hash: str, *, changed: bool,
+) -> None:
+    """文書ごとの状態の行を今の値にし、`changed` か中身のハッシュ・設定が変わったなら change_seq を進める（無ければ作る）。"""
+    connection.execute(
+        "INSERT INTO ocr_documents AS doc (world, source_rel_path, source_content_hash, engine_profile_hash) "
+        "VALUES (%s,%s,%s,%s) ON CONFLICT (world, source_rel_path) DO UPDATE SET "
+        "change_seq=doc.change_seq + CASE WHEN %s "
+        " OR doc.source_content_hash IS DISTINCT FROM EXCLUDED.source_content_hash "
+        " OR doc.engine_profile_hash IS DISTINCT FROM EXCLUDED.engine_profile_hash THEN 1 ELSE 0 END, "
+        "source_content_hash=EXCLUDED.source_content_hash, engine_profile_hash=EXCLUDED.engine_profile_hash, "
+        "updated_at=now()",
+        (world, source_rel_path, source_content_hash, engine_profile_hash, changed),
+    )
+
+
+def manifest_job_values(world: str, manifest: Any, engine_profile_hash: str, priority_bonus: int = 0) -> list[tuple]:
+    """振り分けの一覧の選ばれた入力ごとに、仕事の行の値と優先度（``decision.priority + priority_bonus``）の組を返す。"""
+    prepared = []
+    for decision in manifest.decisions:
+        if decision.status != "selected":
+            continue
+        prepared.append((_job_values(
+            world=_world_id(world), source_rel_path=_relative_path(manifest.source_rel_path),
+            source_content_hash=_tagged_hash(manifest.source_content_hash),
+            route_manifest_hash=manifest.route_manifest_hash,
+            route_input=asdict(decision), engine_profile_hash=_tagged_hash(engine_profile_hash),
+        ), decision.priority + priority_bonus))
+    return prepared
 
 
 def enqueue_manifest_jobs(
     world: str,
     manifest: Any,
     *,
-    canonical_generation_id: str,
     engine_profile_hash: str,
     max_attempts: int = 3,
     refresh_run: tuple[int, str] | None = None,
+    priority_bonus: int = 0,
 ) -> list[dict] | None:
-    """OCRRouteManifestのselected入力だけを冪等enqueueする。
+    """OCRRouteManifest の selected 入力を冪等に積み、その文書の古い行（中身のハッシュ違い・振り分けに無い入力）を消す。
+
+    ``priority_bonus`` は読む順の加点（``ocr_priority.bonus``）。各入力の ``decision.priority`` に足して積む。
 
     `refresh_run`（run_id, lease_token）を渡すと、その refresh run が期限内の leased のまま存在することを
     行ロック（FOR SHARE）で確かめた同一transactionでjobを積む。`purge_world` は先に run 行を
     DELETE するため、削除と競合しても削除後にjobが残らない。run が無ければ何も積まず None を返す。
-
-    読めない画像形式（``unsupported_image_format``）として対象外になった入力に、過去のルートで
-    作られた queued/failed の job が残っていれば cancelled へ終端する（失敗として数え続けない）。
-    実行中（leased）の行は触らない。
+    推論の結果の取り置き（`ocr_result_cache`）は消さない。
     """
-    unsupported_ids = unsupported_route_ids(manifest)
-    if unsupported_ids:
-        cancel_unsupported_routes(world, canonical_generation_id, manifest.source_rel_path, unsupported_ids)
-    prepared = []
-    for decision in manifest.decisions:
-        if decision.status != "selected":
-            continue
-        prepared.append((_job_values(
-            world=world, source_rel_path=manifest.source_rel_path,
-            canonical_generation_id=canonical_generation_id,
-            source_content_hash=manifest.source_content_hash,
-            route_manifest_hash=manifest.route_manifest_hash,
-            route_input=asdict(decision), engine_profile_hash=engine_profile_hash,
-        ), decision.priority))
+    selected_world = _world_id(world)
+    source_rel_path = _relative_path(manifest.source_rel_path)
+    content_hash = _tagged_hash(manifest.source_content_hash)
+    profile = _tagged_hash(engine_profile_hash)
+    prepared = manifest_job_values(selected_world, manifest, profile, priority_bonus)
     _ensure()
     with _connect() as connection:
         if refresh_run is not None:
             held = connection.execute(
                 "SELECT id FROM ocr_refresh_runs WHERE id=%s AND world=%s AND status='leased' "
                 "AND lease_token=%s AND lease_expires_at>now() FOR SHARE",
-                (refresh_run[0], world, refresh_run[1]),
+                (refresh_run[0], selected_world, refresh_run[1]),
             ).fetchone()
             if held is None:
                 return None
-        return [_insert_job(connection, values, priority, max_attempts) for values, priority in prepared]
+        return _reconcile_document(
+            connection, selected_world, source_rel_path, content_hash, profile, prepared, max_attempts,
+        )
 
 
-def enqueue_refresh_run(
-    world: str,
-    canonical_generation_id: str,
-    engine_profile_hash: str,
-    *,
-    force: bool = False,
-    max_attempts: int = 3,
-) -> dict[str, Any]:
-    """route manifest展開をworkerへ委譲する小さな永続runを冪等enqueueする。
-
-    通常の重複呼出しは既存runをそのまま返す。明示的な``force``はterminal runだけを先頭から
-    再queueし、処理中runのleaseやcursorは奪わない。
-    """
-    selected_world = _world_id(world)
-    generation = _generation_id(canonical_generation_id)
-    profile = _tagged_hash(engine_profile_hash)
-    if max_attempts <= 0:
-        raise ValueError("max_attempts must be positive")
-    _ensure()
-    with _connect() as connection:
-        inserted = connection.execute(
-            "INSERT INTO ocr_refresh_runs (world, canonical_generation_id, engine_profile_hash, max_attempts) "
-            "VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING *",
-            (selected_world, generation, profile, max_attempts),
-        ).fetchone()
-        if inserted is not None:
-            return inserted
-        existing = connection.execute(
-            "SELECT * FROM ocr_refresh_runs WHERE world=%s AND canonical_generation_id=%s "
-            "AND engine_profile_hash=%s FOR UPDATE",
-            (selected_world, generation, profile),
-        ).fetchone()
-        if existing is None:  # pragma: no cover - unique row disappeared inside one transaction
-            raise RuntimeError("OCR refresh run disappeared")
-        if not force or existing["status"] not in {"completed", "failed", "cancelled"}:
-            return existing
-        return connection.execute(
-            "UPDATE ocr_refresh_runs SET status='queued', attempts=0, max_attempts=%s, cursor_rel_path=NULL, "
-            "manifests_processed=0, selected_count=0, excluded_count=0, failed_binding_count=0, jobs_enqueued=0, "
-            "lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, error_code=NULL, error_detail=NULL, "
-            "finished_at=NULL, updated_at=now() WHERE id=%s RETURNING *",
-            (max_attempts, existing["id"]),
-        ).fetchone()
-
-
-def lease_refresh_run(
+def lease_next(
     worker_id: str,
     *,
-    lease_seconds: int = 90,
+    lease_seconds: int = 900,
     world: str | None = None,
-) -> dict[str, Any] | None:
-    """manifest展開runを1件leaseする。cursorは期限切れ回収時にも維持する。"""
+    engine_profile_hash: str | None = None,
+) -> dict | None:
+    """急ぎの行を先に、無ければ優先度順に1件leaseする。期限切れleaseはattemptを増やして別workerが回収できる。
+
+    ``engine_profile_hash``を渡すと、その profile の job だけを取る（別 profile の job に先を塞がれない）。
+    """
     if not worker_id.strip() or lease_seconds <= 0:
         raise ValueError("worker_id and positive lease_seconds are required")
     token = uuid.uuid4().hex
     world_clause = " AND world=%s" if world is not None else ""
-    params: list[Any] = []
+    profile_clause, profile_params = _profile_filter(engine_profile_hash)
+    world_clause += profile_clause
+    filter_params: list[Any] = []
     if world is not None:
-        params.append(_world_id(world))
-    params.extend([worker_id.strip(), token, lease_seconds])
+        filter_params.append(world)
+    filter_params.extend(profile_params)
     _ensure()
     with _connect() as connection:
-        connection.execute(
-            "UPDATE ocr_refresh_runs SET status='failed', error_code=COALESCE(error_code,'lease_expired'), "
-            "error_detail=COALESCE(error_detail,'refresh lease expired after final attempt'), "
-            "lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, updated_at=now(), finished_at=now() "
-            "WHERE status='leased' AND lease_expires_at<=now() AND attempts>=max_attempts"
-        )
-        return connection.execute(
-            "WITH candidate AS (SELECT id FROM ocr_refresh_runs WHERE "
-            "(status='queued' OR (status='leased' AND lease_expires_at<=now())) AND attempts<max_attempts" +
-            world_clause + " "
-            "ORDER BY updated_at, id FOR UPDATE SKIP LOCKED LIMIT 1) "
-            "UPDATE ocr_refresh_runs AS run SET status='leased', attempts=run.attempts+1, lease_owner=%s, "
-            "lease_token=%s, lease_expires_at=now() + (%s * interval '1 second'), updated_at=now() "
-            "FROM candidate WHERE run.id=candidate.id RETURNING run.*",
-            params,
-        ).fetchone()
-
-
-def renew_refresh_run(run_id: int, lease_token: str, *, lease_seconds: int = 90) -> bool:
-    if lease_seconds <= 0 or not lease_token:
-        raise ValueError("valid refresh lease is required")
-    _ensure()
-    with _connect() as connection:
-        row = connection.execute(
-            "UPDATE ocr_refresh_runs SET lease_expires_at=now() + (%s * interval '1 second'), updated_at=now() "
-            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING id",
-            (lease_seconds, run_id, lease_token),
-        ).fetchone()
-    return row is not None
-
-
-def update_refresh_run_progress(
-    run_id: int,
-    lease_token: str,
-    *,
-    cursor_rel_path: str,
-    selected_delta: int,
-    excluded_delta: int,
-    failed_binding_delta: int,
-    jobs_delta: int,
-    lease_seconds: int = 90,
-) -> bool:
-    """1 manifestのjob投入と同じ順序でcursor/counterを永続化し、同時にleaseを更新する。"""
-    cursor = _relative_path(cursor_rel_path)
-    deltas = (selected_delta, excluded_delta, failed_binding_delta, jobs_delta)
-    if any(value < 0 for value in deltas) or lease_seconds <= 0 or not lease_token:
-        raise ValueError("invalid OCR refresh progress")
-    _ensure()
-    with _connect() as connection:
-        row = connection.execute(
-            "UPDATE ocr_refresh_runs SET cursor_rel_path=%s, manifests_processed=manifests_processed+1, "
-            "selected_count=selected_count+%s, excluded_count=excluded_count+%s, "
-            "failed_binding_count=failed_binding_count+%s, jobs_enqueued=jobs_enqueued+%s, "
-            "lease_expires_at=now() + (%s * interval '1 second'), updated_at=now() "
-            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING id",
-            (cursor, *deltas, lease_seconds, run_id, lease_token),
-        ).fetchone()
-    return row is not None
-
-
-def complete_refresh_run(run_id: int, lease_token: str) -> dict[str, Any] | None:
-    _ensure()
-    with _connect() as connection:
-        return connection.execute(
-            "UPDATE ocr_refresh_runs SET status='completed', lease_owner=NULL, lease_token=NULL, "
-            "lease_expires_at=NULL, error_code=NULL, error_detail=NULL, updated_at=now(), finished_at=now() "
-            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *",
-            (run_id, lease_token),
-        ).fetchone()
-
-
-def fail_refresh_run(
-    run_id: int,
-    lease_token: str,
-    *,
-    error_code: str,
-    error_detail: str | None = None,
-    retryable: bool,
-) -> dict[str, Any] | None:
-    if not error_code.strip():
-        raise ValueError("refresh error_code is required")
-    _ensure()
-    with _connect() as connection:
-        return connection.execute(
-            "UPDATE ocr_refresh_runs SET "
-            "status=CASE WHEN %s AND attempts<max_attempts THEN 'queued' ELSE 'failed' END, "
-            "lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, error_code=%s, error_detail=%s, "
-            "updated_at=now(), finished_at=CASE WHEN %s AND attempts<max_attempts THEN NULL ELSE now() END "
-            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *",
-            (retryable, error_code.strip(), error_detail, retryable, run_id, lease_token),
-        ).fetchone()
-
-
-def pause_refresh_run(
-    run_id: int,
-    lease_token: str,
-    *,
-    error_code: str,
-    error_detail: str | None = None,
-) -> dict[str, Any] | None:
-    """停止（切・ワーカー停止）でrunをqueuedへ戻す。leaseで増えたattemptsを戻し、cursorは保つ。"""
-    if not error_code.strip():
-        raise ValueError("refresh error_code is required")
-    _ensure()
-    with _connect() as connection:
-        return connection.execute(
-            "UPDATE ocr_refresh_runs SET status='queued', attempts=GREATEST(attempts-1, 0), "
-            "lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, error_code=%s, error_detail=%s, "
-            "updated_at=now(), finished_at=NULL "
-            "WHERE id=%s AND status='leased' AND lease_token=%s RETURNING *",
-            (error_code.strip(), error_detail, run_id, lease_token),
-        ).fetchone()
-
-
-def mark_refresh_run_stale(run_id: int, lease_token: str) -> dict[str, Any] | None:
-    _ensure()
-    with _connect() as connection:
-        return connection.execute(
-            "UPDATE ocr_refresh_runs SET status='cancelled', lease_owner=NULL, lease_token=NULL, "
-            "lease_expires_at=NULL, error_code='stale_generation', "
-            "error_detail='Canonical generation is no longer active', updated_at=now(), finished_at=now() "
-            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *",
-            (run_id, lease_token),
-        ).fetchone()
-
-
-def lease_next(worker_id: str, *, lease_seconds: int = 900, world: str | None = None) -> dict | None:
-    """優先度順に1件leaseする。期限切れleaseはattemptを増やして別workerが回収できる。"""
-    if not worker_id.strip() or lease_seconds <= 0:
-        raise ValueError("worker_id and positive lease_seconds are required")
-    token = uuid.uuid4().hex
-    world_clause = " AND world=%s" if world is not None else ""
-    params: list[Any] = []
-    if world is not None:
-        params.append(world)
-    params.extend([worker_id.strip(), token, lease_seconds])
-    _ensure()
-    with _connect() as connection:
+        if engine_profile_hash is not None:
+            _retire_other_profile_work(connection, _tagged_hash(engine_profile_hash), None)
         # 最終attemptのworkerがcrashしたjobは、期限切れ後もleasedのまま永久保留にしない。
-        connection.execute(
-            "UPDATE ocr_jobs SET status='failed', error_code=COALESCE(error_code,'lease_expired'), "
-            "error_detail=COALESCE(error_detail,'lease expired after final attempt'), "
+        connection.execute(_bumped(
+            "UPDATE ocr_jobs SET status='failed', error_code='lease_expired', "
+            "error_detail='lease expired after final attempt' || COALESCE(' (previous: ' || error_code || ')', ''), "
             "lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, updated_at=now(), finished_at=now() "
-            "WHERE status='leased' AND lease_expires_at<=now() AND attempts>=max_attempts"
-        )
+            "WHERE status='leased' AND lease_expires_at<=now() AND attempts>=max_attempts "
+            "RETURNING world, source_rel_path", "SELECT 1",
+        ))
+        # ① 急ぎの期限を過ぎていない行を頼んだ順に 1 件 ② 無ければ優先度の順に 1 件（1 つの文で取る）
+        # 守ること: ① も ② と同じ取り出しの条件を全部満たす行だけを取る。
+        leaseable = f" FROM ocr_jobs WHERE {LEASEABLE}" + world_clause
         return connection.execute(
-            "WITH candidate AS ("
-            " SELECT id FROM ocr_jobs WHERE ("
-            "   (status='queued' AND available_at<=now()) OR "
-            "   (status='leased' AND lease_expires_at<=now())"
-            ") AND attempts < max_attempts" + world_clause +
+            "WITH rush AS ("
+            " SELECT id" + leaseable + f" AND {RUSHING}"
+            " ORDER BY rush_at, id FOR UPDATE SKIP LOCKED LIMIT 1"
+            "), ordinary AS ("
+            " SELECT id" + leaseable + " AND NOT EXISTS (SELECT 1 FROM rush)"
             " ORDER BY priority DESC, available_at, id FOR UPDATE SKIP LOCKED LIMIT 1"
+            "), candidate AS (SELECT id FROM rush UNION ALL SELECT id FROM ordinary"
             ") UPDATE ocr_jobs AS job SET status='leased', attempts=job.attempts+1, "
             "lease_owner=%s, lease_token=%s, lease_expires_at=now() + (%s * interval '1 second'), "
             "updated_at=now() FROM candidate WHERE job.id=candidate.id RETURNING job.*",
-            params,
+            [*filter_params, *filter_params, worker_id.strip(), token, lease_seconds],
         ).fetchone()
 
 
@@ -415,8 +296,11 @@ def complete_job(
     cache_hit: bool = False,
     observation_count: int | None = None,
     cache_input_fingerprint: str | None = None,
+    processing_ms: int | None = None,
 ) -> dict | None:
-    """現在のlease token所有者だけが完了できる。cache_input_fingerprint＝この job が使った推論cacheのキー。"""
+    """現在のlease token所有者だけが完了できる。cache_input_fingerprint＝この job が使った推論cacheのキー。
+    processing_ms＝この仕事を読むのにかかった時間。取り置きを使った仕事（cache_hit）では書かない。
+    """
     result_hash = _tagged_hash(observation_set_hash)
     fingerprint = _tagged_hash(cache_input_fingerprint) if cache_input_fingerprint else None
     if observation_count is None:
@@ -424,15 +308,18 @@ def complete_job(
         observation_count = len(observations) if isinstance(observations, list) else 0
     if observation_count < 0:
         raise ValueError("observation_count must not be negative")
+    if processing_ms is not None and processing_ms < 0:
+        raise ValueError("processing_ms must not be negative")
+    elapsed = None if cache_hit else processing_ms
     _ensure()
     with _connect() as connection:
-        return connection.execute(
+        return connection.execute(_bumped(
             "UPDATE ocr_jobs SET status='succeeded', result_observation_set_hash=%s, result_payload=%s, "
-            "cache_hit=%s, observation_count=%s, cache_input_fingerprint=%s, "
+            "cache_hit=%s, observation_count=%s, cache_input_fingerprint=%s, processing_ms=%s, "
             "lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, error_code=NULL, error_detail=NULL, "
             "updated_at=now(), finished_at=now() "
-            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *",
-            (result_hash, Json(result_payload), cache_hit, observation_count, fingerprint, job_id, lease_token),
+            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *"),
+            (result_hash, Json(result_payload), cache_hit, observation_count, fingerprint, elapsed, job_id, lease_token),
         ).fetchone()
 
 
@@ -450,296 +337,192 @@ def fail_job(
         raise ValueError("invalid OCR failure")
     _ensure()
     with _connect() as connection:
-        return connection.execute(
+        return connection.execute(_bumped(
             "UPDATE ocr_jobs SET "
             "status=CASE WHEN %s AND attempts<max_attempts THEN 'queued' ELSE 'failed' END, "
             "available_at=CASE WHEN %s AND attempts<max_attempts "
             " THEN now() + (%s * interval '1 second') ELSE available_at END, "
             "lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, error_code=%s, error_detail=%s, "
             "updated_at=now(), finished_at=CASE WHEN %s AND attempts<max_attempts THEN NULL ELSE now() END "
-            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *",
+            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *"),
             (retryable, retryable, retry_delay_seconds, error_code.strip(), error_detail,
              retryable, job_id, lease_token),
         ).fetchone()
+
+
+def _failed_filter(error_codes: Sequence[str] | None, world: str | None) -> tuple[str, list[Any]]:
+    codes = None
+    if error_codes is not None:
+        codes = [str(code).strip() for code in error_codes]
+        if not codes or any(not code for code in codes):
+            raise ValueError("error_codes must be non-empty strings")
+    where = "status='failed'"
+    params: list[Any] = []
+    if codes is not None:
+        where += " AND error_code = ANY(%s)"
+        params.append(codes)
+    if world is not None:
+        where += " AND world=%s"
+        params.append(_world_id(world))
+    return where, params
+
+
+def count_failed_jobs(*, error_codes: Sequence[str] | None = None, world: str | None = None) -> dict[str, int]:
+    """failed の job 数を error_code 別に返す（理由なしは空文字）。`requeue_failed_jobs` と同じ絞り込み。"""
+    where, params = _failed_filter(error_codes, world)
+    _ensure()
+    with _connect() as connection:
+        rows = connection.execute(
+            f"SELECT COALESCE(error_code,'') AS error_code, count(*) AS count FROM ocr_jobs WHERE {where} "
+            "GROUP BY 1 ORDER BY 1", params,
+        ).fetchall()
+    return {str(row["error_code"]): int(row["count"]) for row in rows}
+
+
+def requeue_failed_jobs(*, error_codes: Sequence[str] | None = None, world: str | None = None) -> int:
+    """failed の job を queued へ戻し attempts を 0 にして、積み直した件数を返す。
+
+    `error_codes`（理由）・`world`（資料フォルダ）で絞れる。leased／queued／succeeded などは触らない。
+    """
+    where, params = _failed_filter(error_codes, world)
+    _ensure()
+    with _connect() as connection:
+        row = connection.execute(_bumped(
+            "UPDATE ocr_jobs SET status='queued', attempts=0, available_at=now(), "
+            "lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, error_code=NULL, error_detail=NULL, "
+            f"updated_at=now(), finished_at=NULL WHERE {where} RETURNING world, source_rel_path",
+            "SELECT count(*) AS count FROM changed"), params,
+        ).fetchone()
+        return int(row["count"])
 
 
 def cancel_unsupported_image_job(job_id: int, lease_token: str) -> dict | None:
     """読めない画像形式の job を、lease を確認した上で cancelled に終端する（失敗には数えない）。"""
     _ensure()
     with _connect() as connection:
-        return connection.execute(
+        return connection.execute(_bumped(
             "UPDATE ocr_jobs SET status='cancelled', lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, "
             "error_code='unsupported_image_format', error_detail='image format is not readable', "
             "updated_at=now(), finished_at=now() "
-            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *",
+            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *"),
             (job_id, lease_token),
         ).fetchone()
 
 
-def mark_stale(job_id: int, lease_token: str, *, reason: str = "canonical_generation_changed") -> dict | None:
+def mark_stale(job_id: int, lease_token: str, *, reason: str = "source_document_changed") -> dict | None:
+    """読んでいる途中で今のものでなくなった仕事を、lease を確かめて古い扱いで終える。"""
     _ensure()
     with _connect() as connection:
-        return connection.execute(
+        return connection.execute(_bumped(
             "UPDATE ocr_jobs SET status='stale', lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, "
-            "error_code='stale_generation', error_detail=%s, updated_at=now(), finished_at=now() "
-            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *",
+            "error_code='stale_document', error_detail=%s, updated_at=now(), finished_at=now() "
+            "WHERE id=%s AND status='leased' AND lease_token=%s AND lease_expires_at>now() RETURNING *"),
             (reason, job_id, lease_token),
         ).fetchone()
 
 
-def purge_world(world: str) -> dict[str, int]:
-    """World削除/rebind用。OCR本文を含むjob/cache/runを1 transactionで消去する。"""
+def _retire_other_profile_work(connection, engine_profile_hash: str, world: str | None) -> dict[str, int]:
+    # 守ること: ocr_refresh_runs → ocr_jobs の順に更新する（purge_world と同じ順）。
+    world_clause = " AND world=%s" if world is not None else ""
+    tail = [world] if world is not None else []
+    idle = "(status='queued' OR (status='leased' AND lease_expires_at<=now()))"
+    other = "(engine_profile_hash<%s OR engine_profile_hash>%s) AND status IN ('queued','leased')"
+    runs = connection.execute(
+        "UPDATE ocr_refresh_runs SET status='cancelled', lease_owner=NULL, lease_token=NULL, "
+        "lease_expires_at=NULL, error_code='stale_profile', error_detail='engine profile is no longer current', "
+        "updated_at=now(), finished_at=now() "
+        f"WHERE {other} AND {idle}{world_clause}",
+        [engine_profile_hash, engine_profile_hash, *tail],
+    )
+    jobs = connection.execute(_bumped(
+        "UPDATE ocr_jobs SET status='stale', lease_owner=NULL, lease_token=NULL, lease_expires_at=NULL, "
+        "error_code='stale_profile', error_detail='engine profile is no longer current', "
+        "updated_at=now(), finished_at=now() "
+        f"WHERE {other} AND {idle}{world_clause} RETURNING world, source_rel_path",
+        "SELECT count(*) AS count FROM changed"),
+        [engine_profile_hash, engine_profile_hash, *tail],
+    ).fetchone()
+    return {"jobs": int(jobs["count"]), "refresh_runs": int(runs.rowcount)}
+
+
+def retire_other_profile_work(engine_profile_hash: str, *, world: str | None = None) -> dict[str, int]:
+    """現行でない engine profile の未着手の仕事（queued・期限切れの leased）を終端する。
+
+    job は stale、refresh run は cancelled にする。失敗には数えない。実行中（期限内の lease）には触らない。
+    """
+    profile = _tagged_hash(engine_profile_hash)
+    selected_world = _world_id(world) if world is not None else None
+    _ensure()
+    with _connect() as connection:
+        return _retire_other_profile_work(connection, profile, selected_world)
+
+
+def prune_result_cache(world: str, *, used_before, expanding_run_id: int | None = None) -> int:
+    """その資料フォルダの推論の結果の取り置きのうち、`used_before` より前に使われ、同じ資料フォルダ・同じ engine profile のどの仕事の行
+    （`cache_input_fingerprint`）からも使われていないものを消す。消した数を返す。
+    同じ資料フォルダ・同じ engine profile に、待ち・読んでいる途中（queued・leased）の仕事か、展開の終わっていない回
+    （`expanding_run_id` の回を除く queued・leased）があれば、その profile の取り置きは消さない（どれを使うかが決まっていない）。
+    """
     selected_world = _world_id(world)
     _ensure()
     with _connect() as connection:
+        return connection.execute(
+            "DELETE FROM ocr_result_cache AS cache WHERE cache.world=%s AND cache.last_used_at < %s "
+            "AND NOT EXISTS (SELECT 1 FROM ocr_jobs AS job WHERE job.world=cache.world "
+            "AND job.engine_profile_hash=cache.engine_profile_hash AND job.cache_input_fingerprint=cache.input_fingerprint) "
+            "AND NOT EXISTS (SELECT 1 FROM ocr_jobs AS pending WHERE pending.world=cache.world "
+            "AND pending.engine_profile_hash=cache.engine_profile_hash AND pending.status IN ('queued','leased')) "
+            "AND NOT EXISTS (SELECT 1 FROM ocr_refresh_runs AS run WHERE run.world=cache.world "
+            "AND run.engine_profile_hash=cache.engine_profile_hash AND run.status IN ('queued','leased') "
+            "AND run.id IS DISTINCT FROM %s)",
+            (selected_world, used_before, expanding_run_id),
+        ).rowcount
+
+
+def purge_world(world: str, *, row: ReplaceRow) -> dict[str, int]:
+    """World削除/rebind用。OCR本文を含むjob/文書の状態/cache/runを1 transactionで消去する（消去の行を持つ呼び出しだけが呼べる）。"""
+    selected_world = _world_id(world)
+    _ensure()
+    with _connect() as connection:
+        check_held_in(connection, row, selected_world)
         runs = connection.execute(
             "DELETE FROM ocr_refresh_runs WHERE world=%s", (selected_world,),
         )
         jobs = connection.execute(
             "DELETE FROM ocr_jobs WHERE world=%s", (selected_world,),
         )
+        # 守ること: 取り置きを書く行（仕事）を消してから取り置きを消す
+        documents = connection.execute(
+            "DELETE FROM ocr_documents WHERE world=%s", (selected_world,),
+        )
         cache = connection.execute(
             "DELETE FROM ocr_result_cache WHERE world=%s", (selected_world,),
         )
-        jobs_deleted = int(jobs.rowcount)
-        cache_deleted = int(cache.rowcount)
-        runs_deleted = int(runs.rowcount)
-    return {
-        "jobs": jobs_deleted,
-        "cache_entries": cache_deleted,
-        "refresh_runs": runs_deleted,
-    }
+        counts = {"jobs": int(jobs.rowcount), "documents": int(documents.rowcount),
+                  "cache_entries": int(cache.rowcount), "refresh_runs": int(runs.rowcount)}
+    return counts
 
 
-def generation_state(world: str, canonical_generation_id: str) -> dict[str, int | bool]:
-    """snapshot公開判定を1 DB snapshotで返す。refresh展開中はjobがゼロでもterminalではない。"""
-    selected_world = _world_id(world)
-    generation = _generation_id(canonical_generation_id)
+def delete_outdated_terminal_jobs(world: str, source_rel_path: str, source_content_hash: str) -> int:
+    """その文書の、今の中身のハッシュでない終端の行を消す（公開の後に呼ぶ。公開の材料に入らない行なので change_seq は進めない）。"""
     _ensure()
     with _connect() as connection:
-        row = connection.execute(
-            "SELECT "
-            "(SELECT count(*) FROM ocr_jobs WHERE world=%s AND canonical_generation_id=%s "
-            " AND status IN ('queued','leased')) AS pending_jobs, "
-            "(SELECT count(*) FROM ocr_jobs WHERE world=%s AND canonical_generation_id=%s "
-            " AND status='succeeded' AND artifact_published=false) AS unpublished_jobs, "
-            "(SELECT count(*) FROM ocr_refresh_runs WHERE world=%s AND canonical_generation_id=%s "
-            " AND status IN ('queued','leased')) AS pending_refresh_runs",
-            (selected_world, generation, selected_world, generation, selected_world, generation),
-        ).fetchone()
-    pending_jobs = int(row["pending_jobs"])
-    pending_runs = int(row["pending_refresh_runs"])
-    unpublished = int(row["unpublished_jobs"])
-    return {
-        "terminal": pending_jobs == 0 and pending_runs == 0,
-        "pending_jobs": pending_jobs,
-        "pending_refresh_runs": pending_runs,
-        "unpublished_jobs": unpublished,
-    }
+        return int(connection.execute(
+            "DELETE FROM ocr_jobs WHERE world=%s AND source_rel_path=%s AND source_content_hash<>%s "
+            "AND status IN ('succeeded','failed','stale','cancelled')",
+            (_world_id(world), _relative_path(source_rel_path), _tagged_hash(source_content_hash)),
+        ).rowcount)
 
 
-def generation_ready_for_publication(world: str, canonical_generation_id: str) -> bool:
-    state = generation_state(world, canonical_generation_id)
-    return bool(state["terminal"] and state["unpublished_jobs"])
-
-
-def status_summary(world: str, canonical_generation_id: str | None = None) -> dict[str, Any]:
-    """World status APIへそのまま載せられる件数と最終更新を返す。"""
-    where = "world=%s"
-    params: list[Any] = [world]
-    if canonical_generation_id is not None:
-        generation = canonical_generation_id.strip().lower()
-        if _GENERATION_RE.fullmatch(generation) is None:
-            raise ValueError("invalid canonical generation id")
-        where += " AND canonical_generation_id=%s"
-        params.append(generation)
-    _ensure()
-    with _connect() as connection:
-        rows = connection.execute(
-            f"SELECT status, count(*) AS count FROM ocr_jobs WHERE {where} GROUP BY status", params,
-        ).fetchall()
-        last = connection.execute(
-            f"SELECT max(updated_at) AS updated_at FROM ocr_jobs WHERE {where}", params,
-        ).fetchone()
-        aggregates = connection.execute(
-            f"SELECT count(*) AS targets, "
-            "count(*) FILTER (WHERE status='succeeded') AS processed, "
-            "count(*) FILTER (WHERE status='succeeded' AND cache_hit) AS cached, "
-            "count(*) FILTER (WHERE status='succeeded' AND observation_count=0) AS empty, "
-            "count(*) FILTER (WHERE status='failed') AS failed, "
-            "count(*) FILTER (WHERE status IN ('queued','leased')) AS pending "
-            f"FROM ocr_jobs WHERE {where}", params,
-        ).fetchone()
-    counts = {name: 0 for name in ("queued", "leased", "succeeded", "failed", "stale", "cancelled")}
-    counts.update({str(row["status"]): int(row["count"]) for row in rows})
-    summary = {name: int(aggregates[name]) for name in (
-        "targets", "processed", "cached", "empty", "failed", "pending",
-    )}
-    return {**summary, "counts": counts, "total": sum(counts.values()), "updated_at": last["updated_at"] if last else None}
-
-
-def get_progress_counts(
-    world: str,
-    canonical_generation_id: str | None = None,
-    *,
-    connect_timeout: float | None = None,
-    statement_timeout_ms: int | None = None,
-) -> dict[str, int]:
-    """状態コマンド専用。`pending`（queued/leased）・`processed`（succeeded）・`failed`・`unpublished`（succeeded で未公開）を1回の集計で返す。
-    世代を渡さないときは world 全体の件数で、`unpublished` は 0。プールを使わない専用接続で読み、サーバー側の `statement_timeout` で打ち切る。
+def forget_document(world: str, source_rel_path: str) -> None:
+    """その文書の仕事の行（読んでいる途中の行も）と文書ごとの状態の行を、1 つのトランザクションで消す。
+    守ること: `ocr_documents.document_lock` の中で、grep 用の平文を消した後に呼ぶ。
     """
-    where = "world=%s"
-    params: list[Any] = [_world_id(world)]
-    unpublished = "0"
-    if canonical_generation_id is not None:
-        where += " AND canonical_generation_id=%s"
-        params.append(_generation_id(canonical_generation_id))
-        unpublished = "count(*) FILTER (WHERE status='succeeded' AND artifact_published=false)"
-    _ensure_unless_bounded(connect_timeout, statement_timeout_ms)
-    with _connect_bounded(connect_timeout, statement_timeout_ms) as connection:
-        row = connection.execute(
-            "SELECT count(*) FILTER (WHERE status IN ('queued','leased')) AS pending, "
-            "count(*) FILTER (WHERE status='succeeded') AS processed, "
-            "count(*) FILTER (WHERE status='failed') AS failed, "
-            f"{unpublished} AS unpublished FROM ocr_jobs WHERE {where}", params,
-        ).fetchone()
-    return {name: int(row[name]) for name in ("pending", "processed", "failed", "unpublished")}
-
-
-def iter_succeeded_results(
-    world: str,
-    canonical_generation_id: str,
-    sort_key: Callable[[str], str],
-    *,
-    batch_size: int = 100,
-) -> Iterator[dict[str, Any]]:
-    """完了Setを、呼出側が渡す``sort_key``が決める順で有界に読む。
-    ① ``id, source_rel_path, result_observation_set_hash``だけを全件読む（本体``result_payload``は含まない）。
-    ② ``(sort_key(source_rel_path), result_observation_set_hash, id)``順にPython側で並べる。
-    ③ その順に``batch_size``件ずつ``id = ANY(%s)``で本体を取り出し、並べた順にyieldする。
-    並び順はDBの照合順序に頼らず``sort_key``だけで決める。``sort_key``のValueError（不正な``source_rel_path``）は呼出側へ伝播し、本体取得時点で条件を満たさなくなったidは飛ばす。
-    """
-    selected_world = _world_id(world)
-    generation = _generation_id(canonical_generation_id)
-    if batch_size <= 0 or batch_size > 1000:
-        raise ValueError("invalid OCR result batch size")
+    scope = (_world_id(world), _relative_path(source_rel_path))
     _ensure()
     with _connect() as connection:
-        light_rows = connection.execute(
-            "SELECT id, source_rel_path, result_observation_set_hash FROM ocr_jobs "
-            "WHERE world=%s AND canonical_generation_id=%s AND status='succeeded' "
-            "AND result_payload IS NOT NULL AND result_observation_set_hash IS NOT NULL",
-            (selected_world, generation),
-        ).fetchall()
-    ordered_ids = [
-        int(row["id"])
-        for row in sorted(
-            light_rows,
-            key=lambda row: (
-                sort_key(str(row["source_rel_path"])),
-                str(row["result_observation_set_hash"]),
-                int(row["id"]),
-            ),
-        )
-    ]
-    for start in range(0, len(ordered_ids), batch_size):
-        batch_ids = ordered_ids[start:start + batch_size]
-        with _connect() as connection:
-            body_rows = connection.execute(
-                "SELECT * FROM ocr_jobs WHERE world=%s AND canonical_generation_id=%s AND status='succeeded' "
-                "AND result_payload IS NOT NULL AND result_observation_set_hash IS NOT NULL AND id = ANY(%s)",
-                (selected_world, generation, batch_ids),
-            ).fetchall()
-        by_id = {int(row["id"]): row for row in body_rows}
-        for row_id in batch_ids:
-            row = by_id.get(row_id)
-            if row is not None:
-                yield row
-
-
-def succeeded_results_snapshot(world: str, canonical_generation_id: str) -> dict[str, int | None]:
-    """完了Set集合の小さい不変性tokenを返す（result本文やID listを返さない）。"""
-    selected_world = _world_id(world)
-    generation = _generation_id(canonical_generation_id)
-    _ensure()
-    with _connect() as connection:
-        row = connection.execute(
-            "SELECT count(*) AS row_count, min(id) AS min_id, max(id) AS max_id, "
-            "COALESCE(sum(id),0) AS id_sum FROM ocr_jobs "
-            "WHERE world=%s AND canonical_generation_id=%s AND status='succeeded' "
-            "AND result_payload IS NOT NULL AND result_observation_set_hash IS NOT NULL",
-            (selected_world, generation),
-        ).fetchone()
-    return {
-        "row_count": int(row["row_count"]),
-        "min_id": int(row["min_id"]) if row["min_id"] is not None else None,
-        "max_id": int(row["max_id"]) if row["max_id"] is not None else None,
-        "id_sum": int(row["id_sum"]),
-    }
-
-
-def list_unpublished_generations(*, limit: int = 100) -> list[dict[str, Any]]:
-    """worker再起動・artifact publish失敗後の自己修復候補を新しい順で返す。"""
-    if limit <= 0 or limit > 1000:
-        raise ValueError("invalid unpublished generation limit")
-    _ensure()
-    with _connect() as connection:
-        return connection.execute(
-            "SELECT candidate.world, candidate.canonical_generation_id, max(candidate.updated_at) AS updated_at "
-            "FROM ocr_jobs AS candidate WHERE candidate.status='succeeded' AND candidate.artifact_published=false "
-            "AND NOT EXISTS (SELECT 1 FROM ocr_jobs AS pending WHERE pending.world=candidate.world "
-            " AND pending.canonical_generation_id=candidate.canonical_generation_id "
-            " AND pending.status IN ('queued','leased')) "
-            "AND NOT EXISTS (SELECT 1 FROM ocr_refresh_runs AS refresh WHERE refresh.world=candidate.world "
-            " AND refresh.canonical_generation_id=candidate.canonical_generation_id "
-            " AND refresh.status IN ('queued','leased')) "
-            "GROUP BY candidate.world, candidate.canonical_generation_id ORDER BY updated_at DESC LIMIT %s",
-            (limit,),
-        ).fetchall()
-
-
-def mark_snapshot_artifacts_published(
-    world: str,
-    canonical_generation_id: str,
-    snapshot: dict[str, int | None],
-) -> int:
-    """同じ完了Set集合のままなら、集合全体をID listなしで公開済みにする。
-    集合照合とUPDATEは1 SQL statementのsnapshotで行い、並行して新しい成功jobが見えた場合は何もmarkしない（workerのself-repairに任せる）。
-    """
-    selected_world = _world_id(world)
-    generation = _generation_id(canonical_generation_id)
-    row_count = snapshot.get("row_count")
-    min_id = snapshot.get("min_id")
-    max_id = snapshot.get("max_id")
-    id_sum = snapshot.get("id_sum")
-    if (not isinstance(row_count, int) or isinstance(row_count, bool) or row_count < 0
-            or (min_id is not None and (not isinstance(min_id, int) or isinstance(min_id, bool) or min_id <= 0))
-            or (max_id is not None and (not isinstance(max_id, int) or isinstance(max_id, bool) or max_id <= 0))
-            or not isinstance(id_sum, int) or isinstance(id_sum, bool) or id_sum < 0
-            or (row_count == 0 and (min_id is not None or max_id is not None))
-            or (row_count > 0 and (min_id is None or max_id is None))):
-        raise ValueError("invalid succeeded OCR snapshot")
-    _ensure()
-    with _connect() as connection:
-        row = connection.execute(
-            "WITH current AS MATERIALIZED ("
-            " SELECT count(*) AS row_count, min(id) AS min_id, max(id) AS max_id, COALESCE(sum(id),0) AS id_sum"
-            " FROM ocr_jobs WHERE world=%s AND canonical_generation_id=%s AND status='succeeded'"
-            " AND result_payload IS NOT NULL AND result_observation_set_hash IS NOT NULL"
-            "), updated AS ("
-            " UPDATE ocr_jobs AS job SET artifact_published=true, updated_at=now() FROM current"
-            " WHERE job.world=%s AND job.canonical_generation_id=%s AND job.status='succeeded'"
-            " AND job.result_payload IS NOT NULL AND job.result_observation_set_hash IS NOT NULL"
-            " AND job.artifact_published=false AND current.row_count=%s"
-            " AND current.min_id IS NOT DISTINCT FROM %s AND current.max_id IS NOT DISTINCT FROM %s"
-            " AND current.id_sum=%s RETURNING job.id"
-            ") SELECT count(*) AS marked FROM updated",
-            (
-                selected_world, generation, selected_world, generation,
-                row_count, min_id, max_id, id_sum,
-            ),
-        ).fetchone()
-    return int(row["marked"])
+        connection.execute("DELETE FROM ocr_jobs WHERE world=%s AND source_rel_path=%s", scope)
+        connection.execute("DELETE FROM ocr_documents WHERE world=%s AND source_rel_path=%s", scope)
 
 
 def record_worker_heartbeat(
@@ -769,6 +552,18 @@ def record_worker_heartbeat(
             "last_seen_at=now() RETURNING *",
             (worker_id.strip(), profile, available, unavailable_reason, model_hashes_valid, status, Json(metadata or {})),
         ).fetchone()
+
+
+def live_worker_ids(engine_profile_hash: str, *, within_seconds: float) -> list[str]:
+    """同じ engine profile で、生存の記録が `within_seconds` 秒以内に新しく、使える・止まる途中でないワーカーの worker_id（worker_id の順）。"""
+    profile = _tagged_hash(engine_profile_hash)
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT worker_id FROM ocr_worker_heartbeats WHERE engine_profile_hash=%s AND available "
+            "AND status <> 'stopping' AND last_seen_at >= now() - (%s * interval '1 second')",
+            (profile, within_seconds),
+        ).fetchall()
+    return sorted(str(row["worker_id"]) for row in rows)
 
 
 def worker_availability_summary(engine_profile_hash: str, *, stale_seconds: int = 900) -> dict[str, Any]:

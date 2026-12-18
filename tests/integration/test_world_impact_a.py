@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import os
 import pathlib
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 os.chdir(ROOT)
@@ -47,7 +49,7 @@ def _load():
     nodes, edges, flags = world_graph.build_world(MIRROR, WORLD)
     assert flags == [], f"鏡 fixture は曖昧なく解決するはず: {flags}"
     env = world_neo4j._env()
-    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"])
+    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"], row=offline_row(WORLD))
     register_test_world(WORLD)   # 自前 _cleanup のバックストップ（tests/_world_registry.py）
 
 
@@ -64,7 +66,7 @@ def test_unified_world_and_scope_filter():
     try:
         with drv.session() as s:
             # 範囲なし＝1世界に統合されているので起点語は両世代の DataItem に一致
-            full = world_neo4j.run_world_impact(s, "SHARED-AMT", WORLD)
+            full = world_neo4j.run_world_impact(s, "SHARED-AMT", WORLD, scope_prefixes=scope_sel.ALL)
             assert {"4期更改", "5期更改"} <= {i["top_scope"] for i in full["items"] if i["top_scope"]}
 
             # 4期に絞る＝4期だけ（コード系譜が出る・5期は出ない）
@@ -122,7 +124,7 @@ def test_nonimpact_edges_are_not_traversed():
                     f"MERGE (a)-[:`{etype}` {{world_id:$w}}]->(b)",
                     a=M5_MAIN, b=M4_MAIN, w=WORLD,
                 )
-            items = world_neo4j.world_impact(s, [D4_AMT], WORLD)        # 範囲なし・4期起点
+            items = world_neo4j.world_impact(s, [D4_AMT], WORLD, scope_prefixes=scope_sel.ALL)        # 範囲なし・4期起点
             tops = {(i.get("path") or "").split("/", 1)[0] for i in items}
             assert "5期更改" not in tops, f"非影響エッジを辿って 5期を引き込んではいけない: {tops}"
             assert CODE_LINEAGE <= {i["name"] for i in items}      # 4期系譜は出る

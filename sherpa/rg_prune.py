@@ -22,9 +22,9 @@ _NO_PRUNE = {"skip_exts": [], "md_root": None, "md_dirs": None}
 def _skippable_exts() -> set[str]:
     """原本として開く意味がない拡張子（Office／PDF／画像）。担当アナライザが登録されている拡張子は含めない（内容判定で読める可能性があるため）。"""
     from . import corpus_docs
-    from .ingest import office_md
+    from .ingest.derived import base
     from .ingest.analyzers import registry
-    exts = set(corpus_docs._OFFICE_DOCTYPE) | set(office_md.IMAGE_EXT)
+    exts = set(corpus_docs._OFFICE_DOCTYPE) | set(base.IMAGE_EXT)
     return {e for e in exts if not registry.candidates("x" + e)}
 
 
@@ -43,9 +43,11 @@ def _rg_files(roots, globs, budget, scoped: bool = False) -> list[str]:
         for name in sorted(scope_infer.VCS_DIR_NAMES):
             cmd += ["-g", f"!{name}/"]
         cmd += ["--", *begin]
-        timeout = budget.remaining() if budget is not None else None
         try:
-            r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout, cwd=cwd)
+            with rg_search.limited(budget) as extra:
+                timeout = budget.remaining() if budget is not None else None
+                r = subprocess.run([cmd[0], *extra, *cmd[1:]], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   timeout=timeout, cwd=cwd)
         except subprocess.TimeoutExpired as e:
             raise rg_search.RgDeadlineExceeded("rg の走査が期限を超えました") from e
         except OSError as e:

@@ -62,7 +62,7 @@ def is_main_task(packet: dict) -> bool:
 
 
 def resolve(env: dict) -> str | None:
-    """`_result` の env から `stop_kind` を1つ導く（`chat_service._finalize` が呼ぶ）。
+    """`_result` の env から `stop_kind` を1つ導く（`chat_finalize._finalize` が呼ぶ）。
 
     `None` は「完了として数えない・型も特定できない」場合（`busy`・`agentic_failure="error"`）で、集計側の `unknown` になる。
     `agentic_failure="insufficient"` は `no_evidence`、`"timeout"`/`"transport_error"` はその値。
@@ -78,7 +78,7 @@ def resolve(env: dict) -> str | None:
 
 
 def derive_completion(env: dict) -> str:
-    """回答の完了状態（`complete`/`partial`/`stopped`/`failed`）を env の事実から導く。`completion` が既にあればそれを優先する（`chat_service._finalize` が `resolve` より前に埋める）。
+    """回答の完了状態（`complete`/`partial`/`stopped`/`failed`）を env の事実から導く。`completion` が既にあればそれを優先する（`chat_finalize._finalize` が `resolve` より前に埋める）。
 
     停止・失敗・時間切れ・台帳未完了・予算到達・根拠不足は `complete` にしない。
     """
@@ -111,8 +111,10 @@ def _resolve_kind(env: dict) -> str | None:
         if (env.get("limits") or {}).get("total_budget_hit"):
             return "budget"
         return "codex_silent"
-    if "codex_multi_agent" in env:
+    if "codex_result" in env:
         limits = env.get("limits") or {}
+        if env.get("codex_error_code") == "context_window_exceeded" and limits.get("total_budget_hit"):
+            return "budget"  # Codex の文脈枠超過は本文の有無によらず打切りの内訳へ数える
         if limits.get("wall_clock_hit"):
             return "timeout"
         if env.get("completion") in ("partial", "failed") or limits.get("ledger_incomplete"):

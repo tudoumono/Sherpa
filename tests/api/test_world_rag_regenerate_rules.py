@@ -1,7 +1,7 @@
 """`POST /worlds/{wid}/rag_regenerate_rules`（L5・§8.6-2「規則版で再生成」・ING-3 即受付）の API 層テスト。
 
 401/403 は `test_authz_matrix.py`（POLICY 表に追加済み）が担保するため対象外。ここでは 404/503/202
-の業務ロジックと、取り込みワーカーが実行する本体（`worker.regenerate_rag_rule_only`）の成否が受付 run（同一
+の業務ロジックと、取り込みワーカーが実行する本体（`runs.rag_rewrite.regenerate_rag_rule_only`）の成否が受付 run（同一
 run_id）へ正しく terminal 化されることを検証する（受付は依頼を積むだけ。ワーカーが 1 件拾う関数をテストの中で直接呼ぶ）。
 """
 from __future__ import annotations
@@ -31,6 +31,7 @@ def _clean_runs():
     yield
     with store_db._connect() as c:
         c.execute("DELETE FROM ingest_runs WHERE version='w1'")
+        c.execute("DELETE FROM ingest_replacements WHERE world='w1'")
 
 
 def _common_stubs(monkeypatch, *, world_dir="/tmp/fake-world-dir") -> None:
@@ -58,14 +59,15 @@ def test_unreachable_root_returns_503(client, monkeypatch):
 
 def test_success_accepted_and_finalizes_run(client, monkeypatch):
     from sherpa import store
-    from sherpa.ingest import worker as ingest_worker
+    from sherpa.ingest.runs import rag_rewrite
 
     _common_stubs(monkeypatch)
-    monkeypatch.setattr(ingest_worker, "regenerate_rag_rule_only",
-                        lambda wid: {"status": "ok", "rag_generated": 5, "rag_failed": 0})
+    monkeypatch.setattr(rag_rewrite, "regenerate_rag_rule_only",
+                        lambda wid, run_id: {"status": "ok", "rag_generated": 5, "rag_failed": 0})
     recorded = []
-    monkeypatch.setattr(store, "finish_ingest_run",
-                        lambda run_id, **k: recorded.append({"run_id": run_id, **k}) or {"id": run_id})
+    record = lambda run_id, **k: recorded.append({"run_id": run_id, **k}) or {"id": run_id}  # noqa: E731
+    monkeypatch.setattr(store, "finish_ingest_run", record)
+    monkeypatch.setattr(store, "finish_ingest_run_and_drop_row", record)   # 成功は入れ替えの行を消す記録で閉じる
 
     r = client.post("/worlds/w1/rag_regenerate_rules")
     assert r.status_code == 202, r.text
@@ -82,14 +84,15 @@ def test_success_accepted_and_finalizes_run(client, monkeypatch):
 
 def test_background_failure_status_finalizes_run_as_failed(client, monkeypatch):
     from sherpa import store
-    from sherpa.ingest import worker as ingest_worker
+    from sherpa.ingest.runs import rag_rewrite
 
     _common_stubs(monkeypatch)
-    monkeypatch.setattr(ingest_worker, "regenerate_rag_rule_only",
-                        lambda wid: {"status": "es_reindex_failed", "rag_generated": 2})
+    monkeypatch.setattr(rag_rewrite, "regenerate_rag_rule_only",
+                        lambda wid, run_id: {"status": "es_reindex_failed", "rag_generated": 2})
     recorded = []
-    monkeypatch.setattr(store, "finish_ingest_run",
-                        lambda run_id, **k: recorded.append({"run_id": run_id, **k}) or {"id": run_id})
+    record = lambda run_id, **k: recorded.append({"run_id": run_id, **k}) or {"id": run_id}  # noqa: E731
+    monkeypatch.setattr(store, "finish_ingest_run", record)
+    monkeypatch.setattr(store, "finish_ingest_run_and_drop_row", record)   # 何も入れ替えないうちの失敗は行を消す記録で閉じる
 
     r = client.post("/worlds/w1/rag_regenerate_rules")
     assert r.status_code == 202, r.text
@@ -103,16 +106,17 @@ def test_background_failure_status_finalizes_run_as_failed(client, monkeypatch):
 
 def test_background_unexpected_exception_finalizes_run_as_failed(client, monkeypatch):
     from sherpa import store
-    from sherpa.ingest import worker as ingest_worker
+    from sherpa.ingest.runs import rag_rewrite
 
     _common_stubs(monkeypatch)
 
-    def _boom(wid):
+    def _boom(wid, run_id):
         raise RuntimeError("boom")
-    monkeypatch.setattr(ingest_worker, "regenerate_rag_rule_only", _boom)
+    monkeypatch.setattr(rag_rewrite, "regenerate_rag_rule_only", _boom)
     recorded = []
-    monkeypatch.setattr(store, "finish_ingest_run",
-                        lambda run_id, **k: recorded.append({"run_id": run_id, **k}) or {"id": run_id})
+    record = lambda run_id, **k: recorded.append({"run_id": run_id, **k}) or {"id": run_id}  # noqa: E731
+    monkeypatch.setattr(store, "finish_ingest_run", record)
+    monkeypatch.setattr(store, "finish_ingest_run_and_drop_row", record)   # 何も入れ替えないうちの失敗は行を消す記録で閉じる
 
     r = client.post("/worlds/w1/rag_regenerate_rules")
     assert r.status_code == 202, r.text

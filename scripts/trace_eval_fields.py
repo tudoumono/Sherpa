@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from scripts import turn_timeline
 
+mcp_end_record = turn_timeline.mcp_end_record  # 記録を読み込むときの item_completed の正規化（本体は turn_timeline）
+CODE_TOOLS = turn_timeline.CODE_TOOLS
 TOKEN_KEYS = ("input", "cached_input", "output", "reasoning")
 # 道具の名前 → 検索の種類（表に無い道具は「そのほか」）。
 TOOL_KIND = {
@@ -17,7 +19,8 @@ TOOL_KIND = {
     "graph_neighbors": "graph", "graph_resolve": "graph", "graph_impact": "graph",
     "doc_outline": "read", "read_doc": "read", "read_around": "read", "file_head": "read",
     "xlsx_sheets": "read", "xlsx_range": "read", "docx_paragraphs": "read", "pptx_slides": "read",
-    "pdf_pages": "read", "pdf_page_image": "read", "compare_documents": "read",
+    "pdf_pages": "read", "pdf_page_image": "read", "pdf_page_ocr": "read", "compare_documents": "read",
+    "pdf_bookmarks": "read", "pdf_thumbnails": "read",
     "list_docs": "list", "folder_tree": "list", "glob_search": "list",
 }
 KIND_LABEL = (("fulltext", "全文検索"), ("string", "文字列検索"), ("graph", "グラフ"), ("read", "原本の読み取り"),
@@ -25,7 +28,8 @@ KIND_LABEL = (("fulltext", "全文検索"), ("string", "文字列検索"), ("gra
 # 全文検索の結果の `degrade_reason`（キーワードだけに落ちた・失敗した理由）。
 DEGRADE_REASONS = frozenset({
     "es_unavailable", "es_query_failed", "es_query_rejected", "embedding_not_configured",
-    "embedding_cloud_unavailable", "hybrid_query_failed", "vector_feature_mismatch", "query_embed_failed"})
+    "embedding_cloud_unavailable", "hybrid_query_failed", "vector_feature_mismatch", "query_embed_failed",
+    "name_ledger_empty"})
 _WINDOW_BEFORE_S = 1.0
 _WINDOW_AFTER_S = 2.0
 _MODES = ("hybrid", "vector", "keyword")
@@ -91,7 +95,7 @@ def timing(threads, w_start: float, w_end: float) -> dict | None:
         if not res["attempts"]:
             return None
         total, sub = res["total"], res["children"]
-        out = {"tools_ms": round(total["mcp_ms"]), "shell_ms": round(total["exec_ms"]),
+        out = {"tools_ms": round(total["mcp_ms"]), "shell_ms": round(total["exec_ms"]), "code_ms": round(total["code_ms"]),
                "model_wait_ms": round(total["model_wait_ms"])}
         if sub["threads"]:
             out.update(sub_threads=sub["threads"], sub_tools_ms=round(sub["mcp_ms"]))
@@ -155,8 +159,46 @@ def search_modes(calls, parsed, masker) -> dict | None:
     return out
 
 
-def turn_facts(*, asked_at, answer: dict, calls, threads, window, masker, parsed) -> dict:
-    """1 ターンの評価の欄。記録が無い欄は出さない。"""
+def _count_degrade(out: dict, reason, masker) -> None:
+    if isinstance(reason, str) and reason:
+        key = masker.word(reason, "degrade_reason")
+        out["degraded"][key] = out["degraded"].get(key, 0) + 1
+
+
+def tool_marks(detail_calls, calls, parsed, masker) -> dict | None:
+    """道具の結果の印の数（縮退の理由ごと・期限で途中まで・期限で止まった・外側で切った）。
+    調査の記録の `detail.calls` が印を持つ形（`outcome_marks`）ならそれから、無ければセッション記録の結果から数える
+    （セッション記録では外側で切った数は分からないので出さない）。どちらも無ければ None。"""
+    if isinstance(detail_calls, dict) and detail_calls.get("outcome_marks") is True:
+        out: dict = {"source": "calls", "degraded": {}, "deadline_partial": 0, "deadline_stopped": 0, "outer_clipped": 0}
+        for r in detail_calls.get("route") or []:
+            if not isinstance(r, dict):
+                continue
+            _count_degrade(out, r.get("degrade_reason"), masker)
+            out["deadline_partial"] += 1 if r.get("deadline") == "partial" else 0
+            out["deadline_stopped"] += 1 if r.get("deadline") == "stopped" else 0
+            out["outer_clipped"] += 1 if r.get("outer_clipped") is True else 0
+        for key in ("route_omitted", "missing"):
+            if _is_int(detail_calls.get(key)) and detail_calls[key] > 0:
+                out[key] = detail_calls[key]
+        return out
+    if not calls:
+        return None
+    out = {"source": "session", "degraded": {}, "deadline_partial": 0, "deadline_stopped": 0}
+    for c in calls:
+        p = parsed(c)
+        if not isinstance(p, dict):
+            continue
+        _count_degrade(out, p.get("degrade_reason"), masker)
+        if p.get("error") == "tool_deadline_exceeded":
+            out["deadline_stopped"] += 1
+        elif p.get("deadline_exceeded") is True:
+            out["deadline_partial"] += 1
+    return out
+
+
+def turn_facts(*, asked_at, answer: dict, calls, threads, window, masker, parsed, record=None) -> dict:
+    """1 ターンの評価の欄。記録が無い欄は出さない。`record` はそのターンの調査の記録（`detail.calls` を読む）。"""
     out: dict = {}
     if asked_at:
         out["asked_at"] = asked_at
@@ -174,6 +216,10 @@ def turn_facts(*, asked_at, answer: dict, calls, threads, window, masker, parsed
     modes = search_modes(calls, parsed, masker)
     if modes is not None:
         out["es_modes"] = modes
+    detail = record.get("detail") if isinstance(record, dict) else None
+    marks = tool_marks(detail.get("calls") if isinstance(detail, dict) else None, calls, parsed, masker)
+    if marks is not None:
+        out["tool_marks"] = marks
     scope = answer.get("scope")
     if isinstance(scope, dict) and isinstance(scope.get("scope_paths"), list):
         paths = scope["scope_paths"]
@@ -196,7 +242,7 @@ def fact_lines(facts: dict, dur_ms, dur) -> list[str]:
     lines: list[str] = []
     tm = facts.get("time")
     if tm:
-        lines.append(f"  時間の内訳: 回答全体 {dur(dur_ms)}／道具 {dur(tm['tools_ms'])}／シェル {dur(tm['shell_ms'])}"
+        lines.append(f"  時間の内訳: 回答全体 {dur(dur_ms)}／道具 {dur(tm['tools_ms'])}／シェル {dur(tm['shell_ms'])}／コードの実行 {dur(tm['code_ms'])}"
                      f"／モデルの応答待ち {dur(tm['model_wait_ms'])}"
                      + (f"（本体の分。下調べ役 {tm['sub_threads']} の道具 {dur(tm['sub_tools_ms'])} は別）" if "sub_threads" in tm else "")
                      + (f"（終わりの記録が無い呼び出し {tm['no_end_calls']} 件は時間に入っていない）" if "no_end_calls" in tm else ""))
@@ -218,6 +264,17 @@ def fact_lines(facts: dict, dur_ms, dur) -> list[str]:
                      + (f"（{' '.join(f'{r}={n}' for r, n in degraded.items())}）" if degraded else ""))
         parts.append(f"不明 {modes['unknown']}")
         lines.append("  全文検索の方式: " + "／".join(parts))
+    marks = facts.get("tool_marks")
+    if marks:
+        degraded = marks["degraded"]
+        parts = [f"縮退 {sum(degraded.values())}" + (f"（{' '.join(f'{r}={n}' for r, n in degraded.items())}）" if degraded else ""),
+                 f"期限で途中まで {marks['deadline_partial']}", f"期限で止まった {marks['deadline_stopped']}"]
+        if "outer_clipped" in marks:
+            parts.append(f"外側で切った {marks['outer_clipped']}")
+        src = "調査の記録" if marks["source"] == "calls" else "セッション記録"
+        lines.append(f"  道具の結果の印（{src}から）: " + "／".join(parts)
+                     + (f"（上限で記録されていない呼び出し {marks['route_omitted']} 回は数えていない）" if "route_omitted" in marks else "")
+                     + (f"（記録の欠け {marks['missing']} 行は数えていない）" if "missing" in marks else ""))
     return ["[評価の材料]", *lines] if lines else []
 
 

@@ -36,14 +36,14 @@ def _impact_result(n=3):
             "unresolved": {"items": [{"path": "src/a.java"}, {"path": "src/b.java"}]}}
 
 
-def _st(graph=None, rows=None, parent_tools=None, read_docs=(), child_spawned=False, unreliable=False, broken=0):
+def _st(graph=None, rows=None, parent_tools=None, read_docs=(), unreliable=False, broken=0):
     merged = T.MergedCallLog()
     merged.rows = rows if rows is not None else [
         {"call_id": g["call_id"], "tool": g["tool"], "status": "ok", "role": "parent"} for g in (graph or [])]
     merged.graph = graph or []
     merged.graph_broken = broken
     tu = TurnToolUse()
-    tu.child_spawned, tu.record_unreliable = child_spawned, unreliable
+    tu.record_unreliable = unreliable
     return SimpleNamespace(call_log=merged, _parent_mcp_tools=parent_tools or {1: [g["tool"] for g in (graph or [])]},
                            _mcp_read_docs=list(read_docs), _tool_use=tu)
 
@@ -55,8 +55,7 @@ def _graph_entry(call_id="1:1", **view):
 def test_mcp_writes_graph_rows_to_their_own_file_and_not_to_the_call_log(tmp_path, monkeypatch):
     monkeypatch.setenv(T.ENV_DIR, str(tmp_path))
     monkeypatch.setenv("SHERPA_MCP_TURN_ID", TURN)
-    monkeypatch.setattr(M, "_call_log_writer", None)
-    M._seen_tool_calls.clear()
+    monkeypatch.setattr(M.mcp_context.DEFAULT, "call_log_writer", None)
     monkeypatch.setattr(M.tool_dispatch, "run_tool", lambda *a, **kw: (_impact_result(), set(), [], []))
     M.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
               "params": {"name": "graph_impact", "arguments": {"canonical_id": "c0"}}})
@@ -94,9 +93,9 @@ def test_not_traced_or_unrecorded_is_never_reported_as_no_impact():
     assert IL.build_impact_list(_st([_graph_entry(**T.graph_view("graph_impact", _impact_result()))]), {}, {"lens": "author"}) is None
     st = _st([]); st.call_log = None
     assert IL.build_impact_list(st, {}, {"lens": "impact"})["reasons"] == [IL.REASON_NO_RECORD]
-    # 親はグラフを呼んだのに結果が記録に無い・子の結果が取れない
-    lost = IL.build_impact_list(_st([], parent_tools={1: ["graph_impact"]}, child_spawned=True, unreliable=True), {}, {"lens": "impact"})
-    assert lost["traced"] is False and IL.REASON_RECORD_MISSING in lost["reasons"] and IL.REASON_CHILD_UNKNOWN in lost["reasons"]
+    # 親はグラフを呼んだのに結果が記録に無い
+    lost = IL.build_impact_list(_st([], parent_tools={1: ["graph_impact"]}, unreliable=True), {}, {"lens": "impact"})
+    assert lost["traced"] is False and IL.REASON_RECORD_MISSING in lost["reasons"]
     failed = _graph_entry(error="graph_unavailable", complete=False, limits=[{"kind": "graph_unavailable"}], tool="graph_resolve")
     assert IL._LIMIT_REASON["graph_unavailable"] in IL.build_impact_list(_st([failed]), {}, {"lens": "impact"})["reasons"]
 
@@ -105,7 +104,7 @@ def test_screen_table_distinguishes_states_and_not_traced_shows_why():
     node = shutil.which("node")
     if not node:
         pytest.skip("node が見つからない")
-    src = (ROOT / "web" / "chat" / "render.js").read_text(encoding="utf-8")
+    src = (ROOT / "web" / "chat" / "render-sources.js").read_text(encoding="utf-8")
     snippet = src[src.index("const IMPACT_STATE_LABEL"):src.index("function renderFoundDocs")].replace("export ", "")
     common = (ROOT / "web" / "common.js").read_text(encoding="utf-8")
     esc = common[common.index("const _sherpaEsc"):common.index("\n\n", common.index("const _sherpaEsc"))] + "\nconst esc = _sherpaEsc;"

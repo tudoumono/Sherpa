@@ -14,6 +14,8 @@ from _world_registry import register_test_world
 
 from sherpa import graph_tools
 from sherpa.ingest import world_graph, world_neo4j
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORLD = "dataflow_real_test"          # 使い捨て（テスト後に削除）
@@ -23,7 +25,7 @@ WORLD = "dataflow_real_test"          # 使い捨て（テスト後に削除）
 def graph():
     nodes, edges, _flags = world_graph.build_world(ROOT / "fixtures" / "dataflow", WORLD)
     env = world_neo4j._env()
-    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"])
+    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"], row=offline_row(WORLD))
     register_test_world(WORLD)
     return {n["name"] + "@" + str(n["top_scope"]): n["cid"] for n in nodes}
 
@@ -57,8 +59,8 @@ def test_dataset_nodes_and_flow_edges_are_stored(session):
 @pytest.mark.parametrize("start", ["RATE-CPY@gen1", "TAX-RATE@gen1"])
 def test_reader_program_is_a_flow_candidate_and_structure_is_untouched(session, graph, start):
     cid = graph[start]
-    plain = world_neo4j.world_impact(session, [cid], WORLD, depth=5, detail=True)
-    with_flow = world_neo4j.world_impact(session, [cid], WORLD, depth=5, detail=True, flow_depth=3)
+    plain = world_neo4j.world_impact(session, [cid], WORLD, depth=5, detail=True, scope_prefixes=scope_sel.ALL)
+    with_flow = world_neo4j.world_impact(session, [cid], WORLD, depth=5, detail=True, flow_depth=3, scope_prefixes=scope_sel.ALL)
     structure = [i for i in with_flow if i["origin"] == "structure"]
     flow = {i["name"]: i for i in with_flow if i["origin"] == "flow"}
     assert [(i["canonical_id"], i["trace_cids"]) for i in structure] == [(i["canonical_id"], i["trace_cids"]) for i in plain]
@@ -68,11 +70,11 @@ def test_reader_program_is_a_flow_candidate_and_structure_is_untouched(session, 
 
 
 def test_run_world_impact_and_graph_impact_return_candidates_apart(session, graph):
-    res = world_neo4j.run_world_impact(session, "RATE-CPY", WORLD, flow_depth=3)
+    res = world_neo4j.run_world_impact(session, "RATE-CPY", WORLD, flow_depth=3, scope_prefixes=scope_sel.ALL)
     assert {i["name"] for i in res["items"]} == {"SALESCALC", "NIGHTLY1"}
     assert {i["name"] for i in res["candidates"]} == {"PROD.SALES.CALC", "REPORTGEN", "NIGHTLY2"}
     assert res["coverage"]["flow"] == {"requested": 3, "truncated": False}
-    gi = graph_tools._impact(session, WORLD, None, False, False, None, canonical_id=graph["RATE-CPY@gen1"], depth=5, limit=50,
+    gi = graph_tools._impact(session, WORLD, scope_sel.ALL, False, False, None, canonical_id=graph["RATE-CPY@gen1"], depth=5, limit=50,
                              evidence_limit=3, flow_depth=3)
     assert {c["name"] for c in gi["flow_candidates"]} == {"PROD.SALES.CALC", "REPORTGEN", "NIGHTLY2"}
     assert gi["summary"]["flow_total"] == 3 and gi["coverage"]["complete"] is True
@@ -110,7 +112,7 @@ def scoped_graph(tmp_path):
         if edge["type"] == "FLOWS_TO":
             edge["sources"].append({"doc_id": "g/z/.env", "file": "g/z/.env", "line": 1})
     env = world_neo4j._env()
-    world_neo4j.load_world(nodes, edges, world, env["uri"], env["user"], env["pw"])
+    world_neo4j.load_world(nodes, edges, world, env["uri"], env["user"], env["pw"], row=offline_row(world))
     register_test_world(world)
     from neo4j import GraphDatabase
     drv = GraphDatabase.driver(env["uri"], auth=(env["user"], env["pw"]))

@@ -1,0 +1,98 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "deleted": 0,
+    "failed": 0
+   }
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "sweep_expired_codex_sessions: sessions dir escapes user dir, skipping uid=u-esc"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": [],
+ "tree_before": [
+  [
+   "outside",
+   "dir"
+  ],
+  [
+   "outside/real",
+   "dir"
+  ],
+  [
+   "outside/real/.codex-sessions",
+   "dir"
+  ],
+  [
+   "outside/real/.codex-sessions/c-x",
+   "dir"
+  ],
+  [
+   "users",
+   "dir"
+  ],
+  [
+   "users/u-esc",
+   "dir"
+  ],
+  [
+   "users/u-esc/workspace",
+   "link:<BASE>/outside/real"
+  ]
+ ],
+ "tree_after": [
+  [
+   "outside",
+   "dir"
+  ],
+  [
+   "outside/real",
+   "dir"
+  ],
+  [
+   "outside/real/.codex-sessions",
+   "dir"
+  ],
+  [
+   "outside/real/.codex-sessions/c-x",
+   "dir"
+  ],
+  [
+   "users",
+   "dir"
+  ],
+  [
+   "users/u-esc",
+   "dir"
+  ],
+  [
+   "users/u-esc/workspace",
+   "link:<BASE>/outside/real"
+  ]
+ ]
+}

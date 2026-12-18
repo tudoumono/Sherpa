@@ -1,7 +1,6 @@
 """別レンズ probe（薄い・read-only）。取り込み済み world のグラフ・文書・grep を再利用して、業務テーマを別レンズで問う。
 設計: docs/design/chat.md「1ターンの流れ」
-- トラブルシュート（`troubleshoot`）: 近傍（`INVOKES`/`RELATES_TO`/`DOCUMENTS` 含む）＋運用手順 grep → 原因候補カード。
-- 仕様問い合わせ（`qa`）: grep（仕様書）→ 該当節を引用（doc_id＝rel_path＋span）。
+- 近傍探索（`neighbor_cards`）: 近傍（`INVOKES`/`DOCUMENTS` 含む）＋運用手順 grep → 原因候補カード。
 厳密な依存影響は impact レンズ（impact_service／world_neo4j）。ここは近傍探索。範囲は world＋`scope_prefixes`（フォルダ prefix）。
 """
 from __future__ import annotations
@@ -10,20 +9,18 @@ import json
 import logging
 import re
 
-from neo4j import Query
-from neo4j.exceptions import Neo4jError
-
 from . import citations, graph_coverage, path_rules, scope
 from .env_int import env_int
 from .graph_coverage import Coverage
-from .grep_tool import grep_search
-from .impact_service import CATEGORY, plugin_failed_note, source_unparsed_note
+from .grep_tool import GrepDeadlineExceeded, grep_search
+from .impact_service import CATEGORY
 from .ingest.world_neo4j import (
-    EDGE_SOURCE_FIELDS, EDGE_SOURCES_RETURN_DEFAULT, EDGE_SOURCES_RETURN_MAX, GraphQueryOverloadError, GraphSchemaEraError, _member_scope_pred, member_scope_visible,
-    _member_visible_path, _scope_pred, _sensitive_name_params, exclude_edge_expr, exclude_expr, exclude_node_expr, exclude_scope,
-    _flow_edge_pred, _flow_node_path, _safe_flow_edge,
+    EDGE_SOURCE_FIELDS, EDGE_SOURCES_RETURN_DEFAULT, EDGE_SOURCES_RETURN_MAX, GraphQueryOverloadError, GraphSchemaEraError,
+    _member_visible_path, _scope_pred, _sensitive_name_params,
+    _flow_edge_pred, _flow_node_path, _generation_pred, _safe_flow_edge,
     check_schema_era, edge_view, limit_edge_sources, read_plugin_failures, read_unparsed_sources,
-    read_unresolved)
+    prefix_param, read_unresolved)
+from .ingest.world_neo4j_exclude import exclude_edge_expr, exclude_node_expr, exclude_scope, member_scope_visible
 
 _log = logging.getLogger("sherpa")
 
@@ -50,16 +47,14 @@ GRAPH_ANCHOR_MAX_ENV = "SHERPA_GRAPH_ANCHOR_MAX"
 GRAPH_ANCHOR_MAX_DEFAULT = 50
 # 「広すぎる」応答に載せる起点の内訳（トップフォルダ別）の最大件数。超えた分は `(その他)` にまとめる
 BREADTH_FOLDERS_MAX = 30
-# トラブルシュート/近傍探索（neo4j_related）の既定深さ（管理画面の基準値が未設定のときに使う）。
+# 近傍探索（neo4j_related）の既定深さ。
 TROUBLESHOOT_GRAPH_DEPTH = 4
-# 調べる深さ（`depth_profile.scaled_depth`）が加算後に一度だけ適用する絶対上限。
-TROUBLESHOOT_GRAPH_DEPTH_ABS_MAX = 16
 
 # タイムアウト由来のサーバエラーコードを緩く判定する（`code` に "timeout"/"timedout" を含むか・大小文字無視）。
 _TIMEOUT_CODE_RE = re.compile(r"timedout|timeout", re.IGNORECASE)
 
 
-def _is_query_timeout(exc: Neo4jError) -> bool:
+def _is_query_timeout(exc: Exception) -> bool:
     """Neo4j サーバエラーがクエリ/トランザクションのタイムアウトによるものか判定する。"""
     code = getattr(exc, "code", "") or ""
     return bool(_TIMEOUT_CODE_RE.search(str(code)))
@@ -74,6 +69,8 @@ def _run_capped(session, cypher: str, *, log_world: str, coverage: Coverage | No
     ④ ①②の縮退は、`coverage`（省略可）へ `timeout`／`row_cap`（`stage` つき）として申告する（空・部分結果を「近傍なし」「近傍の全部」と区別させる）。
     Cypher に LIMIT は入れない。
     """
+    from neo4j import Query   # ドライバーは使う関数の中で読み込む（モジュールの先頭に置かない）
+    from neo4j.exceptions import Neo4jError
     query = Query(cypher, timeout=_NEO4J_QUERY_TIMEOUT_S)
     try:
         result = session.run(query, **params)
@@ -118,12 +115,12 @@ def _anchor_breadth(session, world, match_where: str, prefixes, kind, cap: int, 
     """当てはまる起点（`match_where` を満たす範囲内・たどる status のノード）の件数を、トップフォルダごと・種類（ラベル）ごとに数える（集計だけでたどらない）。
     数えられなかったとき（時間切れ）は `anchors` が None。"""
     x_expr, x_params = exclude_node_expr(world, "n")  # 除外の資料のフォルダ名・件数を内訳に出さない（所属ごとに判定）
-    x_mem, _ = exclude_expr(world, "mpath")  # 代表のパスは除外でない所属から選ぶ
     rows = _run_capped(
         session,
-        f"MATCH (n:Entity {{world_id:$w}}) WHERE {member_scope_visible(world, 'n')} AND ($kind='' OR $kind IN labels(n)) "
+        "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm "
+        f"MATCH (n:Entity {{world_id:$w}}) WHERE {_generation_pred('n')} AND {member_scope_visible(world, 'n')} AND ($kind='' OR $kind IN labels(n)) "
         f"AND {_ANCHOR_STATUS} AND ({match_where}) "
-        f"AND {x_expr} WITH n, {_member_visible_path('n', excl=x_mem)} AS vpath "
+        f"AND {x_expr} WITH n, {_member_visible_path('n', world)} AS vpath "
         "RETURN CASE WHEN vpath IS NULL THEN '(不明)' WHEN vpath CONTAINS '/' THEN split(vpath,'/')[0] "
         "  ELSE '(直下)' END AS folder, [l IN labels(n) WHERE l<>'Entity'][0] AS label, count(n) AS c",
         log_world=world, w=world, prefixes=list(prefixes or []), kind=kind or "", incl=include_deprecated,
@@ -157,36 +154,6 @@ def _too_broad_cards(e: AnchorsTooBroad) -> "_Cards":
     return out
 
 
-def emit_result(type_: str, world: str, **payload) -> dict:
-    """レンズ共通の出力エンベロープ。type は `impact`／`troubleshoot`／`qa`。"""
-    if type_ not in ("impact", "troubleshoot", "qa", "doc_check"):
-        raise ValueError(f"unknown result type: {type_}")
-    return {"type": type_, "world": world, **payload}
-
-
-def _truncated_search_note(doc_ids: list) -> str | None:
-    """`grep_search(truncated_docs=...)`（cap で打ち切られた文書の doc_id）→ 利用者向け平文の注記 1 件。打切りが無ければ `None`（`notes` キーを作らない）。
-    内部語彙（`file_truncated`／cap／バイト）は出さない。
-    """
-    if not doc_ids:
-        return None
-    if len(doc_ids) == 1:
-        return f"「{doc_ids[0]}」は大きすぎて全体を検索できていません（先頭部分のみ）。"
-    shown = "」「".join(doc_ids[:5])
-    more = f" ほか{len(doc_ids) - 5}件" if len(doc_ids) > 5 else ""
-    return f"次の資料は大きすぎて全体を検索できていません（先頭部分のみ）: 「{shown}」{more}"
-
-
-def _terms(text: str) -> list[str]:
-    """検索語を区切り＋汎用の助詞/問い掛け語で素朴に分割する（テーマ非依存）。"""
-    import re
-    sep = (r"[\s、。，．・/:：;；,.!?！？「」『』（）()\[\]【】〜~\-]"
-           r"|について|という|とは|どう\w*|なに|なん\w*|教えて\w*|でしょうか|ですか"
-           r"|から|まで|より|の|は|を|に|が|で|と|も|へ|や|か|ね|よ")
-    parts = re.split(rf"(?:{sep})+", text or "")
-    return [t for t in (p.strip() for p in parts) if len(t) >= 2]
-
-
 def _public_grep(world, hits):
     """grep ヒットから API 露出用の根拠だけ残す（物理 `path` は出さない・整形は citations）。
     `text` は `excerpts.display_quote` で人間向け MD の該当節へ引き直す（取れなければ元の grep 本文）。
@@ -209,21 +176,45 @@ def resolve_anchor(session, text, world, scope_prefixes=None, coverage: Coverage
     x_expr, x_params = exclude_node_expr(world, "n")  # 管理者の除外の資料のノードは起点にしない
     rows = _run_capped(
         session,
-        f"MATCH (n:Entity {{world_id:$w}}) WHERE {member_scope_visible(world, 'n')} AND ($kind='' OR $kind IN labels(n)) "
+        "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm "
+        f"MATCH (n:Entity {{world_id:$w}}) WHERE {_generation_pred('n')} AND {member_scope_visible(world, 'n')} AND ($kind='' OR $kind IN labels(n)) "
         f"AND {_ANCHOR_STATUS} AND {_ANCHOR_NAME_IN_TEXT} AND {x_expr} "
         "RETURN DISTINCT n.canonical_id AS cid, n.name AS name" + (" LIMIT $lim" if cap is not None else ""),
-        log_world=world, w=world, prefixes=list(scope_prefixes or []), kind=kind or "", text=text or "",
+        log_world=world, w=world, prefixes=prefix_param(scope_prefixes), kind=kind or "", text=text or "",
         incl=include_deprecated, lim=None if cap is None else cap + 1, **x_params,
         coverage=coverage, stage=graph_coverage.STAGE_ANCHOR,
     )
     return [(r["cid"], r["name"]) for r in rows]
 
 
+def _anchor_view(session, anchors, world: str, view_info: dict | None = None, scope_prefixes=None) -> tuple:
+    """起点の集合の見え方とたどる起点 `(起点, 見え方)`。起点の印 `latest` と保存世代を引き、影響のたどりと同じ規則（`pick_view`）で 1 つに決める
+    （`latest` なら置き換わった版の起点を外す）。起点の印・期の印の有無を確かめられなければ見え方を None にして注記を立てる。
+    `view_info` に、値のある `view`・`superseded_starts`・`view_note` を入れる。"""
+    from .ingest.world_neo4j_view import GENERATION_EXPR, VIEW_UNKNOWN_NOTE, pick_view, visible_basis, world_marked
+    if not anchors:
+        return [], None
+    cut = Coverage()
+    rows = _run_capped(session, "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm "
+                       f"MATCH (a:Entity) WHERE a.canonical_id IN $anchors AND a.world_id=$w AND {_generation_pred('a')} "
+                       f"RETURN a.canonical_id AS cid, a.latest AS latest, a.latest_basis AS latest_basis, a.path AS path, {GENERATION_EXPR} AS gen",
+                       log_world=world, coverage=cut, w=world, anchors=list(anchors))
+    info: dict = {"view_note": VIEW_UNKNOWN_NOTE} if cut.limits else {}
+    starts = {r["cid"]: {"latest": r.get("latest"),
+                         "latest_basis": visible_basis(world, r.get("path"), r.get("latest_basis"), scope_prefixes)} for r in rows}
+    view = pick_view(starts, info, lambda: world_marked(session, world, rows[0].get("gen"))) if rows else None
+    if view_info is not None:
+        view_info.update({k: info[k] for k in ("view", "superseded_starts", "view_note") if info.get(k)})
+    gone = {r["cid"] for r in rows} - set(starts)
+    return [a for a in anchors if a not in gone], view
+
+
 def neo4j_related(session, anchors, world, scope_prefixes=None, depth=TROUBLESHOOT_GRAPH_DEPTH, include_deprecated=False,
-                  coverage: Coverage | None = None, sources_limit: int = EDGE_SOURCES_RETURN_DEFAULT):
+                  coverage: Coverage | None = None, sources_limit: int = EDGE_SOURCES_RETURN_DEFAULT, view_info: dict | None = None):
     """アンカー近傍（厳密な影響ではない）。各近傍への最短経路を代表に返す（範囲内・無向探索・全エッジ型）。
     `edges` は各辺を `{type, from, to, doc, line, via, rule, sources, sources_overflow_count}` で返す（`from`/`to` はグラフ上の実際の向き・
     `via`・`rule`・`sources` は根拠のある辺だけ。`sources` は先頭 `sources_limit` 件で、切った分は `sources_overflow_count` に足す）。
+    起点の集合で見え方を 1 つ決め（`_anchor_view`・決め方と注記は `view_info` へ）、経路の全部の辺をその見え方の辺に限る。
     主クエリの後に `check_schema_era` を呼ぶ（旧世代の実データは `GraphSchemaEraError`）。`anchors` が空でも呼ぶ。
     時間切れ・行数の天井は `coverage`（省略可）へ申告する。深さの上限の先は判定しない（固定深さの近傍探索）。
     """
@@ -237,20 +228,26 @@ def neo4j_related(session, anchors, world, scope_prefixes=None, depth=TROUBLESHO
         check_schema_era(session, world, lens="troubleshoot")
         _plugin_failures()
         return []
+    anchors, view = _anchor_view(session, anchors, world, view_info, scope_prefixes)
     from .ingest import text_kind
     x_expr, x_params = exclude_node_expr(world, "n")  # 管理者の除外の資料のノードは、起点にも経路にもしない
     x_edge, x_edge_params = exclude_edge_expr(world, "e")  # 代表の資料が除外でも、見える根拠が残る辺は通す（行数の天井の前）
     x_params = {**x_params, **x_edge_params}
     with exclude_scope(world):
         cy = (
-            "MATCH (a:Entity) WHERE a.canonical_id IN $anchors "
+            "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm "
+            "MATCH (a:Entity) WHERE a.canonical_id IN $anchors AND a.world_id=$world "
+            f"AND {_generation_pred('a')} "
             f"MATCH p=(a)-[r:{_RELATED_REL}*1..%(d)d]-(nb:Entity) "
             f"WHERE nb.world_id=$world AND nb.canonical_id <> a.canonical_id "
+            f"  AND {_generation_pred('nb')} "
             f"  AND all(n IN nodes(p) WHERE n.world_id=$world AND {x_expr} AND "
+            f"{_generation_pred('n')} AND "
             f"CASE WHEN n:Dataset THEN {_flow_node_path('n')} IS NOT NULL ELSE {_scope_pred('n')} END) "  # 経路全体を範囲内に（scope 外を経由させない）
-            "  AND all(e IN relationships(p) WHERE type(e)<>'FLOWS_TO' OR "
+            f"  AND all(e IN relationships(p) WHERE {_generation_pred('e')} AND ($view IS NULL OR e.views IS NULL OR $view IN e.views) AND "
+            "(type(e)<>'FLOWS_TO' OR "
             f"({_flow_edge_pred()} AND {_flow_node_path('startNode(e)')} IS NOT NULL "
-            f"AND {_flow_node_path('endNode(e)')} IS NOT NULL)) "
+            f"AND {_flow_node_path('endNode(e)')} IS NOT NULL))) "
             "  AND ($incl OR all(n IN nodes(p) WHERE coalesce(n.status,'active')='active')) "
             "  AND ($incl OR all(e IN relationships(p) WHERE coalesce(e.status,'active')='active')) "
             + (f"  AND all(e IN relationships(p) WHERE {x_edge}) " if x_edge != "true" else "") +
@@ -264,8 +261,8 @@ def neo4j_related(session, anchors, world, scope_prefixes=None, depth=TROUBLESHO
             "  length(path) AS dist"
         ) % {"d": int(depth)}
     out = []
-    rows = _run_capped(session, cy, log_world=world, anchors=list(anchors), world=world,
-                       prefixes=list(scope_prefixes or []), incl=include_deprecated,
+    rows = _run_capped(session, cy, log_world=world, anchors=list(anchors), world=world, view=view,
+                       prefixes=prefix_param(scope_prefixes), incl=include_deprecated,
                        s_exact=sorted(text_kind._SENSITIVE_NAME_EXACT), s_pre=list(text_kind._SENSITIVE_NAME_PREFIXES),
                        s_ext=sorted(text_kind.SENSITIVE_EXT), **x_params,
                        coverage=coverage, stage=graph_coverage.STAGE_NEIGHBORS)
@@ -325,10 +322,19 @@ class _Cards(list):
     dataitems_excluded: int = 0
     too_broad: dict | None = None   # 起点が多すぎてたどらなかったときの内訳（`AnchorsTooBroad.breadth`）
     deadline_exceeded: bool = False  # 起点名の grep が期限で止まった（文書側の根拠が途中まで）
+    view_note: str | None = None     # 期の印の有無を確かめられず、見え方で絞らずにたどったときの注記
+    view: str | None = None          # たどった辺の見え方（期を見分けた資料フォルダだけ）
+    superseded_starts: int = 0       # 最新の見え方で外した置き換わった版の起点の数
 
     def __init__(self, items, coverage: Coverage):
         super().__init__(items)
         self.coverage = coverage
+
+
+def _carry_view(cards: "_Cards", view_info: dict) -> None:
+    """近傍で決めた見え方・外した起点の数・注記をカードに移す（`graph_neighbors` の結果の最上位に載る）。"""
+    cards.view, cards.view_note = view_info.get("view"), view_info.get("view_note")
+    cards.superseded_starts = int(view_info.get("superseded_starts") or 0)
 
 
 def _card_order(c: dict) -> tuple:
@@ -339,32 +345,34 @@ def _card_order(c: dict) -> tuple:
 
 def _troubleshoot_cards(session, symptom, world, depth=TROUBLESHOOT_GRAPH_DEPTH, include_deprecated=False, scope_paths=None,
                         sources_limit: int = EDGE_SOURCES_RETURN_DEFAULT, anchor_cap: int | None = None,
-                        kind: str | None = None, deadline: float | None = None):
-    """症状 → 原因候補カード（内部専用・`cid` 付き）。`run_troubleshoot`（`cid` 除去）と `neighbor_cards`（agentic `graph_neighbors`・`cid` 保持）が共有する。
+                        kind: str | None = None, deadline: float | None = None, partial_on_deadline: bool = True):
+    """症状 → 原因候補カード（内部専用・`cid` 付き）。`neighbor_cards`（agentic `graph_neighbors`・`cid` 保持）が使う。
     戻り値を直接 API・会話保存・共有・JSON 書き出しへ渡さない（内部専用フィールドが漏れる）。
-    戻り値は `(anchor_names, cards, truncated_docs)`。`truncated_docs` は `run_troubleshoot` が平文の注記にする。
+    戻り値は `(anchor_names, cards, truncated_docs)`。`truncated_docs` は文書探索の打ち切りの申告に使う。
     `cards` は `_Cards`（`.coverage`＝起点の解決・近傍の取得・文書の探索で見つかった打ち切り）。
     `kind`＝起点を種類で絞る。`anchor_cap`＝起点の数の上限（超えたらたどらず `AnchorsTooBroad` を送出する）。
     `deadline`＝起点名の grep の絶対期限（`time.monotonic()` 系）。超えたら例外にせず、そこまでに見つけた文書側の根拠でカードを組み、`.deadline_exceeded` を立てて `coverage` に `timeout`（stage `docs`）を足す。
+    `partial_on_deadline` が偽なら、期限切れは `GrepDeadlineExceeded` のまま送出する。
     """
-    sp = scope.normalize_scope_paths(scope_paths) or None
+    sp = scope.normalize_scope_paths(scope_paths)
     coverage = Coverage()
     pairs = resolve_anchor(session, symptom, world, sp, coverage=coverage, kind=kind, cap=anchor_cap,
                            include_deprecated=include_deprecated)
     anchors = [c for c, _n in pairs]
     if anchor_cap is not None and len(set(anchors)) > anchor_cap:
-        _raise_too_broad(session, world, _ANCHOR_NAME_IN_TEXT, sp, kind, anchor_cap, coverage, include_deprecated,
+        _raise_too_broad(session, world, _ANCHOR_NAME_IN_TEXT, prefix_param(sp), kind, anchor_cap, coverage, include_deprecated,
                          text=symptom or "")
     anchor_names = {n for _c, n in pairs}
+    view_info: dict = {}
     related = neo4j_related(session, anchors, world, sp, depth, include_deprecated, coverage=coverage,
-                            sources_limit=sources_limit)
+                            sources_limit=sources_limit, view_info=view_info)
 
     grep_by_doc: dict[str, list] = {}
     truncated_docs: list = []
     deadline_exceeded = False
     for nm in anchor_names:
         grep_stats: dict = {}
-        deadline_kw = ({"deadline": deadline, "stats": grep_stats, "partial_on_deadline": True}
+        deadline_kw = ({"deadline": deadline, "stats": grep_stats, "partial_on_deadline": partial_on_deadline}
                        if deadline is not None else {})
         found = grep_search(nm, world, scope_paths=sp, truncated_docs=truncated_docs, **deadline_kw)
         if len(found) >= _CARD_GREP_MAX_HITS:  # 起点名 1 つあたりのヒット上限に達した＝文書側の根拠が一部だけ
@@ -392,7 +400,7 @@ def _troubleshoot_cards(session, symptom, world, depth=TROUBLESHOOT_GRAPH_DEPTH,
             "source": "both" if gh else "graph",
             "evidence": {"edges": nb["edges"], "grep": _public_grep(world, gh)},
             "cid": nb["cid"],  # 内部専用: Neo4j canonical_id
-                                # 同名 label/name の別ノードを区別する機械キー。公開経路（`run_troubleshoot`）は返す前に除去する。
+                                # 同名 label/name の別ノードを区別する機械キー。公開する前に除去する。
         })
     for doc_id, gh in grep_by_doc.items():  # グラフに無いが grep だけで出た文書（運用手順など）
         if doc_id in covered_docs:
@@ -411,50 +419,8 @@ def _troubleshoot_cards(session, symptom, world, depth=TROUBLESHOOT_GRAPH_DEPTH,
     out_cards.depth = {"requested": int(depth), "truncated": None}
     out_cards.dataitems_excluded = dataitems_excluded
     out_cards.deadline_exceeded = deadline_exceeded
+    _carry_view(out_cards, view_info)
     return anchor_names, out_cards, truncated_docs
-
-
-_GRAPH_LIMIT_NOTES = {
-    (graph_coverage.KIND_TIMEOUT, graph_coverage.STAGE_ANCHOR):
-        "症状に含まれる名前を関係グラフから探す検索が時間内に終わらず、起点を調べきれていません"
-        "（結果が空・一部のみの可能性があります）。範囲（フォルダ）を絞って再実行してください。",
-    (graph_coverage.KIND_TIMEOUT, graph_coverage.STAGE_NEIGHBORS):
-        "関係グラフのつながりを調べる検索が時間内に終わらず、調べきれていません"
-        "（結果が空・一部のみの可能性があります）。範囲（フォルダ）を絞って再実行してください。",
-    (graph_coverage.KIND_ROW_CAP, graph_coverage.STAGE_ANCHOR):
-        "症状に含まれる名前を関係グラフから探す検索が件数の上限に達し、起点の一部しか調べられていません。"
-        "範囲（フォルダ）を絞って再実行してください。",
-    (graph_coverage.KIND_ROW_CAP, graph_coverage.STAGE_NEIGHBORS):
-        "関係グラフのつながりを調べる検索が件数の上限に達し、一部しか調べられていません。"
-        "範囲（フォルダ）を絞って再実行してください。",
-}
-
-
-def graph_limit_notes(coverage: Coverage) -> list[str]:
-    """`coverage` の `timeout`／`row_cap`／`plugin_failed` → 利用者向け平文の注記（段階ごとに 1 件・`plugin_failed` は全プラグインで 1 件）。文書探索の打ち切りは `_truncated_search_note` が別に出す。"""
-    notes = [_GRAPH_LIMIT_NOTES[(lim["kind"], lim.get("stage"))] for lim in coverage.limits
-             if (lim["kind"], lim.get("stage")) in _GRAPH_LIMIT_NOTES]
-    extra = [n for n in (plugin_failed_note({"limits": coverage.limits}),
-                         source_unparsed_note({"limits": coverage.limits})) if n]
-    return notes + extra
-
-
-def run_troubleshoot(session, symptom, world, depth=TROUBLESHOOT_GRAPH_DEPTH, include_deprecated=False, scope_paths=None):
-    """症状 → 原因候補カード（近傍グラフ＋運用手順 grep・根拠つき）。範囲で grep と候補を絞る。
-    公開経路のため内部専用 `cid` は含まない（`cid` 付きは `neighbor_cards`）。
-    `coverage`（`graph_coverage` の欄）で、時間切れ（空）・行数の天井（部分結果）・文書探索の打ち切りを「近傍なし」と区別して返す。
-    打ち切りがあれば `notes`（平文の注記）を添える。
-    """
-    anchor_names, cards, truncated_docs = _troubleshoot_cards(session, symptom, world, depth, include_deprecated, scope_paths)
-    public_cards = [{k: v for k, v in c.items() if k != "cid"} for c in cards]
-    coverage = getattr(cards, "coverage", None) or Coverage()
-    result = emit_result("troubleshoot", world, symptom=symptom,
-                         anchors=sorted(anchor_names), candidates=public_cards,
-                         coverage=coverage.as_dict())
-    notes = [n for n in (_truncated_search_note(truncated_docs), *graph_limit_notes(coverage)) if n]
-    if notes:
-        result["notes"] = notes
-    return result
 
 
 def _attach_unresolved(session, cards, world, anchor_names, scope_prefixes) -> None:
@@ -488,15 +454,16 @@ class NeighborCardsFailure(list):
         self.error_code = error_code
 
 
-def neighbor_cards(world, term, scope_paths=None, kind=None, deadline=None) -> list:
+def neighbor_cards(world, term, scope_paths=None, kind=None, deadline=None, partial_on_deadline=True) -> list:
     """関係グラフの近傍カード（原因候補）を返す。agentic ツール `graph_neighbors` 専用で、自前で Neo4j セッションを開いて `_troubleshoot_cards` を呼ぶ（`cid` 付き）。
     戻り値のカードは `.coverage`（`Coverage`）を持つ（時間切れ・行数の天井・文書探索の打ち切り）。
     `kind`＝起点を種類（ラベル）で絞る。起点が `graph_anchor_max()` を超えるときはたどらず、空のカードに内訳 `.too_broad` と
     `narrow_required`（stage `anchor`）を付けて返す。
-    `deadline`＝起点名の grep の絶対期限。超えたらそこまでの根拠でカードを返し、`.deadline_exceeded` を真にする。
+    `deadline`＝起点名の grep の絶対期限。超えたらそこまでの根拠でカードを返し、`.deadline_exceeded` を真にする
+    （`partial_on_deadline` が偽なら `GrepDeadlineExceeded` を再送出する）。
     Neo4j 不可・未解決は `[]`。捕捉した障害は `NeighborCardsFailure`（`error_code`）で返す:
     接続系（`DriverError`/`TransientError`）は `"graph_unavailable"`（回復可能）、それ以外は `"graph_internal_error"`（回復不可）。型名だけログに残す。
-    `GraphSchemaEraError` だけは再送出する（呼び出し元が `graph_reingest_required` に変換）。
+    `GraphSchemaEraError` は再送出する（呼び出し元が `graph_reingest_required` に変換）。
     """
     if not (term or "").strip():
         return []
@@ -512,10 +479,10 @@ def neighbor_cards(world, term, scope_paths=None, kind=None, deadline=None) -> l
             anchor_names, cards, _truncated_docs = _troubleshoot_cards(
                 s, term, world, scope_paths=scope_paths, sources_limit=EDGE_SOURCES_RETURN_MAX,
                 anchor_cap=graph_anchor_max(), **({"kind": kind} if kind else {}),
-                **({"deadline": deadline} if deadline is not None else {}))
-            _attach_unresolved(s, cards, world, anchor_names, scope.normalize_scope_paths(scope_paths) or None)
+                **({"deadline": deadline, "partial_on_deadline": partial_on_deadline} if deadline is not None else {}))
+            _attach_unresolved(s, cards, world, anchor_names, scope.normalize_scope_paths(scope_paths))
         return cards
-    except GraphSchemaEraError:
+    except (GraphSchemaEraError, GrepDeadlineExceeded):
         raise
     except AnchorsTooBroad as e:
         return _too_broad_cards(e)
@@ -540,13 +507,14 @@ def _resolve_anchor_by_name(session, term, world, scope_prefixes=None, coverage:
                             kind: str | None = None, cap: int | None = None, include_deprecated: bool = False):
     """起点をグラフから名前の一致で直接引く（素の Codex モード専用）。完全一致が 0 件のときだけ大文字小文字無視の一致を試す。範囲の述語は `resolve_anchor` と同じ。
     `kind`＝種類（ラベル）で絞る。たどる status の起点だけを数える。`cap`＝起点の数の上限（`cap+1` 件で読むのを止め、超えたら内訳を数えて `AnchorsTooBroad` を送出する）。"""
-    sp = list(scope_prefixes or [])
+    sp = prefix_param(scope_prefixes)
     where = "n.name = $term"
     x_expr, x_params = exclude_node_expr(world, "n")
     for _ in range(2):
         rows = _run_capped(
             session,
-            f"MATCH (n:Entity {{world_id:$w}}) WHERE {member_scope_visible(world, 'n')} AND ($kind='' OR $kind IN labels(n)) AND {_ANCHOR_STATUS} AND {where} AND {x_expr} "
+            "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm "
+            f"MATCH (n:Entity {{world_id:$w}}) WHERE {_generation_pred('n')} AND {member_scope_visible(world, 'n')} AND ($kind='' OR $kind IN labels(n)) AND {_ANCHOR_STATUS} AND {where} "
             "RETURN DISTINCT n.canonical_id AS cid, n.name AS name" + (" LIMIT $lim" if cap is not None else ""),
             log_world=world, w=world, prefixes=sp, term=term, kind=kind or "", incl=include_deprecated, lim=None if cap is None else cap + 1, **x_params,
             coverage=coverage, stage=graph_coverage.STAGE_ANCHOR,
@@ -574,12 +542,14 @@ def neighbor_cards_graph_only(world, term, scope_paths=None, kind=None) -> list:
         from .ingest import world_neo4j
         env = world_neo4j._env()
         driver = GraphDatabase.driver(env["uri"], auth=(env["user"], env["pw"]))
-        sp = scope.normalize_scope_paths(scope_paths) or None
+        sp = scope.normalize_scope_paths(scope_paths)
         with driver.session() as s:
             coverage = Coverage()
             pairs = _resolve_anchor_by_name(s, term, world, sp, coverage=coverage, kind=kind, cap=graph_anchor_max())
             anchors = [c for c, _n in pairs]
-            related = neo4j_related(s, anchors, world, sp, coverage=coverage, sources_limit=EDGE_SOURCES_RETURN_MAX)
+            view_info: dict = {}
+            related = neo4j_related(s, anchors, world, sp, coverage=coverage, sources_limit=EDGE_SOURCES_RETURN_MAX,
+                                    view_info=view_info)
             probe = _Cards([], coverage)
             _attach_unresolved(s, probe, world, [n for _c, n in pairs], sp)
             unresolved = probe.unresolved
@@ -601,6 +571,7 @@ def neighbor_cards_graph_only(world, term, scope_paths=None, kind=None) -> list:
         result.unresolved = unresolved
         result.depth = {"requested": TROUBLESHOOT_GRAPH_DEPTH, "truncated": None}
         result.dataitems_excluded = dataitems_excluded
+        _carry_view(result, view_info)
         return result
     except GraphSchemaEraError:
         raise
@@ -620,42 +591,3 @@ def neighbor_cards_graph_only(world, term, scope_paths=None, kind=None) -> list:
                 driver.close()
             except Exception:
                 pass
-
-
-def run_qa(question, world, max_hits=20, scope_paths=None, layer=None, deadline=None):
-    """検索語 → 仕様書の該当節を引用（doc_id＝rel_path＋span）。範囲（フォルダ prefix）で引用源を絞る。
-    `layer`（省略可・`None`＝`"both"`）は探す対象、`deadline`（省略可）は絶対期限で、どちらも `grep_search` へそのまま渡す（超過は `GrepDeadlineExceeded`）。
-    打ち切られた文書があれば `notes`（平文の注記 1 件）を添える。
-    """
-    sp = scope.normalize_scope_paths(scope_paths) or None
-    truncated_docs: list = []
-    deadline_kw = {"deadline": deadline} if deadline is not None else {}
-    hits = grep_search(question, world, max_hits=max_hits, scope_paths=sp, layer=layer,
-                       truncated_docs=truncated_docs, **deadline_kw)
-    if not hits:  # 自然文 → 語に分割し具体的な語から試す
-        for t in sorted(_terms(question), key=len, reverse=True):
-            found, seen = [], set()
-            for h in grep_search(t, world, max_hits=max_hits, scope_paths=sp, layer=layer,
-                                 truncated_docs=truncated_docs, **deadline_kw):
-                key = (h["doc_id"], tuple(h["span"]))
-                if key not in seen:
-                    seen.add(key)
-                    found.append(h)
-            if found:
-                hits = found
-                break
-    # quote を人間向け MD の該当節へ引き直す（match/ext は維持）。取れなければ grep 本文のまま。
-    from . import excerpts
-    cites = []
-    for h in hits:
-        c = citations.from_grep_hit(h)
-        disp = excerpts.display_quote(world, h["doc_id"], c["quote"], span=h.get("span"))
-        cites.append(citations.with_display_excerpt(
-            c, quote=disp["quote"], excerpt_source=disp["excerpt_source"],
-            locator_hint=disp["locator_hint"]))
-    result = emit_result("qa", world, question=question,
-                         answered=bool(cites), citations=cites)
-    note = _truncated_search_note(truncated_docs)
-    if note:
-        result["notes"] = [note]
-    return result

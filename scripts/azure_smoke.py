@@ -11,8 +11,7 @@ docs/archive/2026-08-18-AzureOpenAI対応.md）を実装したが、実 Azure �
   - `sherpa.llm`: `openai_base_url` / `openai_url` / `openai_headers` /
     `openai_endpoint_kind` / `assert_openai_base_url_allowed` / `openai_post_json` /
     `_redact_url_for_error`（URL 表示の伏せ字化）
-  - `sherpa.agentic_search._post`: 簡易チャット（`sherpa.simple_chat`）が使う HTTP 送信の共通層
-  - `sherpa.simple_chat`: `_build_tools`（tool calling 検査に渡す本番のツール定義）
+  - `sherpa.agentic_search._post`: chat/completions への HTTP 送信の共通層
   - `sherpa.embeddings`: `cfg` / `_embed_batch`（embeddings 検査。`embed()` でなく
     `_embed_batch` を直接呼ぶ理由は該当関数のコメント参照＝次元不一致を隠さず表示するため）
   - `sherpa.providers.codex.sandbox`: `_write_codex_authoring_config` / `_codex_clean_env`
@@ -52,7 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 # 本番コードをそのまま使う（再実装しない・モジュール docstring 参照）。
-from sherpa import agent_constructs, agentic_search, embeddings, llm, simple_chat  # noqa: E402
+from sherpa import agent_constructs, agentic_search, embeddings, llm  # noqa: E402
 from sherpa.providers.codex import sandbox as codex_sandbox  # noqa: E402
 
 _TIMEOUT = 30            # 通常の HTTP 検査（②③④⑥⑦）のタイムアウト秒
@@ -115,7 +114,7 @@ Azure 側の準備:
   ① config      設定の解決（通信なし）
   ② chat        chat/completions（非ストリーム）                          [必須]
   ③ stream      chat/completions（ストリーム＋usage・stream_options 込み） [必須]
-  ④ tools       tool calling（simple_chat._build_tools の本番定義）
+  ④ tools       tool calling（ripgrep_search 相当の最小のツール定義）
   ⑤ embeddings  embeddings（次元 1536 を確認）                            [必須]
   ⑥ responses   Responses API（Codex(OpenAI) 構成が使えるかの生死判定）
   ⑦ vision      画像入力（既定OFF・--vision で有効化）
@@ -446,7 +445,7 @@ def _check_chat(cfg: dict, model: str, api_key: str) -> tuple[bool, str]:
 # ---- 検査③ chat/completions（ストリーム＋usage） ----
 
 def _check_stream(cfg: dict, model: str, api_key: str) -> tuple[bool, str]:
-    # 簡易チャット（`sherpa.simple_chat`）と同じ送信層（`llm.openai_url` ＋ `agentic_search._post`）で
+    # 送信層（`llm.openai_url` ＋ `agentic_search._post`）で
     # 1回だけ呼び、応答の usage（トークン記録の元）が返ることを確かめる。
     try:
         url = llm.openai_url("chat/completions")
@@ -477,9 +476,10 @@ def _check_stream(cfg: dict, model: str, api_key: str) -> tuple[bool, str]:
 # ---- 検査④ tool calling ----
 
 def _check_tools(cfg: dict, model: str, api_key: str) -> tuple[bool, str]:
-    # 本番のツール定義（simple_chat._build_tools）をそのまま渡す。ツールは実行しない
-    # （1往復で tool_calls が返るかだけを見る）。
-    tools = simple_chat._build_tools({})
+    # ripgrep_search 相当の最小のツール定義を渡す。ツールは実行しない（1往復で tool_calls が返るかだけを見る）。
+    tools = [{"type": "function", "function": {
+        "name": "ripgrep_search", "description": "資料の本文を語で検索する",
+        "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}]
     body = {"model": model, "max_completion_tokens": 300, "tool_choice": "auto", "tools": tools,
             "messages": [
                 {"role": "system", "content": "あなたは社内資料を検索するアシスタントです。"},

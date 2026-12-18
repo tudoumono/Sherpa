@@ -1,0 +1,964 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "candidates": [
+      {
+       "canonical_id": "Module:P0",
+       "kind": "Module",
+       "name": "P0",
+       "path": "sysA/src/p0.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P1",
+       "kind": "Module",
+       "name": "P1",
+       "path": "sysA/src/p1.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P2",
+       "kind": "Module",
+       "name": "P2",
+       "path": "sysA/src/p2.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P3",
+       "kind": "Module",
+       "name": "P3",
+       "path": "sysA/src/p3.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P4",
+       "kind": "Module",
+       "name": "P4",
+       "path": "sysA/src/p4.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P5",
+       "kind": "Module",
+       "name": "P5",
+       "path": "sysA/src/p5.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P6",
+       "kind": "Module",
+       "name": "P6",
+       "path": "sysA/src/p6.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P7",
+       "kind": "Module",
+       "name": "P7",
+       "path": "sysA/src/p7.cbl",
+       "match": "partial"
+      }
+     ],
+     "count": 8,
+     "coverage": {
+      "complete": true,
+      "limits": [],
+      "omitted": 0
+     }
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "指定した探す対象（層）では関係グラフの照会は使えません"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "candidates": [
+      {
+       "canonical_id": "Module:P0",
+       "kind": "Module",
+       "name": "P0",
+       "path": "sysA/src/p0.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P1",
+       "kind": "Module",
+       "name": "P1",
+       "path": "sysA/src/p1.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P2",
+       "kind": "Module",
+       "name": "P2",
+       "path": "sysA/src/p2.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P3",
+       "kind": "Module",
+       "name": "P3",
+       "path": "sysA/src/p3.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P4",
+       "kind": "Module",
+       "name": "P4",
+       "path": "sysA/src/p4.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P5",
+       "kind": "Module",
+       "name": "P5",
+       "path": "sysA/src/p5.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P6",
+       "kind": "Module",
+       "name": "P6",
+       "path": "sysA/src/p6.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P7",
+       "kind": "Module",
+       "name": "P7",
+       "path": "sysA/src/p7.cbl",
+       "match": "partial"
+      }
+     ],
+     "count": 8,
+     "coverage": {
+      "complete": true,
+      "limits": [],
+      "omitted": 0
+     }
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "graph_invalid_args",
+     "message": "path_prefix は資料フォルダからの相対のフォルダで指定してください"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "candidates": [
+      {
+       "canonical_id": "Module:P0",
+       "kind": "Module",
+       "name": "P0",
+       "path": "sysA/src/p0.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P1",
+       "kind": "Module",
+       "name": "P1",
+       "path": "sysA/src/p1.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P2",
+       "kind": "Module",
+       "name": "P2",
+       "path": "sysA/src/p2.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P3",
+       "kind": "Module",
+       "name": "P3",
+       "path": "sysA/src/p3.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P4",
+       "kind": "Module",
+       "name": "P4",
+       "path": "sysA/src/p4.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P5",
+       "kind": "Module",
+       "name": "P5",
+       "path": "sysA/src/p5.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P6",
+       "kind": "Module",
+       "name": "P6",
+       "path": "sysA/src/p6.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P7",
+       "kind": "Module",
+       "name": "P7",
+       "path": "sysA/src/p7.cbl",
+       "match": "partial"
+      }
+     ],
+     "count": 8,
+     "coverage": {
+      "complete": true,
+      "limits": [],
+      "omitted": 0
+     }
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "candidates": [
+      {
+       "canonical_id": "Module:P0",
+       "kind": "Module",
+       "name": "P0",
+       "path": "sysA/src/p0.cbl",
+       "match": "partial"
+      },
+      {
+       "canonical_id": "Module:P1",
+       "kind": "Module",
+       "name": "P1",
+       "path": "sysA/src/p1.cbl",
+       "match": "partial"
+      }
+     ],
+     "count": 8,
+     "coverage": {
+      "complete": false,
+      "limits": [
+       {
+        "kind": "result_cap",
+        "stage": "anchor"
+       }
+      ],
+      "omitted": 6
+     },
+     "truncated": true
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "tool_result_budget_too_small"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "graph_invalid_args",
+     "message": "name（名前の一部）か path（所属パスの一部）のどちらかを指定してください"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "start": {
+      "canonical_id": "Module:P0",
+      "kind": "Module",
+      "name": "P0",
+      "path": "sysA/src/p0.cbl"
+     },
+     "count": 0,
+     "generation": "legacy-<ERA>-None-None.65169031",
+     "impact": [],
+     "summary": {
+      "total": 0,
+      "by_kind": {},
+      "by_folder": {},
+      "by_distance": {},
+      "flow_total": 0
+     },
+     "coverage": {
+      "complete": true,
+      "limits": [],
+      "omitted": 0,
+      "depth": {
+       "requested": 5,
+       "truncated": false
+      },
+      "flow": {
+       "requested": 3,
+       "truncated": false
+      }
+     },
+     "flow_candidates": [],
+     "transfer": {
+      "part": "impact",
+      "total": 0,
+      "offset": 0,
+      "returned": 0,
+      "next_offset": null,
+      "has_more": false,
+      "complete": true
+     },
+     "exploration": {
+      "complete": true,
+      "limits": [],
+      "depth_truncated": false
+     },
+     "related_documents": [],
+     "unresolved": {
+      "available": false,
+      "items": [],
+      "omitted": 0
+     }
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "tool_result_budget_too_small"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "graph_invalid_args",
+     "message": "canonical_id（graph_resolve の candidates[].canonical_id）を指定してください"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…28d31b55",
+   {
+    "docs_ok": true,
+    "incl": false,
+    "kind": "",
+    "lim": 21,
+    "name": "P",
+    "pp": "",
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…28d31b55",
+   {
+    "docs_ok": false,
+    "incl": false,
+    "kind": "",
+    "lim": 21,
+    "name": "P",
+    "pp": "",
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…28d31b55",
+   {
+    "docs_ok": true,
+    "incl": false,
+    "kind": "",
+    "lim": 21,
+    "name": "P",
+    "pp": "",
+    "prefixes": [
+     "sysA/src"
+    ],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…28d31b55",
+   {
+    "docs_ok": true,
+    "incl": false,
+    "kind": "",
+    "lim": 21,
+    "name": "P",
+    "pp": "",
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…28d31b55",
+   {
+    "docs_ok": true,
+    "incl": false,
+    "kind": "",
+    "lim": 21,
+    "name": "P",
+    "pp": "",
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…483fa007",
+   {
+    "cids": [
+     "Module:P1"
+    ],
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN coalesce(m.generation,m.acti…80e59abc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm MATCH (s:Enti…fce77f42",
+   {
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "starts": [
+     "Module:P1"
+    ],
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (d:Entity {…41e15418",
+   {
+    "cids": [
+     "Module:P1"
+    ],
+    "incl": false,
+    "lim": null,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN coalesce(m.generation,m.acti…80e59abc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) WITH m AS gm, m OPTIONAL MATCH (n:E…7c53d232",
+   {
+    "cap": 50,
+    "names": [
+     "P0"
+    ],
+    "prefixes": [],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (n:Entity {…483fa007",
+   {
+    "cids": [
+     "Module:P1"
+    ],
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN coalesce(m.generation,m.acti…80e59abc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$world}) WITH gm MATCH (s:Enti…fce77f42",
+   {
+    "incl": false,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "starts": [
+     "Module:P1"
+    ],
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (m:SherpaMeta {world_id:$w}) OPTIONAL MATCH (n:Entity {…5456474d",
+   {
+    "w": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm MATCH (d:Entity {…41e15418",
+   {
+    "cids": [
+     "Module:P1"
+    ],
+    "incl": false,
+    "lim": null,
+    "prefixes": [],
+    "s_exact": [
+     ".env",
+     ".git-credentials",
+     ".netrc",
+     ".npmrc"
+    ],
+    "s_ext": [
+     ".env",
+     ".key",
+     ".pem",
+     ".ppk"
+    ],
+    "s_pre": [
+     ".env.",
+     "id_rsa",
+     "credentials"
+    ],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN coalesce(m.generation,m.acti…80e59abc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) WITH m AS gm, m OPTIONAL MATCH (n:E…7c53d232",
+   {
+    "cap": 50,
+    "names": [
+     "P0"
+    ],
+    "prefixes": [],
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf…732adcbc",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ],
+  [
+   "neo4j",
+   "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us…a2892eb6",
+   {
+    "w": "rt-golden",
+    "world": "rt-golden"
+   }
+  ]
+ ],
+ "logs": []
+}

@@ -1,0 +1,44 @@
+{
+ "calls": [
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": [
+    3.0,
+    1
+   ]
+  },
+  {
+   "ret": []
+  },
+  {
+   "ret": [
+    2,
+    5
+   ]
+  },
+  {
+   "ret": []
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  }
+ ],
+ "state": {
+  "scores": [
+   9
+  ],
+  "ranks": [
+   1
+  ]
+ },
+ "events": [],
+ "logs": []
+}

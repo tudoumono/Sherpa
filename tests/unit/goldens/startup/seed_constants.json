@@ -1,0 +1,72 @@
+{
+ "calls": [
+  {
+   "ret": [
+    [
+     "OPENAI_API_KEY",
+     "openai_api_key"
+    ]
+   ]
+  },
+  {
+   "ret": [
+    "openai_api_key"
+   ]
+  },
+  {
+   "ret": "credential_seed_version"
+  },
+  {
+   "ret": 1
+  },
+  {
+   "ret": "ollama_url_seed_version"
+  },
+  {
+   "ret": 1
+  },
+  {
+   "ret": "openai_endpoint_seed_version"
+  },
+  {
+   "ret": 1
+  },
+  {
+   "ret": "depth_profile_seed_version"
+  },
+  {
+   "ret": 1
+  },
+  {
+   "ret": "screen_settings_seed_version"
+  },
+  {
+   "ret": 1
+  },
+  {
+   "ret": "user_agent_seed_version"
+  },
+  {
+   "ret": 1
+  },
+  {
+   "ret": "vlm_ollama_url_seed_version"
+  },
+  {
+   "ret": 1
+  },
+  {
+   "ret": 3600.0
+  },
+  {
+   "ret": false
+  }
+ ],
+ "events": [],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

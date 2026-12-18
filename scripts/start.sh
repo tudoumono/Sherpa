@@ -6,7 +6,7 @@
 #   LAN=1 ./scripts/start.sh      # LAN 公開（0.0.0.0 で待受・平文 HTTP でログイン可・Caddy があれば HTTPS も起動）
 #
 # やること: 前提チェック → venv/依存（変更時だけ再インストール）→ ストア起動＋healthy 待ち
-#           → アプリをバックグラウンド起動（pid/log 管理・二重起動しない）→ URL と操作を案内。
+#           → 道具のサーバー（HTTP の窓口）・回答のワーカー・アプリ・取り込みワーカーをバックグラウンド起動（pid/log 管理・二重起動しない）→ URL と操作を案内。
 # 前提が無いときは、原因と直し方を日本語で案内して止まります（非技術者向け）。
 set -euo pipefail
 
@@ -19,6 +19,12 @@ cd "$ROOT"
 
 # インストールの途中・展開しただけ・依存の記録との不一致なら、何かを作る前に起動を断る。
 if ! pkg_install_guard; then
+  exit 1
+fi
+# 復元が途中で止まっている箱では、何かを作る前に起動を断る。
+# shellcheck source=scripts/lib/restore_state.sh
+. "$ROOT/scripts/lib/restore_state.sh"
+if ! restore_guard; then
   exit 1
 fi
 
@@ -145,7 +151,7 @@ fi
 trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
 # --- 既に起動していれば二重起動しない（pid の所有者を検証してから判定・RV High-1） ---
-# アプリ（Web）と取り込みワーカーは別々に再起動できる（make restart-web / make restart-worker）ため、足りない方だけ起動する。
+# アプリ（Web）・取り込みワーカー・回答のワーカー・道具のサーバーは別々に止まりうる（make restart-web / make restart-worker）ため、足りないものだけ起動する。
 app_running=0
 worker_running=0
 lp_rc=0
@@ -162,8 +168,28 @@ if wpid="$(live_matching_pid "$WORKER_PID_FILE" "$WORKER_PROC_NEEDLE")"; then
 elif [ -f "$WORKER_PID_FILE" ]; then
   rm -f "$WORKER_PID_FILE"
 fi
-if [ "$app_running" = 1 ] && [ "$worker_running" = 1 ]; then
-  echo "Slouch は既に起動しています（アプリ pid ${pid}・取り込みワーカー pid ${wpid}）。"
+answer_running=0
+if apid="$(live_matching_pid "$ANSWER_PID_FILE" "$ANSWER_PROC_NEEDLE")"; then
+  answer_running=1
+elif [ -f "$ANSWER_PID_FILE" ]; then
+  rm -f "$ANSWER_PID_FILE"
+fi
+# 道具のサーバー（HTTP の窓口）。
+mcp_running=0
+mcp_note=""
+if mpid="$(live_matching_pid "$MCP_PID_FILE" "$MCP_PROC_NEEDLE")"; then
+  mcp_running=1
+  mcp_note="・道具のサーバー pid ${mpid}"
+else
+  [ -f "$MCP_PID_FILE" ] && rm -f "$MCP_PID_FILE"
+  if mcp_window_ok; then
+    mcp_running=1
+    mcp_note="・道具のサーバーは管理の外で動作中"
+    echo "道具のサーバーは管理の外で動いているもの（127.0.0.1:${SHERPA_MCP_HTTP_PORT:-8765}・systemd の sherpa-mcp.service など）を使います。"
+  fi
+fi
+if [ "$app_running" = 1 ] && [ "$worker_running" = 1 ] && [ "$mcp_running" = 1 ] && [ "$answer_running" = 1 ]; then
+  echo "Slouch は既に起動しています（アプリ pid ${pid}・取り込みワーカー pid ${wpid}・回答のワーカー pid ${apid}${mcp_note}）。"
   echo "  URL:    $CHAT_URL"
   echo "  状態:   make status"
   echo "  停止:   make stop"
@@ -190,30 +216,120 @@ fi
 # ログは追記モード（>>）で開く（動いている間に sherpa/log_setup.py が複写して空にしても、書き手が元の位置へ書き続けて穴あきにならない）。
 # その場合 group kill（stop.sh の `kill -TERM -$pid`）は失敗し、単独 kill にフォールバックする
 # 既存経路でそのまま正しく動く（exec 連鎖のため pid ファイルの pid = 実プロセスの pid は変わらない）。
+# 戻る前に pid ファイルが書かれるまで待つ（上限 SHERPA_PIDFILE_WAIT 秒・既定 10）。書かれずに終わるか上限を過ぎたら、
+# 起こしたプロセスを止めて pid ファイルを消し、非 0 を返す（呼び出し側は if / || の条件で使う）。
 launch_bg() {  # $1=ログファイル  $2=pidファイル  $3...=exec するコマンドと引数
-  local log="$1" pf="$2"
+  local log="$1" pf="$2" bg deadline
   shift 2
+  rm -f "$pf"
   if command -v setsid >/dev/null 2>&1; then
     setsid bash -c 'echo $$ > "$0"; exec "$@"' "$pf" "$@" >>"$log" 2>&1 < /dev/null &
   else
     nohup bash -c 'echo $$ > "$0"; exec "$@"' "$pf" "$@" >>"$log" 2>&1 < /dev/null &
   fi
+  bg=$!
+  deadline=$(( $(date +%s) + ${SHERPA_PIDFILE_WAIT:-10} ))
+  until [ -s "$pf" ]; do
+    if ! kill -0 "$bg" 2>/dev/null; then
+      [ -s "$pf" ] && return 0
+      rm -f "$pf"
+      return 1
+    fi
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      kill -KILL "$bg" 2>/dev/null || true
+      wait "$bg" 2>/dev/null || true
+      rm -f "$pf"
+      return 1
+    fi
+    sleep 0.1
+  done
+}
+
+# 起こしたプロセスが落ちたと判定したとき、同じプロセスグループに残った子を止めてから pid ファイルを消す。
+drop_launched() {  # $1=pidファイル
+  local pid
+  pid="$(cat "$1" 2>/dev/null || true)"
+  if [ -n "$pid" ]; then
+    kill -TERM "-$pid" 2>/dev/null || true
+  fi
+  rm -f "$1"
 }
 
 # 取り込みワーカー（見張りのスクリプト）を起動する。ワーカーは依頼を 1 件処理するたびに終了し、見張りが起動し直す。
 start_worker() {
   sherpa_rotate_log "$WORKER_LOG"
   echo "取り込みワーカーを起動します（ログ: ${WORKER_LOG#$ROOT/}）..."
-  launch_bg "$WORKER_LOG" "$WORKER_PID_FILE" ./scripts/run-ingest-worker.sh "$MODE"
-  sleep 2
-  if live_pid "$WORKER_PID_FILE" >/dev/null; then
-    return 0
+  if launch_bg "$WORKER_LOG" "$WORKER_PID_FILE" ./scripts/run-ingest-worker.sh "$MODE"; then
+    sleep 2
+    if live_pid "$WORKER_PID_FILE" >/dev/null; then
+      return 0
+    fi
   fi
   echo "" >&2
   echo "✗ 取り込みワーカーの起動に失敗しました。ログの末尾:" >&2
   tail -n 20 "$WORKER_LOG" >&2 || true
-  rm -f "$WORKER_PID_FILE"
+  drop_launched "$WORKER_PID_FILE"
   return 1
+}
+
+# 回答のワーカー（チャットの回答を実行する）を起動する。起動の直後に落ちていないかだけ確かめる（受付は心拍で生死を見る）。
+start_answer_worker() {
+  sherpa_rotate_log "$ANSWER_LOG"
+  echo "回答のワーカーを起動します（ログ: ${ANSWER_LOG#$ROOT/}）..."
+  if launch_bg "$ANSWER_LOG" "$ANSWER_PID_FILE" ./scripts/run-answer-worker.sh "$MODE"; then
+    sleep 2
+    if live_pid "$ANSWER_PID_FILE" >/dev/null; then
+      return 0
+    fi
+  fi
+  echo "" >&2
+  echo "✗ 回答のワーカーの起動に失敗しました。ログの末尾:" >&2
+  tail -n 20 "$ANSWER_LOG" >&2 || true
+  drop_launched "$ANSWER_PID_FILE"
+  return 1
+}
+
+# 道具のサーバー（HTTP の窓口）を起動し、127.0.0.1 で応答するまで待つ（既定 30 秒）。応答しなければ止めて失敗を返す。
+start_mcp() {
+  local deadline mpid
+  case "$(mcp_window_state)" in
+    window)
+      echo "道具のサーバーは管理の外で動いているもの（127.0.0.1:${SHERPA_MCP_HTTP_PORT:-8765}・systemd の sherpa-mcp.service など）を使います。"
+      return 0
+      ;;
+    other)
+      echo "✗ 道具のサーバーのポート（127.0.0.1:${SHERPA_MCP_HTTP_PORT:-8765}）を、道具のサーバーでない別のものが使っています。" >&2
+      echo "  そのプログラムを止めるか、.env の SHERPA_MCP_HTTP_PORT を空いているポートに変えてください。" >&2
+      return 1
+      ;;
+  esac
+  sherpa_rotate_log "$MCP_LOG"
+  echo "道具のサーバーを起動します（ログ: ${MCP_LOG#$ROOT/}）..."
+  if ! launch_bg "$MCP_LOG" "$MCP_PID_FILE" ./scripts/run-mcp.sh "$MODE"; then
+    echo "" >&2
+    echo "✗ 道具のサーバーの起動に失敗しました。ログの末尾:" >&2
+    tail -n 20 "$MCP_LOG" >&2 || true
+    return 1
+  fi
+  deadline=$(( $(date +%s) + ${SHERPA_MCP_WAIT:-30} ))
+  until mcp_window_ok; do
+    if ! live_pid "$MCP_PID_FILE" >/dev/null || [ "$(date +%s)" -ge "$deadline" ]; then
+      echo "" >&2
+      echo "✗ 道具のサーバーの起動に失敗しました。ログの末尾:" >&2
+      tail -n 20 "$MCP_LOG" >&2 || true
+      if mpid="$(live_pid "$MCP_PID_FILE")"; then
+        kill -TERM "-$mpid" 2>/dev/null || kill -TERM "$mpid" 2>/dev/null || true
+      fi
+      drop_launched "$MCP_PID_FILE"
+      return 1
+    fi
+    sleep 1
+  done
+  if ! live_matching_pid "$MCP_PID_FILE" "$MCP_PROC_NEEDLE" >/dev/null; then
+    echo "✗ 道具のサーバーのポートは応答しましたが、起動したプロセス（pid ファイル）と一致しません。make status で確認してください。" >&2
+    return 1
+  fi
+  return 0
 }
 
 # --- Python 環境（依存は requirements.txt / constraints.txt のハッシュが変わった時だけ再インストール）---
@@ -251,12 +367,22 @@ fi
 export PYTHON_BIN="$VENV/bin/python"
 export SHERPA_PORT="$PORT"
 
-# --- アプリは動いていて、取り込みワーカーだけ止まっている（make restart-worker）: ワーカーだけ起動する ---
+# --- アプリは動いていて、取り込みワーカー・道具のサーバー・回答のワーカーのどれかが止まっている（make restart-worker など）: 止まっているものだけ起動する ---
 if [ "$app_running" = 1 ]; then
-  start_worker || exit 1
+  part_rc=0
+  if [ "$mcp_running" = 0 ]; then
+    if start_mcp; then echo "道具のサーバーを起動しました（アプリは起動済みのまま）。"; else part_rc=1; fi
+  fi
+  if [ "$answer_running" = 0 ]; then
+    if start_answer_worker; then echo "回答のワーカーを起動しました（アプリは起動済みのまま）。"; else part_rc=1; fi
+  fi
+  if [ "$worker_running" = 0 ]; then
+    start_worker || exit 1
+    echo "取り込みワーカーを起動しました（アプリは起動済みのまま）。"
+  fi
   echo ""
-  echo "取り込みワーカーを起動しました（アプリは起動済みのまま）。状態: make status"
-  exit 0
+  echo "状態: make status"
+  exit "$part_rc"
 fi
 
 # --- 本番（SHERPA_ENV=production）は、起動の前に本番の検査（make prod-check と同じ）を自動で行う ---
@@ -314,6 +440,8 @@ mem_budget_load_env
 mem_budget_apply
 if [ -n "${MB_TOTAL:-}" ]; then
   mem_budget_line
+  mem_budget_cpu_line
+  mem_budget_resources
   mem_budget_write_json "$RUN_DIR/mem_budget.json" || true
 fi
 
@@ -349,11 +477,27 @@ if [ "$LAN" = "1" ]; then
   echo "LAN 公開モード: アプリを 0.0.0.0:${PORT} で待受します（同一ネットワークの他端末から到達可）。"
 fi
 
+# --- 道具のサーバー（HTTP の窓口）を、アプリより先に起動する（アプリの起動の確かめが窓口の応答を見る）。失敗してもアプリは起こす ---
+mcp_up_rc=0
+if [ "$mcp_running" = 0 ]; then
+  start_mcp || mcp_up_rc=1
+fi
+# --- 回答のワーカーを、アプリより先に起動する（アプリの受付は、同じ版の回答のワーカーの心拍が無ければ断る）。失敗してもアプリは起こす ---
+answer_up_rc=0
+if [ "$answer_running" = 0 ]; then
+  start_answer_worker || answer_up_rc=1
+fi
+
 # --- アプリをバックグラウンド起動 ---
 # 前回ログが非空なら退避してから空で作り直す（起動のたびに上書きしない・LOG-2）。
 sherpa_rotate_log "$APP_LOG"
 echo "Slouch アプリを起動します（モード: ${MODE}・ログ: ${APP_LOG#$ROOT/}）..."
-launch_bg "$APP_LOG" "$APP_PID_FILE" ./scripts/run-api.sh "$MODE"
+if ! launch_bg "$APP_LOG" "$APP_PID_FILE" ./scripts/run-api.sh "$MODE"; then
+  echo "" >&2
+  echo "✗ アプリの起動に失敗しました。ログの末尾:" >&2
+  tail -n 20 "$APP_LOG" >&2 || true
+  exit 1
+fi
 
 # healthz が応答するまで待つ（既定30秒）。
 APP_WAIT="${SHERPA_APP_WAIT:-30}"
@@ -364,7 +508,7 @@ until healthz_ok; do
     echo "" >&2
     echo "✗ アプリの起動に失敗しました。ログの末尾:" >&2
     tail -n 20 "$APP_LOG" >&2 || true
-    rm -f "$APP_PID_FILE"
+    drop_launched "$APP_PID_FILE"
     exit 1
   fi
   if [ "$(date +%s)" -ge "$app_deadline" ]; then
@@ -415,14 +559,13 @@ if [ "$LAN" = "1" ]; then
       [ -f "$CADDY_PID_FILE" ] && rm -f "$CADDY_PID_FILE"
       sherpa_rotate_log "$CADDY_LOG"
       echo "Caddy（リバースプロキシ/HTTPS）を起動します（ログ: ${CADDY_LOG#$ROOT/}）..."
-      launch_bg "$CADDY_LOG" "$CADDY_PID_FILE" caddy run --config "$ROOT/deploy/Caddyfile"
-      sleep 2
-      if live_pid "$CADDY_PID_FILE" >/dev/null; then
+      if launch_bg "$CADDY_LOG" "$CADDY_PID_FILE" caddy run --config "$ROOT/deploy/Caddyfile" \
+         && sleep 2 && live_pid "$CADDY_PID_FILE" >/dev/null; then
         caddy_started=1
       else
         echo "⚠ Caddy の起動に失敗しました（ログ: ${CADDY_LOG#$ROOT/}）。" >&2
         echo "  443 バインドやローカルCA導入に管理者権限が要る場合があります。" >&2
-        [ -f "$CADDY_PID_FILE" ] && rm -f "$CADDY_PID_FILE"
+        drop_launched "$CADDY_PID_FILE"
       fi
     fi
   else
@@ -457,10 +600,22 @@ if [ "$LAN" = "1" ]; then
 fi
 echo ""
 echo "  状態:   make status"
-echo "  停止:   make stop        （アプリ＋取り込みワーカー＋Caddy＋ストアを全部停止）"
+echo "  停止:   make stop        （アプリ＋回答のワーカー＋道具のサーバー＋取り込みワーカー＋Caddy＋ストアを全部停止）"
 echo "  再起動: make restart     （アプリだけ: make restart-web ・ 取り込みワーカーだけ: make restart-worker）"
-echo "  ログ:   tail -f ${APP_LOG#$ROOT/} ・ ${WORKER_LOG#$ROOT/}"
+echo "  ログ:   tail -f ${APP_LOG#$ROOT/} ・ ${ANSWER_LOG#$ROOT/} ・ ${WORKER_LOG#$ROOT/}"
 echo "──────────────────────────────────────────────"
+if [ "$mcp_up_rc" != 0 ]; then
+  echo ""
+  echo "【失敗】道具のサーバーを起動できませんでした（上の表示を確認）。アプリ本体は起動していますが、Codex の回答は失敗します。" >&2
+  echo "  直してから make start を実行してください（動いているものはそのままで、止まっているものだけ起動します）。" >&2
+  exit 1
+fi
+if [ "$answer_up_rc" != 0 ]; then
+  echo ""
+  echo "【失敗】回答のワーカーを起動できませんでした（上の表示を確認）。アプリ本体は起動していますが、チャットの回答は受け付けません。" >&2
+  echo "  直してから make start を実行してください（動いているものはそのままで、止まっているものだけ起動します）。" >&2
+  exit 1
+fi
 if [ "$worker_up_rc" != 0 ]; then
   echo ""
   echo "【失敗】取り込みワーカーを起動できませんでした（上の表示を確認）。アプリ本体は起動していますが、取り込みは進みません。" >&2

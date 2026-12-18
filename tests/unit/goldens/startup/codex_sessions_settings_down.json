@@ -1,0 +1,25 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "skipped": "settings_unreachable"
+   }
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "sweep_expired_codex_sessions: system_settings 取得失敗、skip: database unavailable (fake)"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

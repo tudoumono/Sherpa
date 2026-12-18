@@ -1,4 +1,4 @@
-"""`scripts/doctor_checks.py`（`make doctor` の検査本体）の単体テスト。
+"""`scripts/doctor_parts/`（`make doctor` の検査本体）の単体テスト。
 
 外部サービスには触れない。ストア疎通は `sherpa.health` の `_check_one` を差し替え、設定の判定は
 system_settings dict と `agent_constructs` 等の差し替えで決定的にする。点検の項目ごとに
@@ -14,7 +14,7 @@ import shlex
 
 import pytest
 
-import scripts.doctor_checks as doctor_checks
+import shutil; import subprocess; from scripts.doctor_parts import base, cloud_probe, codex_checks, consumption, ollama_probe, runner, stores
 from sherpa import agent_constructs, health, keys, llm, model_catalog
 from sherpa.ingest import graph_extract
 
@@ -81,12 +81,12 @@ def _no_send(monkeypatch, calls=None):
 # ---------------------------------------------------------------------------
 
 def test_sanitize_text_masks_secrets_strips_control_and_truncates():
-    out = doctor_checks._sanitize_text("Authorization: Bearer \x1b[0msk-should-not-leak-123456789012345678")
+    out = base._sanitize_text("Authorization: Bearer \x1b[0msk-should-not-leak-123456789012345678")
     assert "sk-should-not-leak" not in out   # ANSI を挟んでも除去→マスクの順で伏せる
-    out = doctor_checks._sanitize_text("line1\x1b[31mRED\x1b[0m\nline2\ttabbed")
+    out = base._sanitize_text("line1\x1b[31mRED\x1b[0m\nline2\ttabbed")
     assert not {"\x1b", "\n", "\t"} & set(out)
-    assert len(doctor_checks._sanitize_text("x" * 10000)) <= doctor_checks._MAX_DETAIL_CHARS + len("…（省略）")
-    assert "\n" not in doctor_checks.CheckResult("id", "label", "ng", "a\nb\x1b[31m").detail
+    assert len(base._sanitize_text("x" * 10000)) <= base._MAX_DETAIL_CHARS + len("…（省略）")
+    assert "\n" not in base.CheckResult("id", "label", "ng", "a\nb\x1b[31m").detail
 
 
 @pytest.mark.parametrize("fn", ["_fetch_system_settings_readonly", "_read_active_user_configs_readonly"])
@@ -108,23 +108,23 @@ def test_readonly_select_sets_statement_timeout(monkeypatch, fn):
             return _C()
 
     monkeypatch.setattr(db_mod, "_connect", lambda **kw: captured.update(kw) or _Conn())
-    getattr(doctor_checks, fn)()
-    assert captured["connect_timeout"] == doctor_checks._PG_READONLY_TIMEOUT
-    assert captured["options"] == doctor_checks._PG_READONLY_OPTIONS
+    getattr(stores, fn)()
+    assert captured["connect_timeout"] == base._PG_READONLY_TIMEOUT
+    assert captured["options"] == base._PG_READONLY_OPTIONS
 
 
 def test_guarded_check_returns_fixed_literal_never_exception_text():
     secret = "sk-realsecretvalue1234567890ABCDEFGH"
     for exc in (RuntimeError(f"leak {secret}"), TypeError("bad"), KeyError("missing")):
-        @doctor_checks._guarded_check("some_check", "何かの検査")
+        @base._guarded_check("some_check", "何かの検査")
         def _boom(exc=exc):
             raise exc
         r = _boom()
         assert (r.id, r.label, r.status, r.detail) == ("some_check", "何かの検査", "ng", _FIXED)
 
-    @doctor_checks._guarded_check("some_check", "何かの検査")
+    @base._guarded_check("some_check", "何かの検査")
     def _ok():
-        return doctor_checks.CheckResult("some_check", "何かの検査", "ok", "問題ありません")
+        return base.CheckResult("some_check", "何かの検査", "ok", "問題ありません")
     assert _ok().detail == "問題ありません"
 
 
@@ -138,7 +138,7 @@ def test_log_redaction_replaces_sherpa_and_httpx_messages(caplog, name, level, m
     handler = logging.StreamHandler()
     root.addHandler(handler)   # 既存の root ハンドラがあっても効く
     try:
-        with doctor_checks._log_redaction_active():
+        with base._log_redaction_active():
             with caplog.at_level(level, logger=name):
                 logging.getLogger(name).log(level, msg)
             assert secret not in caplog.text
@@ -148,7 +148,7 @@ def test_log_redaction_replaces_sherpa_and_httpx_messages(caplog, name, level, m
 
 
 def test_log_redaction_leaves_other_loggers_and_clears_traceback(caplog):
-    with doctor_checks._log_redaction_active():
+    with base._log_redaction_active():
         with caplog.at_level(logging.WARNING, logger="some_other_lib"):
             logging.getLogger("some_other_lib").warning("unrelated message stays intact")
         assert "unrelated message stays intact" in caplog.text
@@ -165,10 +165,10 @@ def test_log_redaction_leaves_other_loggers_and_clears_traceback(caplog):
 
 def test_log_redaction_is_scoped_reversible_and_reentrant():
     original = logging.Logger.callHandlers
-    with doctor_checks._log_redaction_active():
+    with base._log_redaction_active():
         wrapper = logging.Logger.callHandlers
         assert wrapper is not original
-        with doctor_checks._log_redaction_active():
+        with base._log_redaction_active():
             assert logging.Logger.callHandlers is wrapper
         assert logging.Logger.callHandlers is wrapper
     assert logging.Logger.callHandlers is original
@@ -183,14 +183,14 @@ def test_log_redaction_is_scoped_reversible_and_reentrant():
 def test_store_connect(monkeypatch, fn, ok, status):
     monkeypatch.setattr(health, "_check_one", lambda *a: {
         "ok": ok, "detail": None if ok else "接続拒否（ConnectionRefusedError）", "hint": "make up"})
-    r = getattr(doctor_checks, fn)()
+    r = getattr(stores, fn)()
     assert r.status == status
     assert "connection refused" not in r.detail.lower()   # 生の例外文字列を出さない
 
 
 def test_es_connect_ok(monkeypatch):
-    monkeypatch.setattr(doctor_checks, "_es_get", lambda path, timeout=5.0: {"version": {"number": "8.19.20"}})
-    r = doctor_checks.check_es_connect()
+    monkeypatch.setattr(stores, "_es_get", lambda path, timeout=5.0: {"version": {"number": "8.19.20"}})
+    r = stores.check_es_connect()
     assert r.status == "ok" and "8.19.20" in r.detail
 
 
@@ -201,12 +201,12 @@ def test_es_connect_ng(monkeypatch, resp):
         if isinstance(resp, Exception):
             raise resp
         return resp
-    monkeypatch.setattr(doctor_checks, "_es_get", _get)
-    assert doctor_checks.check_es_connect().status == "ng"
+    monkeypatch.setattr(stores, "_es_get", _get)
+    assert stores.check_es_connect().status == "ng"
 
 
 def test_es_kuromoji_skip_when_es_unreachable():
-    assert doctor_checks.check_es_kuromoji(es_ok=False).status == "skip"
+    assert stores.check_es_kuromoji(es_ok=False).status == "skip"
 
 
 @pytest.mark.parametrize("resp,status", [
@@ -221,8 +221,8 @@ def test_es_kuromoji(monkeypatch, resp, status):
         if isinstance(resp, Exception):
             raise resp
         return resp
-    monkeypatch.setattr(doctor_checks, "_es_get", _get)
-    assert doctor_checks.check_es_kuromoji(es_ok=True).status == status
+    monkeypatch.setattr(stores, "_es_get", _get)
+    assert stores.check_es_kuromoji(es_ok=True).status == status
 
 
 # ---------------------------------------------------------------------------
@@ -234,16 +234,16 @@ def test_es_kuromoji(monkeypatch, resp, status):
     ("_load_active_user_configs", "_read_active_user_configs_readonly", [dict(_ROW_OLLAMA)]),
 ])
 def test_load_settings_skip_ok_ng(monkeypatch, loader, fetch, value):
-    load = getattr(doctor_checks, loader)
+    load = getattr(stores, loader)
     check, got = load(False)
     assert check.status == "skip" and got is None
-    monkeypatch.setattr(doctor_checks, fetch, lambda: value)
+    monkeypatch.setattr(stores, fetch, lambda: value)
     check, got = load(True)
     assert check.status == "ok" and got == value
 
     def _boom():
         raise RuntimeError("permission denied for table x")
-    monkeypatch.setattr(doctor_checks, fetch, _boom)
+    monkeypatch.setattr(stores, fetch, _boom)
     check, got = load(True)   # 読み取り失敗は SKIP でなく NG（全項目 SKIP・exit 0 になる穴を塞ぐ）
     assert check.status == "ng" and got is None
     assert "permission denied" not in check.detail.lower()
@@ -261,14 +261,14 @@ def test_check_openai_endpoint(monkeypatch, sys_s, env, status):
     monkeypatch.delenv("SHERPA_OPENAI_ENDPOINT_KIND", raising=False)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
-    assert doctor_checks.check_openai_endpoint(sys_s).status == status
+    assert consumption._openai_endpoint_status(sys_s)["status"] == status
 
 
 def test_openai_endpoint_status_merges_env_candidate_but_db_wins(monkeypatch):
     monkeypatch.delenv("SHERPA_OPENAI_ENDPOINT_KIND", raising=False)
     monkeypatch.setenv("OPENAI_BASE_URL", "https://x.openai.azure.com/openai/v1")
     sys_s = {"openai_api_key": "sk-azure-key-1234567890"}
-    r = doctor_checks._openai_endpoint_status(sys_s)
+    r = consumption._openai_endpoint_status(sys_s)
     assert r["status"] == "ok"
     assert r["effective_sys_s"]["openai_base_url"] == "https://x.openai.azure.com/openai/v1"
     assert "openai_base_url" not in sys_s   # 元の dict は書き換えない
@@ -276,7 +276,7 @@ def test_openai_endpoint_status_merges_env_candidate_but_db_wins(monkeypatch):
     monkeypatch.setenv("SHERPA_OPENAI_ENDPOINT_KIND", "azure")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://y.openai.azure.com/openai/v1")
     db = {"openai_endpoint_kind": "custom", "openai_base_url": "https://custom.example.com/v1"}
-    r = doctor_checks._openai_endpoint_status(db)
+    r = consumption._openai_endpoint_status(db)
     assert r["status"] == "ok"
     assert r["effective_sys_s"]["openai_base_url"] == "https://custom.example.com/v1"
 
@@ -284,7 +284,7 @@ def test_openai_endpoint_status_merges_env_candidate_but_db_wins(monkeypatch):
 def test_openai_endpoint_status_ng_when_merged_combo_invalid(monkeypatch):
     monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
     monkeypatch.delenv("SHERPA_OPENAI_ENDPOINT_KIND", raising=False)
-    r = doctor_checks._openai_endpoint_status({"openai_endpoint_kind": "azure"})   # base_url 無しの azure
+    r = consumption._openai_endpoint_status({"openai_endpoint_kind": "azure"})   # base_url 無しの azure
     assert r["status"] == "ng" and r["effective_sys_s"] is None
 
 
@@ -295,14 +295,14 @@ def test_cloud_probes_zero_sends_when_endpoint_unresolved(monkeypatch):
     _agent(monkeypatch, "openai")
     _no_send(monkeypatch)
     monkeypatch.setattr(llm, "openai_post_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent")))
-    st = doctor_checks._openai_endpoint_status({"cloud_provider": "openai", "openai_api_key": "sk-azure-1234567890"})
-    res = _results(doctor_checks.check_cloud_llm_probes(st["effective_sys_s"], [], probe_cloud=True))
+    st = consumption._openai_endpoint_status({"cloud_provider": "openai", "openai_api_key": "sk-azure-1234567890"})
+    res = _results(cloud_probe.check_cloud_llm_probes(st["effective_sys_s"], [], probe_cloud=True))
     assert res["llm_openai"].status == "ng" and "デプロイ名" in res["llm_openai"].detail
     bad = {"openai_endpoint_seed_version": 1, "openai_endpoint_kind": "bogus", "cloud_provider": "openai",
            "openai_api_key": _REAL}
-    st = doctor_checks._openai_endpoint_status(bad)
+    st = consumption._openai_endpoint_status(bad)
     assert st["effective_sys_s"] is None
-    assert {r.status for r in doctor_checks.check_cloud_llm_probes(None, [], probe_cloud=True)} == {"skip"}
+    assert {r.status for r in cloud_probe.check_cloud_llm_probes(None, [], probe_cloud=True)} == {"skip"}
 
 
 # ---------------------------------------------------------------------------
@@ -313,19 +313,19 @@ def test_cloud_probes_zero_sends_when_endpoint_unresolved(monkeypatch):
 def test_effective_agent_failure_is_fail_closed(monkeypatch, mode):
     _agent_raises(monkeypatch, mode)
     rows = [{"agent": "openai", "codex_model_provider": None}]
-    assert doctor_checks._agent_resolution_indeterminate({}, rows) is True
-    assert doctor_checks._agent_actually_used("openai", {}, rows) is True
-    assert doctor_checks._cloud_provider_consumed("openai", {}, rows) is True
-    required, needs_auth, _ = doctor_checks._codex_required({}, rows)
+    assert consumption._agent_resolution_indeterminate({}, rows) is True
+    assert consumption._agent_actually_used("openai", {}, rows) is True
+    assert consumption._cloud_provider_consumed("openai", {}, rows) is True
+    required, needs_auth, _ = consumption._codex_required({}, rows)
     assert required is True and needs_auth is True
 
 
 def test_agent_resolvable_is_not_indeterminate(monkeypatch):
     _agent(monkeypatch, "ollama")
     rows = [{"agent": "openai", "codex_model_provider": None}]
-    assert doctor_checks._agent_resolution_indeterminate({}, rows) is False
-    assert doctor_checks._agent_resolution_indeterminate({}, None) is False   # rows=None は別項目が NG を報告
-    assert doctor_checks._agent_actually_used("openai", {}, []) is False
+    assert consumption._agent_resolution_indeterminate({}, rows) is False
+    assert consumption._agent_resolution_indeterminate({}, None) is False   # rows=None は別項目が NG を報告
+    assert consumption._agent_actually_used("openai", {}, []) is False
 
 
 _KEYS_RAW = {"cloud_provider": "openai"}
@@ -349,23 +349,23 @@ _PERSONAL = {"cloud_provider": "openai", "personal_api_keys_allowed": True}
 ])
 def test_check_selected_provider_key(monkeypatch, agent, cmp, kind, sys_s, rows, expected):
     _agent(monkeypatch, agent, cmp, kind)
-    r = doctor_checks.check_selected_provider_key(sys_s, rows)
+    r = consumption.check_selected_provider_key(sys_s, rows)
     assert r.status == expected
     assert "sk-" not in r.detail
 
 
 def test_check_selected_provider_key_skip_without_settings_and_indeterminate_ng(monkeypatch):
-    assert doctor_checks.check_selected_provider_key(None, None).status == "skip"
+    assert consumption.check_selected_provider_key(None, None).status == "skip"
     _agent_raises(monkeypatch, "all")
-    r = doctor_checks.check_selected_provider_key({"cloud_provider": "openai", "openai_api_key": _REAL}, [])
-    assert r.status == "ng" and r.detail == doctor_checks._AGENT_RESOLUTION_FAILED_DETAIL
+    r = consumption.check_selected_provider_key({"cloud_provider": "openai", "openai_api_key": _REAL}, [])
+    assert r.status == "ng" and r.detail == consumption._AGENT_RESOLUTION_FAILED_DETAIL
 
 
 @pytest.mark.parametrize("key,expected", [
     ("sk-real-key", True), ("sk-REPLACE_ME", False), (42, False), ({"a": 1}, False), (["a"], False), (True, False),
 ])
 def test_central_auth_available_never_crashes_on_non_string(key, expected):
-    assert doctor_checks._central_auth_available("openai", {"cloud_provider": "openai", "openai_api_key": key}) is expected
+    assert consumption._central_auth_available("openai", {"cloud_provider": "openai", "openai_api_key": key}) is expected
 
 
 @pytest.mark.parametrize("allowed,rows,expected", [
@@ -374,7 +374,7 @@ def test_central_auth_available_never_crashes_on_non_string(key, expected):
     (True, [{"has_openai_key": True}, {"has_openai_key": False}, {"has_openai_key": True}], 2),
 ])
 def test_personal_key_holder_count(allowed, rows, expected):
-    assert doctor_checks._personal_key_holder_count("openai", {"personal_api_keys_allowed": allowed}, rows) == expected
+    assert consumption._personal_key_holder_count("openai", {"personal_api_keys_allowed": allowed}, rows) == expected
 
 
 @pytest.mark.parametrize("agent,cmp,kind,blocked,provider,sys_s,rows,expected", [
@@ -392,21 +392,21 @@ def test_cloud_provider_consumed(monkeypatch, agent, cmp, kind, blocked, provide
     _agent(monkeypatch, agent, cmp, kind)
     if blocked is not None:
         monkeypatch.setattr(agent_constructs, "runtime_blocked", lambda a: blocked)
-    assert doctor_checks._cloud_provider_consumed(provider, sys_s, rows) is expected
+    assert consumption._cloud_provider_consumed(provider, sys_s, rows) is expected
 
 
 @pytest.mark.parametrize("agent,sys_s,expected", [
     ("ollama", {}, []),
     ("openai", {}, ["chat"]),
-    ("ollama", {"cloud_provider": "openai", "openai_api_key": _REAL}, ["intent", "render", "embed"]),
-    ("openai", {"cloud_provider": "openai", "openai_api_key": _REAL}, ["chat", "intent", "render", "embed"]),
-    ("ollama", {"cloud_provider": "openai", "openai_api_key": "sk-REPLACE_ME"}, ["intent", "render", "embed"]),
-    ("ollama", {"cloud_provider": "openai", "openai_api_key": "   "}, ["intent", "render", "embed"]),
+    ("ollama", {"cloud_provider": "openai", "openai_api_key": _REAL}, ["render", "embed"]),
+    ("openai", {"cloud_provider": "openai", "openai_api_key": _REAL}, ["chat", "render", "embed"]),
+    ("ollama", {"cloud_provider": "openai", "openai_api_key": "sk-REPLACE_ME"}, ["render", "embed"]),
+    ("ollama", {"cloud_provider": "openai", "openai_api_key": "   "}, ["render", "embed"]),
 ])
 def test_consumed_llm_purposes(monkeypatch, agent, sys_s, expected):
     monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)
     _agent(monkeypatch, agent)
-    assert doctor_checks._consumed_llm_purposes("openai", sys_s, []) == expected
+    assert consumption._consumed_llm_purposes("openai", sys_s, []) == expected
 
 
 @pytest.mark.parametrize("sys_s,rows,expected", [
@@ -417,18 +417,18 @@ def test_consumed_llm_purposes(monkeypatch, agent, sys_s, expected):
     (_PERSONAL, None, True),   # rows 不明は消費している扱い
 ])
 def test_second_path_truthy(sys_s, rows, expected):
-    assert doctor_checks._second_path_truthy("openai", sys_s, rows) is expected
+    assert consumption._second_path_truthy("openai", sys_s, rows) is expected
 
 
 def test_second_path_purposes_excludes_embed_when_disabled(monkeypatch):
     monkeypatch.setenv("SHERPA_DISABLE_EMBED", "1")
-    assert set(doctor_checks._second_path_purposes("openai")) == {"intent", "render"}
+    assert set(consumption._second_path_purposes("openai")) == {"render"}
 
 
 def test_classify_llm_probe_failure_never_leaks_dynamic_text():
     import socket
     import urllib.error
-    classify = doctor_checks._classify_llm_probe_failure
+    classify = cloud_probe._classify_llm_probe_failure
     leaky = type("Leak_sk-SUPERSECRET1234567890ABCDEFGH", (RuntimeError,), {})
     assert classify(leaky("boom")) == "error（RuntimeError）"
 
@@ -452,17 +452,17 @@ def test_classify_llm_probe_failure_never_leaks_dynamic_text():
 # ---------------------------------------------------------------------------
 
 def test_cloud_probes_skip_without_settings_and_when_billing_gate_closed():
-    assert {r.status for r in doctor_checks.check_cloud_llm_probes(None, None, probe_cloud=True)} == {"skip"}
-    res = _results(doctor_checks.check_cloud_llm_probes({"cloud_provider": "openai"}, [], probe_cloud=False))
+    assert {r.status for r in cloud_probe.check_cloud_llm_probes(None, None, probe_cloud=True)} == {"skip"}
+    res = _results(cloud_probe.check_cloud_llm_probes({"cloud_provider": "openai"}, [], probe_cloud=False))
     assert res["llm_openai"].status == "skip" and "PROBE_CLOUD" in res["llm_openai"].detail
 
 
 def test_cloud_probes_indeterminate_agent_is_ng(monkeypatch):
     _agent_raises(monkeypatch, "all")
-    res = _results(doctor_checks.check_cloud_llm_probes(
+    res = _results(cloud_probe.check_cloud_llm_probes(
         {"cloud_provider": "openai", "openai_api_key": _REAL}, [], probe_cloud=True))
     assert set(res) == {"llm_openai"}
-    assert res["llm_openai"].detail == doctor_checks._AGENT_RESOLUTION_FAILED_DETAIL
+    assert res["llm_openai"].detail == consumption._AGENT_RESOLUTION_FAILED_DETAIL
 
 
 @pytest.mark.parametrize("registered", [False, True])
@@ -474,7 +474,7 @@ def test_cloud_probes_azure_deployment_static_check_without_probe_cloud(monkeypa
         monkeypatch.setattr(model_catalog, "resolve_model",
                             lambda provider, purpose, s, **k: f"my-{purpose}-deployment")
     sys_s = {"cloud_provider": "openai", **_AZ, "openai_api_key": "sk-real-key"}
-    res = _results(doctor_checks.check_cloud_llm_probes(sys_s, [], probe_cloud=False))
+    res = _results(cloud_probe.check_cloud_llm_probes(sys_s, [], probe_cloud=False))
     if registered:
         assert res["llm_openai"].status == "skip"
     else:
@@ -485,19 +485,19 @@ def test_cloud_probes_azure_static_check_scope(monkeypatch):
     """静的検査の対象は実効頭脳が openai の構成だけ（codex(ollama) のみは対象外・利用者行は走査）。"""
     sys_s = {"cloud_provider": "openai", **_AZ, "codex_model_provider": "ollama"}
     _agent(monkeypatch, "codex")
-    assert _results(doctor_checks.check_cloud_llm_probes(sys_s, [], probe_cloud=False))["llm_openai"].status == "skip"
+    assert _results(cloud_probe.check_cloud_llm_probes(sys_s, [], probe_cloud=False))["llm_openai"].status == "skip"
     _agent(monkeypatch, "codex", per_row=True)
     rows = [{"agent": "openai", "codex_model_provider": None}]
-    res = _results(doctor_checks.check_cloud_llm_probes(sys_s, rows, probe_cloud=True))
+    res = _results(cloud_probe.check_cloud_llm_probes(sys_s, rows, probe_cloud=True))
     assert res["llm_openai"].status == "ng" and "デプロイ名" in res["llm_openai"].detail
 
 
 def test_azure_deployment_reason_and_embed_static_check(monkeypatch):
-    reason = doctor_checks._openai_azure_deployment_reason
+    reason = cloud_probe._openai_azure_deployment_reason
     assert reason("chat", {"openai_api_key": "sk-real-key"}) is None
-    assert doctor_checks._embed_static_check("openai", {"cloud_provider": "openai"}) is None
+    assert cloud_probe._embed_static_check("openai", {"cloud_provider": "openai"}) is None
     assert "デプロイ名" in reason("chat", _AZ) and "チャット" in reason("chat", _AZ)
-    emb = doctor_checks._embed_static_check("openai", _AZ)
+    emb = cloud_probe._embed_static_check("openai", _AZ)
     assert "デプロイ名" in emb and "埋め込み" in emb
     orig = model_catalog.resolve_model
     monkeypatch.setattr(model_catalog, "resolve_model", lambda p, purpose, s, **k:
@@ -509,26 +509,26 @@ def test_azure_deployment_reason_and_embed_static_check(monkeypatch):
         raise TypeError("壊れた設定")
     monkeypatch.setattr(model_catalog, "resolve_model", _boom)
     assert reason("chat", _AZ) is not None   # 壊れたカタログは NG 理由として返す（伝播しない）
-    assert doctor_checks._embed_static_check("openai", {}) is not None
+    assert cloud_probe._embed_static_check("openai", {}) is not None
 
 
-def test_cloud_probes_intent_render_probed_without_static_ng(monkeypatch):
+def test_cloud_probes_render_probed_without_static_ng(monkeypatch):
     _agent(monkeypatch, "ollama")
     monkeypatch.setenv("SHERPA_DISABLE_EMBED", "1")
     calls = []
     monkeypatch.setattr(graph_extract, "complete_json", lambda s, u, cfg, timeout=None: calls.append(cfg) or '{"ok":true}')
     sys_s = {"cloud_provider": "openai", **_AZ, "openai_api_key": _REAL}
-    res = _results(doctor_checks.check_cloud_llm_probes(sys_s, [], probe_cloud=True))
-    assert res["llm_openai"].status == "ok" and len(calls) == 2   # intent + render
+    res = _results(cloud_probe.check_cloud_llm_probes(sys_s, [], probe_cloud=True))
+    assert res["llm_openai"].status == "ok" and len(calls) == 1   # render
 
 
 def test_cloud_probes_no_double_probe_for_codex_indirect_chat(monkeypatch):
     _agent(monkeypatch, "codex", cmp="openai", kind="openai")
     calls = []
     monkeypatch.setattr(graph_extract, "complete_json", lambda s, u, cfg, timeout=None: calls.append(cfg) or '{"ok":true}')
-    res = _results(doctor_checks.check_cloud_llm_probes(
+    res = _results(cloud_probe.check_cloud_llm_probes(
         {"cloud_provider": "openai", "openai_api_key": _REAL}, [], probe_cloud=True))
-    assert res["llm_openai"].status == "ok" and len(calls) == 2   # chat は codex 経由の間接消費
+    assert res["llm_openai"].status == "ok" and len(calls) == 1   # render だけ（chat は codex 経由の間接消費）
 
 
 def test_cloud_probes_probe_only_openai_when_gate_open(monkeypatch):
@@ -538,7 +538,7 @@ def test_cloud_probes_probe_only_openai_when_gate_open(monkeypatch):
         assert cfg["provider"] == "openai"
         return '{"ok":true}'
     monkeypatch.setattr(graph_extract, "complete_json", _cj)
-    res = _results(doctor_checks.check_cloud_llm_probes(
+    res = _results(cloud_probe.check_cloud_llm_probes(
         {"cloud_provider": "openai", "openai_api_key": "sk-real-key"}, [], probe_cloud=True))
     assert set(res) == {"llm_openai"} and res["llm_openai"].status == "ok"
 
@@ -556,7 +556,7 @@ def test_cloud_probes_failure_detail_never_contains_free_text(monkeypatch, msg):
         assert cfg["key"] == secret
         raise RuntimeError(f"invalid key: {msg}")
     monkeypatch.setattr(graph_extract, "complete_json", _boom)
-    res = _results(doctor_checks.check_cloud_llm_probes(
+    res = _results(cloud_probe.check_cloud_llm_probes(
         {"cloud_provider": "openai", "openai_api_key": secret}, [], probe_cloud=True))
     assert res["llm_openai"].status == "ng"
     assert res["llm_openai"].detail == "接続に失敗しました: error（RuntimeError）"
@@ -566,16 +566,16 @@ def test_cloud_probes_personal_key_unused_and_placeholder_never_send(monkeypatch
     calls = []
     _no_send(monkeypatch, calls)
     rows = [{"agent": "openai", "codex_model_provider": None, "search_helper": "", "has_openai_key": True}]
-    res = _results(doctor_checks.check_cloud_llm_probes(_PERSONAL, rows, probe_cloud=True))
+    res = _results(cloud_probe.check_cloud_llm_probes(_PERSONAL, rows, probe_cloud=True))
     assert res["llm_openai"].status == "skip" and "個人キー" in res["llm_openai"].detail
     # 中央キーも個人キーも実在しなければ送信前ガードで NG（送信しない）
     sys_s = {**_PERSONAL, "openai_api_key": "sk-REPLACE_ME"}
     rows = [{"agent": "codex", "codex_model_provider": "openai", "search_helper": "", "has_openai_key": False}]
-    res = _results(doctor_checks.check_cloud_llm_probes(sys_s, rows, probe_cloud=True))
+    res = _results(cloud_probe.check_cloud_llm_probes(sys_s, rows, probe_cloud=True))
     assert res["llm_openai"].status == "ng"
     # 未使用の cloud_provider へは送らず SKIP
     _agent(monkeypatch, "ollama")
-    res = _results(doctor_checks.check_cloud_llm_probes(_KEYS_RAW, [_ROW_OLLAMA], probe_cloud=True))
+    res = _results(cloud_probe.check_cloud_llm_probes(_KEYS_RAW, [_ROW_OLLAMA], probe_cloud=True))
     assert res["llm_openai"].status == "skip" and "使われていません" in res["llm_openai"].detail
     assert calls == []
 
@@ -585,7 +585,7 @@ def test_run_raw_llm_probe_missing_key_sends_nothing(monkeypatch, key):
     calls = []
     _no_send(monkeypatch, calls)
     monkeypatch.setattr(keys, "resolve_api_key", lambda provider, s, **k: key)
-    assert isinstance(doctor_checks._run_raw_llm_probe("openai", _KEYS_RAW), doctor_checks._MissingApiKeyError)
+    assert isinstance(cloud_probe._run_raw_llm_probe("openai", _KEYS_RAW), cloud_probe._MissingApiKeyError)
     assert calls == []
 
 
@@ -593,17 +593,17 @@ def test_run_raw_llm_probe_preparation_error_does_not_propagate(monkeypatch):
     def _boom(*a, **k):
         raise RuntimeError("model_catalog is broken")
     monkeypatch.setattr(model_catalog, "resolve_model", _boom)
-    e = doctor_checks._run_raw_llm_probe("openai", {"cloud_provider": "openai", "openai_api_key": "sk-real-key"})
-    assert doctor_checks._classify_llm_probe_failure(e) == "error（RuntimeError）"
+    e = cloud_probe._run_raw_llm_probe("openai", {"cloud_provider": "openai", "openai_api_key": "sk-real-key"})
+    assert cloud_probe._classify_llm_probe_failure(e) == "error（RuntimeError）"
 
 
 def test_retired_cloud_provider_reports_ng_and_sends_nothing(monkeypatch):
     calls = []
     _no_send(monkeypatch, calls)
     sys_s = {"cloud_provider": "bedrock", "openai_api_key": "sk-real-looking-key"}
-    res = next(r for r in doctor_checks.check_cloud_llm_probes(sys_s, [], True) if r.id == "llm_openai")
+    res = next(r for r in cloud_probe.check_cloud_llm_probes(sys_s, [], True) if r.id == "llm_openai")
     assert res.status == "ng" and "廃止されました" in res.detail
-    assert doctor_checks._run_raw_llm_probe("openai", sys_s) is not None
+    assert cloud_probe._run_raw_llm_probe("openai", sys_s) is not None
     assert calls == []
 
 
@@ -626,100 +626,68 @@ def test_retired_cloud_provider_reports_ng_and_sends_nothing(monkeypatch):
 def test_codex_required(monkeypatch, settings, rows, agent, cmp, expected, note):
     if agent:
         _agent(monkeypatch, agent, cmp, per_row=True)
-    required, needs_auth, text = doctor_checks._codex_required(settings, rows)
+    required, needs_auth, text = consumption._codex_required(settings, rows)
     assert (required, needs_auth) == expected
     if note:
         assert (note[1:] not in text) if note.startswith("!") else (note in text)
-
-
-@pytest.mark.parametrize("sys_s,rows,agent,cmp,status,detail", [
-    (None, [], None, None, "skip", None),
-    ({}, [], "ollama", None, "skip", None),
-    ({}, [], "codex", "openai", "ok", None),
-    ({"openai_base_url": "https://myres.openai.azure.com/openai/v1", "openai_endpoint_kind": "azure"},
-     [], "codex", "openai", "ok", "デプロイ名"),
-    ({"openai_endpoint_kind": "custom", "openai_base_url": "https://example.com/v1"},
-     [], "codex", "openai", "skip", "custom"),
-    ({**_AZ}, [], "codex", "ollama", "ok", None),
-    ({**_AZ}, [{"agent": "codex", "codex_model_provider": "openai"}], "ollama", "openai", "ok", None),
-    ({"codex_worker_model": "gpt-5.9-custom"}, [], "codex", "openai", "skip", "独自設定"),
-])
-def test_check_codex_multi_agent_worker_model(monkeypatch, sys_s, rows, agent, cmp, status, detail):
-    if agent:
-        _agent(monkeypatch, agent, cmp, per_row=True)
-    r = doctor_checks.check_codex_multi_agent_worker_model(sys_s, rows)
-    assert r.status == status
-    if detail:
-        assert detail in r.detail
 
 
 # ---------------------------------------------------------------------------
 # Ollama の用途別プローブ
 # ---------------------------------------------------------------------------
 
-def _ollama(monkeypatch, embed=None, simple=None, catalog=False, url="http://localhost:11434"):
-    from sherpa import embeddings, simple_chat
+def _ollama(monkeypatch, embed=None, catalog=False, url="http://localhost:11434"):
+    from sherpa import embeddings
     monkeypatch.setattr(embeddings, "cfg", lambda *a, **k: embed)
     monkeypatch.setattr(keys, "resolve_ollama_url", lambda s, **k: (s or {}).get("ollama_url") or url)
     if catalog:
         monkeypatch.setattr(model_catalog, "resolve_model", lambda provider, usage, *a, **k: f"{provider}-{usage}")
-    if simple:
-        monkeypatch.setattr(simple_chat, "resolve_model_and_provider", lambda m, sys_s, p=None: simple)
 
 
 def test_resolve_ollama_usages_undeterminable_is_none(monkeypatch):
-    assert doctor_checks._resolve_ollama_usages(None, []) is None
-    assert doctor_checks._resolve_ollama_usages({}, None) is None
+    assert ollama_probe._resolve_ollama_usages(None, []) is None
+    assert ollama_probe._resolve_ollama_usages({}, None) is None
     _ollama(monkeypatch, catalog=True)
     _agent(monkeypatch, "codex", per_row=True)
     bad_url = [{"agent": "codex", "codex_model_provider": "ollama", "ollama_url": {"unexpected": "object"}}]
-    assert doctor_checks._resolve_ollama_usages({}, bad_url) is None   # 非文字列の URL は黙って無視しない
+    assert ollama_probe._resolve_ollama_usages({}, bad_url) is None   # 非文字列の URL は黙って無視しない
 
     def _boom(*a, **k):
         raise TypeError("壊れた設定")
     monkeypatch.setattr(model_catalog, "resolve_model", _boom)
-    assert doctor_checks._resolve_ollama_usages({}, []) is None
+    assert ollama_probe._resolve_ollama_usages({}, []) is None
     _ollama(monkeypatch)
     _agent_raises(monkeypatch, "rows")
-    assert doctor_checks._resolve_ollama_usages({}, [dict(_ROW_OLLAMA)]) is None
+    assert ollama_probe._resolve_ollama_usages({}, [dict(_ROW_OLLAMA)]) is None
     from sherpa import embeddings
     _agent(monkeypatch, "openai")
     monkeypatch.setattr(embeddings, "cfg", _boom)
-    assert doctor_checks._resolve_ollama_usages({}, [dict(_ROW_OLLAMA, agent="openai")]) is None
-    assert doctor_checks._resolve_ollama_usages({"research_default_provider": "bogus"}, []) is None
+    assert ollama_probe._resolve_ollama_usages({}, [dict(_ROW_OLLAMA, agent="openai")]) is None
 
 
 def test_resolve_ollama_usages_per_purpose(monkeypatch):
-    _ollama(monkeypatch, simple=("openai", "gpt-sub"), catalog=True)
+    _ollama(monkeypatch, catalog=True)
     _agent(monkeypatch, "openai", per_row=True)
     openai_row = {"agent": "openai", "codex_model_provider": None, "ollama_url": None, "search_helper": ""}
-    sys_o = {"research_default_provider": "openai"}
-    assert doctor_checks._resolve_ollama_usages(sys_o, [openai_row]) == []
+    sys_o = {}
+    assert ollama_probe._resolve_ollama_usages(sys_o, [openai_row]) == []
     # Codex(Ollama) は利用者ごとの URL とモデルで検査し、同じ (URL, モデル) は 1 件にまとめる
     codex = {"agent": "codex", "codex_model_provider": "ollama", "ollama_url": "http://personal:11434"}
-    u = doctor_checks._resolve_ollama_usages(sys_o, [codex, dict(codex)])
+    u = ollama_probe._resolve_ollama_usages(sys_o, [codex, dict(codex)])
     assert [(x["url"], x["model"]) for x in u] == [("http://personal:11434", "codex-codex")]
     assert "Codex" in u[0]["purposes"][0]
-
-
-def test_resolve_ollama_usages_simple_ai_is_probed_even_when_all_use_codex_openai(monkeypatch):
-    _ollama(monkeypatch, simple=("ollama", "subsearch-model"))
-    sys_s = {"research_default_provider": "ollama", "ollama_url": "http://localhost:11434"}
-    u = doctor_checks._resolve_ollama_usages(sys_s, [{"agent": "codex", "codex_model_provider": "openai",
-                                                       "ollama_url": None}])
-    assert [(x["url"], x["purposes"]) for x in u] == [("http://localhost:11434", ["簡易（検索して答える）"])]
 
 
 def test_resolve_ollama_usages_embed_only_when_resolved_to_ollama(monkeypatch):
     _ollama(monkeypatch)
     _agent(monkeypatch, "openai", per_row=True)
     openai_row = {"agent": "openai", "codex_model_provider": None, "ollama_url": None, "search_helper": ""}
-    sys_o = {"research_default_provider": "openai"}
+    sys_o = {}
     _ollama(monkeypatch, embed={"provider": "ollama", "url": "http://localhost:11434", "model": "nomic-embed-text"})
-    u = doctor_checks._resolve_ollama_usages(sys_o, [openai_row])
+    u = ollama_probe._resolve_ollama_usages(sys_o, [openai_row])
     assert [(x["model"], x["purposes"]) for x in u] == [("nomic-embed-text", ["埋め込み（ベクトル検索）"])]
     _ollama(monkeypatch, embed={"provider": "openai", "key": "sk-x"})
-    assert doctor_checks._resolve_ollama_usages(sys_o, [openai_row]) == []
+    assert ollama_probe._resolve_ollama_usages(sys_o, [openai_row]) == []
 
 
 @pytest.mark.parametrize("tags,ref,ok,has,hasnt", [
@@ -735,7 +703,7 @@ def test_resolve_ollama_usages_embed_only_when_resolved_to_ollama(monkeypatch):
 ])
 def test_probe_ollama_usage_tag_matching(monkeypatch, tags, ref, ok, has, hasnt):
     monkeypatch.setattr(llm, "urlopen_no_redirect", lambda url, timeout=None: _Resp(_tags(*tags)))
-    got_ok, detail = doctor_checks._probe_ollama_usage("http://localhost:11434", ref, {})
+    got_ok, detail = ollama_probe._probe_ollama_usage("http://localhost:11434", ref, {})
     assert got_ok is ok
     assert all(s in detail for s in has) and not any(s in detail for s in hasnt)
 
@@ -743,7 +711,7 @@ def test_probe_ollama_usage_tag_matching(monkeypatch, tags, ref, ok, has, hasnt)
 @pytest.mark.parametrize("payload", [b"null", b"42", b'{"models": 1}', b'{"models": [1, 2, 3]}', b"not even json"])
 def test_probe_ollama_usage_malformed_response_is_ng(monkeypatch, payload):
     monkeypatch.setattr(llm, "urlopen_no_redirect", lambda url, timeout=None: _Resp(payload))
-    ok, detail = doctor_checks._probe_ollama_usage("http://localhost:11434", "qwen2.5", {})
+    ok, detail = ollama_probe._probe_ollama_usage("http://localhost:11434", "qwen2.5", {})
     assert ok is False and detail
 
 
@@ -751,9 +719,9 @@ def test_probe_ollama_usage_hides_raw_error_and_credentials(monkeypatch):
     def _boom(url, timeout=None):
         raise RuntimeError("http://user:hunter2@localhost:11434/api/tags failed")
     monkeypatch.setattr(llm, "urlopen_no_redirect", _boom)
-    ok, detail = doctor_checks._probe_ollama_usage("http://user:hunter2@localhost:11434", "qwen2.5", {})
+    ok, detail = ollama_probe._probe_ollama_usage("http://user:hunter2@localhost:11434", "qwen2.5", {})
     assert ok is False and "hunter2" not in detail and "localhost:11434" in detail
-    ok, detail = doctor_checks._probe_ollama_usage(123, "qwen2.5", {})   # 非文字列 URL でも落ちない
+    ok, detail = ollama_probe._probe_ollama_usage(123, "qwen2.5", {})   # 非文字列 URL でも落ちない
     assert ok is False and detail
 
 
@@ -766,7 +734,7 @@ def test_probe_ollama_usage_passes_system_settings(monkeypatch):
     monkeypatch.setattr(llm, "ollama_url", _url)
     monkeypatch.setattr(llm, "urlopen_no_redirect", lambda url, timeout=None: _Resp(_tags("qwen2.5:latest")))
     sentinel = {"cloud_provider": "openai"}
-    doctor_checks._probe_ollama_usage("http://localhost:11434", "qwen2.5", sentinel)
+    ollama_probe._probe_ollama_usage("http://localhost:11434", "qwen2.5", sentinel)
     assert captured["s"] is sentinel
 
 
@@ -780,20 +748,20 @@ def test_probe_ollama_usage_passes_system_settings(monkeypatch):
     ("registry.example.com:5000/myorg/qwen2.5:7b", ("registry.example.com:5000", "myorg", "qwen2.5", "7b")),
 ])
 def test_normalize_ollama_ref(ref, expected):
-    assert doctor_checks._normalize_ollama_ref(ref) == expected
+    assert ollama_probe._normalize_ollama_ref(ref) == expected
 
 
 def test_check_ollama_probes_ng_skip_and_one_item_per_usage(monkeypatch):
-    assert doctor_checks.check_ollama_probes(None, None)[0].status == "ng"
-    monkeypatch.setattr(doctor_checks, "_resolve_ollama_usages", lambda *a, **k: [])
-    assert doctor_checks.check_ollama_probes({}, [])[0].status == "skip"
-    monkeypatch.setattr(doctor_checks, "_resolve_ollama_usages", lambda *a, **k: [
+    assert ollama_probe.check_ollama_probes(None, None)[0].status == "ng"
+    monkeypatch.setattr(ollama_probe, "_resolve_ollama_usages", lambda *a, **k: [])
+    assert ollama_probe.check_ollama_probes({}, [])[0].status == "skip"
+    monkeypatch.setattr(ollama_probe, "_resolve_ollama_usages", lambda *a, **k: [
         {"url": "http://a:11434", "model": "m1", "purposes": ["用途A"]},
         {"url": "http://b:11434", "model": "m2", "purposes": ["用途B"]}])
     seen = []
-    monkeypatch.setattr(doctor_checks, "_probe_ollama_usage", lambda url, model, s: seen.append(s) or (True, "ok"))
+    monkeypatch.setattr(ollama_probe, "_probe_ollama_usage", lambda url, model, s: seen.append(s) or (True, "ok"))
     sentinel = {"cloud_provider": "openai"}
-    rs = doctor_checks.check_ollama_probes(sentinel, [])
+    rs = ollama_probe.check_ollama_probes(sentinel, [])
     assert len({r.id for r in rs}) == 2 and all(s is sentinel for s in seen)
 
 
@@ -801,7 +769,7 @@ def test_check_ollama_probes_ng_for_missing_embed_model(monkeypatch):
     _agent(monkeypatch, "openai")
     _ollama(monkeypatch, embed={"provider": "ollama", "url": "http://localhost:11434", "model": "nomic-embed-text"})
     monkeypatch.setattr(llm, "urlopen_no_redirect", lambda url, timeout=None: _Resp(_tags("qwen2.5:latest")))
-    rs = doctor_checks.check_ollama_probes({"research_default_provider": "openai"},
+    rs = ollama_probe.check_ollama_probes({},
                                            [dict(_ROW_OLLAMA, agent="openai")])
     assert len(rs) == 1 and rs[0].status == "ng" and "pull" in rs[0].detail
 
@@ -815,8 +783,8 @@ def _codex_cli(monkeypatch, *, found=True, rc=0, login_exc=None):
         returncode = rc
         stdout = "codex-cli 0.144.1\n" if rc == 0 else ""
         stderr = "" if rc == 0 else "unknown flag"
-    monkeypatch.setattr(doctor_checks.shutil, "which", lambda name: "/usr/bin/codex" if found else None)
-    monkeypatch.setattr(doctor_checks.subprocess, "run", lambda *a, **k: _P())
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/codex" if found else None)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: _P())
 
     def _login(settings, sys_s):
         if login_exc:
@@ -842,10 +810,10 @@ def test_check_codex(monkeypatch, kw, args, expected):
     _codex_cli(monkeypatch, **kw)
     monkeypatch.setattr("sherpa.providers._codex_openai_compat_block_reason",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("not expected")))
-    monkeypatch.setattr(doctor_checks, "_run_raw_llm_probe",
+    monkeypatch.setattr(cloud_probe, "_run_raw_llm_probe",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent")))
     sys_s, rows, required, needs_auth = args
-    rs = _results(doctor_checks.check_codex(sys_s, rows, required=required, needs_openai_auth=needs_auth,
+    rs = _results(codex_checks.check_codex(sys_s, rows, required=required, needs_openai_auth=needs_auth,
                                             note="", probe_cloud=True))
     got = (rs["codex_cli"].status, rs["codex_version"].status, rs["codex_auth"].status)
     assert all(e is None or e == g for e, g in zip(expected, got)), got
@@ -856,21 +824,21 @@ def test_check_codex(monkeypatch, kw, args, expected):
 
 def test_check_codex_indeterminate_is_ng_even_when_cli_ok(monkeypatch):
     _codex_cli(monkeypatch)
-    rs = doctor_checks.check_codex({}, [], required=True, needs_openai_auth=True, note="",
+    rs = codex_checks.check_codex({}, [], required=True, needs_openai_auth=True, note="",
                                    probe_cloud=False, indeterminate=True)
     assert {r.id for r in rs} == {"codex_cli", "codex_version", "codex_auth"}
-    assert all(r.status == "ng" and r.detail == doctor_checks._AGENT_RESOLUTION_FAILED_DETAIL for r in rs)
+    assert all(r.status == "ng" and r.detail == consumption._AGENT_RESOLUTION_FAILED_DETAIL for r in rs)
 
 
 def test_check_codex_auth_not_sent_when_endpoint_ng(monkeypatch):
     _agent(monkeypatch, "codex", cmp="openai")
-    monkeypatch.setattr(doctor_checks, "_run_raw_llm_probe",
+    monkeypatch.setattr(cloud_probe, "_run_raw_llm_probe",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent")))
-    monkeypatch.setattr(doctor_checks.shutil, "which", lambda name: None)
-    st = doctor_checks._openai_endpoint_status({"cloud_provider": "openai", "openai_endpoint_kind": "bogus",
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    st = consumption._openai_endpoint_status({"cloud_provider": "openai", "openai_endpoint_kind": "bogus",
                                                 "openai_endpoint_seed_version": 1, "openai_api_key": _REAL})
     assert st["status"] == "ng"
-    rs = _results(doctor_checks.check_codex(st["effective_sys_s"], [], required=True, needs_openai_auth=True,
+    rs = _results(codex_checks.check_codex(st["effective_sys_s"], [], required=True, needs_openai_auth=True,
                                             note="", probe_cloud=True))
     assert rs["codex_auth"].status == "skip"
 
@@ -890,22 +858,22 @@ def test_codex_auth_azure_backing(monkeypatch, reason, required, probe_cloud, st
     seen = {}
     monkeypatch.setattr(graph_extract, "complete_json",
                         lambda system, user, cfg, timeout=None: seen.update(t=timeout) or '{"ok":true}')
-    r = doctor_checks._check_codex_auth(_AZ_KEYED, None, required=required, note="", probe_cloud=probe_cloud)
+    r = codex_checks._check_codex_auth(_AZ_KEYED, None, required=required, note="", probe_cloud=probe_cloud)
     assert r.status == status
     if detail:
         assert detail in r.detail
     if probe_cloud:
-        assert seen["t"] == doctor_checks._CODEX_TIMEOUT   # doctor 専用の短い timeout
+        assert seen["t"] == base._CODEX_TIMEOUT   # doctor 専用の短い timeout
 
 
 def test_codex_auth_invalid_kind_and_unexpected_exception_are_ng(monkeypatch):
-    assert doctor_checks._check_codex_auth({"openai_endpoint_kind": "bogus"}, None, required=True,
+    assert codex_checks._check_codex_auth({"openai_endpoint_kind": "bogus"}, None, required=True,
                                            note="", probe_cloud=False).status == "ng"
 
     def _boom(s, **k):
         raise TypeError("sk-realsecretvalue1234567890ABCDEFGH")
     monkeypatch.setattr("sherpa.providers._codex_openai_compat_block_reason", _boom)
-    r = doctor_checks._check_codex_azure_compat(_AZ_KEYED, None, required=True, probe_cloud=False)
+    r = codex_checks._check_codex_azure_compat(_AZ_KEYED, None, required=True, probe_cloud=False)
     assert (r.status, r.id, r.detail) == ("ng", "codex_auth", _FIXED)
 
 
@@ -922,7 +890,7 @@ def test_codex_auth_probe_failure_detail_never_contains_free_text(monkeypatch, m
     def _boom(system, user, cfg, timeout=None):
         raise RuntimeError(f"invalid key: {msg}")
     monkeypatch.setattr(graph_extract, "complete_json", _boom)
-    r = doctor_checks._check_codex_auth({**_AZ, "openai_api_key": secret}, None, required=True, note="", probe_cloud=True)
+    r = codex_checks._check_codex_auth({**_AZ, "openai_api_key": secret}, None, required=True, note="", probe_cloud=True)
     assert r.status == "ng" and r.detail == "接続に失敗しました: error（RuntimeError）"
 
 
@@ -930,7 +898,7 @@ _NOKEY = f"{keys.NO_CENTRAL_KEY_MESSAGE}（Azure 等の接続先の認証にも�
 
 
 @pytest.mark.parametrize("reason_fn,status,has,hasnt", [
-    (lambda explicit: None if explicit else _NOKEY, "skip", "個人キー", None),   # キーだけが不足なら個人キーで救済
+    (lambda explicit: None if explicit else _NOKEY, "ng", _NOKEY, "個人キー"),   # 個人キーは本家向けで本家以外の接続先を救済しない
     (lambda explicit: "デプロイ名を登録してください" if explicit else _NOKEY, "ng", "デプロイ名", "個人キー"),
     (lambda explicit: "Codex サンドボックス有効時のみ対応です", "ng", "サンドボックス", None),
 ])
@@ -939,7 +907,7 @@ def test_codex_auth_personal_key_only_rescues_missing_key(monkeypatch, reason_fn
                         lambda s, *, explicit_openai_api_key=None, **k: reason_fn(explicit_openai_api_key))
     sys_s = {**_AZ, "personal_api_keys_allowed": True}
     rows = [{"agent": "codex", "codex_model_provider": "openai", "search_helper": "", "has_openai_key": True}]
-    r = doctor_checks._check_codex_auth(sys_s, rows, required=True, note="", probe_cloud=True)
+    r = codex_checks._check_codex_auth(sys_s, rows, required=True, note="", probe_cloud=True)
     assert r.status == status and has in r.detail and (hasnt is None or hasnt not in r.detail)
 
 
@@ -962,16 +930,16 @@ def _fake_codex(tmp_path, *, out=(), err=(), rc=0):
 ], ids=["ok", "kb-writable", "rtm-newaddr", "execvp"])
 def test_check_codex_sandbox_classifies_fake_codex(tmp_path, monkeypatch, out, err, rc, status, substring):
     monkeypatch.setenv("PATH", f"{_fake_codex(tmp_path, out=out, err=err, rc=rc)}{os.pathsep}{os.environ.get('PATH', '')}")
-    r = doctor_checks.check_codex_sandbox(codex_required=True)
+    r = codex_checks.check_codex_sandbox(codex_required=True)
     assert r.status == status and substring in r.detail
 
 
 def test_check_codex_sandbox_disabled_ng_and_not_required_skip(monkeypatch):
-    monkeypatch.setattr(doctor_checks.shutil, "which", lambda name: "/usr/bin/codex")
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/codex")
     monkeypatch.setenv("SHERPA_CODEX_SANDBOX", "0")
-    r = doctor_checks.check_codex_sandbox(codex_required=True)
+    r = codex_checks.check_codex_sandbox(codex_required=True)
     assert r.status == "ng" and "SHERPA_CODEX_SANDBOX" in r.detail
-    assert doctor_checks.check_codex_sandbox(codex_required=False).status == "skip"
+    assert codex_checks.check_codex_sandbox(codex_required=False).status == "skip"
 
 
 # ---------------------------------------------------------------------------
@@ -979,16 +947,16 @@ def test_check_codex_sandbox_disabled_ng_and_not_required_skip(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_disabled_agent_configs(monkeypatch):
-    assert doctor_checks._disabled_agent_configs(None, None).status == "skip"
+    assert consumption._disabled_agent_configs(None, None).status == "skip"
     _agent(monkeypatch, "gemini", per_row=True)
     monkeypatch.setattr(agent_constructs, "runtime_blocked", lambda a: a in ("gemini", "bedrock"))
     rows = [{"agent": "gemini", "codex_model_provider": None, "user_id": "user-should-not-leak"},
             {"agent": "bedrock", "codex_model_provider": None},
             {"agent": "openai", "codex_model_provider": None}]
-    r = doctor_checks._disabled_agent_configs({}, rows)
+    r = consumption._disabled_agent_configs({}, rows)
     assert r.status == "ng" and "3" in r.detail and "user-should-not-leak" not in r.detail
     monkeypatch.setattr(agent_constructs, "runtime_blocked", lambda a: False)
-    assert doctor_checks._disabled_agent_configs({}, rows).status == "ok"
+    assert consumption._disabled_agent_configs({}, rows).status == "ok"
 
 
 @pytest.mark.parametrize("value,expected", [
@@ -999,14 +967,14 @@ def test_probe_cloud_enabled_parsing(monkeypatch, value, expected):
         monkeypatch.delenv("PROBE_CLOUD", raising=False)
     else:
         monkeypatch.setenv("PROBE_CLOUD", value)
-    assert doctor_checks.probe_cloud_enabled() is expected
+    assert base.probe_cloud_enabled() is expected
 
 
 def test_format_report_and_exit_code(monkeypatch):
-    mk = doctor_checks.CheckResult
-    assert "OK=1 NG=1 SKIP=1" in doctor_checks.format_report([mk("a", "A", "ok", "d"), mk("b", "B", "ng", "d"),
+    mk = base.CheckResult
+    assert "OK=1 NG=1 SKIP=1" in base.format_report([mk("a", "A", "ok", "d"), mk("b", "B", "ng", "d"),
                                                               mk("c", "C", "skip", "d")])
-    monkeypatch.setattr(doctor_checks, "run_all", lambda **k: [mk("a", "A", "ng", "d")])
-    assert doctor_checks.main([]) == 1
-    monkeypatch.setattr(doctor_checks, "run_all", lambda **k: [mk("a", "A", "ok", "d"), mk("b", "B", "skip", "d")])
-    assert doctor_checks.main([]) == 0
+    monkeypatch.setattr(runner, "run_all", lambda **k: [mk("a", "A", "ng", "d")])
+    assert runner.main([]) == 1
+    monkeypatch.setattr(runner, "run_all", lambda **k: [mk("a", "A", "ok", "d"), mk("b", "B", "skip", "d")])
+    assert runner.main([]) == 0

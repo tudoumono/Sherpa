@@ -21,86 +21,30 @@ import pytest
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 from sherpa import agents as A  # noqa: E402
 from sherpa.providers import base as BASE  # noqa: E402
-from _det_provider import DeterministicTestProvider  # noqa: E402
 
 _ENV = {"lens": "qa", "headline": "h", "summary": {"total": 0}, "data": {}, "sources": []}
 
 
-def _ctx(lens="author", knowledge=True, message="消費税率の一覧をExcelにまとめて", **kw):
+def _ctx(lens="author", scope_meta={"world": "v1", "scope_paths": [], "source": "all"}, message="消費税率の一覧をExcelにまとめて", **kw):
     return A.Ctx(
         message=message,
         world="v1",
         route=lambda msg: {"lens": lens, "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "lens": lens_, "headline": "dispatch-headline",
-            "summary": {"total": 2}, "data": {"citations": []}, "sources": [],
-        },
-        knowledge=knowledge,
+        scope_meta=scope_meta,
         **kw,
     )
-
-
-def _ctx_with_blocked_dispatch(lens="qa"):
-    return A.Ctx(
-        message="消費税率とは？",
-        world="v1",
-        route=lambda msg: {"lens": lens, "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "headline": "資料の「使う検索」がすべてOFF/利用できません。",
-            "summary": {"total": 0}, "data": {}, "sources": [], "_tools_blocked": True,
-        },
-        knowledge=True,
-    )
-
-
-def _tool_done(events):
-    return [e for e in events if e.get("type") == "node" and e.get("kind") == "tool"
-            and e.get("status") == "done"]
 
 
 def _result_envs(events):
     return [e["env"] for e in events if isinstance(e, dict) and e.get("type") == "_result"]
 
 
-# ===== _TOOLS / _LENS_INTENT =====
+# ===== _LENS_INTENT =====
 
-def test_tools_and_lens_intent_have_author_entry():
-    assert "author" in BASE._TOOLS and BASE._TOOLS["author"]
+def test_lens_intent_has_author_entry():
     assert BASE._LENS_INTENT.get("author")
 
 
-# ===== _gather の検索経路 trace =====
-
-def test_gather_tools_blocked_trace_and_sidecar():
-    """`_tools_blocked` の envelope は「N件を確認」ではなくブロック文言になり、サイドカーは公開 env に残らない。"""
-    events = list(DeterministicTestProvider().run(_ctx_with_blocked_dispatch()))
-    tool_done = _tool_done(events)
-    assert tool_done
-    for n in tool_done:
-        assert "件を確認" not in n["detail"]
-        assert "使う検索が無効" in n["detail"]
-    result = next(e for e in events if e.get("type") == "_result")
-    assert "_tools_blocked" not in result["env"]
-
-
-def test_gather_not_blocked_keeps_existing_done_wording():
-    tool_done = _tool_done(list(DeterministicTestProvider().run(_ctx(lens="qa"))))
-    assert tool_done and all("件を確認" in n["detail"] for n in tool_done)
-
-
-# ===== _plain_text（参照 OFF の安全網） =====
-
-def test_codex_plain_text_is_uniform_regardless_of_message():
-    p = A.CodexProvider()
-    texts = {p._plain_text(msg) for msg in ("消費税率の一覧をExcelで作って", "こんにちは、元気？", "")}
-    assert len(texts) == 1
-    txt = texts.pop()
-    assert "常に社内資料を参照" in txt
-    assert "OpenAI" in txt
-
-
-def test_plain_run_passes_ctx_message_to_plain_text():
-    assert "provider._plain_text(ctx.message)" in inspect.getsource(BASE._plain_run)
 
 
 # ===== reasoning（深さでは変えない・クイックだけ 1 段下げる） =====
@@ -140,7 +84,7 @@ def test_prompt_mcp_author_instructs_file_creation_and_skills():
     assert ".agents/skills" in prompt
     assert "作成したファイル名" in prompt and "内容の要約" in prompt
     assert _AUTHOR_MSG in prompt
-    assert "graph_neighbors" in prompt and "list_docs" in prompt
+    assert "MCP サーバ『sherpa』" in prompt
     assert "原本は直接読んでよい" in prompt
     assert "確定した事実と推定は分けて書く" in prompt
     assert "推測しない" not in prompt
@@ -152,8 +96,7 @@ def test_prompt_non_author_has_no_authoring_instructions(lens):
     mcp = p._prompt_mcp("消費税率を変えたい", lens, "v1")
     assert "authoring 直下に作成してください" not in mcp
     assert "配下のスキル（xlsx/docx/pptx の" not in mcp
-    assert "investigate-" in mcp
-    assert "graph_neighbors" in mcp
+    assert "MCP サーバ『sherpa』" in mcp
 
 
 def test_prompt_referenced_docs_instruction():
@@ -221,15 +164,11 @@ def _read_cwd_log(argv_log):
     return [json.loads(line) for line in argv_log.read_text().splitlines() if line.strip()]
 
 
-def _run_ctx(uid, lens="qa", message="質問", **kw):
+def _run_ctx(uid, lens="qa", message="質問", scope_meta=None, **kw):
     return A.Ctx(
         message=message, world="v1",
         route=lambda msg: {"lens": lens, "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "lens": lens_, "headline": "dispatch-headline",
-            "summary": {"total": 0}, "data": {}, "sources": [],
-        },
-        knowledge=True, uid=uid, **kw,
+        scope_meta=scope_meta or {"world": "v1", "scope_paths": [], "source": "all"}, uid=uid, **kw,
     )
 
 

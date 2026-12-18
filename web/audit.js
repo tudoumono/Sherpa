@@ -200,6 +200,16 @@ function updatePager(count, offset) {
   rc.textContent = count > 0 ? `（${count} 行取得）` : '';
 }
 
+// 外部 API の監査行を書けなかった件数。0 でなければ監査ログに欠けがあることを知らせる。
+function showExtAuditGap(n) {
+  const el = $('ext-audit-gap');
+  if (!el) return;
+  el.hidden = n <= 0;
+  el.textContent = n > 0
+    ? `外部連携の操作記録を保存できなかったものが ${n} 件あります（サーバーを起動してからの件数）。この期間の外部連携の記録には欠けがあります。`
+    : '';
+}
+
 // ===== 検索実行 =====
 async function search(offset) {
   _offset = offset;
@@ -208,6 +218,7 @@ async function search(offset) {
   try {
     const d = await getJSON('/admin/audit?' + buildParams(offset));
     _lastCount = (d.rows || []).length;
+    showExtAuditGap(d.ext_audit_write_failures || 0);
     renderRows(d.rows || []);
     updatePager(_lastCount, offset);
   } catch (e) {

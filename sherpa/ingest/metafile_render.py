@@ -56,7 +56,7 @@ def _pending_items(derived: Path, *, libreoffice: bool) -> list[_Item]:
 
 def _render(item: _Item) -> tuple[bytes | None, str | None]:
     """親 hash の描画をメモリ上に作る（ディスクには何も書かない）。戻りは ``(png, None)`` か ``(None, 理由)``。"""
-    from .arms import legacy_convert
+    from .arms.legacy_convert import libreoffice as legacy_convert_libreoffice
 
     try:
         data = (item.assets / (item.file or "")).read_bytes()
@@ -65,7 +65,7 @@ def _render(item: _Item) -> tuple[bytes | None, str | None]:
     content = metafile_text.extract(data)
     if content.kind is None:
         return None, "convert_failed"
-    png, reason = legacy_convert.render_metafile_png(data, content.kind)
+    png, reason = legacy_convert_libreoffice.render_metafile_png(data, content.kind)
     if png is not None and not metafile_text._valid_render(png):
         return None, "bad_output"
     return png, reason or ("convert_failed" if png is None else None)
@@ -95,16 +95,16 @@ def _rewrite_route(derived: Path, rel: str):
 
 def _apply_to_documents(world: str, derived: Path, items: list[_Item]) -> int:
     """キャッシュの結果を該当文書の assets へ反映し、ルートを書き直して OCR を積み直す。"""
-    from . import derived_generation, ocr_worker
+    from . import ocr_engine
     from ..store import ocr_jobs
 
-    from . import office_md
+    from .derived import ocr_routes, publish
 
     try:
-        sig = (derived / "md" / office_md._WORLD_SIG_MARKER).read_text(encoding="utf-8").strip()
+        sig = (derived / "md" / publish._WORLD_SIG_MARKER).read_text(encoding="utf-8").strip()
     except OSError:
         sig = ""
-    enqueue = bool(sig) and office_md.ocr_enabled()
+    enqueue = bool(sig) and ocr_routes.ocr_enabled()
     done = 0
     for rel in sorted({item.rel for item in items}):
         try:
@@ -117,9 +117,7 @@ def _apply_to_documents(world: str, derived: Path, items: list[_Item]) -> int:
             # OCR の refresh run は処理中だと再投入されない（この文書を既に通り過ぎている）ので、
             # 書き直したルートの選択済み入力をここで直接積む（route_input_id で冪等）。
             try:
-                ocr_jobs.enqueue_manifest_jobs(
-                    world, manifest, canonical_generation_id=derived_generation.generation_id_for(sig),
-                    engine_profile_hash=ocr_worker.profile_hash())
+                ocr_jobs.enqueue_manifest_jobs(world, manifest, engine_profile_hash=ocr_engine.profile_hash())
             except Exception:
                 _log.warning("描画後の OCR job の enqueue に失敗しました（次回 pass で再試行）: %s", rel, exc_info=True)
                 continue
@@ -135,17 +133,19 @@ def run_pass(targets: list[tuple[str, Path]] | None = None, *, max_renders: int 
              lock=None) -> dict:
     """描画待ちを最大 ``max_renders`` 件（親 hash 単位）描く。戻りは ``{"rendered", "failed", "remaining"}``。
 
-    OCR が無効なら何もしない。描画（LibreOffice）は排他の外でメモリ上に行い、結果は排他の中で、
+    ``metafile_text.RENDER_ENABLED`` が False（既定）か OCR が無効なら何もしない。描画（LibreOffice）は排他の外でメモリ上に行い、結果は排他の中で、
     その資料フォルダと対象の図がまだ現在のものだと確かめてからだけキャッシュ・assets・ルートへ書く
     （削除・付け替えで消えた派生領域に書き戻さない。古い結果は捨てる）。
     ``targets`` は ``(world, 派生領域のルート)``。省略時は登録済みの資料フォルダ全部。``lock(world)`` は
     排他の context manager（省略時は ``store.world_lock`` を短いタイムアウトで取り、取れなければその
     資料フォルダは今回見送る）。
     """
-    from . import office_md
-    from .arms import legacy_convert
+    from .derived import ocr_routes
+    from .arms.legacy_convert import soffice
 
-    if not office_md.ocr_enabled():
+    if not metafile_text.RENDER_ENABLED:
+        return {"rendered": 0, "failed": 0, "remaining": 0, "skipped": "render_disabled"}
+    if not ocr_routes.ocr_enabled():
         return {"rendered": 0, "failed": 0, "remaining": 0, "skipped": "ocr_disabled"}
     if not _pass_lock.acquire(blocking=False):
         return {"rendered": 0, "failed": 0, "remaining": 0, "skipped": "busy"}
@@ -154,7 +154,7 @@ def run_pass(targets: list[tuple[str, Path]] | None = None, *, max_renders: int 
         if targets is None:
             from .. import worlds
             targets = [(w, worlds.derived_dir(w)) for w in worlds.discover_world_ids()]
-        libreoffice = legacy_convert.soffice_available()
+        libreoffice = soffice.soffice_available()
         rendered = failed = remaining = 0
         budget = max_renders
         for world, derived in targets:

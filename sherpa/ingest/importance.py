@@ -8,7 +8,7 @@
 - どれにも一致しなければ値を持たない（戻り dict にキーが現れない）。
 検索・回答・画面は使わない。取り込みの台帳・ES へ値を書く処理のためだけに残している。
 `_重要度.txt` 自体は文書として扱わない（`is_importance_control_path`）が、ファイル署名
-（`ingest.worker.world_signature`）には残す。構文エラーは行単位で無効化し `Diagnostic` に集約する。
+（`ingest.source_scan.world_signature`）には残す。構文エラーは行単位で無効化し `Diagnostic` に集約する。
 解決結果は `(world_id, root の実パス, 実効署名)` をキーにプロセス内でキャッシュする。
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ _log = logging.getLogger("sherpa")
 
 CONTROL_FILENAME = "_重要度.txt"
 
-# 重要度機能のスキーマ版。`ingest.worker.world_signature` の材料にするため、上げると全再構築される
+# 重要度機能のスキーマ版。`ingest.source_scan.world_signature` の材料にするため、上げると全再構築される
 IMPORTANCE_SCHEMA_VERSION = 2
 
 _VALUES = frozenset({"高", "中", "低", "なし"})
@@ -84,6 +84,15 @@ def public_fields(res: "Resolution | None") -> dict:
     if res.reason:
         out["importance_reason"] = res.reason
     return out
+
+
+def from_ledger_row(row: dict | None) -> "Resolution | None":
+    """台帳（`documents`）の 1 行に控えた重要度（`importance`・`importance_reason`・`importance_source`＝`<設定ファイル>:<行>行目`）を解決結果に戻す。値が無ければ None。"""
+    if not row or not row.get("importance"):
+        return None
+    path, _sep, line = str(row.get("importance_source") or "").rpartition(":")
+    num = line.removesuffix("行目")
+    return Resolution(row["importance"], row.get("importance_reason") or None, path, int(num) if num.isdigit() else 0)
 
 
 def is_importance_control_path(rel_path: str) -> bool:
@@ -370,9 +379,9 @@ def resolve_for_world(world_id: str, *, root=None, sig: str | None = None, files
         return _compute_for_world(wd, control_contents=control_contents, control_errors=control_errors, files=files)
     content_sig = _control_content_signature(control_contents, control_errors)
     if sig is None:
-        from . import worker                            # 遅延 import（corpus_docs との循環回避）
+        from . import source_scan                       # 遅延 import（corpus_docs との循環回避）
         # rebind をまたがないよう、解決済みの `wd` から署名を計算する
-        sig = worker.world_signature_of_root(wd)
+        sig = source_scan.world_signature_of_root(wd)
     effective_sig = f"{sig or ''}:{content_sig}"
     if files is not None:
         # 列挙済み `files` の rel 集合もキーへ畳み込む

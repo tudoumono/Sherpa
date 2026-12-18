@@ -2,19 +2,20 @@
 from __future__ import annotations
 
 from sherpa import required_tools
-from sherpa.ingest.arms import legacy_convert
+from sherpa.ingest.arms.legacy_convert import soffice as legacy_convert_soffice, office_probe
 from sherpa.providers.codex import sandbox
 
 
 def _patch(monkeypatch, *, soffice, chrome, marp, ocr_available):
-    monkeypatch.setattr(legacy_convert, "soffice_available", lambda: soffice)
-    monkeypatch.setattr(legacy_convert, "soffice_version", lambda: "LibreOffice 7.6")
-    monkeypatch.setattr(legacy_convert, "office_com_available", lambda: False)
-    monkeypatch.setattr(legacy_convert, "office_com_mode", lambda: "unavailable")
+    monkeypatch.setattr(legacy_convert_soffice, "soffice_available", lambda: soffice)
+    monkeypatch.setattr(legacy_convert_soffice, "soffice_version", lambda: "LibreOffice 7.6")
+    monkeypatch.setattr(office_probe, "office_com_available", lambda: False)
+    monkeypatch.setattr(office_probe, "office_com_mode", lambda: "unavailable")
     monkeypatch.setattr(sandbox, "_detect_chrome_path", lambda: "/x/chrome" if chrome else None)
     monkeypatch.setattr(sandbox, "_marp_bin", lambda: "/x/marp" if marp else None)
     monkeypatch.setattr(required_tools.shutil, "which", lambda n: None)
     monkeypatch.setattr(required_tools, "_local_tool", lambda *a: None)
+    monkeypatch.setattr(required_tools, "_ROOT", required_tools._ROOT / "no-such-checkout")
     from sherpa.store import ocr_jobs
     monkeypatch.setattr(ocr_jobs, "worker_availability_summary",
                         lambda h: {"available": ocr_available,
@@ -40,7 +41,7 @@ def test_snapshot_reports_missing_and_installed(monkeypatch):
 def test_snapshot_is_cached_until_forced(monkeypatch):
     _patch(monkeypatch, soffice=True, chrome=True, marp=True, ocr_available=True)
     required_tools.snapshot(force=True)
-    monkeypatch.setattr(legacy_convert, "soffice_available", lambda: False)
+    monkeypatch.setattr(legacy_convert_soffice, "soffice_available", lambda: False)
     assert {r["id"]: r for r in required_tools.snapshot()}["libreoffice"]["installed"] is True
     assert {r["id"]: r for r in required_tools.snapshot(force=True)}["libreoffice"]["installed"] is False
 
@@ -48,23 +49,22 @@ def test_snapshot_is_cached_until_forced(monkeypatch):
 def test_office_com_installed_only_when_worker_reachable(monkeypatch):
     """PowerShell があるだけ（direct モードだが Office に届かない）は「入っています」にしない。"""
     _patch(monkeypatch, soffice=True, chrome=True, marp=True, ocr_available=True)
-    monkeypatch.setattr(legacy_convert, "office_com_mode", lambda: "direct")
+    monkeypatch.setattr(office_probe, "office_com_mode", lambda: "direct")
     rows = {r["id"]: r for r in required_tools.snapshot(force=True)}
     assert rows["office_com"]["installed"] is False
-    monkeypatch.setattr(legacy_convert, "office_com_available", lambda: True)
+    monkeypatch.setattr(office_probe, "office_com_available", lambda: True)
     rows = {r["id"]: r for r in required_tools.snapshot(force=True)}
     assert rows["office_com"]["installed"] is True
 
 
 def test_missing_codex_cli_is_not_selectable_and_not_auto_default(monkeypatch):
-    """codex 本体が無ければ構成一覧から外れ・自動選択も codex にならない。あれば従来どおり。"""
+    """codex 本体が無ければ構成一覧から外れる（別の頭脳へも落ちない）。あれば従来どおり。"""
     from sherpa import agent_constructs
     monkeypatch.setattr(required_tools, "codex_cli_missing", lambda: True)
-    monkeypatch.setattr(agent_constructs.shutil, "which", lambda n: "/x/codex")
     monkeypatch.setattr(agent_constructs, "_codex_auth_available", lambda s=None: True)
     ids = {c["id"] for c in agent_constructs.available_constructs({})}
     assert "codex_openai" not in ids and "codex_ollama" not in ids
-    assert agent_constructs._auto_default_agent({}) != "codex"
+    assert agent_constructs._auto_default_agent({}) == "codex"   # CLI が無くても別の頭脳へ落ちない（実行の入口が止める）
 
     monkeypatch.setattr(required_tools, "codex_cli_missing", lambda: False)
     ids = {c["id"] for c in agent_constructs.available_constructs({})}
@@ -130,7 +130,7 @@ def test_missing_rg_bwrap_is_warning_only(monkeypatch, tmp_path):
 def test_doctor_required_tools_never_reaches_ddl(monkeypatch):
     """doctor は読み取り専用: 表が無い DB でも init_schema(DDL) を呼ばず、OCR ワーカーは「不明」(skip) になる。"""
     import psycopg
-    import scripts.doctor_checks as doctor_checks
+    from scripts.doctor_parts import runner
     from sherpa.store import db, ocr_jobs
 
     ddl: list[str] = []
@@ -147,6 +147,6 @@ def test_doctor_required_tools_never_reaches_ddl(monkeypatch):
     monkeypatch.setattr(ocr_jobs, "_connect", lambda: _NoTable())
     row = ocr_jobs.worker_availability_summary("sha256:" + "a" * 64)
     assert row["available"] is False and row["unavailable_reason"] == "schema_not_ready"
-    checks = {c.id: c for c in doctor_checks.check_required_tools()}
+    checks = {c.id: c for c in runner.check_required_tools()}
     assert checks["tool_ocr_worker"].status == "skip" and "確認できません" in checks["tool_ocr_worker"].detail
     assert ddl == []

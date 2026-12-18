@@ -1,0 +1,464 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "p/doc00.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "p/doc01.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "p/doc02.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "p/doc00.md",
+       "line": 2,
+       "text": "# 見出し0\nPAGE-TERM 0",
+       "char": 0
+      },
+      {
+       "doc_id": "p/doc01.md",
+       "line": 2,
+       "text": "# 見出し1\nPAGE-TERM 1",
+       "char": 0
+      },
+      {
+       "doc_id": "p/doc02.md",
+       "line": 2,
+       "text": "# 見出し2\nPAGE-TERM 2",
+       "char": 0
+      }
+     ],
+     "truncated": true,
+     "next_offset": 3
+    },
+    [
+     "p/doc00.md",
+     "p/doc01.md",
+     "p/doc02.md"
+    ],
+    [
+     {
+      "doc_id": "p/doc00.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し0\nPAGE-TERM 0",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "p/doc01.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し1\nPAGE-TERM 1",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "p/doc02.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し2\nPAGE-TERM 2",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": {
+    "scores": [],
+    "ranks": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "p/doc03.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "p/doc04.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "p/doc05.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "p/doc03.md",
+       "line": 2,
+       "text": "# 見出し3\nPAGE-TERM 3",
+       "char": 0
+      },
+      {
+       "doc_id": "p/doc04.md",
+       "line": 2,
+       "text": "# 見出し4\nPAGE-TERM 4",
+       "char": 0
+      },
+      {
+       "doc_id": "p/doc05.md",
+       "line": 2,
+       "text": "# 見出し5\nPAGE-TERM 5",
+       "char": 0
+      }
+     ],
+     "truncated": true,
+     "next_offset": 6
+    },
+    [
+     "p/doc03.md",
+     "p/doc04.md",
+     "p/doc05.md"
+    ],
+    [
+     {
+      "doc_id": "p/doc03.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し3\nPAGE-TERM 3",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "p/doc04.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し4\nPAGE-TERM 4",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "p/doc05.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し5\nPAGE-TERM 5",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": {
+    "scores": [],
+    "ranks": [
+     4,
+     5,
+     6
+    ]
+   }
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "p/doc00.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "p/doc01.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "p/doc02.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "p/doc00.md",
+       "line": 2,
+       "text": "# 見出し0\nPAGE-TERM 0",
+       "char": 0
+      },
+      {
+       "doc_id": "p/doc01.md",
+       "line": 2,
+       "text": "# 見出し1\nPAGE-TERM 1",
+       "char": 0
+      },
+      {
+       "doc_id": "p/doc02.md",
+       "line": 2,
+       "text": "# 見出し2\nPAGE-TERM 2",
+       "char": 0
+      }
+     ],
+     "truncated": true,
+     "next_offset": 3
+    },
+    [
+     "p/doc00.md",
+     "p/doc01.md",
+     "p/doc02.md"
+    ],
+    [
+     {
+      "doc_id": "p/doc00.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し0\nPAGE-TERM 0",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "p/doc01.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し1\nPAGE-TERM 1",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "p/doc02.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し2\nPAGE-TERM 2",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "p/doc00.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "p/doc01.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "p/doc02.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "p/doc00.md",
+       "line": 2,
+       "text": "# 見出し0\nPAGE-TERM 0",
+       "char": 0
+      },
+      {
+       "doc_id": "p/doc01.md",
+       "line": 2,
+       "text": "# 見出し1\nPAGE-TERM 1",
+       "char": 0
+      },
+      {
+       "doc_id": "p/doc02.md",
+       "line": 2,
+       "text": "# 見出し2\nPAGE-TERM 2",
+       "char": 0
+      }
+     ],
+     "truncated": true,
+     "next_offset": 3
+    },
+    [
+     "p/doc00.md",
+     "p/doc01.md",
+     "p/doc02.md"
+    ],
+    [
+     {
+      "doc_id": "p/doc00.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し0\nPAGE-TERM 0",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "p/doc01.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し1\nPAGE-TERM 1",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "p/doc02.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し2\nPAGE-TERM 2",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "p/doc06.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "p/doc06.md",
+       "line": 2,
+       "text": "# 見出し6\nPAGE-TERM 6",
+       "char": 0
+      }
+     ]
+    },
+    [
+     "p/doc06.md"
+    ],
+    [
+     {
+      "doc_id": "p/doc06.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 見出し6\nPAGE-TERM 6",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": {
+    "scores": [],
+    "ranks": [
+     7
+    ]
+   }
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [],
+     "hits": []
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [],
+     "hits": []
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "hits": [],
+     "truncated": true,
+     "limit_reached": true,
+     "max_hits_abs": 1000
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "hits": [],
+     "truncated": true,
+     "limit_reached": true,
+     "max_hits_abs": 1000
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": {
+    "scores": [],
+    "ranks": []
+   }
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "proc",
+   "rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e PAGE-TERM -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e PAGE-TERM -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e PAGE-TERM -- <BASE>/kb/rt-golden",
+   null
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "grep_search: OCR が済んでいない文書の数を読めませんでした"
+  ]
+ ]
+}

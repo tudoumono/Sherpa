@@ -1,0 +1,81 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "docs/巨大行.txt",
+     "text": "1: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "text_truncated": true,
+     "next_line": 1,
+     "next_char": 47,
+     "file_truncated": true,
+     "line_overflowed": true
+    },
+    [
+     "docs/巨大行.txt"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "docs/巨大行.txt",
+     "start_line": 1,
+     "end_line": 1,
+     "total_lines": 2,
+     "text": "1: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "text_truncated": true,
+     "partial_line": true,
+     "next_char": 197,
+     "file_truncated": true
+    },
+    [
+     "docs/巨大行.txt"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "docs/巨大行.txt",
+     "total_lines": 2,
+     "count": 0,
+     "headings": [],
+     "truncated": false,
+     "file_truncated": true
+    },
+    [
+     "docs/巨大行.txt"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "size": 2097168,
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "truncated": true,
+     "doc_id": "docs/巨大行.txt",
+     "locator": "head"
+    },
+    [
+     "docs/巨大行.txt"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

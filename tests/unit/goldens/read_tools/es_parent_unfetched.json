@@ -1,0 +1,364 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysC/仕様書.docx",
+       "tier": "region",
+       "text": "第1節 料金の算出 TAX-RATE を使う。",
+       "chunks": [
+        {
+         "chunk_id": "c1"
+        },
+        {
+         "chunk_id": "gone"
+        }
+       ],
+       "text_truncated": true,
+       "fragment": true,
+       "parent_chunks_unfetched": true,
+       "region_missing_chunks": 1,
+       "keyword_match": true
+      }
+     ],
+     "mode_used": "keyword",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す",
+     "degrade_reason": "embedding_not_configured",
+     "text_truncated": true
+    },
+    [
+     "sysC/仕様書.docx"
+    ],
+    [
+     {
+      "doc_id": "sysC/仕様書.docx",
+      "span": [
+       2,
+       2
+      ],
+      "quote": "第1節 料金の算出 TAX-RATE を使う。",
+      "ext": ".docx"
+     },
+     {
+      "doc_id": "sysC/仕様書.docx",
+      "span": [
+       9,
+       9
+      ],
+      "quote": "取り込み時点の古い本文 TAX-RATE",
+      "ext": ".docx"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysC/仕様書.docx",
+       "tier": "region",
+       "text": "第1節 料金の算出 TAX-RATE を使う。",
+       "chunks": [
+        {
+         "chunk_id": "c1"
+        },
+        {
+         "chunk_id": "gone"
+        }
+       ],
+       "text_truncated": true,
+       "fragment": true,
+       "parent_chunks_unfetched": true,
+       "region_missing_chunks": 1,
+       "keyword_match": true
+      }
+     ],
+     "mode_used": "keyword",
+     "degrade_reason": "embedding_not_configured",
+     "text_truncated": true
+    },
+    [
+     "sysC/仕様書.docx"
+    ],
+    [
+     {
+      "doc_id": "sysC/仕様書.docx",
+      "span": [
+       2,
+       2
+      ],
+      "quote": "第1節 料金の算出 TAX-RATE を使う。",
+      "ext": ".docx"
+     },
+     {
+      "doc_id": "sysC/仕様書.docx",
+      "span": [
+       9,
+       9
+      ],
+      "quote": "取り込み時点の古い本文 TAX-RATE",
+      "ext": ".docx"
+     }
+    ],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [
+   5.0
+  ],
+  "ranks": [
+   1
+  ]
+ },
+ "events": [
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "bm25",
+   {
+    "size": 45,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ],
+      "filter": []
+     }
+    },
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "parent",
+   {
+    "size": 5000,
+    "_source": [
+     "chunk_id"
+    ],
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "term": {
+         "doc_id": "sysC/仕様書.docx"
+        }
+       },
+       {
+        "terms": {
+         "parent_id": [
+          "p1"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "bm25",
+   {
+    "size": 45,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ],
+      "filter": [
+       {
+        "bool": {
+         "must_not": {
+          "term": {
+           "branch": "source"
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "parent",
+   {
+    "size": 5000,
+    "_source": [
+     "chunk_id"
+    ],
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "term": {
+         "doc_id": "sysC/仕様書.docx"
+        }
+       },
+       {
+        "terms": {
+         "parent_id": [
+          "p1"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ ],
+ "logs": []
+}

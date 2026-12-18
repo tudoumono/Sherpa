@@ -1,0 +1,84 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "x/化け.txt",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "x/化け.txt",
+       "line": 1,
+       "text": "NEEDLE-E 正しい行\n��� broken\n��� broken",
+       "char": 0,
+       "encoding_caution": "この資料は文字コードの判別が不確実で、一部の文字が正しく読み取れていない可能性があります（要確認）。"
+      }
+     ]
+    },
+    [
+     "x/化け.txt"
+    ],
+    [
+     {
+      "doc_id": "x/化け.txt",
+      "span": [
+       1,
+       3
+      ],
+      "quote": "NEEDLE-E 正しい行\n��� broken\n��� broken",
+      "ext": ".txt"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "x/化け.txt",
+     "start_line": 1,
+     "end_line": 34,
+     "total_lines": 34,
+     "text": "1: NEEDLE-E 正しい行\n2: ��� broken\n3: ��� broken\n4: ��� broken\n5: 続きの行\n6: 続きの行\n7: 続きの行\n8: 続きの行\n9: 続きの行\n10: 続きの行\n11: 続きの行\n12: 続きの行\n13: 続きの行\n14: 続きの行\n15: 続きの行\n16: 続きの行\n17: 続きの行\n18: 続きの行\n19: 続きの行\n20: 続きの行\n21: 続きの行\n22: 続きの行\n23: 続きの行\n24: 続きの行\n25: 続きの行\n26: 続きの行\n27: 続きの行\n28: 続きの行\n29: 続きの行\n30: 続きの行\n31: 続きの行\n32: 続きの行\n33: 続きの行\n34: 続きの行",
+     "encoding_caution": "この資料は文字コードの判別が不確実で、一部の文字が正しく読み取れていない可能性があります（要確認）。"
+    },
+    [
+     "x/化け.txt"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": [
+   1
+  ]
+ },
+ "events": [
+  [
+   "proc",
+   "rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e NEEDLE-E -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "pg.connect"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "grep_search: OCR が済んでいない文書の数を読めませんでした"
+  ]
+ ]
+}

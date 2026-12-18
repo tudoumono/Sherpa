@@ -8,12 +8,13 @@
 from __future__ import annotations
 
 import errno
+import functools
+import hashlib
 import json
 import logging
 import os
 import stat
 import posixpath
-from pathlib import PurePosixPath
 import re
 import time
 from dataclasses import dataclass
@@ -30,9 +31,9 @@ NOTE_OUTSIDE_SCOPE = "選んだ範囲の外・管理者が優先にしている�
 EXCLUDED_MESSAGE = "管理者が検索から外している資料です"
 EXCLUDED_ERROR_CODE = "path_excluded"
 
-# 除外されたファイルから作られる生成物の接尾。書く側（取り込み・公開の差し替え・PDF のページ画像・OCR の観測）と同じ定数
+# 除外されたファイルから作られる生成物の接尾。書く側（取り込み・公開の差し替え・PDF のページ画像・OCR の平文）と同じ定数
 # （`derived_suffixes`）から作る。ここに名前を書かない。
-from . import derived_suffixes  # noqa: E402
+from . import derived_suffixes, mcp_context  # noqa: E402
 
 DERIVED_SUFFIXES = derived_suffixes.ALL
 MAX_RULES_PER_WORLD = 500
@@ -165,6 +166,11 @@ def collapse(rules) -> tuple[list[Rule], list[Rule]]:
     return sorted(kept, key=lambda r: r.path), dropped
 
 
+def excluded_result() -> dict:
+    """除外の資料を読もうとした道具の結果（理由を載せ、名前を挙げて聞かれたときに答えられるようにする）。"""
+    return {"error": EXCLUDED_MESSAGE, "error_code": EXCLUDED_ERROR_CODE}
+
+
 class Fixed(list):
     """管理者の優先を範囲へ足し込み済みの範囲（`Rules.extend_scope` は再び足さない）。`path_prefix` で狭めた範囲を下の検索が広げ直さないために使う。"""
 
@@ -188,6 +194,13 @@ class Rules:
     def exclude_paths(self) -> tuple:
         return self._exclude
 
+    def paging_signature(self) -> str:
+        """結果の並びに効く規則（除外と「範囲の外でも読む」優先）を決まった形で並べて短くハッシュした印（続きの取得の `generation` 用）。無ければ空文字。"""
+        if not self._exclude and not self._outside:
+            return ""
+        body = json.dumps([sorted(self._exclude), sorted(self._outside)], ensure_ascii=False)
+        return hashlib.sha1(body.encode("utf-8")).hexdigest()[:12]
+
     @property
     def file_exclude_paths(self) -> tuple:
         """除外のうち、派生物まで除外する対象（file と確かめられたもの・種別が分からないもの）。folder と確かめられたものは含めない。"""
@@ -196,10 +209,6 @@ class Rules:
     @property
     def priority_paths(self) -> tuple:
         return self._priority
-
-    @property
-    def outside_paths(self) -> tuple:
-        return self._outside
 
     def excluded(self, rel) -> bool:
         return bool(self._exclude) and _under(rel, self._exclude)
@@ -218,7 +227,7 @@ class Rules:
         return bool(self._priority) and _under(rel, self._priority)
 
     def extend_scope(self, scope_paths):
-        """利用者の範囲に、「範囲の外でも読む」優先の場所を足す。範囲が空（資料フォルダ全体）か足すものが無ければ、渡された値をそのまま返す。"""
+        """利用者の範囲に、「範囲の外でも読む」優先の場所を足す。範囲が全体・未選択か足すものが無ければ、渡された値をそのまま返す。"""
         if not self._outside or isinstance(scope_paths, Fixed):
             return scope_paths
         sel = _normalize_scope(scope_paths)
@@ -226,6 +235,13 @@ class Rules:
             return scope_paths
         extra = [p for p in self._outside if not _under(p, sel)]
         return Fixed(sel + extra) if extra else scope_paths
+
+    def fixed_scope(self, scope_paths):
+        """`extend_scope` の結果を `Fixed` にする（以降の検索が足し直さない）。範囲が空（未選択）なら空のまま・全体はそのまま返す。"""
+        sp = self.extend_scope(scope_paths)
+        if isinstance(sp, Fixed) or not isinstance(sp, (list, tuple)):  # 全体（`ALL`）は包まない
+            return sp
+        return Fixed(sp) if sp else sp
 
     def outside_note(self, rel, scope_paths) -> str | None:
         """利用者が範囲を選んでいて、`rel` がその外にあり「範囲の外でも読む」の優先の下にあるときの出典の注記。"""
@@ -366,8 +382,9 @@ def _load_all() -> dict:
     守ること: DB を読めないときは最後に読めた写しを使う。一度も読めていないなら `PathRulesUnavailable`（除外が全解除になる fail-open にしない）。
     """
     global _fail_until, _last_good
-    raw = os.environ.get(ENV_KEY)
-    if raw is None and os.environ.get("SHERPA_MCP_WORLD") is not None:
+    env = mcp_context.current().environ
+    raw = env.get(ENV_KEY)
+    if raw is None and env.get("SHERPA_MCP_WORLD") is not None:
         return {}
     if raw is not None:
         try:
@@ -419,9 +436,6 @@ def lstat_or_none(path):
 
 class ExistenceUnknown(OSError):
     """実在を確かめられなかった（権限・入出力の失敗など）。「無い」とは区別する。"""
-
-
-_GONE_ERRNOS = (errno.ENOENT, errno.ENOTDIR)
 
 
 def _exists(world: str, path: str) -> bool:
@@ -705,3 +719,28 @@ def filter_output(obj, world: str):
         return obj
     out, _ = _filter(obj, rules, world, top=True)
     return obj if out is _MISSING else out
+
+
+def filtered_tool(fn):
+    """道具の実行 `fn(name, args, world, ...)`（戻りは `(結果, 触れた資料, 引用候補, 候補カード)`）を包む。除外の設定を読めないときは実行せず止め（fail-closed）、
+    外へ出る境界の最後の網として、結果・触れた資料・引用候補・候補カードから除外の資料を落とす（設定が無ければ何も変えない）。"""
+    @functools.wraps(fn)
+    def wrapper(name, args, world, *a, **kw):
+        try:
+            rules = rules_for(world)
+        except PathRulesUnavailable:
+            return {"error": UNAVAILABLE_MESSAGE, "error_code": UNAVAILABLE_ERROR_CODE}, set(), [], []
+        result, docs, cites, cards = fn(name, args, world, *a, **kw)
+        if not rules.exclude_paths:
+            return result, docs, cites, cards
+        return (recount_returned_docs(filter_output(result, world)), {d for d in docs if not rules.excluded(d)},
+                filter_output(cites, world), filter_output(cards, world))
+    return wrapper
+
+
+def recount_returned_docs(result):
+    """`returned_docs` を持つ結果は、残った `hits` の一意の doc_id の数へ数え直して返す（取得時点の `fetched_chunks`・`fetch_cap` は変えない）。
+    AI へ返す出口（`filtered_tool` の除外の濾過の後・MCP の最終のクリップの後）で必ず通す。"""
+    if isinstance(result, dict) and "returned_docs" in result and isinstance(result.get("hits"), list):
+        result["returned_docs"] = len({h["doc_id"] for h in result["hits"] if isinstance(h, dict) and h.get("doc_id")})
+    return result

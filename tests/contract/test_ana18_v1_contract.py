@@ -10,7 +10,7 @@ import shutil
 
 import pytest
 
-from sherpa.ingest import worker, world_graph
+from sherpa.ingest import source_scan, world_graph
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORLD_DIR = ROOT / "fixtures" / "corpus" / "ana-v1"
@@ -222,13 +222,13 @@ def test_nearest_folders_project_decides_and_link_includes_only_apply_without_on
 
 
 def test_vbproj_change_changes_the_world_signature_and_the_graph(tmp_path):
-    """`.vbproj` は資料フォルダの 1 ファイルとして署名（`worker._sig`）の材料になる＝内容を変えると署名が変わって取り込み直しになり、結果も変わる。"""
+    """`.vbproj` は資料フォルダの 1 ファイルとして署名（`source_scan._sig`）の材料になる＝内容を変えると署名が変わって取り込み直しになり、結果も変わる。"""
     shutil.copytree(WORLD_DIR / "vbroot", tmp_path / "vbroot")
-    before_sig = worker.world_signature_of_root(tmp_path)
+    before_sig = source_scan.world_signature_of_root(tmp_path)
     before = {(e["type"], _short(e["src"]), _short(e["dst"])) for e in world_graph.build_world(tmp_path, "t")[1]}
     assert ("INVOKES", "vbroot/UseRooted.vb#USEROOTED", "vbroot/Shop/Basket.vb#BASKET") in before
     proj = tmp_path / "vbroot" / "App.vbproj"
     proj.write_text(proj.read_text().replace("Acme", "Beta"))
-    assert worker.world_signature_of_root(tmp_path) != before_sig
+    assert source_scan.world_signature_of_root(tmp_path) != before_sig
     after = {(e["type"], _short(e["src"]), _short(e["dst"])) for e in world_graph.build_world(tmp_path, "t")[1]}
     assert ("INVOKES", "vbroot/UseRooted.vb#USEROOTED", "vbroot/Shop/Basket.vb#BASKET") not in after

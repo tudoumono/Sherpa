@@ -1,0 +1,86 @@
+# 部品どうしの依存の向きの規則（検査: scripts/check_sizes.py・運用: docs/20-開発ハーネス.md §5）。
+# 部品＝`__init__.py` を持つパッケージ。`allow` に書いた部品だけを import してよい。
+# 部品の外からは、`__init__.py` に出した名前だけを使える（`_` 始まりと未公開の下位モジュールは不可）。
+# 検査するのは `scan` のディレクトリ（既定 sherpa と scripts。tests は対象外）。
+# `shims` は入口（部品の名前を出し直す・置き場所へ回す薄いファイル）を書く所で、非公開の名前の検査から外す。今は空。
+# `sherpa.api` は起動時の処理（部品 `sherpa.startup`）の入口（`sherpa/module_entrance.py` で名前を置き場所へ回す）だが、
+# 部品を名前で import しない（`install` が読み込む）ので `shims` には入れない。
+#
+# 書き方の例（分けた部品ができたら足す）:
+#
+# [components."sherpa.ingest.graph"]
+# allow = ["sherpa.ingest.names"]
+#
+# [components."sherpa.ingest.names"]
+# allow = []
+
+# 部品の外から `from 部品.下位 import 名前` で下位モジュールの中の名前を取り込まない（モジュールで import して属性で読む。
+# そうしないと試験の差し替えが読み手に届かない）。`from_submodule_allowed` は今ある当たり（「ファイル:下位モジュール:名前」）。
+# 一覧は減らすだけ（当たらなくなった項目は検査が失敗するので外す）。
+from_submodule_allowed = [
+    "sherpa/ingest/source_guard.py:sherpa.ingest.analyzers.registry:config_signature",
+    "sherpa/ingest/world_neo4j.py:sherpa.ingest.analyzers.registry:CODE_ANALYZERS_SCHEMA_VERSION",
+    "sherpa/ingest/world_neo4j.py:sherpa.ingest.analyzers.registry:config_signature",
+]
+
+shims = []
+
+[components."sherpa.ingest.graph"]
+allow = ["sherpa.ingest.analyzers", "sherpa.ingest.periods"]
+
+[components."sherpa.ingest.analyzers"]
+allow = []
+
+[components."sherpa.ingest.periods"]
+allow = []
+
+[components."sherpa.ingest.check"]
+allow = ["sherpa.ingest.periods"]
+
+[components."sherpa.ingest.evidence"]
+allow = []
+
+[components."sherpa.ext"]
+allow = ["sherpa.ingest.analyzers", "sherpa.ingest.derived", "sherpa.ingest.graph"]
+
+[components."sherpa.es"]
+allow = ["sherpa.ingest.analyzers", "sherpa.ingest.derived"]
+
+[components."sherpa.ingest.derived"]
+allow = ["sherpa.ingest.arms.legacy_convert", "sherpa.ingest.doc_context", "sherpa.ingest.evidence", "sherpa.ingest.rag_render"]
+
+[components."sherpa.ingest.runs"]
+allow = ["sherpa.es", "sherpa.ingest.derived", "sherpa.ingest.graph"]
+
+[components."sherpa.ingest.rag_render"]
+allow = ["sherpa.ingest.doc_context"]
+
+[components."sherpa.ingest.doc_context"]
+allow = []
+
+[components."sherpa.store.usage_agg"]
+allow = []
+
+[components."sherpa.original_read"]
+allow = []
+
+[components."scripts.doctor_parts"]
+allow = ["sherpa.es"]
+
+[components."sherpa.api_models"]
+allow = []
+
+[components."sherpa.routers.extras"]
+allow = ["sherpa.api_models", "sherpa.ext", "sherpa.ingest.arms.legacy_convert"]
+
+[components."sherpa.routers.world_admin"]
+allow = ["sherpa.api_models", "sherpa.ingest.derived", "sherpa.ingest.runs"]
+
+[components."sherpa.parts.read.kb_tools"]
+allow = ["sherpa.es", "sherpa.ingest.analyzers", "sherpa.original_read"]
+
+[components."sherpa.startup"]
+allow = ["sherpa.ingest.arms.legacy_convert", "sherpa.routers.extras"]
+
+[components."sherpa.ingest.arms.legacy_convert"]
+allow = []

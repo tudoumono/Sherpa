@@ -1,0 +1,97 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT f.id, f.user_id, f.rel_path, f.original_path FROM personal_workspace_files f JOIN users u ON u.uid = f.user_id WHERE f.status = 'uploaded' AND f.expires_at IS NOT NULL AND f.expires_at <= now() AND f.deleted_at IS NULL AND u.status != 'disabled'",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "DELETE FROM announcements WHERE expire_at IS NOT NULL AND expire_at<=now() RETURNING id, author_uid, title, body, category, pinned, published, publish_at, expire_at, created_at, updated_at",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "workspace maintenance (sweep) error: 'rel_path'"
+  ],
+  [
+   "WARNING",
+   "workspace maintenance (gc) error: [Errno 13] Permission denied: '<BASE>/users'"
+  ],
+  [
+   "WARNING",
+   "workspace maintenance (announcements sweep) error: 'id'"
+  ],
+  [
+   "WARNING",
+   "workspace maintenance (codex session sweep) error: [Errno 13] Permission denied: '<BASE>/users'"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": [],
+ "tree_before": [
+  [
+   "users",
+   "dir"
+  ],
+  [
+   "users/u-alpha",
+   "dir"
+  ]
+ ],
+ "tree_after": [
+  [
+   "users",
+   "dir"
+  ],
+  [
+   "users/u-alpha",
+   "dir"
+  ]
+ ]
+}

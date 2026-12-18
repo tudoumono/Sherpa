@@ -1,0 +1,23 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PGMF.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT SUM-OUT ASSIGN TO SUMOUT.
+           SELECT WRK-OUT ASSIGN TO WRKOUT.
+           SELECT OLD-OUT ASSIGN TO OLDOUT.
+       DATA DIVISION.
+       FILE SECTION.
+       FD  SUM-OUT.
+       01  SUM-REC             PIC X(80).
+       FD  WRK-OUT.
+       01  WRK-REC             PIC X(80).
+       FD  OLD-OUT.
+       01  OLD-REC             PIC X(80).
+       PROCEDURE DIVISION.
+           OPEN OUTPUT SUM-OUT WRK-OUT OLD-OUT.
+           WRITE SUM-REC.
+           WRITE WRK-REC.
+           WRITE OLD-REC.
+           CLOSE SUM-OUT WRK-OUT OLD-OUT.
+           GOBACK.

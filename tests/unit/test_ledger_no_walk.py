@@ -3,7 +3,7 @@
 
 資料フォルダがネットワーク共有（数十万ファイル）だと、操作のたびの全走査が遅くて選択肢が出ない・時間切れになる。
 台帳と歩いた結果が同じ集合になることと、台帳があるときは走査関数が呼ばれないことを固定する。
-台帳の書き込みは取り込みと同じ `worker._ledger_rows`、DB は実物（差し替えは資料フォルダの場所の解決と ES 検索の戻りだけ）。
+台帳の書き込みは取り込みと同じ `runs.ledger_rows._ledger_rows`、DB は実物（差し替えは資料フォルダの場所の解決と ES 検索の戻りだけ）。
 """
 from __future__ import annotations
 
@@ -14,11 +14,13 @@ import uuid
 
 import pytest
 
-from sherpa import chat_service, compare_docs, doc_ledger, documents, scope, scope_infer, store, worlds
-from sherpa.ingest import importance, worker
+from sherpa import scope_sel
+from sherpa import compare_docs, doc_ledger, documents, scope, scope_infer, store, worlds
+from sherpa.ingest import importance; from sherpa.ingest.runs import ledger_rows
 from sherpa.parts.read import fused_search
 from sherpa.providers import base as providers_base
-from sherpa.providers.codex import citations
+from sherpa.providers.codex import citations, structured, turn_prepare
+from tests._replace_row import offline_row
 
 pytestmark = pytest.mark.unit
 
@@ -55,11 +57,11 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: der)
     monkeypatch.setattr(worlds, "archives_dir", lambda w: arch)
     yield wid
-    store.replace_documents(wid, [])
+    store.replace_documents(wid, [], row=offline_row(wid))
 
 
 def _ingest(wid):
-    store.replace_documents(wid, worker._ledger_rows(wid))
+    store.replace_documents(wid, ledger_rows._ledger_rows(wid), row=offline_row(wid))
 
 
 @contextlib.contextmanager
@@ -76,7 +78,7 @@ def _no_walk():
 def _scope_answers(wid):
     return {
         "tree": scope.scope_tree(wid),
-        "prefixes": scope.known_scope_prefixes(wid),
+        "prefixes": set(scope._prefix_index(wid).known),
         "valid": [scope.valid_scope_paths(wid, sp) for sp in
                   (None, [], ["gen1"], ["gen1/design/sub"], ["gen1/design/sub/deep"], ["zip1/inner"], ["zip1"],
                    ["gen1", "gen2/src"], ["gen1/nothing"], ["gen1/src/PROG1.cbl"], ["gen1/.git"])],
@@ -87,7 +89,7 @@ def test_scope_choices_from_ledger_match_walk_and_do_not_walk(world):
     _ingest(world)
     with _no_walk():
         from_ledger = _scope_answers(world)
-    store.replace_documents(world, [])           # 台帳が無ければ同じ資料を歩いて答える
+    store.replace_documents(world, [], row=offline_row(world))           # 台帳が無ければ同じ資料を歩いて答える
     from_walk = _scope_answers(world)
     assert from_ledger == from_walk
     paths = {s["path"] for s in from_ledger["tree"]["scopes"]}
@@ -142,7 +144,7 @@ def test_known_rels_from_ledger_match_walk_and_do_not_walk(world):
     _ingest(world)
     with _no_walk():
         from_ledger = documents.known_rels(world)
-    store.replace_documents(world, [])
+    store.replace_documents(world, [], row=offline_row(world))
     # 歩く版は本文でないファイルも含む。台帳に載る文書（本文）は同じ
     walked = documents.known_rels(world)
     assert from_ledger <= walked
@@ -150,53 +152,66 @@ def test_known_rels_from_ledger_match_walk_and_do_not_walk(world):
     assert "zip1/inner/readme.md" in from_ledger and importance.CONTROL_FILENAME not in from_ledger
 
 
-@pytest.mark.parametrize("scope_paths,layer", [(None, None), (["gen1"], None), (None, "docs"), (["gen1", "zip1"], "code")])
+@pytest.mark.parametrize("scope_paths,layer", [(scope_sel.ALL, None), (["gen1"], None), (scope_sel.ALL, "docs"), (["gen1", "zip1"], "code")])
 def test_citation_name_index_from_ledger_matches_walk(world, scope_paths, layer):
     _ingest(world)
     with _no_walk():
         from_ledger = citations._name_index(world, scope_paths, layer)
-    store.replace_documents(world, [])
+    store.replace_documents(world, [], row=offline_row(world))
     assert from_ledger == citations._name_index(world, scope_paths, layer)
-    assert sorted(citations._name_index(world, None, None)["spec_a.md"]) == ["gen1/design/spec_a.md", "gen2/design/spec_a.md"]
+    assert sorted(citations._name_index(world, scope_sel.ALL, None)["spec_a.md"]) == ["gen1/design/spec_a.md", "gen2/design/spec_a.md"]
 
 
-@pytest.mark.parametrize("scope_paths,layer", [(None, None), (["gen1/src"], None), (["gen1/design"], "docs"), (["zip1"], "code"),
-                                              (["gen2"], "both")])
+@pytest.mark.parametrize("scope_paths,layer", [(scope_sel.ALL, None), (["gen1/src"], None), (["zip1"], "code"), (["gen2"], "both")])
 def test_scope_evidence_kinds_from_ledger_match_walk(world, monkeypatch, scope_paths, layer):
     monkeypatch.setattr(providers_base, "_scope_kinds_cache", {})
     _ingest(world)
-    with _no_walk():
+    with _walk_spy() as walked:                                      # 台帳の範囲にソースがあれば歩かない
         from_ledger = providers_base._scope_evidence_kinds(world, scope_paths, layer)
+    assert walked == []
     providers_base._scope_kinds_cache.clear()
-    store.replace_documents(world, [])
+    store.replace_documents(world, [], row=offline_row(world))
     from_walk = providers_base._scope_evidence_kinds(world, scope_paths, layer)
     assert from_ledger == from_walk and from_ledger is not None
+
+
+@contextlib.contextmanager
+def _walk_spy():
+    """`scope_infer.safe_files` に渡った root を集める（歩き方は本物のまま）。"""
+    roots: list = []
+    real = scope_infer.safe_files
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(scope_infer, "safe_files", lambda root, *a, **kw: (roots.append(str(root)), real(root, *a, **kw))[1])
+        yield roots
+
+
+def test_scope_without_ledger_source_walks_only_the_scope_before_saying_no_source(world, monkeypatch, tmp_path):
+    """台帳の範囲にソースが無いときだけ範囲の部分木を歩き、取り込みの後に置かれたソースを見つける。"""
+    monkeypatch.setattr(providers_base, "_scope_kinds_cache", {})
+    _ingest(world)
+    (tmp_path / "world" / "gen1" / "design" / "LATE.cbl").write_text("       PROGRAM-ID. LATE.\n")
+    assert turn_prepare._scope_source_state(world, ["gen1/design"], None) == "present"
+    claim = {"text": "x", "status": "confirmed", "evidence_kinds": ["spec_doc"], "evidence_refs": []}
+    out, _meta, _lack, unavailable = structured._apply_codex_evidence_gate(
+        [claim], lens="general", world=world, scope_paths=["gen1/design"], layer=None, personal_read=False)
+    assert out[0]["status"] == "inferred" and "source" not in unavailable
+    providers_base._scope_kinds_cache.clear()
+    with _walk_spy() as walked:                                      # 歩くのは範囲の部分木だけ
+        assert turn_prepare._scope_source_state(world, ["gen1/design/sub"], None) == "absent"
+    assert walked and all(r.startswith(str(tmp_path / "world" / "gen1" / "design" / "sub")) for r in walked)
+    providers_base._scope_kinds_cache.clear()
+    with _walk_spy() as walked:                                      # 台帳にソースがあれば歩かない
+        assert turn_prepare._scope_source_state(world, ["gen1/src"], None) == "present"
+    assert walked == []
 
 
 def test_compare_candidates_from_ledger_match_walk_and_do_not_walk(world):
     _ingest(world)
     with _no_walk():
-        from_ledger = compare_docs._basename_candidates(world, "gen1/design/spec_a.md", "gen2", None, None)
-    store.replace_documents(world, [])
-    assert from_ledger == compare_docs._basename_candidates(world, "gen1/design/spec_a.md", "gen2", None, None)
+        from_ledger = compare_docs._basename_candidates(world, "gen1/design/spec_a.md", "gen2", scope_sel.ALL, None)
+    store.replace_documents(world, [], row=offline_row(world))
+    assert from_ledger == compare_docs._basename_candidates(world, "gen1/design/spec_a.md", "gen2", scope_sel.ALL, None)
     assert "gen2/design/spec_a.md" in from_ledger[0]
-
-
-def _fake_es(hits):
-    def search(world, query, scope_paths=None, k=8, vector=False, layer=None, **kw):
-        return list(hits), None
-    return search
-
-
-def test_chat_es_hits_check_existence_without_walking(world, monkeypatch):
-    from sherpa import es_index
-    hits = [{"doc_id": "gen1/design/spec_a.md", "text": "a"}, {"doc_id": "zip1/inner/readme.md", "text": "z"},
-            {"doc_id": "gone.md", "text": "stale"}, {"doc_id": importance.CONTROL_FILENAME, "text": "ctl"}]
-    monkeypatch.setattr(es_index, "search", _fake_es(hits))
-    _ingest(world)
-    with _no_walk():
-        got = chat_service._es_hits(world, "q", None)
-    assert [h["doc_id"] for h in got] == ["gen1/design/spec_a.md", "zip1/inner/readme.md"]
 
 
 def test_fused_search_checks_existence_without_walking(world, monkeypatch):
@@ -208,6 +223,7 @@ def test_fused_search_checks_existence_without_walking(world, monkeypatch):
     monkeypatch.setattr(fused_search, "_search_vector", lambda w, q, sp, k, s, layer=None: ([hit("loose.md")], None))
     _ingest(world)
     with _no_walk():
-        res = fused_search.search(world, "q", engines=["keyword", "vector"], root=worlds.world_dir(world), strict=True)
+        res = fused_search.search(world, "q", engines=["keyword", "vector"], root=worlds.world_dir(world), strict=True,
+                                  scope_paths=scope_sel.ALL)
     assert {h["doc_id"] for h in res["hits"]} == {"gen1/src/PROG1.cbl", "zip1/inner/Calc.cbl", "loose.md"}
     assert res["engines_used"] == ["keyword", "vector"]

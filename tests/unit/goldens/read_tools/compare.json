@@ -1,0 +1,160 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "status": "comparable",
+     "diff": "--- g1/設計.docx\n+++ g2/設計.docx\n@@ -1,5 +1,5 @@\n-<!-- chunk:x1 -->\n-旧の本文\n+<!-- chunk:y1 -->\n+新の本文\n 共通の行\n 共通の行\n 共通の行",
+     "notices": [],
+     "compare_conditions": {
+      "left": {
+       "doc_id": "g1/設計.docx",
+       "sha256": null,
+       "renderer_version": null
+      },
+      "right": {
+       "doc_id": "g2/設計.docx",
+       "sha256": null,
+       "renderer_version": null
+      }
+     }
+    },
+    [
+     "g1/設計.docx",
+     "g2/設計.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "status": "comparable",
+     "diff": "",
+     "notices": [],
+     "compare_conditions": {
+      "left": {
+       "doc_id": "g1/設計.docx",
+       "sha256": null,
+       "renderer_version": null
+      },
+      "right": {
+       "doc_id": "g2/設計.docx",
+       "sha256": null,
+       "renderer_version": null
+      }
+     },
+     "truncated": true,
+     "byte_clipped": true
+    },
+    [
+     "g1/設計.docx",
+     "g2/設計.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "status": "unsupported",
+     "left_doc_id": "g1/a.md",
+     "right_doc_id": "g2/設計.docx",
+     "reason": "片方以上に RAG 正本（.rag.md）が無い文書です（コード原文等・比較材料が無い）"
+    },
+    [
+     "g1/a.md",
+     "g2/設計.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "status": "comparable",
+     "diff": "--- g1/設計.docx\n+++ g2/設計.docx\n@@ -1,5 +1,5 @@\n-<!-- chunk:x1 -->\n-旧の本文\n+<!-- chunk:y1 -->\n+新の本文\n 共通の行\n 共通の行\n 共通の行",
+     "notices": [],
+     "compare_conditions": {
+      "left": {
+       "doc_id": "g1/設計.docx",
+       "sha256": null,
+       "renderer_version": null
+      },
+      "right": {
+       "doc_id": "g2/設計.docx",
+       "sha256": null,
+       "renderer_version": null
+      }
+     }
+    },
+    [
+     "g1/設計.docx",
+     "g2/設計.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "status": "needs_disambiguation",
+     "source_doc_id": "g1/設計.docx",
+     "target_generation": "g9",
+     "candidates": []
+    },
+    [
+     "g1/設計.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "指定 doc_id は対象範囲外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "left_doc_id+right_doc_id か source_doc_id+target_generation のどちらかを指定してください"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "last_run_flags: world=rt-golden 直近 ingest run の取得に失敗しました: database unavailable (fake)"
+  ]
+ ]
+}

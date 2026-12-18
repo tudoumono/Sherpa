@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -345,11 +346,9 @@ def _unsatisfied_snapshot():
 
 
 def test_unsatisfied_unchanged_item_is_no_progress():
-    from sherpa.providers.codex import ledger_gate as LG
     snap = _unsatisfied_snapshot()
     assert L.ledger_complete(snap).unsatisfied == {"a": ("source",)}
     assert L.no_progress(snap, snap) == ["a"]
-    assert LG._ledger_progressed(snap, snap) is False
 
 
 # ===== write_item_atomic / write_manifest_atomic =====
@@ -487,6 +486,23 @@ def test_downgrade_clean_zero_hit_coverage_stays_not_found_in_scope(tmp_path):
     assert new_snap.items["a"]["status"] == "not_found_in_scope"
     assert new_snap.items["a"]["reason"] == "調べたが見つからなかった"
     assert not (tmp_path / "items/a.json").exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root は書き込みを外したフォルダにも書ける")
+def test_downgrade_that_cannot_be_written_is_still_unverified_and_noted(tmp_path):
+    """未確認への書き換えを保存できなくても、判定に使う状態は未確認にし、保存できなかった id を別に残す。"""
+    L.append_coverage_atomic(tmp_path, "a", "ripgrep_search", "timeout")
+    items_dir = tmp_path / "items"
+    items_dir.mkdir()
+    items_dir.chmod(0o500)
+    try:
+        new_snap = L.apply_unverified_downgrades(tmp_path, _snap({"a": _not_found("a")}))
+    finally:
+        items_dir.chmod(0o755)
+    assert new_snap.items["a"]["status"] == "unverified"
+    assert new_snap.items["a"]["reason"] == "timeout"
+    assert new_snap.unpersisted_ids == ("a",)
+    assert L.ledger_complete(new_snap).terminal_counts.get("not_found_in_scope", 0) == 0
 
 
 @pytest.mark.parametrize("outcome,expected_reason", [

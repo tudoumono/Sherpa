@@ -5,7 +5,7 @@
 """
 from __future__ import annotations
 
-from .ingest.build_link import MARK_READ, MARK_SKIP, MARKS, marks_signature
+from .ingest.build_link import MARKS
 from .path_rules import MAX_RULES_PER_WORLD, PathRulesError, normalize_path
 
 SETTINGS_KEY = "build_read_marks"

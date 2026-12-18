@@ -1,6 +1,6 @@
 """可視性・廃止表現の全形式展開（L3・docs/archive/2026-09-02-RAG表現の全形式展開と文脈保持.md §2）の単体テスト。
 
-対象: `evidence_spike.py`（xlsx の図形/画像による覆い判定・pptx の既存判定の Evidence IR への移送）、
+対象: `sherpa/ingest/evidence/`（xlsx の図形/画像による覆い判定・pptx の既存判定の Evidence IR への移送）、
 `ooxml/excel.py::strike_cells`／`ooxml/word.py::strike_runs`（取り消し線・D-1）、
 `arms/ooxml_arm.py`（`strike:N` 要素の採番・`_docx_floating_anchor_facts` の浮動図形と段落の関連付け・D-2）。
 
@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import itertools
 import pathlib
 import re
 import tempfile
@@ -22,8 +23,10 @@ from openpyxl.drawing.image import Image as XLImage
 from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, TwoCellAnchor
 from openpyxl.styles import Font
 
-from sherpa.ingest import document_ir, evidence_ir, evidence_render, evidence_spike, office_md
+import _image_builders
+from sherpa.ingest import document_ir, evidence_ir, evidence; from sherpa.ingest.rag_render import api
 from sherpa.ingest.arms import ooxml_arm
+from sherpa.ingest.evidence import drawing as evidence_drawing
 from sherpa.ingest.ooxml import excel, word
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -50,7 +53,7 @@ def _xlsx_with_patched_drawing(tmp_path: pathlib.Path, cells: dict[str, object],
 
     xdr:sp（図形）はopenpyxlのAPIでは組み立てられないため、`ws.add_image`でContent_Types/rels一式を
     openpyxlに配線させてから、そのdrawing1.xmlの中身だけ差し替える（画像用relationshipは未参照のまま
-    残るが、evidence_spike側はdrawing xmlのノードが実際に参照するrelationshipしか辿らないため実害無い）。
+    残るが、evidence側はdrawing xmlのノードが実際に参照するrelationshipしか辿らないため実害無い）。
     """
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -83,7 +86,7 @@ def _sp_drawing_xml(*, solid_fill: bool) -> str:
   <xdr:to><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
   <xdr:sp>
    <xdr:nvSpPr><xdr:cNvPr id="1" name="覆い図形"/><xdr:cNvSpPr/></xdr:nvSpPr>
-   <xdr:spPr>{fill}</xdr:spPr>
+   <xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{fill}</xdr:spPr>
   </xdr:sp>
   <xdr:clientData/>
  </xdr:twoCellAnchor>
@@ -92,9 +95,7 @@ def _sp_drawing_xml(*, solid_fill: bool) -> str:
 
 # ---- xlsx: 図形/画像による覆い（occlusion） ----
 
-def test_xlsx_picture_occludes_covered_cells_with_real_stamp_asset(tmp_path):
-    """`廃止スタンプ.png`（実アセット）がセル範囲を覆うと、そのセルが hidden になり前面画像情報が残る。"""
-    assert _STAMP_ASSET.exists(), "廃止スタンプ.png fixture asset is missing"
+def _stamp_xlsx(tmp_path, image_path: pathlib.Path) -> pathlib.Path:
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "一覧"
@@ -102,7 +103,7 @@ def test_xlsx_picture_occludes_covered_cells_with_real_stamp_asset(tmp_path):
     ws["A2"] = "廃止された値"
     ws["B2"] = "廃止された値2"
     ws["C2"] = "覆われない値"
-    img = XLImage(str(_STAMP_ASSET))
+    img = XLImage(str(image_path))
     img.anchor = TwoCellAnchor(
         editAs="oneCell",
         _from=AnchorMarker(col=0, colOff=0, row=1, rowOff=0),
@@ -111,8 +112,16 @@ def test_xlsx_picture_occludes_covered_cells_with_real_stamp_asset(tmp_path):
     ws.add_image(img)
     p = tmp_path / "stamp.xlsx"
     wb.save(p)
+    return p
 
-    ir = evidence_spike.extract(p)
+
+def test_xlsx_opaque_picture_occludes_covered_cells(tmp_path):
+    """不透明な画像がセル範囲を覆うと、そのセルが hidden になり前面画像情報が残る。"""
+    image = tmp_path / "opaque.png"
+    image.write_bytes(_image_builders.opaque_png())
+    p = _stamp_xlsx(tmp_path, image)
+
+    ir = evidence.extract(p)
     assert evidence_ir.validation_errors(ir) == []
     cells_by_range = {el.locator.cell_range: el for el in ir.elements if el.type == "cell"}
 
@@ -133,10 +142,29 @@ def test_xlsx_picture_occludes_covered_cells_with_real_stamp_asset(tmp_path):
     assert uncovered_a1.visibility == "visible"
 
 
+def test_xlsx_transparent_stamp_asset_overlaps_but_does_not_hide_cells(tmp_path):
+    """透過を含む画素のある実アセット（`廃止スタンプ.png`・RGBA）は覆いを確定させない（未確定）。重なり・covers（塗りの区分つき）は残る。"""
+    assert _STAMP_ASSET.exists(), "廃止スタンプ.png fixture asset is missing"
+    ir = evidence.extract(_stamp_xlsx(tmp_path, _STAMP_ASSET))
+    cells_by_range = {el.locator.cell_range: el for el in ir.elements if el.type == "cell"}
+    picture = next(el for el in ir.elements if el.type == "picture")
+
+    for address in ("A2", "B2"):
+        cell = cells_by_range[address]
+        assert cell.visibility == "visible"
+        assert "visibility_reason" not in cell.extension and "occluded_by" not in cell.extension
+        assert any(r.type == "overlaps" and r.source_id == picture.element_id and r.target_id == cell.element_id
+                   for r in ir.relations)
+        (cover,) = [r for r in ir.relations
+                    if r.type == "covers" and r.source_id == picture.element_id and r.target_id == cell.element_id]
+        assert cover.extension["fill"] == "transparent_png"
+        assert cover.extension["occlusion"] == "undetermined"
+
+
 def test_xlsx_solid_fill_shape_occludes_cell(tmp_path):
     """塗りつぶし図形（`a:solidFill`）もセルを覆う（画像に限らない）。"""
     p = _xlsx_with_patched_drawing(tmp_path, {"A1": "廃止対象"}, _sp_drawing_xml(solid_fill=True))
-    ir = evidence_spike.extract(p)
+    ir = evidence.extract(p)
     assert evidence_ir.validation_errors(ir) == []
     cell = next(el for el in ir.elements if el.type == "cell" and el.locator.cell_range == "A1")
     assert cell.visibility == "hidden"
@@ -147,7 +175,7 @@ def test_xlsx_solid_fill_shape_occludes_cell(tmp_path):
 def test_xlsx_nofill_shape_does_not_occlude_cell(tmp_path):
     """`a:noFill` の図形は覆い扱いにしない（pptx の A5 と同じ判定基準）。"""
     p = _xlsx_with_patched_drawing(tmp_path, {"A1": "そのまま見える"}, _sp_drawing_xml(solid_fill=False))
-    ir = evidence_spike.extract(p)
+    ir = evidence.extract(p)
     cell = next(el for el in ir.elements if el.type == "cell" and el.locator.cell_range == "A1")
     assert cell.visibility == "visible"
     assert "visibility_reason" not in cell.extension
@@ -157,7 +185,7 @@ def test_xlsx_cell_outside_drawing_range_stays_visible(tmp_path):
     """図形の cell_range に含まれないセルは覆い判定の対象外のまま。"""
     p = _xlsx_with_patched_drawing(
         tmp_path, {"A1": "覆われる", "B1": "覆われない"}, _sp_drawing_xml(solid_fill=True))
-    ir = evidence_spike.extract(p)
+    ir = evidence.extract(p)
     a1 = next(el for el in ir.elements if el.type == "cell" and el.locator.cell_range == "A1")
     b1 = next(el for el in ir.elements if el.type == "cell" and el.locator.cell_range == "B1")
     assert a1.visibility == "hidden"
@@ -194,9 +222,10 @@ def test_xlsx_strike_cells_become_strike_text_elements(tmp_path):
     assert strikes[0].text == "廃止された項目"
     assert strikes[0].visibility == "visible"          # 取り消し線は可視性を変えない幾何的事実
     assert strikes[0].status == "active"
-    assert strikes[0].source_map == {"sheet": "一覧", "cell": "A2"}
+    assert strikes[0].source_map == {"sheet": "一覧", "cell": "A2", "format_state": {"strike": "whole"}}
+    assert strikes[0].visibility_reason is None        # 取り消し線は可視性の理由ではなく書式の状態
 
-    ir = evidence_spike.extract(p, legacy_ir=document)
+    ir = evidence.extract(p, legacy_ir=document)
     assert evidence_ir.validation_errors(ir) == []
     ev_strike = next(el for el in ir.elements if el.type == "strike_text")
     assert ev_strike.value == "廃止された項目"
@@ -204,7 +233,10 @@ def test_xlsx_strike_cells_become_strike_text_elements(tmp_path):
     # 独立要素だけでなく、対応する cell 要素自身にも構造的に反映される（`_field_piece` は cell を読む）。
     ev_cell = next(el for el in ir.elements if el.type == "cell" and el.locator.cell_range == "A2")
     assert ev_cell.visibility == "visible"              # 取り消し線は本文が読める状態のまま
-    assert ev_cell.extension["visibility_reason"] == "strike"
+    assert ev_cell.extension["format_state"] == {"strike": "whole"}
+    assert "visibility_reason" not in ev_cell.extension or ev_cell.extension["visibility_reason"] is None
+    assert ev_strike.extension["format_state"] == {"strike": "whole"}
+    assert ev_strike.extension.get("visibility_reason") is None
 
 
 def test_xlsx_hidden_row_marks_cell_hidden(tmp_path):
@@ -217,7 +249,7 @@ def test_xlsx_hidden_row_marks_cell_hidden(tmp_path):
     p = tmp_path / "hidden_row.xlsx"
     wb.save(p)
 
-    ir = evidence_spike.extract(p)
+    ir = evidence.extract(p)
     assert evidence_ir.validation_errors(ir) == []
     a1 = next(el for el in ir.elements if el.type == "cell" and el.locator.cell_range == "A1")
     a2 = next(el for el in ir.elements if el.type == "cell" and el.locator.cell_range == "A2")
@@ -236,7 +268,7 @@ def test_xlsx_hidden_column_marks_cell_hidden(tmp_path):
     p = tmp_path / "hidden_col.xlsx"
     wb.save(p)
 
-    ir = evidence_spike.extract(p)
+    ir = evidence.extract(p)
     a1 = next(el for el in ir.elements if el.type == "cell" and el.locator.cell_range == "A1")
     b1 = next(el for el in ir.elements if el.type == "cell" and el.locator.cell_range == "B1")
     assert a1.visibility == "visible"
@@ -283,22 +315,24 @@ def test_docx_strike_runs_flow_to_evidence_ir_and_stay_visible(tmp_path):
     assert len(strike_els) == 1
     assert strike_els[0].text == "取り消し線本文"
     assert strike_els[0].visibility == "visible"
-    assert strike_els[0].visibility_reason == "strike"
+    assert strike_els[0].visibility_reason is None
+    assert strike_els[0].source_map["format_state"] == {"strike": "whole"}
     assert strike_els[0].status == "active"
 
-    ir = evidence_spike.extract(p, legacy_ir=document)
+    ir = evidence.extract(p, legacy_ir=document)
     assert evidence_ir.validation_errors(ir) == []
     by_type = {el.type: el for el in ir.elements if el.type in {"strike_text", "hidden_text", "deleted_text"}}
     assert by_type["strike_text"].value == "取り消し線本文"
     assert by_type["strike_text"].visibility == "visible"
-    assert by_type["strike_text"].extension["visibility_reason"] == "strike"
+    assert by_type["strike_text"].extension["format_state"] == {"strike": "whole"}
+    assert by_type["strike_text"].extension.get("visibility_reason") is None
     # 既存の隠し文字/削除本文（D-1で新規追加した取り消し線と同じ経路）が壊れていないことの回帰確認。
     assert by_type["hidden_text"].visibility == "hidden"
     assert by_type["deleted_text"].lifecycle == "deleted"
 
 
 def test_docx_strike_inside_table_cell(tmp_path):
-    """表セル内の取り消し線も取りこぼさない（`_append_paragraph_extras` の cell_map 経路・RV High #1 と同じ設計）。"""
+    """表セル内の取り消し線も取りこぼさない（`_docx_paragraph_extras` の cell_map 経路・RV High #1 と同じ設計）。"""
     body = f"""<w:tbl>
  <w:tr><w:tc><w:p><w:r><w:rPr><w:strike/></w:rPr><w:t>セル内取消線</w:t></w:r></w:p></w:tc></w:tr>
 </w:tbl>"""
@@ -314,7 +348,13 @@ def test_docx_strike_inside_table_cell(tmp_path):
 
 _PPTX_NS = (
     'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
-    'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+    'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+)
+_PPTX_IMAGE_RELS = (
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" '
+    'Target="../media/image9.png"/></Relationships>'
 )
 
 
@@ -326,27 +366,35 @@ def _pptx_zip(tmp_path: pathlib.Path, shapes_xml: str, name: str = "occ.pptx") -
  </p:spTree></p:cSld>
 </p:sld>"""
     p = tmp_path / name
-    _write_zip(p, {"ppt/slides/slide1.xml": slide_xml.encode("utf-8")})
+    _write_zip(p, {
+        "ppt/slides/slide1.xml": slide_xml.encode("utf-8"),
+        "ppt/slides/_rels/slide1.xml.rels": _PPTX_IMAGE_RELS.encode("utf-8"),
+        "ppt/media/image9.png": _image_builders.opaque_png(),     # `_pic` の不透明な画像
+    })
     return p
+
+
+_PPTX_SHAPE_IDS = itertools.count(2)
 
 
 def _sp_text(text: str, x=0, y=0, cx=4000000, cy=2000000) -> str:
     return f"""<p:sp>
+  <p:nvSpPr><p:cNvPr id="{next(_PPTX_SHAPE_IDS)}" name="図形"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
   <p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm></p:spPr>
   <p:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody>
  </p:sp>"""
 
 
 def _pic(x=0, y=0, cx=4000000, cy=2000000) -> str:
-    return f"""<p:pic><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm></p:spPr></p:pic>"""
+    return f"""<p:pic><p:nvPicPr><p:cNvPr id="{next(_PPTX_SHAPE_IDS)}" name="画像"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId9"/></p:blipFill><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm></p:spPr></p:pic>"""
 
 
 def test_pptx_occlusion_reaches_both_evidence_representations(tmp_path):
     """`_build_pptx_ir` が確定した occluded 判定が、adapter経由・raw walk経由の両方のEvidence要素に
-    同じ理由で伝わる（`adapted_by_slot` 経由の1回だけの計算・二重実装ではない証拠）。
+    同じ理由で伝わる（DocumentIR の判定を図形 ID で対応づけて1回だけ使う・二重実装ではない証拠）。
     """
     p = _pptx_zip(tmp_path, _sp_text("画像に隠れる") + _pic())
-    ir = evidence_spike.extract(p)
+    ir = evidence.extract(p)
     assert evidence_ir.validation_errors(ir) == []
     shapes = [el for el in ir.elements if el.type == "shape" and el.value == "画像に隠れる"]
     assert len(shapes) == 2                             # adapter由来1件 + raw walk由来1件
@@ -360,7 +408,7 @@ def test_pptx_covered_by_text_reaches_both_representations_with_front_text(tmp_p
     `extension["covered_by_text"]` 経由で辿れる（意味の断定はしない・前面テキストをそのまま持つだけ）。
     """
     p = _pptx_zip(tmp_path, _sp_text("下敷きテキスト") + _sp_text("廃止"), name="cov.pptx")
-    ir = evidence_spike.extract(p)
+    ir = evidence.extract(p)
     assert evidence_ir.validation_errors(ir) == []
     covered_shapes = [el for el in ir.elements if el.type == "shape" and el.value == "下敷きテキスト"]
     assert len(covered_shapes) == 2
@@ -372,8 +420,8 @@ def test_pptx_covered_by_text_reaches_both_representations_with_front_text(tmp_p
 
 
 def test_pptx_occlusion_shares_single_ratio_constant_not_reimplemented(tmp_path, monkeypatch):
-    """`office_md._OCCLUSION_RATIO` を差し替えると Evidence IR 側の occluded 判定も追随する
-    （同じ定数・同じ計算を1箇所だけで行っている証拠。閾値だけ evidence_spike 側に別定義があれば
+    """`evidence.drawing._OCCLUSION_RATIO` を差し替えると Evidence IR 側の occluded 判定も追随する
+    （同じ定数・同じ計算を1箇所だけで行っている証拠。閾値だけ evidence 側に別定義があれば
     このテストは追随せず失敗する）。
     """
     # 50%重なり（デフォルト閾値0.9では非occluded）。
@@ -382,13 +430,13 @@ def test_pptx_occlusion_shares_single_ratio_constant_not_reimplemented(tmp_path,
         _sp_text("半分隠れる") + _pic(x=2000000),
         name="partial.pptx",
     )
-    ir_default = evidence_spike.extract(p)
+    ir_default = evidence.extract(p)
     shape_default = next(el for el in ir_default.elements if el.type == "shape" and el.value == "半分隠れる"
                           and el.extension.get("origin") == "document-ir-v2-adapter")
     assert shape_default.visibility == "visible"
 
-    monkeypatch.setattr(office_md, "_OCCLUSION_RATIO", 0.3)
-    ir_lowered = evidence_spike.extract(p)
+    monkeypatch.setattr(evidence_drawing, "_OCCLUSION_RATIO", 0.3)
+    ir_lowered = evidence.extract(p)
     shape_lowered = next(el for el in ir_lowered.elements if el.type == "shape" and el.value == "半分隠れる"
                           and el.extension.get("origin") == "document-ir-v2-adapter")
     assert shape_lowered.visibility == "hidden"
@@ -396,14 +444,14 @@ def test_pptx_occlusion_shares_single_ratio_constant_not_reimplemented(tmp_path,
 
 
 def test_xlsx_occlusion_shares_single_ratio_constant_not_reimplemented(tmp_path, monkeypatch):
-    """xlsx の覆い判定も `office_md._OCCLUSION_RATIO` 1箇所を読む（pptx 側の同名テストの xlsx 版）。
+    """xlsx の覆い判定も `evidence.drawing._OCCLUSION_RATIO` 1箇所を読む（pptx 側の同名テストの xlsx 版）。
 
-    しきい値を evidence_spike 側に複製すると、片方だけ変えたときに pptx と xlsx で判定が黙って
+    しきい値を evidence 側に複製すると、片方だけ変えたときに pptx と xlsx で判定が黙って
     食い違う。差し替えに追随することで「定義は1箇所」を固定する。
     """
-    assert evidence_spike._occlusion_ratio() == office_md._OCCLUSION_RATIO
-    monkeypatch.setattr(office_md, "_OCCLUSION_RATIO", 0.3)
-    assert evidence_spike._occlusion_ratio() == 0.3
+    assert evidence_drawing._occlusion_ratio() == evidence_drawing._OCCLUSION_RATIO
+    monkeypatch.setattr(evidence_drawing, "_OCCLUSION_RATIO", 0.3)
+    assert evidence_drawing._occlusion_ratio() == 0.3
 
 
 # ---- xlsx: グループ（`xdr:grpSp`）内図形の個別要素化 ----
@@ -417,7 +465,7 @@ def _real_fixture_elements(name: str):
     p = _EXCEL_JA_INPUTS / f"{name}.xlsx"
     if not p.is_file():
         pytest.skip(f"fixture が無い環境: {p}")
-    return evidence_spike.extract(p)
+    return evidence.extract(p)
 
 
 def test_xlsx_group_children_become_individual_elements_real_fixture():
@@ -448,15 +496,15 @@ def test_xlsx_group_connector_endpoints_are_scoped_to_connector_real_fixture():
 
 @pytest.mark.parametrize("name", ["JPX-014", "JPX-020", "JPX-099"])
 def test_xlsx_group_children_render_without_coverage_gap(name):
-    """グループ内図形が増えても`evidence_render.validation_errors()`が実xlsxの往復で空のまま
+    """グループ内図形が増えても`rag_render.api.validation_errors()`が実xlsxの往復で空のまま
     （citation完全性: 増えた要素がどこかのchunkへcitationされないと `element_coverage_missing` で
     文書ごとRAG表現を作れなくなる契約・pptxで過去に実際に起きた事故と同じ形）。"""
     p = _EXCEL_JA_INPUTS / f"{name}.xlsx"
     if not p.is_file():
         pytest.skip(f"fixture が無い環境: {p}")
-    ir = evidence_spike.extract(p)
-    result = evidence_render.render(ir, source_name=str(p))
-    assert evidence_render.validation_errors(ir, result) == []
+    ir = evidence.extract(p)
+    result = api.render(ir, source_name=str(p))
+    assert api.validation_errors(ir, result) == []
 
 
 def test_xlsx_top_level_connector_still_extracted_real_fixture():
@@ -481,7 +529,7 @@ def test_group_children_do_not_claim_geometry_of_parent_anchor(tmp_path):
     """
     from pathlib import Path as _P
     src = _P("fixtures/eval/excel_ja/inputs/JPX-014.xlsx")
-    ir = evidence_spike.extract(src)
+    ir = evidence.extract(src)
     groups = {el.element_id for el in ir.elements if el.type == "group"}
     children = {el.element_id for el in ir.elements if el.parent_id in groups}
     assert children                                   # グループ子孫が個別要素として出ている（Z の成果・回帰）
@@ -529,7 +577,7 @@ def test_docx_floating_anchor_paragraph_association(tmp_path):
     ]
     assert para.visibility == "visible"                 # 幾何断定はしない
 
-    ir = evidence_spike.extract(p, legacy_ir=document)
+    ir = evidence.extract(p, legacy_ir=document)
     assert evidence_ir.validation_errors(ir) == []
     para_ev = next(e for e in ir.elements if e.type == "paragraph")
     assert para_ev.extension["floating_anchors"] == [
@@ -548,8 +596,46 @@ def test_docx_floating_anchor_paragraph_association(tmp_path):
         for rel in ir.relations
     )
 
-    result = evidence_render.render(ir, source_name=str(p))
-    assert evidence_render.validation_errors(ir, result) == []
+    result = api.render(ir, source_name=str(p))
+    assert api.validation_errors(ir, result) == []
+
+
+def test_docx_floating_anchor_keeps_paragraphs_apart(tmp_path):
+    """テキストボックスの段落「10」「20」は「1020」に連結せず、RAG の前面図形の行では改行を空白にして別の値と分かる。"""
+    body = """<w:p>
+ <w:r><w:t>基準値は次の枠に示す。</w:t></w:r>
+ <w:r><w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
+  <wp:anchor behindDoc="0" relativeHeight="1">
+   <wp:docPr id="1" name="基準値の枠"/>
+   <wp:extent cx="100" cy="100"/>
+   <w:txbxContent><w:p><w:r><w:t>10</w:t></w:r></w:p><w:p/><w:p><w:r><w:t>2</w:t></w:r><w:r><w:t>0</w:t></w:r></w:p></w:txbxContent>
+  </wp:anchor>
+ </w:drawing></w:r>
+</w:p>"""
+    p = _docx_zip(tmp_path, body)
+    document = ooxml_arm._build_docx_ir(p)
+    para = next(e for e in document.elements if e.type == "paragraph")
+    assert para.source_map["floating_anchors"] == [{"name": "基準値の枠", "text": "10\n20", "behind_doc": False}]
+    ir = evidence.extract(p, legacy_ir=document)
+    rendered = api.render(ir, source_name=str(p)).markdown
+    assert "前面図形: 「10 20」" in rendered
+    assert not [line for line in rendered.splitlines() if "図形" in line and "1020" in line]
+
+
+def test_xlsx_shape_text_keeps_paragraphs_apart(tmp_path):
+    """図形の文字が複数段落でも「1020」に連結しない。値は段落ごとに改行を残し、他の要素へ引く行では改行を空白にする。"""
+    from test_occlusion_fill_kinds import _RECT, _SOLID, _xlsx_with_drawing
+
+    text = "<xdr:txBody><a:bodyPr/><a:p><a:r><a:t>10</a:t></a:r></a:p><a:p><a:r><a:t>20</a:t></a:r></a:p></xdr:txBody>"
+    shape = ('<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="1" name="枠"/><xdr:cNvSpPr/></xdr:nvSpPr>'
+             f"<xdr:spPr>{_RECT}{_SOLID}</xdr:spPr>{text}</xdr:sp>")
+    p = _xlsx_with_drawing(tmp_path, shape)
+    ir = evidence.extract(p)
+    assert [e.value for e in ir.elements if e.type == "shape"] == ["10\n20"]
+    rendered = api.render(ir, source_name=p.name).markdown
+    assert "図形: 「10\n20」" in rendered
+    assert "重なっている図形：「10 20」（A1・セルの 100%）" in rendered
+    assert not [line for line in rendered.splitlines() if "図形" in line and "1020" in line]
 
 
 def test_docx_floating_anchor_behind_doc_distinguished(tmp_path):

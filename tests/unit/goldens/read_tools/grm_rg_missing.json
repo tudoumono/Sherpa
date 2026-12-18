@@ -1,0 +1,32 @@
+{
+ "calls": [
+  {
+   "raise": "RgUnavailable: rg を起動できません (FileNotFoundError)",
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 16,
+   "events": [
+    "t*16",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden derived:archives",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e FIND-ME -- <BASE>/kb/rt-golden derived:archives"
+   ]
+  },
+  {
+   "raise": "RgUnavailable: rg を起動できません (FileNotFoundError)",
+   "truncated_docs": [],
+   "stats": {},
+   "clock": 5,
+   "events": [
+    "t*5",
+    "proc rg --files --no-config --no-messages --hidden --no-ignore -0 -g /sysB/**/*.[bB][mM][pP]/** -g /sysB/**/*.[dD][oO][cC]/** -g /sysB/**/*.[dD][oO][cC][xX]/** -g /sysB/**/*.[gG][iI][fF]/** -g /sysB/**/*.[jJ][pP][eE][gG]/** -g /sysB/**/*.[jJ][pP][gG]/** -g /sysB/**/*.[pP][dD][fF]/** -g /sysB/**/*.[pP][nN][gG]/** -g /sysB/**/*.[pP][pP][tT]/** -g /sysB/**/*.[pP][pP][tT][xX]/** -g /sysB/**/*.[tT][iI][fF]/** -g /sysB/**/*.[tT][iI][fF][fF]/** -g /sysB/**/*.[xX][lL][sS]/** -g /sysB/**/*.[xX][lL][sS][xX]/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- . <BASE>/kb/rt-golden",
+    "proc rg --json -F -i --no-config --hidden --no-ignore -g /sysB -g /sysB/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -m 1 -e FIND-ME -- . <BASE>/kb/rt-golden"
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

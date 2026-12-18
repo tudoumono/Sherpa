@@ -19,9 +19,9 @@ def _clear_env(monkeypatch):
     monkeypatch.setattr(required_tools, "codex_cli_missing", lambda: False)   # 実機の codex の有無に依らない
 
 
-def test_default_shows_exactly_three_constructs():
+def test_default_shows_exactly_two_constructs():
     ids = [c["id"] for c in AC.available_constructs()]
-    assert ids == ["codex_openai", "codex_ollama", "simple"]
+    assert ids == ["codex_openai", "codex_ollama"]
     labels = {c["id"]: c["label"] for c in AC.available_constructs()}
     assert labels["codex_openai"] == "Codex 調査（OpenAI）"
     assert labels["codex_ollama"] == "Codex 調査（Ollama）"
@@ -37,12 +37,13 @@ def test_unselectable_saved_agent_is_not_remapped_and_strict_asks_to_reselect():
             AC.effective_agent({"agent": legacy}, system_settings={}, strict=True)
 
 
-def test_auto_default_falls_back_to_simple_not_the_old_path(monkeypatch):
+def test_auto_default_is_codex_even_without_the_cli(monkeypatch):
+    """回答は Codex だけ。CLI が無くても別の頭脳へ落ちず、実行の入口が「Codex が使えない」と止まる。"""
     import shutil
     monkeypatch.delenv("SHERPA_AGENT", raising=False)
     monkeypatch.setattr(shutil, "which", lambda name, *a, **k: None)
-    assert AC._auto_default_agent({"openai_api_key": "sk-central-x"}) == "simple"
-    assert AC.default_agent({"openai_api_key": "sk-central-x"}) == "simple"
+    assert AC._auto_default_agent({"openai_api_key": "sk-central-x"}) == "codex"
+    assert AC.default_agent({"openai_api_key": "sk-central-x"}) == "codex"
 
 
 def test_is_real_api_key_returns_false_for_non_string_without_raising():
@@ -60,8 +61,8 @@ def test_closed_agents_are_never_selectable_blocked_or_defaulted(monkeypatch):
     実行時は常に遮断（保存値が残っていてもチャットで選び直しを案内する）。"""
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {"cloud_provider": "gemini"})
     assert AC.enabled_agents() == AC.STANDARD_AGENTS
-    assert [c["id"] for c in AC.available_constructs()] == ["codex_openai", "codex_ollama", "simple"]
-    assert AC.default_agent({}) in ("codex", "simple")
+    assert [c["id"] for c in AC.available_constructs()] == ["codex_openai", "codex_ollama"]
+    assert AC.default_agent({}) == "codex"
     assert AC.runtime_blocked("gemini") is True and AC.runtime_blocked("bedrock") is True
     assert AC.runtime_blocked("openai") is False
 
@@ -139,20 +140,6 @@ def test_effective_agent_strict_rejects_falsy_non_string_saved_agent(monkeypatch
         with pytest.raises(AC.InvalidAgentConfigError):
             AC.effective_agent({"agent": bad}, strict=True)
         assert AC.effective_agent({"agent": bad}) in AC.enabled_agents()
-
-
-def test_knowledge_follows_the_request_in_every_construct(monkeypatch):
-    """資料参照は構成によらず利用者の要求どおり（Codex 構成・簡易でもオフにできる）。"""
-    from sherpa import store
-    from sherpa.routers.chat import _knowledge_for
-
-    saved = {}
-    monkeypatch.setattr(store, "get_settings", lambda uid: saved)
-    for cfg in ({"agent": "codex"}, {"agent": "codex", "codex_model_provider": "ollama"},
-                {"agent": "simple"}):
-        saved.clear(); saved.update(cfg)
-        assert _knowledge_for("u", False) is False
-        assert _knowledge_for("u", True) is True
 
 
 def test_default_construct_is_selectable_from_the_screen(monkeypatch):
@@ -290,14 +277,14 @@ def test_update_settings_without_agent_field_leaves_it_unset_not_baked(monkeypat
     assert fetched["agent"] == "", f"保存後の読み出しでも空のまま（未設定）であるべき: {fetched!r}"
 
     # 2) その状態で _select_provider が実際に自動選択へ落ちること（焼き付いていない証拠。
-    #    CLI 無しで simple が選ばれることを確認する。
+    #    CLI 無しでは別の頭脳へ落ちず、「Codex が使えない」と止まる頭脳（未接続）になることを確認する。
     import shutil
     monkeypatch.setattr(shutil, "which", lambda name, *a, **k: None)
     monkeypatch.setattr("sherpa.store.get_system_settings",
                         lambda: {"openai_api_key": "sk-central-x", "personal_api_keys_allowed": True})
     fetched = store.get_settings(uid)
     p = P._select_provider(fetched)
-    assert isinstance(p, facade.SimpleProvider), f"自動選択（simple）に落ちていない: {type(p)!r}"
+    assert isinstance(p, facade._UnwiredProvider) and p.label == "Codex", f"Codex が使えないと止まっていない: {type(p)!r}"
 
     # 3) agent を明示した保存はこれまでどおり効く（次回以降そのまま返る＝明示の意思は尊重する）。
     saved2 = store.update_settings(uid, agent="ollama")
@@ -305,9 +292,8 @@ def test_update_settings_without_agent_field_leaves_it_unset_not_baked(monkeypat
     assert store.get_settings(uid)["agent"] == "ollama"
 
 
-def test_simple_is_a_standard_agent_and_maps_to_its_construct():
-    """簡易（検索して答える）は env 無効化の対象外の標準頭脳で、保存値 agent=simple が構成 simple に対応する。"""
-    assert "simple" in AC.STANDARD_AGENTS
-    assert AC.construct_id({"agent": "simple"}, system_settings={}) == "simple"
-    assert AC.effective_agent({"agent": "simple"}, system_settings={}, strict=True) == "simple"
-    assert not AC.runtime_blocked("simple")
+def test_simple_is_no_longer_a_standard_agent():
+    """簡易は撤去済み。保存値 agent=simple が残っていても標準の頭脳には数えず、実行の入口は選び直しを案内する。"""
+    assert "simple" not in AC.STANDARD_AGENTS
+    with pytest.raises(AC.InvalidAgentConfigError, match="選び直して"):
+        AC.effective_agent({"agent": "simple"}, system_settings={}, strict=True)

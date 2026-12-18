@@ -11,10 +11,14 @@ import logging
 import shutil
 from pathlib import Path
 
+from . import tool_names
+
 _log = logging.getLogger("sherpa")
 
 # ベーススキル原本（リポジトリ管理・READ-ONLY）
 BASE_SKILLS_DIR = Path(__file__).resolve().parent / "skills_base"
+# 調べる手順のスキルの名前の頭（それ以外のベーススキルは資料作成用）。
+INVESTIGATE_PREFIX = "investigate-"
 
 
 def _has_symlink_inside(root: Path) -> bool:
@@ -25,7 +29,7 @@ def _has_symlink_inside(root: Path) -> bool:
         return True
 
 
-def _copy_skill_dir(src: Path, dst: Path) -> bool:
+def _copy_skill_dir(src: Path, dst: Path, ollama: bool = False) -> bool:
     """1スキル分を src → dst へコピー。src 自身または配下に symlink があれば拒否（fail-closed）。"""
     if src.is_symlink() or not src.is_dir():
         _log.warning("codex_skills: skip non-dir/symlink skill source: %s", src)
@@ -35,16 +39,21 @@ def _copy_skill_dir(src: Path, dst: Path) -> bool:
         return False
     try:
         shutil.copytree(src, dst)
+        if ollama:
+            for md in dst.rglob("*.md"):
+                md.write_text(tool_names.qualify_tool_names(md.read_text(encoding="utf-8"), True), encoding="utf-8")
         return True
     except Exception as e:
         _log.warning("codex_skills: copy failed for %s -> %s: %s", src, dst, e)
         return False
 
 
-def deploy_skills(authoring: Path, uid: str, users_dir: Path, *, skip_prefix: str | None = None) -> None:
+def deploy_skills(authoring: Path, uid: str, users_dir: Path, *, skip_prefix: str | None = None,
+                  ollama: bool = False, authoring_skills: bool = True) -> None:
     """authoring/.agents/skills を毎回作り直し、base→個人オーバーレイの順で配備する。
 
-    `skip_prefix` を指定すると、その名前で始まるスキル（base・個人とも）を配備しない。
+    `skip_prefix` を指定すると、その名前で始まるスキル（base・個人とも）を配備しない。`ollama` が真なら、ベーススキルの md の道具の名前を `mcp__sherpa.` つきで書く。
+    `authoring_skills` が偽なら、ベースの資料作成用スキル（`investigate-` で始まらないもの）を配備しない。
     """
     # 親 `.agents` 自体の symlink も拒否する（authoring 外の削除・書込を防ぐ）。symlink なら unlink して作り直す
     agents_dir = authoring / ".agents"
@@ -63,9 +72,9 @@ def deploy_skills(authoring: Path, uid: str, users_dir: Path, *, skip_prefix: st
     # ベースを先に配備
     if BASE_SKILLS_DIR.is_dir():
         for base_skill in sorted(p for p in BASE_SKILLS_DIR.iterdir() if p.is_dir()):
-            if _skip(base_skill.name):
+            if _skip(base_skill.name) or not (authoring_skills or base_skill.name.startswith(INVESTIGATE_PREFIX)):
                 continue
-            _copy_skill_dir(base_skill, dest_root / base_skill.name)
+            _copy_skill_dir(base_skill, dest_root / base_skill.name, ollama)
 
     # 個人オーバーレイ（同名は個人が置換。無くても正常）
     personal_root = users_dir / uid / "workspace" / "skills"

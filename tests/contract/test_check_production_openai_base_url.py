@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import socket
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,7 @@ def _run_check_production(tmp_path: Path, *, openai_base_url: str | None,
     env = dict(os.environ)
     env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
     env["SHERPA_ENV_FILE"] = str(tmp_path / "does-not-exist.env")
+    env["PYTHON_BIN"] = sys.executable   # テストを流している Python（依存が入っている）でスクリプトを動かす
     env.pop("OPENAI_BASE_URL", None)
     if openai_base_url is not None:
         env["OPENAI_BASE_URL"] = openai_base_url
@@ -54,6 +56,7 @@ def test_ok_when_openai_base_url_unset(tmp_path: Path):
     assert "OPENAI_BASE_URL" not in "\n".join(ln for ln in out.splitlines() if ln.startswith("NG:"))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("url,needles", [
     ("http://evil.example.com/openai/deployments/sk-should-not-leak",
      ["https", "evil.example.com", "接続先の検査モード: env 候補"]),   # http は拒否（DB 未到達は env 候補モード）
@@ -66,6 +69,7 @@ def test_ng_for_plain_http_or_malformed_url_without_leaking_value(tmp_path: Path
     assert all(n in out for n in needles)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("getent,ok", [("#!/usr/bin/env bash\nexit 1\n", False), ("#!/usr/bin/env bash\necho ok\nexit 0\n", True)])
 def test_hostname_resolution(tmp_path: Path, getent, ok):
     r = _run_check_production(tmp_path, openai_base_url="https://my-resource.openai.azure.com/openai/v1/",
@@ -79,6 +83,7 @@ def test_hostname_resolution(tmp_path: Path, getent, ok):
         assert "NG" in out and "名前解決できません" in out
 
 
+@pytest.mark.slow
 def test_tcp_unreachable_is_warn_not_fail(tmp_path: Path):
     """TEST-NET-1（ブラックホール）宛の TCP 疎通は `timeout 3` で打ち切られ warn（fail ではない）。
     `timeout 3` の上限ガードが外れると SYN 再送で subprocess の timeout を超えて赤になる＝時間上限の契約を担保する唯一のテスト。"""
@@ -105,6 +110,7 @@ def _run_with_fake_probe(tmp_path: Path, probe_lines: list[str], getent_log: Pat
     return r.stdout + r.stderr
 
 
+@pytest.mark.slow
 def test_db_endpoint_invalid_is_hard_fail_and_ipv6_host_goes_to_getent_unbracketed(tmp_path: Path):
     """probe が DB_ENDPOINT_INVALID を返したら env 候補モードへ倒さず fail（probe の出力は PYTHON_BIN の差し替えで固定）。"""
     out = _run_with_fake_probe(tmp_path, ["DB_ENDPOINT_INVALID"])

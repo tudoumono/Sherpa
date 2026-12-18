@@ -16,7 +16,8 @@ import pytest
 
 import sherpa.api as api
 from fastapi.testclient import TestClient
-from sherpa import ext_api, llm, model_catalog, store
+from sherpa import keys, llm, model_catalog, store
+from sherpa.ext import audit, request_id
 from sherpa.ingest import background
 
 
@@ -86,6 +87,29 @@ def test_startup_check_fails_closed_in_production_and_warns_only_in_dev(
         assert not caplog.records
 
 
+@pytest.mark.usefixtures("real_mcp_window")  # 窓口が応答しないときの起動時の案内は本物の応答の確かめを通す
+def test_warn_mcp_window_unreachable_tells_how_to_start_it_and_does_not_stop_startup(monkeypatch, caplog):
+    """窓口が応答しなければ、起こし方をログに出す（例外にしない）。"""
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        free = s.getsockname()[1]
+    from unit import test_health as th
+    monkeypatch.setenv("SHERPA_MCP_HTTP_PORT", str(free))
+    th._codex_db(monkeypatch, [{"agent": "codex", "codex_model_provider": None}], jobs_open=False)
+    with caplog.at_level(logging.WARNING, logger="sherpa"):
+        assert api._warn_mcp_window_unreachable() is None
+    (rec,) = [r for r in caplog.records if "道具のサーバー" in r.getMessage()]
+    assert "make start" in rec.getMessage() and "sherpa-mcp.service" in rec.getMessage()
+    caplog.clear()                                          # 回答は Codex だけなので、利用者の設定・外部 API のジョブの有無にかかわらず警告する
+    for users, jobs_open in (([], False), ([], True)):
+        th._codex_db(monkeypatch, users, jobs_open=jobs_open)
+        with caplog.at_level(logging.WARNING, logger="sherpa"):
+            api._warn_mcp_window_unreachable()
+        assert [r for r in caplog.records if "道具のサーバー" in r.getMessage()]
+        caplog.clear()
+
+
 # ===== フォルダ選択ルート（既定 /mnt）不在の警告 =====
 
 @pytest.mark.parametrize("env_roots, is_dir, expected", [
@@ -138,11 +162,16 @@ class _FakeSystemSettingsDB:
     def get_system_settings(self) -> dict:
         return dict(self.data)
 
-    def seed_system_settings_once(self, updates: dict, guard_key: str, secret_keys=None):
+    def seed_system_settings_once(self, updates: dict, guard_key: str, secret_keys=None, key_target=None):
         self.seed_calls.append({"updates": dict(updates), "guard_key": guard_key, "secret_keys": secret_keys})
         applied: dict = {}
         conflicts: dict = {}
         marker_present = guard_key in self.data
+        if "openai_api_key" in updates and not marker_present and "openai_api_key" not in self.data:
+            target = key_target(dict(self.data))
+            if target is None:
+                return {}, {}
+            updates = {**updates, keys.KEY_TARGET_FIELD: target}
         for k, v in updates.items():
             if marker_present or k in self.data:
                 conflicts[k] = self.data.get(k)
@@ -163,7 +192,9 @@ def _seed_recorder(monkeypatch, current=None):
     """`seed_system_settings_once` の呼び出し引数を記録する（現在の system_settings は `current`）。"""
     calls = []
 
-    def _fake(updates, guard_key=None, secret_keys=None):
+    def _fake(updates, guard_key=None, secret_keys=None, key_target=None):
+        if key_target is not None:
+            updates = {**updates, keys.KEY_TARGET_FIELD: key_target(dict(current or {}))}
         calls.append({"updates": dict(updates), "guard_key": guard_key, "secret_keys": secret_keys})
         return dict(updates), {}
 
@@ -173,7 +204,8 @@ def _seed_recorder(monkeypatch, current=None):
 
 
 _CRED_ENV_NAMES = ("OPENAI_API_KEY", "GEMINI_API_KEY", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_AWS_API_KEY",
-                   "OLLAMA_URL", "SHERPA_PERSONAL_API_KEYS", "SHERPA_ALLOW_WEB_SEARCH")
+                   "OLLAMA_URL", "SHERPA_PERSONAL_API_KEYS", "SHERPA_ALLOW_WEB_SEARCH",
+                   "OPENAI_BASE_URL", "SHERPA_OPENAI_ENDPOINT_KIND", "SHERPA_OPENAI_AUTH_HEADER")
 _CRED_V = {api._CREDENTIAL_SEED_MARKER_KEY: api._CREDENTIAL_SEED_VERSION}
 
 
@@ -182,7 +214,7 @@ _CRED_V = {api._CREDENTIAL_SEED_MARKER_KEY: api._CREDENTIAL_SEED_VERSION}
     ({"OPENAI_API_KEY": "sk-seed-openai", "GEMINI_API_KEY": "gemini-seed-key",
       "AWS_BEARER_TOKEN_BEDROCK": "bedrock-seed-key",
       "OLLAMA_URL": "http://admin:s3cr3t@ollama-central.internal:11434"},
-     {"openai_api_key": "sk-seed-openai", **_CRED_V}),
+     {"openai_api_key": "sk-seed-openai", keys.KEY_TARGET_FIELD: keys.openai_key_target({}), **_CRED_V}),
     ({}, _CRED_V),                                                 # 何も無くてもマーカーだけ立てる
     ({"OPENAI_API_KEY": "sk-REPLACE_ME"}, _CRED_V),                # .env.example のプレースホルダはシードしない
     ({"SHERPA_PERSONAL_API_KEYS": "TRUE"}, {"personal_api_keys_allowed": True, **_CRED_V}),
@@ -392,12 +424,12 @@ def test_seed_openai_endpoint_from_env_unblocks_when_marker_already_confirmed(mo
 
 # ---- 調べる深さの基準値・画面で変えられる運用設定 ----
 
-def test_seed_depth_profile_from_env_writes_all_six_keys_and_marker_in_one_call(monkeypatch):
-    """6 項目とマーカーを同一呼び出しで書く。値は env の有効値→各モジュールのコード既定の順。"""
-    from sherpa import chat_service
-    for name in ("SHERPA_GREP_MAX_HITS", "SHERPA_READ_WINDOW", "SHERPA_IMPACT_MAX_DEPTH",
-                 "SHERPA_CODEX_REASONING"):
+def test_seed_depth_profile_from_env_writes_all_three_keys_and_marker_in_one_call(monkeypatch):
+    """3 項目とマーカーを同一呼び出しで書く。値は env の有効値→各モジュールのコード既定の順。
+    廃止した影響・原因の段数と内容の質問の件数は env があっても書かない。"""
+    for name in ("SHERPA_GREP_MAX_HITS", "SHERPA_READ_WINDOW", "SHERPA_CODEX_REASONING"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SHERPA_IMPACT_MAX_DEPTH", "20")
     monkeypatch.setenv("SHERPA_TROUBLESHOOT_GRAPH_DEPTH", "6")
     calls = _seed_recorder(monkeypatch)
     api._seed_depth_profile_from_env()
@@ -405,10 +437,7 @@ def test_seed_depth_profile_from_env_writes_all_six_keys_and_marker_in_one_call(
     assert calls[0]["guard_key"] == api._DEPTH_PROFILE_SEED_MARKER_KEY
     assert calls[0]["updates"] == {
         "depth_base_grep_max_hits": 45,
-        "depth_base_qa_max_hits": chat_service.QA_MAX_HITS_DEFAULT,
         "depth_base_read_window": 60,
-        "depth_base_impact_depth": 10,
-        "depth_base_troubleshoot_depth": 6,
         "depth_base_codex_reasoning": "medium",
         api._DEPTH_PROFILE_SEED_MARKER_KEY: api._DEPTH_PROFILE_SEED_VERSION,
     }
@@ -419,11 +448,11 @@ def test_seed_depth_profile_from_env_does_not_overwrite_existing_admin_value(mon
     api._seed_depth_profile_from_env()
     assert db.data["depth_base_grep_max_hits"] == 99
     assert db.data[api._DEPTH_PROFILE_SEED_MARKER_KEY] == api._DEPTH_PROFILE_SEED_VERSION
-    assert db.data["depth_base_read_window"] is not None   # 他の 5 項目は通常どおりシードされる
+    assert db.data["depth_base_read_window"] is not None   # 他の 2 項目は通常どおりシードされる
 
 
 def test_seed_depth_profile_from_env_rejects_unknown_codex_reasoning_and_writes_nothing(monkeypatch, caplog):
-    """既知語彙以外は 6 項目・マーカーとも書かない（一回性マーカー付きで永続化すると env 修正後に回復しない）。"""
+    """既知語彙以外は 3 項目・マーカーとも書かない（一回性マーカー付きで永続化すると env 修正後に回復しない）。"""
     monkeypatch.setenv("SHERPA_CODEX_REASONING", "ultra")
     calls = _seed_recorder(monkeypatch)
     with caplog.at_level("ERROR", logger="sherpa"):
@@ -644,6 +673,8 @@ _STARTUP_STEPS = [
     (api, "_warn_codex_sandbox_disabled", "warn_codex_sandbox"),
     (api, "_warn_multi_worker_chat_turns", "warn_multi_worker"),
     (api, "_warn_browse_roots_missing", "warn_browse_roots"),
+    (api, "_warn_mcp_window_unreachable", "warn_mcp_window"),
+    (api, "_warn_answer_worker_missing", "warn_answer_worker"),
     (api, "_reconcile_orphans", "reconcile"),
     (api, "_sweep_expired_on_startup", "sweep"),
     (api, "_backfill_turn_metrics_on_startup", "turn_metrics_backfill"),
@@ -665,7 +696,7 @@ def test_lifespan_runs_startup_steps_in_order(monkeypatch, schema_fails):
     auth bootstrap が admin を DB に刻む前に検査する。schema 初期化の失敗（DB 不達）は warning のみで後続を
     1 つも止めない（readiness が false のままになるだけ）。"""
     calls = _record_startup_steps(monkeypatch)
-    monkeypatch.setattr(ext_api, "_attach_request_id_filter", lambda: calls.append("attach_request_id_filter"))
+    monkeypatch.setattr(request_id, "_attach_request_id_filter", lambda: calls.append("attach_request_id_filter"))
 
     def _boom():
         raise RuntimeError("db unreachable")
@@ -679,8 +710,20 @@ def test_lifespan_runs_startup_steps_in_order(monkeypatch, schema_fails):
         "seed_depth_profile", "seed_screen_settings", "model_catalog_seed", "purge_personal_keys",
         "warn_change_me", "warn_default_admin", "auth",
         "warn_fixtures", "warn_test_db_isolated", "warn_codex_sandbox", "warn_multi_worker", "warn_browse_roots",
-        "reconcile", "sweep", "turn_metrics_backfill",
+        "warn_mcp_window", "warn_answer_worker", "reconcile", "sweep", "turn_metrics_backfill",
     ]
+
+
+def test_lifespan_refuses_bad_auth_mode_before_touching_db_and_settings(monkeypatch):
+    """認証の形の設定が誤っていれば、スキーマの初期化にも設定の取り込みにも入らずに起動を拒否する。"""
+    calls = _record_startup_steps(monkeypatch)
+    monkeypatch.setattr(store, "init_schema", lambda: calls.append("schema"))
+    monkeypatch.setenv("SHERPA_AUTH_MODE", "front_header")
+    monkeypatch.delenv("SHERPA_AUTH_FRONT_SECRET", raising=False)
+    with pytest.raises(RuntimeError, match="SHERPA_AUTH_FRONT_SECRET"):
+        with TestClient(api.app):
+            pass
+    assert calls == []
 
 
 def _noop_all_startup_steps(monkeypatch):
@@ -692,7 +735,7 @@ def _noop_all_startup_steps(monkeypatch):
 
 
 def test_lifespan_stops_audit_writer_even_when_startup_step_raises(monkeypatch):
-    """`ext_api._audit_writer.start()` の後で起動処理が例外を投げても、stop() は try/finally で必ず呼ばれる
+    """`ext.audit._audit_writer.start()` の後で起動処理が例外を投げても、stop() は try/finally で必ず呼ばれる
     （さもないと start() 済みの writer が取り残される）。シードは実 DB へ書かないよう no-op にする。"""
     _noop_all_startup_steps(monkeypatch)
 
@@ -701,19 +744,19 @@ def test_lifespan_stops_audit_writer_even_when_startup_step_raises(monkeypatch):
 
     monkeypatch.setattr(api, "_warn_default_admin_password", _boom)
     stop_calls: list[bool] = []
-    orig_stop = ext_api._audit_writer.stop
+    orig_stop = audit._audit_writer.stop
 
     def _tracking_stop(*a, **kw):
         stop_calls.append(True)
         return orig_stop(*a, **kw)
 
-    monkeypatch.setattr(ext_api._audit_writer, "stop", _tracking_stop)
+    monkeypatch.setattr(audit._audit_writer, "stop", _tracking_stop)
 
     with pytest.raises(RuntimeError):
         with TestClient(api.app):
             pass
     assert stop_calls == [True], "起動処理中の例外でも audit writer の stop() が呼ばれていない"
-    assert ext_api._audit_writer._state == ext_api._WRITER_STOPPED
+    assert audit._audit_writer._state == audit._WRITER_STOPPED
 
 
 def test_lifespan_joins_startup_sweep_before_closing_pg_pool(monkeypatch):
@@ -740,3 +783,20 @@ def test_lifespan_joins_startup_sweep_before_closing_pg_pool(monkeypatch):
         pass
     assert stops == [False]
     assert events == ["join", "join", "close_pool"]
+
+
+def test_lifespan_does_not_start_codex_job_dispatching(monkeypatch):
+    """API の起動と停止は、外部 API の Codex ジョブの取り出し（回答のワーカーの仕事）を起こさない。"""
+    import threading
+    from sherpa import codex_jobs_worker
+    from sherpa.store import codex_jobs as store_jobs
+    _noop_all_startup_steps(monkeypatch)
+    calls: list[str] = []
+    for owner, name in ((codex_jobs_worker, "start"), (codex_jobs_worker, "dispatch_cycle"),
+                        (store_jobs, "claim_queued_jobs_within")):
+        monkeypatch.setattr(owner, name, lambda *_a, _n=name, **_k: calls.append(_n))
+    before = {t.ident for t in threading.enumerate()}
+    with TestClient(api.app):
+        started = [t.name for t in threading.enumerate() if t.ident not in before]
+    assert calls == []
+    assert "codex-jobs-dispatcher" not in started

@@ -1,0 +1,75 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "r/大きい.txt",
+     "path": "<BASE>/kb/rt-golden/r/大きい.txt",
+     "ext": ".txt",
+     "line": 3,
+     "span": [
+      1,
+      5
+     ],
+     "text": "行 1 埋め草の本文です。\n行 2 埋め草の本文です。\n行 3 FIND-ME\n行 4 FIND-ME\n行 5 埋め草の本文です。",
+     "match": "FIND-ME",
+     "char": 4
+    },
+    {
+     "doc_id": "r/大きい.txt",
+     "path": "<BASE>/kb/rt-golden/r/大きい.txt",
+     "ext": ".txt",
+     "line": 4,
+     "span": [
+      2,
+      6
+     ],
+     "text": "行 2 埋め草の本文です。\n行 3 FIND-ME\n行 4 FIND-ME\n行 5 埋め草の本文です。\n行 6 埋め草の本文です。",
+     "match": "FIND-ME",
+     "char": 4
+    },
+    {
+     "doc_id": "r/後.txt",
+     "path": "<BASE>/kb/rt-golden/r/後.txt",
+     "ext": ".txt",
+     "line": 1,
+     "span": [
+      1,
+      1
+     ],
+     "text": "FIND-ME 後のファイル",
+     "match": "FIND-ME",
+     "char": 0
+    }
+   ],
+   "truncated_docs": [],
+   "stats": {
+    "unreadable_files": 1
+   },
+   "clock": 21,
+   "events": [
+    "t*4",
+    "open kb:r/大きい.txt",
+    "fstat kb:r/大きい.txt",
+    "open kb:r/大きい.txt",
+    "t*1",
+    "fstat kb:r/大きい.txt",
+    "t*13",
+    "fault read 3",
+    "t*1",
+    "open kb:r/後.txt",
+    "fstat kb:r/後.txt",
+    "open kb:r/後.txt",
+    "t*1",
+    "fstat kb:r/後.txt",
+    "t*1"
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

@@ -3,7 +3,7 @@
 """
 from __future__ import annotations
 
-# system_settings のキーと既定・許容範囲（`routers/system_extras.py` の検証と揃える）。
+# system_settings のキーと既定・許容範囲（`routers/extras/settings.py` の検証と揃える）。
 MAX_BYTES_KEY = "workspace_max_bytes"
 TTL_DAYS_KEY = "workspace_ttl_days"
 MAX_BYTES_DEFAULT = 10 * 1024 * 1024

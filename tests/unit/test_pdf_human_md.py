@@ -7,7 +7,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from sherpa.ingest import office_md
+from sherpa.ingest.derived import publish, pdf_md, refresh
+from tests._replace_row import offline_row
 
 _ROOT = Path(__file__).resolve().parents[2]
 _MERGED = _ROOT / "fixtures" / "pdf_export" / "PDFX-MERGED.pdf"
@@ -15,7 +16,7 @@ _MERGED = _ROOT / "fixtures" / "pdf_export" / "PDFX-MERGED.pdf"
 
 def _build_md(src: Path, tmp_path: Path, name: str) -> str:
     out = tmp_path / "out"
-    rep = office_md.build_derived(src, out / "md")
+    rep = publish.build_derived(src, out / "md", row=offline_row("w"))
     assert rep["failed"] == 0 and rep["converted"] >= 1
     return (out / "md" / (name + ".md")).read_text(encoding="utf-8")
 
@@ -76,7 +77,7 @@ def test_page_without_positioned_text_keeps_page_body(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
     pdf = _pdf_with_covered_page(src / "b.pdf")
-    before = office_md._pdf_md(pdf)
+    before = pdf_md._pdf_md(pdf)
     assert before == "## ページ 1\n\nVisible line one\n\n## ページ 2\n\nHidden line one"
     assert _build_md(src, tmp_path, "b.pdf") == before
 
@@ -89,10 +90,10 @@ def test_existing_pdf_md_is_rebuilt_once_after_version_change(tmp_path):
     src.mkdir()
     shutil.copy(_MERGED, src / "a.pdf")
     out = tmp_path / "out"
-    office_md.build_derived(src, out / "md")
-    assert office_md.rag_sidecars_missing(src, out / "md") is False
+    publish.build_derived(src, out / "md", row=offline_row("w"))
+    assert refresh.rag_sidecars_missing(src, out / "md") is False
     manifest_path = out / "ir" / "a.pdf.derived.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest.pop("asset_versions")
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    assert office_md.rag_sidecars_missing(src, out / "md") is True
+    assert refresh.rag_sidecars_missing(src, out / "md") is True

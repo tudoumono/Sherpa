@@ -1,0 +1,108 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "x/巨大節.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "x/巨大節.md",
+       "line": 402,
+       "text": "# 一つの節\n⋯（2〜398行目を省略）⋯\n長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。\n長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。\n長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。\nSEC-TERM",
+       "section_truncated": true
+      }
+     ],
+     "section_truncated": true
+    },
+    [
+     "x/巨大節.md"
+    ],
+    [
+     {
+      "doc_id": "x/巨大節.md",
+      "span": [
+       1,
+       402
+      ],
+      "quote": "# 一つの節\n⋯（2〜401行目を省略）⋯\nSEC-TERM",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "x/巨大節.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "x/巨大節.md",
+       "line": 402,
+       "text": "# 一つの節\n⋯（2〜398行目を省略）⋯\n長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。\n長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。\n長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。長い本文の行です。\nSEC-TERM",
+       "section_truncated": true
+      }
+     ],
+     "section_truncated": true
+    },
+    [
+     "x/巨大節.md"
+    ],
+    [
+     {
+      "doc_id": "x/巨大節.md",
+      "span": [
+       1,
+       402
+      ],
+      "quote": "# 一つの節\n⋯（2〜401行目を省略）⋯\nSEC-TERM",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": [
+   1
+  ]
+ },
+ "events": [
+  [
+   "proc",
+   "rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e SEC-TERM -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e SEC-TERM -- <BASE>/kb/rt-golden",
+   null
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "grep_search: OCR が済んでいない文書の数を読めませんでした"
+  ]
+ ]
+}

@@ -3,8 +3,8 @@
 正典: `docs/archive/2026-09-02-RAG表現の全形式展開と文脈保持.md` §8.1（三階層＋フォルダ分離）。
 
 既存の大半の単体テストは `worlds.derived_md_dir`/`derived_rag_dir`/`derived_ir_dir` を monkeypatch
-で個別に差し替えている（office_md.build_derived への直接パス指定・grep_tool/agentic_search/
-es_index/corpus_docs 側のテストダブル）。ここでは `worlds.world_dir` だけを差し替え、
+で個別に差し替えている（derived.publish.build_derived への直接パス指定・grep_tool/agentic_search/
+ES の部品/corpus_docs 側のテストダブル）。ここでは `worlds.world_dir` だけを差し替え、
 `derived_*_dir` 系は**実物**（`SHERPA_DERIVED_DIR` 環境変数で tmp へ向けるだけ）のまま
 grep/read_around/ES パス解決/corpus_docs の各消費者を通しで駆動し、新配置（`md/`・`rag/`・`ir/`
 の3ディレクトリ分離）を実際に踏む「実配置を通す統合的なテスト」（受け入れ条件）とする。
@@ -17,9 +17,11 @@ from pathlib import Path
 
 import openpyxl
 
-from sherpa import corpus_docs, es_index, grep_tool, tool_dispatch, worlds
-from sherpa.ingest import office_md
-from sherpa.parts.read import tools as read_tools
+from sherpa import corpus_docs, grep_tool, tool_dispatch, worlds; from sherpa.es import rag_chunks
+from sherpa.ingest.derived import publish, refresh
+from sherpa.parts.read.kb_tools import doc_paths
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 _DOCX_XML = """<?xml version="1.0"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -58,7 +60,7 @@ def _build(world_id: str, source: Path) -> dict:
     _zip(source / "b.docx", {"word/document.xml": _DOCX_XML})
     _zip(source / "c.pptx", {"ppt/slides/slide1.xml": _PPTX_SLIDE})
 
-    rep = office_md.build_derived(source, worlds.derived_md_dir(world_id), world_sig="sig1")
+    rep = publish.build_derived(source, worlds.derived_md_dir(world_id), world_sig="sig1", row=offline_row("w"))
     assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0, rep
     return rep
 
@@ -116,12 +118,12 @@ def test_real_placement_read_around_resolves_through_new_layout(monkeypatch, tmp
     source = _real_world(monkeypatch, tmp_path, world_id)
     _build(world_id, source)
 
-    hits = grep_tool.grep_search("DOCX_NEEDLE", world=world_id)
+    hits = grep_tool.grep_search("DOCX_NEEDLE", world=world_id, scope_paths=scope_sel.ALL)
     assert len(hits) == 1
     hit = hits[0]
 
     res, docs, _, _ = tool_dispatch.run_tool(
-        "read_around", {"doc_id": hit["doc_id"], "line": hit["line"], "window": 2}, world_id, None)
+        "read_around", {"doc_id": hit["doc_id"], "line": hit["line"], "window": 2}, world_id, scope_sel.ALL)
     assert "error" not in res, res
     assert "DOCX_NEEDLE" in res["text"]
     assert "b.docx" in docs
@@ -130,16 +132,16 @@ def test_real_placement_read_around_resolves_through_new_layout(monkeypatch, tmp
 # ---- 受け入れ条件4: ES のパス解決（rag 層）----
 
 def test_real_placement_es_path_resolution_uses_rag_layer(monkeypatch, tmp_path):
-    """`es_index.index_world` が実際に使う `_safe_rag_md_path`/`_safe_rag_chunks_path` を、
+    """`es.build.index_world` が実際に使う `_safe_rag_md_path`/`_safe_rag_chunks_path` を、
     monkeypatch していない実物の `worlds.derived_rag_dir` で呼んでも安全に解決できる。"""
     world_id = "l4b-es-world"
     source = _real_world(monkeypatch, tmp_path, world_id)
     _build(world_id, source)
 
     drag = worlds.derived_rag_dir(world_id)
-    rag_path, reason = es_index._safe_rag_md_path(drag, "a.xlsx")
+    rag_path, reason = rag_chunks._safe_rag_md_path(drag, "a.xlsx")
     assert reason is None and rag_path is not None and rag_path.is_file()
-    chunks_path, reason2 = es_index._safe_rag_chunks_path(drag, "a.xlsx")
+    chunks_path, reason2 = rag_chunks._safe_rag_chunks_path(drag, "a.xlsx")
     assert reason2 is None and chunks_path is not None and chunks_path.is_file()
 
 
@@ -176,16 +178,16 @@ def test_old_layout_residue_does_not_crash_new_code(monkeypatch, tmp_path):
     (dmd / "old.docx.rag.md").write_text("## h\nrag content NEEDLE_OLD\n", encoding="utf-8")
 
     # rag/ir が存在しない旧世代でも例外を出さず True（欠落＝自己修復の全再構築対象）。
-    assert office_md.rag_sidecars_missing(source, dmd) is True
+    assert refresh.rag_sidecars_missing(source, dmd) is True
 
     # grep はクラッシュせず、rag/ が無い（旧配置の残骸を新コードは探さない）ので legacy 側だけを
     # 1件ヒットする（旧配置の .rag.md 残骸が二重ヒットを作らない）。
-    hits = grep_tool.grep_search("NEEDLE_OLD", world=world_id)
+    hits = grep_tool.grep_search("NEEDLE_OLD", world=world_id, scope_paths=scope_sel.ALL)
     assert len(hits) == 1
     assert hits[0]["doc_id"] == "old.docx"
     assert "legacy content" in hits[0]["text"]
 
-    resolved = read_tools._safe_doc_path(world_id, "old.docx")
+    resolved = doc_paths._safe_doc_path(world_id, "old.docx")
     assert resolved is not None
     _root, lexical_rel, _rp = resolved
     assert lexical_rel == "old.docx.md"
@@ -194,7 +196,7 @@ def test_old_layout_residue_does_not_crash_new_code(monkeypatch, tmp_path):
 # ---- 受け入れ条件7: 削除伝播が3層すべてを消す ----
 
 def test_deletion_propagation_removes_all_three_layers(monkeypatch, tmp_path):
-    """`shutil.rmtree(worlds.derived_dir(world))`（`worker._wipe_locked`／`worlds.register` の補償
+    """`shutil.rmtree(worlds.derived_dir(world))`（`wipe.wipe_locked`／`worlds.register` の補償
     処理と同じ操作）が md/rag/ir の3層とも一括で消す（world 削除時の一括伝播）。"""
     world_id = "l4b-delete-world"
     source = _real_world(monkeypatch, tmp_path, world_id)

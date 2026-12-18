@@ -1,7 +1,7 @@
 """「今すぐ更新」の自己修復（R1 グラフ・R2 ES）を実 Neo4j・実 ES・実 Postgres で検証する。
 
 docs/archive/2026-09-23-今すぐ更新で索引とグラフを直す.md の受入条件 1〜4 を、
-`worker.sync()` の不変分岐（"今すぐ更新" と同じ入口）を通して固定する。world は本テスト専用に
+`runs.change_sync.sync()` の不変分岐（"今すぐ更新" と同じ入口）を通して固定する。world は本テスト専用に
 `worlds.register()` で登録し（フィクスチャは使わない・COBOL の CALL で実際のエッジを1本作る）、
 Neo4j/ES を直接 corrupt してから sync 1回で戻ることを確かめる。world_id はレーン注入の
 `TEST_WORLD_ID`（`_world_setup.py`）から派生させ、並行レーンと衝突しないようにする。
@@ -20,8 +20,8 @@ import urllib.parse
 import pytest
 from _world_setup import TEST_WORLD_ID, driver
 
-from sherpa import es_index, store, worlds
-from sherpa.ingest import worker, world_neo4j
+from sherpa import store, worlds; from sherpa.es import base, build, indices, freshness
+from sherpa.ingest import world_neo4j; from sherpa.ingest.runs import change_sync, full_run
 
 
 def _mk_world(root: pathlib.Path) -> None:
@@ -82,7 +82,7 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
     (ES)文書一部消去の各状態から、不変分岐の sync を1回呼ぶと元に戻る。埋め込みは実呼び出し0回
     （キャッシュ全ヒット）。壊れていない状態で2回 sync してもグラフ/ES いずれも作り直さない。
     """
-    if not es_index.available():
+    if not base.available():
         pytest.skip("ES 未起動")
     from sherpa import embeddings
     embed_calls: list[int] = []
@@ -107,7 +107,7 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
         nc0, ec0 = _graph_counts(drv, W)
         assert nc0 >= 2 and ec0 >= 1   # 前提: 3プログラム・CALL 1本以上
 
-        doc_count0 = es_index.count(W)
+        doc_count0 = indices.count(W)
         assert doc_count0 and doc_count0 >= 2   # 前提: 削除後も0件にならない複数チャンク
         embed_calls.clear()   # 登録時の初回埋め込みは対象外（以降だけ「実呼び出し0回」を見る）
 
@@ -115,7 +115,7 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
         with drv.session() as s:
             s.run("MATCH (n) WHERE n.world_id=$w AND (n:Entity OR n:SherpaMeta) DETACH DELETE n", w=W)
         rid = store.start_ingest_run(W)["id"]
-        res = worker.sync(W, run_id=rid)
+        res = change_sync.sync(W, run_id=rid)
         assert res["changed"] is False and res["status"] == "unchanged"
         rec = store.get_latest_run_summary(W)
         assert rec["id"] == rid and rec["status"] == "auto_published"
@@ -125,7 +125,7 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
         with drv.session() as s:
             s.run("MATCH (m:SherpaMeta {world_id:$w}) SET m.schema_era=$old", w=W, old="stale-era-xyz")
         rid = store.start_ingest_run(W)["id"]
-        res = worker.sync(W, run_id=rid)
+        res = change_sync.sync(W, run_id=rid)
         assert res["changed"] is False
         rec = store.get_latest_run_summary(W)
         assert rec["id"] == rid and rec["status"] == "auto_published"
@@ -138,7 +138,7 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
         with drv.session() as s:
             s.run("MATCH (n:Entity {world_id:$w}) WITH n LIMIT 1 DETACH DELETE n", w=W)
         rid = store.start_ingest_run(W)["id"]
-        res = worker.sync(W, run_id=rid)
+        res = change_sync.sync(W, run_id=rid)
         assert res["changed"] is False
         rec = store.get_latest_run_summary(W)
         assert rec["id"] == rid and rec["status"] == "auto_published"
@@ -147,15 +147,15 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
         assert embed_calls == []   # グラフ修復は静的解析＋投入のみ＝埋め込みを一切呼ばない
 
         # --- ES: 文書を1件だけ消した状態から ---
-        hits = es_index._req("GET", f"/{es_index._index(W)}/_search?size=1")
+        hits = base._req("GET", f"/{base._index(W)}/_search?size=1")
         one_id = hits["hits"]["hits"][0]["_id"]
-        es_index._req("DELETE", f"/{es_index._index(W)}/_doc/{urllib.parse.quote(one_id, safe='')}?refresh=true")
-        assert es_index.count(W) == doc_count0 - 1
+        base._req("DELETE", f"/{base._index(W)}/_doc/{urllib.parse.quote(one_id, safe='')}?refresh=true")
+        assert indices.count(W) == doc_count0 - 1
 
         rid = store.start_ingest_run(W)["id"]
-        res = worker.sync(W, run_id=rid)
+        res = change_sync.sync(W, run_id=rid)
         assert res["changed"] is False
-        assert es_index.count(W) == doc_count0
+        assert indices.count(W) == doc_count0
         assert embed_calls == []   # 資料不変＝キャッシュ全ヒットで実埋め込み呼び出しは0回
 
         rec = store.get_latest_run_summary(W)
@@ -164,7 +164,7 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
         assert counts.get("reused_chunks", 0) > 0
         assert counts.get("embedded_chunks", 0) == 0
         # 不変分岐で ES を実際に張り直した run は、全段の経路と同じ形で
-        # extraction_snapshot.es にも reused/embedded が残る（routers/worlds.py の
+        # extraction_snapshot.es にも reused/embedded が残る（routers/world_admin/ の
         # stage_summary.es はこれをそのまま渡すだけ・web/ingest.js の表示元）。
         es_stage = (rec["extraction_snapshot"] or {}).get("es") or {}
         assert es_stage.get("reused", 0) > 0
@@ -175,36 +175,36 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
         # 失敗させる——bulk 本体（delete/create/_bulk）は成功するので件数は戻るが、スタンプが
         # 確定しないため needs_reindex は「要張り直し」のまま残るはず（content_sig と doc_count を
         # 同じ書き込みにまとめた契約の直接確認）。
-        current_sig, _ = worker.world_state(W)
-        hits2 = es_index._req("GET", f"/{es_index._index(W)}/_search?size=1")
+        current_sig, _ = full_run.world_state(W)
+        hits2 = base._req("GET", f"/{base._index(W)}/_search?size=1")
         two_id = hits2["hits"]["hits"][0]["_id"]
-        es_index._req("DELETE",
-                      f"/{es_index._index(W)}/_doc/{urllib.parse.quote(two_id, safe='')}?refresh=true")
-        assert es_index.count(W) == doc_count0 - 1
+        base._req("DELETE",
+                      f"/{base._index(W)}/_doc/{urllib.parse.quote(two_id, safe='')}?refresh=true")
+        assert indices.count(W) == doc_count0 - 1
 
-        orig_req = es_index._req
+        orig_req = base._req
 
         def _boom_on_mapping_put(method, path, *a, **kw):
             if method == "PUT" and path.endswith("/_mapping"):
                 raise RuntimeError("simulated ES mapping PUT failure")
             return orig_req(method, path, *a, **kw)
-        monkeypatch.setattr(es_index, "_req", _boom_on_mapping_put)
+        monkeypatch.setattr(base, "_req", _boom_on_mapping_put)
         rid = store.start_ingest_run(W)["id"]
-        res = worker.sync(W, run_id=rid)
-        monkeypatch.setattr(es_index, "_req", orig_req)   # 以降は正しい接続に戻す
+        res = change_sync.sync(W, run_id=rid)
+        monkeypatch.setattr(base, "_req", orig_req)   # 以降は正しい接続に戻す
         assert res["changed"] is False
-        assert es_index.count(W) == doc_count0            # bulk 本体は成功して件数は戻る
-        assert es_index.needs_reindex(W, current_sig) is True   # スタンプ確定は失敗＝要張り直しのまま
+        assert indices.count(W) == doc_count0            # bulk 本体は成功して件数は戻る
+        assert freshness.needs_reindex(W, current_sig) is True   # スタンプ確定は失敗＝要張り直しのまま
 
         rid = store.start_ingest_run(W)["id"]
-        res = worker.sync(W, run_id=rid)
+        res = change_sync.sync(W, run_id=rid)
         assert res["changed"] is False
-        assert es_index.count(W) == doc_count0
-        assert es_index.needs_reindex(W, current_sig) is False   # 今度はスタンプも確定し収束する
+        assert indices.count(W) == doc_count0
+        assert freshness.needs_reindex(W, current_sig) is False   # 今度はスタンプも確定し収束する
 
         # --- 受入4: 壊れていない状態で sync を2回呼んでも作り直さない（照合が安定・ループしない）---
         orig_load_world = world_neo4j.load_world
-        orig_index_world = es_index.index_world
+        orig_index_world = build.index_world
         rebuild_calls = {"graph": 0, "es": 0}
 
         def _counting_load_world(*a, **kw):
@@ -215,10 +215,10 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
             rebuild_calls["es"] += 1
             return orig_index_world(*a, **kw)
         monkeypatch.setattr(world_neo4j, "load_world", _counting_load_world)
-        monkeypatch.setattr(es_index, "index_world", _counting_index_world)
+        monkeypatch.setattr(build, "index_world", _counting_index_world)
         for _ in range(2):
             rid = store.start_ingest_run(W)["id"]
-            res = worker.sync(W, run_id=rid)
+            res = change_sync.sync(W, run_id=rid)
             assert res["changed"] is False
             rec = store.get_latest_run_summary(W)
             assert rec["id"] == rid and rec["status"] == "auto_published"
@@ -230,7 +230,7 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
 
 def test_sync_unchanged_reports_graph_repair_failed_when_neo4j_unreachable(monkeypatch):
     """受入 3: Neo4j に繋がらないとき、run は failed になり理由に graph_repair_failed が入る。
-    例外は worker.sync() の外へ漏れない。"""
+    例外は runs.change_sync.sync() の外へ漏れない。"""
     W = f"{TEST_WORLD_ID}-rr-fail"
     root = pathlib.Path(tempfile.mkdtemp())
     _mk_world(root)
@@ -247,7 +247,7 @@ def test_sync_unchanged_reports_graph_repair_failed_when_neo4j_unreachable(monke
         world_neo4j._env = lambda: {"uri": "bolt://127.0.0.1:1", "user": "neo4j", "pw": "x"}
         try:
             rid = store.start_ingest_run(W)["id"]
-            res = worker.sync(W, run_id=rid)   # 例外は外へ漏れない
+            res = change_sync.sync(W, run_id=rid)   # 例外は外へ漏れない
         finally:
             world_neo4j._env = orig_env
         assert res["changed"] is False

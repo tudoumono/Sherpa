@@ -1,0 +1,136 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "o/冊子.pdf",
+     "total_pages": 30,
+     "pages": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "path": "<BASE>/derived/rt-golden/rag/o/冊子.pdf.pages/p0001.a32e7e947981bb5a.d120.sheet-d8bb941cf6b3.v1.png",
+     "width": 520,
+     "height": 210,
+     "layout": {
+      "cols": 4,
+      "rows": 1,
+      "cell": [
+       120,
+       170
+      ]
+     },
+     "cells": [
+      {
+       "page": 1,
+       "col": 1,
+       "row": 1
+      },
+      {
+       "page": 2,
+       "col": 2,
+       "row": 1
+      },
+      {
+       "page": 3,
+       "col": 3,
+       "row": 1
+      },
+      {
+       "page": 4,
+       "col": 4,
+       "row": 1
+      }
+     ],
+     "cache": "miss",
+     "size_bytes": 1695,
+     "next": "この構成では画像を読めない。画像の中身は確かめられないと書き、文字層から推定して補わない",
+     "pages_remaining": 26,
+     "next_pages": "5-8"
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "o/冊子.pdf",
+     "total_pages": 30,
+     "pages": [
+      2,
+      3,
+      4,
+      5
+     ],
+     "path": "<BASE>/derived/rt-golden/rag/o/冊子.pdf.pages/p0002.a32e7e947981bb5a.d120.sheet-342d64e8dc22.v1.png",
+     "width": 520,
+     "height": 210,
+     "layout": {
+      "cols": 4,
+      "rows": 1,
+      "cell": [
+       120,
+       170
+      ]
+     },
+     "cells": [
+      {
+       "page": 2,
+       "col": 1,
+       "row": 1
+      },
+      {
+       "page": 3,
+       "col": 2,
+       "row": 1
+      },
+      {
+       "page": 4,
+       "col": 3,
+       "row": 1
+      },
+      {
+       "page": 5,
+       "col": 4,
+       "row": 1
+      }
+     ],
+     "cache": "miss",
+     "size_bytes": 1709,
+     "next": "この構成では画像を読めない。画像の中身は確かめられないと書き、文字層から推定して補わない",
+     "pages_remaining": 25,
+     "next_pages": "6-9",
+     "pages_capped": 4
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "proc",
+   "<PYTHON> -m sherpa.pdf_page_image sheet --fd <FD> --out <BASE>/derived/rt-golden/rag/o/冊子.pdf.pages/.tmp-<R>.png --pages 1,2,3,4 --cell-width 120 --sha16 a32e7e947981bb5a",
+   null
+  ],
+  [
+   "proc",
+   "<PYTHON> -m sherpa.pdf_page_image sheet --fd <FD> --out <BASE>/derived/rt-golden/rag/o/冊子.pdf.pages/.tmp-<R>.png --pages 2,3,4,5 --cell-width 120 --sha16 a32e7e947981bb5a",
+   null
+  ]
+ ],
+ "logs": []
+}

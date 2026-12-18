@@ -1,0 +1,153 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "deleted": 2
+   }
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "DELETE FROM announcements WHERE expire_at IS NOT NULL AND expire_at<=now() RETURNING id, author_uid, title, body, category, pinned, published, publish_at, expire_at, created_at, updated_at",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397248577
+   ]
+  ],
+  [
+   "sql",
+   "SELECT last_hash, cnt FROM audit_chain_head WHERE singleton",
+   null
+  ],
+  [
+   "sql",
+   "INSERT INTO audit_log (actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, prev_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id, actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, created_at",
+   [
+    "system:sweep",
+    "announcement.expired_deleted",
+    "announcement",
+    "announcement:7",
+    null,
+    "success",
+    null,
+    "info",
+    null,
+    null,
+    null,
+    null,
+    {
+     "$json": {
+      "title": "fake notice",
+      "category": "maintenance",
+      "publish_at": "2026-01-02T03:04:05+00:00",
+      "expire_at": "2026-01-02T03:04:05+00:00"
+     }
+    },
+    null,
+    null
+   ]
+  ],
+  [
+   "sql.raise",
+   "op"
+  ],
+  [
+   "pg.exit",
+   "rollback"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397248577
+   ]
+  ],
+  [
+   "sql",
+   "SELECT last_hash, cnt FROM audit_chain_head WHERE singleton",
+   null
+  ],
+  [
+   "sql",
+   "INSERT INTO audit_log (actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, prev_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id, actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, created_at",
+   [
+    "system:sweep",
+    "announcement.expired_deleted",
+    "announcement",
+    "announcement:8",
+    null,
+    "success",
+    null,
+    "info",
+    null,
+    null,
+    null,
+    null,
+    {
+     "$json": {
+      "title": "second",
+      "category": "maintenance",
+      "publish_at": null,
+      "expire_at": null
+     }
+    },
+    null,
+    null
+   ]
+  ],
+  [
+   "sql.raise",
+   "op"
+  ],
+  [
+   "pg.exit",
+   "rollback"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "sweep_expired_announcements: audit write failed id=7 (fail-open, delete kept): database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "sweep_expired_announcements: audit write failed id=8 (fail-open, delete kept): database unavailable (fake)"
+  ],
+  [
+   "INFO",
+   "sweep_expired_announcements: deleted=2"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

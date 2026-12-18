@@ -1,4 +1,4 @@
-"""`sherpa.deps` の Neo4j driver シングルトン化（性能台帳#17 QW2・DB 不要）。
+"""`sherpa.runtime_deps` の Neo4j driver シングルトン化（性能台帳#17 QW2・DB 不要）。
 
 以前は `neo4j_session()` の呼び出しごとに `GraphDatabase.driver()` を新規生成し `finally` で
 即 `close()` していた——driver 自体が内部にコネクションプールを持つため、リクエスト毎に
@@ -17,23 +17,23 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture(autouse=True)
 def _reset_neo4j_driver_singleton():
-    """本ファイルのテストがプロセス内シングルトン `deps._neo4j_driver` を汚染しないようにする。"""
-    from sherpa import deps
+    """本ファイルのテストがプロセス内シングルトン `runtime_deps._neo4j_driver` を汚染しないようにする。"""
+    from sherpa import runtime_deps
 
-    saved_drv = deps._neo4j_driver
-    saved_key = deps._neo4j_driver_key
-    deps._neo4j_driver = None
-    deps._neo4j_driver_key = None
+    saved_drv = runtime_deps._neo4j_driver
+    saved_key = runtime_deps._neo4j_driver_key
+    runtime_deps._neo4j_driver = None
+    runtime_deps._neo4j_driver_key = None
     try:
         yield
     finally:
-        if deps._neo4j_driver is not None and deps._neo4j_driver is not saved_drv:
+        if runtime_deps._neo4j_driver is not None and runtime_deps._neo4j_driver is not saved_drv:
             try:
-                deps._neo4j_driver.close()
+                runtime_deps._neo4j_driver.close()
             except Exception:
                 pass
-        deps._neo4j_driver = saved_drv
-        deps._neo4j_driver_key = saved_key
+        runtime_deps._neo4j_driver = saved_drv
+        runtime_deps._neo4j_driver_key = saved_key
 
 
 class _FakeSession:
@@ -73,14 +73,14 @@ def _install_fake_driver_factory(monkeypatch):
 
 
 def test_driver_is_singleton_when_config_unchanged(monkeypatch):
-    from sherpa import deps
+    from sherpa import runtime_deps
 
     created = _install_fake_driver_factory(monkeypatch)
-    monkeypatch.setattr(deps, "_neo4j_driver_config", lambda: ("bolt://x", "u", "p"))
+    monkeypatch.setattr(runtime_deps, "_neo4j_driver_config", lambda: ("bolt://x", "u", "p"))
 
-    d1 = deps._driver()
-    d2 = deps._driver()
-    d3 = deps._driver()
+    d1 = runtime_deps._driver()
+    d2 = runtime_deps._driver()
+    d3 = runtime_deps._driver()
 
     assert d1 is d2 is d3
     assert len(created) == 1
@@ -88,14 +88,14 @@ def test_driver_is_singleton_when_config_unchanged(monkeypatch):
 
 def test_driver_recreated_and_old_closed_on_config_change(monkeypatch):
     """世代キー（uri/user/password）が変わったら作り直し、旧 driver は close する。"""
-    from sherpa import deps
+    from sherpa import runtime_deps
 
     created = _install_fake_driver_factory(monkeypatch)
     configs = iter([("bolt://a", "u1", "p1"), ("bolt://b", "u2", "p2")])
-    monkeypatch.setattr(deps, "_neo4j_driver_config", lambda: next(configs))
+    monkeypatch.setattr(runtime_deps, "_neo4j_driver_config", lambda: next(configs))
 
-    d1 = deps._driver()
-    d2 = deps._driver()
+    d1 = runtime_deps._driver()
+    d2 = runtime_deps._driver()
 
     assert d1 is not d2
     assert d1.closed is True
@@ -108,38 +108,38 @@ def test_driver_recreated_and_old_closed_on_config_change(monkeypatch):
 def test_neo4j_session_does_not_close_driver_between_uses(monkeypatch):
     """以前は `neo4j_session()` の `finally` で毎回 `drv.close()` していた——プロセス内シングルトン化
     後は session だけを開閉し、driver（内部コネクションプール）はリクエスト間で使い回す。"""
-    from sherpa import deps
+    from sherpa import runtime_deps
 
     _install_fake_driver_factory(monkeypatch)
-    monkeypatch.setattr(deps, "_neo4j_driver_config", lambda: ("bolt://x", "u", "p"))
+    monkeypatch.setattr(runtime_deps, "_neo4j_driver_config", lambda: ("bolt://x", "u", "p"))
 
-    with deps.neo4j_session():
+    with runtime_deps.neo4j_session():
         pass
-    drv_after_first = deps._neo4j_driver
+    drv_after_first = runtime_deps._neo4j_driver
     assert drv_after_first is not None
     assert drv_after_first.closed is False
 
-    with deps.neo4j_session():
+    with runtime_deps.neo4j_session():
         pass
-    assert deps._neo4j_driver is drv_after_first   # 同一 driver を再利用（作り直していない）
+    assert runtime_deps._neo4j_driver is drv_after_first   # 同一 driver を再利用（作り直していない）
     assert drv_after_first.closed is False
 
 
 def test_close_neo4j_driver_resets_singleton_and_is_idempotent(monkeypatch):
-    from sherpa import deps
+    from sherpa import runtime_deps
 
     _install_fake_driver_factory(monkeypatch)
-    monkeypatch.setattr(deps, "_neo4j_driver_config", lambda: ("bolt://x", "u", "p"))
+    monkeypatch.setattr(runtime_deps, "_neo4j_driver_config", lambda: ("bolt://x", "u", "p"))
 
-    d1 = deps._driver()
-    deps.close_neo4j_driver()
+    d1 = runtime_deps._driver()
+    runtime_deps.close_neo4j_driver()
     assert d1.closed is True
-    assert deps._neo4j_driver is None
-    assert deps._neo4j_driver_key is None
+    assert runtime_deps._neo4j_driver is None
+    assert runtime_deps._neo4j_driver_key is None
 
-    deps.close_neo4j_driver()   # 未生成状態での二重呼び出しは安全（何もしない）
+    runtime_deps.close_neo4j_driver()   # 未生成状態での二重呼び出しは安全（何もしない）
     assert d1.closed is True
 
-    d2 = deps._driver()   # 明示クローズ後は新しい driver を遅延生成する
+    d2 = runtime_deps._driver()   # 明示クローズ後は新しい driver を遅延生成する
     assert d2 is not d1
     assert d2.closed is False

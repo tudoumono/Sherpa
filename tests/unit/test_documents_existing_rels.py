@@ -7,10 +7,11 @@ from __future__ import annotations
 import os
 
 import pytest
+from sherpa import scope_sel
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 os.environ.setdefault("SHERPA_DISABLE_EMBED", "1")
-from sherpa import documents, es_index, scope_infer, store, tool_dispatch, worlds  # noqa: E402
+from sherpa import documents, scope_infer, store, tool_dispatch, worlds; from sherpa.es import search  # noqa: E402
 from sherpa.ingest import importance  # noqa: E402
 from sherpa.store import worlds as worlds_store  # noqa: E402
 
@@ -93,12 +94,27 @@ def test_existing_rels_raises_when_deadline_already_past(tree):
 
 def test_es_search_keeps_only_existing_docs_without_walking(tree, monkeypatch):
     hits = [{"doc_id": r, "line": 1, "text": "t", "ext": ".md"} for r in ("a.md", "gone.md", "link.md", "dup/same.md")]
-    monkeypatch.setattr(es_index, "search", lambda w, q, scope_paths=None, k=20, layer=None, **kw: (list(hits), None))
+    monkeypatch.setattr(search, "search", lambda w, q, scope_paths=None, k=20, layer=None, **kw: (list(hits), None))
     monkeypatch.setattr(scope_infer, "safe_files", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("walk")))
-    res, _, _, _ = tool_dispatch.run_tool("es_search", {"query": "q"}, _W, None)
+    res, _, _, _ = tool_dispatch.run_tool("es_search", {"query": "q"}, _W, scope_sel.ALL)
     assert [h["doc_id"] for h in res["hits"]] == ["a.md", "dup/same.md"]
     assert res["excluded_hits"] == {"not_current": 2}
 
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root は権限を外したフォルダも読める")
+def test_es_search_tells_unreadable_hits_apart_from_gone_ones(tree, monkeypatch):
+    """ヒット先の原本を確かめられない（読めない）ものは、今は無いものと分けて数える。"""
+    hits = [{"doc_id": r, "line": 1, "text": "t", "ext": ".md"} for r in ("部署/年度/b.pdf", "gone.md")]
+    monkeypatch.setattr(search, "search", lambda w, q, scope_paths=None, k=20, layer=None, **kw: (list(hits), None))
+    locked = tree / "部署" / "年度"
+    locked.chmod(0)
+    try:
+        res, _, _, _ = tool_dispatch.run_tool("es_search", {"query": "q"}, _W, scope_sel.ALL)
+    finally:
+        locked.chmod(0o755)
+    assert res["hits"] == []
+    assert res["excluded_hits"] == {"not_current": 1, "unreadable": 1}
 
 def test_world_dir_reads_only_the_root_row(monkeypatch, tmp_path):
     root = tmp_path / "r"

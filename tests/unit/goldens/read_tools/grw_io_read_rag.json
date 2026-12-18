@@ -1,0 +1,61 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "m/後.md",
+     "path": "<BASE>/kb/rt-golden/m/後.md",
+     "ext": ".md",
+     "line": 2,
+     "span": [
+      1,
+      2
+     ],
+     "text": "# 後\nFIND-ME 後のファイル",
+     "match": "FIND-ME",
+     "char": 0
+    },
+    {
+     "doc_id": "m/資料.docx",
+     "path": "<BASE>/derived/rt-golden/rag/m/資料.docx.rag.md",
+     "ext": ".docx",
+     "line": 2,
+     "span": [
+      1,
+      3
+     ],
+     "text": "# 第1節\nFIND-ME 一つ目の節\ncccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "match": "FIND-ME",
+     "char": 0,
+     "file_truncated": true
+    }
+   ],
+   "truncated_docs": [
+    "m/資料.docx"
+   ],
+   "stats": {
+    "unreadable_files": 1
+   },
+   "clock": 18,
+   "events": [
+    "t*4",
+    "open kb:m/後.md",
+    "fstat kb:m/後.md",
+    "open kb:m/後.md",
+    "t*1",
+    "fstat kb:m/後.md",
+    "t*4",
+    "open derived:rag/m/資料.docx.rag.md",
+    "t*8",
+    "fault read 2",
+    "t*1"
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

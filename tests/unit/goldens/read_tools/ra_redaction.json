@@ -1,0 +1,68 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "docs/鍵つき.md",
+     "text": "3: [REDACTED]\n4: [REDACTED]\n5: [REDACTED]"
+    },
+    [
+     "docs/鍵つき.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "docs/鍵つき.md",
+     "text": "1: 前置き\n2: [REDACTED]\n3: [REDACTED]\n4: [REDACTED]\n5: [REDACTED]\n6: 後ろ password=[REDACTED] の行"
+    },
+    [
+     "docs/鍵つき.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "docs/鍵つき.md",
+     "start_line": 3,
+     "end_line": 6,
+     "total_lines": 6,
+     "text": "3: [REDACTED]\n4: [REDACTED]\n5: [REDACTED]\n6: 後ろ password=[REDACTED] の行"
+    },
+    [
+     "docs/鍵つき.md"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "doc_id": "docs/鍵つき.md",
+     "start_line": 4,
+     "end_line": 6,
+     "total_lines": 6,
+     "text": "4: [REDACTED]\n5: [REDACTED]\n6: 後ろ password=[REDACTED] の行"
+    },
+    [
+     "docs/鍵つき.md"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

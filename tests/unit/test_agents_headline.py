@@ -3,7 +3,7 @@
 Codex は調査中に「これから〜する」という進行形の作業宣言を agent_message として複数回出すことがあり、
 run が timeout/stop で途中終了すると **最後に届いた作業宣言**（実例:「…根拠の有無を切り分けます」）が
 env["headline"] になってしまう（結論でなく本文途中の一文が見出しに出る）。
-`_pick_codex_headline`/`_is_progress_only`/`_trim_trailing_progress` は LLM を使わず決定的に、
+`_pick_codex_headline`/`_is_progress_only`/`_split_trailing_progress` は LLM を使わず決定的に、
 結論を含む message を優先して選ぶ。実利用の実例文をテストデータに使う。
 """
 from __future__ import annotations
@@ -49,23 +49,23 @@ def test_progress_only_true_when_multiple_work_sentences():
     assert CONT._is_progress_only("税率の定義箇所を特定します。夜間バッチとの接続を確認します。")
 
 
-# ---- _trim_trailing_progress（単一段落の末尾作業宣言を落とす） ----
+# ---- _split_trailing_progress（単一段落の末尾作業宣言を落とす） ----
 
 def test_trim_trailing_progress_drops_only_trailing_work_sentences():
     txt = "税率テーブルは夜間バッチから参照されており、税率変更は波及します。次に具体的な項目を確認します。"
-    out = CONT._trim_trailing_progress(txt)
+    out = CONT._split_trailing_progress(txt)[0]
     assert "波及します" in out and "確認します" not in out
 
 
 def test_trim_trailing_progress_keeps_markdown_untouched():
     # 改行/箇条書きを含む場合は Markdown 構造を壊さないためそのまま返す（②の安全側）。
     md = "- 起点: 税率\n- 影響先: 夜間バッチ\n次に詳細を確認します。"
-    assert CONT._trim_trailing_progress(md) == md
+    assert CONT._split_trailing_progress(md)[0] == md
 
 
 def test_trim_trailing_progress_keeps_pure_conclusion():
     txt = "税率変更は夜間バッチに波及します。"
-    assert CONT._trim_trailing_progress(txt) == txt
+    assert CONT._split_trailing_progress(txt)[0] == txt
 
 
 # ---- _pick_codex_headline（複数 agent_message からの選択） ----

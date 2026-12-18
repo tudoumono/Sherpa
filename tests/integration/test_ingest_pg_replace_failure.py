@@ -1,11 +1,11 @@
 """R3-S1/S2: worker の PG replace / Neo4j load 失敗時の記録＋自己修復（要 Postgres＋Neo4j）。
 
-`sherpa.ingest.worker._run_locked` の PG replace（`store.replace_documents`）・Neo4j load
-（`world_neo4j.load_world`）ステップを fault injection で失敗させ、次を固定する:
+`sherpa.ingest.runs.full_run._run_locked` の PG の台帳の切り替え（`store.switch_ledger`・公開の窓の中）・Neo4j の書き込み
+（`world_neo4j.write_world`・公開の窓の前）ステップを fault injection で失敗させ、次を固定する:
   (a) 例外は握りつぶされず呼び出し元へ伝播する（API 側可視・従来どおり）。
   (b) `ingest_runs` に **best-effort** で failed（`degraded=True`・`stage="pg_replace"`）が記録される
       （データ起因失敗＝`store.finish_ingest_run` 自体は生きている時）。
-  (c) `worlds.last_sig` は**無効化**（`''`）される＝次回 sync が必ず「変更あり」と判定し続け、原因除去後の
+  (c) 窓の中の失敗では `worlds.last_sig` は**無効化**（`''`）される（窓の前の失敗では前回のまま）＝次回 sync が必ず「変更あり」と判定し続け、原因除去後の
       再同期で自己修復する（secRV 再RV・pre-invalidate 設計・2026-07-14。`_run_locked` は取り込み**開始前**
       にガード無しで `store.set_world_sig(world, "")` を呼ぶ＝fail-closed。旧実装は反映失敗のたび
       best-effort ヘルパで**後から**無効化していたが、ソース署名が不変のまま設定（アーム/VLM）だけ drift
@@ -29,8 +29,9 @@ import pytest
 from _world_setup import driver
 
 from sherpa import store, worlds
-from sherpa.ingest import worker
+from sherpa.ingest import source_scan; from sherpa.ingest.runs import change_sync, full_run
 from sherpa.store import documents as store_documents
+from sherpa.store import ledger_stage
 from sherpa.store import ingest as store_ingest
 
 W = "test_pg_replace_fault"
@@ -69,17 +70,17 @@ def test_pg_replace_failure_data_caused_is_recorded_and_self_heals():
 
         _mk(root, "案件A", "BARPROG")                          # 内容変更＝次回 sync が変更検知する
 
-        orig_replace = store.replace_documents
+        orig_replace = store.switch_ledger
 
-        def _boom(world, rows):
+        def _boom(world, **_kw):
             raise RuntimeError("duplicate key value violates unique constraint (fault injection)")
 
-        store.replace_documents = _boom
+        store.switch_ledger = _boom
         try:
             with pytest.raises(RuntimeError, match="fault injection"):
-                worker.sync(W)
+                change_sync.sync(W)
         finally:
-            store.replace_documents = orig_replace
+            store.switch_ledger = orig_replace
 
         assert store.get_world(W)["last_sig"] == ""             # last_sig 無効化（R3-S2・次回 sync を必ず再構築させる番兵）
         latest = store.list_ingest_runs(W)[0]                  # 最新 run
@@ -88,7 +89,7 @@ def test_pg_replace_failure_data_caused_is_recorded_and_self_heals():
         snap = latest["extraction_snapshot"]
         assert snap.get("degraded") is True and snap.get("stage") == "pg_replace"
 
-        res2 = worker.sync(W)                                  # 原因除去後の次回 sync＝自己修復
+        res2 = change_sync.sync(W)                                  # 原因除去後の次回 sync＝自己修復
         assert res2["changed"] is True
         assert res2["status"] in ("auto_published", "auto_published_with_flags")
         row2 = store.get_world(W)
@@ -101,8 +102,7 @@ def test_pg_replace_failure_data_caused_is_recorded_and_self_heals():
 
 def test_pg_replace_connection_failure_propagates_original_error_and_self_heals():
     """接続断（PG 全断想定・`_connect` を例外化）: 記録自体も失敗するが、二次例外に元の接続エラーが
-    隠されず伝播する。last_sig は無効化され（`store.set_world_sig` は `documents`/`ingest` とは別の
-    `worlds` サブモジュールの `_connect` を使うため、この fault injection の対象外＝patch されない）、
+    隠されず伝播する。台帳の下書き（公開の窓の前）で落ちるので last_sig は前回のまま残り、
     復旧後の次回 sync で自己修復する。
 
     RV（2026-07-14）: replace 側と failed-record 側で**別種の例外**を投げる。これにより
@@ -141,19 +141,19 @@ def test_pg_replace_connection_failure_propagates_original_error_and_self_heals(
                 raise RuntimeError("record-write-fault (secondary must NOT mask primary)")
             return orig_ingest_connect(*a, **k)
 
-        store_documents._connect = _boom_replace
+        store_documents._connect = ledger_stage._connect = _boom_replace
         store_ingest._connect = _boom_record                    # finish_ingest_run の best-effort 記録を別種例外で失敗させる
         try:
             # 伝播するのは **replace の OperationalError**（record の RuntimeError ではない）。
             with pytest.raises(psycopg.OperationalError, match="replace-fault"):
-                worker.sync(W)
+                change_sync.sync(W)
         finally:
-            store_documents._connect = orig_doc_connect
+            store_documents._connect = ledger_stage._connect = orig_doc_connect
             store_ingest._connect = orig_ingest_connect
 
-        assert store.get_world(W)["last_sig"] == ""             # last_sig 無効化（R3-S2）
+        assert store.get_world(W)["last_sig"] == sig0           # 台帳の下書きは公開の窓の前＝前回の署名のまま（原本が変わったので次回 sync が作り直す）
 
-        res2 = worker.sync(W)                                   # 復旧後の次回 sync＝自己修復
+        res2 = change_sync.sync(W)                                   # 復旧後の次回 sync＝自己修復
         assert res2["changed"] is True
         assert res2["status"] in ("auto_published", "auto_published_with_flags")
         assert store.get_world(W)["last_sig"] != sig0
@@ -163,11 +163,12 @@ def test_pg_replace_connection_failure_propagates_original_error_and_self_heals(
         _cleanup(root, drv)
 
 
-def test_neo4j_load_failure_invalidates_last_sig_and_self_heals():
-    """Codex finding #4: Neo4j load（`world_neo4j.load_world`）失敗経路も last_sig を無効化する。
+def test_neo4j_write_failure_keeps_last_sig_and_self_heals():
+    """Neo4j の書き込み（`world_neo4j.write_world`）は公開の窓の前の段なので、失敗しても何も公開せず last_sig は前回のまま
+    （原本が変わったので次回 sync は「変更あり」と判定する）。
 
     このパスは PG replace 失敗と違い**例外を伝播しない**（`_run_locked` 内で catch して
-    `status="failed"` を返すだけ）。`worker.sync` はそれをそのまま返す（raise しない）。"""
+    `status="failed"` を返すだけ）。`runs.change_sync.sync` はそれをそのまま返す（raise しない）。"""
     wid = W + "_neo4j"
     root = tempfile.mkdtemp()
     _mk(root, "案件N", "NEOFOO")
@@ -181,21 +182,21 @@ def test_neo4j_load_failure_invalidates_last_sig_and_self_heals():
         _mk(root, "案件N", "NEOBAR")                            # 内容変更＝次回 sync が変更検知する
 
         from sherpa.ingest import world_neo4j
-        orig_load = world_neo4j.load_world
+        orig_write = world_neo4j.write_world
 
         def _boom(*a, **k):
-            raise RuntimeError("neo4j load fault injection")
+            raise RuntimeError("neo4j write fault injection")
 
-        world_neo4j.load_world = _boom
+        world_neo4j.write_world = _boom
         try:
-            res = worker.sync(wid)                              # 例外は伝播しない＝status="failed" を返すだけ
+            res = change_sync.sync(wid)                              # 例外は伝播しない＝status="failed" を返すだけ
         finally:
-            world_neo4j.load_world = orig_load
+            world_neo4j.write_world = orig_write
 
         assert res["status"] == "failed"
-        assert store.get_world(wid)["last_sig"] == ""           # last_sig 無効化（旧実装は非更新のまま＝sig0 残存）
+        assert store.get_world(wid)["last_sig"] == sig0         # 公開の窓の前の失敗＝前回の署名のまま（何も公開していない）
 
-        res2 = worker.sync(wid)                                 # 復旧後の次回 sync＝自己修復
+        res2 = change_sync.sync(wid)                                 # 復旧後の次回 sync＝自己修復
         assert res2["changed"] is True
         assert res2["status"] in ("auto_published", "auto_published_with_flags")
         assert store.get_world(wid)["last_sig"] != ""
@@ -217,7 +218,7 @@ def test_unchanged_source_with_arm_drift_and_failed_run_forces_rebuild_next_sync
     """Codex finding #4 の核心再現: ソース内容は**不変**のまま、アーム構成 drift（`.arms_sig`
     マーカー不一致）で sync が再ビルドに入り、その最中に反映が失敗した場合。
 
-    `_build_derived`（`office_md.build_derived`）は失敗より**先に**派生 `.arms_sig` マーカーを
+    `_build_derived`（`derived.publish.build_derived`）は失敗より**先に**派生 `.arms_sig` マーカーを
     現構成へ書き直してしまう。旧実装は失敗時に last_sig を触らないため、次回 sync は
     `prev == sig`（内容不変）**かつ** `_derived_stale() == False`（marker はもう drift していない）で
     `unchanged` 扱いになり、失敗した反映（Neo4j/PG が旧のまま）が恒久的に直らなかった。
@@ -237,24 +238,24 @@ def test_unchanged_source_with_arm_drift_and_failed_run_forces_rebuild_next_sync
         assert marker.is_file(), "register で派生MDビルドが marker を書くはず"
         marker.write_text("arms=bogus;pdf=none;legacy=none;md=none;vlm=none", encoding="utf-8")  # drift を演出
 
-        orig_replace = store.replace_documents
+        orig_replace = store.switch_ledger
 
-        def _boom(world, rows):
+        def _boom(world, **_kw):
             raise RuntimeError("fault injection (arm-drift rebuild fails)")
 
-        store.replace_documents = _boom
+        store.switch_ledger = _boom
         try:
             with pytest.raises(RuntimeError, match="fault injection"):
-                worker.sync(wid)                                # ソース不変・drift のみ検知して再構築 → 失敗
+                change_sync.sync(wid)                                # ソース不変・drift のみ検知して再構築 → 失敗
         finally:
-            store.replace_documents = orig_replace
+            store.switch_ledger = orig_replace
 
         assert store.get_world(wid)["last_sig"] == ""           # last_sig 無効化（旧実装は sig0 のまま残り穴になった）
         # _build_derived は失敗前に marker を現構成へ更新済み＝drift はもう検知されない（バグの前提を確認）
-        from sherpa.ingest import office_md
-        assert office_md.arms_sig_drift(worlds.derived_md_dir(wid)) is False
+        from sherpa.ingest.derived import arms_state
+        assert arms_state.arms_sig_drift(worlds.derived_md_dir(wid)) is False
 
-        res2 = worker.sync(wid)                                 # ソースは相変わらず不変。旧実装だと unchanged のまま直らなかった
+        res2 = change_sync.sync(wid)                                 # ソースは相変わらず不変。旧実装だと unchanged のまま直らなかった
         assert res2["changed"] is True, res2
         assert res2["status"] in ("auto_published", "auto_published_with_flags")
         assert store.get_world(wid)["last_sig"] == sig0          # 内容が不変なので正しい sig（=sig0）に復帰
@@ -273,7 +274,7 @@ def test_unchanged_source_with_arm_drift_and_failed_run_forces_rebuild_next_sync
 def test_run_locked_pre_invalidate_failure_is_fail_closed_before_build_derived():
     """secRV 再RV #4（fail-closed）: `_run_locked` 冒頭の pre-invalidate
     （`store.set_world_sig(world, "")`）が失敗（PG 断）したら、`_build_derived`
-    （`office_md.build_derived`＝派生 `.arms_sig` マーカー先行更新）に**到達せず**例外がそのまま伝播する。
+    （`derived.publish.build_derived`＝派生 `.arms_sig` マーカー先行更新）に**到達せず**例外がそのまま伝播する。
 
     PG に無効化すら書けない状態で反映を始めない＝まだ何も壊れていない時点で失敗が可視化される
     （registry 行の last_sig は旧のまま無傷）。"""
@@ -289,8 +290,8 @@ def test_run_locked_pre_invalidate_failure_is_fail_closed_before_build_derived()
 
         _mk(root, "案件P", "PREBAR")                            # 内容変更＝次回 sync が変更検知する
 
-        from sherpa.ingest import office_md
-        orig_build_derived = office_md.build_derived
+        from sherpa.ingest.derived import publish
+        orig_build_derived = publish.build_derived
         build_calls = {"n": 0}
 
         def _track_build_derived(*a, **k):
@@ -302,19 +303,19 @@ def test_run_locked_pre_invalidate_failure_is_fail_closed_before_build_derived()
         def _boom_set_sig(world, sig, manifest=None):
             raise psycopg.OperationalError("set_world_sig fault (pre-invalidate, PG断)")
 
-        office_md.build_derived = _track_build_derived
+        publish.build_derived = _track_build_derived
         store.set_world_sig = _boom_set_sig
         try:
             with pytest.raises(psycopg.OperationalError, match="pre-invalidate"):
-                worker.sync(wid)
+                change_sync.sync(wid)
         finally:
-            office_md.build_derived = orig_build_derived
+            publish.build_derived = orig_build_derived
             store.set_world_sig = orig_set_sig
 
         assert build_calls["n"] == 0                            # _build_derived（マーカー更新）に未到達
         assert store.get_world(wid)["last_sig"] == sig0          # 無効化が失敗＝last_sig は旧のまま（何も壊れていない）
 
-        res2 = worker.sync(wid)                                 # 復旧後の次回 sync＝内容変更を正常に検知・反映
+        res2 = change_sync.sync(wid)                                 # 復旧後の次回 sync＝内容変更を正常に検知・反映
         assert res2["changed"] is True
         assert res2["status"] in ("auto_published", "auto_published_with_flags")
         names = {d["name"] for d in store.list_documents(wid)}
@@ -332,7 +333,7 @@ def test_run_locked_pre_invalidate_failure_is_fail_closed_before_build_derived()
 
 
 def test_run_direct_call_confirms_last_sig_on_success():
-    """secRV 再RV（成功パス）: 直接 `worker.run()` を呼ぶ経路（`worlds.register()`/`worker.sync()` の
+    """secRV 再RV（成功パス）: 直接 `runs.full_run.run()` を呼ぶ経路（`worlds.register()`/`runs.change_sync.sync()` の
     自前 `set_world_sig` を経由しない最小経路）でも、成功時に last_sig が pre-scan 署名へ確定する
     （新挙動＝改善）。旧実装は `run()` 単体では last_sig を一切更新せず、呼び出し元
     （`sync()`/`register()`）の成功時上書きに依存していた（`routers/worlds.py` の direct `run()`/
@@ -345,11 +346,11 @@ def test_run_direct_call_confirms_last_sig_on_success():
         store.upsert_world(wid, str(pathlib.Path(root).resolve()))   # register() を経由しない最小 bind
         assert store.get_world(wid)["last_sig"] is None              # まだ何も取り込んでいない
 
-        r = worker.run(wid, created_by="admin")                      # 直接 run()（register/sync の自前 set は経由しない）
+        r = full_run.run(wid, created_by="admin")                      # 直接 run()（register/sync の自前 set は経由しない）
         assert r["status"] in ("auto_published", "auto_published_with_flags")
 
         row = store.get_world(wid)
-        expected_sig = worker.world_signature(wid)
+        expected_sig = source_scan.world_signature(wid)
         assert row["last_sig"] == expected_sig
         assert row["last_sig"] != ""
     finally:

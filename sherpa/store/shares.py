@@ -12,7 +12,7 @@ from psycopg.types.json import Json
 
 from urllib.parse import parse_qs, urlsplit
 
-from .. import answer_shape
+from .. import answer_kinds, answer_shape
 from .. import citations as citations_mod
 from .. import stop_kind as stop_kind_mod
 from ..ingest import importance
@@ -21,7 +21,7 @@ from .conversations import (
 )
 from .db import _connect, _ensure
 from .feedback import get_feedback_by_message_ids_for_user
-from .usage import _USAGE_LIMIT_BOOL_FIELDS, _USAGE_LIMIT_INT_FIELDS
+from .usage_agg import vocab
 
 
 def _share_lock_key(share_id) -> int:
@@ -134,9 +134,9 @@ def _strip_shared_message(m: dict) -> dict:
     """
     out = {**m, "route": None, "trace": None}
     a = out.get("answer")
-    # usage・usage_sub・usage_subs・codex_usage_total・tool_use・call_stats も内部情報として受領共有では伏せる。
+    # usage・usage_sub・usage_subs・codex_usage_total・tool_use・call_stats・citations（取得の記録と本文の印）も内部情報として受領共有では伏せる。
     _drop = ("question", "route", "trace", "usage", "usage_sub", "usage_subs", "codex_usage_total",
-             "trimmed", "tool_use", "call_stats")
+             "trimmed", "tool_use", "call_stats") + answer_shape.INTERNAL_ANSWER_KEYS
     if isinstance(a, dict):
         needs_copy = any(k in a for k in _drop)
         # 通常の受領共有は元会話の answer をそのまま読むため、`sources[]`・`data.citations[]`・Evidence Packet の `source_path`/`matched_doc_ids` から重要度設定ファイルへの参照をここでも落とす。
@@ -196,15 +196,17 @@ def get_conversation_for_read(uid, cid) -> dict | None:
                 c, uid, conv["share_id"], conv["source_conversation_id"])
             if status is not None:
                 return {"conversation": conv, "messages": [], "share_status": status}
+        # 守ること: 受領共有は個人の行を本文と同じ 1 つの文で除く。
+        personal_cond = " AND personal IS NOT TRUE" if conv["origin"] == "received_share" else ""
         msgs = c.execute(
             "SELECT id, role, content, lens, route, trace, answer, created_at FROM messages "
-            "WHERE conversation_id=%s ORDER BY id", (msg_src,)).fetchall()
+            f"WHERE conversation_id=%s{personal_cond} ORDER BY id", (msg_src,)).fetchall()
     # フィードバック取得は自前で別の `_connect()` を取るため、with ブロックを抜けて 1 本目の接続を返却してから呼ぶ。
     # 読者（uid）自身のフィードバックだけを assistant メッセージに同梱する（受領共有の閲覧者には所有者の分が出ない）。
     fb_map = get_feedback_by_message_ids_for_user(
         [m["id"] for m in msgs if m["role"] == "assistant"], uid)
     # `route`/`trace` と同様、キーは常に存在し無ければ null。
-    msgs = [{**m, "feedback": fb_map.get(m["id"])} for m in msgs]
+    msgs = [answer_shape.drop_internal_answer({**m, "feedback": fb_map.get(m["id"])}) for m in msgs]
     if conv["origin"] == "received_share":
         # 受領共有は答え/出典だけ見せる。route/trace と確認カード（answer.question）は内部情報を含むため常に落とす。
         msgs = [_strip_shared_message(m) for m in msgs]
@@ -217,7 +219,8 @@ _REDACTED_TEXT = "（個人ファイルを参照した回答のため、共有�
 _REDACTED_FILES_TEXT = "（ファイルを作成した回答のため、共有では非表示にしています）"
 _REDACTED_TEXTS = (_REDACTED_TEXT, _REDACTED_FILES_TEXT)
 _SANITIZED_TITLE = "共有用（サニタイズ済み会話）"
-_SHARE_SAFE_LENS = ("investigate", "qa", "impact", "troubleshoot", "chat", "clarify", "author")
+_SHARE_SAFE_LENS = answer_kinds.names(
+    "shareable", order=("investigate", "qa", "impact", "troubleshoot", "chat", "clarify", "author"))
 
 
 _EVIDENCE_PACKET_STR_FIELDS = ("task_id", "investigation_status", "summary", "stop_reason", "next_action")
@@ -492,7 +495,6 @@ def _safe_download_url(url, doc_id, world) -> str | None:
     """出典の原本ダウンロードリンクを、`/documents/download?world=…&rel=<doc_id>` の形に限って通す（それ以外の URL・別資料を指すリンクは落とす）。取得側のエンドポイントが利用者ごとに権限・秘匿を再判定する。リンクの world は回答の `scope.world` と一致するものだけ（別の資料フォルダの文書を指すリンク・world 不明は落とす）。"""
     if not isinstance(url, str) or not isinstance(doc_id, str) or not isinstance(world, str) or not world:
         return None
-        return None
     parts = urlsplit(url)
     if parts.scheme or parts.netloc or parts.path != "/documents/download":
         return None
@@ -503,22 +505,19 @@ def _safe_download_url(url, doc_id, world) -> str | None:
 
 
 _RETRY_LABEL_MAX = 200
-_RETRY_DEPTHS = ("quick", "standard", "deep", "max")
 
 
 def _safe_retry_hint(h) -> dict | None:
-    """続きのボタン 1 件（`chat_service._retry_hints`／resume が作る既知の 5 種）を、種類ごとの既知の形だけで再構築する。形が合わなければ None。"""
+    """続きのボタン 1 件（`chat_finalize._retry_hints`／resume が作る既知の 4 種）を、種類ごとの既知の形だけで再構築する。形が合わなければ None（古い回答の深さの案内も）。"""
     if not isinstance(h, dict) or not isinstance(h.get("label"), str) or not h["label"].strip():
         return None
     kind, act = h.get("kind"), h.get("action")
     if not isinstance(act, dict):
         return None
-    if kind == "scope" and act == {"scope_paths": []}:
-        action = {"scope_paths": []}
+    if kind == "scope" and act == {"scope_all": True}:
+        action = {"scope_all": True}
     elif kind == "layer" and set(act) == {"layer"} and act["layer"] in ("both", "docs", "code"):
         action = {"layer": act["layer"]}
-    elif kind == "depth" and set(act) == {"depth_profile"} and act["depth_profile"] in _RETRY_DEPTHS:
-        action = {"depth_profile": act["depth_profile"]}
     elif (kind == "tools" and set(act) == {"tools"} and isinstance(act["tools"], dict)
           and all(isinstance(k, str) and isinstance(v, bool) for k, v in act["tools"].items())):
         action = {"tools": dict(act["tools"])}
@@ -530,7 +529,7 @@ def _safe_retry_hint(h) -> dict | None:
 
 
 # 打ち切りの旗（利用統計の 12 項目＋調べた範囲の組み立てが読む 3 項目）。値は非負整数か真偽だけ通す。
-_SHARE_LIMIT_KEYS = frozenset(_USAGE_LIMIT_INT_FIELDS + _USAGE_LIMIT_BOOL_FIELDS
+_SHARE_LIMIT_KEYS = frozenset(vocab._USAGE_LIMIT_INT_FIELDS + vocab._USAGE_LIMIT_BOOL_FIELDS
                               + ("wall_clock_hit", "ledger_incomplete", "claims_unmatched"))
 
 
@@ -646,7 +645,7 @@ def _create_sanitized_snapshot_tx(c, owner_uid: str, source_cid: int) -> int | N
         (owner_uid, conv["version"], _SANITIZED_TITLE, source_cid)).fetchone()
     new_cid = new["id"]
     msgs = c.execute(
-        "SELECT role, content, lens, answer, personal FROM messages "
+        "SELECT role, content, lens, answer, personal, sent_to FROM messages "
         "WHERE conversation_id=%s ORDER BY id", (source_cid,)).fetchall()
     # taint 判定は `conversations.py::is_personal_tainted` に集約する。
     def _tainted(m):
@@ -671,10 +670,10 @@ def _create_sanitized_snapshot_tx(c, owner_uid: str, source_cid: int) -> int | N
             answer = _safe_share_answer(m["answer"])
             lens = m["lens"] if m["lens"] in _SHARE_SAFE_LENS else None
         c.execute(
-            "INSERT INTO messages (conversation_id, role, content, lens, route, trace, answer, personal) "
-            "VALUES (%s,%s,%s,%s,NULL,NULL,%s,FALSE)",  # route/trace は常に落とす。
+            "INSERT INTO messages (conversation_id, role, content, lens, route, trace, answer, personal, sent_to) "
+            "VALUES (%s,%s,%s,%s,NULL,NULL,%s,FALSE,%s)",  # route/trace は常に落とす。送り先の印は写す。
             (new_cid, m["role"], content, lens,
-             Json(answer) if answer is not None else None))
+             Json(answer) if answer is not None else None, m["sent_to"]))
     return new_cid
 
 
@@ -882,12 +881,15 @@ def fork_received_share(uid, wid, *, ip_hash=None, user_agent=None) -> int:
             (uid, conv["version"], _fork_title(conv, got["messages"]), conv["share_id"], conv["shared_by_user_id"])
         ).fetchone()
         new_cid = new["id"]
+        ids = [m["id"] for m in got["messages"] if m.get("id") is not None]
+        sent_to = {r["id"]: r["sent_to"] for r in c.execute(
+            "SELECT id, sent_to FROM messages WHERE id = ANY(%s)", (ids,)).fetchall()} if ids else {}
         for m in got["messages"]:
             c.execute(
-                "INSERT INTO messages (conversation_id, role, content, lens, route, trace, answer, personal) "
-                "VALUES (%s,%s,%s,%s,NULL,NULL,%s,FALSE)",  # route/trace は常に NULL・personal=FALSE。
+                "INSERT INTO messages (conversation_id, role, content, lens, route, trace, answer, personal, sent_to) "
+                "VALUES (%s,%s,%s,%s,NULL,NULL,%s,FALSE,%s)",  # route/trace は常に NULL・personal=FALSE。送り先の印は写す。
                 (new_cid, m["role"], m["content"], m.get("lens"),
-                 Json(m["answer"]) if m.get("answer") is not None else None))
+                 Json(m["answer"]) if m.get("answer") is not None else None, sent_to.get(m.get("id"))))
         _facade._audit_insert(
             c, uid, "share.forked", "share",
             f"share:{conv['share_id']}" if conv.get("share_id") is not None else None,

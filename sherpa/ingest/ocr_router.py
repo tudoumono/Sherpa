@@ -2,6 +2,7 @@
 
 OCR は実行せず、画像の意味も推定しない。Evidence 上のラスタ要素と hash 照合済み asset inventory だけを入力に、
 全候補を ``selected`` / ``excluded`` / ``failed_binding`` へ分類する。
+EMF・WMF の中身・短い辺が 32 画素未満の画像・隠れた画像は読まない。
 PDF の page render は、利用可能な埋込画像も現行 text layer も無い page だけに限る。
 設計: docs/design/rag.md「OCR（非同期・隔離ワーカー）」
 """
@@ -10,25 +11,33 @@ from __future__ import annotations
 import hashlib
 import json
 import mimetypes
-import os
 import re
-import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
-from . import evidence_ir, metafile_text
+from . import evidence_ir, metafile_text, ocr_location
+from .. import json_io
+from ..canonical_json import canonical_json, stable_id as _stable_id
+from ..file_hash import sha256_hex
 
 
 OCR_ROUTE_SCHEMA_VERSION = "ocr-route-manifest-v1"
-OCR_ROUTER_PROFILE = "evidence-raster-router-v6"
+OCR_ROUTER_PROFILE = "evidence-raster-router-v10"
 OCR_ROUTE_SIG_MARKER = ".ocr_route_sig"
+# 仕事は priority の高い順に取られる。スキャンのページ（文字の層が無いページの画像・ページの描画）は、貼られた画像より先に読む。
+RASTER_PRIORITY_MAX = 100
+SCAN_PAGE_PRIORITY = 200
+MIN_SHORT_SIDE = 32                           # 実際に使う画素の短い辺がこれ未満の画像は読まない
 ROUTE_STATUSES = frozenset({"selected", "excluded", "failed_binding"})
 RASTER_ELEMENT_TYPES = frozenset({"picture", "image_xobject", "image", "standalone_image", "image_fill"})
 RASTER_ASSET_ROLES = frozenset({"picture_content", "shape_fill"})
 UNSUPPORTED_IMAGE_FORMAT = "unsupported_image_format"
 METAFILE_EXPANDED = "metafile_expanded"
-METAFILE_RENDERED = "metafile_rendered"
+METAFILE_NOT_OCR = "metafile_not_ocr"
+SMALL_IMAGE = "small_image"
+HIDDEN_IMAGE = "hidden_image"
+SCAN_PAGE_IMAGE = "scan_page_image"
 METAFILE_RENDER_UNAVAILABLE = "metafile_render_unavailable"
 METAFILE_RENDER_FAILED = "metafile_render_failed"
 METAFILE_RENDER_PENDING = "metafile_render_pending"
@@ -107,6 +116,9 @@ class OCRRouteDecision:
     pixel_size: list[int] | None = None
     page_render: dict[str, Any] | None = None
     detail: dict[str, Any] | None = None
+    # 読む画像（selected）だけに入れる。場所はシートとセル範囲・ページ・スライド・近くの段落（`ocr_location.locate`）
+    location: dict[str, Any] | None = None
+    document_kind: str | None = None
 
 
 @dataclass
@@ -119,10 +131,6 @@ class OCRRouteManifest:
     route_manifest_hash: str
 
 
-def _canonical(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-
-
 def ocr_route_sig_value() -> str:
     """OCR route の決定規則を generation へ刻む content-addressed 署名。
 
@@ -133,7 +141,7 @@ def ocr_route_sig_value() -> str:
         "router_profile": OCR_ROUTER_PROFILE,
         "page_render_profile": PAGE_RENDER_PROFILE,
     }
-    return "sha256:" + hashlib.sha256(_canonical(payload).encode("utf-8")).hexdigest()
+    return "sha256:" + hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
 
 
 def ocr_route_sig_drift(derived_md_dir: str | Path) -> bool:
@@ -163,19 +171,6 @@ def _safe_relative(value: str) -> str:
     return path.as_posix()
 
 
-def _stable_id(prefix: str, *parts: Any) -> str:
-    digest = hashlib.sha256(_canonical(parts).encode("utf-8")).hexdigest()[:24]
-    return f"{prefix}:{digest}"
-
-
-def _file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _child_parent_hash(relative: str) -> str | None:
     """``_metafile/{親のsha256}/{連番}.png`` の形なら親の hash（``sha256:`` 付き）を返す。"""
     parts = PurePosixPath(relative).parts
@@ -201,7 +196,7 @@ def inventory_assets(root: str | Path) -> list[AssetBinding]:
             continue
         if path.name.endswith(metafile_text.RENDER_STATE_SUFFIX) and path.parent.name == metafile_text.CHILD_DIR:
             continue                       # 全体描画の記録（資産ではない）
-        digest = _file_sha256(path)
+        digest = sha256_hex(path)
         relative = _safe_relative(path.relative_to(asset_root).as_posix())
         with path.open("rb") as stream:
             head = stream.read(_MAGIC_HEAD_BYTES)
@@ -227,29 +222,21 @@ def _manifest_payload(manifest: OCRRouteManifest) -> dict[str, Any]:
 
 
 def content_hash(manifest: OCRRouteManifest) -> str:
-    return "sha256:" + hashlib.sha256(_canonical(_manifest_payload(manifest)).encode("utf-8")).hexdigest()
+    return "sha256:" + hashlib.sha256(canonical_json(_manifest_payload(manifest)).encode("utf-8")).hexdigest()
 
 
-def _priority(element: evidence_ir.EvidenceElement) -> int:
-    priority = 100
-    size = element.extension.get("pixel_size")
-    if isinstance(size, list) and len(size) == 2 and all(isinstance(value, int) for value in size) \
-            and min(size) < 32:
-        priority -= 30
-    if element.visibility == "hidden":
-        priority -= 20
-    return max(1, priority)
-
-
-def _has_current_text(ir: evidence_ir.EvidenceIR, page: int) -> bool:
+def _pages_with_current_text(ir: evidence_ir.EvidenceIR) -> set[int]:
+    """現行の文字の層（隠れておらず・回答に使え・空でない文字）を持つ PDF のページ番号の集合。"""
+    pages: set[int] = set()
     for element in ir.elements:
-        if element.locator.page != page or element.type not in {"text_object", "positioned_text", "cell"}:
+        page = element.locator.page
+        if not isinstance(page, int) or element.type not in {"text_object", "positioned_text", "cell"}:
             continue
         if (element.visibility != "hidden"
                 and element.extension.get("use_for_current_answer") is not False
                 and isinstance(element.value, str) and element.value.strip()):
-            return True
-    return False
+            pages.add(page)
+    return pages
 
 
 def _raster_candidates(element: evidence_ir.EvidenceElement) -> list[dict[str, Any]]:
@@ -300,14 +287,10 @@ def render_unavailable(decision: OCRRouteDecision) -> bool:
     return (decision.detail or {}).get("message") == METAFILE_RENDER_UNAVAILABLE_MESSAGE
 
 
-def build_manifest(
-    ir: evidence_ir.EvidenceIR,
-    *,
-    source_rel_path: str,
+def _normalize_bindings(
     assets: Iterable[AssetBinding],
-) -> OCRRouteManifest:
-    """Evidenceと検証済みasset bindingから副作用なしでroute manifestを作る。"""
-    source_rel = _safe_relative(source_rel_path)
+) -> tuple[dict[str, AssetBinding], dict[str, dict[str, AssetBinding]]]:
+    """資産の一覧を hash で引ける形にそろえる（同じ hash は相対パスの辞書順で最初のもの・メタファイルの子は親の hash ごと）。"""
     bindings: dict[str, AssetBinding] = {}
     children: dict[str, dict[str, AssetBinding]] = {}
     for binding in assets:
@@ -328,113 +311,152 @@ def build_manifest(
         existing = bindings.get(digest)
         if existing is None or normalized.relative_path < existing.relative_path:
             bindings[digest] = normalized
+    return bindings, children
 
-    decisions: list[OCRRouteDecision] = []
-    selected_images_by_page: set[int] = set()
-    raster_elements = sorted(
-        (item for item in ir.elements if _raster_candidates(item)),
-        key=lambda item: (item.locator.part, item.order, item.element_id),
+
+def _candidate_detail(element: evidence_ir.EvidenceElement, candidate: dict[str, Any]) -> dict[str, Any]:
+    """候補 1 つの決定に添える detail（要素の種類・資産の役割と番号・PDF のページ（物理・1 始まり）・空でない関係の情報）。"""
+    detail = {
+        "element_type": element.type,
+        "asset_role": candidate.get("asset_role"),
+        "asset_index": candidate.get("asset_index", 0),
+    }
+    if isinstance(element.locator.page, int):
+        detail["page"] = element.locator.page
+    for key in (
+        "relationship_id", "relationship_attribute", "relationship_type", "target_mode",
+        "external_target_sha256", "binding_status", "vml_element",
+    ):
+        value = candidate.get(key)
+        if value not in (None, ""):
+            detail[key] = value
+    return detail
+
+
+def _metafile_decisions(
+    ir: evidence_ir.EvidenceIR,
+    element: evidence_ir.EvidenceElement,
+    binding: AssetBinding,
+    embedded: list[AssetBinding],
+    route_id: str,
+    detail: dict[str, Any],
+    asset_index: Any,
+) -> list[OCRRouteDecision]:
+    """メタファイルは OCR へ回さない決定の列。親は「展開済み」、中のビットマップと全体描画（子 PNG）は「OCR の対象外」。
+
+    図の中の文字は ``metafile_text`` が XML・図の記録から取る。全体描画の状態は親の detail に残す。
+    """
+    _, render_extra = _render_outcome(binding)
+    decisions = [OCRRouteDecision(
+        route_input_id=route_id, target_evidence_id=element.element_id, input_kind="asset",
+        status="excluded", reason_code=METAFILE_EXPANDED, priority=0,
+        asset_sha256=binding.asset_sha256, asset_rel_path=binding.relative_path,
+        media_type=binding.media_type,
+        detail={**detail, "child_asset_sha256s": [item.asset_sha256 for item in embedded],
+                **render_extra},
+    )]
+    for child in embedded:
+        child_detail = {
+            **detail,
+            "parent_route_input_id": route_id,
+            "parent_asset_sha256": binding.asset_sha256,
+            "parent_asset_rel_path": binding.relative_path,
+        }
+        decisions.append(OCRRouteDecision(
+            route_input_id=_stable_id(
+                "ocr-input", ir.source.content_hash, element.element_id, "asset",
+                child.asset_sha256, asset_index, "metafile_child", binding.asset_sha256,
+            ),
+            target_evidence_id=element.element_id, input_kind="asset",
+            status="excluded", reason_code=METAFILE_NOT_OCR,
+            priority=0, asset_sha256=child.asset_sha256,
+            asset_rel_path=child.relative_path, media_type=child.media_type,
+            pixel_size=child.pixel_size, detail=child_detail,
+        ))
+    return decisions
+
+
+def _asset_decisions(
+    ir: evidence_ir.EvidenceIR,
+    element: evidence_ir.EvidenceElement,
+    candidate: dict[str, Any],
+    bindings: dict[str, AssetBinding],
+    children: dict[str, dict[str, AssetBinding]],
+    text_pages: set[int],
+) -> tuple[list[OCRRouteDecision], bool]:
+    """ラスタ候補 1 つの決定の列と、OCR の入力に画像を選んだか（ページ描画を外す材料）を返す。
+
+    選ぶ画像の優先度は、文字の層が無い PDF のページの画像（スキャン）が ``SCAN_PAGE_PRIORITY``、それ以外が
+    ``RASTER_PRIORITY_MAX``。メタファイルの中身・小さい画像・隠れた画像は選ばない。
+    """
+    raw_hash = candidate.get("asset_sha256")
+    asset_index = candidate.get("asset_index", 0)
+    route_id = _stable_id(
+        "ocr-input", ir.source.content_hash, element.element_id, "asset", raw_hash, asset_index,
     )
-    for element in raster_elements:
-        for candidate in _raster_candidates(element):
-            raw_hash = candidate.get("asset_sha256")
-            asset_index = candidate.get("asset_index", 0)
-            asset_role = candidate.get("asset_role")
-            route_id = _stable_id(
-                "ocr-input", ir.source.content_hash, element.element_id, "asset", raw_hash, asset_index,
-            )
-            detail = {
-                "element_type": element.type,
-                "asset_role": asset_role,
-                "asset_index": asset_index,
-            }
-            for key in (
-                "relationship_id", "relationship_attribute", "relationship_type", "target_mode",
-                "external_target_sha256", "binding_status", "vml_element",
-            ):
-                value = candidate.get(key)
-                if value not in (None, ""):
-                    detail[key] = value
-            if not isinstance(raw_hash, str) or _SHA256_RE.fullmatch(raw_hash.strip().lower()) is None:
-                reason = (
-                    "external_asset_not_fetched"
-                    if candidate.get("binding_status") == "external_reference"
-                    else "evidence_asset_hash_missing"
-                )
-                decisions.append(OCRRouteDecision(
-                    route_input_id=route_id, target_evidence_id=element.element_id, input_kind="asset",
-                    status="failed_binding", reason_code=reason, priority=_priority(element),
-                    detail=detail,
-                ))
-                continue
-            digest = _hex_digest(raw_hash)
-            binding = bindings.get(digest)
-            if binding is None:
-                decisions.append(OCRRouteDecision(
-                    route_input_id=route_id, target_evidence_id=element.element_id, input_kind="asset",
-                    status="failed_binding", reason_code="verified_asset_not_found", priority=_priority(element),
-                    asset_sha256=f"sha256:{digest}", detail=detail,
-                ))
-                continue
-            if not binding.is_readable_raster():
-                embedded = [children[digest][key] for key in sorted(children.get(digest, {}))]
-                if embedded:
-                    # メタファイル自体は OCR へ回さず、中のビットマップ（子 PNG）を入力に選ぶ（親は「展開済み」）。
-                    # 全体描画が済んでいない場合は、その状態を親の detail に残す。
-                    _, render_extra = _render_outcome(binding)
-                    decisions.append(OCRRouteDecision(
-                        route_input_id=route_id, target_evidence_id=element.element_id, input_kind="asset",
-                        status="excluded", reason_code=METAFILE_EXPANDED, priority=0,
-                        asset_sha256=binding.asset_sha256, asset_rel_path=binding.relative_path,
-                        media_type=binding.media_type,
-                        detail={**detail, "child_asset_sha256s": [item.asset_sha256 for item in embedded],
-                                **render_extra},
-                    ))
-                    for child in embedded:
-                        child_detail = {
-                            **detail,
-                            "parent_route_input_id": route_id,
-                            "parent_asset_sha256": binding.asset_sha256,
-                            "parent_asset_rel_path": binding.relative_path,
-                        }
-                        decisions.append(OCRRouteDecision(
-                            route_input_id=_stable_id(
-                                "ocr-input", ir.source.content_hash, element.element_id, "asset",
-                                child.asset_sha256, asset_index, "metafile_child", binding.asset_sha256,
-                            ),
-                            target_evidence_id=element.element_id, input_kind="asset",
-                            status="selected",
-                            reason_code=(
-                                METAFILE_RENDERED if PurePosixPath(child.relative_path).name == metafile_text.RENDER_NAME
-                                else "metafile_embedded_bitmap"),
-                            priority=_priority(element), asset_sha256=child.asset_sha256,
-                            asset_rel_path=child.relative_path, media_type=child.media_type,
-                            pixel_size=child.pixel_size, detail=child_detail,
-                        ))
-                        if isinstance(element.locator.page, int):
-                            selected_images_by_page.add(element.locator.page)
-                    continue
-                reason, extra = _render_outcome(binding)
-                decisions.append(OCRRouteDecision(
-                    route_input_id=route_id, target_evidence_id=element.element_id, input_kind="asset",
-                    status="excluded", reason_code=reason, priority=0,
-                    asset_sha256=binding.asset_sha256, asset_rel_path=binding.relative_path,
-                    media_type=binding.media_type, detail={**detail, **extra},
-                ))
-                continue
-            pixel_size = candidate.get("pixel_size")
-            if not (isinstance(pixel_size, list) and len(pixel_size) == 2):
-                pixel_size = binding.pixel_size
-            decisions.append(OCRRouteDecision(
-                route_input_id=route_id, target_evidence_id=element.element_id, input_kind="asset",
-                status="selected", reason_code="evidence_raster_asset", priority=_priority(element),
-                asset_sha256=binding.asset_sha256, asset_rel_path=binding.relative_path,
-                media_type=binding.media_type, pixel_size=pixel_size, detail=detail,
-            ))
-            if isinstance(element.locator.page, int):
-                selected_images_by_page.add(element.locator.page)
+    detail = _candidate_detail(element, candidate)
+    if not isinstance(raw_hash, str) or _SHA256_RE.fullmatch(raw_hash.strip().lower()) is None:
+        reason = (
+            "external_asset_not_fetched"
+            if candidate.get("binding_status") == "external_reference"
+            else "evidence_asset_hash_missing"
+        )
+        return [OCRRouteDecision(
+            route_input_id=route_id, target_evidence_id=element.element_id, input_kind="asset",
+            status="failed_binding", reason_code=reason, priority=RASTER_PRIORITY_MAX,
+            detail=detail,
+        )], False
+    digest = _hex_digest(raw_hash)
+    binding = bindings.get(digest)
+    if binding is None:
+        return [OCRRouteDecision(
+            route_input_id=route_id, target_evidence_id=element.element_id, input_kind="asset",
+            status="failed_binding", reason_code="verified_asset_not_found", priority=RASTER_PRIORITY_MAX,
+            asset_sha256=f"sha256:{digest}", detail=detail,
+        )], False
+    if not binding.is_readable_raster():
+        embedded = [children[digest][key] for key in sorted(children.get(digest, {}))]
+        if embedded:
+            return _metafile_decisions(ir, element, binding, embedded, route_id, detail, asset_index), False
+        reason, extra = _render_outcome(binding)
+        return [OCRRouteDecision(
+            route_input_id=route_id, target_evidence_id=element.element_id, input_kind="asset",
+            status="excluded", reason_code=reason, priority=0,
+            asset_sha256=binding.asset_sha256, asset_rel_path=binding.relative_path,
+            media_type=binding.media_type, detail={**detail, **extra},
+        )], False
+    pixel_size = candidate.get("pixel_size")
+    if not (isinstance(pixel_size, list) and len(pixel_size) == 2):
+        pixel_size = binding.pixel_size
+    reason, priority, status = "evidence_raster_asset", RASTER_PRIORITY_MAX, "selected"
+    page = element.locator.page
+    short_side = _short_side(pixel_size)
+    if short_side is not None and short_side < MIN_SHORT_SIDE:
+        status, reason, priority = "excluded", SMALL_IMAGE, 0
+    elif element.visibility == "hidden":
+        status, reason, priority = "excluded", HIDDEN_IMAGE, 0
+    elif isinstance(page, int) and page not in text_pages:
+        reason, priority = SCAN_PAGE_IMAGE, SCAN_PAGE_PRIORITY
+    return [OCRRouteDecision(
+        route_input_id=route_id, target_evidence_id=element.element_id, input_kind="asset",
+        status=status, reason_code=reason, priority=priority,
+        asset_sha256=binding.asset_sha256, asset_rel_path=binding.relative_path,
+        media_type=binding.media_type, pixel_size=pixel_size, detail=detail,
+    )], status == "selected"
 
-    # PDF page renderは常に候補として分類する。選択は画像/text layerのどちらも利用不能なpageだけ。
+
+def _short_side(size: Any) -> int | None:
+    """画素の大きさ ``[幅, 高さ]`` の短い辺。大きさが分からなければ None。"""
+    if isinstance(size, list) and len(size) == 2 and all(isinstance(v, int) and not isinstance(v, bool) for v in size):
+        return min(size)
+    return None
+
+
+def _page_render_decisions(
+    ir: evidence_ir.EvidenceIR, source_rel: str, selected_images_by_page: set[int], text_pages: set[int],
+) -> list[OCRRouteDecision]:
+    """PDF のページ描画の決定の列。常に候補として分類し、選ぶのは画像も現行の文字の層も使えないページだけ。"""
+    decisions: list[OCRRouteDecision] = []
     pages = sorted(
         (item for item in ir.elements if item.type == "page" and isinstance(item.locator.page, int)),
         key=lambda item: (item.locator.page or 0, item.element_id),
@@ -445,16 +467,62 @@ def build_manifest(
         render_profile = {**PAGE_RENDER_PROFILE, "page_1_based": page}
         if page in selected_images_by_page:
             status, reason = "excluded", "usable_page_image_present"
-        elif _has_current_text(ir, page):
+        elif page in text_pages:
             status, reason = "excluded", "current_text_layer_present"
         else:
             status, reason = "selected", "scan_page_render_fallback"
         decisions.append(OCRRouteDecision(
             route_input_id=route_id, target_evidence_id=page_element.element_id, input_kind="page_render",
-            status=status, reason_code=reason, priority=90 if status == "selected" else 0,
+            status=status, reason_code=reason, priority=SCAN_PAGE_PRIORITY if status == "selected" else 0,
             media_type="image/png", page_render=render_profile,
             detail={"page": page, "source_rel_path": source_rel},
         ))
+    return decisions
+
+
+def _with_locations(
+    ir: evidence_ir.EvidenceIR, decisions: list[OCRRouteDecision], text_pages: set[int],
+) -> list[OCRRouteDecision]:
+    """読む画像の決定に、画像の場所と文書の種別を入れる。"""
+    kind = ocr_location.document_kind(ir, text_pages)
+    elements = {item.element_id: item for item in ir.elements}
+    paragraphs = ocr_location.paragraph_index(ir)
+    return [
+        replace(item, location=ocr_location.locate(
+            elements.get(item.target_evidence_id), text_pages=text_pages, paragraphs=paragraphs) or None,
+            document_kind=kind)
+        if item.status == "selected" else item
+        for item in decisions
+    ]
+
+
+def build_manifest(
+    ir: evidence_ir.EvidenceIR,
+    *,
+    source_rel_path: str,
+    assets: Iterable[AssetBinding],
+) -> OCRRouteManifest:
+    """Evidenceと検証済みasset bindingから副作用なしでroute manifestを作る。"""
+    # ① 資産をそろえる ② ラスタ候補ごとに決める ③ ページ描画を決める ④ 並べて検証する
+    source_rel = _safe_relative(source_rel_path)
+    bindings, children = _normalize_bindings(assets)
+
+    decisions: list[OCRRouteDecision] = []
+    selected_images_by_page: set[int] = set()
+    text_pages = _pages_with_current_text(ir)
+    raster_elements = sorted(
+        (item for item in ir.elements if _raster_candidates(item)),
+        key=lambda item: (item.locator.part, item.order, item.element_id),
+    )
+    for element in raster_elements:
+        for candidate in _raster_candidates(element):
+            made, selected = _asset_decisions(ir, element, candidate, bindings, children, text_pages)
+            decisions.extend(made)
+            if selected and isinstance(element.locator.page, int):
+                selected_images_by_page.add(element.locator.page)
+
+    decisions.extend(_page_render_decisions(ir, source_rel, selected_images_by_page, text_pages))
+    decisions = _with_locations(ir, decisions, text_pages)
 
     decisions.sort(key=lambda item: (item.target_evidence_id, item.input_kind, item.route_input_id))
     manifest = OCRRouteManifest(
@@ -518,7 +586,7 @@ def to_json_str(manifest: OCRRouteManifest) -> str:
     errors = validation_errors(manifest)
     if errors:
         raise ValueError("invalid OCR route manifest: " + ",".join(errors))
-    return _canonical(asdict(manifest)) + "\n"
+    return canonical_json(asdict(manifest)) + "\n"
 
 
 def from_json_str(raw: str, *, ir: evidence_ir.EvidenceIR | None = None) -> OCRRouteManifest:
@@ -541,16 +609,4 @@ def from_json_str(raw: str, *, ir: evidence_ir.EvidenceIR | None = None) -> OCRR
 
 
 def write_json_atomic(path: str | Path, manifest: OCRRouteManifest) -> Path:
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(f"{target.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
-    try:
-        with temporary.open("w", encoding="utf-8", newline="") as stream:
-            stream.write(to_json_str(manifest))
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, target)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
-    return target
+    return json_io.write_text_atomic_durable(path, to_json_str(manifest))

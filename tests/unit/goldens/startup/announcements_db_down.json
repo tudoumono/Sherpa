@@ -1,0 +1,25 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "skipped": "db_unreachable"
+   }
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "sweep_expired_announcements: DB unreachable, skipping: database unavailable (fake)"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

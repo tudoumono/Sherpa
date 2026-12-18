@@ -1,4 +1,4 @@
-"""Office→決定的MD 変換（office_md）の単体テスト（OOXML 直パース・DB不要）。
+"""Office→決定的MD 変換（部品 derived）の単体テスト（OOXML 直パース・DB不要）。
 
 docx/pptx は最小 OOXML を zip で組み、xlsx は openpyxl で実ファイルを作る。PDF/旧形式/壊れファイルは
 None（未対応）であることも確認する。
@@ -15,7 +15,8 @@ import pytest
 from pypdf import PdfWriter
 
 from sherpa import json_io
-from sherpa.ingest import office_md
+from sherpa.ingest.derived import pdf_md, guards, sigs, convert, arms_state, publish, refresh, human_refresh, conv_cache, base
+from tests._replace_row import offline_row
 
 _DOCX_XML = """<?xml version="1.0"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -98,9 +99,9 @@ def _dirs(tmp_path):
 def pdf_stub(monkeypatch):
     """PDF バックエンド/ページ抽出を差し替える（`pdf_stub(backend, pages)`・後始末は monkeypatch）。"""
     def apply(backend, pages=None):
-        monkeypatch.setattr(office_md, "_pdf_backend", lambda: backend)
+        monkeypatch.setattr(arms_state, "_pdf_backend", lambda: backend)
         if pages is not None:
-            monkeypatch.setattr(office_md, "_pdf_pages", lambda p: pages)
+            monkeypatch.setattr(pdf_md, "_pdf_pages", lambda p: pages)
     return apply
 
 
@@ -116,7 +117,7 @@ def _notice_meta(der, rel, reason):
 def test_docx_to_md_heading_body_table(tmp_path):
     p = tmp_path / "a.docx"
     _zip(p, {"word/document.xml": _DOCX_XML})
-    md = office_md.to_markdown(p)
+    md = convert.to_markdown(p)
     assert md is not None
     assert "# タイトル見出し" in md and "本文テキストABC" in md and "| セル1 | セル2 |" in md
 
@@ -125,7 +126,7 @@ def test_docx_to_md_merged_cells_and_nested_table(tmp_path):
     """row_span/column_span を値の継続セルへ複製し、ネスト表はパイプ表の直後に小見出し付きで続ける。"""
     p = tmp_path / "merged.docx"
     _zip(p, {"word/document.xml": _DOCX_MERGED_NESTED_XML})
-    md = office_md.to_markdown(p)
+    md = convert.to_markdown(p)
     assert md is not None
     assert "| 見出し結合 | 見出し結合 |" in md           # gridSpan=2
     assert "| 縦結合 | 値2 |" in md and "| 縦結合 | 値3 |" in md     # vMerge 継続セルへ起点の値を複製
@@ -136,7 +137,7 @@ def test_docx_to_md_merged_cells_and_nested_table(tmp_path):
 def test_pptx_to_md_slide_text(tmp_path):
     p = tmp_path / "a.pptx"
     _zip(p, {"ppt/slides/slide1.xml": _PPTX_SLIDE})
-    md = office_md.to_markdown(p)
+    md = convert.to_markdown(p)
     assert md is not None and "## スライド 1" in md and "スライド本文XYZ" in md
 
 
@@ -149,7 +150,7 @@ def test_xlsx_to_md_values(tmp_path):
     ws["A1"], ws["B1"] = "項目", "値"
     ws["A2"], ws["B2"] = "売上", "消費税率10%"
     wb.save(p)
-    md = office_md.to_markdown(p)
+    md = convert.to_markdown(p)
     assert md is not None
     assert "## シート「シート1」" in md and "### A1:B2" in md
     assert "| 項目 | 値 |" in md and "| 売上 | 消費税率10% |" in md
@@ -167,7 +168,7 @@ def test_xlsx_to_md_merged_cell_and_multiple_regions(tmp_path):
     ws["D1"], ws["E1"] = "甲", "乙"                    # 列 C を空けて別の連結成分にする
     ws["D2"], ws["E2"] = "丙", "丁"
     wb.save(p)
-    md = office_md.to_markdown(p)
+    md = convert.to_markdown(p)
     assert md is not None and "## シート「台帳」" in md
     assert "### A1:B2" in md and "### D1:E2" in md
     assert "| 見出し結合 | 見出し結合 |" in md and "| 行 | 値 |" in md
@@ -178,16 +179,16 @@ def test_xlsx_to_md_merged_cell_and_multiple_regions(tmp_path):
 def test_unsupported_and_broken_return_none(tmp_path):
     pdf = tmp_path / "a.pdf"
     pdf.write_bytes(b"%PDF-1.4 dummy")
-    assert office_md.to_markdown(pdf) is None
+    assert convert.to_markdown(pdf) is None
     bad = tmp_path / "b.docx"
     bad.write_bytes(b"not a zip")
-    assert office_md.to_markdown(bad) is None
+    assert convert.to_markdown(bad) is None
 
 
 # ---- PDF（テキスト層）: バックエンド未導入でも配線・整形をスタブで検証 ----
 
 def test_pdf_normalize_deterministic():
-    n = office_md._normalize_pdf_text
+    n = pdf_md._normalize_pdf_text
     assert n("a  \n\n\n b \r\nc") == "a\n\n b\nc"     # 行末空白除去・連続空行→1・CRLF正規化
     assert n("   ") == "" and n("") == ""
 
@@ -195,29 +196,29 @@ def test_pdf_normalize_deterministic():
 def test_pdf_md_assembly_stubbed(pdf_stub):
     """PDF は H2 の対象外のまま据え置く。バイト完全一致で固定する。"""
     pdf_stub("pypdf", ["ページ1の本文  ", "", "  二枚目\nの本文 "])      # 2枚目は空
-    assert office_md.to_markdown(pathlib.Path("x.pdf")) == "## ページ 1\n\nページ1の本文\n\n## ページ 3\n\n二枚目\nの本文"
+    assert convert.to_markdown(pathlib.Path("x.pdf")) == "## ページ 1\n\nページ1の本文\n\n## ページ 3\n\n二枚目\nの本文"
 
 
 def test_pdf_all_empty_returns_none_stubbed(pdf_stub):
     pdf_stub("pypdf", ["", "   ", "\f"])                         # スキャン画像/暗号化＝本文ゼロ
-    assert office_md.to_markdown(pathlib.Path("x.pdf")) is None
+    assert convert.to_markdown(pathlib.Path("x.pdf")) is None
 
 
 def test_convertible_exts_tracks_backend(pdf_stub):
     pdf_stub(None)
-    assert ".pdf" not in office_md.convertible_exts() and not office_md.pdf_available()
+    assert ".pdf" not in arms_state.convertible_exts() and not arms_state.pdf_available()
     pdf_stub("pypdf")
-    assert ".pdf" in office_md.convertible_exts() and office_md.pdf_available()
+    assert ".pdf" in arms_state.convertible_exts() and arms_state.pdf_available()
 
 
 def test_build_derived_pdf_buckets(tmp_path, pdf_stub):
     src, der = _dirs(tmp_path)
     _blank_pdf(src / "doc.pdf")
     pdf_stub(None)
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["unsupported"] == 1 and rep["converted"] == 0
     pdf_stub("pypdf", ["税率10%の説明"])
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["converted"] == 1 and rep["unsupported"] == 0
     assert "税率10%" in (der / "doc.pdf.md").read_text(encoding="utf-8")
 
@@ -229,7 +230,7 @@ def test_build_derived_reports_actual_candidate_progress(tmp_path, pdf_stub):
     (src / "broken.docx").write_bytes(b"not a zip")
     pdf_stub(None)
     observed: list[tuple[int, int]] = []
-    office_md.build_derived(src, der, progress=lambda processed, total: observed.append((processed, total)))
+    publish.build_derived(src, der, progress=lambda processed, total: observed.append((processed, total)), row=offline_row("w"))
     assert observed[0] == (0, 2) and observed[-1] == (2, 2)
     assert [processed for processed, _total in observed] == [0, 1, 2]
 
@@ -243,16 +244,16 @@ def test_sensitive_docx_name_has_no_derived_and_never_flags_drift_or_missing(tmp
     src, der = _dirs(tmp_path)
     _zip(src / "id_rsa.docx", {"word/document.xml": _DOCX_XML})
     _zip(src / "normal.docx", {"word/document.xml": _DOCX_XML})
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["converted"] == 1                       # normal.docx のみ
     assert not (der / "id_rsa.docx.md").exists() and (der / "normal.docx.md").exists()
     assert "タイトル見出し" in (der / "normal.docx.md").read_text(encoding="utf-8")
     assert not (der.parent / "ir" / "id_rsa.docx.derived.json").exists()
     assert (der.parent / "ir" / "normal.docx.derived.json").exists()
     for _ in range(2):
-        assert office_md.rag_sidecars_missing(src, der) is False
-        assert office_md.human_md_sig_drift(src, der) is False
-        office_md.build_derived(src, der)
+        assert refresh.rag_sidecars_missing(src, der) is False
+        assert human_refresh.human_md_sig_drift(src, der) is False
+        publish.build_derived(src, der, row=offline_row("w"))
 
 
 def test_refresh_evidence_ir_skips_sensitive_original_name(tmp_path, pdf_stub):
@@ -263,7 +264,7 @@ def test_refresh_evidence_ir_skips_sensitive_original_name(tmp_path, pdf_stub):
     _blank_pdf(src / "id_rsa.pdf")
     _blank_pdf(src / "note.pdf")
     pdf_stub("pypdf", ["秘密の本文テキスト"])
-    rep = office_md.refresh_evidence_ir(src, der)
+    rep = refresh.refresh_evidence_ir(src, der, row=offline_row("w"))
     assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0
     assert rep["evidence_ir_generated"] == 1 and rep["rag_generated"] == 1     # note.pdf のみ
     for p in ("ir/id_rsa.pdf.evidence.json", "rag/id_rsa.pdf.rag.md", "ir/id_rsa.pdf.derived.json"):
@@ -277,14 +278,14 @@ def test_refresh_rag_skips_sensitive_original_with_stale_evidence_json(tmp_path)
     src, der = _dirs(tmp_path)
     _zip(src / "id_rsa.docx", {"word/document.xml": _DOCX_XML})
     _zip(src / "normal.docx", {"word/document.xml": _DOCX_XML})
-    office_md.build_derived(src, der)
+    publish.build_derived(src, der, row=offline_row("w"))
     ir_dir, rag_dir = der.parent / "ir", der.parent / "rag"
     assert not (ir_dir / "id_rsa.docx.evidence.json").exists()
     shutil.copyfile(ir_dir / "normal.docx.evidence.json", ir_dir / "id_rsa.docx.evidence.json")
     shutil.copyfile(rag_dir / "normal.docx.rag.md", rag_dir / "id_rsa.docx.rag.md")
     shutil.copyfile(rag_dir / "normal.docx.rag_chunks.jsonl", rag_dir / "id_rsa.docx.rag_chunks.jsonl")
 
-    rep = office_md.refresh_rag(src, der)
+    rep = refresh.refresh_rag(src, der, row=offline_row("w"))
     assert rep["rag_failed"] == 0 and rep["rag_generated"] == 1                # normal.docx のみ
     assert not (rag_dir / "id_rsa.docx.rag.md").exists() and not (rag_dir / "id_rsa.docx.rag_chunks.jsonl").exists()
     assert (rag_dir / "normal.docx.rag.md").exists()
@@ -296,7 +297,7 @@ def test_refresh_human_md_skips_sensitive_original_name(tmp_path):
     der.mkdir()
     _xlsx(src / "id_rsa.xlsx", A1="秘密の値")
     _xlsx(src / "a.xlsx", A1="通常の値")
-    rep = office_md.refresh_human_md(src, der)
+    rep = human_refresh.refresh_human_md(src, der, row=offline_row("w"))
     assert rep["human_md_generated"] == 1 and rep["human_md_failed"] == 0      # a.xlsx のみ
     assert not (der / "id_rsa.xlsx.md").exists() and not (der.parent / "ir" / "id_rsa.xlsx.derived.json").exists()
     assert (der / "a.xlsx.md").exists()
@@ -310,7 +311,7 @@ def test_refresh_document_ir_skips_sensitive_original_name(tmp_path):
     _xlsx(src / "a.xlsx", A1="通常の値")
     (der / "id_rsa.xlsx.md").write_text("stale leftover", encoding="utf-8")
     (der / "a.xlsx.md").write_text("placeholder", encoding="utf-8")
-    rep = office_md.refresh_document_ir(src, der)
+    rep = refresh.refresh_document_ir(src, der, row=offline_row("w"))
     assert rep["document_ir_failed"] == 0 and rep["document_ir_generated"] == 1    # a.xlsx のみ
     assert not (der.parent / "ir" / "id_rsa.xlsx.document.json").exists()
     assert not (der.parent / "ir" / "a.xlsx.document.json").exists()          # 構築できるかを確かめるだけで書かない
@@ -325,10 +326,10 @@ def test_refresh_document_ir_skips_sensitive_original_name(tmp_path):
 ])
 def test_check_partial_extraction_size_ratio(tmp_path, size, md, expected):
     rp = tmp_path / "x.docx"
-    n = office_md._PARTIAL_SIZE_MIN_SOURCE_BYTES + 1 if size == "big" else 100
+    n = convert._PARTIAL_SIZE_MIN_SOURCE_BYTES + 1 if size == "big" else 100
     rp.write_bytes(b"x" * n)
     out: list[dict] = []
-    office_md._check_partial_extraction(rp, md, "x.docx", None, out)
+    convert._check_partial_extraction(rp, md, "x.docx", None, out)
     assert out == ([{"doc": "x.docx", "basis": "size_ratio", "source_bytes": n, "md_bytes": len(md.encode("utf-8"))}]
                    if expected == "flag" else [])
 
@@ -337,14 +338,14 @@ def test_check_partial_extraction_truncated_sheet_does_not_hide_other_sheet_susp
     """1シートの自己申告打切り（`truncated`）は `size_ratio` 判定だけを省略し、別シートの
     `partial_extraction_suspected` 走査は継続する。"""
     rp = tmp_path / "big.xlsx"
-    rp.write_bytes(b"x" * (office_md._PARTIAL_SIZE_MIN_SOURCE_BYTES + 1))
+    rp.write_bytes(b"x" * (convert._PARTIAL_SIZE_MIN_SOURCE_BYTES + 1))
     document = SimpleNamespace(elements=[
         SimpleNamespace(type="sheet", source_map={"sheet": "A", "truncated": True}),
         SimpleNamespace(type="sheet", source_map={"sheet": "B", "partial_extraction_suspected": True,
                                                    "declared_rows": 100, "extracted_rows": 1}),
     ])
     out: list[dict] = []
-    office_md._check_partial_extraction(rp, "少しだけ", "big.xlsx", document, out)
+    convert._check_partial_extraction(rp, "少しだけ", "big.xlsx", document, out)
     assert out == [{"doc": "big.xlsx", "basis": "xlsx_row_ratio", "declared_rows": 100, "extracted_rows": 1}]
 
 
@@ -355,12 +356,12 @@ def test_build_derived_broken_docx_notice_is_listed_and_does_not_block_ir_sig(tm
     知らせの文書の失敗は失敗の一覧で管理し、`.document_ir_sig` は刻む（次の更新が全件の作り直しにならない）。"""
     src, der = _dirs(tmp_path)
     (src / "broken.docx").write_bytes(b"not a zip")
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["failed"] == 1 and rep["document_ir_failed"] >= 1
     assert any(f["doc"] == "broken.docx" and f["reason"].startswith("document_ir_failed:")
                for f in rep["document_ir_failures"])
     _notice_meta(der, "broken.docx", "source_parse_failed")
-    assert office_md.document_ir_sig_drift(der) is False
+    assert sigs.document_ir_sig_drift(der) is False
 
 
 def test_build_derived_docx_without_body_element_publishes_failed_notice(tmp_path):
@@ -368,7 +369,7 @@ def test_build_derived_docx_without_body_element_publishes_failed_notice(tmp_pat
     failed notice を発行する（さもないと `{rel}.md` が書かれず文書が台帳・grep から消える）。"""
     src, der = _dirs(tmp_path)
     _zip(src / "nobody.docx", {"word/document.xml": '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"></w:document>'})
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["document_ir_failed"] >= 1
     assert any(f["doc"] == "nobody.docx" and f["reason"] == "document_ir_failed:malformed_structure"
                for f in rep["document_ir_failures"])
@@ -381,13 +382,13 @@ def test_build_derived_docx_without_body_element_publishes_failed_notice(tmp_pat
 # 入口ガード（MEM-1/MEM-2）: 上限超過は変換を試みず failed notice。上限未満の他ファイルは巻き込まれない。
 def _guard_size(monkeypatch, src, tmp_path):
     p = _xlsx(src / "big.xlsx", A1="値")
-    monkeypatch.setattr(office_md, "_OFFICE_FILE_CAP_BYTES", p.stat().st_size - 1)
+    monkeypatch.setattr(guards, "_OFFICE_FILE_CAP_BYTES", p.stat().st_size - 1)
     return "big.xlsx", "size_exceeded"
 
 
 def _guard_cells(monkeypatch, src, tmp_path):
     _xlsx(src / "wide.xlsx", A1="値", J20="値")                      # dimension は A1:J20（200セル）
-    monkeypatch.setattr(office_md, "_XLSX_CELL_CAP", 100)
+    monkeypatch.setattr(guards, "_XLSX_CELL_CAP", 100)
     return "wide.xlsx", "cell_count_exceeded"
 
 
@@ -395,9 +396,9 @@ def _guard_uncompressed(monkeypatch, src, tmp_path):
     padded = _DOCX_XML.replace("本文テキストABC", "本文テキストABC" + "パディング" * 2000)
     _zip(src / "huge.docx", {"word/document.xml": padded})
     _zip(src / "normal.docx", {"word/document.xml": _DOCX_XML})
-    cap = (office_md._office_uncompressed_total_bytes(src / "normal.docx")
-           + office_md._office_uncompressed_total_bytes(src / "huge.docx")) // 2
-    monkeypatch.setattr(office_md, "_OFFICE_UNCOMPRESSED_CAP_BYTES", cap)
+    cap = (guards._office_uncompressed_total_bytes(src / "normal.docx")
+           + guards._office_uncompressed_total_bytes(src / "huge.docx")) // 2
+    monkeypatch.setattr(guards, "_OFFICE_UNCOMPRESSED_CAP_BYTES", cap)
     return "huge.docx", "uncompressed_size_exceeded"
 
 
@@ -405,34 +406,34 @@ def _guard_cells_no_dimension(monkeypatch, src, tmp_path):
     """`<dimension>` 欠落は「見積不能」であって「安全」ではない——`<c ` の実数をストリーミングで数えて検出する。"""
     cells = "".join(f'<c r="A{i + 1}" t="inlineStr"><is><t>v</t></is></c>' for i in range(50))
     _zip(src / "no_dim_wide.xlsx", {"xl/worksheets/sheet1.xml": _SHEET.format(cells=cells)})
-    assert office_md._xlsx_estimated_cell_count(src / "no_dim_wide.xlsx") is None
-    monkeypatch.setattr(office_md, "_XLSX_CELL_CAP", 10)
+    assert guards._xlsx_estimated_cell_count(src / "no_dim_wide.xlsx") is None
+    monkeypatch.setattr(guards, "_XLSX_CELL_CAP", 10)
     return "no_dim_wide.xlsx", "cell_count_exceeded"
 
 
 def _legacy_materialized(monkeypatch, src, tmp_path, name, ext, write):
     """旧形式（原本は小さい）を前段変換した materialized ファイルにも同じガードを適用する。"""
-    from sherpa.ingest.arms import legacy_convert
+    from sherpa.ingest.arms.legacy_convert import convert as legacy_convert_convert, cache
     (src / name).write_bytes(b"legacy-binary-not-a-real-doc")
     mdir = tmp_path / "materialized"
     mdir.mkdir()
     materialized = mdir / f"old{ext}"
     write(materialized)
-    monkeypatch.setattr(legacy_convert, "legacy_exts", lambda: {pathlib.Path(name).suffix})
-    monkeypatch.setattr(legacy_convert, "ensure_ooxml", lambda s, rel, cache_root: (materialized, []))
+    monkeypatch.setattr(legacy_convert_convert, "legacy_exts", lambda: {pathlib.Path(name).suffix})
+    monkeypatch.setattr(cache, "ensure_ooxml", lambda s, rel, cache_root: (materialized, []))
     return materialized
 
 
 def _guard_legacy_uncompressed(monkeypatch, src, tmp_path):
     m = _legacy_materialized(monkeypatch, src, tmp_path, "old.doc", ".docx",
                              lambda p: _zip(p, {"word/document.xml": _DOCX_XML}))
-    monkeypatch.setattr(office_md, "_OFFICE_UNCOMPRESSED_CAP_BYTES", office_md._office_uncompressed_total_bytes(m) - 1)
+    monkeypatch.setattr(guards, "_OFFICE_UNCOMPRESSED_CAP_BYTES", guards._office_uncompressed_total_bytes(m) - 1)
     return "old.doc", "uncompressed_size_exceeded"
 
 
 def _guard_legacy_cells(monkeypatch, src, tmp_path):
     _legacy_materialized(monkeypatch, src, tmp_path, "old.xls", ".xlsx", lambda p: _xlsx(p, A1="値", J20="値"))
-    monkeypatch.setattr(office_md, "_XLSX_CELL_CAP", 100)
+    monkeypatch.setattr(guards, "_XLSX_CELL_CAP", 100)
     return "old.xls", "cell_count_exceeded"
 
 
@@ -449,7 +450,7 @@ def test_build_derived_input_guard_skips_conversion_with_failed_notice(tmp_path,
     if with_normal:
         _zip(src / "normal.docx", {"word/document.xml": _DOCX_XML})          # 上限未満＝通常どおり変換される
     doc, reason = guard(monkeypatch, src, tmp_path)
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["failed"] == 1
     assert {"doc": doc, "reason": reason} in rep["conversion_failures"]
     _notice_meta(der, doc, reason)
@@ -460,8 +461,8 @@ def test_build_derived_input_guard_skips_conversion_with_failed_notice(tmp_path,
 def test_build_derived_xlsx_within_cell_cap_converts_normally(tmp_path, monkeypatch):
     src, der = _dirs(tmp_path)
     _xlsx(src / "ok.xlsx", A1="値", B2="値2")                       # dimension は A1:B2（4セル）
-    monkeypatch.setattr(office_md, "_XLSX_CELL_CAP", 4)             # ちょうど境界＝超過ではない
-    rep = office_md.build_derived(src, der)
+    monkeypatch.setattr(guards, "_XLSX_CELL_CAP", 4)             # ちょうど境界＝超過ではない
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["converted"] == 1 and rep["failed"] == 0 and (der / "ok.xlsx.md").is_file()
 
 
@@ -469,11 +470,11 @@ def test_xlsx_cell_count_helpers(tmp_path):
     """`<dimension>` の無い原本は見積不能＝None（fail-open）。実数カウントは cap 超過が確定した時点で打ち切る。"""
     p = tmp_path / "no_dim.xlsx"
     _zip(p, {"xl/worksheets/sheet1.xml": _SHEET.format(cells='<row r="1"><c r="A1" t="inlineStr"><is><t>値</t></is></c></row>')})
-    assert office_md._xlsx_estimated_cell_count(p) is None
+    assert guards._xlsx_estimated_cell_count(p) is None
     many = tmp_path / "many.xlsx"
     cells = "".join(f'<c r="A{i + 1}" t="inlineStr"><is><t>v</t></is></c>' for i in range(100))
     _zip(many, {"xl/worksheets/sheet1.xml": _SHEET.format(cells=cells)})
-    result = office_md._xlsx_actual_cell_count(many, cap=5)
+    result = guards._xlsx_actual_cell_count(many, cap=5)
     assert result is not None and result > 5
 
 
@@ -481,10 +482,10 @@ def test_build_derived_conv_cache_hit_does_not_bypass_size_guard(tmp_path, monke
     """入口ガードは CONV-CACHE の照合より前に評価する。署名不変のまま上限だけ引き下げられても、キャッシュ復元で迂回しない。"""
     src, der = _dirs(tmp_path)
     _xlsx(src / "wide.xlsx", A1="値", J20="値")
-    assert office_md.build_derived(src, der)["converted"] == 1
-    assert (office_md._conv_cache_root_for(der) / "wide.xlsx.key.json").is_file()
-    monkeypatch.setattr(office_md, "_XLSX_CELL_CAP", 100)
-    rep2 = office_md.build_derived(src, der)
+    assert publish.build_derived(src, der, row=offline_row("w"))["converted"] == 1
+    assert (conv_cache._conv_cache_root_for(der) / "wide.xlsx.key.json").is_file()
+    monkeypatch.setattr(guards, "_XLSX_CELL_CAP", 100)
+    rep2 = publish.build_derived(src, der, row=offline_row("w"))
     assert rep2["converted"] == 0 and rep2["failed"] == 1
     assert {"doc": "wide.xlsx", "reason": "cell_count_exceeded"} in rep2["conversion_failures"]
 
@@ -504,12 +505,12 @@ def test_conv_cache_skips_store_when_evidence_write_fails_then_recovers(tmp_path
         return orig_write(path, data)
     monkeypatch.setattr(evidence_ir, "write_json_atomic", flaky_write)
 
-    rep1 = office_md.build_derived(src, der)
+    rep1 = publish.build_derived(src, der, row=offline_row("w"))
     assert rep1["evidence_ir_failed"] == 1 and rep1["converted"] == 1      # md 自体は Evidence 書込失敗と独立に成功
-    key_file = office_md._conv_cache_root_for(der) / "a.xlsx.key.json"
+    key_file = conv_cache._conv_cache_root_for(der) / "a.xlsx.key.json"
     assert not key_file.exists()
     should_fail["v"] = False
-    rep2 = office_md.build_derived(src, der)
+    rep2 = publish.build_derived(src, der, row=offline_row("w"))
     assert rep2["evidence_ir_failed"] == 0 and rep2["converted"] == 1
     assert key_file.is_file()
 
@@ -523,7 +524,7 @@ def test_conv_cache_lookup_rejects_entry_with_failed_delta(tmp_path):
         "key": "k1",
         "rep_delta": {"document_ir_generated": 1, "document_ir_failed": 0, "evidence_ir_generated": 0,
                       "evidence_ir_failed": 1, "rag_generated": 0, "rag_failed": 0}})
-    assert office_md._conv_cache_lookup(cache_root, "a.xlsx", "k1") is None
+    assert conv_cache._conv_cache_lookup(cache_root, "a.xlsx", "k1") is None
 
 
 # ---- drift マーカー ----
@@ -533,10 +534,10 @@ def test_xlsx_extractor_version_bump_triggers_document_ir_and_human_md_drift(tmp
     from sherpa.ingest.arms import ooxml_arm
     src, der = _dirs(tmp_path)
     _xlsx(src / "a.xlsx", A1="値")
-    assert office_md.build_derived(src, der)["converted"] == 1
-    assert office_md.document_ir_sig_drift(der) is False and office_md.human_md_sig_drift(src, der) is False
+    assert publish.build_derived(src, der, row=offline_row("w"))["converted"] == 1
+    assert sigs.document_ir_sig_drift(der) is False and human_refresh.human_md_sig_drift(src, der) is False
     monkeypatch.setattr(ooxml_arm, "XLSX_EXTRACTOR_VERSION", "xlsx-ooxml-vX-test-bump")
-    assert office_md.document_ir_sig_drift(der) is True and office_md.human_md_sig_drift(src, der) is True
+    assert sigs.document_ir_sig_drift(der) is True and human_refresh.human_md_sig_drift(src, der) is True
 
 
 def test_arms_sig_drift_marker(tmp_path, pdf_stub):
@@ -544,15 +545,15 @@ def test_arms_sig_drift_marker(tmp_path, pdf_stub):
     src, der = _dirs(tmp_path)
     _blank_pdf(src / "doc.pdf")
     pdf_stub(None)
-    office_md.build_derived(src, der)
-    marker = der / office_md._ARMS_SIG_MARKER
+    publish.build_derived(src, der, row=offline_row("w"))
+    marker = der / arms_state._ARMS_SIG_MARKER
     assert marker.read_text(encoding="utf-8") == "arms=ooxml,pdf_text;pdf=none;legacy=none;vlm=none"
-    assert office_md.arms_sig_drift(der) is False
+    assert arms_state.arms_sig_drift(der) is False
     pdf_stub("pypdf", ["税率10%の説明"])
-    assert office_md.arms_sig_drift(der) is True
-    office_md.build_derived(src, der)
+    assert arms_state.arms_sig_drift(der) is True
+    publish.build_derived(src, der, row=offline_row("w"))
     assert marker.read_text(encoding="utf-8") == "arms=ooxml,pdf_text;pdf=pypdf;legacy=none;vlm=none"
-    assert office_md.arms_sig_drift(der) is False
+    assert arms_state.arms_sig_drift(der) is False
     assert "税率10%" in (der / "doc.pdf.md").read_text(encoding="utf-8")
 
 
@@ -561,11 +562,11 @@ def test_arms_sig_drift_on_old_format_marker(tmp_path, pdf_stub):
     der = tmp_path / "derived"
     der.mkdir()
     pdf_stub(None)
-    (der / office_md._ARMS_SIG_MARKER).write_text(
+    (der / arms_state._ARMS_SIG_MARKER).write_text(
         "arms=ooxml,pdf_text;pdf=none;legacy=none;md=none;ocr=none;vlm=none", encoding="utf-8")
-    assert office_md.arms_sig_drift(der) is True
-    office_md._write_arms_sig_marker(der)
-    assert office_md.arms_sig_drift(der) is False
+    assert arms_state.arms_sig_drift(der) is True
+    arms_state._write_arms_sig_marker(der)
+    assert arms_state.arms_sig_drift(der) is False
 
 
 # ---- sidecar 欠落検知（`rag_sidecars_missing`）: 生成時マニフェスト（`{rel}.derived.json`）の記録を照合する ----
@@ -575,15 +576,15 @@ def test_empty_ooxml_has_no_md_but_manifest_and_refresh_regenerate_instead_of_de
     ならず、`refresh_evidence_ir()` も削除ではなく再生成する（`seen` の基準が `.md` の有無に依存しない）。"""
     src, der = _dirs(tmp_path)
     _zip(src / "empty.docx", {"word/document.xml": _EMPTY_DOCX_XML})
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0
     assert not (der / "empty.docx.md").is_file()
     assert (der.parent / "ir" / "empty.docx.evidence.json").is_file()
     manifest = json_io.read_json(der.parent / "ir" / "empty.docx.derived.json", default=None)
     assert manifest is not None and ".md" not in manifest["sidecars"]
-    assert office_md.rag_sidecars_missing(src, der) is False
+    assert refresh.rag_sidecars_missing(src, der) is False
     for _ in range(2):                                                    # 2回目も安定して再生成
-        rep2 = office_md.refresh_evidence_ir(src, der)
+        rep2 = refresh.refresh_evidence_ir(src, der, row=offline_row("w"))
         assert rep2["evidence_ir_failed"] == 0 and rep2["rag_failed"] == 0
         assert rep2["evidence_ir_generated"] == 1 and rep2["rag_generated"] == 1
         for p in ("ir/empty.docx.evidence.json", "rag/empty.docx.rag.md", "rag/empty.docx.rag_chunks.jsonl"):
@@ -594,11 +595,11 @@ def test_rag_sidecars_missing_disabled_arm_extension_is_not_falsely_flagged(tmp_
     monkeypatch.setenv("SHERPA_MCP_ARMS", "pdf_text")                     # ooxml を含まない構成
     src, der = _dirs(tmp_path)
     _xlsx(src / "a.xlsx", A1="内容")
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["converted"] == 0 and rep["unsupported"] == 1
     manifest = json_io.read_json(der.parent / "ir" / "a.xlsx.derived.json", default=None)
-    assert manifest == {"schema": office_md._DERIVED_MANIFEST_SCHEMA_VERSION, "sidecars": []}
-    assert office_md.rag_sidecars_missing(src, der) is False
+    assert manifest == {"schema": refresh._DERIVED_MANIFEST_SCHEMA_VERSION, "sidecars": []}
+    assert refresh.rag_sidecars_missing(src, der) is False
 
 
 FIVE_SIDECARS = {".md", ".md.meta.json", ".evidence.json", ".rag.md", ".rag_chunks.jsonl"}
@@ -606,17 +607,17 @@ FIVE_SIDECARS = {".md", ".md.meta.json", ".evidence.json", ".rag.md", ".rag_chun
 
 def test_rag_sidecars_missing_legacy_backend_off_notice_tracked(tmp_path, monkeypatch):
     """legacy backend 不在でも `.doc` は `legacy_backend_unavailable` の通知として5点が揃って書かれ、1つでも外部要因で消えれば欠落検知する。"""
-    from sherpa.ingest.arms import legacy_convert
-    monkeypatch.setattr(legacy_convert, "legacy_exts", lambda: set())
+    from sherpa.ingest.arms.legacy_convert import convert as legacy_convert_convert, cache
+    monkeypatch.setattr(legacy_convert_convert, "legacy_exts", lambda: set())
     src, der = _dirs(tmp_path)
     (src / "old.doc").write_bytes(b"legacy binary stub")
-    assert office_md.build_derived(src, der)["published_notice_count"] == 1
+    assert publish.build_derived(src, der, row=offline_row("w"))["published_notice_count"] == 1
     assert (der / "old.doc.md").is_file()
     manifest = json_io.read_json(der.parent / "ir" / "old.doc.derived.json", default=None)
     assert manifest is not None and set(manifest["sidecars"]) == FIVE_SIDECARS
-    assert office_md.rag_sidecars_missing(src, der) is False
+    assert refresh.rag_sidecars_missing(src, der) is False
     (der.parent / "rag" / "old.doc.rag_chunks.jsonl").unlink()
-    assert office_md.rag_sidecars_missing(src, der) is True
+    assert refresh.rag_sidecars_missing(src, der) is True
 
 
 def _png(path, color):
@@ -628,13 +629,13 @@ def test_rag_sidecars_missing_raster_image_tracked(tmp_path):
     """単体 PNG/JPEG は Evidence/RAG が生成され（raster 経路）、5点が記録され `.evidence.json` の外部削除を検知できる。"""
     src, der = _dirs(tmp_path)
     _png(src / "scan.png", "red")
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["converted"] == 1 and rep["failed"] == 0
     manifest = json_io.read_json(der.parent / "ir" / "scan.png.derived.json", default=None)
     assert manifest is not None and set(manifest["sidecars"]) == FIVE_SIDECARS
-    assert office_md.rag_sidecars_missing(src, der) is False
+    assert refresh.rag_sidecars_missing(src, der) is False
     (der.parent / "ir" / "scan.png.evidence.json").unlink()
-    assert office_md.rag_sidecars_missing(src, der) is True
+    assert refresh.rag_sidecars_missing(src, der) is True
 
 
 def test_rag_sidecars_missing_normal_pdf_md_meta_deletion_detected(tmp_path, pdf_stub):
@@ -642,37 +643,37 @@ def test_rag_sidecars_missing_normal_pdf_md_meta_deletion_detected(tmp_path, pdf
     src, der = _dirs(tmp_path)
     _blank_pdf(src / "note.pdf")
     pdf_stub("pypdf", ["本文テキスト"])
-    assert office_md.build_derived(src, der)["converted"] == 1
+    assert publish.build_derived(src, der, row=offline_row("w"))["converted"] == 1
     assert (der / "note.pdf.md").is_file()
-    assert office_md.rag_sidecars_missing(src, der) is False
+    assert refresh.rag_sidecars_missing(src, der) is False
     (der / "note.pdf.md").unlink()
     (der / "note.pdf.md.meta.json").unlink()
-    assert office_md.rag_sidecars_missing(src, der) is True
+    assert refresh.rag_sidecars_missing(src, der) is True
 
 
 def test_rag_sidecars_missing_asset_directory_deletion_detected(tmp_path):
     """`{rel}.assets/` の個々のファイル削除・ディレクトリ全体の削除のどちらも検知する。"""
     src, der = _dirs(tmp_path)
     _png(src / "scan.png", "blue")
-    office_md.build_derived(src, der)
+    publish.build_derived(src, der, row=offline_row("w"))
     manifest = json_io.read_json(der.parent / "ir" / "scan.png.derived.json", default=None)
     assert manifest is not None and manifest.get("assets")
-    assert office_md.rag_sidecars_missing(src, der) is False
+    assert refresh.rag_sidecars_missing(src, der) is False
     asset_files = list((der.parent / "rag" / "scan.png.assets").iterdir())
     assert len(asset_files) == 1
     asset_files[0].unlink()
-    assert office_md.rag_sidecars_missing(src, der) is True
-    office_md.build_derived(src, der)                                       # 健全な状態へ作り直す
-    assert office_md.rag_sidecars_missing(src, der) is False
+    assert refresh.rag_sidecars_missing(src, der) is True
+    publish.build_derived(src, der, row=offline_row("w"))                                       # 健全な状態へ作り直す
+    assert refresh.rag_sidecars_missing(src, der) is False
     shutil.rmtree(der.parent / "rag" / "scan.png.assets")
-    assert office_md.rag_sidecars_missing(src, der) is True
+    assert refresh.rag_sidecars_missing(src, der) is True
 
 
 def test_write_derived_sidecar_manifest_returns_false_on_asset_iterdir_failure(tmp_path, monkeypatch):
     """`{rel}.assets/` の `iterdir()` 失敗は例外を伝播させず False を返す（iterdir は try 節の中）。"""
     src, der = _dirs(tmp_path)
     _png(src / "scan.png", "green")
-    office_md.build_derived(src, der)
+    publish.build_derived(src, der, row=offline_row("w"))
     original_iterdir = pathlib.Path.iterdir
 
     def _boom_iterdir(self):
@@ -680,7 +681,7 @@ def test_write_derived_sidecar_manifest_returns_false_on_asset_iterdir_failure(t
             raise OSError("simulated iterdir failure")
         return original_iterdir(self)
     monkeypatch.setattr(pathlib.Path, "iterdir", _boom_iterdir)
-    assert office_md._write_derived_sidecar_manifest(der, der.parent / "rag", der.parent / "ir", "scan.png") is False
+    assert refresh._write_derived_sidecar_manifest(der, der.parent / "rag", der.parent / "ir", "scan.png") is False
 
 
 # ---- human_md の選択的再生成 ----
@@ -690,29 +691,29 @@ def test_human_md_sig_drift_and_refresh_touch_only_the_md_asset(tmp_path, monkey
     （evidence/rag/document_ir とそれらの sig は無変更・マニフェスト schema は v1 のまま全再構築は誘発しない）。"""
     src, der = _dirs(tmp_path)
     _xlsx(src / "a.xlsx", A1="値")
-    assert office_md.build_derived(src, der)["converted"] == 1
+    assert publish.build_derived(src, der, row=offline_row("w"))["converted"] == 1
     manifest = json_io.read_json(der.parent / "ir" / "a.xlsx.derived.json", default=None)
-    assert manifest["schema"] == office_md._DERIVED_MANIFEST_SCHEMA_VERSION == "derived-sidecar-manifest-v1"
-    assert manifest["asset_versions"]["human_md"] == office_md._current_human_md_sig()
-    assert office_md.human_md_sig_drift(src, der) is False
+    assert manifest["schema"] == refresh._DERIVED_MANIFEST_SCHEMA_VERSION == "derived-sidecar-manifest-v1"
+    assert manifest["asset_versions"]["human_md"] == sigs._current_human_md_sig()
+    assert human_refresh.human_md_sig_drift(src, der) is False
 
     before_evidence = (der.parent / "ir" / "a.xlsx.evidence.json").read_bytes()
     before_sigs = [(der / m).read_text(encoding="utf-8")
-                   for m in (office_md._DOCUMENT_IR_SIG_MARKER, office_md._EVIDENCE_IR_SIG_MARKER)]
-    monkeypatch.setattr(office_md, "_current_human_md_sig", lambda: "bumped-human-md-version")
-    assert office_md.human_md_sig_drift(src, der) is True
-    rep2 = office_md.refresh_human_md(src, der)
+                   for m in (sigs._DOCUMENT_IR_SIG_MARKER, sigs._EVIDENCE_IR_SIG_MARKER)]
+    monkeypatch.setattr(sigs, "_current_human_md_sig", lambda: "bumped-human-md-version")
+    assert human_refresh.human_md_sig_drift(src, der) is True
+    rep2 = human_refresh.refresh_human_md(src, der, row=offline_row("w"))
     assert rep2["human_md_generated"] == 1 and rep2["human_md_failed"] == 0
-    assert office_md.human_md_sig_drift(src, der) is False
+    assert human_refresh.human_md_sig_drift(src, der) is False
 
     manifest2 = json_io.read_json(der.parent / "ir" / "a.xlsx.derived.json", default=None)
     assert manifest2["asset_versions"]["human_md"] == "bumped-human-md-version"
     assert manifest2["schema"] == "derived-sidecar-manifest-v1"
     assert (der.parent / "ir" / "a.xlsx.evidence.json").read_bytes() == before_evidence
     assert [(der / m).read_text(encoding="utf-8")
-            for m in (office_md._DOCUMENT_IR_SIG_MARKER, office_md._EVIDENCE_IR_SIG_MARKER)] == before_sigs
-    assert office_md.document_ir_sig_drift(der) is False and office_md.evidence_ir_sig_drift(der) is False
-    assert office_md.rag_sig_drift(der) is False
+            for m in (sigs._DOCUMENT_IR_SIG_MARKER, sigs._EVIDENCE_IR_SIG_MARKER)] == before_sigs
+    assert sigs.document_ir_sig_drift(der) is False and sigs.evidence_ir_sig_drift(der) is False
+    assert sigs.rag_sig_drift(der) is False
 
 
 def test_refresh_human_md_generates_md_for_previously_md_less_rel(tmp_path):
@@ -723,13 +724,13 @@ def test_refresh_human_md_generates_md_for_previously_md_less_rel(tmp_path):
     der.mkdir()
     (der.parent / "ir").mkdir()
     json_io.write_json_atomic(der.parent / "ir" / "empty.xlsx.derived.json",
-                              {"schema": office_md._DERIVED_MANIFEST_SCHEMA_VERSION, "sidecars": []})
+                              {"schema": refresh._DERIVED_MANIFEST_SCHEMA_VERSION, "sidecars": []})
     assert not (der / "empty.xlsx.md").is_file()
-    assert office_md.human_md_sig_drift(src, der) is True
-    rep = office_md.refresh_human_md(src, der)
+    assert human_refresh.human_md_sig_drift(src, der) is True
+    rep = human_refresh.refresh_human_md(src, der, row=offline_row("w"))
     assert rep["human_md_generated"] == 1 and rep["human_md_failed"] == 0
     assert "値のあるセルが見つかりませんでした" in (der / "empty.xlsx.md").read_text(encoding="utf-8")
-    assert office_md.human_md_sig_drift(src, der) is False
+    assert human_refresh.human_md_sig_drift(src, der) is False
 
 
 def test_human_md_sig_drift_and_refresh_are_noop_when_ooxml_arm_disabled(tmp_path, monkeypatch):
@@ -739,29 +740,29 @@ def test_human_md_sig_drift_and_refresh_are_noop_when_ooxml_arm_disabled(tmp_pat
     _xlsx(src / "a.xlsx", A1="x")
     der.mkdir()
     monkeypatch.setattr(_arms, "enabled_arm_names", lambda: ["pdf_text"])
-    assert office_md.human_md_sig_drift(src, der) is False
-    assert office_md.refresh_human_md(src, der) == {"human_md_generated": 0, "human_md_failed": 0, "human_md_failures": []}
+    assert human_refresh.human_md_sig_drift(src, der) is False
+    assert human_refresh.refresh_human_md(src, der, row=offline_row("w")) == {"human_md_generated": 0, "human_md_failed": 0, "human_md_failures": []}
     assert not (der / "a.xlsx.md").is_file() and not (der.parent / "ir" / "a.xlsx.derived.json").exists()
     monkeypatch.setattr(_arms, "enabled_arm_names", lambda: ["ooxml", "pdf_text"])
-    assert office_md.human_md_sig_drift(src, der) is True
-    rep = office_md.refresh_human_md(src, der)
+    assert human_refresh.human_md_sig_drift(src, der) is True
+    rep = human_refresh.refresh_human_md(src, der, row=offline_row("w"))
     assert rep["human_md_generated"] == 1 and rep["human_md_failed"] == 0
 
 
 def test_human_md_partial_failure_keeps_es_meta_pending_until_fixed(monkeypatch, tmp_path):
     """1 rel でも human_md 再生成に失敗している間は ES meta の human_md 版を確定させず pending センチネルを返し続け
     （fail-closed）、直り、かつ ES の bulk 成功を確認できた（`confirm_human_md_es_sig`）次回だけ現行版へ進む。"""
-    from sherpa import es_index
+    from sherpa.es import freshness
     from sherpa import worlds as worlds_mod
     from sherpa.ingest.arms import ooxml_arm
     wd = tmp_path / "world"
     wd.mkdir()
     dmd = tmp_path / "derived"
     _xlsx(wd / "a.xlsx", A1="x")
-    assert office_md.build_derived(wd, dmd)["evidence_ir_failed"] == 0
+    assert publish.build_derived(wd, dmd, row=offline_row("w"))["evidence_ir_failed"] == 0
     monkeypatch.setattr(worlds_mod, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds_mod, "derived_md_dir", lambda w: dmd)
-    monkeypatch.setattr(office_md, "_current_human_md_sig", lambda: "human-md-vNEW")
+    monkeypatch.setattr(sigs, "_current_human_md_sig", lambda: "human-md-vNEW")
 
     should_fail = {"v": True}
     real_build_xlsx_ir = ooxml_arm._build_xlsx_ir
@@ -772,15 +773,15 @@ def test_human_md_partial_failure_keeps_es_meta_pending_until_fixed(monkeypatch,
         return real_build_xlsx_ir(p)
     monkeypatch.setattr(ooxml_arm, "_build_xlsx_ir", _flaky_build)
 
-    assert office_md.refresh_human_md(wd, dmd)["human_md_failed"] == 1
-    assert office_md.human_md_sig_drift(wd, dmd) is True
-    assert es_index._human_md_config_sig("w") == es_index._HUMAN_MD_PENDING_SENTINEL
+    assert human_refresh.refresh_human_md(wd, dmd, row=offline_row("w"))["human_md_failed"] == 1
+    assert human_refresh.human_md_sig_drift(wd, dmd) is True
+    assert freshness._human_md_config_sig("w") == freshness._HUMAN_MD_PENDING_SENTINEL
     should_fail["v"] = False
-    assert office_md.refresh_human_md(wd, dmd)["human_md_failed"] == 0
-    assert office_md.human_md_sig_drift(wd, dmd) is False
-    assert es_index._human_md_config_sig("w") == es_index._HUMAN_MD_PENDING_SENTINEL   # ES bulk 成功が未確認の間は pending
-    assert office_md.confirm_human_md_es_sig(wd, dmd) is True
-    assert es_index._human_md_config_sig("w") == "human-md-vNEW"
+    assert human_refresh.refresh_human_md(wd, dmd, row=offline_row("w"))["human_md_failed"] == 0
+    assert human_refresh.human_md_sig_drift(wd, dmd) is False
+    assert freshness._human_md_config_sig("w") == freshness._HUMAN_MD_PENDING_SENTINEL   # ES bulk 成功が未確認の間は pending
+    assert sigs.confirm_human_md_es_sig(wd, dmd) is True
+    assert freshness._human_md_config_sig("w") == "human-md-vNEW"
 
 
 # ---- 公開（staging→target）の fail-closed ----
@@ -792,8 +793,8 @@ def test_build_derived_publishes_and_records_unhandled_exception(tmp_path, monke
 
     def _boom(*args, **kwargs):
         raise RuntimeError("simulated unhandled crash")
-    monkeypatch.setattr(office_md, "_convert_with_arms", _boom)
-    rep = office_md.build_derived(src, der)
+    monkeypatch.setattr(convert, "_convert_with_arms", _boom)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["unhandled_failed"] == 1 and not rep.get("error")
     assert rep["derived_partial"] == {"unhandled_failed": 1} and rep["derived_partial_many"] is True
     assert der.is_dir()
@@ -810,8 +811,8 @@ def test_build_derived_records_manifest_write_failure(tmp_path, monkeypatch):
         if str(path).endswith(".derived.json"):
             raise OSError("simulated manifest write failure")
         return original(path, *args, **kwargs)
-    monkeypatch.setattr(office_md.json_io, "write_text_atomic", _boom)
-    rep = office_md.build_derived(src, der)
+    monkeypatch.setattr(json_io, "write_text_atomic", _boom)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["unhandled_failed"] == 1 and not rep.get("error")
     assert rep["unhandled_failures"] == [{"doc": "a.xlsx", "reason": "manifest_write_failed"}]
 
@@ -820,23 +821,23 @@ def test_publish_failure_after_retire_rolls_back_old_derived_content(tmp_path, m
     """後半 rename（staging→target）が失敗しても、retired→target へ即時ロールバックして旧内容のまま残す。"""
     src, der = _dirs(tmp_path)
     _xlsx(src / "a.xlsx", A1="old")
-    assert not office_md.build_derived(src, der).get("error")
+    assert not publish.build_derived(src, der, row=offline_row("w")).get("error")
     old_md = (der / "a.xlsx.md").read_text(encoding="utf-8")
     assert "old" in old_md
     _xlsx(src / "a.xlsx", A1="new")
     original_rename = pathlib.Path.rename
 
     def _boom_rename(self, target):
-        if self.name.endswith(office_md._STAGING_SUFFIX):
+        if self.name.endswith(base._STAGING_SUFFIX):
             raise OSError("simulated staging->target rename failure")
         return original_rename(self, target)
     monkeypatch.setattr(pathlib.Path, "rename", _boom_rename)
 
-    rep2 = office_md.build_derived(src, der)
+    rep2 = publish.build_derived(src, der, row=offline_row("w"))
     assert rep2["error"].startswith("derived_publish_failed:")
     assert der.is_dir() and (der / "a.xlsx.md").read_text(encoding="utf-8") == old_md
-    assert not der.with_name(der.name + office_md._STAGING_SUFFIX).exists()
-    assert not der.with_name(der.name + office_md._RETIRED_SUFFIX).exists()
+    assert not der.with_name(der.name + base._STAGING_SUFFIX).exists()
+    assert not der.with_name(der.name + base._RETIRED_SUFFIX).exists()
 
 
 def test_double_rename_failure_preserves_retired_generation(tmp_path, monkeypatch):
@@ -844,25 +845,25 @@ def test_double_rename_failure_preserves_retired_generation(tmp_path, monkeypatc
     全消失する）。障害が解消すれば次の build で retired から復旧できる。"""
     src, der = _dirs(tmp_path)
     _xlsx(src / "a.xlsx", A1="old")
-    assert not office_md.build_derived(src, der).get("error")
+    assert not publish.build_derived(src, der, row=offline_row("w")).get("error")
     old_md = (der / "a.xlsx.md").read_text(encoding="utf-8")
     _xlsx(src / "a.xlsx", A1="new")
     original_rename = pathlib.Path.rename
-    retired = der.with_name(der.name + office_md._RETIRED_SUFFIX)
+    retired = der.with_name(der.name + base._RETIRED_SUFFIX)
 
     def _boom_rename(self, target):
-        if self.name.endswith(office_md._STAGING_SUFFIX) or self.name.endswith(office_md._RETIRED_SUFFIX):
+        if self.name.endswith(base._STAGING_SUFFIX) or self.name.endswith(base._RETIRED_SUFFIX):
             raise OSError("simulated rename failure")
         return original_rename(self, target)
     monkeypatch.setattr(pathlib.Path, "rename", _boom_rename)
 
-    assert office_md.build_derived(src, der)["error"].startswith("derived_publish_failed:")
+    assert publish.build_derived(src, der, row=offline_row("w"))["error"].startswith("derived_publish_failed:")
     assert retired.is_dir() and (retired / "a.xlsx.md").read_text(encoding="utf-8") == old_md
     # 次回も同じ障害: 復旧 rename も失敗＝setup error で打ち切り、retired を無条件削除する `_publish_staging` へ進まない。
-    assert office_md.build_derived(src, der)["error"].startswith("derived_setup_failed:")
+    assert publish.build_derived(src, der, row=offline_row("w"))["error"].startswith("derived_setup_failed:")
     assert retired.is_dir() and (retired / "a.xlsx.md").read_text(encoding="utf-8") == old_md
     assert not der.is_dir()
     monkeypatch.setattr(pathlib.Path, "rename", original_rename)             # 障害解消
-    assert not office_md.build_derived(src, der).get("error")
+    assert not publish.build_derived(src, der, row=offline_row("w")).get("error")
     assert "new" in (der / "a.xlsx.md").read_text(encoding="utf-8")
     assert not retired.exists()

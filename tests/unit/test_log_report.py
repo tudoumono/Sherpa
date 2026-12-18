@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import scripts.log_report as lr
+import pytest
 
 
 def _l(ts, msg, name="x", level="INFO"):
@@ -61,10 +62,10 @@ def test_usage_line_parse_and_aggregate():
     assert lr.parse_usage_line("MD化を開始します: a.docx") is None
     gen = [_l("10:00:00,000", "kind=embed provider=openai model=m in=10 cached=0 out=0 calls=1 elapsed=1.0s", "sherpa.usage"),
            _l("10:00:01,000", "kind=embed provider=openai model=m in=? cached=? out=? calls=1", "sherpa.usage"),
-           _l("10:00:02,000", "kind=intent provider=ollama model=m2 in=5 cached=0 out=2 calls=1 elapsed=0.5s", "sherpa.usage")]
+           _l("10:00:02,000", "kind=chat-plan provider=ollama model=m2 in=5 cached=0 out=2 calls=1 elapsed=0.5s", "sherpa.usage")]
     r = lr.analyze_usage([gen])
     assert (r["embed"]["in"], r["embed"]["calls"], r["embed"]["lines"]) == (10, 2, 2)   # 報告不能の行は無視して合算
-    assert r["intent"]["in"] == 5 and r["intent"]["elapsed"] == 0.5
+    assert r["chat-plan"]["in"] == 5 and r["chat-plan"]["elapsed"] == 0.5
 
 
 def test_summarize_errors_groups_by_normalized_prefix_and_orders_by_count():
@@ -97,6 +98,7 @@ def test_list_generations_and_has_rotated(tmp_path):
 
 # ---- scripts/logs.sh と make logs の語・短縮 ----
 
+@pytest.mark.slow
 def test_logs_words_aliases_help_and_unknown_names(tmp_path):
     import os
     import pathlib

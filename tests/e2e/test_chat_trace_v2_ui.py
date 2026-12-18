@@ -404,7 +404,8 @@ def test_v2_history_replay_has_same_hierarchy_as_live(page, web_base_url, comple
 
 
 def test_common_error_without_completion_is_error_in_live_and_history(page, web_base_url):
-    from sherpa.chat_service import _finalize, _fixed_lens_result
+    from sherpa.chat_finalize import _finalize
+    from sherpa.chat_service import _fixed_lens_result
 
     result = _fixed_lens_result("impact", "資料の確認でエラーが発生しました。", "処理エラー",
                                 "資料を確認して", "w1", None)

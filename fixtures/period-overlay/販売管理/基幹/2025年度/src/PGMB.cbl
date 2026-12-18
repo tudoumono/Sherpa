@@ -1,0 +1,8 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PGMB.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       PROCEDURE DIVISION.
+           CALL 'PGMA'.
+           DISPLAY 'B 2025'.
+           GOBACK.

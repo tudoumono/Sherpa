@@ -1,106 +1,36 @@
-"""hybrid intent オーケストレーション（chat_service._build_router）結合テスト。
+"""調べ方のルータ（chat_service._build_router）結合テスト。
 
-intent_llm.classify を差し替えて Tier1→2→3 の分岐＋per-turn memoize を検証（ネットワーク/DB 不要）。
+手がかり語の確定・曖昧時の確認カード／qa・「確認してから進めて」を検証（ネットワーク/DB 不要）。
 """
 from __future__ import annotations
 
 import os
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
+import pytest  # noqa: E402
+
 from sherpa import chat_service as C  # noqa: E402
-from sherpa import intent_llm  # noqa: E402
+from sherpa import llm, metering, store  # noqa: E402
+from sherpa.store import usage_events  # noqa: E402
+
+_real_metering_record = metering.record
 
 _CONFLICT = "税率を変えたら夜間バッチが落ちる？"     # 影響(変え)＋障害(落ち)＝heuristic 曖昧
 
 
-def _patch(fn):
-    """`fn` は `(message, settings, **kw)` を受ける（S1・2026-07-15-LLMオーケストレーション実装計画.md §3:
-    `chat_service._route` が `intent_llm.classify(message, settings, user_id=user_id, world=world)` と
-    キーワード引数付きで呼ぶため、`intent_llm.classify` を丸ごと差し替える fake は `**kw` で受け止める）。"""
-    orig = intent_llm.classify
-    intent_llm.classify = fn
-    return orig
+def test_confident_cue_decides():
+    d = C._build_router([], {}, can_ask=True)("夜間バッチが ABEND。原因は？")   # 強 cue 単独→確定
+    assert d["lens"] == "troubleshoot"
 
 
-def test_confident_skips_llm():
-    calls = []
-    orig = _patch(lambda m, s, **kw: calls.append(m) or {"lens": "impact", "confident": True})
-    try:
-        d = C._build_router([], "v1", {}, can_ask=True)("夜間バッチが ABEND。原因は？")   # 強 cue 単独→確定
-        assert d["lens"] == "troubleshoot" and calls == []                                # LLM を呼ばない
-    finally:
-        intent_llm.classify = orig
-
-
-def test_ambiguous_uses_llm_when_confident():
-    orig = _patch(lambda m, s, **kw: {"lens": "impact", "confident": True})
-    try:
-        d = C._build_router([], "v1", {"agent": "codex", "openai_api_key": "k"}, can_ask=True)(_CONFLICT)
-        assert d["lens"] == "impact" and d["confident"] is True and "AI判定" in d["reason"]
-    finally:
-        intent_llm.classify = orig
-
-
-def test_ambiguous_clarify_when_llm_unsure_and_can_ask():
-    orig = _patch(lambda m, s, **kw: None)                       # LLM 未接続/不明
-    try:
-        d = C._build_router([], "v1", {"agent": "codex"}, can_ask=True)(_CONFLICT)
-        assert d["lens"] == "clarify" and d["question"]["type"] == "question"
-    finally:
-        intent_llm.classify = orig
+def test_ambiguous_clarify_when_can_ask():
+    d = C._build_router([], {"agent": "codex"}, can_ask=True)(_CONFLICT)
+    assert d["lens"] == "clarify" and d["question"]["type"] == "question"
 
 
 def test_ambiguous_qa_fallback_when_cannot_ask():
-    orig = _patch(lambda m, s, **kw: None)
-    try:
-        d = C._build_router([], "v1", {}, can_ask=False)(_CONFLICT)   # 非対話＝clarify 不可
-        assert d["lens"] == "qa" and d["confident"] is True
-    finally:
-        intent_llm.classify = orig
-
-
-def test_simple_agent_never_calls_intent_llm_and_fixes_ambiguous_to_qa():
-    """簡易は管理者設定の AI 以外へ送らない＝曖昧でも意図分類 LLM を呼ばず、確認も挟まず qa に固定する。"""
-    calls = []
-    orig = _patch(lambda m, s, **kw: calls.append(m) or {"lens": "impact", "confident": True})
-    try:
-        d = C._build_router([], "v1", {"agent": "simple"}, can_ask=True)(_CONFLICT)
-        assert d["lens"] == "qa" and d["confident"] is True and calls == []
-    finally:
-        intent_llm.classify = orig
-
-
-def test_simple_selected_by_auto_default_also_skips_intent_llm(monkeypatch):
-    """保存済み agent が無く自動選択で簡易が選ばれる場合も、意図分類 LLM を呼ばない。"""
-    monkeypatch.setattr("sherpa.agent_constructs.default_agent", lambda *a, **k: "simple")
-    calls = []
-    orig = _patch(lambda m, s, **kw: calls.append(m) or {"lens": "impact", "confident": True})
-    try:
-        d = C._build_router([], "v1", {}, can_ask=True)(_CONFLICT)
-        assert d["lens"] == "qa" and calls == []
-    finally:
-        intent_llm.classify = orig
-
-
-def test_llm_low_confidence_goes_to_clarify():
-    orig = _patch(lambda m, s, **kw: {"lens": "impact", "confident": False})   # LLM も自信なし
-    try:
-        d = C._build_router([], "v1", {"agent": "codex"}, can_ask=True)(_CONFLICT)
-        assert d["lens"] == "clarify"
-    finally:
-        intent_llm.classify = orig
-
-
-def test_per_turn_memoize_single_classify():
-    calls = []
-    orig = _patch(lambda m, s, **kw: calls.append(m) or None)
-    try:
-        r = C._build_router([], "v1", {"agent": "codex"}, can_ask=False)
-        r(_CONFLICT)
-        r(_CONFLICT)                                        # 同ターンの再 route（_GenProvider）でも
-        assert len(calls) == 1                              # LLM 分類は1回だけ（二重実行しない）
-    finally:
-        intent_llm.classify = orig
+    d = C._build_router([], {}, can_ask=False)(_CONFLICT)   # 非対話＝clarify 不可
+    assert d["lens"] == "qa" and d["confident"] is True
 
 
 # ---- High-2（2026-07-07-フィードバック一括.md F2-2）: 「確認してから進めて」の決定的ガード ----
@@ -110,49 +40,31 @@ _CONFIRM = "税率の一覧を Excel にまとめて。確認してから進め�
 
 
 def test_confirm_first_emits_question_before_provider():
-    # (a) トリガー句＋確認ID なし → provider に到達せず clarify question が出る。LLM 分類は呼ばれない。
-    calls = []
-    orig = _patch(lambda m, s, **kw: calls.append(m) or {"lens": "author", "confident": True})
-    try:
-        d = C._build_router([], "v1", {}, can_ask=True)(_CONFIRM)
-        assert d["lens"] == "clarify" and d["question"]["type"] == "question"
-        assert d["question"]["allow_free_text"] is True
-        assert not d["question"]["interaction_id"].startswith("ask-")   # lens 選択 clarify とは別採番（VOCAB-1: lens-→ask-）
-        assert calls == []                                               # ガードが先＝LLM 分類に到達しない
-    finally:
-        intent_llm.classify = orig
+    # (a) トリガー句＋確認ID なし → provider に到達せず clarify question が出る。
+    d = C._build_router([], {}, can_ask=True)(_CONFIRM)
+    assert d["lens"] == "clarify" and d["question"]["type"] == "question"
+    assert d["question"]["allow_free_text"] is True
+    assert not d["question"]["interaction_id"].startswith("ask-")   # lens 選択 clarify とは別採番（VOCAB-1: lens-→ask-）
 
 
 def test_confirm_first_not_triggered_when_confirm_id_present():
     # (b) トリガー句が残っていても確認ID 付き（回答の再送）なら発動しない＝ループしない。
-    orig = _patch(lambda m, s, **kw: {"lens": "author", "confident": True})
-    try:
-        msg = ("選択: 対象範囲（どの資料/システムか）\n確認ID: confirm-abcd\n"
-               "元の依頼: 税率の一覧を Excel にまとめて。確認してから進めて。")
-        d = C._build_router([], "v1", {}, can_ask=True)(msg)
-        assert d["lens"] != "clarify"
-    finally:
-        intent_llm.classify = orig
+    msg = ("選択: 対象範囲（どの資料/システムか）\n確認ID: confirm-abcd\n"
+           "元の依頼: 税率の一覧を Excel にまとめて。確認してから進めて。")
+    d = C._build_router([], {}, can_ask=True)(msg)
+    assert d["lens"] != "clarify"
 
 
 def test_confirm_first_ignored_when_cannot_ask():
     # 非対話（can_ask=False）は質問できないので通常ルーティングへ委ねる（clarify にしない）。
-    orig = _patch(lambda m, s, **kw: {"lens": "author", "confident": True})
-    try:
-        d = C._build_router([], "v1", {}, can_ask=False)(_CONFIRM)
-        assert d["lens"] != "clarify"
-    finally:
-        intent_llm.classify = orig
+    d = C._build_router([], {}, can_ask=False)(_CONFIRM)
+    assert d["lens"] != "clarify"
 
 
 def test_confirm_first_no_trigger_unaffected():
     # (c) トリガー句が無ければ従来どおり（clarify にはしない）。
-    orig = _patch(lambda m, s, **kw: {"lens": "author", "confident": True})
-    try:
-        d = C._build_router([], "v1", {}, can_ask=True)("税率の一覧を Excel にまとめて。")
-        assert d["lens"] != "clarify"
-    finally:
-        intent_llm.classify = orig
+    d = C._build_router([], {}, can_ask=True)("税率の一覧を Excel にまとめて。")
+    assert d["lens"] != "clarify"
 
 
 def test_confirm_first_question_carries_resolved_lens_layer_scope_rv1_3():
@@ -161,7 +73,7 @@ def test_confirm_first_question_carries_resolved_lens_layer_scope_rv1_3():
     回答再送の1回限りの戻し先）。"""
     scope_meta = {"world": "w1", "scope_paths": ["4期/設計"], "source": "explicit",
                  "layer": "docs", "lens_source": "slash", "lens_block": "qa"}
-    d = C._build_router([], "v1", {}, can_ask=True, explicit_lens="impact",
+    d = C._build_router([], {}, can_ask=True, explicit_lens="impact",
                         scope_meta=scope_meta)(_CONFIRM)
     assert d["lens"] == "clarify"
     q = d["question"]
@@ -173,7 +85,7 @@ def test_confirm_first_question_carries_resolved_lens_layer_scope_rv1_3():
 
 
 def test_confirm_first_question_lens_none_when_auto():
-    d = C._build_router([], "v1", {}, can_ask=True)(_CONFIRM)
+    d = C._build_router([], {}, can_ask=True)(_CONFIRM)
     assert d["question"]["lens"] is None
     assert d["question"]["scope_paths"] == []
     assert d["question"]["lens_source"] is None
@@ -192,7 +104,7 @@ def test_confirm_first_slash_resend_restores_lens_source_and_block_rv2_1():
         "qa", "/影響 税率表を確認してから進めて。")
     assert (explicit_lens, lens_source, lens_block) == ("investigate", "slash", "qa")
     scope_meta = CS._resolve_scope(message, "w1", [], lens_source=lens_source, lens_block=lens_block)
-    d = C._build_router([], "w1", {}, can_ask=True, explicit_lens=explicit_lens,
+    d = C._build_router([], {}, can_ask=True, explicit_lens=explicit_lens,
                         scope_meta=scope_meta)(message)
     assert d["lens"] == "clarify"
     q = d["question"]
@@ -208,3 +120,75 @@ def test_confirm_first_slash_resend_restores_lens_source_and_block_rv2_1():
     scope_meta2 = CS._resolve_scope(stripped2, "w1", [], lens_source=lens_source2, lens_block=lens_block2)
     assert scope_meta2["lens_source"] == "slash"
     assert scope_meta2["lens_block"] == "qa"   # ブロックの継続設定は変わらない（1回限りの明示のまま）
+
+
+# ---- 分類の AI を未接続にした状態で、残す振る舞いを値で固定する ----
+
+_CLARIFY_OPTIONS = [
+    {"id": "impact", "label": "影響を調べる", "description": "変更したときの波及範囲（どこに影響するか）"},
+    {"id": "troubleshoot", "label": "原因を調べる", "description": "不具合・エラー・異常の原因候補"},
+    {"id": "qa", "label": "内容・仕様を調べる", "description": "仕様や定義など資料の記述を探す"},
+    {"id": "author", "label": "資料を作成する",
+     "description": "調べた内容をもとにファイル（Excel/Word/PowerPoint等）を作る"},
+]
+
+
+def test_pinned_ambiguous_can_ask_is_plain_clarify_card():
+    d = C._build_router([], {"agent": "codex"}, can_ask=True)(_CONFLICT)
+    q = dict(d.pop("question"))
+    assert q.pop("interaction_id").startswith("ask-")
+    assert d == {"lens": "clarify", "input": _CONFLICT, "reason": "意図が曖昧（確認）",
+                 "confident": False, "fallback": "qa"}
+    assert q == {"type": "question", "mode": "single",
+                 "prompt": "どのやりたいことをしますか？（影響範囲／原因／仕様・内容／作成）",
+                 "options": _CLARIFY_OPTIONS, "allow_free_text": False, "original_message": _CONFLICT}
+
+
+def test_pinned_ambiguous_cannot_ask_is_qa():
+    d = C._build_router([], {"agent": "codex"}, can_ask=False)(_CONFLICT)
+    assert d == {"lens": "qa", "input": _CONFLICT, "reason": "曖昧なため既定（検索）", "confident": True}
+
+
+def test_pinned_confident_cue():
+    d = C._build_router([], {"agent": "codex"}, can_ask=True)("夜間バッチが ABEND。原因は？")
+    assert d == {"lens": "troubleshoot", "input": "夜間バッチが ABEND。原因は？", "reason": "症状・障害の語",
+                 "confident": True}
+
+
+def test_pinned_explicit_lens():
+    d = C._build_router([], {"agent": "codex"}, can_ask=True, explicit_lens="impact")("消費税の仕様は？")
+    assert d == {"lens": "impact", "input": "消費税の仕様は？", "reason": "明示指定", "confident": True}
+
+
+def test_pinned_clarify_answer_resolves_lens():
+    msg = f"選択: 影響を調べる\n確認ID: ask-1234abcd\n元の依頼: {_CONFLICT}"
+    d = C._build_router([], {"agent": "codex"}, can_ask=True)(msg)
+    assert d == {"lens": "impact", "input": "税率", "reason": "確認の選択", "confident": True}
+
+
+def test_pinned_same_turn_reuses_decision():
+    r = C._build_router([], {"agent": "codex"}, can_ask=True)
+    first = r(_CONFLICT)
+    assert r(_CONFLICT) is first
+
+
+# ---- 曖昧な質問は外の AI へ送らない ----
+
+@pytest.mark.parametrize("settings,system_settings", [
+    ({"agent": "codex", "openai_api_key": "sk-test-0123456789abcdef"}, {"personal_api_keys_allowed": True}),
+    ({"agent": "codex"}, {}),   # 鍵なし＝Ollama の既定の接続先へ送れる構成
+], ids=["openai", "ollama"])
+def test_ambiguous_turn_sends_nothing_and_records_no_intent_usage(monkeypatch, settings, system_settings):
+    monkeypatch.setattr(store, "get_system_settings", lambda **kw: dict(system_settings))
+    monkeypatch.setattr(metering, "record", _real_metering_record)
+    sent, recorded = [], []
+    monkeypatch.setattr(llm, "post_json", lambda url, *a, **k: sent.append(url) or {
+        "choices": [{"message": {"content": '{"lens":"impact","confident":true}'}}],
+        "message": {"content": '{"lens":"impact","confident":true}'},
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1}, "prompt_eval_count": 1, "eval_count": 1})
+    monkeypatch.setattr(usage_events, "add_usage_event", lambda **kw: recorded.append(kw))
+    d = C._build_router([], settings, can_ask=True)(_CONFLICT)
+    assert d["lens"] == "clarify"
+    assert d["question"]["prompt"] == "どのやりたいことをしますか？（影響範囲／原因／仕様・内容／作成）"
+    assert sent == []
+    assert [r for r in recorded if r.get("kind") == "intent"] == []

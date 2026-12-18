@@ -66,6 +66,12 @@ BUNDLED: list[dict] = [
     {"name": "PP-OCRv6_medium_det / _rec (model weights)", "version": "PP-OCRv6", "license": "Apache-2.0",
      "source": "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det", "kind": "model",
      "note": "上流宣言を一次情報で確認済み（2026-08-17・HF API/モデルカード。gated=false・利用制限記述なし）。"},
+    {"name": "PP-OCRv6_small_det / _rec (model weights)", "version": "PP-OCRv6", "license": "Apache-2.0",
+     "source": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det", "kind": "model",
+     "note": "既定の軽い版。上流のモデルカードの宣言（license: apache-2.0）による。"},
+    {"name": "PP-OCRv5_mobile_det / _rec (model weights)", "version": "PP-OCRv5", "license": "Apache-2.0",
+     "source": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det", "kind": "model",
+     "note": "SHERPA_OCR_MODEL=mobile で使う軽い版。上流のモデルカードの宣言（license: apache-2.0）による。"},
     {"name": "Debian base packages (python:3.12-slim-bookworm)", "version": "bookworm",
      "license": "各パッケージのライセンスに従う（GPL 系を含む）", "copyleft": True, "kind": "container",
      "source": "https://sources.debian.org/",
@@ -80,8 +86,6 @@ BUNDLED: list[dict] = [
      "note": "web/vendor/swagger-ui-bundle.js が同梱する第三者コンポーネント個別ライセンスは"
              " web/vendor/swagger-ui-bundle.js.LICENSE.txt を参照。"},
 ]
-
-_LICENSE_FILE_RE = re.compile(r"(LICEN[CS]E|COPYING|NOTICE)", re.I)
 
 
 def _venvs() -> list[tuple[str, pathlib.Path]]:

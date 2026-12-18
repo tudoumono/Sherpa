@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient   # noqa: E402
 from sherpa import path_rules as PR   # noqa: E402
 from sherpa import store   # noqa: E402
 from sherpa.api import app   # noqa: E402
+from tests._replace_row import offline_row   # noqa: E402
 
 W = f"prdl{os.getpid()}"
 _CLIENT = TestClient(app)
@@ -36,7 +37,7 @@ def _setup(monkeypatch):
     for rel, body in ((OLD, "旧い本文"), (NEW, "現行の本文")):
         (_ROOT / rel).parent.mkdir(parents=True, exist_ok=True)
         (_ROOT / rel).write_text(body, encoding="utf-8")
-    store.replace_documents(W, [{"name": OLD}, {"name": NEW}])
+    store.replace_documents(W, [{"name": OLD}, {"name": NEW}], row=offline_row(W))
     yield
     shutil.rmtree(_ROOT, ignore_errors=True)
 
@@ -60,7 +61,7 @@ def test_documents_list_and_total_are_not_filtered_by_exclusion(monkeypatch):
     for n in names:
         (_ROOT / n).parent.mkdir(parents=True, exist_ok=True)
         (_ROOT / n).write_text("x", encoding="utf-8")
-    store.replace_documents(W, [{"name": n} for n in names])
+    store.replace_documents(W, [{"name": n} for n in names], row=offline_row(W))
     base = _CLIENT.get("/documents", params={"world": W}).json()
     _exclude(monkeypatch, "旧")
     got = _CLIENT.get("/documents", params={"world": W}).json()

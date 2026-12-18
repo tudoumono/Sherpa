@@ -10,6 +10,8 @@ from sherpa import lens_service
 from sherpa import path_rules as PR
 from sherpa.ingest import world_neo4j
 from _world_registry import register_test_world
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 WORLD = "prrules_neo4j_rv4"
 
@@ -45,7 +47,7 @@ def _cid(path, name, kind="module"):
 
 def _load(nodes, edges):
     env = world_neo4j._env()
-    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"])
+    world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"], row=offline_row(WORLD))
     register_test_world(WORLD)
 
 
@@ -66,11 +68,11 @@ def test_dataset_with_a_visible_membership_stays_searchable(session, monkeypatch
             "status": "active", "membership_paths": ["ZAold/a.jcl", "ZAold/c.jcl"]}
     _load([both, gone], [])
     _exclude(monkeypatch, "ZAold")
-    names = [c["name"] for c in world_neo4j.list_world_candidates(session, "DS_", WORLD, None)]
+    names = [c["name"] for c in world_neo4j.list_world_candidates(session, "DS_", WORLD, scope_sel.ALL)]
     assert names == ["DS_BOTH"]
-    got = [c["path"] for c in world_neo4j.list_world_candidates(session, "DS_BOTH", WORLD, None)]
+    got = [c["path"] for c in world_neo4j.list_world_candidates(session, "DS_BOTH", WORLD, scope_sel.ALL)]
     assert got == ["ZBnew/b.jcl"]                                           # 代表のパスは除外でない所属
-    anchors = lens_service.resolve_anchor(session, "DS_BOTH を調べる", WORLD, None)
+    anchors = lens_service.resolve_anchor(session, "DS_BOTH を調べる", WORLD, scope_sel.ALL)
     assert [n for _c, n in anchors] == ["DS_BOTH"]                          # 起点としても探せる
 
 
@@ -82,11 +84,11 @@ def test_impact_returns_visible_targets_even_when_the_excluded_branch_hits_the_r
     nodes = [root, vis, *hidden]
     edges = [_edge(vis, root, "ZZnew/Visible.java")] + [_edge(h, root, h["path"]) for h in hidden]
     _load(nodes, edges)
-    base = world_neo4j.run_world_impact(session, "Core", WORLD)
+    base = world_neo4j.run_world_impact(session, "Core", WORLD, scope_prefixes=scope_sel.ALL)
     assert len(base["items"]) == 41                                          # 設定なしは従来どおり
     monkeypatch.setattr(world_neo4j, "_NEO4J_MAX_ROWS", 20)                  # 除外側の枝だけで緊急の上限（20 行）を超える
     _exclude(monkeypatch, "ZAold")
-    got = world_neo4j.run_world_impact(session, "Core", WORLD)
+    got = world_neo4j.run_world_impact(session, "Core", WORLD, scope_prefixes=scope_sel.ALL)
     assert [i["name"] for i in got["items"]] == ["Visible"]
 
 
@@ -97,9 +99,9 @@ def test_graph_impact_start_for_a_dataset_with_a_visible_membership(session, mon
             "status": "active", "membership_paths": ["ZAold/a.jcl", "ZBnew/b.jcl"]}
     _load([both], [])
     _exclude(monkeypatch, "ZAold")
-    starts = world_neo4j.get_world_entities(session, [both["cid"]], WORLD)
+    starts = world_neo4j.get_world_entities(session, [both["cid"]], WORLD, scope_prefixes=scope_sel.ALL)
     assert [s["path"] for s in starts] == ["ZBnew/b.jcl"]
-    res = graph_tools.run("graph_impact", {"canonical_id": both["cid"]}, WORLD, None)
+    res = graph_tools.run("graph_impact", {"canonical_id": both["cid"]}, WORLD, scope_sel.ALL)
     assert res.get("start", {}).get("path") == "ZBnew/b.jcl" and "error" not in res
 
 
@@ -114,10 +116,10 @@ def test_neighbors_keep_an_aggregated_edge_with_a_visible_source(session, monkey
               "sources": [src("ZAold/a.java", 3), src("ZZnew/b.java", 9)]}
     e_gone = {**_edge(main, gone, "ZAold/a.java"), "sources": [src("ZAold/a.java", 4)]}
     _load([main, keep, gone], [e_keep, e_gone])
-    base = {c["name"] for c in lens_service.neighbor_cards_graph_only(WORLD, "Main")}
+    base = {c["name"] for c in lens_service.neighbor_cards_graph_only(WORLD, "Main", scope_paths=scope_sel.ALL)}
     assert {"Keep", "Gone"} <= base                                          # 設定なしは従来どおり
     _exclude(monkeypatch, "ZAold")
-    cards = lens_service.neighbor_cards_graph_only(WORLD, "Main")
+    cards = lens_service.neighbor_cards_graph_only(WORLD, "Main", scope_paths=scope_sel.ALL)
     names = {c["name"] for c in cards}
     assert "Keep" in names and "Gone" not in names
     edge = next(c for c in cards if c["name"] == "Keep")["evidence"]["edges"][0]
@@ -136,9 +138,9 @@ def test_related_documents_limit_counts_only_visible_documents(session, monkeypa
     edges = [{"type": "DOCUMENTS", "src": d["cid"], "dst": tgt["cid"], "doc": d["path"], "line": 0, "status": "active",
               "via": "mention"} for d in [*docs, vis]]
     _load([tgt, *docs, vis], edges)
-    assert len(world_neo4j.world_related_documents(session, [tgt["cid"]], WORLD, None, limit=2)) == 2   # 設定なしは従来どおり
+    assert len(world_neo4j.world_related_documents(session, [tgt["cid"]], WORLD, scope_sel.ALL, limit=2)) == 2   # 設定なしは従来どおり
     _exclude(monkeypatch, "ZAold")
-    got = world_neo4j.world_related_documents(session, [tgt["cid"]], WORLD, None, limit=2)
+    got = world_neo4j.world_related_documents(session, [tgt["cid"]], WORLD, scope_sel.ALL, limit=2)
     assert [d["path"] for d in got] == ["ZZnew/dv.md"]                       # 除外が先頭の 2 件を占めても、見える資料が返る
 
 
@@ -146,16 +148,16 @@ def test_same_name_in_an_excluded_place_is_not_ambiguous(session, monkeypatch):
     from sherpa import impact_service
     a, b = _mod("Same", "ZAold/Same.java"), _mod("Same", "ZZnew/Same.java")
     _load([a, b], [])
-    assert len(world_neo4j.resolve_world_entity(session, "Same", WORLD)) == 2
+    assert len(world_neo4j.resolve_world_entity(session, "Same", WORLD, scope_prefixes=scope_sel.ALL)) == 2
     _exclude(monkeypatch, "ZAold")
-    assert [r["path"] for r in world_neo4j.resolve_world_entity(session, "Same", WORLD)] == ["ZZnew/Same.java"]
+    assert [r["path"] for r in world_neo4j.resolve_world_entity(session, "Same", WORLD, scope_prefixes=scope_sel.ALL)] == ["ZZnew/Same.java"]
     # 推定の影響: 除外側の同名が「曖昧」の判定に数えられない（max_items の前）
     monkeypatch.setattr("sherpa.grep_tool.grep_search", lambda *a, **k: [
         {"doc_id": "ZYother/doc.md", "line": 1, "text": "Same を呼び出す処理"}])
-    got = impact_service.presumed_impact(session, "x", WORLD)
+    got = impact_service.presumed_impact(session, "x", WORLD, scope_sel.ALL)
     assert [i["path"] for i in got] == ["ZZnew/Same.java"]
     monkeypatch.delenv(PR.ENV_KEY)
-    assert impact_service.presumed_impact(session, "x", WORLD) == []        # 設定なしは従来どおり（曖昧で繋がない）
+    assert impact_service.presumed_impact(session, "x", WORLD, scope_sel.ALL) == []        # 設定なしは従来どおり（曖昧で繋がない）
 
 
 def test_impact_does_not_walk_edges_whose_only_evidence_is_excluded(session, monkeypatch):
@@ -167,10 +169,10 @@ def test_impact_does_not_walk_edges_whose_only_evidence_is_excluded(session, mon
     e_hid = {**_edge(hid, core, "ZAold/a.java"), "sources": [src("ZAold/a.java", 1)]}
     e_vis = {**_edge(vis, core, "ZAold/a.java"), "sources": [src("ZAold/a.java", 1), src("ZZnew/b.java", 2)]}
     _load([core, hid, vis], [e_hid, e_vis])
-    base = {i["name"] for i in world_neo4j.run_world_impact(session, "Core", WORLD)["items"]}
+    base = {i["name"] for i in world_neo4j.run_world_impact(session, "Core", WORLD, scope_prefixes=scope_sel.ALL)["items"]}
     assert base == {"OnlyHidden", "HasVisible"}                                # 設定なしは従来どおり
     _exclude(monkeypatch, "ZAold")
-    got = {i["name"] for i in world_neo4j.run_world_impact(session, "Core", WORLD)["items"]}
+    got = {i["name"] for i in world_neo4j.run_world_impact(session, "Core", WORLD, scope_prefixes=scope_sel.ALL)["items"]}
     assert got == {"HasVisible"}
 
 
@@ -180,7 +182,7 @@ def test_resolve_world_entity_for_a_dataset_with_a_visible_membership(session, m
           "status": "active", "membership_paths": ["ZAold/a.jcl", "ZBnew/b.jcl"]}
     _load([ds], [])
     _exclude(monkeypatch, "ZAold")
-    got = world_neo4j.resolve_world_entity(session, "DS_RWE", WORLD)
+    got = world_neo4j.resolve_world_entity(session, "DS_RWE", WORLD, scope_prefixes=scope_sel.ALL)
     assert [r["path"] for r in got] == ["ZBnew/b.jcl"]
     got = world_neo4j.resolve_world_entity(session, "DS_RWE", WORLD, scope_prefixes=["ZBnew"])
     assert [r["path"] for r in got] == ["ZBnew/b.jcl"]

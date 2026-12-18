@@ -12,7 +12,9 @@ import uuid
 import pytest
 
 from sherpa import doc_ledger, store, tool_dispatch, worlds
-from sherpa.ingest import worker
+from sherpa.ingest.runs import ledger_rows
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 pytestmark = pytest.mark.unit
 
@@ -38,8 +40,9 @@ def world(monkeypatch, tmp_path):
     der.mkdir()
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: der)
+    monkeypatch.setattr(doc_ledger, "_classify_pending", lambda *a, **kw: None)   # 資料フォルダを読めない状況（読めるときは行ごとに分類する）
     run = store.start_ingest_run(wid)
-    store.replace_documents(wid, worker._ledger_rows(wid))
+    store.replace_documents(wid, ledger_rows._ledger_rows(wid), row=offline_row(wid))
     store.finish_ingest_run(run["id"], status="auto_published", extraction_snapshot={"flags": []},
                             published_snapshot={"nodes": 1, "edges": 1})
     rows = store.list_documents(wid)
@@ -48,9 +51,9 @@ def world(monkeypatch, tmp_path):
             r["doctype"], r["branch"], r["status"] = None, None, "indexed"
         elif r["name"] == _BROKEN:
             r["doctype"], r["branch"], r["status"] = None, None, "unreadable"
-    store.replace_documents(wid, rows)
+    store.replace_documents(wid, rows, row=offline_row(wid))
     yield wid
-    store.replace_documents(wid, [])
+    store.replace_documents(wid, [], row=offline_row(wid))
     with store._connect() as c:
         c.execute("DELETE FROM ingest_runs WHERE version=%s", (wid,))
 
@@ -88,7 +91,7 @@ def test_other_unresolved_row_is_marked_unknown_kind(world, no_walk):
 
 def test_list_docs_layer_filter_keeps_unresolved_rows_where_decided(world, no_walk):
     def names(layer, args=None):
-        res = tool_dispatch.run_tool("list_docs", args or {}, world, None, layer=layer)[0]
+        res = tool_dispatch.run_tool("list_docs", args or {}, world, scope_sel.ALL, layer=layer)[0]
         assert res["ledger_at"]
         return {d["rel_path"] for d in res["docs"]}
 
@@ -101,9 +104,9 @@ def test_list_docs_layer_filter_keeps_unresolved_rows_where_decided(world, no_wa
 
 
 def test_glob_and_folder_tree_do_not_walk_with_unresolved_rows(world, no_walk):
-    glob = tool_dispatch.run_tool("glob_search", {"pattern": "**/*.zzzqqq"}, world, None, layer="code")[0]
+    glob = tool_dispatch.run_tool("glob_search", {"pattern": "**/*.zzzqqq"}, world, scope_sel.ALL, layer="code")[0]
     assert glob["paths"] == [_UNKNOWN] and glob["ledger_at"]
-    tree = tool_dispatch.run_tool("folder_tree", {}, world, None, layer="code")[0]
+    tree = tool_dispatch.run_tool("folder_tree", {}, world, scope_sel.ALL, layer="code")[0]
     assert tree["ledger_at"]
     assert {f["path"]: f["direct_files"] for f in tree["folders"]}["gen1/src"] == 2     # PROG1.cbl と未確定の 1 件
 
@@ -119,20 +122,20 @@ def test_unreadable_unresolved_row_matches_walked_row(world):
 
 
 def test_kind_unknown_count_and_notice_in_all_three_tools(world, no_walk):
-    lo = tool_dispatch.run_tool("list_docs", {}, world, None, layer="code")[0]
+    lo = tool_dispatch.run_tool("list_docs", {}, world, scope_sel.ALL, layer="code")[0]
     assert lo["kind_unknown"] == 1 and lo["kind_unknown_dropped"] == 0 and "1 件" in lo["kind_unknown_notice"]
-    dt = tool_dispatch.run_tool("list_docs", {"doctype": "cobol"}, world, None)[0]
+    dt = tool_dispatch.run_tool("list_docs", {"doctype": "cobol"}, world, scope_sel.ALL)[0]
     assert dt["count"] == 1 and dt["kind_unknown"] == 0 and dt["kind_unknown_dropped"] == 1   # 落とした分も知らせる
-    gl = tool_dispatch.run_tool("glob_search", {"pattern": "**/*.zzzqqq"}, world, None, layer="docs")[0]
+    gl = tool_dispatch.run_tool("glob_search", {"pattern": "**/*.zzzqqq"}, world, scope_sel.ALL, layer="docs")[0]
     assert gl["kind_unknown"] == 1 and "確定しない" in gl["kind_unknown_notice"]
-    ft = tool_dispatch.run_tool("folder_tree", {}, world, None, layer="code")[0]
+    ft = tool_dispatch.run_tool("folder_tree", {}, world, scope_sel.ALL, layer="code")[0]
     assert ft["kind_unknown"] == 1 and ft["kind_unknown_notice"]
 
 
 def test_no_kind_unknown_keys_when_none_unknown(world, no_walk):
     for name, args in (("list_docs", {"path_prefix": "gen1/design"}), ("glob_search", {"pattern": "**/*.md"}),
                        ("folder_tree", {"path_prefix": "gen1/design"})):
-        res = tool_dispatch.run_tool(name, args, world, None)[0]
+        res = tool_dispatch.run_tool(name, args, world, scope_sel.ALL)[0]
         assert not [k for k in res if k.startswith("kind_unknown")], name
 
 
@@ -142,14 +145,14 @@ def test_row_missing_only_doctype_is_counted_as_unknown_kind(world, no_walk):
     for r in rows:
         if r["name"] == _UNKNOWN:
             r["branch"] = "source"
-    store.replace_documents(world, rows)
+    store.replace_documents(world, rows, row=offline_row(world))
     r = _by_name(world)[_UNKNOWN]
     assert (r["doctype"], r["branch"], r["state"]) == (None, "source", "unknown")
-    code = tool_dispatch.run_tool("list_docs", {}, world, None, layer="code")[0]
+    code = tool_dispatch.run_tool("list_docs", {}, world, scope_sel.ALL, layer="code")[0]
     assert _UNKNOWN in {d["rel_path"] for d in code["docs"]} and code["kind_unknown"] == 1
-    docs = tool_dispatch.run_tool("list_docs", {}, world, None, layer="docs")[0]
+    docs = tool_dispatch.run_tool("list_docs", {}, world, scope_sel.ALL, layer="docs")[0]
     assert _UNKNOWN not in {d["rel_path"] for d in docs["docs"]}
-    dt = tool_dispatch.run_tool("list_docs", {"doctype": "cobol"}, world, None)[0]
+    dt = tool_dispatch.run_tool("list_docs", {"doctype": "cobol"}, world, scope_sel.ALL)[0]
     assert dt["kind_unknown_dropped"] == 1 and dt["kind_unknown_notice"]
 
 
@@ -160,10 +163,10 @@ def test_unreadable_row_with_one_kind_value_left_looks_like_walked_row(world, no
     for r in rows:
         if r["name"] == _BROKEN:
             r["doctype"], r["branch"] = doctype, branch
-    store.replace_documents(world, rows)
+    store.replace_documents(world, rows, row=offline_row(world))
     r = _by_name(world)[_BROKEN]
     assert (r["doctype"], r["branch"], r["state"]) == (None, None, "unreadable")
-    docs = tool_dispatch.run_tool("list_docs", {}, world, None, layer="docs")[0]
+    docs = tool_dispatch.run_tool("list_docs", {}, world, scope_sel.ALL, layer="docs")[0]
     assert _BROKEN in {d["rel_path"] for d in docs["docs"]}
 
 
@@ -173,11 +176,11 @@ def test_blocked_unknown_row_becomes_walked_unreadable_shape(world, no_walk):
     for r in rows:
         if r["name"] == _UNKNOWN:
             r["branch"] = "source"
-    store.replace_documents(world, rows)
+    store.replace_documents(world, rows, row=offline_row(world))
     run = store.start_ingest_run(world)
     store.finish_ingest_run(run["id"], status="auto_published", extraction_snapshot={
         "flags": [{"doc": _UNKNOWN, "action": "blocked", "reason": "unreadable_code_file"}]},
         published_snapshot={"nodes": 1, "edges": 1})
-    store.replace_documents(world, store.list_documents(world))   # この run が台帳を置き換えたことにする
+    store.replace_documents(world, store.list_documents(world), row=offline_row(world))   # この run が台帳を置き換えたことにする
     r = _by_name(world)[_UNKNOWN]
     assert (r["doctype"], r["branch"], r["state"]) == (None, None, "unreadable")

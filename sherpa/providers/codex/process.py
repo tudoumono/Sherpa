@@ -285,18 +285,31 @@ def _read_last_message_fallback(path: Path, notices: list[str] | None = None,
 
 # `codex_error_info` がこの値のとき、ツール結果だけで文脈枠を使い切った。利用者向け文言は「範囲を絞れ」を案内し、終了理由は `budget`（打切りの内訳）に数える。
 _CONTEXT_WINDOW_EXCEEDED_CODE = "context_window_exceeded"
-# `codex_error_info` を持たない CLI 版でも文脈枠超過を見分ける分類。`error.message` は保存もログ出力もせず、この判定にだけ使う（資料名・抜粋が混ざり得るため）。
-_TURN_FAILURE_PATTERNS = (
-    (("ran out of room", "context window", "context_window"), _CONTEXT_WINDOW_EXCEEDED_CODE),
-)
+# 文脈枠超過を本文で見分ける決まった文（これ以外の本文は文脈枠超過にしない）。`error.message` は保存もログ出力もせず、この判定にだけ使う（資料名・抜粋が混ざり得るため）。
+# Codex 自身の文（`codex_error_info` を持たない CLI 版）と、Ollama が llama-server の HTTP 400 をそのまま返す文（Ollama の llm/llama_server.go）。
+_OVERFLOW_SENTENCES = ("ran out of room", "exceeds the available context size")
+
+
+def overflow_text(message) -> bool:
+    """失敗の本文が、文脈枠超過の決まった文を含むか。"""
+    if not isinstance(message, str) or not message:
+        return False
+    low = message.lower()
+    return any(s in low for s in _OVERFLOW_SENTENCES)
+
+
+def context_overflow(codes, message=None, *, text_overflow: bool = False) -> bool:
+    """失敗の明示が文脈枠超過か。明示のコード（`codex_error_info`・`error.code`・最上位の `code`）のどれかが
+    `context_window_exceeded` なら真、ほかの種類なら偽（本文は見ない）。コードが無いか `other` のときだけ本文の決まった文
+    （`text_overflow` か `message`）で決める。1 回の実行で集めたコードと本文の判定を渡せば、実行ごとの判定になる。"""
+    explicit = [c for c in codes if isinstance(c, str) and c]
+    if _CONTEXT_WINDOW_EXCEEDED_CODE in explicit:
+        return True
+    if any(c != "other" for c in explicit):
+        return False
+    return text_overflow or overflow_text(message)
 
 
 def _classify_turn_failure(message) -> str | None:
     """`turn.failed` の本文を固定語彙のコードへ分類する（該当しなければ `None`）。"""
-    if not isinstance(message, str) or not message:
-        return None
-    low = message.lower()
-    for needles, code in _TURN_FAILURE_PATTERNS:
-        if any(n in low for n in needles):
-            return code
-    return None
+    return _CONTEXT_WINDOW_EXCEEDED_CODE if context_overflow((), message) else None

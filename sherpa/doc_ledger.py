@@ -5,9 +5,11 @@
 from __future__ import annotations
 
 import logging
+import time
+from pathlib import Path
 from typing import NamedTuple
 
-from . import corpus_docs, documents, scope_infer as si, store, worlds
+from . import corpus_docs, documents, scope_infer as si, search_cache, store, worlds
 from .ingest import importance, text_kind
 
 _log = logging.getLogger("sherpa")
@@ -78,32 +80,132 @@ def _blocked_of_ledger_run(run) -> dict | None:
             and isinstance(f.get("doc"), str) and f.get("reason")}
 
 
-def listing_documents(world: str, *, deadline: float | None = None) -> Listing:
+_PENDING_CHUNK = 200  # 名前で決まらない行を読む間に `deadline` を確認する間隔（ファイル数）
+
+
+def _source_path(wd: Path, arch: Path | None, rel: str) -> Path | None:
+    """`rel` の実ファイル（`safe_files` と同じ規律＝シンボリックリンクは辿らず root の外へ出ない）。無ければ None。"""
+    for base in (wd, arch):
+        if base is None:
+            continue
+        cand = Path(base) / rel
+        try:
+            if cand.is_file() and not cand.is_symlink() and cand.resolve().is_relative_to(Path(base).resolve()):
+                return cand.resolve()
+        except OSError:
+            continue
+    return None
+
+
+def _classify_pending(world: str, rels: list, ledger_at: str, deadline: float | None) -> dict | None:
+    """名前で決まらない行の `{rel: {doctype, branch, state}}`（`documents_for` がその 1 ファイルに付けるのと同じ値）。
+    ① 台帳の時点で保存済みの分を使う ② 残りだけ先頭を読み `corpus_docs.iter_world_documents` で分類する ③ 読めた分を保存する。
+    ファイルが無い・分類が行を返さない（取り込みの後に消えた・外す対象）行は結果に入れない（呼び出し元は一覧から落とす＝歩いたときも出ない）。
+    資料フォルダが解決できなければ None（呼び出し元が `documents_for` へ戻る）。
+    期限を超えたら `scope_infer.ScopeWalkDeadlineExceeded`（読めた分は保存してから送出する）。
+    読み取り失敗（`read_failed`）の結果は保存しない。消えた・対象外の行も `{"missing": True}` として保存し、同じ時点では見に行かない。
+    """
+    got = search_cache.listing_get(world, ledger_at)
+    found = {rel: got[rel] for rel in rels if rel in got and not got[rel].get("missing")}
+    todo = [rel for rel in rels if rel not in got]
+    if not todo:
+        return found
+    wd = worlds.world_dir(world)
+    if not wd:
+        return None
+    arch = worlds.archives_dir(world)
+    fresh: dict = {}
+    try:
+        for i in range(0, len(todo), _PENDING_CHUNK):
+            if deadline is not None and time.monotonic() > deadline:
+                raise si.ScopeWalkDeadlineExceeded("scope 走査がデッドラインを超えました")
+            files = []
+            for rel in todo[i:i + _PENDING_CHUNK]:
+                rp = _source_path(Path(wd), arch, rel)
+                if rp is not None:
+                    files.append((rp, rel))
+                else:
+                    fresh[rel] = {"missing": True}
+            by_rel = {d["name"]: d for d in corpus_docs.iter_world_documents(world, root=wd, files=files, subset=True)}
+            for _, rel in files:
+                d = by_rel.get(rel)
+                if d is None:
+                    fresh[rel] = {"missing": True}
+                    continue
+                found[rel] = {"doctype": d["doctype"], "branch": d["branch"], "state": d["state"]}
+                if d.get("reason") != "read_failed":
+                    fresh[rel] = found[rel]
+    finally:
+        if fresh:
+            search_cache.listing_put(world, ledger_at, {**got, **fresh})
+    return found
+
+
+def listing_documents(world: str, *, deadline: float | None = None, prefixes=None) -> Listing:
     """一覧の道具（list_docs／glob_search／folder_tree）向けの文書行（`name` 昇順）。
     台帳があればそれだけを読み（資料フォルダは歩かない）、`ledger_at`（台帳の行の更新時刻）を付ける。
     台帳の行・時点・blocked の突き合わせ（台帳を置き換えた run の flags だけ）は `world_swap_lock_shared` の有界の待ちの中で、1 つのスナップショットから読む。
     台帳が空・台帳が読めない・rebind／削除の待ちが上限を超えたときは `documents_for`（実走査）の結果を返す（`ledger_at=None`）。
-    名前から種類を補えない行があっても台帳は捨てない。`unreadable` の行は歩いたときと同じ（`doctype`／`branch` 空・`state="unreadable"`）、それ以外は `doctype`／`branch` 空・`state="unknown"`（種類が分からない）で出す。
+    読んでも種類が決まらない行があっても台帳は捨てない。`unreadable` の行は歩いたときと同じ（`doctype`／`branch` 空・`state="unreadable"`）、それ以外は `doctype`／`branch` 空・`state="unknown"`（種類が分からない）で出す。
     台帳を置き換えた run を結びつけられないときは、突き合わせず `documents_for` と同じくソース枝の ready 文書を `unknown` に倒す。
+    名前で決まらない行は `_classify_pending`（そのファイルだけ読む・台帳の時点ごとに保存）で決め、ファイルが無い行は落とす。資料フォルダが解決できないときは読まず、その行を種類不明（`kind_unknown`）で出す。
     行は `name`／`doctype`／`branch`／`state` を持つ（`documents_for` の同名キーと同じ意味）。
+    `prefixes`（フォルダ prefix の列）を渡すと、台帳の行はその配下の分だけを読む（呼び出し側が同じ範囲で絞る前提・`ledger_at` は台帳全体のもの）。
     設計: docs/design/codex.md「一覧の道具」
     """
     try:
         with store.world_swap_lock_shared(world, timeout_ms=SWAP_LOCK_WAIT_MS):
-            snap = store.read_ledger_for_listing(world)
+            snap = store.read_ledger_for_listing(world, prefixes)
     except Exception as e:
         _log.warning("listing_documents: world=%s 台帳を読めないため資料フォルダを歩きます: %s", world, e)
         snap = None
-    if snap is not None and snap["rows"]:
-        rows = []
+    if snap is not None and snap["total"]:
+        rows, pending = [], []
         for r in snap["rows"]:
             if text_kind.is_sensitive_doc_id(r["name"]) or importance.is_importance_control_path(r["name"]):
                 continue
-            rows.append(_listing_row_from_ledger(r) or _unresolved_listing_row(r))
+            row = _listing_row_from_ledger(r)
+            if row is None:
+                pending.append(r["name"])
+                row = _unresolved_listing_row(r)
+            rows.append(row)
+        resolved = _classify_pending(world, pending, snap["ledger_at"].isoformat(), deadline) if pending else {}
+        if resolved is not None:
+            dropped = set(pending) - set(resolved)
+            rows = [row for row in rows if row["name"] not in dropped]
+            for row in rows:
+                res = resolved.get(row["name"])
+                if res is not None:
+                    row["doctype"] = row["doctype"] or res["doctype"]
+                    row["branch"] = row["branch"] or res["branch"]
+                    if res["state"] == "unreadable":
+                        row["status"] = "unreadable"
+                    if row["doctype"] is not None and row["branch"] is not None:
+                        row.pop("kind_unknown", None)
         rows = _reconcile_ledger_blocked(rows, _blocked_of_ledger_run(snap["run"]))
         out = [_listing_out(r) for r in sorted(rows, key=lambda r: r["name"])]
         return Listing(out, snap["ledger_at"].isoformat())
     return Listing(documents_for(world, deadline=deadline), None)
+
+
+def ledger_rows(world: str, *, prefixes=None, deadline: float | None) -> list | None:
+    """台帳の行だけ（`name`・`doctype`・`branch`・`status`）。原本は読まず、資料フォルダも歩かない。秘匿名・重要度の設定ファイルは除く。
+    `prefixes` は `listing_documents` と同じ。台帳が空・読めない・期限までに rebind／削除の待ちが終わらないときは None。"""
+    wait = SWAP_LOCK_WAIT_MS
+    if deadline is not None:
+        wait = min(wait, int((deadline - time.monotonic()) * 1000))
+        if wait <= 0:
+            return None
+    try:
+        with store.world_swap_lock_shared(world, timeout_ms=wait):
+            snap = store.read_ledger_for_listing(world, prefixes)
+    except Exception as e:
+        _log.warning("ledger_rows: world=%s 台帳を読めません: %s", world, e)
+        return None
+    if not snap or not snap["total"]:
+        return None
+    return [r for r in snap["rows"]
+            if not text_kind.is_sensitive_doc_id(r["name"]) and not importance.is_importance_control_path(r["name"])]
 
 
 def is_kind_unknown(row: dict) -> bool:

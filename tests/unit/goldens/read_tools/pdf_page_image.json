@@ -1,0 +1,106 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "error": "この資料フォルダの派生領域がありません（取り込み前）",
+     "error_code": "pdf_page_image_derived_missing"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "この資料フォルダの派生領域がありません（取り込み前）",
+     "error_code": "pdf_page_image_derived_missing"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "この資料フォルダの派生領域がありません（取り込み前）",
+     "error_code": "pdf_page_image_derived_missing"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "page は 1 以上の物理ページ番号で指定してください",
+     "error_code": "read_invalid_args"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "page は 1 以上の物理ページ番号で指定してください",
+     "error_code": "read_invalid_args"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "この資料フォルダの派生領域がありません（取り込み前）",
+     "error_code": "pdf_page_image_derived_missing"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "region は [x0, y0, x1, y1]（ページ内の相対座標 0〜1）で指定してください",
+     "error_code": "read_invalid_args"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "pg.connect"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ]
+ ]
+}

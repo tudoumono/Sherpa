@@ -1,0 +1,480 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "sheets": [
+      {
+       "name": "一覧",
+       "max_row": 6,
+       "max_col": 3
+      },
+      {
+       "name": "空",
+       "max_row": 1,
+       "max_col": 1
+      }
+     ],
+     "doc_id": "o/表.xlsx",
+     "locator": "sheets"
+    },
+    [
+     "o/表.xlsx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "sheet": "一覧",
+     "range": "A1:C6",
+     "rows": [
+      [
+       "項目",
+       "値",
+       ""
+      ],
+      [
+       "税率",
+       "10",
+       ""
+      ],
+      [
+       "secret=[REDACTED]",
+       "値なし（数式）",
+       ""
+      ],
+      [
+       "",
+       "",
+       ""
+      ],
+      [
+       "",
+       "",
+       "端"
+      ],
+      [
+       "",
+       "",
+       ""
+      ]
+     ],
+     "truncated": false,
+     "hidden_rows": [
+      4
+     ],
+     "hidden_cols": [
+      "C"
+     ],
+     "merged": [
+      "A6:B6"
+     ],
+     "formula_no_value": 1,
+     "doc_id": "o/表.xlsx",
+     "locator": "一覧!A1:C6"
+    },
+    [
+     "o/表.xlsx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "sheet": "一覧",
+     "range": "A1:A2",
+     "rows": [
+      [
+       "項目"
+      ],
+      [
+       "税率"
+      ]
+     ],
+     "truncated": true,
+     "next_range": "A3:B3",
+     "next_cols_range": "B1:B2",
+     "doc_id": "o/表.xlsx",
+     "locator": "一覧!A1:A2"
+    },
+    [
+     "o/表.xlsx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "sheet が必要です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "シートが見つかりません"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 3,
+     "total_tables": 1,
+     "paragraphs": [
+      {
+       "i": 0,
+       "style": "Normal",
+       "text": "第一段落"
+      },
+      {
+       "i": 1,
+       "style": "Normal",
+       "text": "第二段落 token=[REDACTED]"
+      },
+      {
+       "i": 2,
+       "style": "Normal",
+       "text": "第三段落"
+      }
+     ],
+     "tables": [
+      {
+       "i": 0,
+       "row_start": 0,
+       "total_rows": 2,
+       "rows": [
+        [
+         "表1-1",
+         "表1-2"
+        ],
+        [
+         "表2-1",
+         "表2-2"
+        ]
+       ]
+      }
+     ],
+     "truncated": false,
+     "headers_footers": [
+      {
+       "section": 0,
+       "kind": "header",
+       "text": "ヘッダーの文"
+      }
+     ],
+     "doc_id": "o/文書.docx",
+     "locator": "paragraphs[0-2];tables[0-0]rows[0-1]"
+    },
+    [
+     "o/文書.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 3,
+     "total_tables": 1,
+     "paragraphs": [
+      {
+       "i": 1,
+       "style": "Normal",
+       "text": "第二段落 token=[REDACTED]"
+      }
+     ],
+     "tables": [
+      {
+       "i": 0,
+       "row_start": 1,
+       "total_rows": 2,
+       "rows": [
+        [
+         "表2-1",
+         "表2-2"
+        ]
+       ]
+      }
+     ],
+     "truncated": true,
+     "doc_id": "o/文書.docx",
+     "locator": "paragraphs[1-1];tables[0-0]rows[1-1]"
+    },
+    [
+     "o/文書.docx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 2,
+     "slides": [
+      {
+       "no": 1,
+       "texts": [
+        "一枚目"
+       ],
+       "tables": [],
+       "notes": "ノートの文"
+      },
+      {
+       "no": 2,
+       "texts": [
+        "二枚目"
+       ],
+       "tables": [
+        [
+         [
+          "a",
+          "b"
+         ],
+         [
+          "c",
+          "d"
+         ]
+        ]
+       ],
+       "notes": null
+      }
+     ],
+     "truncated": false,
+     "doc_id": "o/資料.pptx",
+     "locator": "slides[1,2]"
+    },
+    [
+     "o/資料.pptx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 2,
+     "slides": [
+      {
+       "no": 2,
+       "texts": [
+        "二枚目"
+       ],
+       "tables": [
+        [
+         [
+          "a",
+          "b"
+         ],
+         [
+          "c",
+          "d"
+         ]
+        ]
+       ],
+       "notes": null
+      }
+     ],
+     "truncated": false,
+     "doc_id": "o/資料.pptx",
+     "locator": "slides[2]"
+    },
+    [
+     "o/資料.pptx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 2,
+     "pages": [
+      {
+       "no": 1,
+       "text": "Page one text"
+      },
+      {
+       "no": 2,
+       "text": "Page two text"
+      }
+     ],
+     "truncated": false,
+     "doc_id": "o/冊子.pdf",
+     "locator": "pages[1,2]"
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 2,
+     "pages": [
+      {
+       "no": 2,
+       "text": "two text",
+       "text_offset": 5
+      }
+     ],
+     "truncated": false,
+     "doc_id": "o/冊子.pdf",
+     "locator": "pages[2]"
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "Excel を開けませんでした"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "sheets": [
+      {
+       "name": "s",
+       "max_row": 1,
+       "max_col": 1
+      }
+     ],
+     "doc_id": "o/secret.xlsx",
+     "locator": "sheets"
+    },
+    [
+     "o/secret.xlsx"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "doc_id が無効、または読み取り対象外です"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "error": "探す対象がソースに限定されています"
+    },
+    [],
+    [],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "total": 2,
+     "pages": [
+      {
+       "no": 1,
+       "text": "Page one text"
+      },
+      {
+       "no": 2,
+       "text": "Page two text"
+      }
+     ],
+     "truncated": false,
+     "doc_id": "o/冊子.pdf",
+     "locator": "pages[1,2]"
+    },
+    [
+     "o/冊子.pdf"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [
+  [
+   "pg.connect"
+  ],
+  [
+   "pg.connect"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ],
+  [
+   "WARNING",
+   "ledger_rows: world=rt-golden 台帳を読めません: database unavailable (fake)"
+  ]
+ ]
+}

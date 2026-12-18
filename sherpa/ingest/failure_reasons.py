@@ -1,6 +1,6 @@
 """取り込み失敗の生 reason を、利用者向けの原因と対処（閉じた語彙）へ分類する。
 
-`office_md.build_derived()` の各段 `*_failures` の reason 文字列を `REASON_CATALOG` のコードへ写す。
+`derived.publish.build_derived()` の各段 `*_failures` の reason 文字列を `REASON_CATALOG` のコードへ写す。
 認識できない reason は `other` とし、原文を `detail` に残す。
 設計: docs/design/rag.md「サイズガードと文字コード・対象外」
 """
@@ -94,6 +94,11 @@ REASON_CATALOG: dict[str, dict[str, str]] = {
         "label": "未対応（大きすぎる）",
         "advice": "展開後の件数またはサイズが大きすぎるため取り込めません。アーカイブを分割してください。",
     },
+    "archive_sync_failed": {
+        "label": "更新に失敗（前回の内容が残っています）",
+        "advice": "アーカイブを読み直せなかったため、検索には前回展開した内容が残っています。"
+                  "ファイルの権限や置き場所を確認し、もう一度更新してください。",
+    },
     "other": {
         "label": "その他の失敗",
         "advice": "原因を特定できませんでした。管理者にお問い合わせください。",
@@ -101,7 +106,6 @@ REASON_CATALOG: dict[str, dict[str, str]] = {
 }
 
 # 抽出不完全の疑い（失敗ではない別枠・`REASON_CATALOG` には含めない）
-PARTIAL_EXTRACTION_LABEL = "抽出不完全の疑い（要確認）"
 PARTIAL_EXTRACTION_ADVICE = "本文の一部しか読み取れていない可能性があります。開いて確認し、必要なら保存し直すか再変換してください。"
 
 # `document_ir_failed:<detail>` の detail のうち、そのまま理由コードになるもの

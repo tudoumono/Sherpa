@@ -1,0 +1,127 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "税率 TAX-RATE",
+       "keyword_match": true,
+       "fragment": true
+      }
+     ],
+     "mode_used": "keyword",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す",
+     "degrade_reason": "embedding_not_configured"
+    },
+    [
+     "sysA/docs/料金設計.md"
+    ],
+    [
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       7,
+       7
+      ],
+      "quote": "税率 TAX-RATE",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [
+   3.0
+  ],
+  "ranks": [
+   1
+  ]
+ },
+ "events": [
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "bm25",
+   {
+    "size": 45,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ],
+      "filter": []
+     }
+    },
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ]
+ ],
+ "logs": []
+}

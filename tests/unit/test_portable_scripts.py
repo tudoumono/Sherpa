@@ -36,6 +36,7 @@ def _bash(script: str, path: str, timeout: float = 60, **kw) -> subprocess.Compl
                           text=True, timeout=timeout, **kw)
 
 
+@pytest.mark.slow
 def test_portable_tools_match_gnu_formats(tmp_path):
     f = tmp_path / "a.txt"
     f.write_text("hello\n")
@@ -52,6 +53,7 @@ def test_portable_tools_match_gnu_formats(tmp_path):
     assert r.returncode == 124
 
 
+@pytest.mark.slow
 def test_gate_lock_slot_and_group_timeout_without_gnu_tools(nognu_path, tmp_path):
     """flock・setsid・timeout 抜きで、レーン別ロックの排他・スロット上限 2・タイムアウト・ プロセスグループの後始末が従来どおりになる。"""
     lock = tmp_path / "named.lock"
@@ -91,6 +93,7 @@ def test_gate_lock_slot_and_group_timeout_without_gnu_tools(nognu_path, tmp_path
     assert time.time() - t0 < 20
 
 
+@pytest.mark.slow
 def test_prod_check_endpoint_checks_without_getent_and_timeout(nognu_path, tmp_path):
     """getent・timeout が無くても、名前解決・TCP 疎通・接続先の判定を黙って抜かさない。"""
     root = tmp_path / "app"
@@ -127,6 +130,7 @@ def test_prod_check_endpoint_checks_without_getent_and_timeout(nognu_path, tmp_p
     assert f"localhost:{port} に TCP 接続できません" in out, out
 
 
+@pytest.mark.slow
 def test_run_group_reaps_grandchild_that_ignores_sigint(tmp_path):
     """時間切れで孫まで止まり（孤児を残さない）、SIGINT を無視する子も TERM/KILL で回収されて 124 になる。"""
     pidfile = tmp_path / "grandchild.pid"
@@ -148,7 +152,7 @@ def test_run_group_reaps_grandchild_that_ignores_sigint(tmp_path):
 def test_check_ports_resolves_names_without_getent(nognu_path):
     """getent が無くても名前解決を検査する（解決できない名前は黙って通さず非 0）。"""
     script = (f"set -u; ROOT={ROOT}; PYTHON_BIN={PY}\n"
-              f". <(sed -n '/^resolve_host() {{/,/^}}/p' {ROOT}/scripts/check-ports.sh)\n"
+              f"eval \"$(sed -n '/^resolve_host() {{/,/^}}/p' {ROOT}/scripts/check-ports.sh)\"\n"
               "resolve_host localhost && echo ok-localhost\n"
               "resolve_host no-such-host.invalid || echo ng-invalid\n")
     r = _bash(script, nognu_path)

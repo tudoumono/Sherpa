@@ -8,7 +8,7 @@
   (a) 主要 GET を `TestClient(sherpa.api.app)` + `auth_disabled` で実際に叩き、mock_api.py の
       対応する定数と形状（キー集合）を突合する。
   (b) `mock_api.MOCKED`（機械可読レジストリ）の各 (method, path) が実ルート表に実在することを検査する（旧ルート撤去・改名の検知）。
-  (c)（フェーズ7-1・response_model 実測）主要な mock 定数を `sherpa/schemas.py` の応答モデルで
+  (c)（フェーズ7-1・response_model 実測）主要な mock 定数を `sherpa/api_models/` ほかの応答モデルで
       `TypeAdapter` 検証する。(a) の粒度（トップレベルのみ・ネスト1段の list は mock⊆実）より
       深い階層（nested dict の中身・2段目以降の list 要素）まで固定できるため、(a) では
       検知できない mock drift をここで拾う。
@@ -35,7 +35,8 @@ from pydantic import TypeAdapter
 from _authz_probe import _api_route_keys
 from _test_users import register_test_uid
 from sherpa import auth, store
-from sherpa import schemas as sc
+from sherpa import schemas_workspace
+from sherpa.api_models import folders, system, settings_view, usage, conv as api_models_conv, admin, board
 from sherpa.api import app
 
 # tests/e2e/mock_api.py を bare import する（tests/_corpus_expect.py と同じ流儀・
@@ -85,7 +86,8 @@ _CASES = [
     ("/admin/settings", {}, mock_api.SYSTEM_SETTINGS_VIEW),
     ("/admin/users", {}, {"users": mock_api.USERS}),
     ("/admin/usage/stats", {}, mock_api.USAGE_STATS_DEFAULT),
-    ("/admin/audit", {}, {"rows": mock_api.AUDIT_ROWS, "count": 0, "offset": 0, "limit": 0}),
+    ("/admin/audit", {}, {"rows": mock_api.AUDIT_ROWS, "count": 0, "offset": 0, "limit": 0,
+                         "ext_audit_write_failures": 0}),
     ("/announcements", {}, {"announcements": mock_api.ANNOUNCEMENTS}),
     ("/chat/turns/running", {}, mock_api.CHAT_TURNS_RUNNING_EMPTY),
     ("/ingest/preview", {"world": "v1"}, mock_api.PREVIEW),
@@ -175,44 +177,44 @@ def test_mocked_routes_exist_in_route_table():
 
 
 # ===================================================================================
-# (c) フェーズ7-1: mock 定数の sherpa/schemas.py 突合（実測担保済みスキーマでの深い形状検査）
+# (c) フェーズ7-1: mock 定数の sherpa/api_models/ 突合（実測担保済みスキーマでの深い形状検査）
 # ===================================================================================
 # `_shape_diff`（トップレベル＋ネスト1段 list のみ）より深く固定できる mock 定数をここで検証する。
-# 対象は「実 API 応答から書き起こしたスキーマがある」もの（sherpa/schemas.py 参照）。すべて
+# 対象は「実 API 応答から書き起こしたスキーマがある」もの（sherpa/api_models/ 参照）。すべて
 # response_model 付与有無に関わらず検証する（TypeAdapter は response_model と無関係に動く）。
 _MOCK_SCHEMA_CASES = [
-    (sc.ScopesResponse, mock_api.SCOPES, "SCOPES"),
-    (sc.WorldOptionsResponse, mock_api.WORLD_OPTIONS_RESP, "WORLD_OPTIONS_RESP"),
-    (sc.ConfigResponse, mock_api.CONFIG_RESP, "CONFIG_RESP"),
-    (sc.SettingsResponse, mock_api.SETTINGS_RESP, "SETTINGS_RESP"),
-    (sc.AdminSettingsView, mock_api.SYSTEM_SETTINGS_VIEW, "SYSTEM_SETTINGS_VIEW"),
-    (list[sc.UserRow], mock_api.USERS, "USERS"),
-    (sc.AdminUsageStatsResponse, mock_api.USAGE_STATS_DEFAULT, "USAGE_STATS_DEFAULT"),
-    (list[sc.AuditRow], mock_api.AUDIT_ROWS, "AUDIT_ROWS"),
-    (sc.WorldStatusResponse, mock_api.WORLD_STATUS_RESP, "WORLD_STATUS_RESP"),
-    (list[sc.WorkspaceFileRow], mock_api.WORKSPACE_FILES, "WORKSPACE_FILES"),
-    (list[sc.AnnouncementOut], mock_api.ANNOUNCEMENTS, "ANNOUNCEMENTS"),
-    (sc.IngestPreviewResponse, mock_api.PREVIEW, "PREVIEW"),
-    (sc.IngestPreviewGraphResponse, mock_api.PREVIEW_GRAPH, "PREVIEW_GRAPH"),
-    (sc.ChatTurnsRunningResponse, mock_api.CHAT_TURNS_RUNNING_EMPTY, "CHAT_TURNS_RUNNING_EMPTY"),
-    (list[sc.ConversationSummary], mock_api.CONVERSATIONS_LIST, "CONVERSATIONS_LIST"),
+    (folders.ScopesResponse, mock_api.SCOPES, "SCOPES"),
+    (folders.WorldOptionsResponse, mock_api.WORLD_OPTIONS_RESP, "WORLD_OPTIONS_RESP"),
+    (system.ConfigResponse, mock_api.CONFIG_RESP, "CONFIG_RESP"),
+    (system.SettingsResponse, mock_api.SETTINGS_RESP, "SETTINGS_RESP"),
+    (settings_view.AdminSettingsView, mock_api.SYSTEM_SETTINGS_VIEW, "SYSTEM_SETTINGS_VIEW"),
+    (list[admin.UserRow], mock_api.USERS, "USERS"),
+    (usage.AdminUsageStatsResponse, mock_api.USAGE_STATS_DEFAULT, "USAGE_STATS_DEFAULT"),
+    (list[admin.AuditRow], mock_api.AUDIT_ROWS, "AUDIT_ROWS"),
+    (folders.WorldStatusResponse, mock_api.WORLD_STATUS_RESP, "WORLD_STATUS_RESP"),
+    (list[schemas_workspace.WorkspaceFileRow], mock_api.WORKSPACE_FILES, "WORKSPACE_FILES"),
+    (list[board.AnnouncementOut], mock_api.ANNOUNCEMENTS, "ANNOUNCEMENTS"),
+    (folders.IngestPreviewResponse, mock_api.PREVIEW, "PREVIEW"),
+    (folders.IngestPreviewGraphResponse, mock_api.PREVIEW_GRAPH, "PREVIEW_GRAPH"),
+    (api_models_conv.ChatTurnsRunningResponse, mock_api.CHAT_TURNS_RUNNING_EMPTY, "CHAT_TURNS_RUNNING_EMPTY"),
+    (list[api_models_conv.ConversationSummary], mock_api.CONVERSATIONS_LIST, "CONVERSATIONS_LIST"),
     # フェーズ7-1 再RV（Codex MEDIUM・2026-07-16）: 定数だけでなく handler が動的に組み立てる応答
     # （個人ワークスペース・world 系）も、実関数（auth_me_response と同じ流儀で
     # mock_api.py 側が抽出済み）を代表引数で呼んで検証する（literal のままだと drift を検知できない）。
-    (sc.WorkspaceFileUploadResponse, mock_api.workspace_upload_response(501, "note.md"),
+    (schemas_workspace.WorkspaceFileUploadResponse, mock_api.workspace_upload_response(501, "note.md"),
      "workspace_upload_response"),
-    (sc.WorkspaceFileDeleteResponse, mock_api.workspace_delete_response(501, "note.md"),
+    (schemas_workspace.WorkspaceFileDeleteResponse, mock_api.workspace_delete_response(501, "note.md"),
      "workspace_delete_response"),
-    (sc.WorkspaceSearchResponse, mock_api.workspace_search_response("消費税率"),
+    (schemas_workspace.WorkspaceSearchResponse, mock_api.workspace_search_response("消費税率"),
      "workspace_search_response"),
-    (sc.WorldDiffResponse, mock_api.world_diff_response("/mnt/c/ProjectA"), "world_diff_response(未登録)"),
-    (sc.WorldDiffResponse,
+    (folders.WorldDiffResponse, mock_api.world_diff_response("/mnt/c/ProjectA"), "world_diff_response(未登録)"),
+    (folders.WorldDiffResponse,
      mock_api.world_diff_response("/mnt/c/ProjectA", world_id="w1", label="4期更改",
                                   registered=True, added=[], total=3, indexed=3),
      "world_diff_response(登録済み)"),
-    (sc.WorldIngestAcceptedResponse, mock_api.world_ingest_accepted_response("w1"),
+    (folders.WorldIngestAcceptedResponse, mock_api.world_ingest_accepted_response("w1"),
      "world_ingest_accepted_response"),
-    (sc.WorldIngestAcceptedResponse, mock_api.world_ingest_accepted_response("w1", run_id=501, joined=True),
+    (folders.WorldIngestAcceptedResponse, mock_api.world_ingest_accepted_response("w1", run_id=501, joined=True),
      "world_ingest_accepted_response(joined)"),
 ]
 
@@ -223,7 +225,7 @@ def test_mock_constant_matches_schema(model, payload, name):
     try:
         TypeAdapter(model).validate_python(payload)
     except Exception as e:
-        pytest.fail(f"mock_api.{name} が sherpa.schemas と一致しません（mock drift）:\n{e}")
+        pytest.fail(f"mock_api.{name} が sherpa.api_models の型と一致しません（mock drift）:\n{e}")
 
 
 def test_recompute_construct_id_keeps_unselectable_agents_like_real_server():
@@ -251,7 +253,7 @@ def _assert_wire_datetime_preserved(raw_text: str, *, field_label: str) -> None:
 
 
 def test_datetime_wire_format_preserved_with_response_model(client):
-    """response_model 付与ルートでも datetime のワイヤー表現（`+00:00`）が変わらない（`sherpa.schemas.WireDateTime`）。
+    """response_model 付与ルートでも datetime のワイヤー表現（`+00:00`）が変わらない（`sherpa.api_models.base.WireDateTime`）。
     対象: AnnouncementOut・AuditRow・UserRow.last_login_at。"""
     marker = f"schema-dt-{time.time_ns()}"
     r = client.post("/admin/announcements", json={"title": marker, "body": "本文"})
@@ -286,7 +288,7 @@ def test_admin_usage_stats_limits_preserve_null_and_measured_zero(client, monkey
     codex_row, api_row = stats["limits"]["by_provider"][0], stats["limits"]["by_provider"][1]
     codex_row["synthesis_truncated_turns"] = None
     codex_row["context_compactions_turns"] = None
-    api_row["duplicate_tool_call_turns"] = None
+    api_row["repeated_tool_call_turns"] = None
     api_row["context_compactions_turns"] = 0
     api_row["context_compactions_total"] = 0
     monkeypatch.setattr(store, "usage_stats", lambda **_kwargs: stats)
@@ -298,6 +300,6 @@ def test_admin_usage_stats_limits_preserve_null_and_measured_zero(client, monkey
     codex, api = response.json()["limits"]["by_provider"]
     assert codex["synthesis_truncated_turns"] is None
     assert codex["context_compactions_turns"] is None
-    assert api["duplicate_tool_call_turns"] is None
+    assert api["repeated_tool_call_turns"] is None
     assert api["context_compactions_turns"] == 0
     assert api["context_compactions_total"] == 0

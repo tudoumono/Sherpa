@@ -26,6 +26,7 @@ import time
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 from sherpa.providers.codex import process as process_mod  # noqa: E402
+import pytest
 
 
 def _alive(pid: int) -> bool:
@@ -69,6 +70,8 @@ _PIPE_LEADER_SCRIPT = (
 )
 
 
+@pytest.mark.slow
+@pytest.mark.skipif(not os.path.exists("/proc/self/stat"), reason="/proc の無い OS では、プロセスグループを抜けた孤児まで届かない縮退の経路になる")
 def test_kill_session_reaps_orphan_but_spares_unrelated_session(monkeypatch):
     """session leader（start_new_session=True）が、別プロセスグループへ移った子を残して
     先に終了した状態を作り、`process_mod._kill_session(sid)` を呼ぶとその子だけが消えることを確かめる。
@@ -271,10 +274,10 @@ def test_codex_launcher_dir_added_only_for_macos_symlink(monkeypatch, tmp_path):
     monkeypatch.setattr(shutil, "which", lambda name: str(link_dir / "codex") if name == "codex" else None)
 
     monkeypatch.setattr(sys, "platform", "darwin")
-    assert SB._codex_launcher_dir() == link_dir
+    assert SB._codex_link_dirs()[0] == link_dir
     assert SB._codex_install_root() == real_dir
     monkeypatch.setattr(sys, "platform", "linux")
-    assert SB._codex_launcher_dir() is None
+    assert SB._codex_link_dirs() == []
 
 
 def test_startup_stderr_logged_only_when_no_events_and_failed(caplog):
@@ -314,7 +317,6 @@ def test_codex_link_dirs_follow_a_symlinked_folder_on_the_way(monkeypatch, tmp_p
     monkeypatch.setattr(sys, "platform", "darwin")
     assert SB._codex_install_root() == release
     assert SB._codex_link_dirs() == [launcher, tmp_path / "pkgs" / "standalone"]
-    assert SB._codex_launcher_dir() == launcher
     monkeypatch.setattr(sys, "platform", "linux")
     assert SB._codex_link_dirs() == []
 

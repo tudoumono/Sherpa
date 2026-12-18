@@ -14,6 +14,11 @@ ANSWER_POLICY = (
 )
 
 
+def _derived_hint(world: str) -> str:
+    from .. import worlds
+    return f"（原本。変換済みテキストは {worlds.derived_rag_dir(world)}／{worlds.derived_md_dir(world)}）"
+
+
 def _kb_hint_abs(world: str, layout_hint: bool = True) -> str:
     """Codex の cwd は workspace/authoring/ のため、KB を絶対パスで指示する。
     fixtures モードなら fixtures、そうでなければ実 world registry の root を使う。
@@ -25,21 +30,19 @@ def _kb_hint_abs(world: str, layout_hint: bool = True) -> str:
         base = repo_root / "fixtures" / "corpus" / world
         if not layout_hint:
             return str(base)
-        return f"{base}（設計書・仕様の決定的MD は {base}/md/、COBOL/JCL は {base}/src/）"
+        return f"{base}{_derived_hint(world)}"
     # 実登録 world からパスを解決する（見つからなければ data/kb 以下全体）。
     try:
         wd = worlds.world_dir(world)
         if wd:
             if not layout_hint:
                 return str(wd)
-            return f"{wd}（設計書・仕様の決定的MD は {wd}/md/、COBOL/JCL は {wd}/src/）"
+            return f"{wd}{_derived_hint(world)}"
     except Exception:
         pass
     base = repo_root / "data" / "kb"
-    if not layout_hint:
-        return f"{base}/**/{world}/"
-    return f"{base}/**/{world}/（設計書・仕様の決定的MD は md/ 配下、COBOL/JCL は src/ 配下）"
+    return f"{base}/**/{world}/"
 
 
-# 下調べを省いたレンズ（`_PRESEARCH_SKIP_LENSES`）は、`_gather` がこの headline を持つ env を返す。Codex が回答できれば上書きされる。
+# `_gather` は検索せず、この headline を持つ env を返す。Codex が回答できれば上書きされる。
 _NO_PRESEARCH_HEADLINE = "回答をまとめられませんでした。もう一度お試しください。"

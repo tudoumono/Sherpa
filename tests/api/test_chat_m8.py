@@ -12,6 +12,7 @@ import pytest
 from _world_setup import TEST_WORLD_ID, ensure_v1
 from _store_helpers import get_conversation
 from sherpa.chat_router import route
+from sherpa import scope_sel
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 V = TEST_WORLD_ID
@@ -32,7 +33,7 @@ import atexit  # noqa: E402
 
 try:
     from sherpa import store as _store
-    _ORIG_SETTINGS = _store.get_settings()
+    _ORIG_SETTINGS = _store.get_settings("admin")
 
     def _restore_settings():
         f = {}
@@ -59,15 +60,15 @@ def _client():
     return TestClient(app)
 
 
-def _run_turn(message, knowledge=True, **kw) -> list[dict]:
-    """1 ターンを `chat_service.stream_message` で直接実行し、イベント列を返す（knowledge ON は Neo4j セッションつき）。"""
+def _run_turn(message, **kw) -> list[dict]:
+    """1 ターンを `chat_service.stream_message` で直接実行し、イベント列を返す（範囲は全体・Neo4j セッションつき）。"""
     from sherpa import chat_service
-    from sherpa.deps import neo4j_session
+    from sherpa.runtime_deps import neo4j_session
     kw.setdefault("user_id", "admin")
-    if not knowledge:
-        return list(chat_service.stream_message(None, message, V, knowledge=False, **kw))
+    from sherpa import scope
+    kw.setdefault("scope_paths", scope.ALL)
     with neo4j_session() as s:
-        return list(chat_service.stream_message(s, message, V, knowledge=True, **kw))
+        return list(chat_service.stream_message(s, message, V, **kw))
 
 
 def _post_chat(c, message, **over):
@@ -76,12 +77,12 @@ def _post_chat(c, message, **over):
     return {"conversation_id": ans["conversation_id"], "message": ans["message"]}
 
 
-def _sse_events(c, message, knowledge=True) -> list[dict]:
-    return _run_turn(message, knowledge=knowledge)
+def _sse_events(c, message) -> list[dict]:
+    return _run_turn(message)
 
 
-def _stream(c, message, knowledge=True):
-    events = _sse_events(c, message, knowledge)
+def _stream(c, message):
+    events = _sse_events(c, message)
     nodes = [(e["id"], e["kind"]) for e in events if e["type"] == "node" and e["status"] == "done"]
     ans = next((e for e in events if e["type"] == "answer"), None)
     return nodes, ans
@@ -102,7 +103,7 @@ def _fake_provider(*events_or_fn, label="Fake LLM", model="fake-1"):
             for e in events_or_fn:
                 yield e(ctx) if callable(e) else e
 
-        def _agentic_target_check(self):   # knowledge=True は受付段階で必ず呼ばれる（no-op）
+        def _agentic_target_check(self):   # scope_meta={"world": "v1", "scope_paths": [], "source": "all"} は受付段階で必ず呼ばれる（no-op）
             return None
     _P.label, _P.model = label, model
     return _P()
@@ -139,16 +140,13 @@ def test_router_picks_lens_and_start():
 # ---- 会話フロー（要 Neo4j＋Postgres） ----
 
 def test_chat_persists_and_answers_answer_first_and_routes_troubleshoot():
-    """業務語「消費税率」は構造的に解決しない（REALIZES 橋の撤去）ので、起点はコード自身の識別子を使う。"""
+    """調べ方（レンズ）の振り分けと会話の継続。調べる作業は Codex の道具が行うため、事前検索の答え（件数・出典）は持たない。"""
     ensure_v1()
     c = _client()
     r = _post_chat(c, "TAX-RATE を変えたい。影響は？")
     cid = r["conversation_id"]
     ans = r["message"]["answer"]
     assert ans["lens"] == "impact"
-    assert "影響" in ans["headline"] and ans["summary"]["total"] >= 1   # 答え先頭＋件数
-    assert ans["sources"], "出典（原本DL）が付いていない"
-    assert ans["sources"][0]["download_url"].startswith("/documents/")
 
     r2 = _post_chat(c, "端数処理の仕様は？", conversation_id=cid)   # 同じ会話を継続（別レンズ）
     assert r2["conversation_id"] == cid and r2["message"]["answer"]["lens"] == "qa"
@@ -156,7 +154,7 @@ def test_chat_persists_and_answers_answer_first_and_routes_troubleshoot():
     assert roles.count("user") == 2 and roles.count("assistant") == 2
 
     ts = _post_chat(c, "夜間バッチ NIGHTLY が ABEND。原因候補は？")["message"]["answer"]
-    assert ts["lens"] == "troubleshoot" and ts["summary"]["total"] >= 1
+    assert ts["lens"] == "troubleshoot"
 
 
 def test_chat_stream_dynamic_nodes_and_saved_trace():
@@ -164,8 +162,7 @@ def test_chat_stream_dynamic_nodes_and_saved_trace():
     ensure_v1()
     c = _client()
     nodes, ans = _stream(c, IMPACT_MSG)
-    assert [n for n, _ in nodes] == ["understand", "intent", "tool-graph", "compose"]   # 影響＝ツール1
-    assert any(k == "tool" for _, k in nodes)
+    assert [n for n, _ in nodes] == ["understand", "intent", "compose"]   # 事前検索のツールのノードは出ない
     assert ans and ans["message"]["answer"]["lens"] == "impact"
 
     # SSE で流れた node は messages.trace に保存され、会話再取得でも同じ trace が返る（user ターンには付かない）。
@@ -176,37 +173,33 @@ def test_chat_stream_dynamic_nodes_and_saved_trace():
     assert next(m for m in conv["messages"] if m["role"] == "assistant")["trace"] == trace
     assert not next(m for m in conv["messages"] if m["role"] == "user").get("trace")
 
-    t_nodes, _ = _stream(c, "夜間バッチ NIGHTLY が ABEND。原因は？")   # 使うツールが2つ＝ノードが動的に増える
-    assert [n for n, k in t_nodes if k == "tool"] == ["tool-graph", "tool-docs"]
+    t_nodes, _ = _stream(c, "夜間バッチ NIGHTLY が ABEND。原因は？")
+    assert not [n for n, k in t_nodes if k == "tool"]
 
 
-def test_chat_saves_trace_on_every_path_and_knowledge_off_is_plain_chat():
-    """trace 保存の全経路: knowledge ON／OFF（_plain_run）。"""
+def test_chat_saves_trace_on_every_path_and_unselected_scope_stops_with_guidance():
+    """trace 保存の通常の経路と、範囲を選ばないターン（モデルへ何も送らず、範囲を選ぶよう案内して止まる）。"""
+    from sherpa.providers.base import NO_SCOPE_MESSAGE
     ensure_v1()
     c = _client()
     trace = _post_chat(c, IMPACT_MSG)["message"].get("trace")
-    assert trace, "knowledge=True で trace が保存されていない"
+    assert trace, "範囲を全体にした通常のターンで trace が保存されていない"
     assert any(n["id"] == "understand" for n in trace)
 
-    plain = _post_chat(c, "こんにちは", knowledge=False)["message"]
-    ans = plain["answer"]   # knowledge=False＝検索せず素の会話（レンズ=chat・出典なし・範囲=off）
-    assert ans["lens"] == "chat" and ans["sources"] == [] and ans["scope"]["source"] == "off"
-    trace = plain.get("trace")
-    assert trace, "knowledge=False（_plain_run）で trace が保存されていない"
-    assert any(n["id"] == "brain" for n in trace)
+    stopped = _post_chat(c, "こんにちは", scope_paths=[])["message"]
+    ans = stopped["answer"]
+    assert ans["lens"] == "chat" and ans["sources"] == [] and ans["completion"] == "failed"
+    assert stopped["content"] == NO_SCOPE_MESSAGE
 
-    nodes, ans = _stream(c, "こんにちは", knowledge=False)
+    nodes, ans = _stream(c, IMPACT_MSG)
     trace = ans["message"].get("trace")
-    assert trace, "knowledge=False（_plain_run）で配信したターンの trace が保存されていない"
+    assert trace, "配信したターンの trace が保存されていない"
     assert [n["id"] for n in trace] == [nid for nid, _kind in nodes]
 
 
-def test_chat_stream_clarify_persists_question_card_as_assistant_message(monkeypatch):
+def test_chat_stream_clarify_persists_question_card_as_assistant_message():
     """clarify（question イベント）で終わったターンは確認カードを assistant メッセージとして永続化する
-    （answer={"lens":"clarify","question":{...}}・content=prompt・trace も保存・answer イベントは出ない）。
-    Tier2(LLM) は未接続化（共有 dev DB の実キーで先取り分類されるのを防ぐ）。"""
-    from sherpa import intent_llm
-    monkeypatch.setattr(intent_llm, "classify", lambda *a, **k: None)
+    （answer={"lens":"clarify","question":{...}}・content=prompt・trace も保存・answer イベントは出ない）。"""
     c = _client()
     events = _sse_events(c, CLARIFY_MSG)
     q_ev = next((e for e in events if e["type"] == "question"), None)
@@ -247,7 +240,7 @@ def _codex_question():
 def test_chat_stream_ask_user_question_persists_with_correct_shape(monkeypatch, make_question, message, prompt, labels):
     """agentic ask_user・Codex の ask_user が作る question（original_message を持たない）が、
     chat_service を通って保存形（interaction_id・options・mode・allow_free_text・trace）で永続化され、
-    original_message が元の依頼で補完される。knowledge=False（Neo4j 非依存）で回す。"""
+    original_message が元の依頼で補完される。（Neo4j 非依存）で回す。"""
     from sherpa import chat_service
 
     def _question(ctx):
@@ -258,7 +251,7 @@ def test_chat_stream_ask_user_question_persists_with_correct_shape(monkeypatch, 
     _use_provider(monkeypatch, _fake_provider(
         {"type": "node", "id": "tool-1", "kind": "tool", "label": "調べる", "detail": "x", "status": "done"},
         _question))
-    events = list(chat_service.stream_message(None, message, V, None, knowledge=False, user_id="admin"))
+    events = list(chat_service.stream_message(None, message, V, None, user_id="admin", scope_paths=scope_sel.ALL))
     q_ev = next(e for e in events if e["type"] == "question")
 
     saved = _saved_assistant(q_ev["conversation_id"])
@@ -280,7 +273,7 @@ def test_chat_trace_capture_is_provider_agnostic(monkeypatch):
         {"type": "node", "id": "n1", "kind": "think", "label": "考える", "detail": "a", "status": "active"},
         {"type": "node", "id": "n1", "kind": "think", "label": "考える", "detail": "b", "status": "done"},
         _result_event))
-    events = list(chat_service.stream_message(None, "任意の質問", V, None, knowledge=False, user_id="admin"))
+    events = list(chat_service.stream_message(None, "任意の質問", V, None, user_id="admin", scope_paths=scope_sel.ALL))
     trace = next(e for e in events if e["type"] == "answer")["message"].get("trace")
     assert trace and trace[0]["id"] == "n1" and trace[0]["detail"] == "b", "node イベントが trace に捕捉されていない"
 
@@ -300,9 +293,9 @@ def test_chat_history_primes_next_turn_via_db_after_provider_reinstantiation(mon
 
     c = _client()
     _use_provider(monkeypatch, _fake_provider(_turn1))
-    cid = _post_chat(c, "最初の質問です", knowledge=False)["conversation_id"]
+    cid = _post_chat(c, "最初の質問です", )["conversation_id"]
     _use_provider(monkeypatch, _fake_provider(_turn2))
-    r2 = _post_chat(c, "続けて教えて", knowledge=False, conversation_id=cid)
+    r2 = _post_chat(c, "続けて教えて", conversation_id=cid)
     assert r2["conversation_id"] == cid
     assert captured["history"] == [
         {"role": "user", "content": "最初の質問です"},
@@ -357,7 +350,7 @@ def test_created_files_persisted_in_answer_and_triggers_personal_flag(monkeypatc
 def test_conversation_pin_and_delete():
     """ピン止め（一覧で pinned）・タイトル変更（空は 422）・削除（以後 404・二重削除も 404）。"""
     c = _client()
-    cid = _post_chat(c, "x", knowledge=False)["conversation_id"]
+    cid = _post_chat(c, "x", )["conversation_id"]
     assert c.patch(f"/conversations/{cid}", json={"title": "新しい名前"}).json()["title"] == "新しい名前"
     assert c.get(f"/conversations/{cid}").json()["conversation"]["title"] == "新しい名前"
     assert c.patch(f"/conversations/{cid}", json={"title": "   "}).status_code == 422
@@ -379,7 +372,7 @@ def test_settings_answer_policy_is_fixed_and_web_search_flag_reflects_admin_sett
     c = _client()
     assert c.put("/settings", json={"system_prompt": "必ず簡潔に答えてください。"}).status_code == 200
     assert "system_prompt" not in c.get("/settings").json()
-    assert get_provider({**store.get_settings(), "agent": "heuristic"}).system_prompt == ANSWER_POLICY
+    assert get_provider({**store.get_settings("admin"), "agent": "heuristic"}).system_prompt == ANSWER_POLICY
 
     store.set_system_settings("admin-uid", {"web_search_allowed": None})
     try:
@@ -421,7 +414,7 @@ def test_chat_turn_audit_normalizes_unknown_provider():
     from sherpa import agents, store
     store.update_settings(agent="totally-bogus-provider")
     try:
-        assert isinstance(agents.get_provider(store.get_settings()), agents._UnwiredProvider)
+        assert isinstance(agents.get_provider(store.get_settings("admin")), agents._UnwiredProvider)
         ensure_v1()
         cid = _post_chat(_client(), IMPACT_MSG)["conversation_id"]
         assert _audit_detail(cid)["provider"] == "unknown"
@@ -429,11 +422,9 @@ def test_chat_turn_audit_normalizes_unknown_provider():
         store.update_settings(agent="heuristic")
 
 
-def test_chat_turn_audit_clarify_records_persisted_question_message(monkeypatch):
+def test_chat_turn_audit_clarify_records_persisted_question_message():
     """clarify で終わったターンも chat.turn 監査に記録され、message_id_assistant は保存された確認カードの id。
-    （衝突する cue で Tier1 が confident=False→Tier2 未接続→Tier3 の ask_user に落ちる。）"""
-    from sherpa import intent_llm
-    monkeypatch.setattr(intent_llm, "classify", lambda *a, **k: None)
+    （衝突する cue で手がかり語の判定が confident=False→確認カード（ask_user）に落ちる。）"""
     ensure_v1()
     c = _client()
     question_ev = next((e for e in _sse_events(c, CLARIFY_MSG) if e["type"] == "question"), None)
@@ -458,7 +449,7 @@ def test_stream_message_stop_event_skips_assistant_save_yields_stopped_and_audit
     stop_event.set()
 
     events = list(chat_service.stream_message(
-        None, "消費税率を変えたい", V, None, knowledge=False, user_id="admin", stop_event=stop_event))
+        None, "消費税率を変えたい", V, None, user_id="admin", stop_event=stop_event, scope_paths=scope_sel.ALL))
     assert events[-1]["type"] == "stopped", f"stopped で終わっていない: {[e['type'] for e in events]}"
     cid = events[-1]["conversation_id"]
     roles = [m["role"] for m in get_conversation(cid)["messages"]]
@@ -471,7 +462,7 @@ def test_stream_message_stop_event_skips_assistant_save_yields_stopped_and_audit
     assert "消費税率" not in str(d), "本文が detail に混入している"
 
     events = list(chat_service.stream_message(      # stop_event 無し（既定）は通常どおり assistant まで保存される
-        None, "消費税率を変えたい", V, None, knowledge=False, user_id="admin"))
+        None, "消費税率を変えたい", V, None, user_id="admin", scope_paths=scope_sel.ALL))
     assert events[-1]["type"] == "answer", f"通常完了していない: {[e['type'] for e in events]}"
     roles = [m["role"] for m in get_conversation(events[-1]["conversation_id"])["messages"]]
     assert roles == ["user", "assistant"]
@@ -517,6 +508,6 @@ def test_blob_download_helper_delays_revoke_and_is_used_by_dl_handlers():
             continue
         assert "URL.revokeObjectURL" not in p.read_text(encoding="utf-8"), \
             f"{p.name} が自前で revokeObjectURL している（Sherpa.downloadBlob に一本化されていない）"
-    for name in ("chat.js", "ingest.js", "audit.js"):
+    for name in ("chat.js", "ingest-status.js", "audit.js"):
         assert "Sherpa.downloadBlob(" in (web / name).read_text(encoding="utf-8"), \
             f"{name} が共通ヘルパ Sherpa.downloadBlob を使っていない"

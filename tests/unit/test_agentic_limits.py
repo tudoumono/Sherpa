@@ -11,7 +11,7 @@ import os
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 os.environ.setdefault("SHERPA_DISABLE_EMBED", "1")
 
-from sherpa.parts.read import tools as RT  # noqa: E402
+from sherpa.parts.read.kb_tools import reader_finish  # noqa: E402
 from sherpa import store  # noqa: E402
 
 
@@ -33,16 +33,16 @@ def test_codex_provider_without_cli_does_not_reference_unbound_counter(tmp_path,
 def test_reader_finisher_marks_byte_clip_distinct_from_row_cap():
     """`_finish_reader_result` がバイト予算で切ったときだけ `byte_clipped` が立つ（行数上限だけでは立たない）。"""
     long_rows = [{"row": i, "cells": ["x" * 50]} for i in range(40)]
-    out = RT._finish_reader_result("xlsx_range", {"rows": long_rows, "truncated": True}, "a.xlsx", 400)
+    out = reader_finish._finish_reader_result("xlsx_range", {"rows": long_rows, "truncated": True}, "a.xlsx", 400)
     assert out.get("byte_clipped") is True
-    small = RT._finish_reader_result("xlsx_range", {"rows": long_rows[:2], "truncated": True}, "a.xlsx", 100000)
+    small = reader_finish._finish_reader_result("xlsx_range", {"rows": long_rows[:2], "truncated": True}, "a.xlsx", 100000)
     assert not small.get("byte_clipped")
 
 
 def test_docx_paragraph_shrink_marks_byte_clip():
     """docx の段落削減（表の救済ではない経路）でも byte_clipped が立つ。"""
     paras = [{"index": i, "text": "x" * 100} for i in range(20)]
-    out = RT._finish_docx_paragraphs_result({"paragraphs": paras, "tables": []}, "a.docx", 1024)
+    out = reader_finish._finish_docx_paragraphs_result({"paragraphs": paras, "tables": []}, "a.docx", 1024)
     assert out.get("truncated") is True and out.get("byte_clipped") is True
 
 

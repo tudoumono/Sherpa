@@ -1,0 +1,216 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 3,
+       "text": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CALCFEE.\n       COMPUTE X = Y * TAX-RATE.",
+       "char": 23
+      }
+     ]
+    },
+    [
+     "sysA/src/calc.cbl"
+    ],
+    [
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "span": [
+       1,
+       3
+      ],
+      "quote": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CALCFEE.\n       COMPUTE X = Y * TAX-RATE.",
+      "ext": ".cbl"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "## 税\n税率 TAX-RATE を掛ける。",
+       "char": 3
+      },
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "line": 3,
+       "text": "# 運用\n\n夜間バッチで TAX-RATE を読み込む。",
+       "char": 7
+      }
+     ]
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysB/docs/運用手順.md"
+    ],
+    [
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       6,
+       7
+      ],
+      "quote": "## 税\n税率 TAX-RATE を掛ける。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysB/docs/運用手順.md",
+      "span": [
+       1,
+       3
+      ],
+      "quote": "# 運用\n\n夜間バッチで TAX-RATE を読み込む。",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "line": 3,
+       "text": "# 運用\n\n夜間バッチで TAX-RATE を読み込む。",
+       "char": 7
+      }
+     ]
+    },
+    [
+     "sysB/docs/運用手順.md"
+    ],
+    [
+     {
+      "doc_id": "sysB/docs/運用手順.md",
+      "span": [
+       1,
+       3
+      ],
+      "quote": "# 運用\n\n夜間バッチで TAX-RATE を読み込む。",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "## 税\n税率 TAX-RATE を掛ける。",
+       "char": 3
+      }
+     ]
+    },
+    [
+     "sysA/docs/料金設計.md"
+    ],
+    [
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       6,
+       7
+      ],
+      "quote": "## 税\n税率 TAX-RATE を掛ける。",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": [
+   1
+  ]
+ },
+ "events": [
+  [
+   "proc",
+   "rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e TAX-RATE -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e TAX-RATE -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "pg.connect"
+  ],
+  [
+   "proc",
+   "rg --files --no-config --no-messages --hidden --no-ignore -0 -g /sysB/**/*.[bB][mM][pP]/** -g /sysB/**/*.[dD][oO][cC]/** -g /sysB/**/*.[dD][oO][cC][xX]/** -g /sysB/**/*.[gG][iI][fF]/** -g /sysB/**/*.[jJ][pP][eE][gG]/** -g /sysB/**/*.[jJ][pP][gG]/** -g /sysB/**/*.[pP][dD][fF]/** -g /sysB/**/*.[pP][nN][gG]/** -g /sysB/**/*.[pP][pP][tT]/** -g /sysB/**/*.[pP][pP][tT][xX]/** -g /sysB/**/*.[tT][iI][fF]/** -g /sysB/**/*.[tT][iI][fF][fF]/** -g /sysB/**/*.[xX][lL][sS]/** -g /sysB/**/*.[xX][lL][sS][xX]/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- .",
+   "<BASE>/kb/rt-golden"
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g /sysB -g /sysB/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e TAX-RATE -- .",
+   "<BASE>/kb/rt-golden"
+  ],
+  [
+   "proc",
+   "rg --files --no-config --no-messages --hidden --no-ignore -0 -g /sysA/docs/**/*.[bB][mM][pP]/** -g /sysA/docs/**/*.[dD][oO][cC]/** -g /sysA/docs/**/*.[dD][oO][cC][xX]/** -g /sysA/docs/**/*.[gG][iI][fF]/** -g /sysA/docs/**/*.[jJ][pP][eE][gG]/** -g /sysA/docs/**/*.[jJ][pP][gG]/** -g /sysA/docs/**/*.[pP][dD][fF]/** -g /sysA/docs/**/*.[pP][nN][gG]/** -g /sysA/docs/**/*.[pP][pP][tT]/** -g /sysA/docs/**/*.[pP][pP][tT][xX]/** -g /sysA/docs/**/*.[tT][iI][fF]/** -g /sysA/docs/**/*.[tT][iI][fF][fF]/** -g /sysA/docs/**/*.[xX][lL][sS]/** -g /sysA/docs/**/*.[xX][lL][sS][xX]/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- .",
+   "<BASE>/kb/rt-golden"
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g /sysA/docs -g /sysA/docs/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e TAX-RATE -- .",
+   "<BASE>/kb/rt-golden"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "grep_search: OCR が済んでいない文書の数を読めませんでした"
+  ]
+ ]
+}

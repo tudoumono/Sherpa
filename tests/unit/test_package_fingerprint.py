@@ -1,0 +1,193 @@
+"""導入後の照合（pkg_tool の Python パッケージと Docker イメージの実測）。
+
+Python は本物の一時 venv（ネットワークなし・架空のパッケージは dist-info を置いて作る）、
+Docker は外部の境界だけ SHERPA_DOCKER の偽のコマンドに差し替える。
+"""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tarfile
+import textwrap
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location("pkg_tool_fp", ROOT / "scripts" / "lib" / "pkg_tool.py")
+pkg_tool = importlib.util.module_from_spec(_spec)
+sys.modules["pkg_tool_fp"] = pkg_tool
+_spec.loader.exec_module(pkg_tool)
+
+
+@pytest.fixture(scope="module")
+def venv_root(tmp_path_factory) -> Path:
+    root = tmp_path_factory.mktemp("fp-root")
+    subprocess.run([sys.executable, "-m", "venv", str(root / ".venv")], check=True)
+    return root
+
+
+def _site(root: Path) -> Path:
+    return next((root / ".venv" / "lib").glob("python*/site-packages"))
+
+
+def _dist(root: Path, name: str, version: str, requires: tuple[str, ...] = (), extras: tuple[str, ...] = ()) -> None:
+    d = _site(root) / f"{name.replace('-', '_')}-{version}.dist-info"
+    d.mkdir()
+    lines = [f"Metadata-Version: 2.1", f"Name: {name}", f"Version: {version}"]
+    lines += [f"Provides-Extra: {e}" for e in extras] + [f"Requires-Dist: {r}" for r in requires]
+    (d / "METADATA").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+@pytest.fixture
+def env(venv_root: Path):
+    before = {p.name for p in _site(venv_root).iterdir()}
+    yield venv_root
+    for p in _site(venv_root).iterdir():
+        if p.name not in before:
+            shutil.rmtree(p)
+
+
+def _check(root: Path, requirements: str, pins: dict[str, str]) -> bool:
+    (root / "requirements.txt").write_text(requirements, encoding="utf-8")
+    (root / "constraints.txt").write_text("".join(f"{k}=={v}\n" for k, v in pins.items()), encoding="utf-8")
+    want = pkg_tool.pins_digest(pkg_tool.constraint_pins(root / "constraints.txt"))
+    return pkg_tool._measure_python_packages(root, False, "") == want
+
+
+PINS = {"pkg-a": "1.0", "pkg-b": "1.0", "dev-tool": "9.0"}
+
+
+def test_dev_only_pins_not_installed_still_match(env):
+    _dist(env, "pkg-a", "1.0", ("pkg-b>=1",))
+    _dist(env, "pkg-b", "1.0")
+    assert _check(env, "pkg-a\n", PINS)
+
+
+def test_missing_required_package_mismatches(env):
+    _dist(env, "pkg-a", "1.0", ("pkg-b>=1",))
+    assert not _check(env, "pkg-a\n", PINS)
+
+
+def test_installed_version_differing_from_pin_mismatches(env):
+    _dist(env, "pkg-a", "1.0", ("pkg-b>=1",))
+    _dist(env, "pkg-b", "2.0")
+    assert not _check(env, "pkg-a\n", PINS)
+
+
+def test_dependency_behind_requested_extra_is_required(env):
+    pins = {**PINS, "pkg-x": "1.0"}
+    _dist(env, "pkg-a", "1.0", ("pkg-b>=1", 'pkg-x; extra == "x"'), ("x",))
+    _dist(env, "pkg-b", "1.0")
+    assert not _check(env, "pkg-a[x]\n", pins)
+    _dist(env, "pkg-x", "1.0")
+    assert _check(env, "pkg-a[x]\n", pins)
+
+
+def test_required_package_without_pin_must_be_installed(env):
+    _dist(env, "pkg-a", "1.0", ("pkg-b>=1", "pkg-c"))
+    _dist(env, "pkg-b", "1.0")
+    assert not _check(env, "pkg-a\n", PINS)
+    _dist(env, "pkg-c", "3.0")
+    assert _check(env, "pkg-a\n", PINS)
+    assert not _check(env, "pkg-a\npkg-d\n", PINS)   # requirements.txt に直接書いたものも同じ扱い
+
+
+FAKE_DOCKER = textwrap.dedent("""\
+    #!/bin/sh
+    case "$1" in
+      image) [ -n "$FAKE_ID" ] && echo "$FAKE_ID" || exit 1 ;;
+      save) [ -n "$FAKE_TAR" ] && cat "$FAKE_TAR" || exit 1 ;;
+    esac
+    """)
+
+
+def _tar(path: Path, config: bytes, member: str, tag: str = "img:1") -> str:
+    hex_id = hashlib.sha256(config).hexdigest()
+    manifest = json.dumps([{"Config": member.format(hex=hex_id), "RepoTags": [tag], "Layers": []}]).encode()
+    with tarfile.open(path, "w") as tf:
+        for name, data in ((member.format(hex=hex_id), config), ("layer.tar", b"x" * 4096), ("manifest.json", manifest)):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+    return f"sha256:{hex_id}"
+
+
+@pytest.fixture
+def docker(tmp_path, monkeypatch):
+    script = tmp_path / "docker"
+    script.write_text(FAKE_DOCKER, encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setenv("SHERPA_DOCKER", str(script))
+    monkeypatch.setenv("FAKE_ID", "")
+    monkeypatch.delenv("FAKE_TAR", raising=False)
+    return tmp_path
+
+
+def test_matching_image_id_does_not_call_save(docker, monkeypatch):
+    monkeypatch.setenv("FAKE_ID", "sha256:aa")
+    assert pkg_tool._measure_docker_image("img:1", "sha256:aa") == "sha256:aa"
+
+
+@pytest.mark.parametrize("member", ["blobs/sha256/{hex}", "{hex}.json"])
+def test_other_image_id_falls_back_to_config_digest_in_saved_tar(docker, monkeypatch, member):
+    want = _tar(docker / "img.tar", b'{"config": 1}', member)
+    monkeypatch.setenv("FAKE_ID", "sha256:manifest-digest")
+    monkeypatch.setenv("FAKE_TAR", str(docker / "img.tar"))
+    assert pkg_tool._measure_docker_image("img:1", want) == want
+
+
+def test_image_with_different_config_mismatches(docker, monkeypatch):
+    other = _tar(docker / "o.tar", b'{"config": 2}', "blobs/sha256/{hex}")
+    want = _tar(docker / "img.tar", b'{"config": 1}', "blobs/sha256/{hex}")
+    monkeypatch.setenv("FAKE_ID", "sha256:manifest-digest")
+    monkeypatch.setenv("FAKE_TAR", str(docker / "o.tar"))
+    assert pkg_tool._measure_docker_image("img:1", want) == other != want
+
+
+def test_missing_image_is_none(docker):
+    assert pkg_tool._measure_docker_image("img:1", "sha256:aa") is None
+
+
+def test_config_whose_content_hash_differs_from_its_name_is_none(docker, monkeypatch):
+    with tarfile.open(docker / "bad.tar", "w") as tf:
+        for name, data in (("blobs/sha256/" + "0" * 64, b"tampered"),
+                           ("manifest.json", json.dumps([{"Config": "blobs/sha256/" + "0" * 64, "RepoTags": ["img:1"]}]).encode())):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+    monkeypatch.setenv("FAKE_ID", "sha256:manifest-digest")
+    monkeypatch.setenv("FAKE_TAR", str(docker / "bad.tar"))
+    assert pkg_tool._measure_docker_image("img:1", "sha256:" + "0" * 64) is None
+
+
+def test_requirement_behind_included_file_and_continued_line_is_required(env):
+    (env / "runtime.txt").write_text("pkg-b \\\n  >=1  # 継続行\n", encoding="utf-8")
+    _dist(env, "pkg-a", "1.0")
+    assert not _check(env, "pkg-a\n-r runtime.txt\n", PINS)   # 別ファイルの先の pkg-b が無い
+    _dist(env, "pkg-b", "1.0")
+    assert _check(env, "pkg-a\n--requirement=runtime.txt\n", PINS)
+
+
+def test_config_larger_than_a_layer_chunk_is_still_hashed(docker, monkeypatch):
+    want = _tar(docker / "img.tar", b"{" + b" " * (9 * 1024 * 1024) + b"}", "blobs/sha256/{hex}")
+    monkeypatch.setenv("FAKE_ID", "sha256:manifest-digest")
+    monkeypatch.setenv("FAKE_TAR", str(docker / "img.tar"))
+    assert pkg_tool._measure_docker_image("img:1", want) == want
+
+
+def test_save_that_never_ends_stops_at_the_deadline(docker, monkeypatch):
+    """子が出力を握ったまま止まっても、期限で照合を打ち切る（親だけ止めても子が残る sudo 経由の形）。"""
+    script = docker / "docker"
+    script.write_text('#!/bin/sh\ncase "$1" in image) echo sha256:other ;; save) sleep 8 & wait ;; esac\n', encoding="utf-8")
+    monkeypatch.setattr(pkg_tool, "DOCKER_SAVE_TIMEOUT", 1)
+    monkeypatch.setattr(pkg_tool, "CHILD_STOP_WAIT", 1)
+    started = time.monotonic()
+    assert pkg_tool._measure_docker_image("img:1", "sha256:want") is None
+    assert time.monotonic() - started < 6

@@ -1,0 +1,502 @@
+{
+ "connections": 2,
+ "events": [
+  {
+   "op": "connect",
+   "conn": 1
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SET LOCAL work_mem = '64MB'",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "DROP TABLE IF EXISTS pg_temp.usage_turns",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "CREATE TEMP TABLE usage_turns ON COMMIT DROP AS SELECT DISTINCT ON (u.id) u.id AS user_message_id, u.conversation_id,   u.created_at AS turn_created_at, (u.created_at AT TIME ZONE 'Asia/Tokyo') AS turn_jst,   u.personal AS user_personal, u.next_user_created_at,   c.user_id, c.version, c.codex_session_id, tm.message_id, tm.lens, tm.provider, tm.model, tm.depth_profile, tm.stop_kind, tm.completion, tm.duration_ms, tm.sources_count, tm.claims_unknown_reasons, tm.gate_missing_codes, tm.input_tokens, tm.cached_input_tokens, tm.output_tokens, tm.reasoning_output_tokens, tm.cache_write_tokens, tm.tool_result_clipped, tm.search_truncated, tm.auto_continues, tm.repeated_tool_call, tm.context_compactions, tm.total_budget_hit, tm.tool_calls_exhausted, tm.backend_unavailable_fulltext, tm.backend_unavailable_graph, tm.graph_reingest_required, tm.synthesis_truncated, tm.depth_escalated FROM (SELECT id, conversation_id, created_at, personal,     LEAD(created_at) OVER (PARTITION BY conversation_id ORDER BY created_at, id)       AS next_user_created_at   FROM messages WHERE role = 'user' AND created_at >= %s) u JOIN conversations c ON c.id = u.conversation_id LEFT JOIN turn_metrics tm ON tm.user_message_id = u.id WHERE u.created_at < %s AND c.deleted_at IS NULL AND c.origin = 'own' AND (c.forked_at IS NULL OR u.created_at > c.forked_at) ORDER BY u.id, tm.message_id",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT user_id AS uid,   COUNT(*) AS turns,   COUNT(DISTINCT conversation_id) AS conversations,   COUNT(DISTINCT turn_jst::date) AS active_days,   MAX(turn_created_at) AS last_active,   COUNT(*) FILTER (WHERE lens='impact') AS lens_impact,   COUNT(*) FILTER (WHERE lens='qa') AS lens_qa,   COUNT(*) FILTER (WHERE lens='troubleshoot') AS lens_troubleshoot,   COUNT(*) FILTER (WHERE lens='chat') AS lens_chat,   COUNT(*) FILTER (WHERE lens='investigate') AS lens_investigate,   COUNT(*) FILTER (WHERE lens='author') AS lens_author,   COUNT(*) FILTER (WHERE user_personal) AS personal_turns,   ARRAY_REMOVE(ARRAY_AGG(DISTINCT version COLLATE \"C\"), NULL) AS worlds,   COUNT(*) FILTER (WHERE lens IS NOT NULL AND lens != 'chat') AS knowledge_turns,   COUNT(*) FILTER (WHERE lens IS NOT NULL AND lens != 'chat' AND     sources_count = 0) AS zero_hit_turns FROM usage_turns GROUP BY user_id ORDER BY turns DESC, user_id",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT turn_jst::date AS date,   COUNT(*) AS turns, COUNT(DISTINCT user_id) AS active_users FROM usage_turns GROUP BY 1 ORDER BY 1",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT actor_user_id AS uid, action, COUNT(*) AS n FROM audit_log WHERE created_at >= %s AND created_at < %s AND action = ANY(%s)   AND actor_user_id IS NOT NULL GROUP BY actor_user_id, action",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00",
+    [
+     "auth.login",
+     "document.downloaded",
+     "workspace.file_uploaded",
+     "share.created"
+    ]
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT uid, display_name FROM users",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT version AS world, COUNT(*) AS turns FROM usage_turns WHERE version IS NOT NULL GROUP BY version ORDER BY turns DESC, version",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT CASE WHEN detail->>'provider' = ANY(%s) THEN detail->>'provider' ELSE 'unknown' END AS provider,   COUNT(*) AS n FROM audit_log WHERE created_at >= %s AND created_at < %s AND action='chat.turn' GROUP BY provider ORDER BY n DESC",
+   "params": [
+    [
+     "heuristic",
+     "codex",
+     "openai",
+     "gemini",
+     "bedrock",
+     "ollama",
+     "simple"
+    ],
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT CASE WHEN stop_kind = ANY(%s) THEN stop_kind ELSE 'unknown' END AS stop_kind, COUNT(*) AS n FROM usage_turns WHERE message_id IS NOT NULL   AND lens IS DISTINCT FROM 'clarify'   AND stop_kind IS DISTINCT FROM 'stopped_by_user' GROUP BY 1 ORDER BY n DESC",
+   "params": [
+    [
+     "budget",
+     "codex_partial",
+     "codex_silent",
+     "completed",
+     "no_evidence",
+     "stopped_by_user",
+     "timeout",
+     "transport_error"
+    ]
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT CASE WHEN completion = ANY(%s) THEN completion ELSE 'unknown' END AS completion, COUNT(*) AS n FROM usage_turns WHERE message_id IS NOT NULL   AND lens IS DISTINCT FROM 'clarify' GROUP BY 1 ORDER BY n DESC",
+   "params": [
+    [
+     "complete",
+     "partial",
+     "stopped",
+     "failed"
+    ]
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT s.tool, s.role, SUM(s.calls) AS calls, SUM(s.found) AS found, SUM(s.ms) AS ms,   SUM(s.errors) AS errors, SUM(s.truncated) AS truncated FROM turn_call_stats s JOIN usage_turns t ON t.message_id = s.message_id GROUP BY s.tool, s.role ORDER BY s.tool, s.role",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT COUNT(*) AS turns, COALESCE(SUM(tm.call_log_missing), 0) AS missing FROM usage_turns t JOIN turn_metrics tm ON tm.message_id = t.message_id WHERE tm.call_log_missing IS NOT NULL",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT   COUNT(*) FILTER (WHERE tm.tool_zero_nudged) AS nudged_turns,   COUNT(*) FILTER (WHERE tm.tool_zero_nudged AND tm.tool_use_verdict = 'used') AS nudged_then_used,   COUNT(*) FILTER (WHERE tm.notice_kinds ? 'no_tool_use') AS no_tool_use_turns,   COALESCE(SUM(tm.opened_docs_count), 0) AS opened_docs,   COUNT(*) FILTER (WHERE tm.opened_docs_count IS NOT NULL AND tm.opened_unknown) AS opened_unknown_turns FROM usage_turns t JOIN turn_metrics tm ON tm.message_id = t.message_id",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT   COUNT(*) FILTER (WHERE tm.impact_traced) AS traced_turns,   COUNT(*) FILTER (WHERE tm.impact_traced IS NOT NULL AND NOT tm.impact_traced) AS untraced_turns,   COALESCE(SUM((tm.impact_counts->>'candidate')::int), 0) AS candidate,   COALESCE(SUM((tm.impact_counts->>'inspected')::int), 0) AS inspected,   COALESCE(SUM((tm.impact_counts->>'used')::int), 0) AS used,   COALESCE(SUM((tm.impact_counts->>'unmapped')::int), 0) AS unmapped,   COALESCE(SUM((tm.impact_counts->>'more')::int), 0) AS more,   COALESCE(SUM((tm.impact_counts->>'hidden')::int), 0) AS hidden FROM usage_turns t JOIN turn_metrics tm ON tm.message_id = t.message_id WHERE tm.impact_traced IS NOT NULL",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT COALESCE(provider, 'unknown') AS provider,   COUNT(*) AS turns, COUNT(*) FILTER (WHERE tool_result_clipped > 0) AS tool_result_clipped_turns, COALESCE(SUM(tool_result_clipped), 0) AS tool_result_clipped_total, COUNT(*) FILTER (WHERE search_truncated > 0) AS search_truncated_turns, COALESCE(SUM(search_truncated), 0) AS search_truncated_total, COUNT(*) FILTER (WHERE auto_continues > 0) AS auto_continues_turns, COALESCE(SUM(auto_continues), 0) AS auto_continues_total, COUNT(*) FILTER (WHERE repeated_tool_call > 0) AS repeated_tool_call_turns, COALESCE(SUM(repeated_tool_call), 0) AS repeated_tool_call_total, COUNT(*) FILTER (WHERE context_compactions > 0) AS context_compactions_turns, COALESCE(SUM(context_compactions), 0) AS context_compactions_total, COUNT(*) FILTER (WHERE total_budget_hit) AS total_budget_hit_turns, COUNT(*) FILTER (WHERE tool_calls_exhausted) AS tool_calls_exhausted_turns, COUNT(*) FILTER (WHERE backend_unavailable_fulltext) AS backend_unavailable_fulltext_turns, COUNT(*) FILTER (WHERE backend_unavailable_graph) AS backend_unavailable_graph_turns, COUNT(*) FILTER (WHERE graph_reingest_required) AS graph_reingest_required_turns, COUNT(*) FILTER (WHERE synthesis_truncated) AS synthesis_truncated_turns, COUNT(*) FILTER (WHERE depth_escalated) AS depth_escalated_turns FROM usage_turns WHERE message_id IS NOT NULL   AND lens IS DISTINCT FROM 'clarify' GROUP BY 1 ORDER BY turns DESC, provider",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT COUNT(*) AS n FROM audit_log a JOIN conversations c ON a.resource_id = 'conv:' || c.id::text LEFT JOIN messages um ON um.conversation_id = c.id   AND um.id = CASE WHEN a.detail->>'message_id_user' ~ '^[0-9]+$'     THEN (a.detail->>'message_id_user')::bigint END WHERE a.action='chat.turn' AND a.detail->>'stopped' = 'true'   AND c.deleted_at IS NULL AND c.origin='own'   AND COALESCE(um.created_at, a.created_at) >= %s   AND COALESCE(um.created_at, a.created_at) < %s",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT EXTRACT(DOW FROM turn_jst)::int AS weekday,   EXTRACT(HOUR FROM turn_jst)::int AS hour,   COUNT(*) AS n FROM usage_turns GROUP BY weekday, hour",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "WITH w AS (SELECT DISTINCT user_id, date_trunc('week', turn_jst)::date AS wk FROM usage_turns) SELECT a.wk AS week_start, COUNT(*) AS active_users,   EXISTS (SELECT 1 FROM w x WHERE x.wk = a.wk + 7) AS has_next,   COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM w b WHERE b.user_id = a.user_id     AND b.wk = a.wk + 7)) AS revisited FROM w a GROUP BY a.wk ORDER BY a.wk",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT (created_at AT TIME ZONE 'Asia/Tokyo')::date AS date, COUNT(*) AS n FROM audit_log WHERE created_at >= %s AND created_at < %s AND action='document.downloaded' GROUP BY date ORDER BY date",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "DROP TABLE IF EXISTS pg_temp.usage_tokens",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "CREATE TEMP TABLE usage_tokens ON COMMIT DROP AS SELECT user_id, day, provider, model, 1 AS calls, input_tokens AS input,   cached_input_tokens AS cached_input, cache_write_tokens AS cache_write,   (cache_write_tokens IS NULL)::int AS cache_write_unknown, output_tokens AS output,   reasoning_output_tokens AS reasoning_output FROM (SELECT * FROM (SELECT DISTINCT ON (u.id) c.user_id,   (u.created_at AT TIME ZONE 'Asia/Tokyo')::date AS day, tm.provider, tm.model, tm.input_tokens, tm.cached_input_tokens, tm.output_tokens, tm.reasoning_output_tokens, tm.cache_write_tokens FROM messages u JOIN conversations c ON c.id = u.conversation_id LEFT JOIN turn_metrics tm ON tm.user_message_id = u.id WHERE u.role = 'user' AND c.origin = 'own' AND (c.forked_at IS NULL OR u.created_at > c.forked_at) AND u.created_at >= %s AND u.created_at < %s ORDER BY u.id, tm.message_id) t WHERE t.input_tokens IS NOT NULL) t UNION ALL SELECT user_id, (ts AT TIME ZONE 'Asia/Tokyo')::date, NULLIF(provider, ''), model, calls,   input_tokens, cached_input_tokens, cache_write_tokens,   CASE WHEN cache_write_tokens IS NULL THEN calls ELSE 0 END, output_tokens, reasoning_output_tokens FROM usage_events WHERE kind = %s AND ts >= %s AND ts < %s",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00",
+    "chat-deleted",
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT provider, model, SUM(calls) AS turns, SUM(input) AS input, SUM(cached_input) AS cached_input, SUM(cache_write) AS cache_write, SUM(cache_write_unknown) AS cache_write_unknown, SUM(output) AS output, SUM(reasoning_output) AS reasoning_output FROM usage_tokens GROUP BY provider, model ORDER BY input DESC, output DESC",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT user_id AS uid, SUM(calls) AS turns, SUM(input) AS input, SUM(cached_input) AS cached_input, SUM(cache_write) AS cache_write, SUM(cache_write_unknown) AS cache_write_unknown, SUM(output) AS output, SUM(reasoning_output) AS reasoning_output FROM usage_tokens GROUP BY user_id ORDER BY (SUM(input) + SUM(output)) DESC, user_id",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT day AS date, SUM(input) AS input, SUM(output) AS output FROM usage_tokens GROUP BY day ORDER BY day",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "DROP TABLE IF EXISTS pg_temp.usage_ev",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "CREATE TEMP TABLE usage_ev ON COMMIT DROP AS SELECT user_id, conversation_id, kind, provider, model, SUM(calls) AS calls,   SUM(input_tokens) AS input, SUM(cached_input_tokens) AS cached_input,   SUM(cache_write_tokens) AS cache_write,   COALESCE(SUM(calls) FILTER (WHERE cache_write_tokens IS NULL), 0) AS cache_write_unknown,   SUM(output_tokens) AS output, SUM(reasoning_output_tokens) AS reasoning_output,   SUM(elapsed_ms) AS elapsed_ms_total, COUNT(elapsed_ms) AS elapsed_n FROM usage_events WHERE ts >= %s AND ts < %s AND kind <> 'chat-round'   AND kind <> 'chat-deleted' GROUP BY user_id, conversation_id, kind, provider, model",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT kind, provider, model, SUM(calls) AS calls, SUM(input) AS input, SUM(cached_input) AS cached_input, SUM(cache_write) AS cache_write, SUM(cache_write_unknown) AS cache_write_unknown, SUM(output) AS output, SUM(reasoning_output) AS reasoning_output, SUM(elapsed_ms_total) AS elapsed_ms_total, SUM(elapsed_ms_total) / NULLIF(SUM(elapsed_n), 0) AS elapsed_ms_avg, COALESCE(SUM(elapsed_n), 0) AS elapsed_n FROM usage_ev GROUP BY kind, provider, model ORDER BY kind, input DESC NULLS LAST",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT user_id AS uid, kind, SUM(calls) AS calls, SUM(input) AS input, SUM(cached_input) AS cached_input, SUM(cache_write) AS cache_write, SUM(cache_write_unknown) AS cache_write_unknown, SUM(output) AS output, SUM(reasoning_output) AS reasoning_output, SUM(elapsed_ms_total) AS elapsed_ms_total, SUM(elapsed_ms_total) / NULLIF(SUM(elapsed_n), 0) AS elapsed_ms_avg, COALESCE(SUM(elapsed_n), 0) AS elapsed_n FROM usage_ev WHERE user_id IS NOT NULL GROUP BY user_id, kind ORDER BY user_id, kind",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT p AS provider, GROUPING(p) AS g, COUNT(*) AS n, SUM(d)::float8 / NULLIF(COUNT(*), 0) AS avg, MAX(d) AS max, percentile_cont(0.5) WITHIN GROUP (ORDER BY d) AS median, percentile_disc(0.9) WITHIN GROUP (ORDER BY d) AS p90 FROM (  SELECT COALESCE(NULLIF(tm.provider, ''), 'unknown') AS p, tm.duration_ms AS d FROM turn_metrics tm JOIN messages m ON m.id = tm.message_id JOIN conversations c ON c.id = tm.conversation_id WHERE m.created_at >= %s AND m.created_at < %s   AND c.deleted_at IS NULL AND c.origin = 'own'   AND (c.forked_at IS NULL OR m.created_at > c.forked_at)   AND tm.lens IS DISTINCT FROM 'clarify' AND tm.duration_ms IS NOT NULL) t GROUP BY GROUPING SETS ((), (p))",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "DROP TABLE IF EXISTS pg_temp.usage_conv",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "CREATE TEMP TABLE usage_conv ON COMMIT DROP AS SELECT conversation_id AS cid, user_id AS uid, version AS world, codex_session_id,   COUNT(*) AS user_turns,   COUNT(*) FILTER (WHERE input_tokens IS NOT NULL) AS chat_calls,   SUM(input_tokens) AS chat_input, SUM(cached_input_tokens) AS chat_cached_input,   SUM(cache_write_tokens) AS chat_cache_write,   COUNT(*) FILTER (WHERE input_tokens IS NOT NULL AND cache_write_tokens IS NULL)     AS chat_cache_write_unknown,   SUM(output_tokens) AS chat_output, SUM(reasoning_output_tokens) AS chat_reasoning_output,   AVG(duration_ms) FILTER (WHERE lens IS DISTINCT FROM 'clarify') AS avg_response_time_ms FROM usage_turns GROUP BY conversation_id, user_id, version, codex_session_id",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT COUNT(*) AS n, SUM(user_turns)::float8 / NULLIF(COUNT(*), 0) AS avg, MAX(user_turns) AS max,   percentile_cont(0.5) WITHIN GROUP (ORDER BY user_turns) AS median,   percentile_disc(0.9) WITHIN GROUP (ORDER BY user_turns) AS p90,   COUNT(*) FILTER (WHERE user_turns >= 2) AS eligible,   COUNT(*) FILTER (WHERE user_turns >= 2 AND codex_session_id IS NOT NULL) AS recorded FROM usage_conv",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT cv.*, COALESCE(cv.chat_input, 0) + COALESCE(cv.chat_output, 0) + COALESCE(ev.tok, 0) AS tok_total,   COALESCE(ev.el, 0) AS el_total FROM usage_conv cv LEFT JOIN (  SELECT conversation_id AS cid, SUM(COALESCE(input, 0) + COALESCE(output, 0)) AS tok,     SUM(COALESCE(elapsed_ms_total, 0)) AS el FROM usage_ev WHERE conversation_id IS NOT NULL   GROUP BY conversation_id) ev ON ev.cid = cv.cid ORDER BY tok_total DESC, cv.cid LIMIT %s",
+   "params": [
+    20
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "DROP TABLE IF EXISTS pg_temp.usage_rounds",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "CREATE TEMP TABLE usage_rounds ON COMMIT DROP AS SELECT GROUPING(turn_message_id) = 0 AS per_turn, depth, provider, r, cit, cl, lim, ver, stp, mis,   turn_message_id,   COUNT(*) AS w, COALESCE(SUM(elapsed_ms), 0) AS elapsed_total, COUNT(elapsed_ms) AS elapsed_n,   COALESCE(SUM(COALESCE(input_tokens, 0)) FILTER (WHERE input_tokens IS NOT NULL     OR output_tokens IS NOT NULL), 0) AS input_total,   COALESCE(SUM(COALESCE(output_tokens, 0)) FILTER (WHERE input_tokens IS NOT NULL     OR output_tokens IS NOT NULL), 0) AS output_total,   COUNT(*) FILTER (WHERE input_tokens IS NOT NULL OR output_tokens IS NOT NULL) AS tokens_n,   MIN(provider COLLATE \"C\") AS turn_provider,   MAX(CASE WHEN jsonb_typeof(r) = 'number' THEN r::numeric END) AS max_round FROM (  SELECT ut.message_id AS turn_message_id,     COALESCE(NULLIF(ut.depth_profile, ''), 'unknown') AS depth,     COALESCE(NULLIF(e.provider, ''), 'unknown') AS provider,     e.input_tokens, e.output_tokens, e.elapsed_ms,     e.meta->'round' AS r, e.meta->'citations_delta' AS cit, e.meta->'claims' AS cl,     e.meta->'limits' AS lim, e.meta->'verdict' AS ver, e.meta->'stop' AS stp,     e.meta->'missing_codes' AS mis   FROM usage_events e JOIN usage_turns ut ON ut.conversation_id = e.conversation_id     AND ut.turn_created_at <= e.ts     AND (ut.next_user_created_at IS NULL OR e.ts < ut.next_user_created_at)   WHERE e.kind = 'chat-round' AND e.ts >= %s AND e.conversation_id IS NOT NULL) j GROUP BY GROUPING SETS ((depth, provider, r, cit, cl, lim, ver, stp, mis), (turn_message_id, depth))",
+   "params": [
+    "2001-02-05T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "WITH g AS (  SELECT depth, provider, w, elapsed_total, elapsed_n, input_total, output_total, tokens_n,     CASE WHEN jsonb_typeof(r) = 'number' THEN r::numeric END AS rnd,     CASE WHEN jsonb_typeof(cit) = 'number' THEN cit::numeric END AS cit,     CASE WHEN jsonb_typeof(cl->'confirmed') = 'number' THEN (cl->'confirmed')::numeric END AS cl_confirmed,     CASE WHEN jsonb_typeof(cl->'inferred') = 'number' THEN (cl->'inferred')::numeric END AS cl_inferred,     CASE WHEN jsonb_typeof(cl->'unknown') = 'number' THEN (cl->'unknown')::numeric END AS cl_unknown,     CASE WHEN jsonb_typeof(cl->'reason_codes') = 'object' THEN cl->'reason_codes' END AS reason_codes,     CASE WHEN jsonb_typeof(lim) = 'object' THEN lim END AS limits,     CASE WHEN jsonb_typeof(ver) = 'string' THEN ver #>> '{}' END AS verdict,     CASE WHEN jsonb_typeof(stp) = 'string' THEN stp #>> '{}' END AS stop,     CASE WHEN jsonb_typeof(mis) = 'array' THEN mis END AS missing   FROM usage_rounds WHERE NOT per_turn) SELECT depth, provider, rnd, SUM(w) AS rounds, SUM(w * cit) AS cit, SUM(elapsed_total) AS elapsed_total,   SUM(elapsed_n) AS elapsed_n, SUM(input_total) AS input_total, SUM(output_total) AS output_total,   SUM(tokens_n) AS tokens_n, SUM(w * cl_confirmed) AS cl_confirmed,   SUM(w * cl_inferred) AS cl_inferred, SUM(w * cl_unknown) AS cl_unknown FROM g GROUP BY depth, provider, rnd",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "WITH g AS (  SELECT depth, provider, w, elapsed_total, elapsed_n, input_total, output_total, tokens_n,     CASE WHEN jsonb_typeof(r) = 'number' THEN r::numeric END AS rnd,     CASE WHEN jsonb_typeof(cit) = 'number' THEN cit::numeric END AS cit,     CASE WHEN jsonb_typeof(cl->'confirmed') = 'number' THEN (cl->'confirmed')::numeric END AS cl_confirmed,     CASE WHEN jsonb_typeof(cl->'inferred') = 'number' THEN (cl->'inferred')::numeric END AS cl_inferred,     CASE WHEN jsonb_typeof(cl->'unknown') = 'number' THEN (cl->'unknown')::numeric END AS cl_unknown,     CASE WHEN jsonb_typeof(cl->'reason_codes') = 'object' THEN cl->'reason_codes' END AS reason_codes,     CASE WHEN jsonb_typeof(lim) = 'object' THEN lim END AS limits,     CASE WHEN jsonb_typeof(ver) = 'string' THEN ver #>> '{}' END AS verdict,     CASE WHEN jsonb_typeof(stp) = 'string' THEN stp #>> '{}' END AS stop,     CASE WHEN jsonb_typeof(mis) = 'array' THEN mis END AS missing   FROM usage_rounds WHERE NOT per_turn) SELECT g.depth, g.provider, g.rnd, k.key AS code, SUM(g.w * (k.value)::numeric) AS n FROM g CROSS JOIN LATERAL jsonb_each(g.reason_codes) k WHERE jsonb_typeof(k.value) = 'number' GROUP BY g.depth, g.provider, g.rnd, k.key",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "WITH g AS (  SELECT depth, provider, w, elapsed_total, elapsed_n, input_total, output_total, tokens_n,     CASE WHEN jsonb_typeof(r) = 'number' THEN r::numeric END AS rnd,     CASE WHEN jsonb_typeof(cit) = 'number' THEN cit::numeric END AS cit,     CASE WHEN jsonb_typeof(cl->'confirmed') = 'number' THEN (cl->'confirmed')::numeric END AS cl_confirmed,     CASE WHEN jsonb_typeof(cl->'inferred') = 'number' THEN (cl->'inferred')::numeric END AS cl_inferred,     CASE WHEN jsonb_typeof(cl->'unknown') = 'number' THEN (cl->'unknown')::numeric END AS cl_unknown,     CASE WHEN jsonb_typeof(cl->'reason_codes') = 'object' THEN cl->'reason_codes' END AS reason_codes,     CASE WHEN jsonb_typeof(lim) = 'object' THEN lim END AS limits,     CASE WHEN jsonb_typeof(ver) = 'string' THEN ver #>> '{}' END AS verdict,     CASE WHEN jsonb_typeof(stp) = 'string' THEN stp #>> '{}' END AS stop,     CASE WHEN jsonb_typeof(mis) = 'array' THEN mis END AS missing   FROM usage_rounds WHERE NOT per_turn) SELECT g.depth, g.provider, g.rnd, k.key AS lim,   SUM(g.w * CASE WHEN jsonb_typeof(k.value) = 'boolean' THEN 1 ELSE (k.value)::numeric END) AS n FROM g CROSS JOIN LATERAL jsonb_each(g.limits) k WHERE k.key = ANY(%s) AND ((jsonb_typeof(k.value) = 'boolean' AND k.value = 'true'::jsonb)   OR jsonb_typeof(k.value) = 'number') GROUP BY g.depth, g.provider, g.rnd, k.key",
+   "params": [
+    [
+     "tool_result_clipped",
+     "search_truncated",
+     "auto_continues",
+     "repeated_tool_call",
+     "context_compactions",
+     "total_budget_hit",
+     "tool_calls_exhausted",
+     "backend_unavailable_fulltext",
+     "backend_unavailable_graph",
+     "graph_reingest_required",
+     "synthesis_truncated",
+     "depth_escalated"
+    ]
+   ]
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "WITH g AS (  SELECT depth, provider, w, elapsed_total, elapsed_n, input_total, output_total, tokens_n,     CASE WHEN jsonb_typeof(r) = 'number' THEN r::numeric END AS rnd,     CASE WHEN jsonb_typeof(cit) = 'number' THEN cit::numeric END AS cit,     CASE WHEN jsonb_typeof(cl->'confirmed') = 'number' THEN (cl->'confirmed')::numeric END AS cl_confirmed,     CASE WHEN jsonb_typeof(cl->'inferred') = 'number' THEN (cl->'inferred')::numeric END AS cl_inferred,     CASE WHEN jsonb_typeof(cl->'unknown') = 'number' THEN (cl->'unknown')::numeric END AS cl_unknown,     CASE WHEN jsonb_typeof(cl->'reason_codes') = 'object' THEN cl->'reason_codes' END AS reason_codes,     CASE WHEN jsonb_typeof(lim) = 'object' THEN lim END AS limits,     CASE WHEN jsonb_typeof(ver) = 'string' THEN ver #>> '{}' END AS verdict,     CASE WHEN jsonb_typeof(stp) = 'string' THEN stp #>> '{}' END AS stop,     CASE WHEN jsonb_typeof(mis) = 'array' THEN mis END AS missing   FROM usage_rounds WHERE NOT per_turn) SELECT depth, provider, rnd, 'verdicts' AS f, verdict AS v, SUM(w) AS n FROM g WHERE verdict <> '' GROUP BY depth, provider, rnd, verdict UNION ALL SELECT depth, provider, rnd, 'stops', stop, SUM(w) FROM g WHERE stop <> '' GROUP BY depth, provider, rnd, stop UNION ALL SELECT g.depth, g.provider, g.rnd, 'missing_codes', e.code #>> '{}', SUM(g.w) FROM g CROSS JOIN LATERAL jsonb_array_elements(g.missing) e(code) WHERE jsonb_typeof(e.code) = 'string' AND (e.code #>> '{}') <> '' GROUP BY g.depth, g.provider, g.rnd, e.code #>> '{}'",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT depth, turn_provider AS provider,   CASE WHEN COALESCE(max_round, 0) > 0 THEN max_round ELSE 1 END AS rounds_reached,   COUNT(*) AS turns FROM usage_rounds WHERE per_turn AND turn_message_id IS NOT NULL GROUP BY 1, 2, 3",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT COALESCE(SUM(w), 0) AS n FROM usage_rounds WHERE per_turn AND turn_message_id IS NULL",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "DROP TABLE IF EXISTS pg_temp.usage_claims",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "CREATE TEMP TABLE usage_claims ON COMMIT DROP AS SELECT COALESCE(NULLIF(depth_profile, ''), 'unknown') AS depth,   COALESCE(NULLIF(provider, ''), 'unknown') AS provider,   claims_unknown_reasons AS reasons, gate_missing_codes AS gate, COUNT(*) AS w FROM usage_turns WHERE claims_unknown_reasons IS NOT NULL GROUP BY 1, 2, 3, 4",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT g.depth, g.provider, k.key AS code, SUM(g.w * (k.value)::numeric) AS n FROM usage_claims g CROSS JOIN LATERAL jsonb_each(g.reasons) k WHERE jsonb_typeof(g.reasons) = 'object' AND jsonb_typeof(k.value) = 'number' GROUP BY 1, 2, 3",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "SELECT g.depth, g.provider, k.key AS code,   SUM(CASE WHEN jsonb_typeof(k.value) = 'number' THEN g.w * (k.value)::numeric ELSE 0 END) AS n FROM usage_claims g LEFT JOIN LATERAL jsonb_each(g.gate) k ON true WHERE jsonb_typeof(g.gate) = 'object' GROUP BY 1, 2, 3",
+   "params": null
+  },
+  {
+   "op": "close",
+   "conn": 1,
+   "error": null
+  },
+  {
+   "op": "connect",
+   "conn": 2
+  },
+  {
+   "op": "execute",
+   "conn": 2,
+   "sql": "SELECT condition, rounds, COUNT(*) AS runs, SUM(correct) AS correct, SUM(wrong_assertion) AS wrong_assertion, SUM(missing) AS missing, SUM(regressed) AS regressed, SUM(unrated) AS unrated,   SUM(cost_usd) AS cost_usd_total FROM depth_quality_runs WHERE executed_from >= %s AND executed_to <= %s GROUP BY condition, rounds ORDER BY condition, rounds",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "close",
+   "conn": 2,
+   "error": null
+  }
+ ],
+ "result": {
+  "users": [],
+  "totals": {
+   "turns": 0,
+   "active_users": 0,
+   "conversations": 0
+  },
+  "daily": [],
+  "period": {
+   "start": "2001-02-05",
+   "end": "2001-02-11",
+   "days": 7,
+   "from": "2001-02-05T00:00:00+09:00",
+   "to": "2001-02-12T00:00:00+09:00"
+  },
+  "zero_hit": {
+   "knowledge_turns": 0,
+   "zero_hit_turns": 0,
+   "rate": null
+  },
+  "worlds": [],
+  "providers": [],
+  "heatmap": [],
+  "retention": {
+   "weekly": [],
+   "revisit_rate": null
+  },
+  "downloads": {
+   "total": 0,
+   "daily": []
+  },
+  "tokens": {
+   "totals": {
+    "turns": 0,
+    "input": 0,
+    "cached_input": 0,
+    "cache_write": null,
+    "cache_write_unknown": 0,
+    "output": 0,
+    "reasoning_output": 0
+   },
+   "by_model": [],
+   "by_user": [],
+   "daily": [],
+   "by_kind": [],
+   "by_user_kind": []
+  },
+  "conversation_turns": {
+   "avg": null,
+   "median": null,
+   "max": null,
+   "p90": null,
+   "session_eligible": 0,
+   "session_recorded": 0
+  },
+  "resume_rate": null,
+  "stop_kinds": [],
+  "stopped_turns": 0,
+  "completions": [],
+  "response_time": {
+   "overall": {
+    "avg": null,
+    "median": null,
+    "max": null,
+    "p90": null,
+    "n": 0,
+    "provider": null
+   },
+   "by_provider": []
+  },
+  "limits": {
+   "by_provider": []
+  },
+  "tool_calls": {
+   "turns": 0,
+   "missing": 0,
+   "tools": [],
+   "nudged_turns": 0,
+   "nudged_then_used": 0,
+   "no_tool_use_turns": 0,
+   "opened_docs": 0,
+   "opened_unknown_turns": 0
+  },
+  "impact": {
+   "traced_turns": 0,
+   "untraced_turns": 0,
+   "candidate": 0,
+   "inspected": 0,
+   "used": 0,
+   "unmapped": 0,
+   "more": 0,
+   "hidden": 0
+  },
+  "conversations_top": [],
+  "rounds": {
+   "by_depth_provider": [],
+   "by_round": [],
+   "round_distribution": [],
+   "unmatched_rounds": 0,
+   "reason_codes": {
+    "final": [],
+    "rounds": []
+   }
+  },
+  "quality_runs": {
+   "period": {
+    "start": "2001-02-05",
+    "end": "2001-02-11",
+    "days": 7,
+    "from": "2001-02-05T00:00:00+09:00",
+    "to": "2001-02-12T00:00:00+09:00"
+   },
+   "by_rounds": []
+  }
+ }
+}

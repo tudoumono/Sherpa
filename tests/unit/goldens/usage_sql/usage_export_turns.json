@@ -1,0 +1,48 @@
+{
+ "connections": 1,
+ "events": [
+  {
+   "op": "connect",
+   "conn": 1
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "DROP TABLE IF EXISTS pg_temp.usage_turns",
+   "params": null
+  },
+  {
+   "op": "execute",
+   "conn": 1,
+   "sql": "CREATE TEMP TABLE usage_turns ON COMMIT DROP AS SELECT DISTINCT ON (u.id) u.id AS user_message_id, u.conversation_id,   u.created_at AS turn_created_at, (u.created_at AT TIME ZONE 'Asia/Tokyo') AS turn_jst,   u.personal AS user_personal,   c.user_id, c.version, c.codex_session_id, tm.message_id, tm.lens, tm.provider, tm.model, tm.depth_profile, tm.stop_kind, tm.completion, tm.duration_ms, tm.sources_count, tm.claims_unknown_reasons, tm.gate_missing_codes, tm.input_tokens, tm.cached_input_tokens, tm.output_tokens, tm.reasoning_output_tokens, tm.cache_write_tokens, tm.tool_result_clipped, tm.search_truncated, tm.auto_continues, tm.repeated_tool_call, tm.context_compactions, tm.total_budget_hit, tm.tool_calls_exhausted, tm.backend_unavailable_fulltext, tm.backend_unavailable_graph, tm.graph_reingest_required, tm.synthesis_truncated, tm.depth_escalated FROM messages u JOIN conversations c ON c.id = u.conversation_id LEFT JOIN turn_metrics tm ON tm.user_message_id = u.id WHERE u.role = 'user' AND u.created_at >= %s AND u.created_at < %s AND c.deleted_at IS NULL AND c.origin = 'own' AND (c.forked_at IS NULL OR u.created_at > c.forked_at) ORDER BY u.id, tm.message_id",
+   "params": [
+    "2001-02-05T00:00:00+09:00",
+    "2001-02-12T00:00:00+09:00"
+   ]
+  },
+  {
+   "op": "cursor",
+   "conn": 1,
+   "name": "sherpa_usage_export_turns"
+  },
+  {
+   "op": "cursor_execute",
+   "conn": 1,
+   "name": "sherpa_usage_export_turns",
+   "sql": "SELECT ut.conversation_id, ut.message_id, am.created_at AS message_created_at,   ut.user_id AS uid, ut.lens,   jsonb_build_object(    'usage', jsonb_build_object('provider', tm.provider, 'model', tm.model, 'input_tokens', tm.input_tokens, 'cached_input_tokens', tm.cached_input_tokens, 'output_tokens', tm.output_tokens, 'reasoning_output_tokens', tm.reasoning_output_tokens, 'cache_write_tokens', tm.cache_write_tokens),     'limits', jsonb_build_object('tool_result_clipped', tm.tool_result_clipped, 'search_truncated', tm.search_truncated, 'auto_continues', tm.auto_continues, 'repeated_tool_call', tm.repeated_tool_call, 'context_compactions', tm.context_compactions, 'total_budget_hit', tm.total_budget_hit, 'tool_calls_exhausted', tm.tool_calls_exhausted, 'backend_unavailable_fulltext', tm.backend_unavailable_fulltext, 'backend_unavailable_graph', tm.backend_unavailable_graph, 'graph_reingest_required', tm.graph_reingest_required, 'synthesis_truncated', tm.synthesis_truncated, 'depth_escalated', tm.depth_escalated),     'activity', tm.activity_json, 'stop_kind', tm.stop_kind,     'codex_error_code', tm.codex_error_code, 'duration_ms', tm.duration_ms,     'investigation', jsonb_build_object(      'complete', tm.investigation_complete,       'continuations', tm.investigation_continuations,       'counts', tm.investigation_counts)) AS answer FROM usage_turns ut JOIN turn_metrics tm ON tm.message_id = ut.message_id JOIN messages am ON am.id = ut.message_id ORDER BY ut.conversation_id, ut.message_id",
+   "params": null
+  },
+  {
+   "op": "cursor_close",
+   "conn": 1,
+   "name": "sherpa_usage_export_turns",
+   "itersize": 2000
+  },
+  {
+   "op": "close",
+   "conn": 1,
+   "error": null
+  }
+ ],
+ "result": []
+}

@@ -10,8 +10,10 @@ import uuid
 import pytest
 
 from sherpa import documents, scope_infer, store, worlds
-from sherpa.ingest import worker
+from sherpa.ingest.runs import ledger_rows
 from sherpa.providers.codex import citations as C
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 pytestmark = pytest.mark.unit
 
@@ -35,9 +37,9 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: der)
     monkeypatch.setattr(worlds, "archives_dir", lambda w: arch)
-    store.replace_documents(wid, worker._ledger_rows(wid))   # 取り込み済みはここまで。以降に置く資料は台帳に無い
+    store.replace_documents(wid, ledger_rows._ledger_rows(wid), row=offline_row(wid))   # 取り込み済みはここまで。以降に置く資料は台帳に無い
     yield wid, wd
-    store.replace_documents(wid, [])
+    store.replace_documents(wid, [], row=offline_row(wid))
 
 
 def _put(wd, rel: str, text: str = "# new\n") -> None:
@@ -46,7 +48,7 @@ def _put(wd, rel: str, text: str = "# new\n") -> None:
     p.write_text(text, encoding="utf-8")
 
 
-def _resolve(wid, name, scope_paths=None, layer=None):
+def _resolve(wid, name, scope_paths=scope_sel.ALL, layer=None):
     return C.resolve_referenced_docs_detail([[[name]]], wid, scope_paths, layer)
 
 

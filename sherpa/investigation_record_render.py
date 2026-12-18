@@ -21,8 +21,8 @@ _STATUS_LABELS = {
     "unverified": "確かめられていない"}
 _EVIDENCE_KIND_LABELS = {
     "source": "ソース", "spec_doc": "設計書", "definition": "定義", "log_config": "ログ・設定", "callgraph": "呼び出し関係"}
-_OWNER_LABELS = {"main": "本体", "worker": "下調べ役"}
-_ROLE_LABELS = {"parent": "本体", "child": "下調べ役", "undetermined": "判定不能"}
+_OWNER_LABELS = {"main": "本体"}
+_ROLE_LABELS = {"parent": "本体", "undetermined": "判定不能"}
 _CALL_STATUS_LABELS = {"ok": "成功", "truncated": "上限で途中まで", "error": "失敗"}
 _COVERAGE_LABELS = {
     "hit": "見つかった", "no_hits": "見つからない", "truncated": "上限で途中まで", "limit": "回数の上限",
@@ -137,9 +137,9 @@ def _calls_section(calls) -> list[str]:
             extra.append("行: " + "、".join(str(x) for x in r["lines"]))
         if r.get("queries"):
             extra.append("検索語: " + "、".join(_esc_cell(q) for q in r["queries"]))
-        extra.append("Codex の読み取り記録: " + ("あり" if r.get("opened")
-                                                 else "確かめられません（記録が欠けています）" if calls.get("opened_unknown")
-                                                 else "なし"))
+        extra.append("読み取り機能で開いた" if r.get("opened")
+                     else "読み取り機能で開いた記録: 確かめられません（記録が欠けています）" if calls.get("opened_unknown")
+                     else "読み取り機能で開いた記録なし")
         lines.append(f"- {_esc_cell(r.get('doc'))}（{' / '.join(extra)}）")
     if calls.get("found_more"):
         lines.append(f"- ほか {calls['found_more']} 件（上限で省略）")

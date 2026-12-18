@@ -1,26 +1,23 @@
-"""API 共有の依存ヘルパ（認証・world 解決・scope 検証・個人 workspace・Neo4j driver・フォルダ選択ルート）。`sherpa.api` は import しない。"""
+"""API 共有の依存ヘルパ（認証・world 解決・scope 検証・個人 workspace・フォルダ選択ルート）。`sherpa.api` は import しない。
+個人 workspace の置き場と Neo4j の driver は `sherpa.runtime_deps`。
+"""
 from __future__ import annotations
 
-import atexit
 import logging
 import os
 import shutil
-import threading
-from contextlib import contextmanager
 from pathlib import Path
 
 from fastapi import HTTPException, Request
 from pydantic import Field
 
-from sherpa import auth, scope_infer, store, worlds
+from sherpa import auth, front_auth, path_rules, runtime_deps, scope_infer, store, worlds
 from sherpa import scope as scope_mod
 
 _log = logging.getLogger("sherpa")
 
 # セッション Cookie 名。
 _COOKIE = "sherpa_session"
-# 個人 workspace のルート。env 読みはここだけ。
-_USERS_DIR = Path(os.environ.get("SHERPA_USERS_DIR", "data/users"))
 # world 識別子は英数字＋限定記号（`/`・`..` 不可）。
 _WORLD_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
 # API 既定 world。
@@ -40,7 +37,10 @@ def _current_user(request: Request, *, allow_password_change: bool = False) -> d
 
     `SHERPA_AUTH_DISABLED=1` の明示時だけ合成 admin を返す互換モード。
     must_change_password が残るユーザーは、変更APIと /auth/me / logout 以外を使えない。
+    `SHERPA_AUTH_MODE=front_header` では前段のヘッダーから本人を作り、Cookie は読まない。
     """
+    if auth.front_header_mode():
+        return front_auth.current_user(request)
     if auth.auth_disabled():
         return _synthetic_admin()
     token = request.cookies.get(_COOKIE)
@@ -80,9 +80,14 @@ def _require_world(world: str):
         raise HTTPException(404, "資料フォルダ（world）が見つかりません（登録済みフォルダを指定してください）")
 
 
-def validated_scope(world: str, scope_paths) -> list:
-    """world 検証＋scope 検証＋正規化。HTTPException は握りつぶさない。返り値は正規化済み list。"""
+def validated_scope(world: str, scope_paths, scope_all: bool = False):
+    """world 検証＋scope 検証＋正規化。HTTPException は握りつぶさない。
+    返り値は `scope.ALL`（`scope_all` が真）・選んだフォルダの list・空 list（未選択）のどれか。全体とフォルダの併用は 422。"""
     _require_world(world)
+    if scope_all:
+        if scope_mod.normalize_scope_paths(scope_paths):
+            raise HTTPException(422, "範囲は「全体」か「フォルダの指定」のどちらかにしてください（scope_all と scope_paths の併用不可）")
+        return scope_mod.ALL
     _check_scope(world, scope_paths)
     return scope_mod.normalize_scope_paths(scope_paths)
 
@@ -97,7 +102,7 @@ def ensure_workspace(uid: str) -> Path:
     uid は slug 制約でパス注入不可。無効化ユーザーの workspace は消さない。
     """
     # SHERPA_USERS_DIR/{uid}/workspace 配下のみ。共有 KB には触れない。
-    base = _USERS_DIR.resolve() / uid / "workspace"
+    base = runtime_deps._USERS_DIR.resolve() / uid / "workspace"
     (base / "outputs").mkdir(parents=True, exist_ok=True)
     (base / "tmp").mkdir(parents=True, exist_ok=True)
     (base / "files").mkdir(parents=True, exist_ok=True)
@@ -112,30 +117,32 @@ def _remove_codex_session_dir(target: Path, base: Path) -> None:
     shutil.rmtree(target)
 
 
-def _delete_codex_sessions_for_conversation(uid: str, cid) -> None:
+def _delete_codex_sessions_for_conversation(uid: str, cid) -> bool:
     """会話削除に伴い、その会話の Codex resume セッション（`workspace/.codex-sessions/{cid}`）を即時削除する。
-    共有の soft delete 中でも削除する。fail-open（例外は投げずログ 1 行）。symlink はリンク自体だけ unlink する。
+    共有の soft delete 中でも削除する。例外は投げずログ 1 行を残し、消せなかったときは False を返す。symlink はリンク自体だけ unlink する。
     """
     try:
-        udir = _USERS_DIR.resolve() / uid
+        udir = runtime_deps._USERS_DIR.resolve() / uid
         sessions_root = udir / "workspace" / ".codex-sessions"
         if sessions_root.is_symlink() or not sessions_root.is_dir():
-            return
+            return True
         sessions_root.resolve().relative_to(udir.resolve())
         target = sessions_root / str(cid)
         if target.is_symlink():
             target.unlink()
-            return
+            return True
         if not target.is_dir():
-            return
+            return True
         _remove_codex_session_dir(target, sessions_root)
+        return True
     except Exception as e:
         _log.warning("delete_codex_sessions_for_conversation: failed uid=%s cid=%s: %s", uid, cid, e)
+        return False
 
 
 def _ensure_initial_admin(ip_hash: str | None = None, user_agent: str | None = None) -> dict | None:
-    """初期 admin を冪等作成する。認証無効モードでは DB に触らない。既存 admin はパスワードが空のときだけ初期パスを設定する。"""
-    if auth.auth_disabled():
+    """初期 admin を冪等作成する。認証無効モードと前段のヘッダーの形では DB に触らない。既存 admin はパスワードが空のときだけ初期パスを設定する。"""
+    if auth.auth_disabled() or auth.front_header_mode():
         return None
     pw = auth.initial_admin_password()
     source = "env" if os.environ.get("SHERPA_ADMIN_PASSWORD") else "default"
@@ -229,65 +236,11 @@ def _under_roots(p: Path, roots) -> bool:
     return False
 
 
-def _neo4j_driver_config() -> tuple[str, str, str]:
-    from sherpa.ingest.world_neo4j import default_neo4j_uri  # 接続先の既定は world_neo4j に一本化
-    return (
-        default_neo4j_uri(),
-        os.environ.get("NEO4J_USER", "neo4j"),
-        os.environ.get("NEO4J_PASSWORD", "sherpa_dev"),
-    )
-
-
-# driver はプロセス内シングルトン。接続先タプルが変わったら作り直す（スレッドセーフ）。
-_neo4j_driver_lock = threading.Lock()
-_neo4j_driver = None
-_neo4j_driver_key: tuple[str, str, str] | None = None
-
-
-def _driver():
-    """プロセス内シングルトンの Neo4j driver（スレッドセーフ・接続先が変わったら作り直す）。接続は `.session()` 使用時まで遅延する。"""
-    global _neo4j_driver, _neo4j_driver_key
-    key = _neo4j_driver_config()
-    with _neo4j_driver_lock:
-        if _neo4j_driver is not None and _neo4j_driver_key == key:
-            return _neo4j_driver
-        stale = _neo4j_driver
-        from neo4j import GraphDatabase
-        drv = GraphDatabase.driver(
-            key[0], auth=(key[1], key[2]),
-            notifications_min_severity="OFF",   # 未使用エッジ型の警告などを抑止
-        )
-        _neo4j_driver = drv
-        _neo4j_driver_key = key
-    if stale is not None:
-        try:
-            stale.close()
-        except Exception:
-            pass
-    # ロック内で確定したローカル参照を返す（shutdown との競合で None を返さない）。
-    return drv
-
-
-def close_neo4j_driver() -> None:
-    """Neo4j driver を閉じる（`lifespan` の shutdown から）。未生成なら何もしない・多重呼び出し可。"""
-    global _neo4j_driver, _neo4j_driver_key
-    with _neo4j_driver_lock:
-        drv, _neo4j_driver, _neo4j_driver_key = _neo4j_driver, None, None
-    if drv is not None:
-        try:
-            drv.close()
-        except Exception:
-            _log.warning("Neo4j driver のクローズに失敗しました（プロセス終了時のベストエフォート）", exc_info=True)
-
-
-atexit.register(close_neo4j_driver)
-
-
-@contextmanager
-def neo4j_session():
-    """Neo4j セッションの open/close。streaming は generator の内側で使うこと（iteration 前に session が閉じる）。
-    driver は共有し、session だけ毎回 open/close する。
-    """
-    drv = _driver()
-    with drv.session() as s:
-        yield s
+def reject_excluded(world: str, rel: str, not_found_message: str) -> None:
+    """管理者が検索から外している資料は、台帳にあっても配らない（存在を示さず 404）。除外の設定を読めないときは 503。"""
+    try:
+        hidden = path_rules.rules_for(world).excluded(rel)
+    except path_rules.PathRulesUnavailable:
+        raise HTTPException(503, path_rules.UNAVAILABLE_MESSAGE) from None
+    if hidden:
+        raise HTTPException(404, not_found_message)

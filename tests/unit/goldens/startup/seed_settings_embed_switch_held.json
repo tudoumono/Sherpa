@@ -1,0 +1,72 @@
+{
+ "calls": [
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT DISTINCT version FROM documents WHERE kb_id=%s",
+   [
+    "global"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT DISTINCT version FROM documents WHERE kb_id=%s",
+   [
+    "global"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "起動時シード: OPENAI_API_KEY を取り込むと埋め込みの接続先が今の Ollama から替わるため、env の資格情報を取り込みません。管理画面で先に埋め込みの接続先を選べば次の起動で取り込みます。"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

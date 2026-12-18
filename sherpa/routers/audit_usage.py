@@ -16,15 +16,10 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
-from sherpa import app_version, store, usage_export
+from sherpa import app_version, ext_audit_health, store, usage_export
 from sherpa.deps import _current_user, _require_admin
-from sherpa.schemas import (
-    AdminAuditListResponse,
-    AdminUsageQualityRunAck,
-    AdminUsageQualityRunReq,
-    AdminUsageStatsResponse,
-)
-from sherpa.store.usage import usage_export_aux_calls, usage_export_turns
+from sherpa.api_models import admin, usage
+from sherpa.store.usage_agg import export
 
 _log = logging.getLogger("sherpa")
 
@@ -32,7 +27,7 @@ _log = logging.getLogger("sherpa")
 audit_usage_router = APIRouter()
 
 
-@audit_usage_router.get("/admin/audit", tags=["管理者:監査ログ"], response_model=AdminAuditListResponse)
+@audit_usage_router.get("/admin/audit", tags=["管理者:監査ログ"], response_model=admin.AdminAuditListResponse)
 def admin_audit_list(
     request: Request,
     actor: str | None = Query(None),
@@ -47,7 +42,8 @@ def admin_audit_list(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
-    """監査ログを閲覧する（管理者のみ）。actor/action/resource 等で絞り込める。閲覧自体が `admin.audit_viewed` として記録される（記録できなければ応答しない）。"""
+    """監査ログを閲覧する（管理者のみ）。actor/action/resource 等で絞り込める。閲覧自体が `admin.audit_viewed` として記録される（記録できなければ応答しない）。
+    `ext_audit_write_failures` は外部 API の監査行を書けなかった件数（サーバー起動後の累計）。0 でなければ監査ログに欠けがある。"""
     u = _current_user(request)
     _require_admin(u)
 
@@ -73,7 +69,8 @@ def admin_audit_list(
         _log.critical("audit write failed for admin.audit_viewed – fail-closed")
         raise HTTPException(500, "監査ログの記録に失敗しました（fail-closed）")
 
-    return {"rows": rows, "count": len(rows), "offset": offset, "limit": limit}
+    return {"rows": rows, "count": len(rows), "offset": offset, "limit": limit,
+            "ext_audit_write_failures": ext_audit_health.failure_count()}
 
 
 @audit_usage_router.get("/admin/audit/verify", tags=["管理者:監査ログ"])
@@ -178,7 +175,7 @@ def _join_chat_content(rows: list[dict]) -> None:
             msgs.get(uid_msg), turn_personal=turn_personal) if uid_msg else None
         d["assistant_answer"] = _chat_content_for_export(
             msgs.get(aid_msg), turn_personal=turn_personal) if aid_msg else None
-        r["detail"] = store._redact(d)  # 追加後にもう一度 redaction する（多層防御）。
+        r["detail"] = d
 
 
 @audit_usage_router.get("/admin/audit/export", tags=["管理者:監査ログ"])
@@ -247,7 +244,7 @@ def admin_audit_export(
                     headers=headers)
 
 
-@audit_usage_router.get("/admin/usage/stats", tags=["管理者:利用統計"], response_model=AdminUsageStatsResponse)
+@audit_usage_router.get("/admin/usage/stats", tags=["管理者:利用統計"], response_model=usage.AdminUsageStatsResponse)
 def admin_usage_stats(request: Request, days: int = Query(30, ge=1, le=365),
                       time_from: str | None = Query(None, alias="from"),
                       time_to: str | None = Query(None, alias="to")):
@@ -285,8 +282,8 @@ def admin_usage_export(request: Request, days: int = Query(30, ge=1, le=365),
         raise HTTPException(422, "days と from/to は同時に指定できません")
     try:
         summary = store.usage_stats(days=days, time_from=time_from, time_to=time_to)
-        turn_rows = usage_export_turns(days=days, time_from=time_from, time_to=time_to)
-        aux_rows = usage_export_aux_calls(days=days, time_from=time_from, time_to=time_to)
+        turn_rows = export.usage_export_turns(days=days, time_from=time_from, time_to=time_to)
+        aux_rows = export.usage_export_aux_calls(days=days, time_from=time_from, time_to=time_to)
     except store.UsagePeriodError as e:
         raise HTTPException(422, str(e)) from None
 
@@ -322,12 +319,12 @@ def admin_usage_export(request: Request, days: int = Query(30, ge=1, le=365),
 
 
 @audit_usage_router.post("/admin/usage/quality-runs", tags=["管理者:利用統計"],
-                         response_model=AdminUsageQualityRunAck)
-def admin_usage_quality_run_create(request: Request, body: AdminUsageQualityRunReq):
+                         response_model=usage.AdminUsageQualityRunAck)
+def admin_usage_quality_run_create(request: Request, body: usage.AdminUsageQualityRunReq):
     """品質採点（1巡 vs 3巡等の正解付き比較）の結果を、集計済みカウントだけで受け取る。質問文・回答本文のフィールドは無く受け付けない。"""
     u = _current_user(request)
     _require_admin(u)
-    # `cost_usd` の有限性チェックはアプリコードで行い、pydantic の制約違反にはしない（制約違反にすると 422 ハンドラが inf/nan をエラー本文へ埋め込み、JSON 化で 500 になるため・schemas.py 参照）。
+    # `cost_usd` の有限性チェックはアプリコードで行い、pydantic の制約違反にはしない（制約違反にすると 422 ハンドラが inf/nan をエラー本文へ埋め込み、JSON 化で 500 になるため・api_models/usage.py 参照）。
     if body.cost_usd is not None and not (math.isfinite(body.cost_usd) and body.cost_usd >= 0):
         raise HTTPException(422, "cost_usd は有限の非負数のみ指定できます")
     # 登録（INSERT）と監査ログは同一トランザクション（`record_depth_quality_run` 内）で書く（監査だけ失敗して INSERT が残らないようにする）。
@@ -343,4 +340,4 @@ def admin_usage_quality_run_create(request: Request, body: AdminUsageQualityRunR
     except Exception:
         _log.critical("write failed for admin.usage_quality_run_recorded (insert+audit) – fail-closed")
         raise HTTPException(500, "記録に失敗しました（fail-closed）")
-    return AdminUsageQualityRunAck(ok=True, inserted=inserted)
+    return usage.AdminUsageQualityRunAck(ok=True, inserted=inserted)

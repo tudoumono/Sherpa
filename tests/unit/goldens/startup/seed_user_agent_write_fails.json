@@ -1,0 +1,70 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397048644
+   ]
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM system_settings WHERE key=%s",
+   [
+    "user_agent_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "UPDATE user_settings SET agent=%s, updated_at=now() WHERE COALESCE(agent,'')='' RETURNING user_id",
+   [
+    "codex"
+   ]
+  ],
+  [
+   "sql.raise",
+   "op"
+  ],
+  [
+   "pg.exit",
+   "rollback"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "起動時シード（個人設定の頭脳）に失敗しました（DB 不達の可能性）: database unavailable (fake)"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

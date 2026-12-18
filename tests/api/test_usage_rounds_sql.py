@@ -22,7 +22,7 @@ from psycopg.types.json import Jsonb
 from _common import _sfx, _try_init
 from sherpa import store
 import _usage_reference as R
-from sherpa.store import usage as U
+from sherpa.store.usage_agg import turn_sql, round_sql, base, vocab
 
 _JST = timezone(timedelta(hours=9))
 _FROM, _TO = "2002-03-01T00:00:00+09:00", "2002-03-20T00:00:00+09:00"
@@ -107,14 +107,14 @@ class _World:
 
 
 def _meta_variants():
-    lim_int, lim_int2 = U._USAGE_LIMIT_INT_FIELDS[0], U._USAGE_LIMIT_INT_FIELDS[1]
-    lim_bool, lim_bool2 = U._USAGE_LIMIT_BOOL_FIELDS[0], U._USAGE_LIMIT_BOOL_FIELDS[1]
+    lim_int, lim_int2 = vocab._USAGE_LIMIT_INT_FIELDS[0], vocab._USAGE_LIMIT_INT_FIELDS[1]
+    lim_bool, lim_bool2 = vocab._USAGE_LIMIT_BOOL_FIELDS[0], vocab._USAGE_LIMIT_BOOL_FIELDS[1]
     return [
         {"round": 1, "citations_delta": 2,
          "claims": {"confirmed": 3, "inferred": 1, "unknown": 2,
                     "reason_codes": {"not_found": 2, "conflict": 1, "bad_bool": True, "bad_str": "1", "zero": 0}},
          "limits": {lim_int: 2, lim_int2: 1.5, lim_bool: True, lim_bool2: False, "not_a_limit": 9,
-                    U._USAGE_LIMIT_INT_FIELDS[2]: "x"},
+                    vocab._USAGE_LIMIT_INT_FIELDS[2]: "x"},
          "verdict": "insufficient", "stop": "max_rounds",
          "missing_codes": ["source", "", "source", 3, None, "design"], "missing": ["自由文"]},
         {"round": 2, "citations_delta": 1.5, "claims": {"confirmed": True, "inferred": "2", "unknown": 0},
@@ -184,12 +184,12 @@ def _seed() -> _World:
 
 
 def _sql_round_stats(c, start, end) -> dict:
-    U._build_usage_turns(c, start, end, with_next=True)
-    U._build_usage_rounds(c, start)
-    new = U._round_stats_from_sql(c)
-    final_reasons, final_missing = U._final_claims_from_sql(c)
-    new["reason_codes"] = U._round_reason_codes(new, final_reasons)
-    U._merge_final_missing_agg(new, final_missing)
+    turn_sql._build_usage_turns(c, start, end, with_next=True)
+    round_sql._build_usage_rounds(c, start)
+    new = round_sql._round_stats_from_sql(c)
+    final_reasons, final_missing = round_sql._final_claims_from_sql(c)
+    new["reason_codes"] = round_sql._round_reason_codes(new, final_reasons)
+    round_sql._merge_final_missing_agg(new, final_missing)
     return new
 
 
@@ -197,9 +197,9 @@ def _reference(c, start, end) -> dict:
     """旧実装: 巡の行を Python へ引き、Python 側で集計する。"""
     rows = c.execute(_OLD_ROUND_ROWS_SQL, (start, start, end)).fetchall()
     out = R._compute_round_stats(rows)
-    U._build_usage_turns(c, start, end)
+    turn_sql._build_usage_turns(c, start, end)
     final_rows = c.execute(_OLD_FINAL_ROWS_SQL).fetchall()
-    out["reason_codes"] = U._round_reason_codes(out, R._compute_final_reason_codes(final_rows))
+    out["reason_codes"] = round_sql._round_reason_codes(out, R._compute_final_reason_codes(final_rows))
     R._merge_final_missing_codes(out, final_rows)
     return out
 
@@ -208,7 +208,7 @@ def test_sql_round_stats_equal_python_aggregation_on_edge_cases():
     if not _try_init():
         pytest.skip("DB down")
     _seed()
-    start, end, _ = U._usage_period(time_from=_FROM, time_to=_TO)
+    start, end, _ = base._usage_period(time_from=_FROM, time_to=_TO)
     with store._connect() as c:
         old = _reference(c, start, end)
         new = _sql_round_stats(c, start, end)
@@ -226,7 +226,7 @@ def test_usage_stats_rounds_equal_reference():
     if not _try_init():
         pytest.skip("DB down")
     _seed()
-    start, end, _ = U._usage_period(time_from=_FROM, time_to=_TO)
+    start, end, _ = base._usage_period(time_from=_FROM, time_to=_TO)
     with store._connect() as c:
         old = _reference(c, start, end)
     got = store.usage_stats(time_from=_FROM, time_to=_TO)["rounds"]
@@ -236,11 +236,11 @@ def test_usage_stats_rounds_equal_reference():
 def test_round_stats_are_empty_when_no_rounds_in_period():
     if not _try_init():
         pytest.skip("DB down")
-    start, end, _ = U._usage_period(time_from="2003-03-01T00:00:00+09:00", time_to="2003-03-02T00:00:00+09:00")
+    start, end, _ = base._usage_period(time_from="2003-03-01T00:00:00+09:00", time_to="2003-03-02T00:00:00+09:00")
     with store._connect() as c:
-        U._build_usage_turns(c, start, end, with_next=True)
-        U._build_usage_rounds(c, start)
-        new = U._round_stats_from_sql(c)
+        turn_sql._build_usage_turns(c, start, end, with_next=True)
+        round_sql._build_usage_rounds(c, start)
+        new = round_sql._round_stats_from_sql(c)
     assert new == R._compute_round_stats([])
 
 
@@ -283,12 +283,12 @@ def test_round_stats_time_does_not_grow_with_round_count():
         for t in ("messages", "turn_metrics", "usage_events"):
             c.execute(f"ANALYZE {t}")
     try:
-        start, end, _ = U._usage_period(90)
+        start, end, _ = base._usage_period(90)
         t0 = time.perf_counter()
         with store._connect() as c:
-            U._build_usage_turns(c, start, end, with_next=True)
-            U._build_usage_rounds(c, start)
-            stats = U._round_stats_from_sql(c)
+            turn_sql._build_usage_turns(c, start, end, with_next=True)
+            round_sql._build_usage_rounds(c, start)
+            stats = round_sql._round_stats_from_sql(c)
         dt = time.perf_counter() - t0
         assert dt < 3.0, f"巡の集計が {dt:.2f}s"
         assert sum(b["rounds"] for b in stats["by_depth_provider"]) >= 9000 - 600

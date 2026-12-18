@@ -55,12 +55,11 @@ _STAGE_DESC = {
     "ledger": "調査台帳に未完了の項目が残っていたので、続きを頼んだ実行（台帳の続き）",
     "review": "台帳が完了した後、回答を確定する前の点検（見直しの一巡）",
     "unknown": "続きの実行（種類を判別できない）",
-    "child": "本体から任された調べものをする別スレッド（下調べ役）",
     "api_round": "API の頭脳が「調べる→点検する」を繰り返す 1 巡",
 }
 _STAGE_NAME = {
     "main": "本体", "restart": "本体（やり直し）", "continue": "自動の続き", "ledger": "台帳の続き",
-    "review": "見直し", "unknown": "続き", "child": "下調べ役", "api_round": "旧 API の巡",
+    "review": "見直し", "unknown": "続き", "api_round": "旧 API の巡",
 }
 _PROMPT_PREFIXES = (
     ("review", "回答を確定する前の点検"),
@@ -101,14 +100,12 @@ _TOOL_ARGS = {
     "xlsx_range": ("doc_id", "sheet", "range", "max_rows", "max_cols"),
     "docx_paragraphs": ("doc_id", "start", "count", "table_start", "table_row_start"),
     "pptx_slides": ("doc_id", "pages"),
-    "pdf_pages": ("doc_id", "pages"),
+    "pdf_pages": ("doc_id", "pages"), "pdf_bookmarks": ("doc_id", "offset"), "pdf_thumbnails": ("doc_id", "pages"),
     "graph_neighbors": ("name", "item"),
     "ask_user": ("mode", "allow_free_text", "prompt", "options"),
     "tool_search": ("query", "limit"),
     "web_search": ("query",),
-    "spawn_agent": ("agent_type", "message"),
-    "send_input": ("message",),
-    "wait": (), "wait_agent": (), "close_agent": (), "resume_agent": (),
+    "wait": (),
 }
 _CODEX_NATIVE_TOOLS = frozenset({"apply_patch", "view_image", "update_plan", "write_stdin",
                                  "list_mcp_resources", "read_mcp_resource", "request_user_input"})
@@ -117,12 +114,12 @@ _ERROR_CODES = frozenset({
     "unauthorized", "bad_request", "sandbox_error", "http_connection_failed",
     "response_stream_connection_failed", "response_stream_disconnected", "response_too_many_failed_attempts",
     "other", "ledger_unavailable", "ledger_item_invalid", "ledger_manifest_invalid", "ledger_review_invalid",
-    "ledger_review_rejected", "ledger_write_failed", "duplicate_tool_call", "tool_result_budget_too_small",
+    "ledger_review_rejected", "ledger_write_failed", "tool_result_budget_too_small",
     "read_invalid_args", "read_io_failed", "graph_unavailable", "graph_internal_error",
     "graph_reingest_required",
 })
 _LIMIT_KEYS = frozenset({
-    "tool_result_clipped", "context_compactions", "search_truncated", "auto_continues", "duplicate_tool_call",
+    "tool_result_clipped", "context_compactions", "search_truncated", "auto_continues", "repeated_tool_call",
     "total_budget_hit", "synthesis_truncated", "depth_escalated", "backend_unavailable_fulltext",
     "backend_unavailable_graph", "graph_reingest_required", "tool_calls_exhausted", "ledger_incomplete",
     "wall_clock_hit",
@@ -142,7 +139,6 @@ _VOCAB = {
     "ledger_stop": frozenset({"cap", "complete", "ledger_missing", "no_progress"}),
     "reasoning": frozenset(CODEX_REASONING_LEVELS) | {"none", "max"},
     "depth": frozenset(DEPTH_PROFILES),
-    "role": frozenset({"worker", "evaluator", "explorer", "default"}),
     "limits": _LIMIT_KEYS,
     "missing": frozenset({"not_found_in_scope", "unexplored", "insufficient", "conflict", "budget", "unreadable",
                           "source_missing", "spec_missing", "definition_missing", "log_missing",
@@ -151,7 +147,7 @@ _VOCAB = {
     "api_stop": frozenset({"ask_user", "budget", "failed", "rerun", "rounds_exhausted", "user_stop",
                            "sufficient"}),
     "provider": frozenset({"codex", "openai", "ollama", "gemini", "bedrock", "heuristic"}),
-    "usage_kind": frozenset({"chat", "intent", "embed", "graph_ask", "vlm", "chat-sub", "chat-plan",
+    "usage_kind": frozenset({"chat", "embed", "graph_ask", "vlm", "chat-sub", "chat-plan",
                              "usage_chat", "research", "chat-review", "chat-round", "rag_render"}),
     "node_status": frozenset({"done", "active", "error", "pending", "skipped"}),
     "doc_state": frozenset({"ready", "unreadable", "unknown"}),
@@ -180,7 +176,7 @@ _TRUNC_KEYS = (("truncated", "件数の上限"), ("next_offset", "続きあり")
                ("file_truncated", "ファイルの切詰め"), ("folders_truncated", "フォルダの切詰め"),
                ("row_truncated", "行の切詰め"), ("search_truncated", "検索の打ち切り"),
                ("truncated_docs", "探しきれない資料あり"))
-_SETTING_KEYS = ("review_rounds", "schema_level", "multi_agent", "budget_per_result", "max_hits", "window_cap")
+_SETTING_KEYS = ("schema_level", "budget_per_result", "max_hits", "window_cap")
 _TOOL_FLAG_LABELS = (("clipped", "切詰"), ("truncated", "打切"), ("errors", "失敗"), ("sandbox_errors", "サンド失敗"))
 # 思考の流れのラベルとして出してよい固定の語（伏せ字のとき）。
 _TRACE_LABELS = frozenset({
@@ -555,7 +551,6 @@ class Thread:
     tid: str
     parent_tid: str | None
     subagent: bool
-    role: str | None
     model_provider: str | None = None
     bad_lines: int = 0
     events: list = field(default_factory=list)   # (epoch, record)
@@ -585,7 +580,6 @@ def read_threads(conv_dir: Path) -> tuple[list[Thread], int]:
                 th = Thread(path=p, tid=tid,
                             parent_tid=_find_key(payload, ("parent_thread_id",)),
                             subagent=payload.get("thread_source") == "subagent",
-                            role=_find_key(payload, ("agent_role", "agent_type")),
                             model_provider=payload.get("model_provider")
                             if isinstance(payload.get("model_provider"), str) else None)
                 for raw in f:
@@ -605,7 +599,7 @@ def read_threads(conv_dir: Path) -> tuple[list[Thread], int]:
                     if ep is None:
                         th.bad_lines += 1
                         continue
-                    th.events.append((ep, rec))
+                    th.events.append((ep, _ev.mcp_end_record(rec)))
         except (OSError, ValueError, AttributeError):
             skipped += 1
             continue
@@ -713,7 +707,8 @@ def collect_calls(threads: list[Thread], start: float, end: float) -> list[Call]
             if rec.get("type") == "response_item":
                 if ptype in ("function_call", "custom_tool_call") and isinstance(payload.get("name"), str):
                     name = _norm_tool(payload["name"])
-                    call = Call(ts=ep, thread=th, call_id=cid, name=name)
+                    call = by_id.get(cid) or Call(ts=ep, thread=th, call_id=cid, name=name)  # 完了記録が先でも 1 件
+                    call.ts = ep  # 呼び出し記録の時刻を、完了から逆算した時刻より優先する
                     if name in _EXEC_TOOLS:
                         call.command = _exec_command(payload)
                     else:
@@ -724,9 +719,8 @@ def collect_calls(threads: list[Thread], start: float, end: float) -> list[Call]
                             except ValueError:
                                 args = None
                         call.args = args if isinstance(args, dict) else None
-                    calls.append(call)
-                    if cid:
-                        by_id[cid] = call
+                    calls += [] if by_id.get(cid) is call else [call]
+                    by_id.update({cid: call} if cid else {})
                 elif ptype in ("function_call_output", "custom_tool_call_output") and cid in by_id:
                     call = by_id[cid]
                     call.end_ts = call.end_ts or ep
@@ -864,7 +858,7 @@ def _program(command: str | None) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# 段（本体・続き・見直し・下調べ役）
+# 段（本体・続き・見直し）
 # ---------------------------------------------------------------------------
 
 @dataclass
@@ -877,7 +871,6 @@ class Stage:
     rounds: list = field(default_factory=list)   # (epoch, [in, cached, out, reasoning])
     tool_calls: int = 0
     compactions: int = 0
-    role: str | None = None
 
 
 def _prompt_kind(text) -> str | None:
@@ -889,37 +882,9 @@ def _prompt_kind(text) -> str | None:
     return None
 
 
-def _child_ids(threads: list[Thread]) -> set:
-    ids = {t.tid for t in threads if t.subagent or t.parent_tid}
-    roles: dict[str, str] = {}
-    for th in threads:
-        spawns: dict[str, str] = {}
-        for _ep, rec in th.events:
-            p = rec.get("payload") if isinstance(rec.get("payload"), dict) else {}
-            if p.get("type") == "function_call" and p.get("name") == "spawn_agent":
-                try:
-                    a = json.loads(p.get("arguments") or "{}")
-                except ValueError:
-                    a = {}
-                if isinstance(a, dict) and isinstance(a.get("agent_type"), str):
-                    spawns[p.get("call_id")] = a["agent_type"]
-            elif p.get("type") == "function_call_output" and p.get("call_id") in spawns:
-                body = " ".join(_output_blocks(p.get("output")))
-                for other in threads:
-                    if other is not th and other.tid in body:
-                        ids.add(other.tid)
-                        roles.setdefault(other.tid, spawns[p["call_id"]])
-    for th in threads:
-        if th.tid in roles and not th.role:
-            th.role = roles[th.tid]
-    return ids
-
-
 def build_stages(threads: list[Thread], start: float, end: float, masker: Masker) -> list[Stage]:
-    """ターンの時間帯を段に分ける。本体は実行（task_started）ごと、下調べ役はスレッドごと。"""
-    child_ids = _child_ids(threads)
-    parents = [t for t in threads if t.tid not in child_ids]
-    children = [t for t in threads if t.tid in child_ids]
+    """ターンの時間帯を本体の実行（task_started）ごとの段に分ける。親を持つスレッドは段にしない。"""
+    parents = [t for t in threads if not (t.subagent or t.parent_tid)]
     stages: list[Stage] = []
     segs: list[tuple[float, Thread, str | None]] = []
     for th in parents:
@@ -950,28 +915,16 @@ def build_stages(threads: list[Thread], start: float, end: float, masker: Masker
         nxt = segs[i + 1][0] if i + 1 < len(segs) else end
         last = max((e for e, _ in th.events if ep <= e < nxt), default=ep)
         stages.append(Stage(kind=kind, label=label, start=ep, end=last, threads={th.tid}))
-    child_no = 0
-    for th in sorted(children, key=lambda t: next((ep for ep, _ in t.events if start <= ep <= end), 1e18)):
-        evs = [ep for ep, _ in th.events if start <= ep <= end]
-        if not evs:
-            continue
-        child_no += 1
-        role = masker.word(th.role, "role") if th.role else None
-        stages.append(Stage(kind="child", label=f"下調べ役{child_no}" + (f"（{role}）" if role else ""),
-                            start=min(evs), end=max(evs), threads={th.tid}, role=th.role))
     stages.sort(key=lambda s: s.start)
     return stages
 
 
 def _stage_of(stages: list[Stage], thread: Thread, ep: float) -> Stage | None:
-    for st in stages:
-        if st.kind == "child" and thread.tid in st.threads:
-            return st
     best = None
     for st in stages:
-        if st.kind != "child" and st.start <= ep and (best is None or st.start >= best.start):
+        if st.start <= ep and (best is None or st.start >= best.start):
             best = st
-    return best or next((s for s in stages if s.kind != "child"), None)
+    return best or next(iter(stages), None)
 
 
 def collect_rounds(threads: list[Thread], stages: list[Stage], start: float, end: float) -> tuple[list, int]:
@@ -1238,7 +1191,7 @@ def _in_window(ts, start: float, end: float) -> bool:
 
 
 def _eval_facts(turn: dict, data: dict, threads: list[Thread], masker: Masker) -> dict:
-    """1 ターンの評価の欄（質問の時刻・時間の内訳・検索の種類・全文検索の方式・範囲）。個人の資料のターンと回答なしは空。"""
+    """1 ターンの評価の欄（質問の時刻・時間の内訳・検索の種類・全文検索の方式・道具の結果の印・範囲）。個人の資料のターンと回答なしは空。"""
     u, a, audit = turn["user"], turn["assistant"], turn["audit"]
     if a is None or _personal(u) or _personal(a):
         return {}
@@ -1246,8 +1199,8 @@ def _eval_facts(turn: dict, data: dict, threads: list[Thread], masker: Masker) -
     _, _, w_start, w_end = _ev.turn_window(u, a, audit, answer, _epoch)
     held = [t for t in threads if any(w_start <= ep <= w_end for ep, _ in t.events)]
     return _ev.turn_facts(asked_at=_iso(_epoch(u.get("created_at"))) if u else None, answer=answer,
-                          calls=collect_calls(held, w_start, w_end) if held else [], threads=held,
-                          window=(w_start, w_end), masker=masker, parsed=_parsed_result)
+                          calls=collect_calls(held, w_start, w_end) if held else [], threads=held, window=(w_start, w_end),
+                          masker=masker, parsed=_parsed_result, record=(data.get("investigations") or {}).get(a["id"]))
 
 
 def render_turn(no: int, turn: dict, data: dict, threads: list[Thread], masker: Masker) -> list[str]:
@@ -1297,7 +1250,7 @@ def render_turn(no: int, turn: dict, data: dict, threads: list[Thread], masker: 
             + ("（実際のモデル: 記録なし）" if st.get("config") == "azure" else "")
             + f"  推論: {masker.word(usage.get('reasoning') or st.get('reasoning'), 'reasoning')}"
             f"  深さ: {masker.word(usage.get('depth_profile') or st.get('depth') or scope.get('depth_profile'), 'depth')}"
-            f"  範囲: {masker.scope(scope.get('world'))}" + (f"（{scope_txt}）" if paths else "（全体）" if isinstance(scope.get("scope_paths"), list) else "（範囲の指定: 記録なし）"))
+            f"  範囲: {masker.scope(scope.get('world'))}" + (f"（{scope_txt}）" if paths else "（全体）" if scope.get("source") == "all" else "（未選択）" if scope.get("source") == "none" else "（範囲の指定: 記録なし）"))
         knobs = " ".join(f"{k}={st[k]}" for k in _SETTING_KEYS if isinstance(st.get(k), (int, bool)))
         version = act.get("app_version")
         if knobs or isinstance(version, str):
@@ -1318,7 +1271,7 @@ def render_turn(no: int, turn: dict, data: dict, threads: list[Thread], masker: 
                 masker.note(c.get("text"))
                 masker.note(c.get("reason"))
 
-    turn_threads = [t for t in threads if any(w_start <= ep <= w_end for ep, _ in t.events)]
+    turn_threads = [t for t in threads if not (t.subagent or t.parent_tid) and any(w_start <= ep <= w_end for ep, _ in t.events)]
     bad = sum(t.bad_lines for t in turn_threads)
     if bad:
         gaps.append(f"セッション記録の壊れた行（文字コードが壊れている・JSON として読めない・時刻が無い）を {bad} 行読み飛ばした")
@@ -1333,7 +1286,7 @@ def render_turn(no: int, turn: dict, data: dict, threads: list[Thread], masker: 
     for c in calls:
         s = _stage_of(stages, c.thread, c.ts)
         c.stage = s.label if s else "-"
-        if s:
+        if s and c.name not in _ev.CODE_TOOLS:
             s.tool_calls += 1
 
     lines.append("[段]")
@@ -1343,8 +1296,6 @@ def render_turn(no: int, turn: dict, data: dict, threads: list[Thread], masker: 
             lines.append(f"  段{i} {s.label}  {_hms(s.start)}–{_hms(s.end)}（{_dur((s.end - s.start) * 1000)}）"
                          f"  往復 {len(s.rounds)}  {_tok(tot)}  道具 {s.tool_calls} 回  圧縮 {s.compactions} 回")
             lines.append(f"      {_STAGE_DESC[s.kind]}")
-        if any(s.kind == "child" and not s.role for s in stages):
-            gaps.append("下調べ役の役割名（worker／evaluator）がセッション記録に無い")
         trace_kinds = _trace_marker_counts(a)
         seg_kinds = {k: sum(1 for s in stages if s.kind == k) for k in ("continue", "ledger", "review")}
         if a is not None and trace_kinds != seg_kinds and any(trace_kinds.values()):
@@ -1451,18 +1402,12 @@ def _token_section(rounds, stages, answer, tm, usage_rows, act, gaps, masker: Ma
         for ep, st, row in rounds:
             cum = [cum[i] + row[i] for i in range(4)]
             lines.append(f"  {_hms(ep)}  [{st.label if st else '-'}]  +{_tok(row)}  → 累計入力 {_n(cum[0])}")
-        child_threads = {t for s in stages if s.kind == "child" for t in s.threads}
-        parent_sum = _sum_rows([r for s in stages if s.kind != "child" for _, r in s.rounds])
-        child_sum = _sum_rows([r for s in stages if s.kind == "child" for _, r in s.rounds])
         total = _sum_rows([r for _, _, r in rounds])
-        lines.append(f"  合計（セッション記録） {_tok(total)}"
-                     + (f"（本体 入力 {_n(parent_sum[0])}／下調べ役 入力 {_n(child_sum[0])}）" if child_threads else ""))
-        bd = usage.get("codex_usage_breakdown") if isinstance(usage.get("codex_usage_breakdown"), dict) else {}
-        for label, rec_row, db_row in (("合計", total, db_total), ("本体", parent_sum, _usage_row(bd.get("parent"), tok_bad)),
-                                       ("下調べ役", child_sum, _usage_row(bd.get("children"), tok_bad))):
-            if db_row is not None and db_row != rec_row:
-                gaps.append(f"トークンの{label}がセッション記録と DB（usage）で食い違う（記録 入力 {_n(rec_row[0])}"
-                            f"／DB 入力 {_n(db_row[0])}）")
+        lines.append(f"  合計（セッション記録） {_tok(total)}")
+        bd = usage.get("codex_usage_breakdown")   # 古い記録の usage は親子合算＝内訳の本体と比べる
+        db_parent = _usage_row(bd["parent"]) if isinstance(bd, dict) and isinstance(bd.get("parent"), dict) else db_total
+        if db_parent is not None and db_parent != total:
+            gaps.append(f"トークンの合計がセッション記録と DB（usage）で食い違う（記録 入力 {_n(total[0])}／DB 入力 {_n(db_parent[0])}）")
     else:
         agents = act.get("agents") if isinstance(act.get("agents"), list) else []
         if agents:
@@ -1474,7 +1419,7 @@ def _token_section(rounds, stages, answer, tm, usage_rows, act, gaps, masker: Ma
                              f"{_tok(tok) if tok else 'トークン 記録なし'} 往復 {len(rs)}")
                 for i, r in enumerate(rs[:200], 1):
                     lines.append(f"    往復 {i}: +{_tok(r)}")
-            gaps.append("往復ごとの時刻と段の区切りは記録なし（活動記録は本体・下調べ役ごとの往復の並びだけ）")
+            gaps.append("往復ごとの時刻と段の区切りは記録なし（活動記録は本体の往復の並びだけ）")
     if db_total is not None:
         lines.append(f"  DB（回答の usage） {_tok(db_total)}")
     if isinstance(tm, dict):
@@ -1506,7 +1451,7 @@ def _tool_line(name: str, t: dict, masker: Masker) -> str:
 
 def _tool_totals_section(act: dict, stages: list[Stage], calls: list[Call], masker: Masker,
                          tok_bad: list) -> list[str]:
-    """本体と下調べ役ごとのトークン・往復・圧縮と、道具ごとの回数・大きさ・時間の合計。"""
+    """本体のトークン・往復・圧縮と、道具ごとの回数・大きさ・時間の合計。"""
     agents = act.get("agents") if isinstance(act.get("agents"), list) else []
     if agents:
         lines = ["[道具ごとの集計]（活動記録から）"]
@@ -1530,8 +1475,7 @@ def _tool_totals_section(act: dict, stages: list[Stage], calls: list[Call], mask
     if not stages:
         return []
     lines = ["[道具ごとの集計]（セッション記録から）"]
-    groups: list[tuple[str, list[Stage]]] = [("本体", [s for s in stages if s.kind != "child"])]
-    groups += [(s.label, [s]) for s in stages if s.kind == "child"]
+    groups: list[tuple[str, list[Stage]]] = [("本体", list(stages))]
     for label, group in groups:
         if not group:
             continue
@@ -1684,7 +1628,7 @@ def _route_section(record, masker: Masker, gaps: list) -> list[str]:
         lines.append(f"    {f['doc']}  ヒット {f['hits'] if f['hits'] is not None else '-'}"
                      + (f"  行 {','.join(str(x) for x in f['lines'])}" if f["lines"] else "")
                      + (f"  語 {' '.join(f['queries'])}" if f["queries"] else "")
-                     + f"  Codex の読み取り記録 {'あり' if f['opened'] else '確かめられない' if view.get('opened_unknown') else 'なし'}")
+                     + f"  {'読み取り機能で開いた' if f['opened'] else '読み取り機能で開いた記録: 確かめられません（記録が欠けています）' if view.get('opened_unknown') else '読み取り機能で開いた記録なし'}")
     for k, word in (("found_more", "上限で省略した見つかった資料"), ("found_hidden", "名前を出せない資料"),
                     ("found_hits_omitted", "呼び出しの上限で取り込めなかったヒット")):
         if view.get(k):
@@ -1773,6 +1717,8 @@ def turn_row(no: int, turn: dict, data: dict, masker: Masker, threads: list[Thre
         e = {"path": _jpath(masker, r["path"]), "ranges": r["ranges"], "unopened": r["unopened"]}
         if r.get("ranges_more"):
             e["ranges_more"] = r["ranges_more"]
+        if r.get("mentioned_only"):
+            e["mentioned_only"] = True
         refs.append(e)
     row["referenced_docs"] = refs if "referenced_docs" in safe else None
     row["referenced_docs_extra"] = {k: safe[k] for k in ("referenced_docs_hidden", "referenced_docs_more") if k in safe} or None
@@ -1952,11 +1898,9 @@ def render_conversation(data: dict, threads: list[Thread] | None, masker: Masker
         lines.append(f"（{name} を読めませんでした）")
     for i, t in enumerate(turns, 1):
         lines.extend(render_turn(i, t, data, threads or [], masker))
-    entries = [{"duration_ms": t["assistant"]["answer"].get("duration_ms") if isinstance(t["assistant"].get("answer"), dict) else None,
-                "tokens": _ev.token_dict(_usage_row((t["assistant"].get("answer") or {}).get("usage")),
-                                         (t["assistant"].get("answer") or {}).get("usage")),
-                "tool_kinds": _eval_facts(t, data, threads or [], masker).get("tool_kinds")}
-               for t in turns if _countable(t)]
+    answers = [(t, t["assistant"]["answer"] if isinstance(t["assistant"].get("answer"), dict) else {}) for t in turns if _countable(t)]
+    entries = [{"duration_ms": ans.get("duration_ms"), "tokens": _ev.token_dict(_usage_row(ans.get("usage")), ans.get("usage")),
+                "tool_kinds": _eval_facts(t, data, threads or [], masker).get("tool_kinds")} for t, ans in answers]
     return lines + (_ev.total_lines(_ev.conversation_total(entries), _tok, _dur) if entries else [])
 
 

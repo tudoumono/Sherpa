@@ -1,0 +1,43 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "thread.start",
+   "sherpa-turn-metrics-backfill",
+   true
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT m.id, m.conversation_id, m.created_at, m.lens, m.personal, m.answer FROM messages m LEFT JOIN turn_metrics tm ON tm.message_id = m.id WHERE m.role='assistant' AND m.answer IS NOT NULL AND tm.message_id IS NULL AND m.id > %s ORDER BY m.id LIMIT %s",
+   [
+    0,
+    500
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "turn_metrics 起動時補完: written=0 failed=0"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

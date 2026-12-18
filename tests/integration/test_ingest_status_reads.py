@@ -131,7 +131,7 @@ def test_timed_out_read_does_not_break_the_next_reads(folders, capsys, monkeypat
     assert f"最後まで終わった取り込み: {_UNREAD}" in blocked
     assert f"今の取り込み: {_UNREAD}" in blocked
     assert f"前回の失敗: {_UNREAD}" in blocked
-    assert "画像内文字の読み取り: 待ち 0件／読み取り済み 0件／失敗 0件／公開待ち 0件" in blocked
+    assert "画像内文字の読み取り: 残り 0件（0資料）／読み取り済み 0件／失敗 0件" in blocked
 
     assert module.main() == 0
     recovered = capsys.readouterr().out
@@ -147,16 +147,15 @@ def test_one_folder_timing_out_does_not_hide_the_other(folders, capsys, monkeypa
     _failed_run(slow, {"interrupted": True})
     monkeypatch.setenv("SHERPA_INGEST_STATUS_TIMEOUT_SEC", "0.3")
 
-    real_counts = module.ocr_jobs.get_progress_counts
+    real_counts = module.ocr_documents.progress_counts
 
-    def counts(world, generation, *, connect_timeout, statement_timeout_ms):
+    def counts(world, *, connect_timeout, statement_timeout_ms):
         if world == slow:
             with _connect_bounded(connect_timeout, statement_timeout_ms) as c:
                 c.execute("SELECT pg_sleep(5)")
-        return real_counts(world, generation, connect_timeout=connect_timeout,
-                           statement_timeout_ms=statement_timeout_ms)
+        return real_counts(world, connect_timeout=connect_timeout, statement_timeout_ms=statement_timeout_ms)
 
-    monkeypatch.setattr(module.ocr_jobs, "get_progress_counts", counts)
+    monkeypatch.setattr(module.ocr_documents, "progress_counts", counts)
 
     assert module.main() == 0
     output = capsys.readouterr().out
@@ -166,6 +165,7 @@ def test_one_folder_timing_out_does_not_hide_the_other(folders, capsys, monkeypa
     fast_section = next(text for text in sections if "資料フォルダ: 速い方" in text)
 
     assert f"画像内文字の読み取り: {_UNREAD}" in slow_section
+    assert f"画像内文字の grep 用の平文: {_UNREAD}" in slow_section
     assert "前回の失敗: " in slow_section and "途中で停止したため" in slow_section
     assert "今の取り込み: なし" in slow_section
 
@@ -173,7 +173,7 @@ def test_one_folder_timing_out_does_not_hide_the_other(folders, capsys, monkeypa
     assert "今の取り込み: なし" in fast_section
     assert "前回の失敗: なし" in fast_section
     assert "最後まで終わった取り込み: 記録なし" not in fast_section
-    assert "画像内文字の読み取り: 待ち 0件／読み取り済み 0件／失敗 0件／公開待ち 0件" in fast_section
+    assert "画像内文字の読み取り: 残り 0件（0資料）／読み取り済み 0件／失敗 0件" in fast_section
 
 
 def test_status_does_not_wait_for_schema_initialisation(folders, capsys, monkeypatch):

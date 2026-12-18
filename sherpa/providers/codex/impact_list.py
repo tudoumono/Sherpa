@@ -3,7 +3,7 @@
 """
 from __future__ import annotations
 
-from ... import tool_call_log
+from ... import answer_kinds, tool_call_log
 from ...mcp_server import LISTED_DOC_TOOLS, READ_DOC_TOOLS
 from .structured import _parse_evidence_ref
 
@@ -14,7 +14,6 @@ REASON_NOT_TRACED = "グラフで影響をたどった記録がありません"
 REASON_NO_RECORD = "道具の呼び出しの記録を取れなかったため、影響をたどったかを確かめられません"
 REASON_RECORD_MISSING = "結果が記録に残っていないグラフの呼び出しがあります"
 REASON_RECORD_GAP = "道具の記録に欠けがあります"
-REASON_CHILD_UNKNOWN = "子のエージェントの調べ結果が取れていない可能性があります"
 REASON_START_NOT_FOUND = "起点の識別子がグラフに見つかりませんでした"
 REASON_CALL_FAILED = "グラフの呼び出しに失敗しました"
 REASON_NO_CLAIMS = "回答の根拠の記録が無いため、根拠に使った行は区別できません"
@@ -110,17 +109,17 @@ def build_impact_list(st, env: dict, decision) -> dict | None:
     """グラフの道具の結果（`graph_resolve`・`graph_impact`）から影響一覧 `{v, traced, rows, reasons, more}` を作る。付けないときは None。
     ① 道具の記録から影響をたどった結果を集める ② 起点と影響先を行にして、開いた・根拠に使った・対応不明を付ける
     ③ 網羅しきれなかった理由を決まった言い方で並べる（たどっていない・記録が取れないときは `traced=False`＝「影響なし」と出さない）
-    作成のときは付けない。影響の調べ方（lens=impact）以外は、たどったときだけ付ける。
+    付けるかは種類の定義（付けない／たどったときだけ／必ず）に従う。
     """
-    lens = decision.get("lens") if isinstance(decision, dict) else None
-    if lens == "author":
+    mode = answer_kinds.kind(decision.get("lens") if isinstance(decision, dict) else None).impact_list
+    if mode == "never":
         return None
     merged = st.call_log
     graph_calls = list(merged.graph) if merged is not None else []
     graph = tool_call_log.merge_impact_pages(graph_calls)   # ページ送りの結果は 1 つの結果として扱う
     impact = [g for g in graph if g.get("tool") == "graph_impact" and isinstance(g.get("start"), dict)]
     traced = bool(impact)
-    if not traced and lens != "impact":
+    if not traced and mode != "always":
         return None
 
     reasons: list[str] = []
@@ -138,8 +137,6 @@ def build_impact_list(st, env: dict, decision) -> dict | None:
             add(REASON_RECORD_MISSING)
         if merged.graph_broken or merged.missing:
             add(REASON_RECORD_GAP)
-        if st._tool_use.child_spawned and (st._tool_use.record_unreliable or merged.missing or merged.graph_broken):
-            add(REASON_CHILD_UNKNOWN)
     for g in graph:
         for text in _limit_reasons(g):
             add(text)

@@ -1,0 +1,85 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "matched_docs": [
+      {
+       "doc_id": "x/接続.md",
+       "hit_count": 1
+      },
+      {
+       "doc_id": "x/鍵.md",
+       "hit_count": 1
+      }
+     ],
+     "hits": [
+      {
+       "doc_id": "x/接続.md",
+       "line": 2,
+       "text": "# 接続\n接続 password=[REDACTED] で NEEDLE-S を呼ぶ。"
+      },
+      {
+       "doc_id": "x/鍵.md",
+       "line": 3,
+       "text": "# 鍵\n[REDACTED]\n[REDACTED]"
+      }
+     ]
+    },
+    [
+     "x/接続.md",
+     "x/鍵.md"
+    ],
+    [
+     {
+      "doc_id": "x/接続.md",
+      "span": [
+       1,
+       2
+      ],
+      "quote": "# 接続\n接続 password=[REDACTED] で NEEDLE-S を呼ぶ。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "x/鍵.md",
+      "span": [
+       1,
+       3
+      ],
+      "quote": "# 鍵\n[REDACTED]\n[REDACTED]",
+      "ext": ".md"
+     }
+    ],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": [
+   1,
+   2
+  ]
+ },
+ "events": [
+  [
+   "proc",
+   "rg --files --no-config --no-messages --hidden --no-ignore -0 --iglob **/*.bmp/** --iglob **/*.doc/** --iglob **/*.docx/** --iglob **/*.gif/** --iglob **/*.jpeg/** --iglob **/*.jpg/** --iglob **/*.pdf/** --iglob **/*.png/** --iglob **/*.ppt/** --iglob **/*.pptx/** --iglob **/*.tif/** --iglob **/*.tiff/** --iglob **/*.xls/** --iglob **/*.xlsx/** -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "proc",
+   "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e NEEDLE-S -- <BASE>/kb/rt-golden",
+   null
+  ],
+  [
+   "pg.connect"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "grep_search: OCR が済んでいない文書の数を読めませんでした"
+  ]
+ ]
+}

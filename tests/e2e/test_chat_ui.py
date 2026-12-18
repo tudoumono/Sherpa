@@ -37,6 +37,14 @@ def _ask(page, text=Q_IMPACT):
     expect(page.locator("#rt")).to_contain_text("完了")
 
 
+def _pick_all_scope(page):
+    """範囲は既定が未選択（共有資料を見ない）。調べ方・深さ・検索経路・Web 検索は範囲を選んだときだけ効くため、全体を明示で選ぶ。"""
+    page.locator("#scopebtn").click()
+    page.locator("#scopepanel [data-scope-all]").click()
+    expect(page.locator("#scopelabel")).to_have_text("全体")
+    page.locator("#scopebtn").click()
+
+
 def _open_conv(page, n):
     page.evaluate(f"window.__sherpaChatTest.openConversation({n})")
 
@@ -110,7 +118,7 @@ def test_chat_streams_answer_with_explicit_scope(page, web_base_url):
     expect(page.locator("#messages")).to_contain_text("TAXCALC")
     expect(page.locator("#messages")).to_contain_text("出典")
     body = records["turn_starts"][-1]
-    assert body["knowledge"] is True
+    assert "knowledge" not in body and "scope_all" not in body
     assert body["personal"] is False
     assert body["scope_paths"] == ["4期/02_設計/01_基本設計"]
     assert records["turn_stream_urls"], "GET /chat/turns/{turn_id}/stream が呼ばれていない"
@@ -214,7 +222,7 @@ def test_scope_panel_tree_toggle_and_filter(page, web_base_url):
     expect(page.locator("#scopepanel [data-scope='4期/03_開発']")).to_be_visible()
     expect(page.locator("#scopepanel [data-scope='4期/02_設計/01_基本設計']")).to_have_count(0)
     expect(page.locator("#scopepanel [data-scope='4期']")).not_to_have_class(ON)
-    expect(page.locator("#scopelabel")).to_have_text("全体")
+    expect(page.locator("#scopelabel")).to_have_text("未選択")
 
     page.locator("#scopefilter").fill("ソース")
     target = page.locator("#scopepanel [data-scope='4期/03_開発/01_ソース']")
@@ -906,7 +914,6 @@ def test_export_and_font_menus(page, web_base_url):
 
 
 _CODEX_SETTINGS = {**mock_api.SETTINGS_RESP, "agent": "codex", "construct_id": "codex_openai"}
-_UNLOCKED_KB_SETTINGS = {**mock_api.SETTINGS_RESP, "agent": "ollama", "construct_id": "ollama"}
 
 
 def _open_brain_menu(page):
@@ -919,14 +926,14 @@ def _pick_brain(page, exec_id):
     page.locator(f"#brainmenu [data-exec='{exec_id}']").click()
 
 
-def test_brain_menu_lists_three_constructs_and_switching_puts_settings(page, web_base_url):
+def test_brain_menu_lists_two_constructs_and_switching_puts_settings(page, web_base_url):
     records = _open(page, web_base_url)
 
     expect(page.locator("#brainmenu")).to_be_hidden()
     _open_brain_menu(page)
-    expect(page.locator("#brainmenu [data-exec]")).to_have_count(3)
-    expect(page.locator("#brainmenu [data-exec='simple']")).to_contain_text("簡易")
-    expect(page.locator(".bm-model")).to_contain_text("簡易回答に使う AI")
+    expect(page.locator("#brainmenu [data-exec]")).to_have_count(2)
+    expect(page.locator("#brainmenu [data-exec='simple']")).to_have_count(0)
+    expect(page.locator(".bm-model")).to_contain_text("管理画面")
     expect(page.locator("#bm-modeltest")).to_have_count(0)
 
     page.locator("#brainmenu [data-exec='codex_ollama']").click()
@@ -935,38 +942,6 @@ def test_brain_menu_lists_three_constructs_and_switching_puts_settings(page, web
     expect(page.locator("#bm-modelinput")).to_have_count(0)
     expect(page.locator("#bm-modeltest")).to_have_count(0)
     expect(page.locator(".bm-model")).to_contain_text("管理画面")
-
-
-def test_simple_mode_hides_inquiry_rows_and_omits_them_from_send(page, web_base_url):
-    records = _open(page, web_base_url)
-
-    for sel in ("#lens-row", "#depth-row", "#tools-details", "#websearchtoggle"):
-        expect(page.locator(sel)).to_be_hidden()
-    expect(page.locator("#simple-note")).to_be_visible()
-    expect(page.locator("#simple-note")).to_contain_text("Codex 調査へ")
-    expect(page.locator("#kbtoggle")).to_have_attribute("aria-pressed", "true")
-
-    _pick_brain(page, "codex_openai")
-    for sel in ("#lens-row", "#depth-row", "#tools-details"):
-        expect(page.locator(sel)).to_be_visible()
-    expect(page.locator("#simple-note")).to_be_hidden()
-
-    page.locator("#depth-seg [data-depth='deep']").click()
-    page.locator("#lens-seg [data-lens='qa']").click()
-    _pick_brain(page, "simple")
-    expect(page.locator("#depth-row")).to_be_hidden()
-    expect(page.locator("#simple-note")).to_be_visible()
-
-    _ask(page, "消費税率の定義を教えて")
-    body = records["turn_starts"][-1]
-    assert "depth_profile" not in body and "lens" not in body and "tools" not in body
-
-    if page.locator("#brainmenu").is_hidden():
-        _open_brain_menu(page)
-    page.locator("#brainmenu [data-exec='codex_openai']").click()
-    _ask(page, "もう一度")
-    body = records["turn_starts"][-1]
-    assert body.get("depth_profile") == "deep" and body.get("lens") == "qa"
 
 
 def test_chat_html_static_assets_load_without_failure(page, web_base_url):
@@ -1024,27 +999,28 @@ def test_chat_sub_planner_plan_and_usage_subs_render_live_and_from_history(page,
     expect(sub_meta).to_contain_text("reviewer: 入力 89 / 出力 45 トークン")
 
 
-def test_codex_construct_knowledge_toggle_defaults_on_and_can_be_turned_off(page, web_base_url):
+def test_scope_defaults_to_unselected_and_send_omits_the_scope(page, web_base_url):
     records = install_api_mocks(page)
     page.route("**/config", lambda route: _fulfill_json(route, {"agent": "codex", "label": "Codex", "model": "gpt-5.5"}))
     page.goto(f"{web_base_url}/chat.html")
 
-    kb = page.locator("#kbtoggle")
-    expect(kb).to_have_attribute("aria-pressed", "true")
-    expect(kb).to_contain_text("オン")
+    expect(page.locator("#kbtoggle")).to_have_count(0)   # 資料参照のオン・オフは無い
+    expect(page.locator("#scopelabel")).to_have_text("未選択")
 
     _send(page, "税率の影響は？")
-    expect(page.locator("#messages")).to_contain_text("影響範囲分析")
-    assert records["turn_starts"][-1]["knowledge"] is True
+    body = records["turn_starts"][-1]
+    assert "knowledge" not in body and "scope_all" not in body and "scope_paths" not in body   # 未選択は範囲を送らない
+    assert "lens" not in body                                                                  # 調べ方も範囲を選んだときだけ送る
 
-    page.locator("#inquiry-head").click()
-    kb.click()
-    expect(kb).to_have_attribute("aria-pressed", "false")
-    expect(kb).to_contain_text("オフ")
-    expect(page.locator("#websearchtoggle")).to_be_hidden()
-    expect(page.locator("#send")).to_be_enabled()
-    _send(page, "こんにちは")
-    assert records["turn_starts"][-1]["knowledge"] is False
+
+def test_scope_all_is_an_explicit_choice_and_sent_as_scope_all(page, web_base_url):
+    records = install_api_mocks(page)
+    page.goto(f"{web_base_url}/chat.html")
+
+    _pick_all_scope(page)
+    _send(page, "税率の影響は？")
+    body = records["turn_starts"][-1]
+    assert body["scope_all"] is True and "scope_paths" not in body and body["lens"] == "investigate"
 
 
 def test_chat_welcome_examples_are_concrete_and_load_only_into_input(page, web_base_url):
@@ -1195,36 +1171,31 @@ def test_chat_referenced_docs_show_generation_and_modified_at(page, web_base_url
     expect(block.locator(".cite-prov")).to_have_count(2)
     assert block.locator(".cite-prov").nth(0).inner_text().startswith("（4期・")
     assert "4期" not in block.locator(".cite-prov").nth(1).inner_text()
-    expect(block).to_contain_text("行3-5")
+    expect(block).to_contain_text("読み取り機能で開いた: 行3-5")
 
 
-def test_inquiry_block_lens_segment_sets_body_lens_and_grays_layer(page, web_base_url):
-    records = _open(page, web_base_url, settings=_CODEX_SETTINGS)
-    expect(page.locator("#messages")).to_contain_text("気になること")
+def test_chat_body_doc_names_become_links_and_mentioned_only_docs_are_marked(page, web_base_url):
+    answer = {**_PROV_ANSWER, "headline": f"{DOC} に書かれています。`古い仕様.md` も見ました。",
+              "body": f"{DOC} に書かれています。`古い仕様.md` も見ました。",
+              "referenced_docs": [
+                  {"path": DOC, "ranges": [[3, 5]], "unopened": False},
+                  {"path": "古い仕様.md", "ranges": [], "unopened": False, "mentioned_only": True},
+                  {"path": "直下メモ.md", "ranges": [[2, 4]], "unopened": False, "mentioned_only": True}]}
+    _open(page, web_base_url, stream_events=_answer_events(answer, conv=114))
+    _send(page, "消費税率は?")
 
-    page.locator("#lens-seg [data-lens='impact']").click()
-    expect(page.locator("#lens-seg [data-lens='impact']")).to_have_class(ON)
-    expect(page.locator("#layer-seg [data-layer='docs']")).to_be_disabled()
-    expect(page.locator("#layer-note")).to_be_visible()
-    expect(page.locator("#inquiry-chip-label")).to_contain_text("影響")
-
-    _ask(page, "消費税率を変えたい")
-    body = records["turn_starts"][-1]
-    assert body.get("lens") == "impact"
-    assert "layer" not in body
-
-
-def test_inquiry_block_layer_segment_sets_body_layer(page, web_base_url):
-    records = _open(page, web_base_url)
-
-    page.locator("#layer-seg [data-layer='code']").click()
-    expect(page.locator("#layer-seg [data-layer='code']")).to_have_class(ON)
-    expect(page.locator("#inquiry-chip-label")).to_contain_text("コードのみ")
-
-    _ask(page, "TAXCALC の仕様は？")
-    body = records["turn_starts"][-1]
-    assert body.get("layer") == "code"
-    assert "lens" not in body
+    head = page.locator(".headline").last
+    links = head.locator("a[data-dl]")
+    expect(links).to_have_count(2)
+    expect(links.nth(0)).to_have_text(DOC)
+    assert links.nth(0).get_attribute("href") == "/documents/download?world=w1&rel=x"
+    expect(links.nth(1)).to_have_text("古い仕様.md")
+    block = page.locator(".referenced-docs")
+    expect(block.locator(".sources-unverified-row").nth(1)).to_contain_text("（本文で名前が出た資料・読み取り機能で開いた記録なし）")
+    expect(block.locator(".sources-unverified-row").nth(0)).not_to_contain_text("本文で名前が出た資料")
+    # 下調べ役などが開いた資料は、本文で名前が出ただけでも開いた記録なしと言わない
+    expect(block.locator(".sources-unverified-row").nth(2)).to_contain_text("（読み取り機能で開いた: 行2-4）（本文で名前が出た資料）")
+    expect(block.locator(".sources-unverified-row").nth(2)).not_to_contain_text("開いた記録なし")
 
 
 @pytest.mark.parametrize("width", [None, 950])
@@ -1262,19 +1233,6 @@ def test_inquiry_block_closes_on_send(page, web_base_url):
     expect(page.locator("#inquiry-body")).to_be_visible()
 
 
-@pytest.mark.parametrize("path, settings, lens, layer, chip", [
-    ("/chat.html?conv=112", _CODEX_SETTINGS, "impact", "docs", "影響"),
-    ("/chat.html?conv=113", None, "auto", "code", None),
-])
-def test_inquiry_restore_lens_and_layer_from_history(page, web_base_url, path, settings, lens, layer, chip):
-    _open(page, web_base_url, path, settings=settings)
-    expect(page.locator("#messages")).to_contain_text("消費税")
-    expect(page.locator(f"#lens-seg [data-lens='{lens}']")).to_have_class(ON)
-    expect(page.locator(f"#layer-seg [data-layer='{layer}']")).to_have_class(ON)
-    if chip:
-        expect(page.locator("#inquiry-chip-label")).to_contain_text(chip)
-
-
 _DEPTH_DEEP_ANSWER = {
     "lens": "qa", "headline": "該当箇所が1件見つかりました。",
     "route": {"path": ["文書を検索"]}, "summary": {"total": 1},
@@ -1293,6 +1251,7 @@ _DEPTH_DEEP_ANSWER = {
 def test_inquiry_depth_profile_send_reflects_body_and_header(page, web_base_url, depth, label, header):
     answer = {**_DEPTH_DEEP_ANSWER, "scope": {**_DEPTH_DEEP_ANSWER["scope"], "depth_profile": depth}}
     records = _open(page, web_base_url, settings=_CODEX_SETTINGS, stream_events=_answer_events(answer))
+    _pick_all_scope(page)
 
     page.locator(f"#depth-seg [data-depth='{depth}']").click()
     expect(page.locator(f"#depth-seg [data-depth='{depth}']")).to_have_class(ON)
@@ -1341,6 +1300,7 @@ def test_inquiry_tools_graph_only_send_reflects_body_and_hides_grep_fulltext_nod
          "label": "関係グラフをたどる", "detail": "「TAX-RATE」の関連部品"},
         *_answer_events(_TOOLS_GRAPH_ONLY_ANSWER),
     ])
+    _pick_all_scope(page)
     expect(page.locator("#tools-details-body")).to_be_hidden()
     expect(page.locator("#tools-details-head")).to_have_attribute("aria-expanded", "false")
     expect(page.locator("#inquiry-chip-label")).not_to_contain_text("使う検索")
@@ -1387,6 +1347,7 @@ def test_inquiry_tools_last_one_cannot_be_turned_off(page, web_base_url):
 def test_inquiry_tools_unavailable_graph_is_hidden_and_omitted_from_send(page, web_base_url):
     records = _open(page, web_base_url, settings=_CODEX_SETTINGS,
                     tools_availability={"grep": True, "fulltext": True, "graph": False})
+    _pick_all_scope(page)
     page.locator("#tools-details-head").click()
     expect(_tool(page, "graph")).to_be_hidden()
     expect(_tool(page, "grep")).to_be_visible()
@@ -1445,6 +1406,7 @@ def test_inquiry_tools_toggle_off_then_on_sends_explicit_despite_availability_dr
 
     page.route("**/chat/turns", handle_turn_start)
     page.goto(f"{web_base_url}/chat.html")
+    _pick_all_scope(page)
     page.locator("#tools-details-head").click()
 
     graph_btn = _tool(page, "graph")
@@ -1506,26 +1468,16 @@ def test_slash_prefix_message_sent_verbatim_without_body_lens(page, web_base_url
     body = records["turn_starts"][-1]
     assert body["message"] == "/影響 消費税率を変えたい"
     assert "lens" not in body
-    expect(page.locator("#lens-seg [data-lens='auto']")).to_have_class(ON)
+    expect(page.locator("#lens-seg [data-lens='investigate']")).to_have_class(ON)
 
 
 _RETRY_HINT_ANSWER = {
     "lens": "qa", "headline": "該当する記述は見つかりませんでした（確証なし）。検索語を変えて試してください。",
     "route": {"path": ["文書を検索"]}, "summary": {"total": 0},
-    "scope": {"world": "w1", "scope_paths": ["4期/02_設計"], "source": "explicit",
-             "layer": "docs", "layer_applied": True},
+    "scope": {"world": "w1", "scope_paths": ["4期/02_設計"], "source": "explicit"},
     "data": {"citations": []}, "sources": [],
     "retry_hints": [
-        {"kind": "scope", "label": "範囲を全体に広げる", "action": {"scope_paths": []}},
-        {"kind": "layer", "label": "コードも含めて探す（今は資料のみ）", "action": {"layer": "both"}},
-    ],
-}
-
-_DEPTH_RETRY_HINT_ANSWER = {
-    **_RETRY_HINT_ANSWER,
-    "scope": {**_RETRY_HINT_ANSWER["scope"], "depth_profile": "standard"},
-    "retry_hints": [
-        {"kind": "depth", "label": "調べる深さを上げて探す（今は標準）", "action": {"depth_profile": "max"}},
+        {"kind": "scope", "label": "範囲を全体に広げる", "action": {"scope_all": True}},
     ],
 }
 
@@ -1534,28 +1486,11 @@ def test_retry_hint_button_broadens_scope_and_resends(page, web_base_url):
     records = _open(page, web_base_url, stream_events=_answer_events(_RETRY_HINT_ANSWER))
     _send(page, "消費税率とは？")
     expect(page.locator("#messages")).to_contain_text("範囲を全体に広げる")
-    expect(page.locator("#messages")).to_contain_text("コードも含めて探す")
 
     page.locator(".retry-hint-btn", has_text="範囲を全体に広げる").click()
     expect(page.locator("#rt")).to_contain_text("完了")
     body = records["turn_starts"][-1]
-    assert body.get("scope_paths") == []
-    assert body.get("layer") == "docs"
-    assert body.get("message") == "消費税率とは？"
-
-
-def test_retry_hint_button_raises_depth_profile_and_resends(page, web_base_url):
-    records = _open(page, web_base_url, settings=_CODEX_SETTINGS,
-                    stream_events=_answer_events(_DEPTH_RETRY_HINT_ANSWER))
-    _send(page, "消費税率とは？")
-    expect(page.locator("#messages")).to_contain_text("調べる深さを上げて探す")
-
-    page.locator(".retry-hint-btn", has_text="調べる深さを上げて探す").click()
-    expect(page.locator("#rt")).to_contain_text("完了")
-    body = records["turn_starts"][-1]
-    assert body.get("depth_profile") == "max"
-    assert body.get("scope_paths") == ["4期/02_設計"]
-    assert body.get("layer") == "docs"
+    assert body.get("scope_all") is True and "scope_paths" not in body
     assert body.get("message") == "消費税率とは？"
 
 
@@ -1570,8 +1505,7 @@ def _resume_answer(flag):
         "data": {"citations": ["doc1"]}, "sources": ["doc1"],
         "retry_hints": [{"kind": "resume", "label": "続きを調べる", "action": {"message": "続きを調べて"}}],
     }
-    text = _TIMEOUT_NOTICE if flag == "notices" else (
-        "AI が途中経過を伝えたまま調査を終えたため、途中までの結果です。「続きを調べる」を押すと続きから調べられます。")
+    text = {"notices": _TIMEOUT_NOTICE, "ingest_incomplete": "この資料フォルダは取り込みが途中で止まっているため、検索の一部が古い内容のままの可能性があります。"}.get(flag) or "AI が途中経過を伝えたまま調査を終えたため、途中までの結果です。「続きを調べる」を押すと続きから調べられます。"
     answer.update(body="次に資料を確認します。", completion="partial", answer_schema=2,
                   notices=[{"kind": "wall_clock" if flag == "notices" else flag, "text": text}],
                   headline=text + "\n\n次に資料を確認します。")
@@ -1583,6 +1517,7 @@ def _resume_answer(flag):
 @pytest.mark.parametrize("flag, note_selector, note_text", [
     ("notices", ".answer-notice", "時間の上限に達したため"),
     ("stopped_early", ".answer-notice", "AI が途中経過を伝えたまま調査を終えたため、途中までの結果です"),
+    ("ingest_incomplete", ".answer-notice", "取り込みが途中で止まっている"),
 ])
 def test_codex_incomplete_note_and_continue_button_resends_fixed_message(
         page, web_base_url, flag, note_selector, note_text):
@@ -1629,6 +1564,22 @@ def test_old_and_new_rows_render_and_export_with_notices(page, web_base_url, tmp
     assert txt.count("旧形式の回答です。" if not expect_notice else "注記の文。") == 1
 
 
+def test_export_marks_mentioned_only_docs(page, web_base_url, tmp_path):
+    answer = {**_PROV_ANSWER, "referenced_docs": [
+        {"path": DOC, "ranges": [], "unopened": False},
+        {"path": "古い仕様.md", "ranges": [], "unopened": False, "mentioned_only": True}]}
+    _open(page, web_base_url, stream_events=_answer_events(answer, conv=121))
+    with page.expect_download() as dl_info:
+        page.evaluate(
+            "async (msgs) => { const m = await import('/chat/menus.js'); m.exportMessages('t', msgs, 'txt'); }",
+            [{"role": "user", "content": "質問です"}, {"role": "assistant", "answer": answer}])
+    out = tmp_path / "export.txt"
+    dl_info.value.save_as(out)
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert f"・{DOC}" in lines
+    assert "・古い仕様.md（本文で名前が出た資料・読み取り機能で開いた記録なし）" in lines
+
+
 def _confirm_first_resend(page, base, question, text, settings=_CODEX_SETTINGS):
     """1回目の stream は確認カード（question）、2回目は回答。カードを選んで送信し、records を返す。"""
     calls = {"n": 0}
@@ -1665,9 +1616,9 @@ def test_confirm_first_resend_restores_slash_lens_via_question_payload(page, web
                                   "lens_source": "slash", "lens_block": "qa"})
     records = _confirm_first_resend(page, web_base_url, question, "/影響 税率表を確認してから進めて。")
     resend = records["turn_starts"][1]
-    assert resend.get("lens") == "qa"
+    assert resend.get("lens") == "investigate"
     assert resend.get("message", "").startswith("/影響 ")
-    expect(page.locator("#lens-seg [data-lens='auto']")).to_have_class(ON)
+    expect(page.locator("#lens-seg [data-lens='investigate']")).to_have_class(ON)
 
 
 def test_confirm_first_resend_restores_tools_from_question_payload(page, web_base_url):
@@ -1695,6 +1646,8 @@ _WEB_SEARCH_ELIGIBLE_SETTINGS = {
 def test_web_search_row_visibility(page, web_base_url, override, visible):
     settings = None if override is None else {**_WEB_SEARCH_ELIGIBLE_SETTINGS, **override}
     _open(page, web_base_url, settings=settings)
+    expect(page.locator("#websearchtoggle")).to_be_hidden()   # 共有資料の範囲が未選択のうちは出ない
+    _pick_all_scope(page)
     if visible:
         expect(page.locator("#websearchtoggle")).to_be_visible()
     else:
@@ -1703,6 +1656,7 @@ def test_web_search_row_visibility(page, web_base_url, override, visible):
 
 def test_web_search_toggle_sends_body_web_search_true_only_when_on(page, web_base_url):
     records = _open(page, web_base_url, settings=_WEB_SEARCH_ELIGIBLE_SETTINGS)
+    _pick_all_scope(page)
     expect(page.locator("#websearchtoggle")).to_be_visible()
 
     _ask(page, "消費税の最新情報は？")
@@ -1723,6 +1677,8 @@ def test_web_search_restore_from_history_then_new_conversation_starts_off(page, 
     expect(page.locator("#websearchtoggle")).to_have_class(ON)
 
     page.locator("#newbtn").click()
+    expect(page.locator("#websearchtoggle")).to_be_hidden()   # 新しい会話は範囲が未選択
+    _pick_all_scope(page)
     expect(page.locator("#websearchtoggle")).to_be_visible()
     expect(page.locator("#websearchtoggle")).not_to_have_class(ON)
 
@@ -1879,50 +1835,24 @@ def test_export_includes_citations_when_troubleshoot_degraded_to_qa_shape(page, 
     assert "4期/03_開発/01_ソース/TAXCALC.cbl（行10-12）: ABEND-CODE 0C7" in txt_path.read_text(encoding="utf-8")
 
 
-def test_new_conversation_resets_knowledge_toggle_to_on_after_chat_lens_conversation(page, web_base_url):
-    records = install_api_mocks(page, settings=_UNLOCKED_KB_SETTINGS)
+def test_new_conversation_resets_scope_to_unselected_after_an_all_scope_conversation(page, web_base_url):
+    install_api_mocks(page)
     page.route("**/conversations/777", lambda route: _fulfill_json(route, {
-        "conversation": {"id": 777, "title": "雑談", "origin": "own", "version": "w1",
+        "conversation": {"id": 777, "title": "全体で調べた会話", "origin": "own", "version": "w1",
                          "read_only": False, "contains_personal_workspace": False},
         "messages": [
-            {"role": "user", "content": "こんにちは", "created_at": "2026-09-01T00:00:00+00:00"},
-            {"role": "assistant", "content": "こんにちは！", "answer": {"lens": "chat"},
+            {"role": "user", "content": "税率は？", "created_at": "2026-09-01T00:00:00+00:00"},
+            {"role": "assistant", "content": "回答です", "answer": {"lens": "qa", "scope": {"world": "w1", "scope_paths": [], "source": "all"}},
              "trace": None, "created_at": "2026-09-01T00:00:05+00:00"},
         ],
     }))
     page.goto(f"{web_base_url}/chat.html")
 
     page.evaluate("(id) => window.__sherpaChatTest.openConversation(id)", 777)
-    expect(page.locator("#kbtoggle")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#scopelabel")).to_have_text("全体")
 
     page.locator("#newbtn").click()
-    expect(page.locator("#kbtoggle")).to_have_attribute("aria-pressed", "true")
-
-    _send(page, Q_IMPACT)
-    assert records["turn_starts"], "POST /chat/turns が呼ばれていない"
-    assert records["turn_starts"][-1]["knowledge"] is True
-
-
-@pytest.mark.parametrize("world_options_fail, pressed", [(False, "false"), (True, "true")])
-def test_knowledge_toggle_follows_world_options_state(page, web_base_url, world_options_fail, pressed):
-    if world_options_fail:
-        records = install_api_mocks(page)
-        page.route("**/world-options", lambda route: route.abort())
-    else:
-        records = install_api_mocks(page, settings=_UNLOCKED_KB_SETTINGS,
-                                   world_options={"worlds": [], "labels": {}})
-    page.goto(f"{web_base_url}/chat.html")
-    expect(page.locator("#kbtoggle")).to_have_attribute("aria-pressed", pressed)
-    if not world_options_fail:
-        _send(page, "こんにちは")
-        assert records["turn_starts"], "POST /chat/turns が呼ばれていない"
-        assert records["turn_starts"][-1]["knowledge"] is False
-
-    page.locator("#newbtn").click()
-    expect(page.locator("#kbtoggle")).to_have_attribute("aria-pressed", pressed)
-    _send(page, "こんにちは")
-    assert records["turn_starts"], "POST /chat/turns が呼ばれていない"
-    assert records["turn_starts"][-1]["knowledge"] is (pressed == "true")
+    expect(page.locator("#scopelabel")).to_have_text("未選択")
 
 
 def _usage(provider, model, inp, cached, out, local):
@@ -1942,20 +1872,12 @@ _BREAKDOWN_PARENT = {"input_tokens": 800, "cached_input_tokens": 200, "output_to
      "🪙 5k in / 800 out", "cache", ["入力トークン: 5,000"], ["キャッシュ"]),
     (_usage("openai", "gpt-5.5", 400, 0, 60, "cloud"),
      "🪙 400 in / 60 out", "cache", [], []),
-    ({**_usage("codex", "qwen2.5", 1100, 250, 160, "local"), "codex_usage_breakdown": {
+    ({**_usage("codex", "qwen2.5", 1100, 250, 160, "local"), "codex_usage_breakdown": {   # 古い回答の子の内訳は出さない
         "parent": _BREAKDOWN_PARENT,
         "children": {"input_tokens": 300, "cached_input_tokens": 50, "output_tokens": 60,
                      "reasoning_output_tokens": 0},
         "children_found": 2, "children_missing": 1}},
-     None, None,
-     ["本体: 入力 800", "うちキャッシュ 200", "出力 100", "下調べ役 3 体: 入力 300",
-      "うちキャッシュ 50", "1 体は記録なし"], []),
-    ({**_usage("codex", "qwen2.5", 800, 200, 100, "local"), "codex_usage_breakdown": {
-        "parent": _BREAKDOWN_PARENT,
-        "children": {"input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0,
-                     "reasoning_output_tokens": 0},
-        "children_found": 0, "children_missing": 2}},
-     None, None, ["下調べ役 2 体: 入力 0 / 出力 0", "2 体は記録なし"], []),
+     None, None, ["入力トークン: 1,100"], ["本体: 入力", "下調べ役"]),
 ])
 def test_chat_usage_meta_cache_and_breakdown(page, web_base_url, usage, summary, summary_without, shown, hidden):
     _open(page, web_base_url, stream_events=_answer_events({**IMPACT_ANSWER, "usage": usage}))

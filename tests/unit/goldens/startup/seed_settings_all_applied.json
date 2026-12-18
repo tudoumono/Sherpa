@@ -1,0 +1,192 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT DISTINCT version FROM documents WHERE kb_id=%s",
+   [
+    "global"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397048644
+   ]
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
+   [
+    "openai_api_key",
+    {
+     "$json": "sk-fakekey-001"
+    },
+    "system",
+    "credential_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) VALUES (%s,%s,%s) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now(), updated_by=EXCLUDED.updated_by",
+   [
+    "openai_api_key_target",
+    {
+     "$json": "f04ca1b2e3c829d70821dc6651180d47cdd94bcbd4d432a75edcd68fa281c3a6"
+    },
+    "system"
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
+   [
+    "personal_api_keys_allowed",
+    {
+     "$json": true
+    },
+    "system",
+    "credential_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
+   [
+    "web_search_allowed",
+    {
+     "$json": false
+    },
+    "system",
+    "credential_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
+   [
+    "credential_seed_version",
+    {
+     "$json": 1
+    },
+    "system",
+    "credential_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397248577
+   ]
+  ],
+  [
+   "sql",
+   "SELECT last_hash, cnt FROM audit_chain_head WHERE singleton",
+   null
+  ],
+  [
+   "sql",
+   "INSERT INTO audit_log (actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, prev_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id, actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, created_at",
+   [
+    "system",
+    "system_settings.env_seeded",
+    "system_settings",
+    null,
+    null,
+    "success",
+    null,
+    "info",
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "$json": {
+      "openai_api_key": "<redacted>",
+      "openai_api_key_target": "f04ca1b2e3c829d70821dc6651180d47cdd94bcbd4d432a75edcd68fa281c3a6",
+      "personal_api_keys_allowed": true,
+      "web_search_allowed": false,
+      "credential_seed_version": 1
+     }
+    },
+    null
+   ]
+  ],
+  [
+   "sql",
+   "UPDATE audit_log SET entry_hash=%s WHERE id=%s",
+   [
+    "d00599f6b9795220f4bd93f02d2a343a4f0429e14450f37fcce28bb1c7b4a053",
+    41
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO audit_chain_head (singleton, last_id, last_hash, cnt, chain_start_id) VALUES (TRUE,%s,%s,%s,%s) ON CONFLICT (singleton) DO UPDATE SET last_id=EXCLUDED.last_id, last_hash=EXCLUDED.last_hash, cnt=EXCLUDED.cnt, chain_start_id=COALESCE(audit_chain_head.chain_start_id, EXCLUDED.chain_start_id)",
+   [
+    41,
+    "d00599f6b9795220f4bd93f02d2a343a4f0429e14450f37fcce28bb1c7b4a053",
+    1,
+    41
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "起動時シード: env から system_settings へ取り込みました（openai_api_key, openai_api_key_target, personal_api_keys_allowed, web_search_allowed）"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

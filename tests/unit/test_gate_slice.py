@@ -43,6 +43,22 @@ def _make(root: Path, files):
     (["tests/e2e/test_chat_ui.py"], ["web/chat/render.js"], ["tests/e2e/test_chat_ui.py"]),
     (["tests/unit/test_something.py"], ["tests/unit/test_something.py"], ["tests/unit/test_something.py"]),
     (["tests/unit/test_docs_gates.py"], ["docs/09-実装の現在地.md", "CLAUDE.md"], ["tests/unit/test_docs_gates.py"]),
+    (["tests/unit/test_check_sizes.py"], ["scripts/check_sizes.py", "scripts/arch_rules.toml", "scripts/size_baseline.txt"],
+     ["tests/unit/test_check_sizes.py"]),
+    (["tests/unit/test_world_graph_golden.py"], ["scripts/graph_golden.py"],
+     ["tests/unit/test_world_graph_golden.py"]),
+    (["tests/unit/test_render_golden.py"], ["scripts/render_golden.py"], ["tests/unit/test_render_golden.py"]),
+    (["tests/unit/test_render_golden.py"], ["sherpa/ingest/rag_render/api.py"], ["tests/unit/test_render_golden.py"]),
+    (["tests/unit/test_context_golden.py"], ["scripts/context_golden.py"], ["tests/unit/test_context_golden.py"]),
+    (["tests/unit/test_context_golden.py", "tests/unit/test_render_golden.py"], ["sherpa/ingest/doc_context/assemble.py"],
+     ["tests/unit/test_context_golden.py", "tests/unit/test_render_golden.py"]),
+    (["tests/unit/test_usage_sql_golden.py", "tests/api/test_usage_golden.py"], ["scripts/usage_golden.py"],
+     ["tests/unit/test_usage_sql_golden.py", "tests/api/test_usage_golden.py"]),
+    (["tests/unit/test_usage_sql_golden.py", "tests/api/test_usage_golden.py", "tests/api/test_usage_stats.py"],
+     ["sherpa/store/usage_agg/summary.py"],
+     ["tests/unit/test_usage_sql_golden.py", "tests/api/test_usage_golden.py", "tests/api/test_usage_stats.py"]),
+    (["tests/unit/test_doc_read_golden.py"], ["scripts/doc_read_golden.py"], ["tests/unit/test_doc_read_golden.py"]),
+    (["tests/unit/test_doctor_golden.py"], ["scripts/doctor_golden.py"], ["tests/unit/test_doctor_golden.py"]),
     ([("tests/unit/test_uses_helper.py", "import sherpa.foo.bar\n")], ["sherpa/foo/bar.py"],
      ["tests/unit/test_uses_helper.py"]),
     ([("tests/unit/test_uses_helper2.py", "from sherpa.ingest import world_graph\n")], ["sherpa/ingest/world_graph.py"],
@@ -65,9 +81,12 @@ def test_selection_rules(tmp_path, files, changed, expected):
     (["scripts/some_new_tool.py"], None),
     (["sherpa/providers/__init__.py"], None),
     (["sherpa/ingest/analyzers/registry.py"], None),
-    (["sherpa/ingest/office_md.py"], None),
+    (["sherpa/ingest/derived/arms_state.py"], None),
+    (["sherpa/ingest/derived/guards.py"], None),
+    (["sherpa/startup/env_seed.py"], "設定キー定義ファイルの変更: sherpa/startup/env_seed.py"),
+    (["sherpa/startup/env_seed_prefs.py"], "設定キー定義ファイルの変更: sherpa/startup/env_seed_prefs.py"),
     (["sherpa/routers/system.py"], None),
-    (["sherpa/routers/system_extras.py"], None),
+    (["sherpa/routers/extras/settings.py"], "設定キー定義ファイルの変更: sherpa/routers/extras/settings.py"),
     (["sherpa/store/settings.py"], "sherpa/store/settings.py"),
     ([".env.example"], None), (["pyproject.toml"], None), (["Makefile"], None), (["requirements-dev.txt"], None),
     (["tests/conftest.py"], "共通フィクスチャ"),
@@ -100,12 +119,188 @@ def test_escalation_keeps_selection_and_is_decided_per_file(tmp_path):
 def test_areas_and_structural_candidates(tmp_path):
     _make(tmp_path, ["tests/e2e/test_home_ui.py", "tests/api/test_worlds_api.py",
                      "tests/unit/test_world_admin_service.py", "tests/unit/test_scope.py"])
-    result = _select(["web/home.js", "sherpa/ingest/world_graph.py", "sherpa/routers/worlds.py"], tmp_path)
+    result = _select(["web/home.js", "sherpa/ingest/world_graph.py", "sherpa/routers/world_admin/base.py"], tmp_path)
     assert {"e2e", "integration", "api"} <= result.areas
     result = _select(["sherpa/world_admin_service.py", "sherpa/scope.py"], tmp_path)
     assert not result.escalated and "integration" in result.areas
     matched, candidates = gate_slice._structural_candidates("tests/api/conftest.py")
     assert matched and ("self", "tests/api/conftest.py") not in candidates and ("dir", "api") in candidates
+
+
+def test_slow_area_follows_the_selected_unit_and_contract_tests(tmp_path):
+    """選んだ単体・契約のテストに印 slow があれば、マージのゲートへ slow の領域が渡る（全件へ昇格したときも同じ）。"""
+    slow = "import pytest\n@pytest.mark.slow\ndef test_x(): pass\n"
+    _make(tmp_path, [("tests/unit/test_stop_script.py", slow), ("tests/unit/test_scope.py", ""),
+                     ("tests/integration/test_store_real.py", slow)])
+    assert "slow" in _select(["tests/unit/test_stop_script.py"], tmp_path).areas
+    assert "slow" not in _select(["sherpa/scope.py"], tmp_path).areas
+    assert "slow" not in _select(["tests/integration/test_store_real.py"], tmp_path).areas
+    result = _select(["scripts/stop.sh"], tmp_path)
+    assert result.escalated and "slow" in result.areas
+
+
+def test_change_inside_es_parts_selects_tests_that_import_the_module_and_passes_the_integration_area(tmp_path):
+    """部品へ分けたモジュール（`sherpa/es/`）を変えたら、そのモジュールを import しているテストを選び、結合の領域も渡す。"""
+    _make(tmp_path, [("scripts/arch_rules.toml", '[components."sherpa.es"]\nallow = []\n'),
+                     ("tests/unit/test_es_meta.py", "from sherpa.es import bulk\n"),
+                     ("tests/unit/test_other.py", "")])
+    result = _select(["sherpa/es/bulk.py"], tmp_path)
+    assert result.selected == ["tests/unit/test_es_meta.py"] and not result.escalated
+    assert "integration" in result.areas
+
+
+def test_change_inside_a_component_selects_tests_that_import_any_module_of_it(tmp_path):
+    """`arch_rules.toml` の部品の中を変えたら、その部品のどれかのモジュールを import しているテストを足す（未知の場所の判定には数えない）。"""
+    _make(tmp_path, [("scripts/arch_rules.toml", '[components."sherpa.parts"]\nallow = []\n'),
+                     ("tests/unit/test_direct.py", "from sherpa.parts import search\n"),
+                     ("tests/unit/test_sub.py", "import sherpa.parts.base as b\n"),
+                     ("tests/unit/test_top.py", "from sherpa import parts\n"),
+                     ("tests/unit/test_near.py", "from sherpa import parts_extra\n"),
+                     ("tests/unit/test_other.py", "")])
+    result = _select(["sherpa/parts/build.py"], tmp_path)
+    assert result.selected == ["tests/contract", "tests/unit", "tests/unit/test_direct.py", "tests/unit/test_sub.py",
+                               "tests/unit/test_top.py"]
+    assert result.escalated and result.file_reasons["sherpa/parts/build.py"] == ["e:部品の逆引き", "c:未知の場所"]
+    result = _select(["sherpa/parts/search.py"], tmp_path)
+    assert result.selected == ["tests/unit/test_direct.py", "tests/unit/test_sub.py", "tests/unit/test_top.py"]
+    assert not result.escalated
+
+
+def test_change_inside_render_parts_selects_the_render_goldens(tmp_path):
+    """描画の部品（`sherpa/ingest/rag_render/`）を変えたら、描画の固定の試験と、変えたモジュールを import しているテストを選ぶ。"""
+    _make(tmp_path, [("tests/unit/test_render_golden.py", "def test_x():\n    from sherpa.ingest.rag_render import api\n"),
+                     ("tests/unit/test_evidence_render_kv.py", "from sherpa.ingest.rag_render import chunks as R\n"),
+                     ("tests/unit/test_other.py", "")])
+    result = _select(["sherpa/ingest/rag_render/chunks.py"], tmp_path)
+    assert result.selected == ["tests/unit/test_evidence_render_kv.py", "tests/unit/test_render_golden.py"]
+    assert not result.escalated
+
+
+def test_change_inside_context_parts_selects_the_context_and_render_goldens(tmp_path):
+    """文脈の部品（`sherpa/ingest/doc_context/`）を変えたら、文脈と描画の固定の試験と、変えたモジュールを import しているテストを選ぶ。"""
+    _make(tmp_path, ["tests/unit/test_context_golden.py", "tests/unit/test_render_golden.py",
+                     ("tests/unit/test_context_ir_store.py", "from sherpa.ingest.doc_context import regions\n"),
+                     ("tests/unit/test_other.py", "")])
+    result = _select(["sherpa/ingest/doc_context/regions.py"], tmp_path)
+    assert result.selected == ["tests/unit/test_context_golden.py", "tests/unit/test_context_ir_store.py",
+                               "tests/unit/test_render_golden.py"]
+    assert not result.escalated and "integration" in result.areas
+
+
+_WORLDS_ROUTER_TESTS = ["tests/contract/test_openapi_contract.py", "tests/unit/test_api_surface.py",
+                        "tests/unit/test_world_admin_parts_boundary.py", "tests/unit/test_worlds_router_golden.py"]
+
+
+def test_change_to_worlds_router_parts_selects_the_goldens_and_importing_tests(tmp_path):
+    """資料フォルダの管理のエンドポイントの部品（`sherpa/routers/world_admin/`）を変えたら、出力の固定・境界・ルートの並びの試験と、変えたモジュールを import しているテストを選ぶ。"""
+    _make(tmp_path, [*_WORLDS_ROUTER_TESTS,
+                     ("tests/unit/test_ingest_summary_x.py", "from sherpa.routers.world_admin import run_summary\n"),
+                     ("tests/unit/test_other.py", "")])
+    result = _select(["sherpa/routers/world_admin/run_summary.py"], tmp_path)
+    assert result.selected == sorted({*_WORLDS_ROUTER_TESTS, "tests/unit/test_ingest_summary_x.py"})
+    assert not result.escalated and "api" in result.areas
+    assert _select(["scripts/worlds_router_golden.py"], tmp_path).selected == ["tests/unit/test_worlds_router_golden.py"]
+
+
+def _make_usage_tests(root: Path) -> None:
+    _make(root, ["tests/unit/test_usage_sql_golden.py", "tests/api/test_usage_golden.py", "tests/api/test_usage_stats.py",
+                 ("tests/unit/test_usage_round_stats.py", "from sherpa.store.usage_agg import rounds as U\n"),
+                 ("tests/unit/test_store_usage_events_timeout.py", "from sherpa.store import usage_events\n"),
+                 ("tests/unit/test_other.py", "")])
+
+
+def test_change_inside_usage_parts_selects_the_usage_goldens_and_usage_tests(tmp_path):
+    """利用統計の部品（`sherpa/store/usage_agg/`）を変えたら、SQL の流れと戻り値の固定・利用統計の試験と、変えたモジュールを import しているテストを選ぶ。"""
+    _make_usage_tests(tmp_path)
+    result = _select(["sherpa/store/usage_agg/rounds.py"], tmp_path)
+    assert result.selected == ["tests/api/test_usage_golden.py", "tests/api/test_usage_stats.py",
+                               "tests/unit/test_usage_round_stats.py", "tests/unit/test_usage_sql_golden.py"]
+    assert not result.escalated and "api" in result.areas
+
+
+_DOC_READ_TESTS = ["tests/unit/test_doc_read_golden.py", "tests/unit/test_doc_reader_fixes.py",
+                   "tests/unit/test_doc_readers.py", "tests/unit/test_mcp_tool_deadline.py", "tests/unit/test_pdf_page_image.py"]
+
+
+def test_change_to_doc_reader_parts_selects_the_read_goldens_and_reader_tests(tmp_path):
+    """原本の読み取りの部品（`sherpa/original_read/`）を変えたら、読み取りの出力の固定・今ある読み取りの試験
+    （名前の glob に当たらない `test_doc_reader_fixes.py` を含む）と、変えたモジュールを import しているテストを選ぶ。"""
+    _make(tmp_path, [*_DOC_READ_TESTS, ("tests/unit/test_read_tools.py", "from sherpa.original_read import xlsx\n"),
+                     ("tests/unit/test_other.py", "")])
+    result = _select(["sherpa/original_read/xlsx.py"], tmp_path)
+    assert result.selected == sorted(_DOC_READ_TESTS + ["tests/unit/test_read_tools.py"])
+    assert not result.escalated
+
+
+_DOCTOR_TESTS = ["tests/contract/test_doctor_integration.py", "tests/unit/test_collect_diagnostics.py",
+                 "tests/unit/test_doctor_checks.py", "tests/unit/test_doctor_golden.py", "tests/unit/test_embed_dim_paths.py",
+                 "tests/unit/test_required_tools.py"]
+
+
+def test_change_to_doctor_checks_selects_the_doctor_goldens_and_doctor_tests(tmp_path):
+    """環境の診断の実行の入口（`scripts/doctor_checks.py`）を変えたら、診断の出力の固定と、診断を読む今ある試験を選ぶ
+    （`scripts/` は import 逆引きの対象外のため対応表で選ぶ・未知の場所へ昇格しない）。"""
+    _make(tmp_path, [*_DOCTOR_TESTS, ("tests/unit/test_other.py", "")])
+    result = _select(["scripts/doctor_checks.py"], tmp_path)
+    assert result.selected == sorted(_DOCTOR_TESTS)
+    assert not result.escalated
+
+
+@pytest.mark.parametrize("changed,own", [
+    ("sherpa/store/turn_metrics.py", ["tests/unit/test_turn_metrics.py"]),
+    ("sherpa/folder_tree.py", ["tests/unit/test_folder_tree.py"]),
+    ("scripts/function_golden.py", []),
+])
+def test_change_to_a_fixed_function_selects_the_function_golden(tmp_path, changed, own):
+    """出力を固定した関数のファイルか固定の道具を変えたら、関数の出力の固定の試験を選ぶ（未知の場所へ昇格しない）。"""
+    _make(tmp_path, ["tests/unit/test_function_golden.py", "tests/unit/test_gate_slice.py",
+                     "tests/unit/test_turn_metrics.py", "tests/unit/test_folder_tree.py", "tests/unit/test_other.py"])
+    result = _select([changed], tmp_path)
+    assert result.selected == sorted(["tests/unit/test_function_golden.py", *own])
+    assert not result.escalated
+
+
+def test_change_to_gate_slice_itself_still_escalates_to_the_full_suites(tmp_path):
+    """選び方そのもの（`scripts/gate_slice.py`）の変更は、対応表で狭めず単体＋契約の全件へ昇格する。"""
+    _make(tmp_path, ["tests/unit/test_function_golden.py", "tests/unit/test_gate_slice.py", "tests/contract/test_x.py"])
+    result = _select(["scripts/gate_slice.py"], tmp_path)
+    assert result.escalated
+    assert {"tests/unit", "tests/contract"} <= set(result.selected)
+
+
+def test_change_to_usage_events_does_not_select_the_usage_goldens(tmp_path):
+    """`sherpa/store/usage_events.py` は利用統計の部品ではない（固定の試験を巻き込まない）。"""
+    _make_usage_tests(tmp_path)
+    result = _select(["sherpa/store/usage_events.py"], tmp_path)
+    assert result.selected == ["tests/unit/test_store_usage_events_timeout.py"]
+
+
+def test_changed_test_file_also_selects_the_tests_that_import_it(tmp_path):
+    """テストファイルを変えたら、その補助関数を import している別のテストファイルも選ぶ（`*_slow.py`・別スイートを含む）。"""
+    _make(tmp_path, [("tests/unit/test_convert.py", "def _helper(): pass\n"),
+                     ("tests/unit/test_convert_slow.py", "import pytest\nfrom test_convert import _helper\npytestmark = pytest.mark.slow\n"),
+                     ("tests/api/test_convert_api.py", "import test_convert as H\n"),
+                     ("tests/unit/test_convert_image.py", "from tests.unit.test_convert import _helper\n"),
+                     ("tests/unit/test_convert_pages.py", "from tests.unit import test_convert\n"),
+                     ("tests/unit/test_other.py", "")])
+    result = _select(["tests/unit/test_convert.py"], tmp_path)
+    assert set(result.selected) == {"tests/unit/test_convert.py", "tests/unit/test_convert_slow.py", "tests/api/test_convert_api.py",
+                                    "tests/unit/test_convert_image.py", "tests/unit/test_convert_pages.py"}
+    assert not result.escalated and result.areas == {"slow", "api"}
+
+
+def test_areas_follow_the_selected_suites_not_only_the_changed_paths(tmp_path):
+    """`store/`・`parts/read/` の変更や試験ファイルだけの変更でも、選んだ結合・API・ブラウザの試験の領域がマージのゲートに渡る。"""
+    _make(tmp_path, [("tests/integration/test_store_real.py", "from sherpa.store import name_ledger\n"),
+                     ("tests/api/test_read_api.py", "from sherpa.parts.read.kb_tools import dispatch\n"),
+                     ("tests/e2e/test_ui_only.py", "")])
+    result = _select(["sherpa/store/name_ledger.py"], tmp_path)
+    assert not result.escalated and result.areas == {"integration"}
+    result = _select(["sherpa/parts/read/kb_tools/dispatch.py"], tmp_path)
+    assert not result.escalated and result.areas == {"api"}
+    assert _select(["tests/integration/test_store_real.py"], tmp_path).areas == {"integration"}
+    assert _select(["tests/api/test_read_api.py"], tmp_path).areas == {"api"}
+    assert _select(["tests/e2e/test_ui_only.py"], tmp_path).areas == {"e2e"}
 
 
 def test_import_scan_skips_syntax_error_file_and_reports_it(tmp_path):
@@ -117,11 +312,11 @@ def test_import_scan_skips_syntax_error_file_and_reports_it(tmp_path):
 
 def test_import_lookup_hit_on_shared_helper_expands_to_suite_not_bare_file(tmp_path):
     """逆引きが tests/_*.py（共通ヘルパ）に当たったら単独で渡さず全件へ広げる（収集 0 件で落ちるため）。"""
-    _touch(tmp_path / "sherpa" / "es_index.py", "X = 1\n")
-    _touch(tmp_path / "tests" / "_world_registry.py", "from sherpa import es_index\n")
+    _touch(tmp_path / "sherpa" / "worlds.py", "X = 1\n")
+    _touch(tmp_path / "tests" / "_world_registry.py", "from sherpa import worlds\n")
     _touch(tmp_path / "tests" / "unit" / "test_other.py", "def test_a():\n    pass\n")
     (tmp_path / "tests" / "contract").mkdir()
-    result = select_tests(["sherpa/es_index.py"], head_commit_message="", deleted_test_files=[], repo_root=tmp_path)
+    result = select_tests(["sherpa/worlds.py"], head_commit_message="", deleted_test_files=[], repo_root=tmp_path)
     assert "tests/_world_registry.py" not in result.selected
     assert {"tests/unit", "tests/contract"} <= set(result.selected)
 

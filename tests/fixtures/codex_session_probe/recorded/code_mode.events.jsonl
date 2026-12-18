@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a27ca0-1543-7913-bd40-5e9eeefaafa0"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"/bin/zsh -lc 'cat src/sample_calc.cbl'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"/bin/zsh -lc 'cat src/sample_calc.cbl'","aggregated_output":"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. SAMPLE-CALC.\n      * 架空の計算プログラム（試験用）\n       PROCEDURE DIVISION.\n           MOVE ZERO TO WK-TOTAL.\n           PERFORM KEISAN-MAIN.\n           STOP RUN.\n       KEISAN-MAIN.\n           ADD WK-PRICE TO WK-TOTAL.\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"done parent"}}
+{"type":"turn.completed","usage":{"input_tokens":2,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":2,"reasoning_output_tokens":0}}

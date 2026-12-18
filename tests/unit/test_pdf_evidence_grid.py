@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from sherpa.ingest import evidence_ir, evidence_spike
+from sherpa.ingest import evidence_ir, evidence
 
 _ROOT = Path(__file__).resolve().parents[2]
 _EXPORT = _ROOT / "fixtures" / "pdf_export"
@@ -44,7 +44,7 @@ def _text(x: float, y: float, value: str) -> str:
 
 
 def _elements(path: Path, element_type: str):
-    ir = evidence_spike.extract(path)
+    ir = evidence.extract(path)
     assert evidence_ir.validation_errors(ir) == []
     return [element for element in ir.elements if element.type == element_type]
 

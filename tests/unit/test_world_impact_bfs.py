@@ -9,6 +9,7 @@ import pytest
 from test_world_neo4j_overload import _FakeResult, _timeout_error
 
 from sherpa.ingest import world_neo4j as wn
+from sherpa import scope_sel
 
 
 class _GraphSession:
@@ -30,11 +31,11 @@ class _GraphSession:
     def run(self, query, **p):
         text = query.text if hasattr(query, "text") else query
         self.queries.append(text)
-        if "SherpaMeta" in text:
-            return _FakeResult([{"c": 1, "era": wn.GRAPH_SCHEMA_ERA}])
         if "s.canonical_id IN $starts" in text:
             return _FakeResult([{"cid": c, "name": self.nodes[c]["name"], "path": self.nodes[c]["path"]}
                                 for c in p["starts"] if c in self.nodes and self._ok(c, p)])
+        if "m.schema_era AS era" in text:
+            return _FakeResult([{"c": 1, "era": wn.GRAPH_SCHEMA_ERA}])
         rows = []
         out = "[e:FLOWS_TO]" in text           # 流れの段: frontier から出る FLOWS_TO。構造の段: frontier へ入る構造の辺
         for src, dst, typ, doc, line in self.edges:
@@ -70,7 +71,7 @@ def test_one_query_per_level_and_trace_is_the_chain():
     nodes, edges = _chain(5)
     s = _GraphSession(nodes, edges)
     info: dict = {}
-    items = wn.world_impact(s, ["c0"], "w", depth=10, info=info, detail=True)
+    items = wn.world_impact(s, ["c0"], "w", depth=10, info=info, detail=True, scope_prefixes=scope_sel.ALL)
     assert s.frontiers == [["c0"], ["c1"], ["c2"], ["c3"], ["c4"]]      # 段数分（最後の 1 本は空の確認）
     by = {i["canonical_id"]: i for i in items}
     assert set(by) == {"c1", "c2", "c3", "c4"}
@@ -87,7 +88,7 @@ def test_fan_in_graph_visits_each_node_once_and_traces_are_shortest():
     edges = [(ids[(k + 1, a)], ids[(k, b)], "COPIES", "t/d.md", 1)
              for k in range(layers - 1) for a in range(width) for b in range(width)]
     s = _GraphSession(nodes, edges)
-    items = wn.world_impact(s, [ids[(0, 0)]], "w", depth=10, info={}, detail=True)
+    items = wn.world_impact(s, [ids[(0, 0)]], "w", depth=10, info={}, detail=True, scope_prefixes=scope_sel.ALL)
     seen_in_frontiers = [c for f in s.frontiers for c in f]
     assert len(seen_in_frontiers) == len(set(seen_in_frontiers))         # どのノードも frontier に 1 回だけ
     assert len(items) == (layers - 1) * width                            # 層 0 は起点以外届かない
@@ -102,7 +103,7 @@ def test_shortest_route_wins_over_a_longer_one():
     nodes = _nodes("s", "a", "b", "x")
     edges = [("a", "s", "INVOKES", "t/d.md", 1), ("b", "a", "INVOKES", "t/d.md", 2),
              ("x", "b", "COPIES", "t/d.md", 3), ("x", "s", "ACCESSES", "t/d.md", 9)]
-    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=5, detail=True)
+    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=5, detail=True, scope_prefixes=scope_sel.ALL)
     x = next(i for i in items if i["canonical_id"] == "x")
     assert x["trace_cids"] == ["x", "s"] and x["edges"][0]["type"] == "ACCESSES"
 
@@ -121,8 +122,8 @@ def test_inactive_nodes_are_skipped_unless_deprecated_is_included():
     nodes = {"s": {"name": "S", "path": "t/s"}, "old": {"name": "OLD", "path": "t/o", "status": "deprecated"},
              "new": {"name": "NEW", "path": "t/n"}}
     edges = [("old", "s", "INVOKES", "t/d.md", 1), ("new", "old", "INVOKES", "t/d.md", 2)]
-    assert wn.world_impact(_GraphSession(nodes, edges), ["s"], "w") == []
-    got = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", include_deprecated=True)
+    assert wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", scope_prefixes=scope_sel.ALL) == []
+    got = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", include_deprecated=True, scope_prefixes=scope_sel.ALL)
     assert {i["name"] for i in got} == {"OLD", "NEW"}
 
 
@@ -131,7 +132,7 @@ def test_depth_truncated_asks_one_step_beyond_the_requested_depth(depth, expecte
     nodes, edges = _chain(5)
     s = _GraphSession(nodes, edges)
     info: dict = {}
-    wn.world_impact(s, ["c0"], "w", depth=depth, info=info)
+    wn.world_impact(s, ["c0"], "w", depth=depth, info=info, scope_prefixes=scope_sel.ALL)
     assert info["depth_truncated"] is expected
     assert s.probes == (1 if depth <= 4 else 0)                         # 問うのは深さを使い切って frontier が残るときの 1 回
     assert len(s.frontiers) == min(depth, 5)
@@ -141,17 +142,17 @@ def test_cycle_back_to_the_start_is_beyond_depth_one_but_not_beyond_depth_two():
     nodes = _nodes("s", "a")
     edges = [("a", "s", "INVOKES", "t/d.md", 1), ("s", "a", "INVOKES", "t/d.md", 2)]
     info: dict = {}
-    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=1, info=info)
+    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=1, info=info, scope_prefixes=scope_sel.ALL)
     assert [i["name"] for i in items] == ["A"] and info["depth_truncated"] is True
     info = {}
-    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=2, info=info)
+    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=2, info=info, scope_prefixes=scope_sel.ALL)
     assert {i["name"] for i in items} == {"A", "S"} and info["depth_truncated"] is False
 
 
 def test_cycle_back_to_the_start_counts_the_start_with_its_cycle_route():
     nodes = _nodes("s", "a")
     edges = [("a", "s", "INVOKES", "t/d.md", 1), ("s", "a", "INVOKES", "t/d.md", 2)]
-    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=3, detail=True)
+    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=3, detail=True, scope_prefixes=scope_sel.ALL)
     by = {i["canonical_id"]: i for i in items}
     assert by["s"]["trace_cids"] == ["s", "a", "s"] and by["a"]["trace_cids"] == ["a", "s"]
 
@@ -159,7 +160,7 @@ def test_cycle_back_to_the_start_counts_the_start_with_its_cycle_route():
 def test_starts_reaching_each_other_are_affected():
     nodes = _nodes("s1", "s2")
     edges = [("s1", "s2", "INVOKES", "t/d.md", 1)]
-    items = wn.world_impact(_GraphSession(nodes, edges), ["s1", "s2"], "w", detail=True)
+    items = wn.world_impact(_GraphSession(nodes, edges), ["s1", "s2"], "w", detail=True, scope_prefixes=scope_sel.ALL)
     assert [(i["canonical_id"], i["trace_cids"]) for i in items] == [("s1", ["s1", "s2"])]
 
 
@@ -178,12 +179,12 @@ def test_overload_in_a_level_returns_what_was_reached_and_reports_it(monkeypatch
     monkeypatch.setattr(wn, "_NEO4J_MAX_ROWS", 1)
     nodes, edges, hook = _overload_case(failure)
     info: dict = {}
-    items = wn.world_impact(_GraphSession(nodes, edges, hook), ["c0"], "w", depth=10, info=info)
+    items = wn.world_impact(_GraphSession(nodes, edges, hook), ["c0"], "w", depth=10, info=info, scope_prefixes=scope_sel.ALL)
     assert [i["name"] for i in items] == ["C1"]
     assert info["overload"].reason == reason
     assert info["depth_truncated"] is None and info["depth_check_limit"] == kind
     with pytest.raises(wn.GraphQueryOverloadError) as ei:     # info が無い呼び出しは従来どおり送出する
-        wn.world_impact(_GraphSession(nodes, edges, hook), ["c0"], "w", depth=10)
+        wn.world_impact(_GraphSession(nodes, edges, hook), ["c0"], "w", depth=10, scope_prefixes=scope_sel.ALL)
     assert ei.value.reason == reason
 
 
@@ -194,7 +195,7 @@ def test_row_cap_on_a_chunk_splits_the_frontier_before_giving_up(monkeypatch):
     edges = [(f"a{2 * i + j}", f"s{i}", "INVOKES", "t/d.md", 1) for i in range(4) for j in range(2)]
     s = _GraphSession(nodes, edges)
     info: dict = {}
-    items = wn.world_impact(s, starts, "w", depth=1, info=info)
+    items = wn.world_impact(s, starts, "w", depth=1, info=info, scope_prefixes=scope_sel.ALL)
     assert len(items) == 8 and "overload" not in info
     assert len(s.frontiers) > 1 and {c for f in s.frontiers for c in f} == set(starts)
 
@@ -204,7 +205,7 @@ def test_single_node_over_the_row_cap_is_reported(monkeypatch):
     nodes = _nodes("s", "a", "b", "c")
     edges = [(x, "s", "INVOKES", "t/d.md", 1) for x in "abc"]
     info: dict = {}
-    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", info=info)
+    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", info=info, scope_prefixes=scope_sel.ALL)
     assert items == [] and info["overload"].reason == "too_many_rows"
 
 
@@ -218,7 +219,7 @@ def test_depth_probe_overload_is_unknown_but_keeps_the_items():
             return super().run(query, **p)
 
     info: dict = {}
-    items = wn.world_impact(_ProbeOver(nodes, edges), ["c0"], "w", depth=2, info=info)
+    items = wn.world_impact(_ProbeOver(nodes, edges), ["c0"], "w", depth=2, info=info, scope_prefixes=scope_sel.ALL)
     assert len(items) == 2 and "overload" not in info
     assert info["depth_truncated"] is None and info["depth_check_limit"] == "timeout"
 
@@ -228,7 +229,7 @@ def test_run_world_impact_still_raises_on_overload(monkeypatch):
     s = _GraphSession(nodes, edges, fail_on_expansion={2: _timeout_error()})
     monkeypatch.setattr(wn, "resolve_world_entity", lambda *a, **k: [{"canonical_id": "c0"}])
     with pytest.raises(wn.GraphQueryOverloadError):
-        wn.run_world_impact(s, "C0", "w")
+        wn.run_world_impact(s, "C0", "w", scope_prefixes=scope_sel.ALL)
 
 
 # ---- 第 2 段（データの流れの候補）----
@@ -245,7 +246,7 @@ def test_flow_candidates_are_reached_after_structure_and_kept_separate():
     nodes, edges = _flow_graph()
     s = _GraphSession(nodes, edges)
     info: dict = {}
-    items = wn.world_impact(s, ["s"], "w", depth=5, info=info, detail=True, flow_depth=3)
+    items = wn.world_impact(s, ["s"], "w", depth=5, info=info, detail=True, flow_depth=3, scope_prefixes=scope_sel.ALL)
     by = {i["canonical_id"]: i for i in items}
     assert {c: i["origin"] for c, i in by.items()} == {"a": "structure", "d": "flow", "r": "flow", "job": "flow"}
     assert by["job"]["trace_cids"] == ["job", "r", "d", "a", "s"]
@@ -258,10 +259,10 @@ def test_flow_depth_zero_returns_exactly_what_the_structure_stage_returns():
     nodes, edges = _flow_graph()
     base = _GraphSession(nodes, edges)
     base_info: dict = {}
-    base_items = wn.world_impact(base, ["s"], "w", depth=5, info=base_info, detail=True)
+    base_items = wn.world_impact(base, ["s"], "w", depth=5, info=base_info, detail=True, scope_prefixes=scope_sel.ALL)
     s = _GraphSession(nodes, edges)
     info: dict = {}
-    items = wn.world_impact(s, ["s"], "w", depth=5, info=info, detail=True, flow_depth=0)
+    items = wn.world_impact(s, ["s"], "w", depth=5, info=info, detail=True, flow_depth=0, scope_prefixes=scope_sel.ALL)
     assert items == base_items and info == base_info
     assert [i["canonical_id"] for i in items] == ["a"] and all("origin" not in i for i in items)
     assert not any("FLOWS_TO" in q for q in s.queries) and s.frontiers == base.frontiers
@@ -270,7 +271,7 @@ def test_flow_depth_zero_returns_exactly_what_the_structure_stage_returns():
 def test_a_node_reached_by_structure_is_not_a_flow_candidate():
     nodes, edges = _flow_graph()
     edges = edges + [("r", "s", "COPIES", "t/r.cbl", 3)]       # r は構造でも届く
-    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=5, detail=True, flow_depth=3)
+    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=5, detail=True, flow_depth=3, scope_prefixes=scope_sel.ALL)
     by = {i["canonical_id"]: i for i in items}
     assert by["r"]["origin"] == "structure" and by["r"]["trace_cids"] == ["r", "s"]
     assert {c for c, i in by.items() if i["origin"] == "flow"} == {"d"}      # job は r を経由して構造でも届く
@@ -280,7 +281,7 @@ def test_a_node_reached_by_structure_is_not_a_flow_candidate():
 def test_flow_depth_limits_the_second_stage_and_reports_what_is_left(flow_depth, reached, truncated):
     nodes, edges = _flow_graph()
     info: dict = {}
-    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=5, info=info, detail=True, flow_depth=flow_depth)
+    items = wn.world_impact(_GraphSession(nodes, edges), ["s"], "w", depth=5, info=info, detail=True, flow_depth=flow_depth, scope_prefixes=scope_sel.ALL)
     assert {i["canonical_id"] for i in items if i["origin"] == "flow"} == reached
     assert info["flow_depth_truncated"] is truncated
 
@@ -292,7 +293,7 @@ def test_structure_overload_skips_the_flow_stage_and_marks_it_unknown(monkeypatc
     edges = edges + [("c1", "d", "FLOWS_TO", "t/x.cbl", 9)]
     s = _GraphSession(nodes, edges, fail_on_expansion={2: _timeout_error()})
     info: dict = {}
-    items = wn.world_impact(s, ["c0"], "w", depth=10, info=info, flow_depth=3)
+    items = wn.world_impact(s, ["c0"], "w", depth=10, info=info, flow_depth=3, scope_prefixes=scope_sel.ALL)
     assert [i["name"] for i in items] == ["C1"] and info["overload"].reason == "timeout"
     assert info["flow_depth_truncated"] is None and info["flow_depth_check_limit"] == "timeout"
     assert not any("FLOWS_TO" in q for q in s.queries)
@@ -302,12 +303,12 @@ def test_flow_stage_overload_keeps_the_structure_result_and_is_reported(monkeypa
     nodes, edges = _flow_graph()
     s = _GraphSession(nodes, edges, fail_on_expansion={3: _timeout_error()})   # 3 回目の展開（流れの 1 段目）で時間切れ
     info: dict = {}
-    items = wn.world_impact(s, ["s"], "w", depth=5, info=info, detail=True, flow_depth=3)
+    items = wn.world_impact(s, ["s"], "w", depth=5, info=info, detail=True, flow_depth=3, scope_prefixes=scope_sel.ALL)
     assert [i["canonical_id"] for i in items] == ["a"] and "overload" not in info
     assert info["flow_overload"].reason == "timeout"
     assert info["flow_depth_truncated"] is None and info["flow_depth_check_limit"] == "timeout"
     with pytest.raises(wn.GraphQueryOverloadError):      # info が無い呼び出しは握り潰さず送出する
-        wn.world_impact(_GraphSession(nodes, edges, fail_on_expansion={3: _timeout_error()}), ["s"], "w", depth=5, flow_depth=3)
+        wn.world_impact(_GraphSession(nodes, edges, fail_on_expansion={3: _timeout_error()}), ["s"], "w", depth=5, flow_depth=3, scope_prefixes=scope_sel.ALL)
 
 
 def test_run_world_impact_returns_candidates_apart_from_items(monkeypatch):
@@ -316,11 +317,11 @@ def test_run_world_impact_returns_candidates_apart_from_items(monkeypatch):
     monkeypatch.setattr(wn, "read_unresolved", lambda *a, **k: {"available": True, "items": [], "omitted": 0})
     monkeypatch.setattr(wn, "read_plugin_failures", lambda *a, **k: [])
     monkeypatch.setattr(wn, "read_unparsed_sources", lambda *a, **k: None)
-    res = wn.run_world_impact(_GraphSession(nodes, edges), "S", "w", flow_depth=2)
+    res = wn.run_world_impact(_GraphSession(nodes, edges), "S", "w", flow_depth=2, scope_prefixes=scope_sel.ALL)
     assert [i["name"] for i in res["items"]] == ["A"]
     assert sorted(i["name"] for i in res["candidates"]) == ["D", "R"]
     assert all("origin" not in i for i in res["items"] + res["candidates"])
     assert res["coverage"]["flow"] == {"requested": 2, "truncated": True}
     assert {"kind": "depth", "stage": "flow"} in res["coverage"]["limits"]
-    plain = wn.run_world_impact(_GraphSession(nodes, edges), "S", "w")
+    plain = wn.run_world_impact(_GraphSession(nodes, edges), "S", "w", scope_prefixes=scope_sel.ALL)
     assert "candidates" not in plain and "flow" not in plain["coverage"]

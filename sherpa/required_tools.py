@@ -45,17 +45,17 @@ def _row(tid: str, label: str, installed: bool, used_by: list[str], how: str,
 
 
 def _libreoffice() -> dict:
-    from sherpa.ingest.arms import legacy_convert
-    ok = legacy_convert.soffice_available()
+    from sherpa.ingest.arms.legacy_convert import soffice
+    ok = soffice.soffice_available()
     return _row("libreoffice", "LibreOffice", ok,
                 ["古い形式（.doc / .xls / .ppt）の変換", "図（WMF / EMF）の読み取り"],
                 "Linux: sudo apt-get install -y libreoffice / macOS: brew install --cask libreoffice",
-                legacy_convert.soffice_version() if ok else None)
+                soffice.soffice_version() if ok else None)
 
 
 def _office_com() -> dict:
-    from sherpa.ingest.arms import legacy_convert
-    ok = bool(legacy_convert.office_com_available())
+    from sherpa.ingest.arms.legacy_convert import office_probe
+    ok = bool(office_probe.office_com_available())
     return _row("office_com", "Windows の Office 連携", ok, ["古い形式（.doc / .xls / .ppt）の変換（Office 連携）"],
                 "Windows の Office がある環境で使えます（別のマシンの場合は deploy/office-com-worker.ps1 を起動）")
 
@@ -64,9 +64,9 @@ def _ocr_worker() -> dict:
     uses = ["画像内の文字の読み取り（OCR）"]
     how = "make ocr-models のあと make up（コードの版は make status で確認できます）"
     try:
-        from sherpa.ingest import ocr_worker
+        from sherpa.ingest import ocr_engine
         from sherpa.store import ocr_jobs
-        summary = ocr_jobs.worker_availability_summary(ocr_worker.profile_hash())
+        summary = ocr_jobs.worker_availability_summary(ocr_engine.profile_hash())
     except Exception:
         return _row("ocr_worker", "OCR ワーカー", False, uses, how, detail="状態を確認できませんでした")
     if summary.get("available"):
@@ -90,7 +90,7 @@ def _chromium() -> dict:
     from sherpa.providers.codex import sandbox
     return _row("chromium", "Chromium", sandbox._detect_chrome_path() is not None,
                 ["スライドの PDF / PowerPoint 出力"],
-                "npx playwright install chromium（または環境変数 CHROME_PATH に実行ファイルを指定）")
+                "アプリのフォルダの tools/ms-playwright に入れる（閉域キットの導入が入れます。または環境変数 CHROME_PATH に実行ファイルを指定）")
 
 
 _NPM_TRIPLES = {  # scripts/lib/codex_pin.sh::codex_pin_path_codex_has_accessories と同じ対応

@@ -9,6 +9,7 @@ import time
 from psycopg.types.json import Json
 
 from .db import _KB_ID, _connect, _connect_bounded, _ensure, _ensure_unless_bounded
+from .es_marks import drop_world_in as _drop_es_marks_in
 
 
 def upsert_world(world_id, root_path, label=None, storage_mode="external_reference") -> dict:
@@ -83,6 +84,12 @@ def get_world(world_id, *, connect_timeout: float | None = None,
             "FROM worlds WHERE kb_id=%s AND world_id=%s", (_KB_ID, world_id)).fetchone()
 
 
+def read_resolve_settings(conn, world_id) -> dict | None:
+    """接続 `conn` で world 登録行の `resolve_settings` だけを引く（別の接続を取らない）。行が無ければ `None`。"""
+    row = conn.execute("SELECT resolve_settings FROM worlds WHERE kb_id=%s AND world_id=%s", (_KB_ID, world_id)).fetchone()
+    return None if row is None else row["resolve_settings"]
+
+
 def get_world_root(world_id) -> dict | None:
     """world 登録行の `world_id`・`root_path` だけを引く（`last_manifest` を読まない＝読取量が world の大きさに比例しない）。
     資料フォルダの実パスを引くだけの `worlds.world_dir` 専用。
@@ -94,7 +101,7 @@ def get_world_root(world_id) -> dict | None:
 
 
 def set_resolve_settings(world_id, settings) -> bool:
-    """解決範囲の設定（正規化済みの dict。空は NULL）を保存する。資料フォルダが無ければ False。署名は `worker._sig` が設定のハッシュを材料にするため、次回の更新で全件の取り込みになる。"""
+    """解決範囲の設定（正規化済みの dict。空は NULL）を保存する。資料フォルダが無ければ False。署名は `source_scan._sig` が設定のハッシュを材料にするため、次回の更新で全件の取り込みになる。"""
     _ensure()
     with _connect() as c:
         row = c.execute(
@@ -163,7 +170,7 @@ def set_world_sig(world_id, sig, manifest=None, doc_count=None, scan_report=None
 
 def set_scan_report(world_id, report) -> None:
     """`corpus_docs.scan_report()` の結果を単独でキャッシュする（`set_world_sig` の sig 確定と同時に書けない箇所専用）。
-    書き手は `ingest.worker.sync()` の unchanged 経路のバックフィル。`POST /worlds/{wid}/recount` は `set_scan_report_if_unchanged` を使う。`last_sig`/`last_doc_count` とは独立の列で、`ingest_runs` には紐付けない。
+    書き手は `ingest.runs.change_sync.sync()` の unchanged 経路のバックフィル。`POST /worlds/{wid}/recount` は `set_scan_report_if_unchanged` を使う。`last_sig`/`last_doc_count` とは独立の列で、`ingest_runs` には紐付けない。
     """
     _ensure()
     with _connect() as c:
@@ -171,6 +178,20 @@ def set_scan_report(world_id, report) -> None:
             "UPDATE worlds SET last_scan_report=%s, last_scan_report_at=now() "
             "WHERE kb_id=%s AND world_id=%s",
             (Json(report), _KB_ID, world_id))
+
+
+def set_scan_report_and_doc_count(world_id, report, doc_count, expected_sig) -> bool:
+    """集計（`last_scan_report`）と公開件数（`last_doc_count`）を 1 回の UPDATE で同時に書く（どちらか片方だけが書かれる状態を作らない）。
+    `expected_sig`（呼び出し元が world_lock 内で再確認した sig）が現在の `last_sig` と一致する場合のみ更新する。`last_synced_at` は触れない。
+    戻り値: 更新したら True（署名が古ければ False＝何も書かない）。
+    """
+    _ensure()
+    with _connect() as c:
+        n = c.execute(
+            "UPDATE worlds SET last_scan_report=%s, last_scan_report_at=now(), last_doc_count=%s "
+            "WHERE kb_id=%s AND world_id=%s AND last_sig=%s",
+            (Json(report), doc_count, _KB_ID, world_id, expected_sig)).rowcount
+    return n > 0
 
 
 def set_scan_report_if_unchanged(world_id, report, *, expected_root_path, expected_sig,
@@ -233,9 +254,11 @@ def list_worlds_db(*, connect_timeout: float | None = None, statement_timeout_ms
 
 
 def delete_world_row(world_id) -> bool:
-    """world レジストリ行を削除する（派生物の wipe は呼び出し側＝worlds.delete が先に行う）。"""
+    """world レジストリ行を削除し、ES の部分更新の控えも同じトランザクションで消す（派生物の wipe は呼び出し側＝worlds.delete が先に行う）。"""
     _ensure()
     with _connect() as c:
         n = c.execute("DELETE FROM worlds WHERE kb_id=%s AND world_id=%s", (_KB_ID, world_id)).rowcount
         c.execute("DELETE FROM world_failed_docs WHERE world_id=%s", (world_id,))
+        c.execute("DELETE FROM ingest_replacements WHERE kb_id=%s AND world=%s", (_KB_ID, world_id))
+        _drop_es_marks_in(c, world_id)
     return n > 0

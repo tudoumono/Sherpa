@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from ..source_groups import SOURCE_DIR_NAMES
 from .model import Comparison
 
-SOURCE_DIR_NAMES = frozenset({"src", "source", "sources", "ソース", "ソースコード"})
 DOC_DIR_NAMES = frozenset({"docs", "doc", "設計", "設計書", "ドキュメント"})
 VARIANT_GROUPS = (SOURCE_DIR_NAMES, DOC_DIR_NAMES)
 

@@ -1,0 +1,84 @@
+{
+ "calls": [
+  {
+   "ret": false
+  },
+  {
+   "ret": false
+  },
+  {
+   "ret": false
+  },
+  {
+   "ret": true
+  },
+  {
+   "ret": true
+  },
+  {
+   "ret": false
+  },
+  {
+   "ret": false
+  }
+ ],
+ "events": [],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": [],
+ "tree_before": [
+  [
+   "alias",
+   "link:<BASE>/fixtures/corpus"
+  ],
+  [
+   "fixtures",
+   "dir"
+  ],
+  [
+   "fixtures/corpus",
+   "dir"
+  ],
+  [
+   "fixtures/corpus/w1",
+   "dir"
+  ],
+  [
+   "plain",
+   "dir"
+  ],
+  [
+   "plain/w2",
+   "dir"
+  ]
+ ],
+ "tree_after": [
+  [
+   "alias",
+   "link:<BASE>/fixtures/corpus"
+  ],
+  [
+   "fixtures",
+   "dir"
+  ],
+  [
+   "fixtures/corpus",
+   "dir"
+  ],
+  [
+   "fixtures/corpus/w1",
+   "dir"
+  ],
+  [
+   "plain",
+   "dir"
+  ],
+  [
+   "plain/w2",
+   "dir"
+  ]
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [],
+ "logs": [
+  [
+   "WARNING",
+   "\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n!! env にプレースホルダ（CHANGE_ME）が残っています: SHERPA_FAKE_ALPHA, SHERPA_FAKE_ZETA\n!!   .env.example の「0. 本番チェックリスト」節を埋め忘れていませんか？\n!! 配布テンプレの値のままです。実際の値に置き換えてください。\n!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

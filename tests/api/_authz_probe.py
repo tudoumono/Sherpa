@@ -49,7 +49,7 @@ _PATH_PLACEHOLDER_OVERRIDES: dict[tuple[str, str], dict[str, str]] = {
 # `_current_user`/`_require_admin` まで到達させる）。値は認証チェックより前に評価されないため、
 # 型さえ満たせば内容は任意。ここに無いルートは全フィールドが optional（既定 `{}` で
 # validation を通る）か、body 自体が無いため既定の空 `{}` のままで良い。
-# 対応する Pydantic モデルは sherpa/api.py・sherpa/routers/*.py（ExtSearchReq のみ sherpa/ext_api.py）参照:
+# 対応する Pydantic モデルは sherpa/api.py・sherpa/routers/*.py（ExtSearchReq のみ sherpa/ext/search.py）参照:
 #   PasswordChangeReq / UserCreateReq / ShareCreateReq / ChatReq /
 #   TestReq / RenameReq / WorldReq / DiffReq /
 #   DisableReq / RebindReq / ReconvertReq / AnnouncementCreateReq
@@ -110,7 +110,7 @@ def _api_route_keys() -> set[tuple[str, str]]:
         if isinstance(r, APIRoute):
             _add_route_keys(keys, r)
         elif hasattr(r, "effective_route_contexts"):
-            # FastAPI 0.139+ の遅延 `app.include_router()`（`_IncludedRouter`・E1 の ext_api.router で
+            # FastAPI 0.139+ の遅延 `app.include_router()`（`_IncludedRouter`・E1 の ext.common.router で
             # 初導入）。app.routes には未展開のまま積まれるため、実体の APIRoute を展開して数える
             # （さもないと /ext/v1/convert がルート集合チェックから漏れて認可退行検知が効かない）。
             for ctx in r.effective_route_contexts():

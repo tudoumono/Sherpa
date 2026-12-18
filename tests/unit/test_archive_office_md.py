@@ -1,6 +1,6 @@
 """アーカイブ取り込み（zip/tar）内の Office/PDF の決定的MD化（検収の是正・2026-10-01）。
 
-`sherpa.ingest.office_md` の原本ツリー走査（変換・drift 判定・軽量再生成）が展開先
+部品 `sherpa.ingest.derived` の原本ツリー走査（変換・drift 判定・軽量再生成）が展開先
 （`worlds.archives_dir`）を合流させることを固定する。固定するのは3点:
   1. zip の中の docx が MD/rag.md/document.json/evidence.json に変換され、台帳一覧・grep で見える。
   2. アーカイブの更新で中の docx の派生物が作り直される／削除で消える。**かつ**内容が不変のまま
@@ -22,8 +22,12 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from sherpa import corpus_docs, ext_api, grep_tool, worlds
-from sherpa.ingest import archive_extract, office_md
+from sherpa import corpus_docs, grep_tool, worlds
+from sherpa.ext import common, auth
+from sherpa.ext import doc as ext_doc
+from sherpa.ingest import archive_extract; from sherpa.ingest.derived import publish, refresh
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 _DOCX_XML_TMPL = (
     '<?xml version="1.0"?>\n'
@@ -67,9 +71,9 @@ def test_zip_docx_converts_to_md_rag_ir_and_is_listed_and_searchable(monkeypatch
         zf.writestr("screen/doc1.docx", _docx_bytes("Needle12345"))
 
     root = worlds.world_dir(world)
-    archive_extract.sync_world_archives(world, root)
+    archive_extract.sync_world_archives(world, root, row=offline_row(world))
     dmd = worlds.derived_md_dir(world)
-    rep = office_md.build_derived(root, dmd, world=world)
+    rep = publish.build_derived(root, dmd, world=world, row=offline_row(world))
     assert rep.get("error") is None
     assert rep["converted"] == 1 and rep["failed"] == 0
     assert rep["document_ir_generated"] == 1 and rep["document_ir_failed"] == 0
@@ -82,13 +86,13 @@ def test_zip_docx_converts_to_md_rag_ir_and_is_listed_and_searchable(monkeypatch
     assert not (worlds.derived_ir_dir(world) / (rel + ".document.json")).exists()
     assert (worlds.derived_ir_dir(world) / (rel + ".evidence.json")).is_file()
 
-    # 台帳一覧（= ES 索引の材料・`es_index.index_world` と同じ `corpus_docs.world_documents`）に出る。
+    # 台帳一覧（= ES 索引の材料・`es.build.index_world` と同じ `corpus_docs.world_documents`）に出る。
     rows = {r["name"]: r for r in corpus_docs.iter_world_documents(world, include_rag=True)}
     assert rows[rel]["doctype"] == "Word"
     assert rows[rel]["state"] == "ready"
 
     # grep（検索）で見つかる。
-    hits = grep_tool.grep_search("Needle12345", world=world)
+    hits = grep_tool.grep_search("Needle12345", world=world, scope_paths=scope_sel.ALL)
     assert any(h["doc_id"] == rel for h in hits)
 
 
@@ -102,9 +106,9 @@ def test_archive_update_rebuilds_delete_removes_and_lightweight_refresh_preserve
         zf.writestr("doc1.docx", _docx_bytes("version1"))
 
     root = worlds.world_dir(world)
-    archive_extract.sync_world_archives(world, root)
+    archive_extract.sync_world_archives(world, root, row=offline_row(world))
     dmd = worlds.derived_md_dir(world)
-    office_md.build_derived(root, dmd, world=world)
+    publish.build_derived(root, dmd, world=world, row=offline_row(world))
     rel = "a.zip/doc1.docx"
     md_path = dmd / (rel + ".md")
     ev_path = worlds.derived_ir_dir(world) / (rel + ".evidence.json")
@@ -113,25 +117,25 @@ def test_archive_update_rebuilds_delete_removes_and_lightweight_refresh_preserve
 
     # 孤児掃除の誤爆防止: 内容不変のまま軽量再生成（`world=` 配線）を呼んでも、展開先由来の
     # 派生物を「原本が消えた」と誤認して削除しない（検収で指摘された実害・直すまでは実際に消えていた）。
-    assert office_md.rag_sidecars_missing(root, dmd, world=world) is False
-    doc_result = office_md.refresh_document_ir(root, dmd, write_document_ir_sig_marker=False, world=world)
+    assert refresh.rag_sidecars_missing(root, dmd, world=world) is False
+    doc_result = refresh.refresh_document_ir(root, dmd, write_document_ir_sig_marker=False, world=world, row=offline_row(world))
     assert doc_result.get("document_ir_failed", 0) == 0
-    ev_result = office_md.refresh_evidence_ir(root, dmd, world=world)
+    ev_result = refresh.refresh_evidence_ir(root, dmd, world=world, row=offline_row(world))
     assert ev_result.get("evidence_ir_failed", 0) == 0 and ev_result.get("rag_failed", 0) == 0
     assert md_path.is_file() and ev_path.is_file()      # 誤って消されていない
 
     # 更新（内容変化）→ 再展開＋再変換で中身が置き換わる。
     with zipfile.ZipFile(zpath, "w") as zf:
         zf.writestr("doc1.docx", _docx_bytes("version2"))
-    archive_extract.sync_world_archives(world, root)
-    rep2 = office_md.build_derived(root, dmd, world=world)
+    archive_extract.sync_world_archives(world, root, row=offline_row(world))
+    rep2 = publish.build_derived(root, dmd, world=world, row=offline_row(world))
     assert rep2["converted"] == 1
     assert md_path.read_text(encoding="utf-8").strip() == "version2"
 
     # 削除（アーカイブごと消える）→ 派生物も消える（鏡）。
     zpath.unlink()
-    archive_extract.sync_world_archives(world, root)
-    office_md.build_derived(root, dmd, world=world)
+    archive_extract.sync_world_archives(world, root, row=offline_row(world))
+    publish.build_derived(root, dmd, world=world, row=offline_row(world))
     assert not md_path.is_file()
     assert not ev_path.is_file()
 
@@ -146,15 +150,15 @@ def test_ext_doc_returns_extracted_copy_of_archive_inner_file(monkeypatch, tmp_p
         zf.writestr("x/y.txt", "payload-content\n")
 
     root = worlds.world_dir(world)
-    archive_extract.sync_world_archives(world, root)
+    archive_extract.sync_world_archives(world, root, row=offline_row(world))
 
     # `_enforce_world_scope`/`require_api_key` は DB（APIキー/スコープ）に依存する別契約のため、
     # ここではこの endpoint 固有のアーカイブ fallback ロジックだけを対象に、それ以外を無害化する
     # （`tests/api` 全体は別ゲートの対象・ここでは router を直接最小 app へ積んで DB 非依存にする）。
-    monkeypatch.setattr(ext_api, "_enforce_world_scope", lambda *a, **k: None)
+    monkeypatch.setattr(ext_doc, "_enforce_world_scope", lambda *a, **k: None)
     app = FastAPI()
-    app.include_router(ext_api.router)
-    app.dependency_overrides[ext_api.require_api_key] = lambda: {"id": "test"}
+    app.include_router(common.router)
+    app.dependency_overrides[auth.require_api_key] = lambda: {"id": "test"}
     client = TestClient(app, raise_server_exceptions=True)
 
     r = client.get("/ext/v1/doc", params={"world": world, "path": "b.zip/x/y.txt"})

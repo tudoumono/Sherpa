@@ -1,0 +1,303 @@
+{
+ "calls": [
+  {
+   "ret": [
+    [],
+    null
+   ]
+  },
+  {
+   "ret": [
+    "<AllScope>",
+    null
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a/b"
+    ],
+    null
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a/b"
+    ],
+    null
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a/b"
+    ],
+    null
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a/b",
+     "a/c"
+    ],
+    null
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a"
+    ],
+    "path_prefix が検索範囲の外です"
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a"
+    ],
+    "path_prefix は資料フォルダからの相対のフォルダで指定してください"
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a"
+    ],
+    "path_prefix は資料フォルダからの相対のフォルダで指定してください"
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a"
+    ],
+    "path_prefix は資料フォルダからの相対のフォルダで指定してください"
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a"
+    ],
+    "path_prefix は資料フォルダからの相対のフォルダで指定してください"
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a/b"
+    ],
+    null
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a"
+    ],
+    "path_prefix が検索範囲の外です"
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a/b"
+    ],
+    null
+   ]
+  },
+  {
+   "ret": [
+    [
+     "a"
+    ],
+    "path_prefix が検索範囲の外です"
+   ]
+  },
+  {
+   "ret": 12
+  },
+  {
+   "ret": 1099511627776
+  },
+  {
+   "ret": 1099511627776
+  },
+  {
+   "ret": [
+    {
+     "n": 0,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 1,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 2,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 3,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 4,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 5,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 6,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 7,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 8,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 9,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 10,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 11,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 12,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 13,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 14,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 15,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 16,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 17,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 18,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 19,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 20,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 21,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 22,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 23,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 24,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 25,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 26,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 27,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 28,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 29,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ]
+  },
+  {
+   "ret": [
+    {
+     "n": 0,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+     "n": 1,
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ]
+  },
+  {
+   "ret": []
+  },
+  {
+   "ret": [
+    {
+     "t": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ]
+  },
+  {
+   "ret": []
+  },
+  {
+   "ret": 3
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "ret": null
+  },
+  {
+   "raise": "GrepDeadlineExceeded: 読み取りがデッドラインを超えました"
+  },
+  {
+   "ret": null
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

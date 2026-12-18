@@ -24,7 +24,7 @@ DETECT_CAP_BYTES = 64 * 1024 * 1024
 _SCAN_CHUNK_BYTES = 64 * 1024
 _UTF8_SIG_BOM = b"\xef\xbb\xbf"
 
-# 判定の仕様の版。`search_cache` の保存結果を作り直す印なので、判定を変えたら上げる。取り込みの署名・集計には使わない（取り込み直しの引き金にしない）
+# 判定の仕様の版。判定結果の保存（`search_cache`・取り込みの集計）を作り直す目印なので、判定を変えたら上げる
 DETECT_VERSION = 3
 # strict に読めたとき CP932 より優先する EUC の符号（euc_jp は NEC 特殊文字・利用者定義を拒否するため euc_jis_2004 を後ろに試す）
 _EUC_CODECS = ("euc_jp", "euc_jis_2004")
@@ -364,6 +364,24 @@ def seed_cache(st: os.stat_result, value: tuple[str, float, bool]) -> None:
 def detect_fd(fd: int) -> str:
     """開いた fd の先頭から最大 DETECT_CAP_BYTES を判定する。pread でファイル位置を保ち、I/O 失敗は呼出元へ伝える。"""
     return detect_fd_quality(fd)[0]
+
+
+def needs_redetect(scan_report) -> bool:
+    """取り込みの集計（`scan_report`）に記録した判定の版が、いまの `DETECT_VERSION` と違うか。
+    署名（ファイルの状態）が同じでも、更新で資料フォルダごとに 1 回だけ作り直す目印（作り直しの後はいまの版が記録される）。
+    集計が無い（None）資料フォルダは、どの版で判定したか分からないので 1 回だけ作り直す。
+    集計の計算が失敗したときも版だけの集計（`stamp_detect_version({})`）が残るので、作り直しは繰り返さず、集計だけが再試行される。
+    """
+    if scan_report is None:
+        return True
+    if not isinstance(scan_report, dict):
+        return False
+    return scan_report.get("encoding_detect_version") != DETECT_VERSION
+
+
+def stamp_detect_version(scan_report: dict) -> dict:
+    """集計に、いまの判定の版（`encoding_detect_version`）を付けて返す。"""
+    return {**scan_report, "encoding_detect_version": DETECT_VERSION}
 
 
 def decode(raw: bytes, enc: str) -> str:

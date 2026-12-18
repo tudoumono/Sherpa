@@ -1,5 +1,5 @@
 """使い方: python3 scripts/bench/preserve_check.py <dir>
-<dir>/world/設計書 に原本（xlsx/docx/pptx）、<dir>/derived に `office_md.build_derived` の出力を置く。
+<dir>/world/設計書 に原本（xlsx/docx/pptx）、<dir>/derived に `derived.publish.build_derived` の出力を置く。
 原本の値（セル・段落・図形の文字）が rag.md のチャンク／人向け MD にどれだけ残るか（値の保持率）と、
 同じ行の値が 1 つのチャンク／MD の 1 行に同居するか（行のまとまりの保持率）を数える。
 """

@@ -15,7 +15,6 @@ PKG_MANIFEST_NAME="PACKAGE-MANIFEST.sha256"
 # ./install.sh が入れ替える実行物（ROOT からの相対パス）。
 PKG_SWAP_ITEMS=".venv tools/node tools/codex tools/marp/node_modules"
 
-pkg_data_dir()       { printf '%s\n' "$ROOT/data"; }
 pkg_installing_file() { printf '%s\n' "$ROOT/data/.installing"; }
 pkg_record_file()    { printf '%s\n' "$ROOT/data/.installed"; }
 pkg_record_prev_file() { printf '%s\n' "$ROOT/data/.installed.prev"; }
@@ -90,6 +89,24 @@ EOF
     fi
   fi
   return 0
+}
+
+# このアプリのフォルダを WorkingDirectory にしている、読み込まれた systemd ユニット（止まっているものも）を
+# 「ユニット名<TAB>ActiveState<TAB>MainPID」の 1 行ずつで出す。systemd が無い・照会に失敗したときは何も出さない。
+pkg_systemd_units() {
+  command -v systemctl >/dev/null 2>&1 || return 0
+  [ -d "${SHERPA_SYSTEMD_RUN_DIR:-/run/systemd/system}" ] || return 0
+  local unit listing props wd state pid
+  listing="$(systemctl list-units --type=service --all --no-legend --plain 'sherpa*' 2>/dev/null)" || return 0
+  printf '%s\n' "$listing" | awk '{print $1}' | while IFS= read -r unit; do
+    [ -n "$unit" ] || continue
+    props="$(systemctl show -p WorkingDirectory -p ActiveState -p MainPID "$unit" 2>/dev/null || true)"
+    wd="$(printf '%s\n' "$props" | sed -n 's/^WorkingDirectory=//p' | head -1)"
+    [ "$wd" = "$ROOT" ] || continue
+    state="$(printf '%s\n' "$props" | sed -n 's/^ActiveState=//p' | head -1)"
+    pid="$(printf '%s\n' "$props" | sed -n 's/^MainPID=//p' | head -1)"
+    printf '%s\t%s\t%s\n' "$unit" "${state:-unknown}" "${pid:-0}"
+  done
 }
 
 # このアプリのフォルダを WorkingDirectory にしている、動作中の systemd ユニット名を 1 行ずつ出す。

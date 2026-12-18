@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="fonts.css">
 <script>document.documentElement.dataset.theme = localStorage.getItem('sherpa-theme') || 'light';</script>
 <script src="common.js"></script>
+<script src="answer-kinds.js"></script>
 <script src="nav.js"></script>                      <!-- 共通の上部ナビ（コンポーネント）-->
 <style>
   /* ヘッダは折り返さず1行に。タイトルは長ければ省略。 */
@@ -134,7 +135,7 @@
       <div class="cbar">
         <button class="inquiry-chip" id="inquiry-chip" type="button" title="やりたいこと・調べる深さ・範囲・探す対象・参照先を設定する">🎯 <b id="inquiry-chip-label">自動 · 全体 · 資料＋コード · 標準</b></button>
         <button class="kbtoggle" id="chat-upload-btn" title="このファイルを本人だけの個人ワークスペースへ保存する">📎 個人ファイルを追加</button>
-        <input id="chat-file-input" type="file" hidden multiple accept=".txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.cbl,.cob,.cobol,.cpy,.copybook,.jcl,.sql,.py,.sh,.bat">
+        <input id="chat-file-input" type="file" hidden multiple accept=".txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.cbl,.cob,.cobol,.cpy,.copybook,.jcl,.sql,.py,.sh,.bat,.xlsx,.docx,.pptx,.pdf">
         <span id="chat-upload-status" style="font-size:var(--text-caption);color:var(--ink-3)" aria-live="polite"></span>
         <span id="personal-blocked-note" style="display:none;font-size:var(--text-caption);color:var(--ink-3);margin-left:4px">（共有不可の会話）</span>
         <span class="spacer"></span>
@@ -163,12 +164,13 @@
         <span class="caret" aria-hidden="true">▾</span>
       </button>
       <div class="inquiry-body" id="inquiry-body">
-        <div class="inquiry-note muted" id="simple-note" hidden>ⓘ 簡易は数回だけ検索して答えます。網羅・確証が要るときは Codex 調査へ</div>
         <div class="inquiry-row" id="lens-row">
           <span class="inquiry-label">やりたいこと</span>
           <div class="seg" id="lens-seg">
+            <!-- answer-kinds buttons: 書き出したもの（直すのは sherpa/answer_kinds.py） -->
             <button class="segbtn on" data-lens="investigate" type="button">調べる</button>
             <button class="segbtn" data-lens="author" type="button">作る</button>
+            <!-- /answer-kinds buttons -->
           </div>
         </div>
         <div class="inquiry-row" id="docfocus-row">
@@ -176,7 +178,7 @@
           <button class="kbtoggle" id="docfocustoggle" aria-pressed="false" title="オンにすると設計書・資料を中心に調べます（ソースは設計書との食い違いの確認のために読みます）">📄 資料を中心に見る <b>オフ</b></button>
         </div>
         <div class="inquiry-row" id="depth-row">
-          <span class="inquiry-label" title="見直しの回数と、読む量の目安です。クイック＝見直しなし／標準＝見直し 1 回／深く＝見直し 3 回・広く読む／最大＝見直し 6 回・さらに広く読む。十分に調べられたら途中で終わります。使う AI によっては見直しが行われない構成があります。">調べる深さ</span>
+          <span class="inquiry-label" title="読む量の目安です。深く＝広く読む／最大＝さらに広く読む。十分に調べられたら途中で終わります。">調べる深さ</span>
           <div class="seg" id="depth-seg">
             <button class="segbtn" data-depth="quick" type="button">クイック</button>
             <button class="segbtn on" data-depth="standard" type="button">標準</button>
@@ -187,14 +189,13 @@
         <div class="inquiry-row" id="scope-row">
           <span class="inquiry-label">範囲</span>
           <span class="scopesel" id="scopesel" style="display:none">
-            <button class="scopebtn" id="scopebtn" title="参照する範囲を絞る">📂 <b id="scopelabel">全体</b> ▾</button>
+            <button class="scopebtn" id="scopebtn" title="調べる共有資料の範囲を選ぶ（全体か、フォルダ）">📂 <b id="scopelabel">未選択</b> ▾</button>
             <div class="scopepanel" id="scopepanel" hidden></div>
           </span>
         </div>
         <div class="inquiry-row">
           <span class="inquiry-label">参照する</span>
-          <button class="kbtoggle on" id="kbtoggle" aria-pressed="true" title="オフにすると社内資料を調べず、一般的な知識だけで答えます">📚 社内資料 <b>オン</b></button>
-          <button class="kbtoggle" id="personaltoggle" aria-pressed="false" title="自分の個人ファイル（アップロード済み）を参照する（社内資料がオフのときは読みません）">🗂 個人ファイル <b>オフ</b></button>
+          <button class="kbtoggle" id="personaltoggle" aria-pressed="false" title="自分の個人ワークスペース（アップロード済みのファイル）を参照する。共有資料の範囲を選ばないときは、個人ワークスペースだけを読んで答えます">🗂 個人ファイル <b>オフ</b></button>
           <!-- 管理者が許可し、かつ現在の頭脳が Codex（OpenAI直結）のときだけ表示する（既定は非表示）。 -->
           <button class="kbtoggle" id="websearchtoggle" aria-pressed="false" hidden
                   title="Web も参照する（社内資料に加えて・Codex のみ）">🌐 Web 検索 <b>オフ</b></button>

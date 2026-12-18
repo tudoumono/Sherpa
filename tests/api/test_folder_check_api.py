@@ -1,4 +1,4 @@
-"""`GET /worlds/{wid}/folder-check`（フォルダの置き方の点検）。変更一覧だけ資料フォルダから読む。台帳（Postgres）が要る。
+"""`GET /worlds/{wid}/folder-check`（フォルダの置き方の点検）。名前は台帳から出し、変更一覧だけ資料フォルダから読む。台帳（Postgres）が要る。
 置き場の環境変数は試験ごとに設定し、同じプロセスの他の試験ファイルを巻き込まない。
 """
 from __future__ import annotations
@@ -13,6 +13,7 @@ from sherpa import store
 from sherpa.api import app
 from sherpa.ingest.check import inspect_folder, summarize
 from sherpa.routers.folder_check import NO_LEDGER_MESSAGE, READ_LIMIT_BYTES, _build_state, read_text_of
+from tests._replace_row import offline_row
 
 W = f"fcheck{os.getpid()}"
 EMPTY_W = f"fcheckempty{os.getpid()}"
@@ -38,11 +39,11 @@ def kb(monkeypatch, tmp_path):
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(CHANGE_LIST if rel.endswith("変更一覧.md") else "本文", encoding="utf-8")
-    store.replace_documents(W, [{"name": rel} for rel in RELS])
-    store.replace_documents(EMPTY_W, [])
+    store.replace_documents(W, [{"name": rel} for rel in RELS], row=offline_row(W))
+    store.replace_documents(EMPTY_W, [], row=offline_row(EMPTY_W))
     yield root
     shutil.rmtree(root, ignore_errors=True)
-    store.replace_documents(W, [])
+    store.replace_documents(W, [], row=offline_row(W))
 
 
 @pytest.fixture
@@ -104,6 +105,20 @@ def test_read_text_decodes_cp932_and_skips_oversize_sensitive_and_outside(kb, tm
     outside.unlink()
 
 
+def test_name_items_come_from_the_name_ledger_and_the_graph_is_asked_only_with_a_ledger(client, kb, monkeypatch):
+    from sherpa.routers import folder_check as fc
+    from sherpa.store import name_ledger
+    asked = []
+    monkeypatch.setattr(fc, "read_unresolved_names", lambda w: asked.append(w) or {"names": {"ZZAPI0": ["サブB/設計/概要.md"]}, "overflow": 0})
+    body = client.get(f"/worlds/{W}/folder-check").json()
+    assert asked == [] and not [i for i in body["items"] if i["rule"] == "名前"]
+    assert any("名前の台帳がまだ無い" in t for t in body["not_counted"])
+    name_ledger.replace_rows(W, [{"name": "ZZAPI0", "kind": "Module", "source": "declared", "rel_path": "サブA/第1期/ソース/処理A.txt"},
+                                 {"name": "ZZAPI1", "kind": "Module", "source": "filename", "rel_path": "サブA/第1期/ソース/処理A.txt"}], row=offline_row(W))
+    body = client.get(f"/worlds/{W}/folder-check").json()
+    names = [i for i in body["items"] if i["rule"] == "名前"]
+    assert asked == [W] and [i["result"] for i in names] == ["注意", "注意"]
+    assert "ZZAPI0" in names[1]["examples"][0]
 def test_build_marks_save_and_reject_missing_place(client, kb):
     r = client.put("/admin/build-marks", json={"world": W, "marks": [{"path": "サブA/第2期/ソース", "mark": "read"}]})
     assert r.status_code == 200, r.text

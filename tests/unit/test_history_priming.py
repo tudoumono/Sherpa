@@ -28,10 +28,10 @@ _HISTORY = [{"role": "user", "content": "前回の質問です"}, {"role": "assi
 
 # ---- Codex: run() が history を確定させる ----
 
-def test_codex_run_sets_history_attribute_before_knowledge_off_branch():
+def test_codex_run_sets_history_attribute_before_the_personal_only_branch():
     p = A.CodexProvider()
-    ctx = Ctx(message="hi", world="v1", knowledge=False,
-              route=lambda m: {}, dispatch=lambda l, i: {}, history=list(_HISTORY))
+    ctx = Ctx(message="hi", world="v1", personal_only=True,
+              route=lambda m: {}, history=list(_HISTORY))
     list(p.run(ctx))
     assert p._history == _HISTORY
 

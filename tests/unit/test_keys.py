@@ -162,6 +162,115 @@ def test_resolve_api_key_unknown_provider_raises():
         keys.resolve_api_key("gemini", {})
 
 
+# ---- resolve_api_key: キーを向けた接続先 ----
+
+_CUSTOM = {"openai_endpoint_kind": "custom", "openai_base_url": "https://other.example.com/v1"}
+
+
+def test_resolve_api_key_withholds_central_key_bound_to_another_target(monkeypatch):
+    """本家に向けて保存した中央キーは、保存の道を通らずに接続先だけが変わっていても新しい接続先へ返さない。"""
+    bound = keys.openai_key_target({})
+    _sys(monkeypatch, {"openai_api_key": "central-key", keys.KEY_TARGET_FIELD: bound, **_CUSTOM})
+    assert keys.resolve_api_key("openai", None) is None
+    _sys(monkeypatch, {"openai_api_key": "central-key", keys.KEY_TARGET_FIELD: bound})
+    assert keys.resolve_api_key("openai", None) == "central-key"
+
+
+def test_resolve_api_key_central_key_without_target_is_for_current_target(monkeypatch):
+    """接続先の印が無い保存済みのキーは、今の接続先に向けたものとして使う。"""
+    _sys(monkeypatch, {"openai_api_key": "central-key", **_CUSTOM})
+    assert keys.resolve_api_key("openai", None) == "central-key"
+
+
+_UNDETERMINED = {"openai_endpoint_kind": "custom", "openai_base_url": "/"}
+
+
+@pytest.mark.parametrize("target_settings", [{}, _CUSTOM, _UNDETERMINED])
+def test_key_usable_for_unknown_bound_target_is_false(target_settings):
+    assert keys.key_usable_for(None, target_settings) is False
+
+
+@pytest.mark.parametrize("bound", [None, "x", keys.openai_key_target({})])
+def test_key_usable_for_undetermined_target_is_false(bound):
+    assert keys.openai_key_target(_UNDETERMINED) is None
+    assert keys.key_usable_for(bound, _UNDETERMINED) is False
+
+
+def test_resolve_api_key_central_key_on_undetermined_target_is_none(monkeypatch):
+    """向け先を決められない保存値では、印の無い中央キーも返さない。"""
+    _sys(monkeypatch, {"openai_api_key": "central-key", **_UNDETERMINED})
+    assert keys.resolve_api_key("openai", None) is None
+
+
+def test_central_key_on_undetermined_target_does_not_switch_to_local(monkeypatch):
+    """向け先を決められない保存値で中央キーを返さなくても、キーの有無で選ぶ提供元はローカルへ切り替えない。"""
+    from sherpa import agent_constructs, llm
+    monkeypatch.setenv("CODEX_HOME", "/nonexistent-codex-home")
+    sys_s = {"openai_api_key": "central-key", **_UNDETERMINED}
+    assert keys.resolve_api_key("openai", None, system_settings=sys_s) is None
+    assert keys.central_key_on_invalid_endpoint(sys_s) is True
+    assert agent_constructs.codex_model_provider({}, system_settings=sys_s) == "openai"
+    assert llm.resolve_auto_provider(None, system_settings=sys_s) == "openai"
+    assert keys.central_key_on_invalid_endpoint(dict(_UNDETERMINED)) is False
+    assert agent_constructs.codex_model_provider({}, system_settings=dict(_UNDETERMINED)) == "ollama"
+
+
+@pytest.mark.parametrize("endpoint", [
+    {"openai_endpoint_kind": "azure"},
+    {"openai_endpoint_kind": "custom", "openai_auth_header": "api-key"},
+    {"openai_endpoint_kind": "custom", "openai_base_url": "http://other.example.com/v1"},
+    {"openai_endpoint_kind": "custom", "openai_base_url": "https://u:p@other.example.com/v1"},
+    {"openai_endpoint_kind": "custom", "openai_base_url": "https://other.example.com/v1?x=1"},
+    {"openai_base_url": "http://other.example.com/v1"},
+    {"openai_base_url": "https://u:p@api.openai.com/v1"},
+    {"openai_base_url": "https://api.openai.com:invalid/v1"},
+], ids=["azure-no-url", "custom-no-url", "http", "userinfo", "query", "inferred-http",
+        "inferred-default-userinfo", "inferred-default-bad-port"])
+def test_invalid_endpoint_has_no_key_target_and_central_key_is_withheld(endpoint):
+    """保存の側で通らない接続先（本家以外で URL が無い・許されない URL）では印を決めず、中央キーを返さず「接続先の不正」とする。"""
+    sys_s = {"openai_api_key": "central-key", **endpoint}
+    assert keys.openai_key_target(endpoint) is None
+    assert keys.resolve_api_key("openai", None, system_settings=sys_s) is None
+    assert keys.central_key_on_invalid_endpoint(sys_s) is True
+
+
+@pytest.mark.parametrize("leftover", ["/", "http://old.example.com/v1"])
+def test_explicit_default_kind_ignores_leftover_base_url(leftover):
+    """種別を本家と明示したときは使わない URL の残りを見ず、本家向けの中央キー・個人キーを使える。"""
+    sys_s = {"openai_endpoint_kind": "openai", "openai_base_url": leftover, "openai_api_key": "central-key",
+             "personal_api_keys_allowed": True}
+    assert keys.openai_key_target(sys_s) == keys.personal_key_target()
+    assert keys.resolve_api_key("openai", None, system_settings=sys_s) == "central-key"
+    assert keys.personal_keys_usable(sys_s) is True
+
+
+def test_key_target_updates_refuse_key_with_undetermined_target():
+    from sherpa import store
+    with pytest.raises(store.OpenAIEndpointSettingsConflict) as e:
+        store.openai_key_target_updates(dict(_UNDETERMINED), {"openai_api_key": "new-key"})
+    assert e.value.audit_reason == "key_target_undetermined"
+
+
+def test_key_target_updates_give_the_effective_settings_the_saved_key():
+    """保存前の検証が重ねる印は保存と同じ判定: 接続先と新しいキーを同時に入れればそのキーが返り、キーが無ければ拒む。"""
+    from sherpa import store
+    saved = {"openai_api_key": "old-key", keys.KEY_TARGET_FIELD: keys.openai_key_target({})}
+    updates = {**_CUSTOM, "openai_api_key": "new-key"}
+    effective = {**saved, **updates, **store.openai_key_target_updates(saved, updates)}
+    assert keys.resolve_api_key("openai", None, system_settings=effective) == "new-key"
+    with pytest.raises(store.OpenAIEndpointSettingsConflict) as e:
+        store.openai_key_target_updates(saved, dict(_CUSTOM))
+    assert e.value.audit_reason == "key_required_for_changed_target"
+
+
+def test_resolve_api_key_personal_key_is_not_sent_to_non_default_target(monkeypatch):
+    """個人キーは本家に向けたもの。中央の接続先が本家以外なら個人キーを返さず中央のキーを使う。"""
+    _sys(monkeypatch, {"personal_api_keys_allowed": True, "openai_api_key": "central-key", **_CUSTOM})
+    assert keys.resolve_api_key("openai", {"openai_api_key": "personal-key"}) == "central-key"
+    _sys(monkeypatch, {"personal_api_keys_allowed": True, **_CUSTOM})
+    assert keys.resolve_api_key("openai", {"openai_api_key": "personal-key"}) is None
+
+
 # ---- resolve_api_key: A7（クラウドプロバイダ） ----
 
 

@@ -1,0 +1,9 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PGMA.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       COPY CPYX.
+       PROCEDURE DIVISION.
+           CALL 'PGMC'.
+           DISPLAY 'A 2024'.
+           GOBACK.

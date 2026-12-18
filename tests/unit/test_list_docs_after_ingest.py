@@ -1,6 +1,6 @@
 """list_docs が、取り込みの後に資料フォルダへ置かれたファイルを `after_ingest` に添えること。
 
-台帳の書き込みは取り込みと同じ `worker._ledger_rows`、DB・資料フォルダは実物（モックは資料フォルダの場所の解決だけ）。
+台帳の書き込みは取り込みと同じ `runs.ledger_rows._ledger_rows`、DB・資料フォルダは実物（モックは資料フォルダの場所の解決だけ）。
 """
 from __future__ import annotations
 
@@ -8,10 +8,12 @@ import uuid
 
 import pytest
 
-from sherpa import store, tool_dispatch, worlds
-from sherpa.ingest import worker
+from sherpa import mcp_context, store, tool_dispatch, worlds
+from sherpa.ingest.runs import ledger_rows
 from sherpa import documents
-from sherpa.parts.read import tools as listing
+from sherpa.parts.read import listing
+from tests._replace_row import offline_row
+from sherpa import scope_sel
 
 pytestmark = pytest.mark.unit
 
@@ -34,9 +36,9 @@ def world(monkeypatch, tmp_path):
     der.mkdir()
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: der)
-    store.replace_documents(wid, worker._ledger_rows(wid))  # 取り込み済みの状態
+    store.replace_documents(wid, ledger_rows._ledger_rows(wid), row=offline_row(wid))  # 取り込み済みの状態
     yield wid
-    store.replace_documents(wid, [])
+    store.replace_documents(wid, [], row=offline_row(wid))
 
 
 def _put(world, rel, text="x\n"):
@@ -45,7 +47,7 @@ def _put(world, rel, text="x\n"):
     p.write_text(text, encoding="utf-8")
 
 
-def _list(world, args, sp=None, layer=None):
+def _list(world, args, sp=scope_sel.ALL, layer=None):
     return tool_dispatch.run_tool("list_docs", args, world, sp, layer=layer)
 
 
@@ -106,7 +108,7 @@ def test_filters_apply_and_state_skips(world):
 
 def test_deadline_gives_unchecked_and_keeps_ledger_listing(world, monkeypatch):
     _put(world, "gen1/new.md")
-    monkeypatch.setattr(listing, "_AFTER_INGEST_WALK_SECONDS", -1.0)
+    monkeypatch.setattr(listing, "AFTER_INGEST_WALK_SECONDS", -1.0)
     res = _list(world, {"path_prefix": "gen1"})[0]
     assert res["after_ingest_unchecked"] is True
     assert "確かめきれませんでした" in res["after_ingest_notice"]
@@ -115,13 +117,13 @@ def test_deadline_gives_unchecked_and_keeps_ledger_listing(world, monkeypatch):
 
 
 def test_after_ingest_is_capped_at_50_in_name_order(world):
-    for i in range(listing._AFTER_INGEST_MAX + 5):
+    for i in range(listing.AFTER_INGEST_MAX + 5):
         _put(world, f"gen1/bulk/f{i:03d}.md")
     res = _list(world, {"path_prefix": "gen1/bulk"})[0]
     names = [d["rel_path"] for d in res["after_ingest"]]
-    assert len(names) == listing._AFTER_INGEST_MAX and names == sorted(names)
+    assert len(names) == listing.AFTER_INGEST_MAX and names == sorted(names)
     assert res["after_ingest_truncated"] is True
-    assert res["after_ingest_count"] == listing._AFTER_INGEST_MAX + 5
+    assert res["after_ingest_count"] == listing.AFTER_INGEST_MAX + 5
 
 
 def test_after_ingest_uses_confirmed_layer_not_extension(world):
@@ -161,7 +163,7 @@ def test_prefix_outside_scope_does_not_walk(world, monkeypatch):
 def test_deadline_passing_after_the_walk_gives_unchecked(world, monkeypatch):
     import time
     _put(world, "gen1/new.md")
-    monkeypatch.setattr(listing, "_AFTER_INGEST_WALK_SECONDS", 0.2)
+    monkeypatch.setattr(listing, "AFTER_INGEST_WALK_SECONDS", 0.2)
     real = documents.scope_rel_set
 
     def slow(*a, **kw):
@@ -220,7 +222,7 @@ def test_deadline_passing_during_the_last_candidate_check_gives_unchecked(world,
     import time
     from sherpa import doc_reach
     _put(world, "gen1/zz_last.md")
-    monkeypatch.setattr(listing, "_AFTER_INGEST_WALK_SECONDS", 0.3)
+    monkeypatch.setattr(listing, "AFTER_INGEST_WALK_SECONDS", 0.3)
     real = doc_reach.in_layer_confirmed
 
     def slow(*a, **kw):
@@ -243,7 +245,7 @@ def test_file_placed_after_ingest_is_found_by_name_without_folder(world):
     _put(world, "gen1/design/placed_later.md")
     by_name = _list(world, {"name_pattern": "placed_later"})[0]
     assert [d["rel_path"] for d in by_name["after_ingest"]] == ["gen1/design/placed_later.md"]
-    by_glob = tool_dispatch.run_tool("glob_search", {"pattern": "**/placed_later*"}, world, None, layer=None)[0]
+    by_glob = tool_dispatch.run_tool("glob_search", {"pattern": "**/placed_later*"}, world, scope_sel.ALL, layer=None)[0]
     assert [d["rel_path"] for d in by_glob["after_ingest"]] == ["gen1/design/placed_later.md"]
     assert "には入っていません" in by_glob["after_ingest_notice"]
 
@@ -268,19 +270,36 @@ def _count_scandir(monkeypatch):
 
 def test_name_search_with_a_ledger_hit_does_not_walk(world, monkeypatch):
     calls = _count_scandir(monkeypatch)
-    res = tool_dispatch.run_tool("glob_search", {"pattern": "**/PROG1*"}, world, None, layer=None)[0]
+    res = tool_dispatch.run_tool("glob_search", {"pattern": "**/PROG1*"}, world, scope_sel.ALL, layer=None)[0]
     assert res["count"] == 1 and "after_ingest" not in res
     assert calls["n"] == 0
 
 
 def test_tool_process_walks_only_once_per_request_on_misses(world, monkeypatch):
-    from sherpa.parts.read import tools as read_tools
     monkeypatch.setenv("SHERPA_MCP_WORLD", world)
-    monkeypatch.setattr(read_tools, "_after_ingest_walks", {})
+    monkeypatch.setattr(mcp_context.DEFAULT, "after_ingest_walks", {})
     _put(world, "gen1/design/placed_later.md")
-    first = tool_dispatch.run_tool("glob_search", {"pattern": "**/placed_later*"}, world, None, layer=None)[0]
+    first = tool_dispatch.run_tool("glob_search", {"pattern": "**/placed_later*"}, world, scope_sel.ALL, layer=None)[0]
     assert [d["rel_path"] for d in first["after_ingest"]] == ["gen1/design/placed_later.md"]
     calls = _count_scandir(monkeypatch)
     again = _list(world, {"name_pattern": "placed_later"})[0]
     assert [d["rel_path"] for d in again["after_ingest"]] == ["gen1/design/placed_later.md"]
     assert calls["n"] == 0
+
+
+def test_tool_process_keeps_only_unlisted_files_from_the_walk(world, monkeypatch):
+    monkeypatch.setenv("SHERPA_MCP_WORLD", world)
+    monkeypatch.setattr(mcp_context.DEFAULT, "after_ingest_walks", {})
+    _put(world, "gen1/design/placed_later.md")
+    tool_dispatch.run_tool("glob_search", {"pattern": "**/placed_later*"}, world, scope_sel.ALL, layer=None)
+    assert list(mcp_context.DEFAULT.after_ingest_walks.values()) == [{"gen1/design/placed_later.md"}]
+
+
+def test_too_many_unlisted_files_on_a_name_miss_are_reported_as_unchecked(world, monkeypatch):
+    monkeypatch.setattr(listing, "AFTER_INGEST_HELD_MAX", 1, raising=False)
+    _put(world, "gen1/design/placed_later.md")
+    _put(world, "gen2/design/placed_later_too.md")
+    res = tool_dispatch.run_tool("glob_search", {"pattern": "**/placed_later*"}, world, scope_sel.ALL, layer=None)[0]
+    assert "after_ingest" not in res
+    assert res["after_ingest_unchecked"] is True and res["after_ingest_too_many"] is True
+    assert "多すぎて" in res["after_ingest_notice"]

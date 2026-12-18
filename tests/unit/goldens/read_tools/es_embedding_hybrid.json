@@ -1,0 +1,1202 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "税率 <em>TAX-RATE</em>",
+       "keyword_match": true,
+       "matched_fields": [
+        "text"
+       ],
+       "fragment": true
+      },
+      {
+       "doc_id": "sysC/仕様書.docx",
+       "tier": "region",
+       "text": "第1節 料金の算出 TAX-RATE を使う。\n\n第2節 端数の扱い。",
+       "chunks": [
+        {
+         "chunk_id": "c1",
+         "locator": {
+          "sheet": "一覧",
+          "cell_range": "A1:C3"
+         }
+        }
+       ],
+       "keyword_match": false
+      },
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "line": 3,
+       "text": "夜間バッチで TAX-RATE を読み込む。",
+       "keyword_match": true,
+       "fragment": true
+      },
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 1,
+       "text": "意味だけで近い行",
+       "keyword_match": true,
+       "matched_fields": [
+        "text"
+       ],
+       "fragment": true
+      }
+     ],
+     "mode_used": "hybrid",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す"
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysA/src/calc.cbl",
+     "sysB/docs/運用手順.md",
+     "sysC/仕様書.docx"
+    ],
+    [
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       7,
+       7
+      ],
+      "quote": "税率 <em>TAX-RATE</em>",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysC/仕様書.docx",
+      "span": [
+       2,
+       2
+      ],
+      "quote": "表の行のまとまり",
+      "ext": ".docx"
+     },
+     {
+      "doc_id": "sysB/docs/運用手順.md",
+      "span": [
+       3,
+       3
+      ],
+      "quote": "夜間バッチで TAX-RATE を読み込む。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "span": [
+       1,
+       1
+      ],
+      "quote": "意味だけで近い行",
+      "ext": ".cbl"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": {
+    "scores": [
+     0.03252247488101534,
+     0.01639344262295082,
+     0.016129032258064516,
+     0.015873015873015872
+    ],
+    "ranks": [
+     1,
+     2,
+     3,
+     4
+    ]
+   }
+  },
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysC/仕様書.docx",
+       "tier": "region",
+       "text": "第1節 料金の算出 TAX-RATE を使う。\n\n第2節 端数の扱い。",
+       "chunks": [
+        {
+         "chunk_id": "c1",
+         "locator": {
+          "sheet": "一覧",
+          "cell_range": "A1:C3"
+         }
+        }
+       ]
+      },
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "税率 TAX-RATE を掛ける。",
+       "fragment": true
+      },
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 1,
+       "text": "意味だけで近い行",
+       "fragment": true
+      }
+     ],
+     "mode_used": "vector",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す"
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysA/src/calc.cbl",
+     "sysC/仕様書.docx"
+    ],
+    [
+     {
+      "doc_id": "sysC/仕様書.docx",
+      "span": [
+       2,
+       2
+      ],
+      "quote": "表の行のまとまり",
+      "ext": ".docx"
+     },
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       7,
+       7
+      ],
+      "quote": "税率 TAX-RATE を掛ける。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "span": [
+       1,
+       1
+      ],
+      "quote": "意味だけで近い行",
+      "ext": ".cbl"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": {
+    "scores": [
+     0.9,
+     0.8,
+     0.7
+    ],
+    "ranks": [
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "税率 <em>TAX-RATE</em>",
+       "keyword_match": true,
+       "matched_fields": [
+        "text"
+       ],
+       "fragment": true
+      },
+      {
+       "doc_id": "sysC/仕様書.docx",
+       "tier": "region",
+       "text": "第1節 料金の算出 TAX-RATE を使う。\n\n第2節 端数の扱い。",
+       "chunks": [
+        {
+         "chunk_id": "c1",
+         "locator": {
+          "sheet": "一覧",
+          "cell_range": "A1:C3"
+         }
+        }
+       ],
+       "keyword_match": false,
+       "row_group_exact_chunk_ids": [
+        "c2"
+       ]
+      },
+      {
+       "doc_id": "sysB/docs/運用手順.md",
+       "line": 3,
+       "text": "夜間バッチで TAX-RATE を読み込む。",
+       "keyword_match": true,
+       "fragment": true
+      },
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 1,
+       "text": "意味だけで近い行",
+       "keyword_match": true,
+       "matched_fields": [
+        "text"
+       ],
+       "fragment": true
+      }
+     ],
+     "mode_used": "hybrid",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す"
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysA/src/calc.cbl",
+     "sysB/docs/運用手順.md",
+     "sysC/仕様書.docx"
+    ],
+    [
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       7,
+       7
+      ],
+      "quote": "税率 <em>TAX-RATE</em>",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysC/仕様書.docx",
+      "span": [
+       2,
+       2
+      ],
+      "quote": "表の行のまとまり",
+      "ext": ".docx"
+     },
+     {
+      "doc_id": "sysB/docs/運用手順.md",
+      "span": [
+       3,
+       3
+      ],
+      "quote": "夜間バッチで TAX-RATE を読み込む。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "span": [
+       1,
+       1
+      ],
+      "quote": "意味だけで近い行",
+      "ext": ".cbl"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 2,
+       "text": "PROGRAM-ID. CALCFEE.",
+       "keyword_match": true,
+       "fragment": true
+      }
+     ],
+     "mode_used": "keyword",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す"
+    },
+    [
+     "sysA/src/calc.cbl"
+    ],
+    [
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "span": [
+       2,
+       2
+      ],
+      "quote": "PROGRAM-ID. CALCFEE.",
+      "ext": ".cbl"
+     }
+    ],
+    []
+   ]
+  },
+  {
+   "ret": {
+    "scores": [
+     1.0
+    ],
+    "ranks": [
+     1
+    ]
+   }
+  },
+  {
+   "ret": [
+    {
+     "hits": [
+      {
+       "doc_id": "sysC/仕様書.docx",
+       "tier": "region",
+       "text": "第1節 料金の算出 TAX-RATE を使う。\n\n第2節 端数の扱い。",
+       "chunks": [
+        {
+         "chunk_id": "c1",
+         "locator": {
+          "sheet": "一覧",
+          "cell_range": "A1:C3"
+         }
+        }
+       ],
+       "row_group_exact_chunk_ids": [
+        "c2"
+       ]
+      },
+      {
+       "doc_id": "sysA/docs/料金設計.md",
+       "line": 7,
+       "text": "税率 TAX-RATE を掛ける。",
+       "fragment": true
+      },
+      {
+       "doc_id": "sysA/src/calc.cbl",
+       "line": 1,
+       "text": "意味だけで近い行",
+       "fragment": true
+      }
+     ],
+     "mode_used": "vector",
+     "notice": "ソース（コード）は全文検索の索引に含まれない。ソースは ripgrep_search で探す"
+    },
+    [
+     "sysA/docs/料金設計.md",
+     "sysA/src/calc.cbl",
+     "sysC/仕様書.docx"
+    ],
+    [
+     {
+      "doc_id": "sysC/仕様書.docx",
+      "span": [
+       2,
+       2
+      ],
+      "quote": "表の行のまとまり",
+      "ext": ".docx"
+     },
+     {
+      "doc_id": "sysA/docs/料金設計.md",
+      "span": [
+       7,
+       7
+      ],
+      "quote": "税率 TAX-RATE を掛ける。",
+      "ext": ".md"
+     },
+     {
+      "doc_id": "sysA/src/calc.cbl",
+      "span": [
+       1,
+       1
+      ],
+      "quote": "意味だけで近い行",
+      "ext": ".cbl"
+     }
+    ],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [
+   0.9,
+   0.8,
+   0.7
+  ],
+  "ranks": [
+   1,
+   2,
+   3
+  ]
+ },
+ "events": [
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "http",
+   "http://ollama-fake.test:11434/v1/embeddings",
+   {
+    "model": "bge-m3",
+    "input": [
+     "TAX-RATE"
+    ],
+    "encoding_format": "base64"
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "bm25",
+   {
+    "size": 45,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ],
+      "filter": []
+     }
+    },
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "knn",
+   {
+    "size": 45,
+    "query": {
+     "knn": {
+      "field": "embedding",
+      "query_vector": [
+       3,
+       -127,
+       2,
+       -101
+      ],
+      "k": 45,
+      "num_candidates": 225,
+      "filter": []
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "kw",
+   {
+    "size": 2,
+    "_source": false,
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    },
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "ids": {
+         "values": [
+          "h3",
+          "h4"
+         ]
+        }
+       }
+      ],
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "parent",
+   {
+    "size": 5000,
+    "_source": [
+     "chunk_id"
+    ],
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "term": {
+         "doc_id": "sysC/仕様書.docx"
+        }
+       },
+       {
+        "terms": {
+         "parent_id": [
+          "p1"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "http",
+   "http://ollama-fake.test:11434/v1/embeddings",
+   {
+    "model": "bge-m3",
+    "input": [
+     "TAX-RATE"
+    ],
+    "encoding_format": "base64"
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "knn",
+   {
+    "size": 45,
+    "knn": {
+     "field": "embedding",
+     "query_vector": [
+      3,
+      -127,
+      2,
+      -101
+     ],
+     "k": 45,
+     "num_candidates": 475,
+     "filter": []
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "parent",
+   {
+    "size": 5000,
+    "_source": [
+     "chunk_id"
+    ],
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "term": {
+         "doc_id": "sysC/仕様書.docx"
+        }
+       },
+       {
+        "terms": {
+         "parent_id": [
+          "p1"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "http",
+   "http://ollama-fake.test:11434/v1/embeddings",
+   {
+    "model": "bge-m3",
+    "input": [
+     "TAX-RATE"
+    ],
+    "encoding_format": "base64"
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "bm25",
+   {
+    "size": 45,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ],
+      "filter": [
+       {
+        "bool": {
+         "should": [
+          {
+           "terms": {
+            "identifier_values": [
+             "CALCFEE"
+            ]
+           }
+          },
+          {
+           "terms": {
+            "record_identity_values": [
+             "CALCFEE"
+            ]
+           }
+          }
+         ],
+         "minimum_should_match": 1
+        }
+       }
+      ]
+     }
+    },
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "knn",
+   {
+    "size": 45,
+    "query": {
+     "knn": {
+      "field": "embedding",
+      "query_vector": [
+       3,
+       -127,
+       2,
+       -101
+      ],
+      "k": 45,
+      "num_candidates": 225,
+      "filter": [
+       {
+        "bool": {
+         "should": [
+          {
+           "terms": {
+            "identifier_values": [
+             "CALCFEE"
+            ]
+           }
+          },
+          {
+           "terms": {
+            "record_identity_values": [
+             "CALCFEE"
+            ]
+           }
+          },
+          {
+           "terms": {
+            "row_group_identifier_values": [
+             "CALCFEE"
+            ]
+           }
+          }
+         ],
+         "minimum_should_match": 1
+        }
+       }
+      ]
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "kw",
+   {
+    "size": 2,
+    "_source": false,
+    "highlight": {
+     "fields": {
+      "text": {
+       "fragment_size": 240,
+       "number_of_fragments": 1
+      },
+      "labels": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      },
+      "region_context": {
+       "fragment_size": 120,
+       "number_of_fragments": 1
+      }
+     }
+    },
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "ids": {
+         "values": [
+          "h3",
+          "h4"
+         ]
+        }
+       }
+      ],
+      "must": [
+       {
+        "multi_match": {
+         "query": "TAX-RATE",
+         "type": "best_fields",
+         "tie_breaker": 0.1,
+         "fields": [
+          "text^1.0",
+          "labels^0.3",
+          "region_context^0.3"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "parent",
+   {
+    "size": 5000,
+    "_source": [
+     "chunk_id"
+    ],
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "term": {
+         "doc_id": "sysC/仕様書.docx"
+        }
+       },
+       {
+        "terms": {
+         "parent_id": [
+          "p1"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "exact",
+   {
+    "size": 45,
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "bool": {
+         "should": [
+          {
+           "terms": {
+            "identifier_values": [
+             "CALCFEE"
+            ]
+           }
+          },
+          {
+           "terms": {
+            "record_identity_values": [
+             "CALCFEE"
+            ]
+           }
+          }
+         ],
+         "minimum_should_match": 1
+        }
+       }
+      ],
+      "should": [
+       {
+        "terms": {
+         "record_identity_values": [
+          "CALCFEE"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/<IDX>/_mapping",
+   "mapping",
+   null
+  ],
+  [
+   "http",
+   "http://ollama-fake.test:11434/v1/embeddings",
+   {
+    "model": "bge-m3",
+    "input": [
+     "TAX-RATE"
+    ],
+    "encoding_format": "base64"
+   }
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "knn",
+   {
+    "size": 45,
+    "knn": {
+     "field": "embedding",
+     "query_vector": [
+      3,
+      -127,
+      2,
+      -101
+     ],
+     "k": 45,
+     "num_candidates": 475,
+     "filter": [
+      {
+       "bool": {
+        "should": [
+         {
+          "terms": {
+           "identifier_values": [
+            "CALCFEE"
+           ]
+          }
+         },
+         {
+          "terms": {
+           "record_identity_values": [
+            "CALCFEE"
+           ]
+          }
+         },
+         {
+          "terms": {
+           "row_group_identifier_values": [
+            "CALCFEE"
+           ]
+          }
+         }
+        ],
+        "minimum_should_match": 1
+       }
+      }
+     ]
+    }
+   }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/",
+   "ping",
+   null
+  ],
+  [
+   "es",
+   "POST",
+   "/<IDX>/_search",
+   "parent",
+   {
+    "size": 5000,
+    "_source": [
+     "chunk_id"
+    ],
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "term": {
+         "doc_id": "sysC/仕様書.docx"
+        }
+       },
+       {
+        "terms": {
+         "parent_id": [
+          "p1"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   }
+  ]
+ ],
+ "logs": []
+}

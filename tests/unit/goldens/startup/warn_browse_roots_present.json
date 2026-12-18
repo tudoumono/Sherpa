@@ -1,0 +1,34 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": [],
+ "tree_before": [
+  [
+   "roots",
+   "dir"
+  ],
+  [
+   "roots/one",
+   "dir"
+  ]
+ ],
+ "tree_after": [
+  [
+   "roots",
+   "dir"
+  ],
+  [
+   "roots/one",
+   "dir"
+  ]
+ ]
+}

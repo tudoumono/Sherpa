@@ -102,9 +102,7 @@ def test_activity_priority_over_legacy_including_failed_turn():
     m = turn_metrics.metrics_from_answer(answer)
     assert (m["input_tokens"], m["output_tokens"]) == (115, 23)     # usage=0 でも activity の実消費
     assert (m["parent_input_tokens"], m["parent_output_tokens"]) == (100, 20)
-    assert (m["child_input_tokens"], m["child_output_tokens"]) == (15, 3)
-    assert m["children_detected"] == 1 and m["children_usage_found"] == 1
-    assert m["children_usage_missing"] is None   # activity だけでは欠落数は分からない
+    assert "child_input_tokens" not in m and "children_detected" not in m   # 古い記録の子の内訳は書かない
     assert m["tool_calls_total"] == 5 and m["tool_result_bytes_total"] == 1734   # parent+child 合算
     assert m["api_rounds_total"] == 2 and m["compactions_total"] == 1
     assert m["app_version"] == "v-test+abc123"
@@ -126,7 +124,6 @@ def test_legacy_fallback_and_null_vs_zero_rules():
     m = turn_metrics.metrics_from_answer(usage_only)
     assert m["provider"] == "openai" and m["depth_profile"] == "standard" and m["reasoning"] == "medium"
     assert (m["input_tokens"], m["parent_input_tokens"]) == (100, 100)   # breakdown が無ければ usage=parent
-    assert m["child_input_tokens"] is None and m["children_detected"] is None
     assert m["app_version"] is None and m["activity_json"] is None
     assert m["tool_calls_total"] is None and m["api_rounds_total"] is None
 
@@ -142,8 +139,7 @@ def test_legacy_fallback_and_null_vs_zero_rules():
                                  "output_tokens": 4, "reasoning_output_tokens": 1},
     }
     m2 = turn_metrics.metrics_from_answer(breakdown_answer)
-    assert (m2["parent_input_tokens"], m2["child_input_tokens"]) == (100, 30)
-    assert (m2["children_detected"], m2["children_usage_found"], m2["children_usage_missing"]) == (3, 2, 1)
+    assert (m2["input_tokens"], m2["parent_input_tokens"]) == (130, 100)
 
     m3 = turn_metrics.metrics_from_answer({"limits": {"tool_result_clipped": 3, "total_budget_hit": True}})
     assert m3["tool_result_clipped"] == 3 and m3["context_compactions"] == 0
@@ -151,17 +147,17 @@ def test_legacy_fallback_and_null_vs_zero_rules():
 
     m4 = turn_metrics.metrics_from_answer({})
     for f in ("tool_result_clipped", "context_compactions", "search_truncated",
-             "auto_continues", "duplicate_tool_call",
+             "auto_continues", "repeated_tool_call",
              "total_budget_hit", "synthesis_truncated", "depth_escalated",
              "backend_unavailable_fulltext", "backend_unavailable_graph",
              "graph_reingest_required", "tool_calls_exhausted"):
         assert m4[f] is None, f   # limits 区画自体が無い→全項目 NULL
-    assert m4["input_tokens"] is None and m4["parent_input_tokens"] is None and m4["child_input_tokens"] is None
+    assert m4["input_tokens"] is None and m4["parent_input_tokens"] is None
     assert m4["mapping_source"] == "answer_only" and m4["activity_json"] is None
 
 
 def test_reads_match_usage_py_definitions():
-    """出典件数・主張の区分/理由コード・最終ゲートの不足コード・調査台帳は store/usage.py の
+    """出典件数・主張の区分/理由コード・最終ゲートの不足コード・調査台帳は store/usage_agg/ の
     既存の集計定義と同じ規則で読む（数え方がずれると新旧の集計値が食い違う）。"""
     assert turn_metrics.metrics_from_answer({"sources": []})["sources_count"] == 0
     assert turn_metrics.metrics_from_answer(
@@ -397,19 +393,6 @@ def test_usage_backfill_wrapper_reads_env_file(tmp_path):
     assert marker_host in (proc.stdout + proc.stderr)
 
 
-def test_cache_write_unknown_when_child_usage_missing():
-    """下調べ役の usage が 1 件でも取れていなければ、書き込み量の合計と下調べ役分は既知分だけで埋めず不明にする。"""
-    answer = {
-        "usage": {"provider": "codex", "model": "m", "input_tokens": 130, "cached_input_tokens": 12,
-                  "output_tokens": 24, "reasoning_output_tokens": 6, "cache_write_tokens": 7},
-        "codex_usage_children": {"found": 1, "missing": 1, "input_tokens": 30, "cached_input_tokens": 2,
-                                 "output_tokens": 4, "reasoning_output_tokens": 1, "cache_write_tokens": 3},
-    }
-    m = turn_metrics.metrics_from_answer(answer)
-    assert m["cache_write_tokens"] is None and m["child_cache_write_tokens"] is None
-    assert m["children_usage_missing"] == 1
-
-
 def test_call_stats_are_written_per_role_and_tool_and_old_answers_have_no_rows():
     """回答の call_stats が turn_call_stats（親/子/判定不能×道具）と turn_metrics.call_log_missing に入り、無い回答は行も欠けも持たない。"""
     _try_init()
@@ -443,3 +426,12 @@ def test_tool_use_opened_and_impact_columns_are_counts_and_old_answers_stay_null
     old = turn_metrics.metrics_from_answer({"lens": "qa", "sources": []})
     assert all(old[k] is None for k in ("tool_use_verdict", "tool_zero_nudged", "opened_docs_count",
                                         "opened_unknown", "impact_traced", "impact_counts"))
+
+
+def test_tool_calls_total_excludes_code_mode_exec_container():
+    """code_mode の exec は中の道具の入れ物。中の道具は別に数えるので合算に入れない（行ごとの集計 turn_tool_stats には残る）。"""
+    answer = {"usage": {"provider": "codex", "model": "m"}, "activity": _activity()}
+    answer["activity"]["agents"][0]["tools"]["exec"] = {"calls": 13, "bytes": 100, "max_bytes": 10}
+    m = turn_metrics.metrics_from_answer(answer)
+    assert m["tool_calls_total"] == 3
+    assert ("exec", 13) in [(r[2], r[3]) for r in turn_metrics._tool_stat_rows(answer["activity"]["agents"])]

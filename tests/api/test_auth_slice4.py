@@ -345,10 +345,10 @@ def test_settings_isolation_and_api_keys_not_returned(_personal_keys_allowed):
     _mk_user(u1, p1)
     _mk_user(u2, p2)
     c1, c2 = _login(u1, p1), _login(u2, p2)
-    r1 = c1.put("/settings", json={"agent": "simple", "openai_api_key": openai_key,
+    r1 = c1.put("/settings", json={"agent": "codex", "openai_api_key": openai_key,
                                    "gemini_api_key": gemini_key, "codex_model_provider": "ollama"})
     assert r1.status_code == 200, r1.text
-    r2 = c2.put("/settings", json={"agent": "simple", "codex_model_provider": "openai"})
+    r2 = c2.put("/settings", json={"agent": "codex", "codex_model_provider": "openai"})
     assert r2.status_code == 200, r2.text
 
     s1, s2 = c1.get("/settings"), c2.get("/settings")
@@ -416,7 +416,7 @@ def test_audit_rows_for_security_ops_and_secret_redaction(_personal_keys_allowed
     owner = _login(owner_uid, owner_pw)
     _change_pw(owner, owner_pw, owner_final_pw)
     settings = owner.put("/settings", json={"openai_api_key": openai_key, "gemini_api_key": gemini_key,
-                                            "agent": "simple"})
+                                            "agent": "codex"})
     assert settings.status_code == 200, settings.text
 
     cid = _new_conversation(owner_uid, sfx)

@@ -312,6 +312,18 @@
       <textarea id="rs-copy" rows="3" style="width:100%;box-sizing:border-box" placeholder="例: SystemA/COPYLIB"></textarea>
       <label for="rs-alias" style="display:block;font-weight:600;margin-top:10px">場所の別名（1 行に 1 つ・「別名 = 場所」の形）</label>
       <textarea id="rs-alias" rows="3" style="width:100%;box-sizing:border-box" placeholder="例: inc = SystemA/include"></textarea>
+      <details style="margin-top:10px">
+        <summary class="muted" style="font-size:var(--text-small);cursor:pointer">名前の対応（ふつうは書かなくてよい）</summary>
+        <div class="muted" style="font-size:var(--text-small);margin:4px 0">
+          書かなくても、見つからない名前は回答で「番号だけが違う近い名前」として出し、ソースを開いて確かめます。
+          名前の付け方の決まりがはっきり分かっているときだけ書いてください。</div>
+        <label for="rs-names" style="display:block;font-weight:600;margin-top:6px">名前の対応（1 行に 1 つ・「参照の名前 = 定義の名前」の形）</label>
+        <div class="muted" style="font-size:var(--text-small)">
+          プログラムの中で呼ぶ名前と、定義されている名前が決まった形でずれているとき、つなぎ方を書きます。
+          「*」は名前の一部（1 文字以上）を表し、両側に 1 つずつ使えます。大文字と小文字は区別しません。上の行から順に試します。<br>
+          右側には「?」（ちょうど 1 文字）も書けます。例: 「*00 = *0?」は、末尾 00 の名前を、末尾 0 とあと 1 文字の名前のソース全部へつなぎます。</div>
+        <textarea id="rs-names" rows="3" style="width:100%;box-sizing:border-box" placeholder="例: *0 = *1"></textarea>
+      </details>
       <div style="margin-top:8px"><button class="btn-primary mini" id="rs-save">設定を保存</button></div>
       <div class="note" id="rs-msg" role="status"></div>
       <div class="muted" style="font-size:var(--text-small);margin-top:8px">
@@ -324,8 +336,6 @@
       <div class="card-body">
       <div class="muted" style="font-size:var(--text-small);margin-bottom:8px">
         登録した資料フォルダが、期ごとにフォルダを分ける置き方の決まりに合っているかを確かめます。見るだけで、資料は変わりません。
-        次の取り込み直しの版で使う置き方の確認で、今の取り込みの動きは変わりません。
-        その版を入れるまで今のフォルダは動かさないでください（動かすと今の版で期をまたいでつながり、全部取り込み直しになります）。
         最後に取り込んだときの資料の名前で点検します。</div>
       <button class="btn-primary mini" id="chk-btn">点検する</button>
       <div id="chk-out" role="status" style="margin-top:10px"></div>
@@ -373,9 +383,13 @@
   </div>
 </div>
 
+<script src="ingest-prov-gaps.js"></script>
+<script src="ingest-resolve.js"></script>
 <script src="rules.js"></script>
 <script src="ingest-tabs.js"></script>
+<script src="ingest-ocr.js"></script>
 <script src="ingest.js"></script>
+<script src="ingest-status.js"></script>
 <script src="ingest-check.js"></script>
 </body>
 </html>

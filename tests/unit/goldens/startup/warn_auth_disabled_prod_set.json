@@ -1,0 +1,19 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [],
+ "logs": [
+  [
+   "ERROR",
+   "設定ミス: SHERPA_ENV=prod（本番）で SHERPA_AUTH_DISABLED が設定されていますが無視されます（本番プロファイルでは合成 admin の互換モードは常に無効です・env から削除してください）。"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

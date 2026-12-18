@@ -14,6 +14,8 @@ BUSY_ACTIONS = {name: {"allowed": False, "reason": "取り込み中のため、�
 ACCEPTED = "受け付けました。状況は取り込み状況でご確認ください。"
 _PREVIEW_URL = re.compile(r"/ingest/preview(\?|$)")   # 一覧の応答。`/ingest/preview/graph`（関係を確認）は含めない
 SCAN_PDF = "4期/02_設計/01_基本設計/スキャン図面.pdf"
+BASIC_DESIGN = "4期/02_設計/01_基本設計"
+SOURCE_DIR = "4期/03_開発/01_ソース"
 
 
 def _fulfill(route, body, status=200):
@@ -48,6 +50,14 @@ def _open_tab(page, name):
     expect(page.locator(f"#tab-{name}")).to_be_visible()
 
 
+def _open_folder(page, path):
+    """一覧で最上位から `path` までのフォルダを順に開く（一覧は選んだフォルダの直下だけを出す）。"""
+    page.locator('#tree [data-folder=""]').click()
+    parts = path.split("/")
+    for i in range(1, len(parts) + 1):
+        page.locator(f'#rows button[data-open-folder="{"/".join(parts[:i])}"]').click()
+
+
 def _pick_project_a(page):
     page.locator("#pickbtn").click()
     page.locator("#pbody [data-cd='/mnt/c']").click()
@@ -69,9 +79,8 @@ def _pick_project_a(page):
     ({"last_run_status": "failed", "last_run_warnings": ["unreadable_code_file"],
       "last_run_blocked": [{"doc": "PROG.cbl", "reason": "unreadable_code_file"}]},
      ["前回の取り込みは失敗しました", "PROG.cbl", "取り込みを停止しました"]),
-    ({"ingest_notices": [{"code": "walk_unreadable_dir", "count": 2}, {"code": "graph_source_oversize", "count": 1},
-                         {"code": "es_analyzer_fallback", "count": 1}]},
-     ["2 件のフォルダを開けず", "1 件のソース資料は大きすぎるため、資料どうしの関係に含めていません", "標準の方法で本文検索を作りました"]),
+    ({"ingest_notices": [{"code": "walk_unreadable_dir", "count": 2}, {"code": "graph_source_oversize", "count": 1}]},
+     ["2 件のフォルダを開けず", "1 件のソース資料は大きすぎるため、資料どうしの関係に含めていません"]),
 ], ids=["failed_and_generic_office_md", "analyzer_declined", "unreachable_breakdown", "unreadable_code_blocked",
         "silent_drops_noticed"])
 def test_status_summary_shows_run_failures_and_breakdowns(page, web_base_url, status, texts):
@@ -124,6 +133,7 @@ def test_ingest_new_redirects_to_merged_page(page, web_base_url):
     page.goto(f"{web_base_url}/ingest-new.html")
     page.wait_for_url("**/ingest.html")
     expect(page.locator("#list")).to_contain_text("4期更改")
+    _open_folder(page, BASIC_DESIGN)
     expect(page.locator("#rows")).to_contain_text("税計算仕様書.md")
 
 
@@ -306,8 +316,9 @@ def test_ingest_status_page_shows_loading_then_rows(page, web_base_url):
     expect(page.locator("#tree")).to_contain_text("読み込み中")
 
     _fulfill(pending["route"], PREVIEW)
-    expect(page.locator("#rows")).to_contain_text("税計算仕様書.md")
     expect(page.locator("#rows")).not_to_contain_text("読み込み中")
+    _open_folder(page, BASIC_DESIGN)
+    expect(page.locator("#rows")).to_contain_text("税計算仕様書.md")
 
 
 @pytest.mark.parametrize("registered", [False, True], ids=["no_world", "preview_failure"])
@@ -340,6 +351,7 @@ def test_ingest_documents_show_provenance_badges(page, web_base_url):
     """各文書に「どう読み取ったか」の平文バッジが出る。コード文書（branch=source）の行とプレビューの各項目には
     担当アナライザ「解析: <表示名>」を出し、資料（analyzer=None）には出さない。全文検索のヒットカードにも由来を出す。"""
     _open(page, web_base_url)
+    _open_folder(page, BASIC_DESIGN)
 
     rows = page.locator("#rows")
     expect(rows).to_contain_text("旧料金表.xls")
@@ -349,11 +361,14 @@ def test_ingest_documents_show_provenance_badges(page, web_base_url):
     expect(rows).to_contain_text("照合で差分あり")
     tip = rows.locator(".provbadge.warn").first
     expect(tip).to_have_attribute("title", "別の方法で読むと追加の内容が見つかりました。原本を確認してください")
+    doc_row = rows.locator("tr", has_text="税計算仕様書.md")
+    expect(doc_row).to_be_visible()
+    expect(doc_row).not_to_contain_text("解析:")
 
+    _open_folder(page, SOURCE_DIR)
     cobol_row = rows.locator("tr", has_text="TAXCALC.cbl")
     expect(cobol_row).to_contain_text("解析: COBOL")   # 内部名（cobol）でなく表示ラベル
     expect(cobol_row).not_to_contain_text("解析: cobol")
-    expect(rows.locator("tr", has_text="税計算仕様書.md")).not_to_contain_text("解析:")
 
     page.locator("#esq").fill("料金")
     page.locator("#esbtn").click()
@@ -384,11 +399,13 @@ def test_ingest_legacy_ocr_method_shows_backward_compat_badge(page, web_base_url
              "ext": ".pdf", "extraction_method": "ocr", "confidence": 0.4}]})
     page.reload()
 
-    expect(page.locator("#rows")).to_contain_text("スキャン図面.pdf")
-    expect(page.locator("#rows")).to_contain_text("画像から文字を読み取り（旧方式）")
-    row = page.locator("#rows tr", has_text="thing.dummy")
+    row = page.locator("#rows tr", has_text="thing.dummy")   # フォルダの外の資料は最上位に出る
     expect(row).to_contain_text("解析: dummylang")
     expect(row).not_to_contain_text("解析: ダミー言語")
+
+    _open_folder(page, BASIC_DESIGN)
+    expect(page.locator("#rows")).to_contain_text("スキャン図面.pdf")
+    expect(page.locator("#rows")).to_contain_text("画像から文字を読み取り（旧方式）")
 
     page.locator("#esq").fill("料金")
     page.locator("#esbtn").click()
@@ -493,7 +510,9 @@ def test_folder_tree_starts_collapsed_and_opens_on_click(page, web_base_url):
     doc = {**_doc("製品A/設計/詳細/画面.xlsx"), "folder": "製品A/設計/詳細"}
     _open(page, web_base_url, preview={**PREVIEW, "documents": [doc], "folders": []})
     tree = page.locator("#tree")
-    row = lambda name: tree.locator(".tnode", has_text=name)
+    def row(name):
+        return tree.locator(".tnode", has_text=name)
+
     expect(row("製品A")).to_have_count(1)
     expect(row("設計")).to_have_count(0)
 
@@ -673,7 +692,7 @@ def test_resolve_settings_save_confirms_and_shows_warning(page, web_base_url):
     page.locator("#rs-save").click()
     expect(page.locator("#rs-msg")).to_contain_text("取り込み直しています")
     expect(page.locator("#rs-msg")).to_contain_text("SystemA/COPYLIB")
-    assert records["resolve_settings_put"] == [{"copy_paths": ["SystemA/COPYLIB"], "path_aliases": {}}]
+    assert records["resolve_settings_put"] == [{"copy_paths": ["SystemA/COPYLIB"], "path_aliases": {}, "name_rules": []}]
 
 
 def test_unreflected_resolve_settings_stay_visible_after_reload(page, web_base_url):
@@ -684,7 +703,7 @@ def test_unreflected_resolve_settings_stay_visible_after_reload(page, web_base_u
 
 def test_folder_check_button_shows_three_levels_and_items(page, web_base_url):
     """「フォルダの置き方を点検」を押すと、3 段の件数と、合わない・注意を先にした項目の表が出る。"""
-    check = {"root": "ProjectA", "ledger_at": "2026-11-05T01:02:03+00:00", "not_counted": ["ビルドの設定は数えていない。"],
+    check = {"root": "ProjectA", "ledger_at": "2026-11-05T01:02:03+00:00", "not_counted": ["未解決の参照を読めなかったため、点検していない。"],
              "summary": {}, "items": [
                  {"rule": "決まり1", "result": "合う", "path": "", "what": "PJ は root の直下にある", "treatment": "そのまま使う", "fix": "",
                   "count": 2, "examples": [], "extra": {}},

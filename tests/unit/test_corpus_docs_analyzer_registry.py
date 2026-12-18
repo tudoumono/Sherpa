@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from sherpa import corpus_docs, worlds
-from sherpa.ingest import worker
+from sherpa.ingest import source_scan
 from sherpa.ingest.analyzers import registry
 from sherpa.ingest.analyzers._base import Analyzer, DefResult, RefResult
 from sherpa.ingest.analyzers.html import HtmlTemplateAnalyzer
@@ -343,7 +343,7 @@ def test_scan_report_document_count_matches_manifest_doctype_count_without_extra
     """`scan_report()` が算出する `document_count` は `manifest_doctype_count()` と同じ値になる
     （HTML の `accepts()` 上書きを含む manifest でも一致）。`scan_report` 自身のループが既に読んだ
     head を再利用するため、HTML ファイルの `_read_head` 呼び出しは1回だけに留まり、追加の
-    `worlds.world_dir` 呼び出し（per-file 再解決）も発生しない——`ingest/worker.py` の成功確定
+    `worlds.world_dir` 呼び出し（per-file 再解決）も発生しない——`ingest/runs/full_run.py` の成功確定
     経路がこの値をそのまま使い、`manifest_doctype_count()`（rel ごとに `documents.resolve`→
     `worlds.world_dir` を再解決する）を別途呼ばずに済む理由。"""
     monkeypatch.setattr(registry, "_ANALYZERS", (HtmlTemplateAnalyzer(),))
@@ -405,7 +405,7 @@ def test_manifest_doctype_count_from_root_matches_manifest_doctype_count_without
 # CODE-1b の有効/無効・並び替えのいずれかで構成が変われば、標準の「署名不一致→全再構築」経路で
 # 台帳・Neo4j・ES の branch（confirmed 判定）が自動的に作り直される。純粋な `config_signature()`
 # 自体の性質（拡張子/順序変化への反応）は `tests/unit/analyzers/test_registry.py` で検証する——
-# ここでは world 署名（`worker.world_signature_of_root`）への配線だけを確認する。
+# ここでは world 署名（`source_scan.world_signature_of_root`）への配線だけを確認する。
 # ===================================================================
 
 def test_world_signature_changes_when_analyzer_config_signature_changes(monkeypatch, tmp_path):
@@ -416,11 +416,11 @@ def test_world_signature_changes_when_analyzer_config_signature_changes(monkeypa
     (wd / "a.md").write_text("x", encoding="utf-8")
 
     monkeypatch.setattr(registry, "_ANALYZERS", (CobolAnalyzerStub := registry.known_analyzers()[0],))
-    sig_v1 = worker.world_signature_of_root(wd)
+    sig_v1 = source_scan.world_signature_of_root(wd)
 
     monkeypatch.setattr(registry, "_ANALYZERS", (CobolAnalyzerStub, _DummyLangAnalyzer()))
-    sig_v2 = worker.world_signature_of_root(wd)
+    sig_v2 = source_scan.world_signature_of_root(wd)
     assert sig_v2 != sig_v1
 
     monkeypatch.setattr(registry, "_ANALYZERS", (CobolAnalyzerStub,))
-    assert worker.world_signature_of_root(wd) == sig_v1, "同じ構成・同じ内容なら署名は再現する"
+    assert source_scan.world_signature_of_root(wd) == sig_v1, "同じ構成・同じ内容なら署名は再現する"

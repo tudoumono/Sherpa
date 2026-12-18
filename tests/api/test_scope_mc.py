@@ -9,9 +9,8 @@ import pytest
 from _world_setup import (OPS, S_DESIGN, S_OPS, S_SRC, SPEC, TAXCALC, TAXCPY,
                           TEST_WORLD_ID, ensure_v1)
 
-from sherpa import scope
+from sherpa import scope, scope_sel
 from sherpa.grep_tool import grep_search
-from sherpa.lens_service import run_qa
 
 V = TEST_WORLD_ID
 
@@ -25,7 +24,7 @@ def _compat_mode(monkeypatch):
 
 
 def _docs(query, **kw):
-    return {h["doc_id"] for h in grep_search(query, V, **kw)}
+    return {h["doc_id"] for h in grep_search(query, V, **{"scope_paths": scope.ALL, **kw})}  # 指定の無い呼び出しは全体（明示）
 
 
 def _skip(reason):
@@ -38,9 +37,9 @@ def _client(**kw):
     return TestClient(app, **kw)
 
 
-def _call(c, endpoint, *, knowledge=False, message="x", tools=None, **fields):
+def _call(c, endpoint, *, message="x", tools=None, **fields):
     """受付口（POST /chat/turns）を同じ入力で叩く。"""
-    body = {"message": message, "world": V, "knowledge": knowledge, **fields}
+    body = {"message": message, "world": V, "scope_all": True, **fields}
     if tools is not None:
         body["tools"] = tools
     return c.post(endpoint, json=body)
@@ -54,7 +53,8 @@ def test_in_scope_prefix_rules():
     assert scope.in_scope(SPEC, ["4期/02_設"]) is False          # 境界（部分セグメントは一致しない）
     assert scope.in_scope(TAXCALC, [S_DESIGN]) is False          # 別フォルダは外
     assert scope.in_scope(TAXCPY, [S_SRC]) is False              # 鏡: 共通の自動合流は無い（フォルダが真）
-    assert scope.in_scope(TAXCALC, []) is True                   # 空選択＝world 全体
+    assert scope.in_scope(TAXCALC, scope.ALL) is True            # 全体（明示）
+    assert scope.in_scope(TAXCALC, []) is False                  # 空選択は未選択＝共有資料を見ない
     assert scope.in_scope(TAXCALC, ["4期"]) is True              # 世代トップで全部入る
 
 
@@ -85,7 +85,8 @@ def test_filter_items_by_prefix_and_keeps_no_evidence():
     ]
     out = {i["name"] for i in scope.filter_items(items, [S_DESIGN])}
     assert out == {"spec", "structural", "bridge"}
-    assert len(scope.filter_items(items, [])) == 4              # 空選択は素通し
+    assert len(scope.filter_items(items, scope.ALL)) == 4       # 全体は素通し
+    assert scope.filter_items(items, []) == []                  # 未選択は何も返さない
 
 
 def test_filter_items_prunes_evidence_to_scope():
@@ -125,12 +126,6 @@ def test_normalize_scope_paths():
     assert scope.normalize_scope_paths([" a/b ", "a/b", "", "/a/b/"]) == ["a/b"]
 
 
-def test_qa_scoped_citations_within_scope():
-    full = {c["doc_id"] for c in run_qa("TAX-RATE", V)["citations"]}
-    scoped = {c["doc_id"] for c in run_qa("TAX-RATE", V, scope_paths=[S_DESIGN])["citations"]}
-    assert scoped == {SPEC} and scoped < full
-
-
 def test_scopes_endpoint():
     try:
         r = _client().get("/scopes", params={"world": V})
@@ -142,7 +137,7 @@ def test_scopes_endpoint():
 
 def test_api_rejects_unknown_scope():
     try:
-        r = _call(_client(), "/chat/turns", knowledge=True, scope_paths=["存在しない/フォルダ"])
+        r = _call(_client(), "/chat/turns", scope_all=False, scope_paths=["存在しない/フォルダ"])
     except Exception as e:
         return _skip(f"infra down: {e}")
     assert r.status_code == 422
@@ -210,7 +205,7 @@ def test_explicit_on_unavailable_tool_is_422_with_tool_name(monkeypatch, endpoin
     from sherpa import agentic_search
     ensure_v1()
     monkeypatch.setattr(agentic_search, "tool_availability", lambda: _unavailable(graph=False))
-    r = _call(_client(), endpoint, knowledge=True, tools={"graph": True})
+    r = _call(_client(), endpoint, tools={"graph": True})
     assert r.status_code == 422
     assert "graph" in r.json()["detail"]
 
@@ -220,7 +215,7 @@ def test_omitted_or_off_tool_silently_uses_available_only(monkeypatch):
     from sherpa import agentic_search
     ensure_v1()
     monkeypatch.setattr(agentic_search, "tool_availability", lambda: _unavailable(graph=False))
-    r = _call(_client(), "/chat/turns", knowledge=True, message="消費税率とは？", tools={"graph": False})
+    r = _call(_client(), "/chat/turns", message="消費税率とは？", tools={"graph": False})
     assert r.status_code != 422
 
 
@@ -236,7 +231,7 @@ def test_tool_availability_snapshot_computed_exactly_once_per_request(monkeypatc
         return {"grep": True, "fulltext": True, "graph": True}
 
     monkeypatch.setattr(agentic_search, "tool_availability", _fake)
-    r = _call(_client(), endpoint, knowledge=True, message="消費税率とは？")
+    r = _call(_client(), endpoint, message="消費税率とは？")
     assert r.status_code != 422
     assert len(calls) == 1
 
@@ -247,7 +242,7 @@ def _spy_target_check_then_availability(monkeypatch):
     from sherpa import agentic_search
     from sherpa.routers import chat as chat_router_mod
     order: list = []
-    calls = {"get_provider": 0}
+    calls = {"get_provider": 0, "settings": None, "sys_settings": None}
 
     class _FakeProvider:
         def _agentic_target_check(self) -> None:
@@ -257,6 +252,7 @@ def _spy_target_check_then_availability(monkeypatch):
 
     def _fake_get_provider(settings, system_settings=None):
         calls["get_provider"] += 1
+        calls["settings"], calls["sys_settings"] = settings, system_settings
         return provider_obj
 
     def _fake_tool_availability():
@@ -269,13 +265,14 @@ def _spy_target_check_then_availability(monkeypatch):
 
 
 def _capture_execution_provider(monkeypatch, endpoint, captured):
-    """実行本体（_turn_run_fn）が受け取る provider を捕まえる。"""
+    """実行本体（_turn_run_fn）が受け取る provider と設定の写しを捕まえる。"""
+    from sherpa import chat_run
     from sherpa import chat_turns as chat_turns_mod
-    from sherpa.routers import chat as chat_router_mod
 
-    # start_turn も差し替え、背景スレッドは起動しない（受付→_turn_run_fn の同一性だけを見る）
+    # start_turn も差し替え、背景スレッドは起動しない（実行の本体を組み立てるところまでを見る）
     def _fake_turn_run_fn(*args, **kwargs):
-        captured["provider"] = kwargs.get("provider")
+        captured.update(provider=kwargs.get("provider"), settings=kwargs.get("settings"),
+                        sys_settings=kwargs.get("sys_settings"))
         return lambda conversation_id: (lambda stop_event, emit: None)
 
     class _Rec:
@@ -283,26 +280,30 @@ def _capture_execution_provider(monkeypatch, endpoint, captured):
             self.turn_id = turn_id
             self.conversation_id = conversation_id
 
-    def _fake_start_turn(uid, conversation_factory, run_fn_factory, known_conversation_id=None, scope_paths=None):
-        return _Rec(turn_id="fake-turn-id", conversation_id=conversation_factory())
+    def _fake_start_turn(uid, conversation_factory, request, known_conversation_id=None, scope_paths=None, scope_all=False):
+        conversation_id = conversation_factory()
+        chat_run.run_fn_factory_from_request(request)(conversation_id)   # 取り出したワーカーと同じ組み立て
+        return _Rec(turn_id="fake-turn-id", conversation_id=conversation_id)
 
-    monkeypatch.setattr(chat_router_mod, "_turn_run_fn", _fake_turn_run_fn)
+    monkeypatch.setattr(chat_run, "_turn_run_fn", _fake_turn_run_fn)
     monkeypatch.setattr(chat_turns_mod, "start_turn", _fake_start_turn)
 
 
 @pytest.mark.parametrize("endpoint", ENDPOINTS)
 def test_single_provider_snapshot_is_shared_with_execution(monkeypatch, endpoint):
-    """Provider は受付で一度だけ組み立て、`_agentic_target_check`→`tool_availability` の順で呼び、
-    実行本体へ同一インスタンスを渡す（受付と実行で別々に組むと admin 保存を挟んで新旧混在し得る）。"""
+    """Provider は受付で一度だけ組み立て、`_agentic_target_check`→`tool_availability` の順で呼ぶ。
+    実行本体へは Provider を渡さず（実行の側で作り直す）、受付と同じ設定の写しを渡す（受付と実行で別々に読むと admin 保存を挟んで新旧混在し得る）。"""
     ensure_v1()
     provider_obj, order, calls = _spy_target_check_then_availability(monkeypatch)
     captured: dict = {}
     _capture_execution_provider(monkeypatch, endpoint, captured)
-    r = _call(_client(), endpoint, knowledge=True, message="消費税率とは？")
+    r = _call(_client(), endpoint, message="消費税率とは？")
     assert r.status_code == 200
     assert calls["get_provider"] == 1
     assert order == ["target_check", "tool_availability"]
-    assert captured["provider"] is provider_obj
+    assert captured["provider"] is None
+    assert captured["settings"] == calls["settings"]
+    assert captured["sys_settings"] == calls["sys_settings"]
 
 
 class _TargetCheckRejectingProvider:
@@ -321,7 +322,7 @@ def test_target_check_rejection_is_422_json_not_500(monkeypatch, endpoint):
     ensure_v1()
     monkeypatch.setattr(chat_router_mod, "get_provider",
                         lambda settings, **kw: _TargetCheckRejectingProvider())
-    r = _call(_client(), endpoint, knowledge=True)
+    r = _call(_client(), endpoint)
     assert r.status_code == 422
     assert r.headers["content-type"].startswith("application/json")
     detail = r.json()["detail"]
@@ -347,18 +348,18 @@ def test_chat_settings_read_failure_propagates_as_500_not_swallowed(monkeypatch)
         return orig_get_settings(uid)
 
     monkeypatch.setattr(store, "get_settings", _fails_once_then_recovers)
-    r = _call(_client(raise_server_exceptions=False), "/chat/turns", knowledge=True)
+    r = _call(_client(raise_server_exceptions=False), "/chat/turns")
     assert r.status_code == 500
     assert calls["n"] == 1
 
 
-def test_impact_scoped_narrows():
-    """範囲を絞ると影響件数は増えない（要 Neo4j+PG）。"""
+def test_impact_scope_is_recorded_in_answer():
+    """範囲の指定が答えの `scope` に残る（影響件数が範囲で絞られることは `tests/integration/test_impact_service.py::test_scope_bounds_impact`）。"""
     from sherpa import chat_service
-    from sherpa.deps import neo4j_session
+    from sherpa.runtime_deps import neo4j_session
 
     def _answer(s, **kw):
-        for ev in chat_service.stream_message(s, "TAX-RATE を変えたい。影響は？", V, knowledge=True,
+        for ev in chat_service.stream_message(s, "TAX-RATE を変えたい。影響は？", V,
                                               user_id="admin", **kw):
             if ev.get("type") == "answer":
                 return ev["message"]["answer"]
@@ -367,16 +368,14 @@ def test_impact_scoped_narrows():
     try:
         ensure_v1()
         with neo4j_session() as s:
-            f = _answer(s)
+            f = _answer(s, scope_paths=scope_sel.ALL)
             if f is None:
                 return _skip("infra down (Neo4j/PG 未起動)")
             ans = _answer(s, scope_paths=[S_DESIGN])
     except Exception as e:
         return _skip(f"infra down: {e}")
     assert ans is not None
-    ft = f["summary"]["total"]
-    s_total = ans["summary"]["total"]
-    assert ft >= 1 and s_total <= ft
+    assert f.get("scope", {}).get("source") == "all"
     assert ans.get("scope", {}).get("scope_paths") == [S_DESIGN]
     assert ans["scope"]["source"] == "explicit"
     assert all(scope.in_scope(src["doc_id"], [S_DESIGN]) for src in ans["sources"])

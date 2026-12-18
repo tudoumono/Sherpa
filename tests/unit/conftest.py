@@ -106,7 +106,7 @@ def _hermetic_conversation_alive(monkeypatch):
 @pytest.fixture(autouse=True)
 def _reset_tools_availability_cache():
     """SC-6e: `agentic_search.tool_availability()` の process-local TTL キャッシュを各テスト開始前に
-    リセットする——多数のテストが `es_index.available`/`agentic_search._graph_available` を
+    リセットする——多数のテストが `es.base.available`/`agentic_search._graph_available` を
     monkeypatch して異なる可用性を検証するため、前のテストが書いたキャッシュ値を次のテストへ
     持ち越さない（`sherpa/health.py::snapshot` の `_cache` と同じ流儀・`tests/unit/test_health.py`
     参照）。キャッシュの TTL/force 挙動そのものを検証するテストは本体で直接
@@ -114,3 +114,43 @@ def _reset_tools_availability_cache():
     """
     from sherpa import agentic_search
     agentic_search._tools_availability_cache = {"at": 0.0, "data": None}
+
+
+@pytest.fixture(autouse=True)
+def _ocr_memgate_off_by_default(monkeypatch):
+    """OCR ワーカーの空きメモリの確かめ（`SHERPA_OCR_MIN_FREE_MB`）は、試験機の空きに左右されないよう既定で切る。確かめる試験は本体で値を足す。"""
+    monkeypatch.setenv("SHERPA_OCR_MIN_FREE_MB", "0")
+
+
+@pytest.fixture(autouse=True)
+def _mcp_scope_all_by_default(monkeypatch):
+    """道具のサーバーの文脈の範囲は、環境変数が無いと未選択（共有資料を見ない）。道具の動きを見る試験は全体（`SHERPA_MCP_SCOPE_ALL=1`）で動かす。
+    範囲の指定や未選択を見る試験は、本体で `SHERPA_MCP_SCOPE_ALL` を外す（autouse は本体より先に適用される）。"""
+    monkeypatch.setenv("SHERPA_MCP_SCOPE_ALL", "1")
+
+
+@pytest.fixture(scope="session")
+def _mcp_keys_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("mcp-keys")
+
+
+@pytest.fixture
+def real_mcp_window():
+    """本物の窓口・鍵の台帳を確かめる試験の印（`pytestmark = pytest.mark.usefixtures("real_mcp_window")`）。共通の偽物を当てない。"""
+
+
+@pytest.fixture(autouse=True)
+def _fake_mcp_window(request, monkeypatch, _mcp_keys_dir):
+    """道具のサーバーの窓口の境界（応答の確かめ・閉じる口・鍵の発行と無効化）を既定で偽物にする（`tests/_mcp_window_fake.py`）。
+    本物の窓口・鍵の台帳を確かめる試験は `real_mcp_window` を使って外す。"""
+    if "real_mcp_window" in request.fixturenames:
+        return
+    import _mcp_window_fake
+    _mcp_window_fake.install(monkeypatch.setattr, _mcp_keys_dir)
+
+
+@pytest.fixture
+def all_reader_kinds(monkeypatch):
+    """文書台帳に Excel・Word・PowerPoint・PDF がある資料フォルダにする（原本の読取の道具が全部出る）。"""
+    from sherpa import store
+    monkeypatch.setattr(store, "list_document_names", lambda world: ["k/a.xlsx", "k/a.docx", "k/a.pptx", "k/a.pdf"])

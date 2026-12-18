@@ -4,13 +4,14 @@ import ast
 import hashlib
 import inspect
 import json
+import sys
 import textwrap
 from pathlib import Path
 from unittest import mock
 
 import yaml
 
-from sherpa.ingest import ai_observation, evidence_ir as IR, observation_render, ocr_router, ocr_worker
+from sherpa.ingest import ai_observation, evidence_ir as IR, ocr_router, ocr_engine, ocr_text, ocr_worker
 from sherpa.store import db as store_db
 
 
@@ -42,10 +43,23 @@ OCR_BOUND_FULL_FILES = (
     "constraints-ocr.txt",
     "docker/ocr-models.lock.json",
     "sherpa/ingest/ai_observation.py",
+    "sherpa/ingest/ocr_errors.py",
+    "sherpa/ingest/ocr_image.py",
+    "sherpa/ingest/ocr_memgate.py",
+    "sherpa/ingest/mem_free.py",
+    "sherpa/ingest/ocr_settings.py",
     "sherpa/ingest/ocr_worker.py",
+    "sherpa/ingest/ocr_engine.py",
+    "sherpa/ingest/ocr_input.py",
+    "sherpa/ingest/ocr_workdir.py",
     "sherpa/ingest/ocr_router.py",
-    "sherpa/ingest/observation_render.py",
+    "sherpa/ingest/ocr_publish.py",
+    "sherpa/ingest/ocr_tidy.py",
     "sherpa/store/ocr_jobs.py",
+    "sherpa/store/ocr_refresh_runs.py",
+    "sherpa/store/ocr_documents.py",
+    "sherpa/ingest/ocr_location.py",
+    "sherpa/ingest/ocr_text.py",
 )
 
 
@@ -73,7 +87,7 @@ _DB_OCR_RELEVANT_CALLABLES = (
     "_close_pg_pool_best_effort", "PooledConnectionReleasedError", "_PooledConnection", "_connect",
     "_ensure", "init_schema",
 )
-_DB_OCR_SCHEMA_MARKERS = ("ocr_jobs", "ocr_refresh_runs", "ocr_result_cache", "ocr_worker_heartbeats")
+_DB_OCR_SCHEMA_MARKERS = ("ocr_jobs", "ocr_documents", "ocr_refresh_runs", "ocr_result_cache", "ocr_worker_heartbeats")
 
 
 def _db_ocr_relevant_source() -> str:
@@ -82,7 +96,7 @@ def _db_ocr_relevant_source() -> str:
     for name in _DB_OCR_RELEVANT_CALLABLES:
         tree = ast.parse(textwrap.dedent(inspect.getsource(getattr(store_db, name))))
         _strip_docstrings(tree)
-        parts.append(ast.dump(tree))
+        parts.append(_dump(tree))
     schema_subset = [stmt for stmt in store_db._SCHEMA
                      if any(marker in stmt for marker in _DB_OCR_SCHEMA_MARKERS)]
     parts.append("\n".join(schema_subset))
@@ -93,6 +107,11 @@ def _ocr_worker_compose_subtree(compose: dict) -> dict:
     worker = compose["services"]["ocr-worker"]
     networks = {name: compose["networks"][name] for name in worker.get("networks", [])}
     return {"services": {"ocr-worker": worker}, "networks": networks}
+
+
+def _dump(tree: ast.AST) -> str:
+    """Python の版で変わらない AST の文字列（3.13 から既定で省かれる空の欄も出す）。"""
+    return ast.dump(tree, show_empty=True) if sys.version_info >= (3, 13) else ast.dump(tree)
 
 
 def _strip_docstrings(tree: ast.AST) -> None:
@@ -114,7 +133,7 @@ def _python_structural_hash(source: str, *, filename: str) -> str:
     """
     tree = ast.parse(source, filename=filename)
     _strip_docstrings(tree)
-    return hashlib.sha256(ast.dump(tree).encode("utf-8")).hexdigest()
+    return hashlib.sha256(_dump(tree).encode("utf-8")).hexdigest()
 
 
 def compute_ocr_implementation_binding(root: Path) -> dict[str, str]:
@@ -153,7 +172,7 @@ def compute_ocr_implementation_binding(root: Path) -> dict[str, str]:
 def test_e16_schema_and_fixed_profiles_are_public_contracts():
     assert ai_observation.AI_OBSERVATION_SCHEMA_VERSION == "ai-observation-set-v1alpha2"
     assert ocr_router.OCR_ROUTE_SCHEMA_VERSION == "ocr-route-manifest-v1"
-    assert ocr_router.OCR_ROUTER_PROFILE == "evidence-raster-router-v6"
+    assert ocr_router.OCR_ROUTER_PROFILE == "evidence-raster-router-v10"
     assert ocr_router.ocr_route_sig_value().startswith("sha256:")
     assert ocr_router.PAGE_RENDER_PROFILE == {
         "renderer": "pypdfium2",
@@ -163,12 +182,12 @@ def test_e16_schema_and_fixed_profiles_are_public_contracts():
         "format": "png",
         "alpha_background": "#FFFFFF",
     }
-    assert ocr_worker.PADDLE_CPU_PROFILE.paddleocr_version == "3.7.0"
-    assert ocr_worker.PADDLE_CPU_PROFILE.paddlepaddle_version == "3.3.0"
-    assert ocr_worker.PADDLE_CPU_PROFILE.pypdfium2_version == "5.11.0"
-    assert ocr_worker.PADDLE_CPU_PROFILE.pillow_version == "12.3.0"
-    assert ocr_worker.PADDLE_CPU_PROFILE.enable_mkldnn is False
-    assert ocr_worker.PADDLE_CPU_PROFILE.runtime_model_download is False
+    assert ocr_engine.PADDLE_CPU_PROFILE.paddleocr_version == "3.7.0"
+    assert ocr_engine.PADDLE_CPU_PROFILE.paddlepaddle_version == "3.3.0"
+    assert ocr_engine.PADDLE_CPU_PROFILE.pypdfium2_version == "5.11.0"
+    assert ocr_engine.PADDLE_CPU_PROFILE.pillow_version == "12.3.0"
+    assert ocr_engine.PADDLE_CPU_PROFILE.enable_mkldnn is False
+    assert ocr_engine.PADDLE_CPU_PROFILE.runtime_model_download is False
 
 
 def test_core_requirements_do_not_install_paddle_and_worker_requirements_are_pinned():
@@ -187,10 +206,12 @@ def test_core_requirements_do_not_install_paddle_and_worker_requirements_are_pin
     model_lock = json.loads((ROOT / "docker/ocr-models.lock.json").read_text(encoding="utf-8"))
     locked = {item["name"]: item["tree_sha256"] for item in model_lock["models"]}
     assert locked == {
-        ocr_worker.PADDLE_CPU_PROFILE.detection_model:
-            ocr_worker.PADDLE_CPU_PROFILE.detection_model_tree_sha256,
-        ocr_worker.PADDLE_CPU_PROFILE.recognition_model:
-            ocr_worker.PADDLE_CPU_PROFILE.recognition_model_tree_sha256,
+        name: sha
+        for model_set in ocr_worker.OCR_MODEL_SETS.values()
+        for name, sha in (
+            (model_set.detection, model_set.detection_tree_sha256),
+            (model_set.recognition, model_set.recognition_tree_sha256),
+        )
     }
     assert model_lock["runtime_download_allowed"] is False
 
@@ -232,7 +253,7 @@ def test_fixed_compose_measurement_is_bound_to_current_worker_implementation():
         ROOT / "fixtures/eval/ocr_ja/measurements/2026-09-03-compose-profile-summary.json"
     ).read_text(encoding="utf-8"))
     assert measurement["production_data_used"] is False
-    assert measurement["implementation"]["engine_profile_hash"] == ocr_worker.profile_hash()
+    assert measurement["implementation"]["engine_profile_hash"] == ocr_engine.profile_hash()
     assert measurement["implementation"]["ocr_router_profile"] == ocr_router.OCR_ROUTER_PROFILE
     expected_files = compute_ocr_implementation_binding(ROOT)
     for relative, expected in expected_files.items():
@@ -255,9 +276,9 @@ def test_route_manifest_does_not_create_generation_id_digest_cycle():
     assert "source_rel_path" in fields
 
 
-def test_observation_artifact_names_are_separate_from_canonical_rag():
-    assert observation_render.OBSERVATION_POINTER_NAME == "md-observations.current.json"
-    assert observation_render.OBSERVATION_POINTER_SCHEMA == "sherpa-observation-pointer-v1"
+def test_ocr_text_artifact_names_are_separate_from_canonical_rag():
+    assert ocr_text.TREE_NAME == "ocr-text"
+    assert ocr_text.SUFFIX == ".ocr.md"
 
 
 def test_db_ocr_relevant_source_ignores_unrelated_schema_changes():
@@ -291,56 +312,28 @@ def test_db_ocr_relevant_source_reacts_to_world_lock_body_changes():
         assert _db_ocr_relevant_source() != baseline
 
 
-def test_publish_snapshot_stream_only_persists_observation_set_jsonl(tmp_path):
-    """撤去の実効性確認: 実際に1件publishしても、生成generationには Observation Set 本体と
-    世代manifestだけが残り、`.rag_observations.md`/`.rag_observation_chunks.jsonl` は出ない。"""
-    source = IR.EvidenceSource(file_type="xlsx", content_hash="sha256:" + "11" * 32)
-    locator = IR.Locator(part="xl/drawings/drawing1.xml", sheet="対象")
-    coverage_id = IR.make_coverage_id("element", "picture", locator)
-    coverage = IR.CoverageItem(
-        coverage_id=coverage_id, scope="element", detected_kind="picture",
-        locator=locator, status="metadata_only",
-        content_basis="pixel_only", reason_code="image_content_uninterpreted",
-        parser_id="test", detail={},
-    )
-    element = IR.EvidenceElement(
-        element_id="pic1", type="picture", parent_id=None, order=1, value=None,
-        locator=locator, coverage_id=coverage_id, extension={"asset_sha256": "sha256:" + "22" * 32},
-    )
-    ir = IR.EvidenceIR(
-        schema_version=IR.EVIDENCE_IR_SCHEMA_VERSION, parser_profile=IR.EVIDENCE_PARSER_PROFILE,
-        source=source, elements=[element], coverage=[coverage],
-    )
-    generation = "a" * 64
-    observation_set = ai_observation.build(
-        ir=ir, provider="paddleocr", model="m1", execution_mode="local",
-        prompt_schema_version="v1", preprocessing_profile="p1",
-        raw_response="text", canonical_generation_id=generation,
-        inputs=[{"input_id": "in1", "target_evidence_id": "pic1", "asset_sha256": "sha256:" + "22" * 32,
-                "media_type": "image/png", "input_kind": "asset"}],
-        observations=[{"input_id": "in1", "kind": "ocr_text", "text": "OCR済み文字", "confidence": 0.9,
-                       "searchable": True, "use_for_answer": True}],
-    )
-    record = observation_render.ObservationRecord(
-        source_rel_path="sub/design.xlsx", ir=ir, observation_set=observation_set,
-    )
-    result = observation_render.publish_snapshot_stream(
-        tmp_path, canonical_generation_id=generation, records=[record],
-        canonical_is_current=lambda: True,
-    )
-    assert result["status"] == "published"
-    active = observation_render.active_observation_dir(tmp_path, canonical_generation_id=generation)
-    assert active is not None
-    files = {path.name for path in active.rglob("*") if path.is_file()}
-    assert files == {observation_render.OBSERVATION_GENERATION_MANIFEST, "design.xlsx.ai_observations.jsonl"}
+def test_published_text_is_the_only_file_in_the_ocr_text_tree(tmp_path):
+    """文書を 1 件公開しても、平文の木にはその文書の平文だけが残り、Observation Set の JSONL や rag の形の観測は出ない。"""
+    route = {"route_input_id": "in1", "input_kind": "asset", "asset_sha256": "sha256:" + "22" * 32, "asset_rel_path": "a.png"}
+    payload = {"inputs": [{"asset_sha256": "sha256:" + "22" * 32}], "observations": [{"text": "OCR済み文字", "searchable": True}]}
+    rows = [{"route_input": route, "result_payload": payload, "result_observation_set_hash": "sha256:" + "33" * 32}]
+    tree = ocr_text.tree_dir(tmp_path)
+    ocr_text.write(tree, "sub/design.xlsx", ocr_text.render(
+        "sub/design.xlsx", source_content_hash="sha256:" + "11" * 32, published_hash=ocr_text.publication_hash(rows),
+        engine_profile_hash="sha256:" + "44" * 32, rows=rows))
+    assert {item.name for item in tree.rglob("*") if item.is_file()} == {"design.xlsx.ocr.md"}
 
 
-def test_database_contract_has_lease_token_generation_binding_and_world_cache():
+def test_database_contract_has_lease_token_document_binding_and_world_cache():
     ddl = "\n".join(store_db._SCHEMA)
     assert "CREATE TABLE IF NOT EXISTS ocr_jobs" in ddl
     assert "lease_token TEXT" in ddl
-    assert "canonical_generation_id TEXT NOT NULL" in ddl
-    assert "UNIQUE (world, canonical_generation_id, route_input_id, engine_profile_hash)" in ddl
+    assert (
+        "CREATE UNIQUE INDEX IF NOT EXISTS ocr_jobs_dispatch_key "
+        "ON ocr_jobs(world, source_rel_path, source_content_hash, route_input_id, engine_profile_hash)"
+    ) in ddl
+    assert "CREATE TABLE IF NOT EXISTS ocr_documents" in ddl
+    assert "PRIMARY KEY (world, source_rel_path)" in ddl
     assert "CREATE TABLE IF NOT EXISTS ocr_result_cache" in ddl
     assert "PRIMARY KEY (world, input_fingerprint, engine_profile_hash)" in ddl
     assert "CREATE TABLE IF NOT EXISTS ocr_worker_heartbeats" in ddl

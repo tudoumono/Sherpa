@@ -147,6 +147,24 @@ def write_text_atomic(path, text: str) -> Path:
     return p
 
 
+def write_text_atomic_durable(path, text: str) -> Path:
+    """テキストをアトミックに書く（一時ファイルへ書いて fsync→`os.replace`・改行は変換しない）。
+    守ること: 失敗はどの例外でも一時ファイルを消して投げ直す。"""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f"{target.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    try:
+        with temporary.open("w", encoding="utf-8", newline="") as stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return target
+
+
 def write_bytes_atomic(path, data: bytes, *, durable: bool = False) -> Path:
     """バイト列をアトミックに書く（新しい一時ファイルへ書いて差し替える＝ハードリンクで共有された元ファイルの中身は変わらない）。
 

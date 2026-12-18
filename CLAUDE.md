@@ -89,7 +89,7 @@
   変わった前提を書いて次スライスを再考。
 - 敵対 RV の前提3点（閉域LAN・最大20人・単一worker）・指摘の3分類（契約違反/データ破壊/セキュリティ＝採用・
   エッジは受容記録が既定・改善案は却下）。
-- テスト規範（要約）: 新規は実害の再現に限る・モックは外部境界だけ・単体テスト全件は壁時計上限あり。
+- テスト規範（要約）: 新規は実害の再現に限る・モックは外部境界だけ・単体・契約テスト（印 `slow` 以外の全件）は壁時計上限あり・1 秒以上かかるテスト関数は印 `slow`。
   是正ごとは関係する試験だけ（`make gate-slice`）、全件は RV クローズ後の最終コミットで1回。
 - 2エージェント同一チェックアウト禁止＝**worktree 分離**。Agent の worktree は `origin/main` 基点＝`make hooks`
   の post-checkout でローカル main へ揃える（レーン指示でも `git merge-base main HEAD` を確認）。詳細は 20 を参照。
@@ -99,23 +99,30 @@
 - **取り込み/範囲/同一性の正典＝`docs/03-鏡モデル.md`**（登録ディレクトリ＝1つの資料フォルダ・範囲＝フォルダ prefix・同一性＝パス・即反映・
   「版」概念は撤去。登録フォルダの直下のフォルダ（トップフォルダ）＝システムの境界で、**構造リンクも言及エッジ
   （`DOCUMENTS via="mention"`・辞書突合で Document→コード）も同じトップフォルダの中だけで張る**＝`docs/05-グラフ語彙.md` §2/§5 参照）。
-  実装＝`ingest/world_graph.py`／`ingest/world_neo4j.py`／`worlds.py`／`scope.py`。
+  実装＝`ingest/graph/`（旧の入口 `ingest/world_graph.py` は試験のために残す）／`ingest/world_neo4j.py`／`worlds.py`／`scope.py`。
   **退役した概念・API（版ライフサイクル・旧 canonical_id の版修飾・auto-scope 推定/要確認(scope)・`versions`/`merge`/`neo4j_load`/`semantic`・
   検索接続前の並走chunk系統＝`search_render`/`chunker`/`status_semantics`・`.search_blocks.jsonl`/`.chunks.jsonl`・
-  OCR 観測の検索専用描画＝`observation_render.render`/`render_many`・`.rag_observations.md`/`.rag_observation_chunks.jsonl`
-  （O1 で rag.md へ統合済み・grep も観測ツリーを直接走査しない。`observation_render.py` 自体は
-  `.ai_observations.jsonl`＝`office_md._load_ocr_observation_sets` が読む Observation Set 本体の
-  永続化・世代管理として現役）・**rag/legacy 系統切替トグル**（`SHERPA_SEARCH_RAG_GREP`／
+  OCR 観測の検索専用描画＝`observation_render.render`/`render_many`・`.rag_observations.md`/`.rag_observation_chunks.jsonl`・
+  **OCR の反映の回（`runs/ocr_reflect.py`・`ingest_runs.op='ocr_reflect'`・`ocr_documents` の反映の欄）・OCR の先読み
+  （`ocr_prefetch`・`ocr_prefetch_jobs`）・OCR の結果の rag.md／初回の取り込みへの合流・OCR の `.ai_observations.jsonl`
+  （`observation_render.py` ごと）**（2026-12-13＝OCR は grep 専用の後追い。OCR の文字は DB の結果から作る grep 用の平文
+  `{observation_dir}/ocr-text/{rel}.ocr.md` にだけ入る）・**rag/legacy 系統切替トグル**（`SHERPA_SEARCH_RAG_GREP`／
   `SHERPA_SEARCH_RAG_ES`／`SHERPA_ES_PARENT_RETURN`・rag_chunks 破損時の per-file legacy 縮退は
   別契約のため対象外）・**`usage_metering`**（system_settings フィールド・env `SHERPA_USAGE_METERING`・
   `metering.enabled()`）・**`SHERPA_EXEC_EVENT_V2`**（v1 平坦ログへの退避分岐）・
   **`SHERPA_AGENTIC_EVIDENCE_VERIFY`**（機械検証の明示 OFF 退避口）
   （TOGGLE-RM・2026-09-03＝実益のない切替の概念ごと撤去・常時ON化）・
+  **調査の方式 B（`plan_gate`・Sherpa が final ごとに受理を決める計画書方式）と方式の切り替え `SHERPA_LEDGER_STYLE`・
+  評価専用の `SHERPA_LEDGER_GATE_DRYRUN`・注記 `target_unresolved`**（2026-11-06＝C-check に固定・A の JSON 台帳は素の Codex 等の道で残る）・
   **意味層 LLM 抽出（`graph_extract.extract_world`/l_extract）・`concept_propose`/`auto_bridge`/`concepts.json`・
   `REALIZES`・概念ラベル7種（`Parameter`/`BusinessRule`/`Function`/`Screen`/`Report`/`Standard`/`Incident`）と
   概念エッジ7種（`USES`/`REFERENCES`/`IMPLEMENTED_BY`/`PRODUCED_BY`/`CONFORMS_TO`/`RELATES_TO`/`REALIZES`）・
   確実/要確認判定（ノードの `extraction_method` による信頼度分岐・影響一覧のフィルタチップ/行バッジ）**
-  （GRAPH-SRC・2026-09-04＝ソース正典化で撤去・復活させない）は復活させない。**
+  （GRAPH-SRC・2026-09-04＝ソース正典化で撤去・復活させない）・
+  **意図分類の AI（依頼の仕分け・Tier2）＝`intent_llm`・使えるモデルの用途 `intent`・利用の記録の kind `intent` を書く処理（過去の行は残す）**
+  （2026-11-30＝曖昧な質問は確認カードに固定）・
+  **下調べ役と見直し役（`multi_agent`）・管理画面の下調べ役のモデル `codex_worker_model`・最大の見直しの回数 `max_review_rounds`**
+  （2026-12-16＝成功の記録が 0 件で撤去・起動の引数は常に `features.multi_agent=false`）は復活させない。**
 - **画面の最上位原則＝`docs/04-画面の原則.md`**（タスク起点・専門用語ゼロ・回答末尾に出典＝原本DL）。利用者UC（UC-1〜3）は全て
   **会話で依頼→会話に答え**（`docs/12-ユースケース.md`）＝チャットが主入口。初期 MVP・縦切りの経緯は内部リポの文書（非公開・履歴）。
 - **GraphRAG オントロジー＝`docs/05-グラフ語彙.md`**（網羅性優先＋経路を返す／クローズド語彙／決定的構造のみ事前計算・意味の解釈はクエリ時のエージェント）。影響分析の抽出・クエリはこれに従う。

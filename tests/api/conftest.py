@@ -38,11 +38,51 @@ os.environ.setdefault("SHERPA_USERS_DIR", tempfile.mkdtemp(prefix="sherpa_api_us
 os.environ["SHERPA_POWERSHELL_BIN"] = "/nonexistent/sherpa-no-powershell"
 
 
+# 回答のワーカーの動かし方（試験の側だけの切り替え）。既定は試験のプロセスのスレッド。
+# `SHERPA_TEST_ANSWER_WORKER=process` は、試験ごとに子プロセスのワーカー（`answer_worker.main`）を起こす（動きを固定した試験を別のプロセスの形で流す用）。
+_ANSWER_WORKER_MODE = os.environ.get("SHERPA_TEST_ANSWER_WORKER", "thread")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _answer_worker_loop():
+    """回答のワーカー（取り出しのループ）を、このプロセスのスレッドで 1 本動かす（受付が表に置いた依頼を実行する）。"""
+    if _ANSWER_WORKER_MODE == "process":
+        yield None
+        return
+    from _answer_loop import AnswerLoop
+    loop = AnswerLoop().start()
+    yield loop
+    loop.close()
+
+
+@pytest.fixture(autouse=True)
+def _answer_worker_process(request):
+    """`SHERPA_TEST_ANSWER_WORKER=process` のとき、試験ごとに回答のワーカーを子プロセスで起こす。
+    偽の Codex（`codex` fixture が PATH を足す）を子が継ぐよう、その fixture を先に用意してから起こす。"""
+    if _ANSWER_WORKER_MODE != "process":
+        yield None
+        return
+    from _answer_loop import spawn_worker, stop_worker
+    if "codex" in request.fixturenames:
+        request.getfixturevalue("codex")
+    proc = spawn_worker()
+    yield proc
+    stop_worker(proc)
+
+
 @pytest.fixture(autouse=True)
 def _no_stream_pace(monkeypatch):
     """SSE の思考ステップ表示の間隔を 0 にする（テスト高速化・pace が要るテストは個別に `emit_pace` を monkeypatch する）。"""
     from sherpa import chat_service
     monkeypatch.setattr(chat_service, "_STREAM_PACE", 0.0)
+
+
+@pytest.fixture(autouse=True)
+def _restore_background_accepting():
+    """各テストの後で取り込みの受付を戻す（`with TestClient(app):` は終了処理で受付を止める）。"""
+    yield
+    from sherpa.ingest import background
+    background.start_accepting()
 
 
 @pytest.fixture
@@ -104,3 +144,23 @@ def user_factory():
 
     _create.register = register_test_uid
     return _create
+
+
+@pytest.fixture(scope="session")
+def _mcp_keys_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("mcp-keys")
+
+
+@pytest.fixture
+def real_mcp_window():
+    """本物の窓口・鍵の台帳を確かめる試験の印（`pytestmark = pytest.mark.usefixtures("real_mcp_window")`）。共通の偽物を当てない。"""
+
+
+@pytest.fixture(autouse=True)
+def _fake_mcp_window(request, monkeypatch, _mcp_keys_dir):
+    """道具のサーバーの窓口の境界（応答の確かめ・閉じる口・鍵の発行と無効化）を既定で偽物にする（`tests/_mcp_window_fake.py`）。
+    本物の窓口・鍵の台帳を確かめる試験は `real_mcp_window` を使って外す。"""
+    if "real_mcp_window" in request.fixturenames:
+        return
+    import _mcp_window_fake
+    _mcp_window_fake.install(monkeypatch.setattr, _mcp_keys_dir)

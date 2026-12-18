@@ -104,9 +104,9 @@ def enrich_evidence(ir, source_path: str | Path) -> OfficeDisplayReport:
         return OfficeDisplayReport(True, current.mode, "not_applicable", 0, 0)
 
     try:
-        from .arms import legacy_convert
+        from .arms.legacy_convert import office_extract
 
-        response = legacy_convert.extract_excel_display(Path(source_path), targets)
+        response = office_extract.extract_excel_display(Path(source_path), targets)
     except Exception as exc:
         _log.warning("Office native表示補完を実行できませんでした（Linux結果を維持）: %s", source_path, exc_info=True)
         return OfficeDisplayReport(

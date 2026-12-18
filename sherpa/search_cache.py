@@ -12,7 +12,6 @@ import json
 import logging
 import os
 import sqlite3
-import stat
 import time
 from pathlib import Path
 
@@ -90,7 +89,8 @@ def _connect(world: str) -> sqlite3.Connection | None:
             " mtime_ns INTEGER, payload TEXT);"
             "CREATE TABLE IF NOT EXISTS readmeta(dev INTEGER, ino INTEGER, size INTEGER, mtime_ns INTEGER,"
             " params TEXT, payload TEXT, PRIMARY KEY(dev, ino, size, mtime_ns, params));"
-            "CREATE TABLE IF NOT EXISTS pages(key TEXT PRIMARY KEY, created REAL, sig TEXT, payload TEXT);")
+            "CREATE TABLE IF NOT EXISTS pages(key TEXT PRIMARY KEY, created REAL, sig TEXT, payload TEXT);"
+            "CREATE TABLE IF NOT EXISTS listing(ledger_at TEXT, rel TEXT, payload TEXT, PRIMARY KEY(ledger_at, rel));")
         stamp = _stamp()
         row = con.execute("SELECT v FROM meta WHERE k='stamp'").fetchone()
         if row is None or row[0] != stamp:
@@ -98,6 +98,7 @@ def _connect(world: str) -> sqlite3.Connection | None:
             con.execute("DELETE FROM classify")
             con.execute("DELETE FROM readmeta")
             con.execute("DELETE FROM pages")
+            con.execute("DELETE FROM listing")
             con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('stamp', ?)", (stamp,))
             con.execute("COMMIT")
         return con
@@ -373,5 +374,36 @@ def pages_put(world: str, key: str, sig: str, payload: dict) -> None:
                     "(SELECT key FROM pages ORDER BY created DESC LIMIT ?)", (now - _PAGES_TTL, _PAGES_MAX_ROWS))
     except sqlite3.Error as e:
         _log.debug("search_cache: 候補一覧の書き込みに失敗しました (%s)", type(e).__name__)
+    finally:
+        con.close()
+
+
+def listing_get(world: str, ledger_at: str) -> dict:
+    """台帳の時点 `ledger_at` で保存済みの一覧用の分類（`{rel: payload}`）。保存先が無い・読めないときは空。"""
+    con = _connect(world)
+    if con is None:
+        return {}
+    try:
+        return {rel: json.loads(payload) for rel, payload in
+                con.execute("SELECT rel, payload FROM listing WHERE ledger_at=?", (ledger_at,))}
+    except (sqlite3.Error, ValueError):
+        return {}
+    finally:
+        con.close()
+
+
+def listing_put(world: str, ledger_at: str, entries: dict) -> None:
+    """一覧用の分類を台帳の時点つきで保存する。別の時点の分は捨てる。保存先が無い・書けないときは何もしない。"""
+    con = _connect(world)
+    if con is None:
+        return
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        con.execute("DELETE FROM listing WHERE ledger_at<>?", (ledger_at,))
+        con.executemany("INSERT OR REPLACE INTO listing(ledger_at, rel, payload) VALUES(?,?,?)",
+                        [(ledger_at, rel, json.dumps(p, ensure_ascii=False)) for rel, p in entries.items()])
+        con.execute("COMMIT")
+    except sqlite3.Error as e:
+        _log.debug("search_cache: 一覧の分類の書き込みに失敗しました (%s)", type(e).__name__)
     finally:
         con.close()

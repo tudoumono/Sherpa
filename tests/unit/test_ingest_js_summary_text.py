@@ -65,3 +65,38 @@ def test_unreachable_as_text_hidden_when_zero_even_if_counted():
     s = {**_BASE_S, "unreachable_as_text": 0}
     out = _run_summary_text(s)
     assert "本文が読めず対象外" not in out
+
+
+def _run_status_alerts(s: dict) -> list:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node が見つからない（statusAlertMessages 振る舞いテストは対象外）")
+    src = INGEST_JS.read_text(encoding="utf-8")
+    start = src.index("function statusAlertMessages(s) {")
+    end = src.index("\n}", start) + len("\n}")
+    script = src[start:end] + f"\nconsole.log(JSON.stringify(statusAlertMessages({json.dumps(s)})));"
+    result = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, f"node 実行に失敗:\nSTDOUT={result.stdout}\nSTDERR={result.stderr}"
+    return json.loads(result.stdout)
+
+
+def test_status_alerts_tell_partial_relations_and_rebind_outcomes_apart():
+    """関係の一部欠け・参照先の変更の戻せた／戻せなかったを、取り込みの状態の注意で別々の文で出す。"""
+    partial = _run_status_alerts({"last_run_status": "done", "last_run_warnings": ["plugin_failed"]})
+    assert any("関係が一部欠けて" in m and "関係が無いとは言えません" in m and "取り込み直す" in m for m in partial), partial
+    rolled_back = _run_status_alerts({
+        "last_run_status": "failed", "last_run_warnings": ["rebind_failed_rolled_back"],
+        "last_failure_message": "前回の取り込みは失敗しました（参照先を変更できませんでした）"})
+    assert any("変更前の状態を保持しています" in m for m in rolled_back), rolled_back
+    not_restored = _run_status_alerts({
+        "last_run_status": "failed", "last_run_warnings": ["rebind_rollback_failed"],
+        "last_failure_message": "前回の取り込みは失敗しました（参照先を変更できませんでした）"})
+    assert any("変更前の状態に戻せませんでした" in m and "「今すぐ更新」" in m for m in not_restored), not_restored
+    assert not any("変更前の状態を保持しています" in m for m in not_restored)
+
+
+def test_status_alerts_tell_es_unreachable_with_ingest_done():
+    """変更なしの更新で本文検索に届かなかった回は、使えないこと・取り込みは済んだこと・戻れば次の更新で戻ることを出す。"""
+    out = _run_status_alerts({"last_run_status": "auto_published_with_flags", "last_run_warnings": ["es_unreachable"]})
+    assert any("本文検索を使えません" in m and "取り込みは済んでいます" in m and "次の更新で元に戻ります" in m
+               for m in out), out

@@ -10,6 +10,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from _audit_at import audit_at
 from _test_users import register_test_uid
 from sherpa import auth, store
 from sherpa.api import app
@@ -497,11 +498,8 @@ def test_usage_stats_stopped_turns():
     conv = store.create_conversation(user_id=uid, world=f"stbworld{_sfx()}")
     msg = store.add_message(conv["id"], "user", "止めて（期間開始の直前に始まったターン）")
     _set_created(msg["id"], start_ts - timedelta(seconds=1))
-    store.audit(uid, "chat.turn", "conversation", f"conv:{conv['id']}",
-                detail={"stopped": True, "message_id_user": msg["id"]}, outcome="success")
-    _sql("UPDATE audit_log SET created_at = %s WHERE id = ("
-         "  SELECT id FROM audit_log WHERE actor_user_id=%s AND action='chat.turn' "
-         "  ORDER BY id DESC LIMIT 1)", start_ts + timedelta(seconds=1), uid)
+    audit_at(start_ts + timedelta(seconds=1), uid, "chat.turn", "conversation", f"conv:{conv['id']}",
+             detail={"stopped": True, "message_id_user": msg["id"]}, outcome="success")
     assert _stopped() - before == 0, "監査の書込み時刻だけで期間内の停止に数えられた"
 
 
@@ -546,11 +544,9 @@ def test_usage_stats_downloads_total_and_daily_and_future_rows_excluded():
 
     conv = store.create_conversation(user_id=uid, world=f"futworld{_sfx()}")
     msg = store.add_message(conv["id"], "user", "未来の投稿")
-    store.audit(uid, "document.downloaded", "document", "doc:3", outcome="success")
+    audit_at(datetime.now(timezone.utc) + timedelta(days=3), uid, "document.downloaded", "document", "doc:3",
+             outcome="success")
     _sql("UPDATE messages SET created_at = now() + interval '3 days' WHERE id=%s", msg["id"])
-    _sql("UPDATE audit_log SET created_at = now() + interval '3 days' WHERE id = ("
-         "  SELECT id FROM audit_log WHERE actor_user_id=%s AND action='document.downloaded' "
-         "  ORDER BY id DESC LIMIT 1)", uid)
 
     after = _stats(admin)
     assert sum(x["turns"] for x in after["daily"]) == before_daily, "未来時刻のメッセージが daily に混入した"
@@ -830,22 +826,22 @@ def test_usage_stats_by_user_kind_splits_rows_and_matches_by_kind_totals():
     admin, uid_a, uid_b = _admin(), _mk("usguka"), _mk("usgukb")
     sfx = _sfx()
     world = f"ukworld{sfx}"
-    m_a, m_b = f"test-model-uk-chatsub-{sfx}", f"test-model-uk-intent-{sfx}"
+    m_a, m_b = f"test-model-uk-chatsub-{sfx}", f"test-model-uk-vlm-{sfx}"
     try:
         _usage_event("chat-sub", m_a, uid_a, world, input_tokens=100, output_tokens=20, calls=2, cached=10)
-        _usage_event("intent", m_b, uid_b, world, input_tokens=30, output_tokens=5)
+        _usage_event("vlm", m_b, uid_b, world, input_tokens=30, output_tokens=5)
 
         tokens = _stats(admin)["tokens"]
         by_kind_a = next(r for r in tokens["by_kind"] if r["kind"] == "chat-sub" and r["model"] == m_a)
-        by_kind_b = next(r for r in tokens["by_kind"] if r["kind"] == "intent" and r["model"] == m_b)
+        by_kind_b = next(r for r in tokens["by_kind"] if r["kind"] == "vlm" and r["model"] == m_b)
         by_user_kind = {(r["uid"], r["kind"]): r for r in tokens["by_user_kind"]}
-        row_a, row_b = by_user_kind[(uid_a, "chat-sub")], by_user_kind[(uid_b, "intent")]
+        row_a, row_b = by_user_kind[(uid_a, "chat-sub")], by_user_kind[(uid_b, "vlm")]
 
-        assert (uid_a, "intent") not in by_user_kind
+        assert (uid_a, "vlm") not in by_user_kind
         assert (uid_b, "chat-sub") not in by_user_kind
         for col in ("calls", "input", "cached_input", "output", "reasoning_output"):
             assert row_a[col] == by_kind_a[col], f"chat-sub の{col}が by_kind と不一致"
-            assert row_b[col] == by_kind_b[col], f"intent の{col}が by_kind と不一致"
+            assert row_b[col] == by_kind_b[col], f"vlm の{col}が by_kind と不一致"
         assert row_a["calls"] == 2 and row_a["input"] == 100
         assert row_b["calls"] == 1 and row_b["input"] == 30
     finally:

@@ -1,14 +1,14 @@
-"""evidence_render.py の v1alpha7 実装と worker.py の分岐②③配線を、実xlsxの往復
-（`office_md.build_derived` → `worker.sync()`）で結合検証する。
+"""sherpa/ingest/rag_render/ の v1alpha7 実装と取り込みの回（`ingest/runs/`）の分岐②③配線を、実xlsxの往復
+（`derived.publish.build_derived` → `runs.change_sync.sync()`）で結合検証する。
 
-`worker.sync()`（公開エントリポイント）を通して駆動し、分岐選択そのものも検証対象に含める。
-DB/Neo4j には接続しない（`store.get_world`/`store.world_lock`/`worker.world_state`/
-`worker._derived_stale`/`worker.run`/`worker._run_locked`／`world_neo4j.check_graph_counts`/
+`runs.change_sync.sync()`（公開エントリポイント）を通して駆動し、分岐選択そのものも検証対象に含める。
+DB/Neo4j には接続しない（`store.get_world`/`store.world_lock`/`runs.full_run.world_state`/
+`runs.change_sync._derived_stale`/`runs.full_run.run`/`runs.full_run._run_locked`／`world_neo4j.check_graph_counts`/
 `world_neo4j.load_world` を monkeypatch——rag/evidence/document_ir いずれの drift も
 `_reflect_graph_after_rag_rewrite` 経由で `load_world` へ実 Neo4j 接続するため）。ES は
 `index_world` を monkeypatch し、実 ES には接続しない
 （`index_world` を短絡しても bulk 成功後の `confirm_human_md_meta` は別経路で `_req` へ
-GET/PUT する——通信の境界である `es_index._req` 自体もフェイクへ差し替える・
+GET/PUT する——通信の境界である `es.base._req` 自体もフェイクへ差し替える・
 `_fake_es_meta_req` 参照）。
 """
 from __future__ import annotations
@@ -22,10 +22,11 @@ os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 import openpyxl
 import pytest
 
-from sherpa import es_index, json_io, store, worlds
+from sherpa import build_marks, corpus_docs, json_io, store, text_encoding, worlds; from sherpa.es import build, missing_vectors, base as es_base, freshness, rag_chunks
 from sherpa.ingest import evidence_ir as IR
-from sherpa.ingest import evidence_render as R
-from sherpa.ingest import office_md, worker, world_graph, world_neo4j
+from sherpa.ingest.rag_render import base
+from sherpa.ingest import world_graph, world_neo4j; from sherpa.ingest.runs import full_run, change_sync, rag_rewrite; from sherpa.ingest.derived import refresh, publish, sigs
+from tests._replace_row import offline_row
 
 
 def _build_world(tmp_path):
@@ -38,7 +39,7 @@ def _build_world(tmp_path):
     ws["A1"], ws["B1"] = "No", "内容"
     ws["A2"], ws["B2"] = 1, "サンプル内容"
     wb.save(wd / "a.xlsx")
-    rep = office_md.build_derived(wd, dmd)
+    rep = publish.build_derived(wd, dmd, row=offline_row("w"))
     assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0
     return wd, dmd
 
@@ -68,7 +69,7 @@ def _build_world_with_asset(tmp_path):
     wd, dmd = _build_world(tmp_path)
     from PIL import Image
     Image.new("RGB", (4, 4), color="blue").save(wd / "scan.png")
-    rep = office_md.build_derived(wd, dmd)
+    rep = publish.build_derived(wd, dmd, row=offline_row("w"))
     assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0
     return wd, dmd
 
@@ -88,10 +89,10 @@ def _no_full_run(world, **kw):
 
 
 def _fake_es_meta_req(calls: list):
-    """`es_index._req` の外部境界フェイク（実 ES への通信を遮断する）。`index_world` 自体は
-    個別に `es_index.index_world` を差し替えて短絡するため、ここまで来るのは
+    """`es.base._req` の外部境界フェイク（実 ES への通信を遮断する）。`index_world` 自体は
+    個別に `es.build.index_world` を差し替えて短絡するため、ここまで来るのは
     `index_world_with_human_md_holdback` が bulk 成功後に呼ぶ
-    `es_index.confirm_human_md_meta`（`_index_meta` の GET→`_meta` 書き直しの PUT）だけの想定。
+    `es.freshness.confirm_human_md_meta`（`_index_meta` の GET→`_meta` 書き直しの PUT）だけの想定。
     呼び出しを `calls` へ `(method, path)` で記録し、テスト側で「フェイクだけで完結した
     （実 ES へは一切通信していない）」ことを確認できるようにする。"""
     def _req(method, path, body=None, **kw):
@@ -107,18 +108,21 @@ def _apply_world_monkeypatches(monkeypatch, wd, dmd) -> list:
     # `index_world_with_human_md_holdback` 経由で ES へ触れにいく——本ファイルの docstring が
     # 明言する「実 ES には接続しない」前提を保つため、既定で成功を返すダミーへ差し替える
     # （ES 反映の成否そのものを見るテストは各テストが個別に上書きする）。
-    monkeypatch.setattr(es_index, "index_world",
+    monkeypatch.setattr(build, "index_world",
                         lambda world, content_sig=None, **kw: {"available": True, "indexed": 1, "chunks": 1})
+    monkeypatch.setattr(missing_vectors, "fill_missing_vectors",
+                        lambda world, settings=None, **kw: {"available": True, "filled": 0, "missing": 0})
     # `index_world` を短絡しても、bulk 成功後の `confirm_human_md_meta`（`_meta.human_md_sig` の
-    # 書き直し）は `es_index._req` で実 ES へ GET/PUT する別経路——通信の境界（`_req`）自体を
+    # 書き直し）は `es.base._req` で実 ES へ GET/PUT する別経路——通信の境界（`_req`）自体を
     # フェイクへ差し替え、実 ES の索引メタデータを書き換えないようにする（Codex RV 是正）。
     req_calls: list = []
-    monkeypatch.setattr(es_index, "_req", _fake_es_meta_req(req_calls))
+    monkeypatch.setattr(es_base, "_req", _fake_es_meta_req(req_calls))
 
-    monkeypatch.setattr(worker, "world_state", lambda world, **kw: ("sig", {}))
+    monkeypatch.setattr(full_run, "world_state", lambda world, **kw: ("sig", {}))
     monkeypatch.setattr(store, "get_world",
-                         lambda world: {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0})
-    monkeypatch.setattr(worker, "_derived_stale", lambda world: False)
+                         lambda world: {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0,
+                                        "last_scan_report": text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())})
+    monkeypatch.setattr(change_sync, "_derived_stale", lambda world: False)
     # グラフ修復（`check_graph_counts`）も実 Neo4j に触れる——world_id "w" は実 Neo4j に無いため
     # モックしなければ「スタンプ無し」と判定され、このファイルの docstring が明言する「実 Neo4j に
     # 触れない」前提を破って実際に投入してしまう。整合済み（None）を返し評価対象外に保つ。
@@ -126,7 +130,7 @@ def _apply_world_monkeypatches(monkeypatch, wd, dmd) -> list:
     # rag drift/evidence drift/document_ir drift のいずれも `_refresh_derived_representations` の
     # 最後で `_reflect_graph_after_rag_rewrite`（RAG_ES の設定に関わらず常に呼ぶ）→
     # `world_neo4j.load_world` へ実 Neo4j 接続する（Codex RV 2巡目是正・sweep で検出）。
-    # `worker._reflect_graph_after_rag_rewrite` 自体は差し替えない
+    # `runs.graph_reflect._reflect_graph_after_rag_rewrite` 自体は差し替えない
     # （`test_llm_rag_rewrite_reflects_mention_edges_in_graph` が言及エッジの中身を検証するため
     # `build_world_graph` は実際に走らせる必要がある）——最後の送信先だけ差し替える。
     # グラフの中身を見るテスト（同上）は `load_world` を自前でさらに上書きする。
@@ -136,11 +140,11 @@ def _apply_world_monkeypatches(monkeypatch, wd, dmd) -> list:
     def _noop_lock(world_id):
         yield
     monkeypatch.setattr(store, "world_lock", _noop_lock)
-    monkeypatch.setattr(es_index, "needs_reindex", lambda world, sig, **kw: False)
+    monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: False)
     # 全再構築（`run()`／sidecar欠落フォールバックの`_run_locked()`）はどちらも既定で未使用の
     # 前提を明示する（このfixtureを使う各テストが drift/sidecar 状態を個別に設定する）。
-    monkeypatch.setattr(worker, "run", _no_full_run)
-    monkeypatch.setattr(worker, "_run_locked", _no_full_run)
+    monkeypatch.setattr(full_run, "run", _no_full_run)
+    monkeypatch.setattr(full_run, "_run_locked", _no_full_run)
     return req_calls
 
 
@@ -170,7 +174,7 @@ def test_rag_refresh_regenerates_once_then_noop(_world_with_asset, monkeypatch):
     assert asset_names_before                            # 前提: PNGのassetが少なくとも1件ある
 
     _force_rag_drift(dmd)
-    assert office_md.rag_sig_drift(dmd) is True
+    assert sigs.rag_sig_drift(dmd) is True
 
     # stale化: 既存の .rag.md／.rag_chunks.jsonl／.assets 中身を壊れた内容で上書きしておく。
     (_rag(dmd) / "a.xlsx.rag.md").write_text("STALE", encoding="utf-8")
@@ -180,8 +184,8 @@ def test_rag_refresh_regenerates_once_then_noop(_world_with_asset, monkeypatch):
 
     evidence_calls: list[int] = []
     rag_calls: list[int] = []
-    original_refresh_evidence_ir = office_md.refresh_evidence_ir
-    original_refresh_rag = office_md.refresh_rag
+    original_refresh_evidence_ir = refresh.refresh_evidence_ir
+    original_refresh_rag = refresh.refresh_rag
 
     def _tracked_refresh_evidence_ir(*a, **kw):
         evidence_calls.append(1)
@@ -190,16 +194,18 @@ def test_rag_refresh_regenerates_once_then_noop(_world_with_asset, monkeypatch):
     def _tracked_refresh_rag(*a, **kw):
         rag_calls.append(1)
         return original_refresh_rag(*a, **kw)
-    monkeypatch.setattr(office_md, "refresh_evidence_ir", _tracked_refresh_evidence_ir)
-    monkeypatch.setattr(office_md, "refresh_rag", _tracked_refresh_rag)
+    monkeypatch.setattr(refresh, "refresh_evidence_ir", _tracked_refresh_evidence_ir)
+    monkeypatch.setattr(refresh, "refresh_rag", _tracked_refresh_rag)
 
-    res = worker.sync("w")
+    res = change_sync.sync("w")
     assert res["status"] == "unchanged" and res["changed"] is False
-    assert office_md.rag_sig_drift(dmd) is False        # ES(index_world)成功後にworkerが確定する
+    assert sigs.rag_sig_drift(dmd) is False        # ES(index_world)成功後にworkerが確定する
     assert rag_calls == [1] and evidence_calls == []    # 軽量経路のrefresh_rag()だけが1回呼ばれる
     # 実 ES へは一切通信していない（フェイクの GET/PUT だけで confirm_human_md_meta が完結した）。
-    mapping_path = f"/{es_index._index('w')}/_mapping"
-    assert _world_with_asset["req_calls"] == [("GET", mapping_path), ("PUT", mapping_path)]
+    mapping_path = f"/{es_base._index('w')}/_mapping"
+    # GET / は ES に届くかの確かめ・末尾の GET は、sync の最後の `read_ingest_no`（索引の取り込み番号の読み出し）
+    assert _world_with_asset["req_calls"] == [("GET", mapping_path), ("PUT", mapping_path), ("GET", "/"),
+                                              ("GET", mapping_path)]
 
     assert (_rag(dmd) / "a.xlsx.rag.md").read_text(encoding="utf-8") == correct_md              # 置換された
     assert (_rag(dmd) / "a.xlsx.rag_chunks.jsonl").read_bytes() == correct_chunks
@@ -208,7 +214,7 @@ def test_rag_refresh_regenerates_once_then_noop(_world_with_asset, monkeypatch):
     for name in asset_names_after:
         assert (_rag(dmd) / "scan.png.assets" / name).read_bytes() != b"STALE"                  # 中身は再生成された
 
-    res2 = worker.sync("w")
+    res2 = change_sync.sync("w")
     assert res2["status"] == "unchanged"                 # 直後の再syncはno-op（backfill/ES確認のみ）
 
 
@@ -220,28 +226,28 @@ def test_rag_refresh_indexes_es_once_with_content_sig(_world, monkeypatch):
     def _index_world(world, content_sig=None, **kw):
         calls.append(content_sig)
         return {"available": True, "indexed": 1, "chunks": 1}
-    monkeypatch.setattr(es_index, "index_world", _index_world)
+    monkeypatch.setattr(build, "index_world", _index_world)
 
-    res = worker.sync("w")
+    res = change_sync.sync("w")
     assert res["status"] == "unchanged"
     assert calls == ["sig"]                              # content_sig明示・1回だけ
-    assert office_md.rag_sig_drift(dmd) is False          # ES成功→workerがwrite_rag_sig_markerで確定
+    assert sigs.rag_sig_drift(dmd) is False          # ES成功→workerがwrite_rag_sig_markerで確定
 
 
 def test_rag_refresh_es_failure_leaves_marker_for_retry(_world, monkeypatch):
     dmd = _world["dmd"]
     _force_rag_drift(dmd)
-    monkeypatch.setattr(es_index, "index_world", lambda world, content_sig=None, **kw:
+    monkeypatch.setattr(build, "index_world", lambda world, content_sig=None, **kw:
                          {"available": True, "indexed": 0, "chunks": 0, "error": "bulk_failed"})
 
-    worker.sync("w")
-    assert office_md.rag_sig_drift(dmd) is True           # 未確定のまま＝次回syncが再試行する
+    change_sync.sync("w")
+    assert sigs.rag_sig_drift(dmd) is True           # 未確定のまま＝次回syncが再試行する
 
     # 次回 sync で ES が復旧すれば分岐③からやり直されて収束する（無限ループしない範囲で確認）。
-    monkeypatch.setattr(es_index, "index_world", lambda world, content_sig=None, **kw:
+    monkeypatch.setattr(build, "index_world", lambda world, content_sig=None, **kw:
                          {"available": True, "indexed": 1, "chunks": 1})
-    worker.sync("w")
-    assert office_md.rag_sig_drift(dmd) is False          # 2回目のES成功で収束する
+    change_sync.sync("w")
+    assert sigs.rag_sig_drift(dmd) is False          # 2回目のES成功で収束する
 
 
 def test_llm_rag_rewrite_reflects_mention_edges_in_graph(_world, monkeypatch):
@@ -272,6 +278,9 @@ def test_llm_rag_rewrite_reflects_mention_edges_in_graph(_world, monkeypatch):
     rag_md_path.write_text(rag_md_path.read_text(encoding="utf-8") + "\nSAMPLE を使う。\n", encoding="utf-8")
 
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
+    # グラフの持つ印を今の印に揃える（台帳の作り直しへ進まず、グラフの反映だけを見る）
+    monkeypatch.setattr(world_neo4j, "read_build_marks_sig",
+                        lambda world: world_graph.applied_marks_sig(wd, "w", build_marks.load("w")))
     load_calls = []
 
     def _fake_load_world(nodes, edges, world, uri, user, pw, **_kw):
@@ -279,7 +288,7 @@ def test_llm_rag_rewrite_reflects_mention_edges_in_graph(_world, monkeypatch):
         return (len(nodes), len(edges))
     monkeypatch.setattr(world_neo4j, "load_world", _fake_load_world)
 
-    ok = worker._reindex_after_rag_rewrite("w")
+    ok = rag_rewrite._reindex_after_rag_rewrite("w", row=offline_row("w"))
     assert ok is True                                    # ES(index_world)成功（`_world` fixture の既定モック）
     assert len(load_calls) == 1                           # グラフ反映が実際に呼ばれた
     _nodes, edges = load_calls[0]
@@ -292,12 +301,12 @@ def test_llm_rag_rewrite_reflects_mention_edges_in_graph(_world, monkeypatch):
 def test_document_ir_drift_cascades_to_evidence_and_rag_via_sync(_world):
     """document_ir 版だけが独立に上がった状況（evidence/rag 版は不変）でも、`sync()` 経由で
     document_ir→evidence→rag の順に再生成され、3種の版マーカーがすべて現行値へ更新される
-    （`refresh_document_ir` 等の直呼びではなく `worker.sync()` 自身を評価対象にする）。"""
+    （`refresh_document_ir` 等の直呼びではなく `runs.change_sync.sync()` 自身を評価対象にする）。"""
     dmd = _world["dmd"]
     _force_document_ir_drift(dmd)
-    assert office_md.document_ir_sig_drift(dmd) is True
-    assert office_md.evidence_ir_sig_drift(dmd) is False    # evidence/rag自身の版はまだ上がっていない
-    assert office_md.rag_sig_drift(dmd) is False
+    assert sigs.document_ir_sig_drift(dmd) is True
+    assert sigs.evidence_ir_sig_drift(dmd) is False    # evidence/rag自身の版はまだ上がっていない
+    assert sigs.rag_sig_drift(dmd) is False
 
     # 実ファイルを古い（壊れた）内容で上書きし、sync()がマーカーの帳尻合わせだけでなく
     # 実際に中身を再生成したことを確認できるようにする。
@@ -305,18 +314,18 @@ def test_document_ir_drift_cascades_to_evidence_and_rag_via_sync(_world):
     (_ir(dmd) / "a.xlsx.evidence.json").write_text("stale-evidence-ir", encoding="utf-8")
     (_rag(dmd) / "a.xlsx.rag.md").write_text("stale-rag-md", encoding="utf-8")
 
-    res = worker.sync("w")
+    res = change_sync.sync("w")
     assert res["status"] == "unchanged" and res["changed"] is False
 
     # document_ir版が上がっただけでも、evidence/rag自身の版判定によらず両方とも連鎖再生成される。
-    assert office_md.document_ir_sig_drift(dmd) is False
-    assert office_md.evidence_ir_sig_drift(dmd) is False
-    assert office_md.rag_sig_drift(dmd) is False
+    assert sigs.document_ir_sig_drift(dmd) is False
+    assert sigs.evidence_ir_sig_drift(dmd) is False
+    assert sigs.rag_sig_drift(dmd) is False
     assert not (_ir(dmd) / "a.xlsx.document.json").exists()   # Document IR は書かない（古い版の残りは消える）
     assert (_ir(dmd) / "a.xlsx.evidence.json").read_bytes() != b"stale-evidence-ir"
     assert (_rag(dmd) / "a.xlsx.rag.md").read_text(encoding="utf-8") != "stale-rag-md"
 
-    res2 = worker.sync("w")
+    res2 = change_sync.sync("w")
     assert res2["status"] == "unchanged"                    # 直後の再syncはno-op（1回で収束）
 
 
@@ -326,11 +335,11 @@ def test_sidecar_missing_falls_back_to_full_run_via_sync(_world, monkeypatch):
     dmd = _world["dmd"]
     (_ir(dmd) / "a.xlsx.evidence.json").unlink()
     run_calls = []
-    monkeypatch.setattr(worker, "_run_locked", lambda world, **kw: run_calls.append(kw) or
+    monkeypatch.setattr(full_run, "_run_locked", lambda world, **kw: run_calls.append(kw) or
                          {"status": "auto_published", "ledger": 0, "flags": []})
-    res = worker.sync("w")
+    res = change_sync.sync("w")
     # `op`（PART-6・Webhook 通知の情報用途のみ）: `sync()` の既定 "sync" がそのまま転送される。
-    assert run_calls == [{"reflect": True, "created_by": "admin", "scan_root": None,
+    assert run_calls == [{"reflect": True, "created_by": "admin",
                           "run_id": None, "on_run_id": None, "op": "sync"}]
     assert res["changed"] is True
 
@@ -345,25 +354,25 @@ def test_old_schema_manifest_triggers_one_full_rebuild_then_stabilizes(_world, m
     old_manifest = json_io.read_json(manifest_path, default=None)
     assert "schema" in old_manifest                          # 現行形式であることの前提確認
     json_io.write_text_atomic(manifest_path, json.dumps({"sidecars": old_manifest["sidecars"]}))
-    assert office_md.rag_sidecars_missing(_world["wd"], dmd) is True
+    assert refresh.rag_sidecars_missing(_world["wd"], dmd) is True
 
     run_calls = []
 
     def _simulated_full_rebuild(world, **kw):
         run_calls.append(kw)
-        rep = office_md.build_derived(_world["wd"], dmd)      # run()が実際にやり直す派生生成の中核
+        rep = publish.build_derived(_world["wd"], dmd, row=offline_row("w"))      # run()が実際にやり直す派生生成の中核
         assert not rep.get("error")
         return {"status": "auto_published", "ledger": 0, "flags": []}
-    monkeypatch.setattr(worker, "_run_locked", _simulated_full_rebuild)
+    monkeypatch.setattr(full_run, "_run_locked", _simulated_full_rebuild)
 
-    res1 = worker.sync("w")
+    res1 = change_sync.sync("w")
     assert len(run_calls) == 1                                # 1回だけ全再構築
     assert res1["changed"] is True
     new_manifest = json_io.read_json(manifest_path, default=None)
-    assert new_manifest.get("schema") == office_md._DERIVED_MANIFEST_SCHEMA_VERSION   # 現行形式で書き直された
-    assert office_md.rag_sidecars_missing(_world["wd"], dmd) is False
+    assert new_manifest.get("schema") == refresh._DERIVED_MANIFEST_SCHEMA_VERSION   # 現行形式で書き直された
+    assert refresh.rag_sidecars_missing(_world["wd"], dmd) is False
 
-    res2 = worker.sync("w")                                   # 2回目は安定（再度フルリビルドされない）
+    res2 = change_sync.sync("w")                                   # 2回目は安定（再度フルリビルドされない）
     assert len(run_calls) == 1
     assert res2["status"] == "unchanged" and res2["changed"] is False
 
@@ -379,8 +388,8 @@ def _clean_failed_docs_w():
 @pytest.mark.usefixtures("_clean_failed_docs_w")
 def test_legitimate_partial_sidecar_case_does_not_trigger_full_rebuild_loop(
         tmp_path, monkeypatch, build_fixture):
-    """正当に一部 sidecar が無いケース（空 OOXML の legacy `.md`・OCR が無効で変換失敗のままの image-only PDF の `.md`）を
-    sidecar 欠落として誤検知しないこと。OCR が有効な image-only PDF は人向け MD の知らせができる。
+    """正当に一部 sidecar が無いケース（空 OOXML の legacy `.md`・image-only PDF）を sidecar 欠落として誤検知しないこと。
+    image-only PDF は環境変数 `SHERPA_OCR_ENABLED=0` でないかぎり人向け MD の知らせができる（`0` のときは出ない）。
     2回連続 sync してもフルリビルドが起きないことを固定する（過検知は既定 OFF でも毎 sync の全再取り込みという実害を生むため）。
     """
     wd = tmp_path / "world"
@@ -394,7 +403,7 @@ def test_legitimate_partial_sidecar_case_does_not_trigger_full_rebuild_loop(
         import zipfile
         with zipfile.ZipFile(wd / "empty.docx", "w") as z:
             z.writestr("word/document.xml", docx_xml)
-        rep = office_md.build_derived(wd, dmd)
+        rep = publish.build_derived(wd, dmd, row=offline_row("w"))
         assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0
         assert not (dmd / "empty.docx.md").is_file()
     else:
@@ -405,17 +414,19 @@ def test_legitimate_partial_sidecar_case_does_not_trigger_full_rebuild_loop(
         image = Image.new("1", (600, 400), 1)
         ImageDraw.Draw(image).rectangle((40, 40, 300, 200), outline=0, width=4)
         image.save(wd / "scan.pdf", "PDF")
-        rep = office_md.build_derived(wd, dmd)
+        rep = publish.build_derived(wd, dmd, row=offline_row("w"))
         assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0
-        assert (dmd / "scan.pdf.md").is_file() == (build_fixture == "image_only_pdf")
-        assert office_md.rag_sidecars_missing(wd, dmd) is False
+        # 変換の出力は環境変数 SHERPA_OCR_ENABLED だけで決まる（`0` のときは知らせの MD を出さず、未設定なら出す）
+        assert (dmd / "scan.pdf.md").is_file() is (build_fixture != "image_only_pdf_ocr_off")
+        assert refresh.rag_sidecars_missing(wd, dmd) is False
 
     monkeypatch.setattr(worlds, "world_dir", lambda world: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda world: dmd)
-    monkeypatch.setattr(worker, "world_state", lambda world, **kw: ("sig", {}))
+    monkeypatch.setattr(full_run, "world_state", lambda world, **kw: ("sig", {}))
     monkeypatch.setattr(store, "get_world",
-                         lambda world: {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0})
-    monkeypatch.setattr(worker, "_derived_stale", lambda world: False)
+                         lambda world: {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0,
+                                        "last_scan_report": text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())})
+    monkeypatch.setattr(change_sync, "_derived_stale", lambda world: False)
     # グラフ修復（`check_graph_counts`）も実 Neo4j に触れる——world_id "w" は実 Neo4j に無いため
     # モックしなければ「スタンプ無し」と判定され実際に投入してしまう（本関数のテスト対象外）。
     monkeypatch.setattr(world_neo4j, "check_graph_counts", lambda *a, **kw: None)
@@ -424,14 +435,14 @@ def test_legitimate_partial_sidecar_case_does_not_trigger_full_rebuild_loop(
     def _noop_lock(world_id):
         yield
     monkeypatch.setattr(store, "world_lock", _noop_lock)
-    monkeypatch.setattr(es_index, "needs_reindex", lambda world, sig, **kw: False)
-    monkeypatch.setattr(worker, "run", _no_full_run)
-    monkeypatch.setattr(worker, "_run_locked", _no_full_run)
+    monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: False)
+    monkeypatch.setattr(full_run, "run", _no_full_run)
+    monkeypatch.setattr(full_run, "_run_locked", _no_full_run)
 
     for _ in range(2):                                    # 2回連続でフルリビルドが起きないことを固定
-        res = worker.sync("w")
+        res = change_sync.sync("w")
         assert res["status"] == "unchanged" and res["changed"] is False
-    # OCR が有効で worker が動いていない構成のスキャン PDF は、失敗の一覧に ocr_unavailable で載る（他は載らない）
+    # OCR の観測が無いスキャン PDF は、知らせの MD ができる構成（環境変数が `0` でない）なら失敗の一覧に ocr_unavailable で載る（他は載らない）
     assert {r["rel"]: r["reason"] for r in store.list_failed_docs("w")} == (
         {"scan.pdf": "ocr_unavailable"} if build_fixture == "image_only_pdf" else {})
 
@@ -450,7 +461,7 @@ def test_empty_ooxml_evidence_survives_refresh_evidence_ir_across_two_syncs(tmp_
                 "<w:body></w:body></w:document>")
     with zipfile.ZipFile(wd / "empty.docx", "w") as z:
         z.writestr("word/document.xml", docx_xml)
-    rep = office_md.build_derived(wd, dmd)
+    rep = publish.build_derived(wd, dmd, row=offline_row("w"))
     assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0
     assert not (dmd / "empty.docx.md").is_file()
     assert (_ir(dmd) / "empty.docx.evidence.json").is_file()
@@ -458,10 +469,11 @@ def test_empty_ooxml_evidence_survives_refresh_evidence_ir_across_two_syncs(tmp_
 
     monkeypatch.setattr(worlds, "world_dir", lambda world: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda world: dmd)
-    monkeypatch.setattr(worker, "world_state", lambda world, **kw: ("sig", {}))
+    monkeypatch.setattr(full_run, "world_state", lambda world, **kw: ("sig", {}))
     monkeypatch.setattr(store, "get_world",
-                         lambda world: {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0})
-    monkeypatch.setattr(worker, "_derived_stale", lambda world: False)
+                         lambda world: {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0,
+                                        "last_scan_report": text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())})
+    monkeypatch.setattr(change_sync, "_derived_stale", lambda world: False)
     # グラフ修復（`check_graph_counts`）も実 Neo4j に触れる——world_id "w" は実 Neo4j に無いため
     # モックしなければ「スタンプ無し」と判定され実際に投入してしまう（本関数のテスト対象外）。
     monkeypatch.setattr(world_neo4j, "check_graph_counts", lambda *a, **kw: None)
@@ -474,45 +486,49 @@ def test_empty_ooxml_evidence_survives_refresh_evidence_ir_across_two_syncs(tmp_
         yield
     monkeypatch.setattr(store, "world_lock", _noop_lock)
     # 本ファイルの docstring が明言する「実 ES には接続しない」前提を保つ（§ _apply_world_monkeypatches 参照）。
-    monkeypatch.setattr(es_index, "index_world",
+    monkeypatch.setattr(build, "index_world",
                         lambda world, content_sig=None, **kw: {"available": True, "indexed": 1, "chunks": 1})
+    monkeypatch.setattr(missing_vectors, "fill_missing_vectors",
+                        lambda world, settings=None, **kw: {"available": True, "filled": 0, "missing": 0})
     # `index_world` を短絡しても bulk 成功後の `confirm_human_md_meta` は `_req` で実 ES へ
     # GET/PUT する別経路——通信の境界自体をフェイクへ差し替える（Codex RV 是正・
     # `_fake_es_meta_req` docstring 参照）。
     req_calls: list = []
-    monkeypatch.setattr(es_index, "_req", _fake_es_meta_req(req_calls))
-    monkeypatch.setattr(es_index, "needs_reindex", lambda world, sig, **kw: False)
-    monkeypatch.setattr(worker, "run", _no_full_run)
-    monkeypatch.setattr(worker, "_run_locked", _no_full_run)
+    monkeypatch.setattr(es_base, "_req", _fake_es_meta_req(req_calls))
+    monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: False)
+    monkeypatch.setattr(full_run, "run", _no_full_run)
+    monkeypatch.setattr(full_run, "_run_locked", _no_full_run)
 
     _force_evidence_ir_drift(dmd)
-    assert office_md.evidence_ir_sig_drift(dmd) is True
+    assert sigs.evidence_ir_sig_drift(dmd) is True
 
     for _ in range(2):                                    # 1回目でrefresh_evidence_irが走り、
-        res = worker.sync("w")                            # 2回目はdrift解消済みでno-opになる
+        res = change_sync.sync("w")                            # 2回目はdrift解消済みでno-opになる
         assert res["status"] == "unchanged" and res["changed"] is False
         assert not (dmd / "empty.docx.md").is_file()               # legacy MDは相変わらず正当に無い
         assert (_ir(dmd) / "empty.docx.evidence.json").is_file()        # 削除されていない
         assert (_rag(dmd) / "empty.docx.rag.md").is_file()
         assert (_rag(dmd) / "empty.docx.rag_chunks.jsonl").is_file()
-    assert office_md.evidence_ir_sig_drift(dmd) is False   # 1回目のrefreshで解消済み
+    assert sigs.evidence_ir_sig_drift(dmd) is False   # 1回目のrefreshで解消済み
     # 実 ES へは一切通信していない（1回目の sync だけが confirm_human_md_meta まで到達し、
     # フェイクの GET/PUT で完結した——drift 解消済みの2回目は ES 自体に触れない）。
-    mapping_path = f"/{es_index._index('w')}/_mapping"
-    assert req_calls == [("GET", mapping_path), ("PUT", mapping_path)]
+    mapping_path = f"/{es_base._index('w')}/_mapping"
+    # 各 sync の ES に届くかの確かめ（GET /）と、最後の `read_ingest_no`（索引の取り込み番号の読み出し）が GET を 1 回ずつ足す
+    assert req_calls == [("GET", mapping_path), ("PUT", mapping_path), ("GET", "/"), ("GET", mapping_path),
+                         ("GET", "/"), ("GET", mapping_path)]
 
 
 def _value_text(value) -> str:
-    return R._value_text(value)
+    return base._value_text(value)
 
 
 def test_render_covers_all_evidence_ir_values(tmp_path):
     """Evidence IR の値付き element が citation されること・値が chunk body に実在することを
     ID一致だけでなく本文レベルでも検証する。"""
     _, dmd = _build_world(tmp_path)
-    ir = IR.from_json_str((_ir(dmd) / "a.xlsx.evidence.json").read_text(encoding="utf-8"))
+    ir = IR.from_json_str(json_io.read_text_maybe_gzip(_ir(dmd) / "a.xlsx.evidence.json"))
     chunks = [json.loads(line) for line in
-              (_rag(dmd) / "a.xlsx.rag_chunks.jsonl").read_text(encoding="utf-8").splitlines()]
+              json_io.read_text_maybe_gzip(_rag(dmd) / "a.xlsx.rag_chunks.jsonl").splitlines()]
 
     cited_ids = {citation["evidence_id"] for chunk in chunks for citation in chunk["citations"]}
     value_element_ids = {el.element_id for el in ir.elements if _value_text(el.value)}
@@ -528,12 +544,12 @@ def test_render_covers_all_evidence_ir_values(tmp_path):
 def test_render_value_lands_in_specific_chunk_with_expected_source_line(tmp_path):
     """値がどこかの chunk に存在するだけでなく、**特定の1chunk**の body に、期待どおりの
     出所行（D1・rag.md のアンカー間本文の `出所: ...` 行）付きで載っていることを位置レベルで確認する。
-    索引本文は jsonl の`search_text`ではなくrag.mdのアンカーから取る（`es_index._parse_rag_md_chunks`）。"""
+    索引本文は jsonl の`search_text`ではなくrag.mdのアンカーから取る（`es.rag_chunks._parse_rag_md_chunks`）。"""
     _, dmd = _build_world(tmp_path)
     chunks = [json.loads(line) for line in
-              (_rag(dmd) / "a.xlsx.rag_chunks.jsonl").read_text(encoding="utf-8").splitlines()]
+              json_io.read_text_maybe_gzip(_rag(dmd) / "a.xlsx.rag_chunks.jsonl").splitlines()]
     assert all("search_text" not in c for c in chunks)   # D1: jsonlはもう索引本文を持たない
-    rag_md_bodies, anchor_reason = es_index._parse_rag_md_chunks(
+    rag_md_bodies, anchor_reason = rag_chunks._parse_rag_md_chunks(
         (_rag(dmd) / "a.xlsx.rag.md").read_text(encoding="utf-8"))
     assert anchor_reason is None
 

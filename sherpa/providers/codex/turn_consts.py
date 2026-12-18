@@ -12,16 +12,16 @@ _SKILLS_BASE = Path(__file__).resolve().parents[2] / "skills_base"
 _OUTPUT_SCHEMA_PATH = Path(__file__).resolve().parent / "output_schema.json"
 _OUTPUT_SCHEMA_PATH_V2 = Path(__file__).resolve().parent / "output_schema_v2.json"
 
-_MCP_SIDECAR_NAME = ".mcp_sidecar.jsonl"  # sandbox 有効時は codex_home 配下（run_dir の外）
-# 資料作成（author）専用の推論の強さ。通常レンズの基準値（管理画面）とは別軸。
-_REASONING_AUTHOR = "medium"
-
 # 成果物の move／台帳登録に1件でも失敗したとき、回答本文の末尾に付ける固定文。
 _CREATED_FILES_FAILURE_NOTE = "（作成したファイルの一部を保存できませんでした。管理者に確認してください）"
 # Marp の書き出し（HTML・PDF・PPTX）が失敗したとき。Markdown の原稿は保存されている。
 _MARP_FAILURE_NOTE = "スライドの書き出し（HTML・PDF・PPTX への変換）に失敗しました。Markdown の原稿だけを保存しています。"
 # 壁時計上限（`SHERPA_CODEX_WALL_CLOCK_LIMIT_S`）で打ち切った時に headline へ付ける注記。
 _WALL_CLOCK_LIMIT_NOTE = "（時間の上限に達したため、ここまでの結果で答えています。続きを調べるときは「続き」と送ってください）"
+# 同じく、本文を書く前に打ち切り、資料の一覧だけを返したとき。
+_WALL_CLOCK_LIST_ONLY_NOTE = "（時間の上限に達したため、回答を書く前に打ち切りました。調べた資料の一覧だけを返しています。続きを調べるときは「続き」と送ってください）"
+# 調べる時間の期限（書く段の柵）に達し、ここまでの結果で答えたとき。
+_WRITE_STAGE_NOTE = "（調べる時間の期限に達したため、ここまでの結果で答えています。続きを調べるときは「続き」と送ってください）"
 
 
 def _int_or_none(raw) -> int | None:

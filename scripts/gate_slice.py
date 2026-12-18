@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -28,6 +29,12 @@ _RE_ROUTERS = re.compile(r"^sherpa/routers/([^/]+)\.py$")
 _RE_WEB_CHAT = re.compile(r"^web/chat/")
 _RE_WEB_PAGE = re.compile(r"^web/([^/]+)\.[^/.]+$")
 _RE_TESTS = re.compile(r"^tests/")
+# 大きさ・依存の向きの検査（scripts/check_sizes.py）とその規則・基準は、自分の単体テストを選ぶ。
+_SIZE_CHECK_FILES = {
+    "scripts/check_sizes.py",
+    "scripts/arch_rules.toml",
+    "scripts/size_baseline.txt",
+}
 _RE_DOCS = re.compile(r"^docs/")
 _RE_ANY_MD = re.compile(r"\.md$", re.IGNORECASE)
 # conftest・共通ヘルパ・goldens はディレクトリ単位のテスト共通土台（そのディレクトリの
@@ -43,10 +50,13 @@ _RE_GOLDENS = re.compile(r"^tests/([^/]+)/goldens/")
 
 # (c) 動的登録・設定キー定義ファイル（registry/__init__.py 以外の分）。
 _CONFIG_KEY_FILES = {
-    "sherpa/ingest/office_md.py",       # SHERPA_ARMS 変換アームレジストリ
+    "sherpa/ingest/derived/arms_state.py",   # SHERPA_ARMS 変換アームレジストリ
+    "sherpa/ingest/derived/guards.py",       # 変換の前の上限（SHERPA_OFFICE_FILE_CAP_BYTES ほか）
     "sherpa/routers/system.py",         # SettingsReq（個人設定キー定義）
-    "sherpa/routers/system_extras.py",  # SystemSettingsReq（全体設定キー定義）
+    "sherpa/routers/extras/settings.py",  # SystemSettingsReq（全体設定キー定義）
     "sherpa/store/settings.py",         # _SETTINGS_DEFAULT（個人設定の既定値表）
+    "sherpa/startup/env_seed.py",       # env の初回の投入（資格情報・接続先のキー）
+    "sherpa/startup/env_seed_prefs.py",  # env の初回の投入（調べる深さ・運用設定・個人設定の頭脳のキー）
 }
 _INFRA_FILES = {".env.example", "pyproject.toml", "Makefile"}
 _INFRA_GLOB_RE = re.compile(r"^requirements[^/]*\.txt$")
@@ -56,11 +66,81 @@ _WORLD_AREA_FILES = {
     "sherpa/world_admin_service.py",
     "sherpa/worlds.py",
     "sherpa/scope.py",
-    "sherpa/es_index.py",
 }
 _RE_INGEST = re.compile(r"^sherpa/ingest/")
 
 _RETIREMENT_WORDS_RE = re.compile(r"退役|撤去")
+
+# 出力の固定の道具と、固定する本体（"/" で終わるものは部品の置き場）→ 出力の固定・公開名の一覧の試験。
+_RENDER_GOLDEN_TESTS = ("unit/test_render_golden.py",)
+_CONTEXT_GOLDEN_TESTS = ("unit/test_context_golden.py", "unit/test_render_golden.py")
+_USAGE_GOLDEN_TESTS = ("unit/test_usage_sql_golden.py", "api/test_usage_*.py")
+_DOC_READ_GOLDEN_TESTS = ("unit/test_doc_read_golden.py", "unit/test_doc_readers.py",
+                          "unit/test_doc_reader_fixes.py", "unit/test_mcp_tool_deadline.py", "unit/test_pdf_page_image.py")
+_DOCTOR_GOLDEN_TESTS = ("unit/test_doctor_golden.py", "unit/test_doctor_checks.py",
+                        "unit/test_collect_diagnostics.py", "unit/test_required_tools.py", "unit/test_embed_dim_paths.py",
+                        "contract/test_doctor_integration.py")
+_API_MODELS_GOLDEN_TESTS = ("unit/test_api_models_golden.py", "contract/test_openapi_contract.py", "api/test_mock_api_contract.py")
+_SYSTEM_EXTRAS_GOLDEN_TESTS = ("unit/test_system_extras_golden.py", "unit/test_extras_parts_boundary.py",
+                               "unit/test_docs_gates.py", "contract/test_openapi_contract.py",
+                               "api/test_admin_settings_invalid_provider.py", "api/test_system_settings.py")
+_READ_TOOLS_GOLDEN_TESTS = ("unit/test_read_tools_golden.py", "unit/test_kb_tools_parts_boundary.py",
+                            "unit/test_agentic_search.py", "unit/test_doc_readers.py", "unit/test_doc_reader_fixes.py",
+                            "unit/test_personal_file_tools.py", "unit/test_mcp_server.py", "unit/test_codex_citations.py",
+                            "unit/test_tool_call_log.py", "unit/test_graph_tools.py", "unit/test_es_reading.py",
+                            "unit/test_read_parts_boundary.py")
+_STARTUP_GOLDEN_TESTS = ("unit/test_startup_golden.py", "unit/test_api_surface.py", "unit/test_startup_parts_boundary.py",
+                         "unit/test_auth_defaults.py", "unit/test_codex_session_retention_sweep.py",
+                         "unit/test_chat_run_journal.py", "unit/test_ext_api_logging.py",
+                         "api/test_lifespan.py", "api/test_workspace_ttl.py", "api/test_announcements.py",
+                         "api/test_conversation_delete_sessions.py", "api/test_system_settings.py",
+                         "api/test_usage_turn_metrics.py")
+_WORLDS_ROUTER_GOLDEN_TESTS = ("unit/test_worlds_router_golden.py", "unit/test_world_admin_parts_boundary.py", "unit/test_api_surface.py",
+                               "contract/test_openapi_contract.py")
+_UPGRADE_TESTS = ("unit/test_upgrade_routes.py", "unit/test_upgrade_external.py", "unit/test_upgrade_ready.py", "unit/test_upgrade_code_check.py",
+                  "unit/test_upgrade_before.py", "unit/test_upgrade_embed_keep.py", "integration/test_upgrade_check_db.py")
+_GOLDEN_TESTS_OF = {
+    "scripts/render_golden.py": ("unit/test_render_golden.py",),
+    "sherpa/ingest/rag_render/": _RENDER_GOLDEN_TESTS,
+    "scripts/context_golden.py": ("unit/test_context_golden.py",),
+    "sherpa/ingest/doc_context/": _CONTEXT_GOLDEN_TESTS,
+    "scripts/usage_golden.py": ("unit/test_usage_sql_golden.py", "api/test_usage_golden.py"),
+    "sherpa/store/usage_agg/": _USAGE_GOLDEN_TESTS,
+    "scripts/doc_read_golden.py": ("unit/test_doc_read_golden.py",),
+    "sherpa/original_read/": _DOC_READ_GOLDEN_TESTS,
+    "scripts/doctor_golden.py": ("unit/test_doctor_golden.py",),
+    "scripts/doctor_checks.py": _DOCTOR_GOLDEN_TESTS,
+    "scripts/doctor_parts/": _DOCTOR_GOLDEN_TESTS,
+    "scripts/upgrade_check.py": _UPGRADE_TESTS,
+    "scripts/upgrade_parts/": _UPGRADE_TESTS,
+    "scripts/api_models_golden.py": ("unit/test_api_models_golden.py",),
+    "sherpa/api_models/": _API_MODELS_GOLDEN_TESTS,
+    "scripts/system_extras_golden.py": ("unit/test_system_extras_golden.py",),
+    "sherpa/routers/extras/": _SYSTEM_EXTRAS_GOLDEN_TESTS,
+    "sherpa/parts/read/kb_tools/": _READ_TOOLS_GOLDEN_TESTS,
+    "sherpa/grep_tool.py": ("unit/test_read_tools_golden.py",),
+    "scripts/startup_golden.py": ("unit/test_startup_golden.py",),
+    "sherpa/api.py": _STARTUP_GOLDEN_TESTS,
+    "sherpa/startup/": _STARTUP_GOLDEN_TESTS,
+    "scripts/worlds_router_golden.py": ("unit/test_worlds_router_golden.py",),
+    "sherpa/routers/world_admin/": _WORLDS_ROUTER_GOLDEN_TESTS,
+    "scripts/function_golden.py": ("unit/test_function_golden.py",),
+    "sherpa/store/turn_metrics.py": ("unit/test_function_golden.py",),
+    "sherpa/folder_tree.py": ("unit/test_function_golden.py",),
+    "sherpa/corpus_docs.py": ("unit/test_function_golden.py",),
+    "sherpa/providers/codex/activity.py": ("unit/test_function_golden.py",),
+    "sherpa/ingest/ocr_router.py": ("unit/test_function_golden.py",),
+    "sherpa/ingest/ocr_engine.py": ("unit/test_function_golden.py",),
+    "sherpa/ingest/ocr_input.py": ("unit/test_function_golden.py",),
+    "sherpa/ingest/ocr_worker.py": ("unit/test_function_golden.py",),
+    "sherpa/ingest/world_neo4j.py": ("unit/test_function_golden.py",),
+    "sherpa/graph_tools.py": ("unit/test_function_golden.py",),
+    "sherpa/ingest/arms/ooxml_arm.py": ("unit/test_function_golden.py",),
+    "sherpa/providers/codex/turn_finish.py": ("unit/test_function_golden.py",),
+    "sherpa/providers/codex/codex_attempt.py": ("unit/test_function_golden.py",),
+    "sherpa/providers/codex/turn_loop.py": ("unit/test_function_golden.py",),
+    "sherpa/providers/codex/turn_prepare.py": ("unit/test_function_golden.py",),
+}
 
 
 @dataclass
@@ -71,7 +151,7 @@ class SelectionResult:
     areas: set[str]
     retirement_violation: bool = False
     retirement_reason: str | None = None
-    # 変更ファイルごとの選択理由タグ（診断出力用。a=対応表・b=import逆引き・c=未知の場所・d=共通フィクスチャ）。
+    # 変更ファイルごとの選択理由タグ（診断出力用。a=対応表・b=import逆引き・c=未知の場所・d=共通フィクスチャ・e=部品の逆引き）。
     file_reasons: dict[str, list[str]] = field(default_factory=dict)
     # import 逆引きの走査対象から外れたテストファイル（構文エラー・repo_root 相対）。
     import_scan_syntax_errors: list[str] = field(default_factory=list)
@@ -150,6 +230,23 @@ def _structural_candidates(file: str) -> tuple[bool, list[tuple[str, str]]]:
     if m:
         matched = True
         candidates.append(("dir", m.group(1)))
+
+    if file in _SIZE_CHECK_FILES:
+        matched = True
+        candidates.append(("glob", "unit/test_check_sizes.py"))
+
+    if file == "scripts/graph_golden.py":
+        matched = True
+        candidates.append(("glob", "unit/test_world_graph_golden.py"))
+
+    if file == "scripts/derived_golden.py":
+        matched = True
+        candidates.append(("glob", "unit/test_derived_golden.py"))
+
+    for place, tests in _GOLDEN_TESTS_OF.items():
+        if file == place or (place.endswith("/") and file.startswith(place)):
+            matched = True
+            candidates.extend(("glob", test) for test in tests)
 
     if _RE_TESTS.match(file):
         matched = True
@@ -234,47 +331,103 @@ def _ast_references_module(tree: ast.Module, dotted: str) -> bool:
     return False
 
 
+# 部品へ分けたモジュール → 入口（`module_entrance` で名前を置き場所へ回す）。テストが入口の名前で import していれば、
+# 部品の中の変更でもそのテストを選ぶ。
+_ENTRANCE_OF_PARTS = {"sherpa.startup.": "sherpa.api"}
+
+
 def _import_matches(dotted: str, test_asts: dict[Path, ast.Module]) -> list[Path]:
-    return [path for path, tree in test_asts.items() if _ast_references_module(tree, dotted)]
+    """`dotted` を import しているテスト。テストどうしはファイル名だけ（`from test_x import ...`）でも引き合う。"""
+    names = [dotted, dotted.rpartition(".")[2]] if dotted.startswith("tests.") else [dotted]
+    names += [entrance for prefix, entrance in _ENTRANCE_OF_PARTS.items() if dotted.startswith(prefix)]
+    return [path for path, tree in test_asts.items() if any(_ast_references_module(tree, n) for n in names)]
 
 
-def _compute_areas(changed_files: list[str]) -> set[str]:
-    areas: set[str] = set()
+def _components(repo_root: Path) -> list[str]:
+    """依存の検査の規則（`scripts/arch_rules.toml`）に書いた部品（パッケージ名）。"""
+    try:
+        rules = tomllib.loads((repo_root / "scripts" / "arch_rules.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return []
+    return sorted(rules.get("components", {}))
+
+
+def _component_of(dotted: str, components: list[str]) -> str | None:
+    hits = [c for c in components if dotted == c or dotted.startswith(c + ".")]
+    return max(hits, key=len) if hits else None
+
+
+def _imports_inside(tree: ast.Module, component: str) -> bool:
+    """部品 `component` のどれかのモジュール（部品そのものを含む）を import しているか。"""
+    def inside(name: str) -> bool:
+        return name == component or name.startswith(component + ".")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(inside(a.name) for a in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and not node.level and node.module and (
+                inside(node.module) or any(inside(f"{node.module}.{a.name}") for a in node.names)):
+            return True
+    return False
+
+
+def _component_matches(file: str, test_asts: dict[Path, ast.Module], components: list[str]) -> list[Path]:
+    """部品の中のファイルなら、その部品のどれかのモジュールを import しているテスト（部品でなければ空）。"""
+    if not file.endswith(".py"):
+        return []
+    dotted = _module_dotted(file).removesuffix(".__init__")
+    component = _component_of(dotted, components)
+    if component is None:
+        return []
+    return [path for path, tree in test_asts.items() if _imports_inside(tree, component)]
+
+
+_SUITE_AREAS = {"e2e": "e2e", "integration": "integration", "api": "api"}
+
+
+def _compute_areas(changed_files: list[str], selected: list[str] | tuple[str, ...] = ()) -> set[str]:
+    """変更ファイルの置き場所からの領域に、選んだ試験の所属スイート（api/integration/e2e）を足す。
+    後者が無いと、`store/` などの変更で選んだ結合・API の試験をマージのゲートが流さない。"""
+    areas: set[str] = {_SUITE_AREAS[s] for s in map(_suite_of, selected) if s in _SUITE_AREAS}
     for f in changed_files:
         if f.startswith("web/"):
             areas.add("e2e")
-        if f in _WORLD_AREA_FILES or _RE_INGEST.match(f):
+        if f in _WORLD_AREA_FILES or _RE_INGEST.match(f) or f.startswith("sherpa/es/"):
             areas.add("integration")
         if f.startswith("sherpa/routers/"):
             areas.add("api")
     return areas
 
 
-def select_tests(
-    changed_files: list[str],
-    *,
-    deleted_test_files: list[str],
-    head_commit_message: str,
-    repo_root: Path,
-    tests_root: Path | None = None,
-    deleted_test_commit_bodies: dict[str, str] | None = None,
-    uncommitted_deleted_test_files: list[str] | None = None,
-) -> SelectionResult:
-    repo_root = Path(repo_root)
-    tests_root = Path(tests_root) if tests_root is not None else repo_root / "tests"
+_SLOW_MARK = "pytest.mark.slow"
 
-    changed_files = sorted(set(changed_files))
 
-    # テスト削除の退役判定。コミット済み削除はパスごとの削除コミット本文（呼び出し側が
-    # `git log --diff-filter=D <merge_base>..HEAD -- <path>` で集めた、削除コミットに
-    # 限定した本文）を見る。渡されていないパスは
-    # 後方互換のため head_commit_message にフォールバックする。未コミットの削除には削除
-    # コミット自体が存在しないため、無条件で「理由不明」扱いにする（コミットしてから通す）。
-    deleted = sorted({f for f in deleted_test_files if f.startswith("tests/")})
-    uncommitted_deleted = sorted(
-        {f for f in (uncommitted_deleted_test_files or []) if f.startswith("tests/")}
-    )
-    bodies = deleted_test_commit_bodies or {}
+def _slow_area(repo_root: Path, selected: list[str]) -> set[str]:
+    """選んだ単体・契約のテスト（ファイル・ディレクトリ）に印 slow の付いたテストがあれば、領域 slow。"""
+    for sel in selected:
+        if _suite_of(sel) not in ("unit", "contract"):
+            continue
+        path = repo_root / sel
+        files = sorted(path.rglob("test_*.py")) if path.is_dir() else [path]
+        for f in files:
+            try:
+                if _SLOW_MARK in f.read_text(encoding="utf-8"):
+                    return {"slow"}
+            except OSError:
+                continue
+    return set()
+
+
+def _retirement_verdict(
+    deleted: list[str], uncommitted_deleted: list[str], bodies: dict[str, str], head_commit_message: str
+) -> tuple[bool, str | None]:
+    """テスト削除の退役判定。`(違反か, 理由の文)` を返す。
+
+    コミット済み削除はパスごとの削除コミット本文（呼び出し側が
+    `git log --diff-filter=D <merge_base>..HEAD -- <path>` で集めた、削除コミットに
+    限定した本文）を見る。渡されていないパスは
+    後方互換のため head_commit_message にフォールバックする。未コミットの削除には削除
+    コミット自体が存在しないため、無条件で「理由不明」扱いにする（コミットしてから通す）。
+    """
     no_reason_committed = [
         f for f in deleted
         if not _RETIREMENT_WORDS_RE.search(bodies.get(f, head_commit_message) or "")
@@ -295,98 +448,119 @@ def select_tests(
                 "（コミットしてから通してください）: " + ", ".join(uncommitted_deleted)
             )
         retirement_reason = " / ".join(reason_parts)
+    return retirement_violation, retirement_reason
 
-    test_asts, import_scan_syntax_errors = _load_test_file_asts(tests_root, repo_root)
 
-    selected: set[str] = set()
-    file_reasons: dict[str, list[str]] = {}
-    unknown_files: list[str] = []
-    shared_fixture_files: list[str] = []
-    escalation_reasons_extra: list[str] = []
-    registry_init_files: list[str] = []
-    config_key_files: list[str] = []
-    infra_files: list[str] = []
+@dataclass
+class _Picked:
+    """変更ファイルを 1 件ずつ分類した溜め（選んだ試験・ファイルごとの理由・昇格の種類ごとのファイル）。"""
+    selected: set[str] = field(default_factory=set)
+    file_reasons: dict[str, list[str]] = field(default_factory=dict)
+    unknown_files: list[str] = field(default_factory=list)
+    shared_fixture_files: list[str] = field(default_factory=list)
+    escalation_reasons_extra: list[str] = field(default_factory=list)
+    registry_init_files: list[str] = field(default_factory=list)
+    config_key_files: list[str] = field(default_factory=list)
+    infra_files: list[str] = field(default_factory=list)
 
-    for f in changed_files:
-        reasons: list[str] = []
 
-        _structural_match, candidates = _structural_candidates(f)
-        expanded = _expand_candidates(candidates, tests_root, repo_root)
-        if expanded:
-            reasons.append("a:対応表")
-            selected.update(expanded)
+def _add_importers(picked: _Picked, paths: list[str]) -> None:
+    """逆引きで拾ったテストを選ぶ。共通ヘルパ（tests/_*.py・tests/<dir>/_*.py・conftest.py）は単独では
+    収集 0 件＝終了コード 5 になるので、その利用側（tests/ 直下なら全件・サブディレクトリならそのディレクトリ全件）へ広げる。"""
+    for ip in paths:
+        if _RE_TOP_HELPER.match(ip) or _RE_ROOT_CONFTEST.match(ip):
+            picked.selected.update({"tests/unit", "tests/contract"})
+            picked.escalation_reasons_extra.append(f"逆引きが共通フィクスチャ {ip} に当たった")
+        elif _RE_SUBDIR_HELPER.match(ip) or (ip.endswith("/conftest.py") and ip.startswith("tests/")):
+            picked.selected.add("/".join(ip.split("/")[:2]))
+        else:
+            picked.selected.add(ip)
 
-        # ファイル単位の当たり判定は "area_dir"（無条件の領域候補・例: router→contract）を
-        # 除いた候補だけで見る。無条件候補はどの変更ファイルでも常に実在するため、当たり判定に
-        # 混ぜるとファイル固有のテストが無い変更（ファイル単位の昇格）を隠してしまう。
-        file_hit_candidates = [c for c in candidates if c[0] != "area_dir"]
-        file_hit_expanded = _expand_candidates(file_hit_candidates, tests_root, repo_root)
 
-        import_match_paths: list[str] = []
-        if f.startswith("sherpa/") and f.endswith(".py"):
-            dotted = _module_dotted(f)
-            import_match_paths = [
-                _relpath(p, repo_root) for p in _import_matches(dotted, test_asts)
-            ]
-        if import_match_paths:
-            reasons.append("b:import逆引き")
-            # 逆引きで拾った共通ヘルパ（tests/_*.py・tests/<dir>/_*.py・conftest.py）は単独では
-            # 収集 0 件＝終了コード 5 になるので、その利用側（tests/ 直下なら全件・サブディレクトリ
-            # ならそのディレクトリ全件）へ広げる。
-            for ip in import_match_paths:
-                if _RE_TOP_HELPER.match(ip) or _RE_ROOT_CONFTEST.match(ip):
-                    selected.update({"tests/unit", "tests/contract"})
-                    escalation_reasons_extra.append(f"逆引きが共通フィクスチャ {ip} に当たった")
-                elif _RE_SUBDIR_HELPER.match(ip) or (ip.endswith("/conftest.py") and ip.startswith("tests/")):
-                    selected.add("/".join(ip.split("/")[:2]))
-                else:
-                    selected.add(ip)
+def _classify_changed_file(
+    f: str, picked: _Picked, test_asts: dict[Path, ast.Module], tests_root: Path, repo_root: Path,
+    components: list[str] = (),
+) -> None:
+    """変更ファイル 1 件の試験を対応表と import 逆引きで選び、昇格の種類を `picked` に足す。"""
+    reasons: list[str] = []
 
-        # ファイル単位の昇格判定: このファイル自身が対応表（無条件の領域候補を除く）からも
-        # import 逆引きからも実在するテストを1件も出していなければ、他の変更ファイルの選択
-        # 結果に関わらず「未知の場所」として数える（別ファイルの成功で隠さない）。
-        # tests/conftest.py・tests/_*.py（共通フィクスチャ）はここでは扱わず、専用の全件
-        # 昇格理由に回す。
-        if _RE_ROOT_CONFTEST.match(f) or _RE_TOP_HELPER.match(f):
-            shared_fixture_files.append(f)
-            reasons.append("d:共通フィクスチャ")
-        elif not file_hit_expanded and not import_match_paths:
-            unknown_files.append(f)
-            reasons.append("c:未知の場所")
+    _structural_match, candidates = _structural_candidates(f)
+    expanded = _expand_candidates(candidates, tests_root, repo_root)
+    if expanded:
+        reasons.append("a:対応表")
+        picked.selected.update(expanded)
 
-        name = Path(f).name
-        if name == "__init__.py" or "registry" in name.lower():
-            registry_init_files.append(f)
-        if f in _CONFIG_KEY_FILES:
-            config_key_files.append(f)
-        if f in _INFRA_FILES or _INFRA_GLOB_RE.match(name):
-            infra_files.append(f)
+    # ファイル単位の当たり判定は "area_dir"（無条件の領域候補・例: router→contract）を
+    # 除いた候補だけで見る。無条件候補はどの変更ファイルでも常に実在するため、当たり判定に
+    # 混ぜるとファイル固有のテストが無い変更（ファイル単位の昇格）を隠してしまう。
+    file_hit_candidates = [c for c in candidates if c[0] != "area_dir"]
+    file_hit_expanded = _expand_candidates(file_hit_candidates, tests_root, repo_root)
 
-        file_reasons[f] = reasons or ["(該当なし)"]
+    import_match_paths: list[str] = []
+    if f.startswith(("sherpa/", "tests/")) and f.endswith(".py"):
+        dotted = _module_dotted(f)
+        import_match_paths = [
+            _relpath(p, repo_root) for p in _import_matches(dotted, test_asts)
+        ]
+    if import_match_paths:
+        reasons.append("b:import逆引き")
+        _add_importers(picked, import_match_paths)
+    # 部品の単位の逆引きは選ぶ試験を足すだけ（下の「未知の場所」の判定には数えない）。
+    component_paths = [_relpath(p, repo_root) for p in _component_matches(f, test_asts, components)]
+    if component_paths:
+        reasons.append("e:部品の逆引き")
+        _add_importers(picked, component_paths)
 
-    escalation_reasons: list[str] = list(escalation_reasons_extra)
-    if unknown_files:
+    # ファイル単位の昇格判定: このファイル自身が対応表（無条件の領域候補を除く）からも
+    # import 逆引きからも実在するテストを1件も出していなければ、他の変更ファイルの選択
+    # 結果に関わらず「未知の場所」として数える（別ファイルの成功で隠さない）。
+    # tests/conftest.py・tests/_*.py（共通フィクスチャ）はここでは扱わず、専用の全件
+    # 昇格理由に回す。
+    if _RE_ROOT_CONFTEST.match(f) or _RE_TOP_HELPER.match(f):
+        picked.shared_fixture_files.append(f)
+        reasons.append("d:共通フィクスチャ")
+    elif not file_hit_expanded and not import_match_paths:
+        picked.unknown_files.append(f)
+        reasons.append("c:未知の場所")
+
+    name = Path(f).name
+    if name == "__init__.py" or "registry" in name.lower():
+        picked.registry_init_files.append(f)
+    if f in _CONFIG_KEY_FILES:
+        picked.config_key_files.append(f)
+    if f in _INFRA_FILES or _INFRA_GLOB_RE.match(name):
+        picked.infra_files.append(f)
+
+    picked.file_reasons[f] = reasons or ["(該当なし)"]
+
+
+def _escalation_reasons(
+    picked: _Picked, deleted: list[str], uncommitted_deleted: list[str], changed_files: list[str]
+) -> list[str]:
+    """全件へ昇格する理由の文を、決まった順（逆引きの共通フィクスチャ → 未知 → 共通 → registry → 設定 → infra → 削除 → 0 件）で並べる。"""
+    escalation_reasons: list[str] = list(picked.escalation_reasons_extra)
+    if picked.unknown_files:
         escalation_reasons.append(
             "対応表にも import 逆引きにも実在するテストが無い変更ファイル: "
-            + ", ".join(unknown_files)
+            + ", ".join(picked.unknown_files)
         )
-    if shared_fixture_files:
+    if picked.shared_fixture_files:
         escalation_reasons.append(
             "共通フィクスチャ（tests/conftest.py・tests/_*.py）の変更: "
-            + ", ".join(sorted(set(shared_fixture_files)))
+            + ", ".join(sorted(set(picked.shared_fixture_files)))
         )
-    if registry_init_files:
+    if picked.registry_init_files:
         escalation_reasons.append(
-            "registry/__init__.py の変更: " + ", ".join(sorted(set(registry_init_files)))
+            "registry/__init__.py の変更: " + ", ".join(sorted(set(picked.registry_init_files)))
         )
-    if config_key_files:
+    if picked.config_key_files:
         escalation_reasons.append(
-            "動的登録・設定キー定義ファイルの変更: " + ", ".join(sorted(set(config_key_files)))
+            "動的登録・設定キー定義ファイルの変更: " + ", ".join(sorted(set(picked.config_key_files)))
         )
-    if infra_files:
+    if picked.infra_files:
         escalation_reasons.append(
             ".env.example/pyproject.toml/Makefile/requirements*.txt の変更: "
-            + ", ".join(sorted(set(infra_files)))
+            + ", ".join(sorted(set(picked.infra_files)))
         )
     # テスト削除は独立した昇格条件（退役の理由が明記されていても、削除の影響範囲を
     # 確認するため全件へ昇格する）。
@@ -395,8 +569,47 @@ def select_tests(
         escalation_reasons.append(
             "テストファイルの削除（理由の有無に関わらず全件へ昇格）: " + ", ".join(all_deleted)
         )
-    if changed_files and not selected and not escalation_reasons:
+    if changed_files and not picked.selected and not escalation_reasons:
         escalation_reasons.append("選択された pytest 対象が0件（変更ファイルは1件以上あります）")
+    return escalation_reasons
+
+
+def select_tests(
+    changed_files: list[str],
+    *,
+    deleted_test_files: list[str],
+    head_commit_message: str,
+    repo_root: Path,
+    tests_root: Path | None = None,
+    deleted_test_commit_bodies: dict[str, str] | None = None,
+    uncommitted_deleted_test_files: list[str] | None = None,
+) -> SelectionResult:
+    """変更ファイルから流す試験を選ぶ（git は叩かない）。"""
+    repo_root = Path(repo_root)
+    tests_root = Path(tests_root) if tests_root is not None else repo_root / "tests"
+
+    changed_files = sorted(set(changed_files))
+
+    # ① テスト削除の退役判定
+    deleted = sorted({f for f in deleted_test_files if f.startswith("tests/")})
+    uncommitted_deleted = sorted(
+        {f for f in (uncommitted_deleted_test_files or []) if f.startswith("tests/")}
+    )
+    bodies = deleted_test_commit_bodies or {}
+    retirement_violation, retirement_reason = _retirement_verdict(
+        deleted, uncommitted_deleted, bodies, head_commit_message)
+
+    test_asts, import_scan_syntax_errors = _load_test_file_asts(tests_root, repo_root)
+
+    # ② 変更ファイルごとの分類
+    picked = _Picked()
+    components = _components(repo_root)
+    for f in changed_files:
+        _classify_changed_file(f, picked, test_asts, tests_root, repo_root, components)
+    selected = picked.selected
+
+    # ③ 昇格の理由 ④ 昇格なら単体＋契約の全件を足す
+    escalation_reasons = _escalation_reasons(picked, deleted, uncommitted_deleted, changed_files)
 
     escalated = bool(escalation_reasons)
 
@@ -407,16 +620,16 @@ def select_tests(
         areas = {"e2e", "integration", "api"}
     else:
         final_selected = sorted(selected)
-        areas = _compute_areas(changed_files)
+        areas = _compute_areas(changed_files, final_selected)
 
     return SelectionResult(
         selected=final_selected,
         escalated=escalated,
         escalation_reasons=escalation_reasons,
-        areas=areas,
+        areas=areas | _slow_area(repo_root, final_selected),
         retirement_violation=retirement_violation,
         retirement_reason=retirement_reason,
-        file_reasons=file_reasons,
+        file_reasons=picked.file_reasons,
         import_scan_syntax_errors=import_scan_syntax_errors,
     )
 
@@ -503,7 +716,7 @@ def _gather_git_state(
         parts = line.split("\t")
         status = parts[0]
         if status.startswith("R") or status.startswith("C"):
-            old, new = parts[1], parts[2]
+            new = parts[2]
             committed_changed.append(new)
             # リネームは削除ではない（退役判定の対象外・純粋な "D" ステータスのみ数える）。
         else:

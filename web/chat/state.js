@@ -1,5 +1,7 @@
-// チャット画面の共有可変状態（S）と質問例の定数。何も import しない葉モジュール。
+// チャット画面の共有可変状態（S）と質問例の定数。回答の種類の一覧（kinds.js）だけを import する葉モジュール。
 'use strict';
+
+import { DEFAULT_LENS } from './kinds.js';
 
 // モジュールをまたいで読み書きする状態は S.xxx で参照する（単一モジュール内で閉じる状態は各モジュールの局所 let）。
 export const S = {
@@ -9,16 +11,14 @@ export const S = {
   // サーバが払い出す turn_id。GET /chat/turns/{turnId}/stream を購読する（切断してもターンは継続・停止は POST .../stop）。
   turnId: null,
   scope: [], scopeLabels: {}, scopeTree: null, currentScopeMeta: null,   // 明示選択/見出し/ツリー/直近の使用範囲
-  lens: 'investigate', docFocus: false,   // 調べ方（調べる／作る・既定=調べる）・資料を中心に見る（既定=オフ）
+  lens: DEFAULT_LENS, docFocus: false,   // 調べ方（調べる／作る・既定=調べる）・資料を中心に見る（既定=オフ）
   depthProfile: 'standard',   // 調べる深さ（既定=標準）
   tools: { grep: true, fulltext: true, graph: true },   // 検索経路トグル（既定=全ON）
   // 軸ごとの「利用者が明示操作したか」フラグ。未操作の軸だけ送信 body から省略する（inquiry.js::toolsForSend）。
   toolsExplicit: { grep: false, fulltext: false, graph: false },
   verLabels: {},   // 取込ディレクトリ識別子→表示名（/world-options 由来）
   pendingConvWorld: null,   // 会話復元が選択肢の読込より先に走った時の後追い適用
-  kb: true,                // ナレッジ参照（既定ON）
-  // 資料フォルダが1つも登録されていないと確定した（`GET /world-options` が空）ときだけ true。false は「未確認」を含む。
-  kbForcedOff: false,
+  scopeAll: false,         // 範囲「全体」を明示で選んでいるか（S.scope が空で false なら未選択＝共有資料を見ない）
   personal: false,         // 個人ファイル参照トグル（既定オフ）
   webSearch: false,        // Codex の Web 検索を希望するか（既定オフ）
   convHasPersonal: false,  // 現在の会話が個人コンテンツを参照済みか

@@ -1,6 +1,6 @@
 """取り込み失敗の閉じた理由語彙（`sherpa.ingest.failure_reasons`・ING-1）の単体テスト。
 
-`classify()`/`describe()` が実際にコード側が生成する生 `reason` 文字列（`office_md.py`／
+`classify()`/`describe()` が実際にコード側が生成する生 `reason` 文字列（`derived/`／
 `ooxml_arm.py` の `document_ir_failed:<detail>`／`legacy_convert` の失敗系列）を漏れなく
 `REASON_CATALOG` の既知コードへ分類できること、未知の reason は `other` へ fail-open で
 落ちることを固定する。DB/ネットワーク不要。
@@ -19,24 +19,23 @@ def test_catalog_entries_all_have_label_and_advice():
 
 def test_partial_extraction_advice_is_non_empty_string():
     """「抽出不完全の疑い」は失敗カタログとは別枠だが同じく平文の advice を持つ。"""
-    assert isinstance(fr.PARTIAL_EXTRACTION_LABEL, str) and fr.PARTIAL_EXTRACTION_LABEL
     assert isinstance(fr.PARTIAL_EXTRACTION_ADVICE, str) and fr.PARTIAL_EXTRACTION_ADVICE
 
 
-# コード側（office_md.py／ooxml_arm.py／legacy_convert.py）が実際に生成する生 reason 文字列と、
+# コード側（derived/／ooxml_arm.py／legacy_convert/）が実際に生成する生 reason 文字列と、
 # 期待される分類先（閉じた語彙のコード）。ここに無い形の reason が新たに追加されたら、このテストが
 # 検知できるよう都度この表を更新する（vocabulary の網羅性を機械的に保つ）。
 _KNOWN_RAW_REASONS = {
-    # office_md._build_derived_into_staging（legacy 変換・ING-1 タイムアウト分離）
+    # derived.build._build_derived_into_staging（legacy 変換・ING-1 タイムアウト分離）
     "legacy_conversion_timeout": "legacy_conversion_timeout",
     "memory_exceeded": "memory_exceeded",
     "legacy_conversion_failed": "legacy_conversion_failed",
-    # office_md._build_derived_into_staging（入口サイズガード・MEM-1・プレフィックス無し）
+    # derived.build._build_derived_into_staging（入口サイズガード・MEM-1・プレフィックス無し）
     "size_exceeded": "size_exceeded",
-    # office_md._build_derived_into_staging（xlsx セル数/非圧縮サイズガード・MEM-2・プレフィックス無し）
+    # derived.build._build_derived_into_staging（xlsx セル数/非圧縮サイズガード・MEM-2・プレフィックス無し）
     "cell_count_exceeded": "cell_count_exceeded",
     "uncompressed_size_exceeded": "uncompressed_size_exceeded",
-    # office_md._precheck_target（パスワード付きの入口ガード・プレフィックス無し）
+    # derived.plan._precheck_target（パスワード付きの入口ガード・プレフィックス無し）
     "password_protected": "password_protected",
     # ooxml_arm.OoxmlArm.convert（document_ir_failed:<detail>）
     "document_ir_failed:malformed_structure": "malformed_structure",

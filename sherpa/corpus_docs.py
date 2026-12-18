@@ -25,7 +25,7 @@ _MD_EXT = {".md", ".markdown", ".txt"}
 # Office／PDF（決定的 MD 化の対象）
 _OFFICE_DOCTYPE = {".docx": "Word", ".doc": "Word(旧)", ".xlsx": "Excel", ".xls": "Excel(旧)",
                    ".pptx": "PowerPoint", ".ppt": "PowerPoint(旧)", ".pdf": "PDF"}
-# ラスタ画像（視覚読み取りアーム `vision` の対象）。vision 有効かつ VLM 実効可（`office_md.convertible_exts` に画像 ext がある）ときだけ文書として一覧に載せる
+# ラスタ画像（視覚読み取りアーム `vision` の対象）。vision 有効かつ VLM 実効可（`derived.arms_state.convertible_exts` に画像 ext がある）ときだけ文書として一覧に載せる
 _IMAGE_DOCTYPE_LABEL = "画像"
 # 内容判定（accepts）が必要だったが読み取れなかった時の明示 doctype
 _UNREADABLE_DOCTYPE_LABEL = "読み取り不可"
@@ -36,6 +36,7 @@ _ARCHIVE_DOCTYPE_LABEL = "アーカイブ(zip/tar)"
 def _archive_row(rel: str, world: str) -> dict:
     """アーカイブ自身の台帳 1 行。`archive_extract.sync_world_archives` が `worlds.archive_manifest_path(world)` へ書いたサマリから組み立てる。
     マニフェストに行が無ければ `state="unreadable"`／`reason="archive_pending"`（一覧から消さない）。
+    更新を読めず前回の展開物を残している行（`last_sync_error`）は `state="unreadable"`／`reason="archive_sync_failed"`（展開済みに見せない）。
     """
     manifest = json_io.read_json(worlds.archive_manifest_path(world), default={})
     summary = manifest.get(rel) if isinstance(manifest, dict) else None
@@ -44,6 +45,11 @@ def _archive_row(rel: str, world: str) -> dict:
                "analyzer": None, "state": "unreadable", "label": "展開待ち", "reason": "archive_pending",
                "md_path": None, **_scope_meta(rel)}
     status = summary.get("status")
+    if summary.get("last_sync_error"):                      # 更新を読めず、前回展開した内容を残している
+        from .ingest.failure_reasons import REASON_CATALOG as _RC
+        return {"name": rel, "path": rel, "doctype": _ARCHIVE_DOCTYPE_LABEL, "branch": "archive",
+               "analyzer": None, "state": "unreadable", "label": _RC["archive_sync_failed"]["label"],
+               "reason": "archive_sync_failed", "md_path": None, **_scope_meta(rel)}
     if status == "ok":
         extracted = summary.get("extracted_count", 0)
         skipped = (summary.get("skipped_sensitive", 0) + summary.get("skipped_nested", 0)
@@ -150,18 +156,16 @@ def _classify_generic_text(rel_path: str, ext: str, read_head, had_code_candidat
     登録アナライザの候補が居たが `accepts()` が全滅した場合（`had_code_candidates=True`）は対象外（既存の資料種別に該当しなければ未対応のまま `doctype=None`）。
     `declined_allows_text_kind=True`（拒否した候補が `fallback_to_text_kind_when_declined=True` を宣言）のときだけ、通常の内容推定（第 1 段の拡張子マップ→第 2 段の内容 sniff）へ進める。
     `cached_head` があれば第 2 段の内容推定はそれを使い、`allow_content_sniff` のゲートを迂回してよい（追加読み取りが無いため）。
-    Office／画像、ノイズ・一時ファイル、秘匿ファイル、`worlds.is_semantic_control_path()` は対象外のまま `doctype=None`（内容も読まない）。
+    Office／画像、ノイズ・一時ファイル、秘匿ファイルは対象外のまま `doctype=None`（内容も読まない）。
     `allow_content_sniff=False` なら第 2 段は行わず `doctype=None`。`read_head()` が失敗（`_HeadUnreadable`）したら `kind="unreadable"`。サイズ上限（8MiB）は呼び出し側の責務。
     """
     if ext in _OFFICE_DOCTYPE:
         return {"kind": "document", "doctype": None, "had_code_candidates": had_code_candidates}
-    from .ingest import office_md
-    if ext in office_md.IMAGE_EXT:
+    from .ingest.derived import base
+    if ext in base.IMAGE_EXT:
         return {"kind": "document", "doctype": None, "had_code_candidates": had_code_candidates}
     if had_code_candidates and not declined_allows_text_kind:
         return {"kind": "document", "doctype": None, "had_code_candidates": True}
-    if worlds.is_semantic_control_path(rel_path):
-        return {"kind": "document", "doctype": None, "had_code_candidates": False}
     name = Path(rel_path).name
     if text_kind.is_noise(name, ext) or text_kind.is_sensitive(name, ext):
         return {"kind": "document", "doctype": None, "had_code_candidates": False}
@@ -192,16 +196,9 @@ def _classify_generic_text(rel_path: str, ext: str, read_head, had_code_candidat
 def _classify_verdict_reachable(result: dict) -> bool:
     """`classify_document()` の戻り値から「本文をテキストとして読める（grep／精読／ES 索引の対象にしてよい）」かを導く単一の式。
     `kind=="code"`、または `kind=="document"` で `doctype` が付けば True。`unreadable`、`doctype` の付かない `document`（秘匿名・Office／画像・declined 拡張子・内容が実質バイナリ）は False。
-    `_safe_doc_path`・`grep_search`・`_safe_original_path`（file_head）・`reachable_as_text` がこの式を共有する（拡張子の許可リストでなく確定判定が可否を決める）。
+    `_safe_doc_path`・`grep_search`・`_safe_original_path`（file_head）がこの式を共有する（拡張子の許可リストでなく確定判定が可否を決める）。
     """
     return result["kind"] == "code" or (result["kind"] == "document" and result.get("doctype") is not None)
-
-
-def reachable_as_text(rel_path: str, ext: str, read_head) -> bool:
-    """本文を検索・精読・索引の対象として読めるか（grep／`_safe_doc_path`／ES 索引が共有する判定）。
-    Office／PDF／画像は対象外（呼び出し側が派生 MD の実在確認へ分岐する）。秘匿ファイルは False。拡張子が登録済みかは問わず、内容がテキストと判定できれば True。
-    """
-    return _classify_verdict_reachable(classify_document(rel_path, ext, read_head))
 
 
 def _read_head(rp: Path, size: int = 4096) -> str:
@@ -236,12 +233,16 @@ def _verdict_to_payload(result: dict, quality) -> dict:
         a = result["analyzer"]
         out["_analyzer"] = a.name if a is not None else None
     out["_q"] = list(quality) if quality is not None else None
+    out["_v"] = text_encoding.DETECT_VERSION
     return out
 
 
 def _payload_to_verdict(payload: dict):
-    """`_verdict_to_payload` の逆。`(分類結果, 符号化の読み取り品質)`。アナライザを名前から戻せなければ None（キャッシュを使わない）。"""
-    result = {k: v for k, v in payload.items() if k not in ("_analyzer", "_q")}
+    """`_verdict_to_payload` の逆。`(分類結果, 符号化の読み取り品質)`。アナライザを名前から戻せない・判定の版（`_v`）がいまと違うなら None（キャッシュを使わない）。"""
+    result = {k: v for k, v in payload.items() if k not in ("_analyzer", "_q", "_v")}
+    # 古い判定の版で保存した分は、符号化の結果が変わりうるので使わず、判定し直す
+    if payload.get("_v") != text_encoding.DETECT_VERSION:
+        return None
     if "_analyzer" in payload:
         name = payload["_analyzer"]
         if name is None:
@@ -310,7 +311,7 @@ def encoding_caution_for(rp: Path) -> str | None:
 
 def read_full_text_and_raw(rp: Path) -> tuple[str, bytes]:
     """ファイルをバイナリで 1 回だけ読み、全文（UTF-8／CP932／EUC-JP・不正バイトは置換）と生バイト列の両方を返す。読めなければ `OSError`。
-    `ingest.world_graph` の Pass1 専用（構文解析用の全文と、アナライザごとの `head_bytes` でスライスする生バイト列を同一の読み取りから得る）。
+    `ingest.graph` の Pass1 専用（構文解析用の全文と、アナライザごとの `head_bytes` でスライスする生バイト列を同一の読み取りから得る）。
     """
     raw = rp.read_bytes()
     # 全文はユニバーサル改行（CRLF／単独 CR → LF）に揃える。head 用の生バイト列は無加工
@@ -376,8 +377,8 @@ def _doctype_for_count(result: dict, ext: str) -> str | None:
         return result["doctype"]
     if ext in _OFFICE_DOCTYPE:
         return _OFFICE_DOCTYPE[ext]
-    from .ingest import office_md
-    if ext in office_md.IMAGE_EXT:
+    from .ingest.derived import base
+    if ext in base.IMAGE_EXT:
         return _IMAGE_DOCTYPE_LABEL
     return None
 
@@ -403,14 +404,14 @@ def status_document_reachable(rel_path: str, world: str, *, allow_content_sniff:
         return True
     if ext in _OFFICE_DOCTYPE:
         return True
-    from .ingest import office_md
-    if ext in office_md.IMAGE_EXT:
+    from .ingest.derived import base
+    if ext in base.IMAGE_EXT:
         return True
     return False
 
 
 def manifest_doctype_count(manifest: dict, world: str) -> int:
-    """`manifest`（`ingest/worker.py` の `world_state()`／`_manifest()` が返す `rel -> [...]`）から doctype 対応の原本件数を数える。
+    """`manifest`（`ingest/source_scan.py` の `world_state()`／`_manifest()` が返す `rel -> [...]`）から doctype 対応の原本件数を数える。
     変換に失敗／未対応の Office／PDF／画像も数え、`status_document_doctype()` が None の付帯物だけ除く。
     `accepts()` を上書きする拡張子は rel ごとに資料フォルダ root を再解決して head を読むため、manifest 件数に比例したコストになる。
     root を握っている経路からは、`scan_report()` の `document_count` か `manifest_doctype_count_from_root()` を使い、本関数は直接呼ばない。
@@ -420,16 +421,16 @@ def manifest_doctype_count(manifest: dict, world: str) -> int:
 
 def manifest_doctype_count_from_root(manifest: dict, root) -> int:
     """`manifest_doctype_count()` と同じ判定（`_doctype_for_count`）を、解決済みの資料フォルダ root から数える（バックフィル用集計専用）。
-    root から `ingest.world_graph.resolve_path`（lstat のみ）で辿るため DB 往復が無く、`world_lock` 保持中の呼び出しに向く。
+    root から `ingest.graph.resolve_path`（lstat のみ）で辿るため DB 往復が無く、`world_lock` 保持中の呼び出しに向く。
     `root` が None なら全件を読み取り不能として扱う。
     """
-    from .ingest import world_graph
+    from .ingest import graph
 
     def _read_for(rel):
         def _read(size=4096):
             if root is None:
                 raise _HeadUnreadable("world_unresolved")
-            rp = world_graph.resolve_path(root, rel)
+            rp = graph.resolve_path(root, rel)
             if rp is None:
                 raise _HeadUnreadable("not_found")
             return _read_head(rp, size)
@@ -483,15 +484,15 @@ def last_run_blocked_docs(world: str, *, deadline: float | None = None) -> dict 
 
 
 def _office_convertible() -> set:
-    """今 MD 化できる Office／PDF 拡張子（`office_md` が唯一の真実源）。"""
-    from .ingest import office_md
-    return office_md.convertible_exts()
+    """今 MD 化できる Office／PDF 拡張子（部品 `sherpa.ingest.derived` が唯一の真実源）。"""
+    from .ingest.derived import arms_state
+    return arms_state.convertible_exts()
 
 
 def _image_convertible(conv: set) -> set:
-    """今 MD 化できる画像拡張子（`office_md.convertible_exts()` と `office_md.IMAGE_EXT` の積）。PNG／JPEG は決定的 metadata 経路、その他は任意の vision 経路。"""
-    from .ingest import office_md
-    return conv & office_md.IMAGE_EXT
+    """今 MD 化できる画像拡張子（`derived.arms_state.convertible_exts()` と `derived.base.IMAGE_EXT` の積）。PNG／JPEG は決定的 metadata 経路、その他は任意の vision 経路。"""
+    from .ingest.derived import base
+    return conv & base.IMAGE_EXT
 
 
 def _scope_meta(rel: str) -> dict:
@@ -525,7 +526,10 @@ def provenance_summary(md_path) -> dict | None:
     - `confidence`（0.0〜1.0）＝アームの確信度。
     - `legacy_backend`（`libreoffice`／`office_com` 等）＝旧形式を前段変換したバックエンド名（notes の `legacy_backend=…`）。
     - `has_conflicts`（True のみ）＝決定的マージで「別の読み方で追加内容」が見つかった文書。
-    - `metafile_truncated`（該当時のみ）＝図（WMF/EMF）の文字・画像を上限で落とした記録（`lines_dropped`／`chars_dropped`／`figures_text_capped`／`figures_bitmaps_capped`／`bitmaps_excluded`）。
+    - `metafile_truncated`（該当時のみ）＝図（WMF/EMF）の文字・画像を上限で落とした記録（`lines_dropped`／`chars_dropped`／`figures_text_capped`／`figures_bitmaps_capped`／`bitmaps_excluded`）と、図の中の文字を最後まで読めなかった図の数（`figures_incomplete`）。
+    - `observation_issues`（該当時のみ）＝OCR・VLM の読み取り結果を読み切れなかった理由（`ocr_observation_unreadable`／`observation_merge_failed`）のリスト。
+    - `office_display`（該当時のみ）＝Excel の実際の表示値での補完が足りなかった記録（`status`＝`partial`／`fallback_linux`・`reason`・`requested_cells`・`applied_cells`）。足りないセルは基本方式で読んだ値のまま。
+    - `pptx_flat_slides`（該当時のみ）＝図形をたどれず平らな文字で取ったスライドの数（取り消し線・重なりを読み取れていない）。
     - `pdf_pages`（画像で読んだ PDF のみ）＝`{total, over_limit, budget_cut, unread}`（元の総ページ数／上限で読まなかった数／時間予算で読まなかった数／読み取りに失敗・空だったページ数）。0 の項目は載せない。
     `md_path` 無し・サイドカー欠落／型不正・method 欠落・読取失敗は None（バッジを出さない）。
     """
@@ -549,9 +553,32 @@ def provenance_summary(md_path) -> dict | None:
     pages = _pdf_pages_summary(raw.get("notes"))
     if pages:
         out["pdf_pages"] = pages
+    flat = _note_value(raw.get("notes"), "pptx_flat_slides")
+    if flat and flat.isdigit() and int(flat):
+        out["pptx_flat_slides"] = int(flat)
     mt = raw.get("metafile_truncated")
     if isinstance(mt, dict) and mt:  # 図（WMF/EMF）の文字・画像を上限で落とした記録（件数のみ）
         out["metafile_truncated"] = {k: v for k, v in mt.items() if isinstance(v, int) and not isinstance(v, bool)}
+    issues = raw.get("observation_issues")
+    if isinstance(issues, list) and issues:  # OCR・VLM の観測を読み切れなかった理由
+        out["observation_issues"] = [i for i in issues if isinstance(i, str)]
+    display = _office_display_gap(raw.get("office_display"))
+    if display:
+        out["office_display"] = display
+    return out
+
+
+def _office_display_gap(report) -> dict | None:
+    """Excel の実際の表示値での補完（`office_native_display`）が不足した文書の記録。補完できた・対象外・無効なら None。
+
+    返値は `{status, reason, requested_cells, applied_cells}`。`status` は `partial`（一部のセルだけ）／`fallback_linux`（基本方式の値のまま）。
+    """
+    if not (isinstance(report, dict) and report.get("enabled") and report.get("status") in ("partial", "fallback_linux")):
+        return None
+    out: dict = {"status": report["status"], "reason": report.get("reason")}
+    for key in ("requested_cells", "applied_cells"):
+        v = report.get(key)
+        out[key] = v if isinstance(v, int) and not isinstance(v, bool) else 0
     return out
 
 
@@ -586,7 +613,7 @@ def _text_oversize(rp: Path) -> bool:
 
 def _size_exceeded_row(rel: str, doctype: str, branch: str) -> dict:
     """軽量テキスト枠のサイズ超過を台帳行へ（`failure_reasons` の `size_exceeded` を再利用）。
-    `state="unreadable"` にし（`es_index.index_world`／`ingest.worker._ledger_rows` の索引スキップ判定と同じ値）、`doctype`／`branch` は判定済みの値を残す。
+    `state="unreadable"` にし（`es.build.index_world`／`ingest.runs.ledger_rows._ledger_rows` の索引スキップ判定と同じ値）、`doctype`／`branch` は判定済みの値を残す。
     """
     from .ingest.failure_reasons import REASON_CATALOG
     return {"name": rel, "path": rel, "doctype": doctype, "branch": branch, "analyzer": None,
@@ -595,7 +622,7 @@ def _size_exceeded_row(rel: str, doctype: str, branch: str) -> dict:
 
 
 # `scan_report()` のフィールド追加前に保存された `worlds.last_scan_report` が持たないキーの集合。
-# `routers.worlds._ingest_summary`・`ingest.worker._sync_impl` が `scan_report_missing_fields()` 経由で共有する
+# `routers.world_admin.run_summary._ingest_summary`・`ingest.runs.change_sync._sync_impl` が `scan_report_missing_fields()` 経由で共有する
 SCAN_REPORT_REQUIRED_KEYS = ("sensitive_excluded", "unreachable_as_text", "unreachable_as_text_by_ext",
                             "unreachable_by_reason", "encoding_partial_count", "walk_skipped")
 
@@ -615,10 +642,146 @@ def empty_scan_report() -> dict:
             "walk_skipped": {}, "document_count": 0}
 
 
-def scan_report(world: str, *, expected_rels: frozenset[str] | None = None) -> dict:
+def _unresolved_scan_report(expected_rels, expected_manifest) -> dict:
+    """資料フォルダを解決できないときの集計。世代の確かめを頼まれていたら件数を `None`（保留）にし、確定した 0 件にしない。"""
+    rep = empty_scan_report()
+    if expected_rels is not None or expected_manifest is not None:
+        rep["document_count"] = None
+    return rep
+
+
+class _GenerationCheck:
+    """走査が呼び出し元の世代（rel の集合・manifest）と同じ木を歩いたかを確かめる。どちらも渡されなければ常に一致とする。"""
+
+    def __init__(self, expected_rels, expected_manifest):
+        self._rels, self._manifest = expected_rels, expected_manifest
+        self._seen: set = set()
+        self._stat_ok = True
+        self._first_ok = True
+
+    def add(self, rp, rel) -> None:
+        if self._rels is None and self._manifest is None:
+            return
+        self._seen.add(rel)
+        if self._manifest is not None:
+            try:
+                st = rp.stat()
+                now = [st.st_mtime_ns, st.st_ctime_ns, st.st_size]
+            except OSError:
+                now = [None, None, None]
+            self._stat_ok &= rel in self._manifest and list(self._manifest[rel]) == now
+
+    def _recheck(self, wd) -> None:
+        """集計が終わった後に木をもう一度 stat だけで歩き、集計中の更新・追加・削除を一致判定に反映する（本文は読まない）。"""
+        if self._rels is None and self._manifest is None:
+            return
+        self._first_ok = self._consistent_now()
+        self._seen, self._stat_ok = set(), True
+        for rp, rel in si.safe_files(wd):
+            self.add(rp, rel)
+
+    def _consistent_now(self) -> bool:
+        if self._rels is not None and self._seen != self._rels:
+            return False
+        return self._manifest is None or (self._stat_ok and self._seen == set(self._manifest))
+
+    def consistent(self, wd) -> bool:
+        self._recheck(wd)
+        return self._first_ok and self._consistent_now()
+
+
+class _ScanTally:
+    """`scan_report` の数える欄（件数と、doctype・拡張子・理由ごとの内訳）。"""
+
+    def __init__(self):
+        self.scanned = self.indexed = self.office_md = self.office_skip = self.office_fail = self.other = 0
+        self.analyzer_declined = self.analyzer_declined_as_document = self.unreadable = self.doc_count = 0
+        self.sensitive_excluded = 0
+        self.encoding_partial_count = 0  # 対象外にしない「一部が化けている」件数
+        self.by, self.skipped_ext = Counter(), Counter()
+        self.unreachable_ext: Counter = Counter()  # `unreadable`＋`other`（本文 readability 起因のみ）の拡張子別内訳
+        self.unreachable_by_reason: Counter = Counter()  # 理由コードが判明している分だけの内訳
+
+
+def _tally_readable(t: _ScanTally, result: dict, rp: Path, ext: str) -> bool:
+    """読めなかった・コード・資料種別の付いた分類を数える。どれでもなければ数えずに False。"""
+    if result["kind"] == "unreadable":
+        t.unreadable += 1
+        t.unreachable_ext[ext or "(拡張子なし)"] += 1
+        return True
+    if result["kind"] == "code":
+        if _text_oversize(rp):
+            t.unreadable += 1  # コード全般のサイズ超過は対象外（failure_reasons.size_exceeded）
+            t.skipped_ext[ext] += 1
+            t.unreachable_ext[ext or "(拡張子なし)"] += 1
+            return True
+        t.indexed += 1
+        t.by[result["doctype"]] += 1
+        if result.get("encoding_partial"):
+            t.encoding_partial_count += 1
+        return True
+    if result["doctype"] is not None:
+        if result["doctype"] == text_kind.DOCUMENT_DOCTYPE_LABEL and _text_oversize(rp):
+            t.unreadable += 1  # 軽量テキスト枠のみ・サイズ超過は対象外
+            t.skipped_ext[ext] += 1
+            t.unreachable_ext[ext or "(拡張子なし)"] += 1
+            return True
+        t.indexed += 1
+        t.by[result["doctype"]] += 1
+        if result.get("encoding_partial"):
+            t.encoding_partial_count += 1
+        if result["had_code_candidates"]:  # 担当アナライザは居たが accepts() 全滅＝資料として扱う
+            t.analyzer_declined_as_document += 1
+        return True
+    return False
+
+
+def _tally_unassigned(t: _ScanTally, result: dict, rel: str, ext: str, ur_reason, derived: Path,
+                      conv: set, image_exts: set) -> None:
+    """「担当なし」の内訳（未対応 vs 資料扱い）を、Office／画像という既存の資料種別に該当するかを確定してから振り分けて数える。"""
+    if ext in _OFFICE_DOCTYPE:
+        if result["had_code_candidates"]:
+            t.analyzer_declined_as_document += 1
+        md = derived / (rel + ".md")
+        if md.is_file():
+            t.indexed += 1
+            t.office_md += 1
+            t.by[_OFFICE_DOCTYPE[ext]] += 1
+            notice_status = _coverage_notice_status(md)
+            if notice_status == "failed":
+                t.office_fail += 1
+            elif notice_status == "unsupported":
+                t.office_skip += 1
+        elif ext in conv:  # 変換可能形式だが派生 MD 無し＝変換失敗
+            t.office_fail += 1
+            t.skipped_ext[ext] += 1
+        else:  # PDF／旧バイナリ（未対応）
+            t.office_skip += 1
+            t.skipped_ext[ext] += 1
+    elif ext in image_exts:
+        if result["had_code_candidates"]:
+            t.analyzer_declined_as_document += 1
+        if (derived / (rel + ".md")).is_file():  # image_exts ⊆ conv なので変換可否は判定済み
+            t.indexed += 1
+            t.by[_IMAGE_DOCTYPE_LABEL] += 1
+        else:  # 文字が取れなかった＝変換失敗
+            t.office_fail += 1
+            t.skipped_ext[ext] += 1
+    else:  # 既存の資料種別に該当しない＝未対応
+        # 符号化が理由（`ur_reason` あり）ならアナライザは何も拒否していないので「未対応」には数えない
+        if result["had_code_candidates"] and not ur_reason:
+            t.analyzer_declined += 1
+        t.other += 1
+        t.skipped_ext[ext or "(拡張子なし)"] += 1
+        t.unreachable_ext[ext or "(拡張子なし)"] += 1
+
+
+def scan_report(world: str, *, expected_rels: frozenset[str] | None = None,
+                expected_manifest: dict | None = None) -> dict:
     """資料フォルダ走査の内訳（インデックス済み・未対応形式・拡張子別の件数）。
 
     `expected_rels`（省略可）: 呼び出し元が持つ rel 集合。本走査の rel 集合と一致した場合だけ `document_count` を実値で返し、不一致（走査中に増減＝世代混在）なら `None` にして更新を保留する。省略時は比較しない。
+    `expected_manifest`（省略可）: 取り込みの manifest（rel → [mtime_ns, ctime_ns, size]）。rel の集合も stat した各値も一致した場合だけ `document_count` を実値で返し、同じパスの更新も世代混在として `None` にする。
 
     - `indexed`＝検索対象になる本文（ソース／設計書／テキスト＋MD 化できた Office＋OCR できた画像）。
     - `office_md`＝そのうち検索可能な Office MD（明示 partial notice を含む）。`office_failed`／`skipped_office` は notice があっても内容抽出に失敗／未対応なら併記するので `indexed` と排他ではない。
@@ -635,25 +798,16 @@ def scan_report(world: str, *, expected_rels: frozenset[str] | None = None) -> d
     """
     wd = worlds.world_dir(world)
     if not wd:
-        return empty_scan_report()
+        return _unresolved_scan_report(expected_rels, expected_manifest)
     derived = worlds.derived_md_dir(world)
     conv = _office_convertible()  # OOXML＋（バックエンド有なら）PDF
     image_exts = _image_convertible(conv)  # 画像（変換が有効なときのみ非空）
-    (indexed, by, office_md_n, office_skip, office_fail, other, skipped_ext,
-     analyzer_declined, analyzer_declined_as_document, unreadable, doc_count) = (
-        0, Counter(), 0, 0, 0, 0, Counter(), 0, 0, 0, 0)
-    sensitive_excluded = 0
-    unreachable_ext: Counter = Counter()  # `unreadable`＋`other`（本文 readability 起因のみ）の拡張子別内訳
-    unreachable_by_reason: Counter = Counter()  # 理由コードが判明している分だけの内訳
-    encoding_partial_count = 0  # 対象外にしない「一部が化けている」件数
-    scanned = 0
+    t = _ScanTally()
     walk_skipped: dict = {}
-    # `expected_rels` 比較用（省略時は集めない）。manifest と同じ母集合にするため、下の `continue` より前で追加する
-    actual_rels: set | None = set() if expected_rels is not None else None
+    generation = _GenerationCheck(expected_rels, expected_manifest)
     for rp, rel in si.safe_files(wd, skipped=walk_skipped):
-        scanned += 1
-        if actual_rels is not None:
-            actual_rels.add(rel)
+        t.scanned += 1
+        generation.add(rp, rel)  # manifest と同じ母集合にするため、下の `continue` より前で渡す
         if importance.is_importance_control_path(rel):  # 重要度設定ファイル自体は検索可能数・by_doctype に数えない
             continue
         ext = rp.suffix.lower()
@@ -668,111 +822,50 @@ def scan_report(world: str, *, expected_rels: frozenset[str] | None = None) -> d
                                    text_quality=lambda rp=rp: _text_quality_for(rp))
         if result.get("sensitive"):  # 秘匿名: 台帳にも by_doctype／skipped_ext にも入れない
             _log.warning("scan_report: 秘匿名のため対象外にしました（doctype=対象外 ext=%s）", ext)
-            sensitive_excluded += 1  # 拡張子内訳は持たない（存在を推測させない）
+            t.sensitive_excluded += 1  # 拡張子内訳は持たない（存在を推測させない）
             continue
         # 理由が判明している「対象外」の内訳（`unreachable_as_text` には含めない）。`encoding_partial_count` は `indexed` を加算する分岐でだけ数える（サイズ超過との二重計上を避ける）
         ur_reason = result.get("unreadable_reason")
         if ur_reason:
-            unreachable_by_reason[ur_reason] += 1
+            t.unreachable_by_reason[ur_reason] += 1
         # `document_count`: `manifest_doctype_count`／`status_document_doctype` と同一の判定を、本ループが読んだ head を `_cached_read_head` で再利用して求める
         if _doctype_for_count(classify_document(rel, ext, _cached_read_head, allow_content_sniff=False),
                               ext) is not None:
-            doc_count += 1
-        if result["kind"] == "unreadable":
-            unreadable += 1
-            unreachable_ext[ext or "(拡張子なし)"] += 1
-            continue
-        if result["kind"] == "code":
-            if _text_oversize(rp):
-                unreadable += 1  # コード全般のサイズ超過は対象外（failure_reasons.size_exceeded）
-                skipped_ext[ext] += 1
-                unreachable_ext[ext or "(拡張子なし)"] += 1
-                continue
-            indexed += 1
-            by[result["doctype"]] += 1
-            if result.get("encoding_partial"):
-                encoding_partial_count += 1
-            continue
-        if result["doctype"] is not None:
-            if result["doctype"] == text_kind.DOCUMENT_DOCTYPE_LABEL and _text_oversize(rp):
-                unreadable += 1  # 軽量テキスト枠のみ・サイズ超過は対象外
-                skipped_ext[ext] += 1
-                unreachable_ext[ext or "(拡張子なし)"] += 1
-                continue
-            indexed += 1
-            by[result["doctype"]] += 1
-            if result.get("encoding_partial"):
-                encoding_partial_count += 1
-            if result["had_code_candidates"]:  # 担当アナライザは居たが accepts() 全滅＝資料として扱う
-                analyzer_declined_as_document += 1
-            continue
-        # 「担当なし」の内訳（未対応 vs 資料扱い）は、Office／画像という既存の資料種別に該当するかを確定してから振り分ける
-        if ext in _OFFICE_DOCTYPE:
-            if result["had_code_candidates"]:
-                analyzer_declined_as_document += 1
-            md = derived / (rel + ".md")
-            if md.is_file():
-                indexed += 1
-                office_md_n += 1
-                by[_OFFICE_DOCTYPE[ext]] += 1
-                notice_status = _coverage_notice_status(md)
-                if notice_status == "failed":
-                    office_fail += 1
-                elif notice_status == "unsupported":
-                    office_skip += 1
-            elif ext in conv:  # 変換可能形式だが派生 MD 無し＝変換失敗
-                office_fail += 1
-                skipped_ext[ext] += 1
-            else:  # PDF／旧バイナリ（未対応）
-                office_skip += 1
-                skipped_ext[ext] += 1
-        elif ext in image_exts:
-            if result["had_code_candidates"]:
-                analyzer_declined_as_document += 1
-            if (derived / (rel + ".md")).is_file():  # image_exts ⊆ conv なので変換可否は判定済み
-                indexed += 1
-                by[_IMAGE_DOCTYPE_LABEL] += 1
-            else:  # 文字が取れなかった＝変換失敗
-                office_fail += 1
-                skipped_ext[ext] += 1
-        else:  # 既存の資料種別に該当しない＝未対応
-            # 符号化が理由（`ur_reason` あり）ならアナライザは何も拒否していないので「未対応」には数えない
-            if result["had_code_candidates"] and not ur_reason:
-                analyzer_declined += 1
-            other += 1
-            skipped_ext[ext or "(拡張子なし)"] += 1
-            unreachable_ext[ext or "(拡張子なし)"] += 1
-    if expected_rels is not None and actual_rels != expected_rels:
-        doc_count = None  # 世代混在（走査中の増減）＝実値を確定できないので更新保留
-    return {"scanned": scanned, "indexed": indexed, "by_doctype": dict(by), "office_md": office_md_n,
-            "skipped_office": office_skip, "office_failed": office_fail,
-            "skipped_other": other, "skipped_ext": dict(skipped_ext),
-            "analyzer_declined": analyzer_declined,
-            "analyzer_declined_as_document": analyzer_declined_as_document, "unreadable": unreadable,
-            "sensitive_excluded": sensitive_excluded,
-            "unreachable_as_text": unreadable + other + sensitive_excluded,
-            "unreachable_as_text_by_ext": dict(unreachable_ext),
-            "unreachable_by_reason": dict(unreachable_by_reason),
-            "encoding_partial_count": encoding_partial_count,
+            t.doc_count += 1
+        if not _tally_readable(t, result, rp, ext):
+            _tally_unassigned(t, result, rel, ext, ur_reason, derived, conv, image_exts)
+    if not generation.consistent(wd):
+        t.doc_count = None  # 世代混在（走査中の増減・同じパスの更新）＝実値を確定できないので更新保留
+    return {"scanned": t.scanned, "indexed": t.indexed, "by_doctype": dict(t.by), "office_md": t.office_md,
+            "skipped_office": t.office_skip, "office_failed": t.office_fail,
+            "skipped_other": t.other, "skipped_ext": dict(t.skipped_ext),
+            "analyzer_declined": t.analyzer_declined,
+            "analyzer_declined_as_document": t.analyzer_declined_as_document, "unreadable": t.unreadable,
+            "sensitive_excluded": t.sensitive_excluded,
+            "unreachable_as_text": t.unreadable + t.other + t.sensitive_excluded,
+            "unreachable_as_text_by_ext": dict(t.unreachable_ext),
+            "unreachable_by_reason": dict(t.unreachable_by_reason),
+            "encoding_partial_count": t.encoding_partial_count,
             "walk_skipped": {k: v for k, v in walk_skipped.items() if v},
-            "document_count": doc_count}
+            "document_count": t.doc_count}
 
 
 def iter_world_documents(world: str, include_rag: bool = False, *, root=None, deadline: float | None = None,
-                         files=None):
+                         files=None, subset: bool = False):
     """資料フォルダの文書一覧（`_iter_world_documents` の本体を、ファイル分類の派生側ディスクキャッシュ越しに回す）。
     最後まで列挙し終えたときは、今回見なかったファイルのキャッシュ行を捨てる。引数と戻り値は `_iter_world_documents` と同じ。
+    `subset=True`: `files` が資料フォルダの一部だけのとき。キャッシュは 1 件ずつ引き、見なかった行を捨てない。
     設計: docs/design/data.md「ファイル」
     """
     from . import search_cache
-    cache = search_cache.ClassifyCache(world, preload=True)
+    cache = search_cache.ClassifyCache(world, preload=not subset)
     completed = False
     try:
         yield from _iter_world_documents(world, include_rag, root=root, deadline=deadline, files=files, cache=cache)
         completed = True
     finally:
         if cache is not None:
-            cache.flush(prune=completed)
+            cache.flush(prune=completed and not subset)
 
 
 def _iter_world_documents(world: str, include_rag: bool = False, *, root=None, deadline: float | None = None,
@@ -780,7 +873,7 @@ def _iter_world_documents(world: str, include_rag: bool = False, *, root=None, d
     """資料フォルダの文書一覧（rel_path＝doc_id・フォルダ由来の範囲メタ付き）。存在しない資料フォルダは空。
     本文（ソース／設計書／テキスト）＋MD 化できた Office（派生 `{rel}.md` あり）＋（画像変換が有効なときのみ）変換できた画像を載せる。
     未変換の Office は載せない（`scan_report.skipped_office` で可視化）。
-    `include_rag=True` は rag 表現を正本とする消費者向け（ES 索引・グラフの言及エッジ）。`{rel}.rag.md` があればそれを `md_path` に採り、無ければ `{rel}.md`（`grep_tool.preferred_derived_name` と同じ優先順位）。
+    `include_rag=True` は rag 表現を正本とする消費者向け（ES 索引・グラフの言及エッジ）。Office・画像とも `{rel}.rag.md` があればそれを `md_path` に採り、無ければ `{rel}.md`（`grep_tool.preferred_derived_name` と同じ優先順位）。
     `root`: 解決済みの資料フォルダ root を渡すと `worlds.world_dir()` を再度呼ばない。
     `files`: materialize 済みの `safe_files` の list を渡すと走査しない（`deadline` は無視される）。
     `deadline`: `scope_infer.safe_files` へそのまま渡す（超過時は `scope_infer.ScopeWalkDeadlineExceeded`）。
@@ -864,17 +957,23 @@ def _iter_world_documents(world: str, include_rag: bool = False, *, root=None, d
                            "state": "ready", "label": label, "reason": notice_status,
                            "md_path": str(md), **_scope_meta(rel)}
         elif ext in image_exts:
-            md = derived / (rel + ".md")
+            md = _image_md(derived, derived_rag, rel, include_rag)
             if md.is_file():
-                from .ingest import office_md
+                from .ingest.derived import base
                 label = (
                     "使えます（画像メタデータ・内容未解釈）"
-                    if ext in office_md.RASTER_EVIDENCE_EXT
+                    if ext in base.RASTER_EVIDENCE_EXT
                     else "使えます（画像読み取り）"
                 )
                 yield {"name": rel, "path": rel, "doctype": _IMAGE_DOCTYPE_LABEL, "branch": "office", "analyzer": None,
                        "state": "ready", "label": label, "reason": None,
                        "md_path": str(md), **_scope_meta(rel)}
+
+
+def _image_md(derived: Path, derived_rag: Path, rel: str, include_rag: bool) -> Path:
+    """画像の文書が載せる派生の MD（`include_rag=True` で `{rel}.rag.md` があればそれ、無ければ `{rel}.md`）。"""
+    rag_md = derived_rag / (rel + ".rag.md")
+    return rag_md if include_rag and rag_md.is_file() else derived / (rel + ".md")
 
 
 def world_documents(world: str, include_rag: bool = False, *, root=None, deadline: float | None = None,

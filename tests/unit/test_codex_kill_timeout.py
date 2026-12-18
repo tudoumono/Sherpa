@@ -46,6 +46,7 @@ from pathlib import Path
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 from sherpa import agents as A  # noqa: E402
+import pytest
 
 # RV LOW（2026-07-14 フェーズ7 1巡目）: 偽 codex の自然終了は join(timeout=20) より十分長くする。
 # 20秒＝join と同値だと、kill 経路が壊れた時に自然終了と競合して判定が揺れる（false-pass の温床）。
@@ -62,11 +63,7 @@ def _ctx(uid: str, stop_event=None, conversation_id=None) -> "A.Ctx":
         message="偽 codex kill/timeout テスト",
         world="v1",
         route=lambda msg: {"lens": "qa", "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "lens": lens_, "headline": "dispatch-headline",
-            "summary": {"total": 0}, "data": {}, "sources": [],
-        },
-        knowledge=True,
+        scope_meta={"world": "v1", "scope_paths": [], "source": "all"},
         uid=uid,
         stop_event=stop_event,
         conversation_id=conversation_id,
@@ -271,6 +268,7 @@ def test_generator_close_releases_conversation_lock(tmp_path, monkeypatch):
 
 # ===== 1ターン全体の壁時計上限 =====
 
+@pytest.mark.slow
 def test_wall_clock_limit_kills_long_running_turn(tmp_path, monkeypatch):
     """`SHERPA_CODEX_WALL_CLOCK_LIMIT_S` に達したら、利用者の停止操作と同じ経路（`_killpg`→
     `_kill_session`）でプロセスを打ち切り、途中までの結果＋打ち切りの旨を返し、
@@ -344,11 +342,7 @@ def test_prompt_delivered_via_stdin_not_argv(tmp_path, monkeypatch):
     ctx = A.Ctx(
         message=marker, world="v1",
         route=lambda msg: {"lens": "qa", "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "lens": lens_, "headline": "dispatch-headline",
-            "summary": {"total": 0}, "data": {}, "sources": [],
-        },
-        knowledge=True, uid="stdin-prompt-u1",
+        scope_meta={"world": "v1", "scope_paths": [], "source": "all"}, uid="stdin-prompt-u1",
     )
     list(A.CodexProvider().run(ctx))
 

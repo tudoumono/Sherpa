@@ -1,7 +1,7 @@
 """未完了・打ち切りの申告（`coverage`）の単体テスト（Neo4j 不要・fake session とスタブ）。
 
 「関連なし」と「調べきれなかった」を区別できること（時間切れ・行数の天井・文書探索の打ち切り・カード数の上限・
-深さの上限・`k` の切り捨て）を、原因調査のレンズ・`graph_neighbors`・影響レンズ・融合検索で固定する。
+深さの上限・`k` の切り捨て）を、`graph_neighbors`・影響レンズ・融合検索で固定する。
 深さの先の判定そのものは `tests/integration/test_impact_depth_coverage.py`（実 Neo4j）。
 """
 from __future__ import annotations
@@ -11,10 +11,12 @@ import pytest
 from neo4j import Query
 from neo4j.exceptions import Neo4jError, ServiceUnavailable
 
-from sherpa import documents, graph_coverage, impact_service, lens_service as ls, mcp_server as M
+from sherpa import documents, graph_coverage, impact_service, lens_service as ls
+from sherpa import mcp_result_clip as RC
 from sherpa import tool_dispatch as TD
 from sherpa.ingest import world_neo4j
 from sherpa.parts.read import fused_search as ss
+from sherpa import scope_sel
 
 
 # ---- 段階ごとに時間切れ・行数の天井を起こす fake session --------------------------------------------
@@ -96,45 +98,13 @@ def _patch_driver(monkeypatch, session):
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
 
 
-# ---- run_troubleshoot（API・画面）---------------------------------------------------------------
-
-@pytest.mark.parametrize("session, stage", [
-    (_StageSession("timeout", []), "anchor"),
-    (_StageSession(_ANCHOR_OK, "timeout"), "neighbors"),
-])
-def test_troubleshoot_timeout_is_not_a_plain_empty_result(session, stage):
-    res = ls.run_troubleshoot(session, "TAXCALC の ABEND", "w1")
-    assert res["candidates"] == []
-    assert res["coverage"] == {"complete": False, "limits": [{"kind": "timeout", "stage": stage}], "omitted": None}
-    assert len(res["notes"]) == 1 and "調べきれていません" in res["notes"][0]
-    assert not any(w in res["notes"][0] for w in ("timeout", "row_cap", "cap", "Neo4j"))  # 内部語彙を出さない
-
-
-def test_troubleshoot_row_cap_partial_is_marked_partial(monkeypatch):
-    monkeypatch.setattr(ls, "_NEO4J_MAX_ROWS", 2)
-    res = ls.run_troubleshoot(_StageSession(_ANCHOR_OK, [_related(i) for i in range(3)]), "TAXCALC", "w1")
-    assert len(res["candidates"]) == 2  # 上限までの部分結果
-    assert res["coverage"]["limits"] == [{"kind": "row_cap", "stage": "neighbors"}]
-    assert res["coverage"]["complete"] is False
-    assert "一部しか調べられていません" in res["notes"][0]
-
-
-def test_troubleshoot_doc_search_truncation_is_reported_in_coverage_and_notes(monkeypatch):
-    def grep(term, world, scope_paths=None, truncated_docs=None, **kw):
-        truncated_docs.append("大きい資料.md")
-        return []
-
-    monkeypatch.setattr(ls, "grep_search", grep)
-    res = ls.run_troubleshoot(_StageSession(_ANCHOR_OK, [_related(1)]), "TAXCALC", "w1")
-    assert res["coverage"]["limits"] == [{"kind": "doc_search_truncated", "stage": "docs"}]
-    assert res["notes"] == [ls._truncated_search_note(["大きい資料.md"])]
 
 
 # ---- graph_neighbors（Codex の道具）---------------------------------------------------------------
 
 def _neighbors(monkeypatch, session):
     _patch_driver(monkeypatch, session)
-    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", None)
+    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", scope_sel.ALL)
     return res
 
 
@@ -148,7 +118,6 @@ def test_graph_neighbors_timeout_is_not_reported_as_no_neighbors(monkeypatch, se
     assert res["coverage"] == {"complete": False, "limits": [{"kind": "timeout", "stage": stage}], "omitted": None,
                                "depth": {"requested": 4, "truncated": None}}
     assert res["truncated"] is True
-    assert M._coverage_outcome("graph_neighbors", res, False) == "limit"  # 台帳に「確認済みの 0 件」と記録しない
 
 
 @pytest.mark.parametrize("session, stage", [
@@ -161,6 +130,8 @@ def test_graph_neighbors_partial_fetch_has_no_unresolved_field(monkeypatch, sess
     orig = session.run
     session.run = lambda query, **kw: asked.append(str(query)) or orig(query, **kw)
     res = _neighbors(monkeypatch, session)
+    # 近傍の段の時間切れでは起点の印（見え方）も読めない＝絞らずにたどったことの注記が付く
+    assert (res.pop("view_note", None) is not None) == (stage == "neighbors")
     assert res == {"neighbors": [], "truncated": True,
                    "coverage": {"complete": False, "limits": [{"kind": "timeout", "stage": stage}], "omitted": None,
                                 "depth": {"requested": 4, "truncated": None}}}
@@ -180,17 +151,16 @@ def test_graph_neighbors_doc_search_truncation_is_not_a_complete_zero(monkeypatc
     res = _neighbors(monkeypatch, _StageSession(_ANCHOR_OK, [_related(1)]))
     assert res["coverage"]["limits"] == [{"kind": "doc_search_truncated", "stage": "docs"}]
     assert "truncated" not in res  # 近傍そのものは切れていない（カードの根拠 grep だけが先頭部分）
-    assert M._coverage_outcome("graph_neighbors", res, False) == "limit"
 
 
 def test_graph_neighbors_card_cap_reports_omitted_count(monkeypatch):
-    from sherpa.parts.read import tools as RT
+    from sherpa.parts.read.kb_tools import graph_cards
     cards = [{"name": f"N{i}", "label": "Module", "category": "ソース", "role": "実装", "distance": 1,
               "path": [], "source": "graph", "evidence": {"edges": [], "grep": []}}
-             for i in range(RT._GRAPH_CARDS_MAX + 1)]
+             for i in range(graph_cards._GRAPH_CARDS_MAX + 1)]
     monkeypatch.setattr(ls, "neighbor_cards", lambda world, term, sp=None: list(cards))
-    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", None)
-    assert res["count"] == RT._GRAPH_CARDS_MAX + 1 and res["truncated"] is True
+    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", scope_sel.ALL)
+    assert res["count"] == graph_cards._GRAPH_CARDS_MAX + 1 and res["truncated"] is True
     assert res["coverage"] == {"complete": False, "limits": [{"kind": "card_cap", "stage": "cards"}], "omitted": 1}
 
 
@@ -204,18 +174,17 @@ def test_graph_neighbors_unavailable_and_reingest_are_named_by_the_same_kinds(mo
 
     monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth: _Down())
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
-    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", None)
+    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", scope_sel.ALL)
     assert res["error_code"] == graph_coverage.KIND_GRAPH_UNAVAILABLE
     assert res["coverage"]["limits"] == [{"kind": "graph_unavailable"}] and res["coverage"]["complete"] is False
     # 旧世代は失敗応答のまま、理由は同じ kind の名前（`coverage` には載せない）
-    from sherpa.parts.read import tools as RT
-    assert RT.GRAPH_REINGEST_ERROR_CODE == graph_coverage.KIND_GRAPH_REINGEST_REQUIRED
+    from sherpa.parts.read.kb_tools import base
+    assert base.GRAPH_REINGEST_ERROR_CODE == graph_coverage.KIND_GRAPH_REINGEST_REQUIRED
 
 
 def test_complete_empty_neighbors_is_still_a_confirmed_zero(monkeypatch):
     res = _neighbors(monkeypatch, _StageSession([], []))
     assert res["coverage"] == {"complete": True, "limits": [], "omitted": 0, "depth": {"requested": 4, "truncated": None}}
-    assert M._coverage_outcome("graph_neighbors", res, False) == "no_hits"
 
 
 # ---- 影響レンズ（run_impact）-----------------------------------------------------------------------
@@ -268,7 +237,7 @@ def _search(monkeypatch, graph_result, k, keyword_docs=(), **kw):
                         lambda w, q, sp, kk, s, layer=None: ([_kw(d) for d in keyword_docs], None))
     monkeypatch.setattr(ss, "_search_graph",
                         lambda w, q, sp, kk, d=10, **ex: (ss._graph_hits(graph_result, kk), None))
-    return ss.search("w", "q", engines=["keyword", "graph"], k=k, **kw)
+    return ss.search("w", "q", engines=["keyword", "graph"], k=k, **{"scope_paths": scope_sel.ALL, **kw})
 
 
 def test_coverage_reports_k_cut_depth_and_origin_counts(monkeypatch):
@@ -312,7 +281,7 @@ def test_overload_is_a_degraded_detail_not_a_coverage(monkeypatch, exc, detail):
     monkeypatch.setattr(ss, "_neo4j_session", _session)
     monkeypatch.setattr(ss, "run_impact", _boom)
     monkeypatch.setattr(documents, "existing_rels", lambda world, rels, **kw: {r for r in rels if r})
-    res = ss.search("w", "q", engines=["graph"], k=3)
+    res = ss.search("w", "q", engines=["graph"], k=3, scope_paths=scope_sel.ALL)
     assert res["degraded"] == [{"engine": "graph", "reason": "graph_query_failed", "detail": detail}]
     assert "graph" not in res["coverage"] and res["engines_used"] == []
 
@@ -329,8 +298,8 @@ def test_include_presumed_false_reaches_run_impact_only_when_changed(monkeypatch
     monkeypatch.setattr(ss, "run_impact", lambda s, q, w, scope_prefixes=None, depth=10, **kw: seen.append(kw) or
                         {"items": [], "presumed": []})
     monkeypatch.setattr(documents, "existing_rels", lambda world, rels, **kw: {r for r in rels if r})
-    ss.search("w", "q", engines=["graph"])
-    ss.search("w", "q", engines=["graph"], include_presumed=False)
+    ss.search("w", "q", engines=["graph"], scope_paths=scope_sel.ALL)
+    ss.search("w", "q", engines=["graph"], include_presumed=False, scope_paths=scope_sel.ALL)
     assert seen == [{"flow_depth": 0}, {"flow_depth": 0, "include_presumed": False}]
 
 
@@ -353,7 +322,7 @@ def test_graph_neighbors_final_clip_keeps_coverage_and_error_code(monkeypatch):
     monkeypatch.setenv("SHERPA_MCP_TOOL_BUDGET_BYTES", "700")
     nb = [{"name": f"N{i}", "path": ["x" * 40], "edges": []} for i in range(30)]
     full = {"neighbors": nb, "coverage": {"complete": True, "limits": [], "omitted": 0}, "error_code": "graph_unavailable"}
-    out, clipped = M._clip_tool_result(full, name="graph_neighbors")
+    out, clipped = RC._clip_tool_result(full, name="graph_neighbors")
     assert clipped and out["error_code"] == "graph_unavailable" and "text" not in out
     kept = len(out["neighbors"])
     assert 0 < kept < 30 and out["truncated"] is True and out["count"] == 30
@@ -373,7 +342,7 @@ def test_depth_check_overload_keeps_main_result_and_marks_unknown(monkeypatch):
 
     monkeypatch.setattr(world_neo4j, "world_impact", _wi)
     monkeypatch.setattr(world_neo4j, "read_unresolved", lambda *a, **k: {"available": False, "items": [], "omitted": 0})
-    res = world_neo4j.run_world_impact(object(), "A", "w", depth=3)
+    res = world_neo4j.run_world_impact(object(), "A", "w", depth=3, scope_prefixes=scope_sel.ALL)
     assert res["items"] == items
     assert res["coverage"] == {"complete": False, "limits": [{"kind": "timeout", "stage": "impact"}],
                                "omitted": None, "depth": {"requested": 3, "truncated": None}}
@@ -392,7 +361,7 @@ def test_world_impact_converts_depth_check_overload_to_unknown(monkeypatch):
     monkeypatch.setattr(world_neo4j, "_run_read_capped", _run)
     monkeypatch.setattr(world_neo4j, "check_schema_era", lambda *a, **k: None)
     info: dict = {}
-    items = world_neo4j.world_impact(object(), ["c"], "w", depth=1, info=info)
+    items = world_neo4j.world_impact(object(), ["c"], "w", depth=1, info=info, scope_prefixes=scope_sel.ALL)
     assert len(items) == 1 and info == {"depth_truncated": None, "depth_check_limit": "timeout"}
 
 
@@ -427,15 +396,13 @@ def test_graph_neighbors_clip_below_required_fields_keeps_minimal_or_errors(monk
     monkeypatch.setenv("SHERPA_MCP_TOOL_BUDGET_BYTES", budget)
     full = {"neighbors": [{"name": "N", "path": ["x" * 400], "edges": []}],
             "coverage": {"complete": True, "limits": [], "omitted": 0}, "error_code": "graph_unavailable"}
-    out, clipped = M._clip_tool_result(full, name="graph_neighbors")
+    out, clipped = RC._clip_tool_result(full, name="graph_neighbors")
     assert clipped
     if expect_error:
         assert out == {"error": "tool_result_budget_too_small"}
-        assert M._coverage_outcome("graph_neighbors", out, True) != "hit"
     else:
         assert out["neighbors"] == [] and out["error_code"] == "graph_unavailable"
         assert out["coverage"]["complete"] is False and out["coverage"]["limits"][0]["kind"] == "card_cap"
-        assert M._coverage_outcome("graph_neighbors", out, False) == "error"
 
 
 def test_stale_graph_hits_are_not_counted_in_omitted_or_origin_counts(monkeypatch):
@@ -443,7 +410,7 @@ def test_stale_graph_hits_are_not_counted_in_omitted_or_origin_counts(monkeypatc
                         lambda world, rels, **kw: {r for r in rels if r in {"s0.cbl", "s2.cbl", "p0.md"}})
     monkeypatch.setattr(ss, "_search_graph",
                         lambda w, q, sp, k, d=10, **ex: (ss._graph_hits(_graph_result(n_structure=3, n_presumed=1), k), None))
-    res = ss.search("w", "q", engines=["graph"], k=2)
+    res = ss.search("w", "q", engines=["graph"], k=2, scope_paths=scope_sel.ALL)
     g = res["coverage"]["graph"]
     # s1.cbl は今の資料に無い: 残りは s0・s2・p0 の 3 件（構造 2・推定 1）→ k=2 で 1 件省略
     assert (g["structural_count"], g["presumed_count"], g["omitted"], g["returned"]) == (2, 1, 1, 2)
@@ -455,21 +422,21 @@ def test_final_clip_minimal_form_keeps_upstream_limits_and_unknown_totals(monkey
     monkeypatch.setenv("SHERPA_MCP_TOOL_BUDGET_BYTES", "330")
     full = {"neighbors": [{"name": "N", "path": ["x" * 400], "edges": []}], "truncated": True, "count": None,
             "coverage": {"complete": False, "limits": [{"kind": "row_cap", "stage": "neighbors"}], "omitted": None}}
-    out, _ = M._clip_tool_result(full, name="graph_neighbors")
+    out, _ = RC._clip_tool_result(full, name="graph_neighbors")
     assert out["neighbors"] == [] and out["count"] is None
     assert out["coverage"] == {"complete": False, "omitted": None, "limits": [
         {"kind": "row_cap", "stage": "neighbors"}, {"kind": "card_cap", "stage": "cards"}]}
 
 
 def test_card_cap_after_partial_fetch_leaves_total_unknown(monkeypatch):
-    from sherpa.parts.read import tools as RT
+    from sherpa.parts.read.kb_tools import graph_cards
     cov = graph_coverage.Coverage()
     cov.add(graph_coverage.KIND_ROW_CAP, graph_coverage.STAGE_NEIGHBORS)
     cards = [{"name": f"N{i}", "label": "Module", "category": "ソース", "role": "実装", "distance": 1,
               "path": [], "source": "graph", "evidence": {"edges": [], "grep": []}}
-             for i in range(RT._GRAPH_CARDS_MAX + 1)]
+             for i in range(graph_cards._GRAPH_CARDS_MAX + 1)]
     monkeypatch.setattr(ls, "neighbor_cards", lambda world, term, sp=None: ls._Cards(cards, cov))
-    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", None)
+    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", scope_sel.ALL)
     assert res["count"] is None and res["truncated"] is True
     assert res["coverage"]["omitted"] is None
     assert [x["kind"] for x in res["coverage"]["limits"]] == ["row_cap", "card_cap"]
@@ -501,7 +468,7 @@ def _paged_neighbors(monkeypatch, n, shuffles):
     got, offset, pages = [], 0, 0
     while True:
         args = {"name": "TAXCALC", **({"offset": offset} if offset else {})}
-        res, *_ = TD.run_tool("graph_neighbors", args, "w1", None)
+        res, *_ = TD.run_tool("graph_neighbors", args, "w1", scope_sel.ALL)
         pages += 1
         got += [(v["name"], v["distance"]) for v in res["neighbors"]]
         if res.get("next_offset") is None:
@@ -511,8 +478,8 @@ def _paged_neighbors(monkeypatch, n, shuffles):
 
 
 def test_graph_neighbors_next_offset_pages_without_gap_or_duplicate_even_if_fetch_order_varies(monkeypatch):
-    from sherpa.parts.read import tools as RT
-    n = RT._GRAPH_CARDS_MAX * 2 + 5
+    from sherpa.parts.read.kb_tools import graph_cards
+    n = graph_cards._GRAPH_CARDS_MAX * 2 + 5
     last, got, pages = _paged_neighbors(monkeypatch, n, shuffles=True)
     assert pages == 3 and len(got) == n
     assert got == sorted(got) and sorted(got) == sorted((f"N{i // 2:03d}", 1) for i in range(n))
@@ -528,7 +495,7 @@ def test_graph_neighbors_tie_order_is_fixed_by_cid(monkeypatch):
 
 def test_graph_neighbors_offset_past_the_end_is_empty_without_continuation(monkeypatch):
     monkeypatch.setattr(ls, "neighbor_cards", lambda world, term, sp=None, **kw: _paging_cards(3))
-    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC", "offset": 50}, "w1", None)
+    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC", "offset": 50}, "w1", scope_sel.ALL)
     assert res["neighbors"] == [] and res.get("next_offset") is None and res["count"] == 3
 
 
@@ -537,7 +504,7 @@ def test_graph_neighbors_final_clip_continues_from_the_first_dropped_neighbor(mo
     nb = [{"name": f"N{i}", "path": ["x" * 40], "edges": []} for i in range(30)]
     full = {"neighbors": nb, "offset": 30, "count": 60,
             "coverage": {"complete": True, "limits": [], "omitted": 0}}
-    out, clipped = M._clip_tool_result(full, name="graph_neighbors", args={"name": "A", "offset": 30})
+    out, clipped = RC._clip_tool_result(full, name="graph_neighbors", args={"name": "A", "offset": 30})
     kept = len(out["neighbors"])
     assert clipped and 0 < kept < 30
     assert out["next_offset"] == 30 + kept and out["count"] == 60 and out["truncated"] is True
@@ -548,18 +515,18 @@ def test_graph_neighbors_final_clip_after_unverified_drop_gives_no_ambiguous_con
     nb = [{"name": f"N{i}", "path": ["x" * 40], "edges": []} for i in range(30)]
     full = {"neighbors": nb, "unverified": {"cards": 2}, "next_offset": 32, "truncated": True, "count": 80,
             "coverage": {"complete": False, "limits": [{"kind": "card_cap", "stage": "cards"}], "omitted": 48}}
-    out, _ = M._clip_tool_result(full, name="graph_neighbors", args={"name": "A"})
+    out, _ = RC._clip_tool_result(full, name="graph_neighbors", args={"name": "A"})
     assert len(out["neighbors"]) < 30 and "next_offset" not in out and out["truncated"] is True
 
 
 def test_graph_neighbors_partial_fetch_gives_no_continuation(monkeypatch):
-    from sherpa.parts.read import tools as RT
+    from sherpa.parts.read.kb_tools import graph_cards
     for kind in (graph_coverage.KIND_ROW_CAP, graph_coverage.KIND_TIMEOUT):
         cov = graph_coverage.Coverage()
         cov.add(kind, graph_coverage.STAGE_NEIGHBORS)
         monkeypatch.setattr(ls, "neighbor_cards", lambda world, term, sp=None, cov=cov, **kw: ls._Cards(
-            _paging_cards(RT._GRAPH_CARDS_MAX + 1), cov))
-        res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", None)
+            _paging_cards(graph_cards._GRAPH_CARDS_MAX + 1), cov))
+        res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", scope_sel.ALL)
         assert res["truncated"] is True and "next_offset" not in res
 
 
@@ -568,22 +535,22 @@ def test_graph_neighbors_final_clip_of_a_partial_fetch_gives_no_continuation(mon
     nb = [{"name": f"N{i}", "path": ["x" * 40], "edges": []} for i in range(30)]
     full = {"neighbors": nb, "truncated": True, "count": None,
             "coverage": {"complete": False, "limits": [{"kind": "timeout", "stage": "neighbors"}], "omitted": None}}
-    out, _ = M._clip_tool_result(full, name="graph_neighbors", args={"name": "A"})
+    out, _ = RC._clip_tool_result(full, name="graph_neighbors", args={"name": "A"})
     assert len(out["neighbors"]) < 30 and "next_offset" not in out and out["truncated"] is True
 
 
 def test_graph_neighbors_page_is_cut_by_the_returned_form_not_the_raw_card(monkeypatch):
-    from sherpa.parts.read import tools as RT
+    from sherpa.parts.read.kb_tools import graph_cards
     cards = _paging_cards(100)
     cards[3]["evidence"]["grep"] = [{"doc_id": "", "text": "g" * 60000}]  # AI へ返さない欄
     monkeypatch.setattr(ls, "neighbor_cards", lambda world, term, sp=None, **kw: list(cards))
-    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", None, tool_result_max_bytes=40000)
-    assert len(res["neighbors"]) == RT._GRAPH_CARDS_MAX and res["next_offset"] == RT._GRAPH_CARDS_MAX
+    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", scope_sel.ALL, tool_result_max_bytes=40000)
+    assert len(res["neighbors"]) == graph_cards._GRAPH_CARDS_MAX and res["next_offset"] == graph_cards._GRAPH_CARDS_MAX
 
 
 def test_graph_neighbors_page_keeps_at_least_one_neighbor(monkeypatch):
     cards = _paging_cards(5)
     cards[0]["evidence"]["edges"] = [{"type": "CALLS", "from": "a", "to": "b", "rule": "r" * 5000}]
     monkeypatch.setattr(ls, "neighbor_cards", lambda world, term, sp=None, **kw: list(cards))
-    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", None, tool_result_max_bytes=1000)
+    res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", scope_sel.ALL, tool_result_max_bytes=1000)
     assert len(res["neighbors"]) == 1 and res["next_offset"] == 1

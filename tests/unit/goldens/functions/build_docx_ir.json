@@ -1,0 +1,1247 @@
+{
+ "synthetic/full": {
+  "unclosed": 0,
+  "sha256": "d2ce14de3e1d37f7df2269f12783a901f80792429f2935756a0de384e59cd6c2",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "full.docx",
+    "content_hash": "sha256:a15edbc9e3c597fda205c41b52ec18dbcd3b45a067e1d5a1ca1bfe100c22e53b",
+    "file_type": "docx"
+   },
+   "elements": [
+    {
+     "element_id": "deleted:1",
+     "type": "deleted_text",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "deleted",
+     "text": "冒頭の削除だけ",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 0,
+      "after_body_order": 0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "heading:1",
+     "type": "heading",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "第一章",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 1,
+      "level": 1,
+      "floating_anchors": [
+       {
+        "behind_doc": true,
+        "name": "見出しの図形",
+        "text": "見出しの図形の文字"
+       }
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "textbox:1",
+     "type": "textbox",
+     "parent_id": "heading:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "見出しの図形の文字",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 1,
+      "object_ids": [
+       "10"
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "para:1",
+     "type": "paragraph",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "本文の始まり【非表示：隠しの文字】【取り消し線：取り消しの文字】外のリンク目印のリンク解決できないリンク",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 2,
+      "floating_anchors": [
+       {
+        "behind_doc": false,
+        "name": "本文の箱",
+        "text": "本文の箱の文字"
+       }
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "hidden:1",
+     "type": "hidden_text",
+     "parent_id": "para:1",
+     "order": 1,
+     "visibility": "hidden",
+     "status": "active",
+     "text": "隠しの文字",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 2
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "hidden_run"
+    },
+    {
+     "element_id": "strike:1",
+     "type": "strike_text",
+     "parent_id": "para:1",
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "取り消しの文字",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 2,
+      "format_state": {
+       "strike": "whole"
+      }
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "deleted:2",
+     "type": "deleted_text",
+     "parent_id": "para:1",
+     "order": 3,
+     "visibility": "visible",
+     "status": "deleted",
+     "text": "削除の文字",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 2
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "link:1",
+     "type": "hyperlink",
+     "parent_id": "para:1",
+     "order": 4,
+     "visibility": "visible",
+     "status": "active",
+     "text": "外のリンク",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 2,
+      "target": "https://example.invalid/doc"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "link:2",
+     "type": "hyperlink",
+     "parent_id": "para:1",
+     "order": 5,
+     "visibility": "visible",
+     "status": "active",
+     "text": "目印のリンク",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 2,
+      "target": "#目印"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "textbox:2",
+     "type": "textbox",
+     "parent_id": "para:1",
+     "order": 6,
+     "visibility": "visible",
+     "status": "active",
+     "text": "本文の箱の文字",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 2,
+      "object_ids": [
+       "11"
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:1",
+     "type": "table",
+     "parent_id": null,
+     "order": 3,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "見出し左",
+       "row_span": 1,
+       "column_span": 2,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 3,
+       "text": "見出し右",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 1,
+       "text": "縦の結合",
+       "row_span": 2,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 2,
+       "text": "セルの本文【非表示：セルの隠し】 セルのリンク",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 2,
+       "column": 3,
+       "text": "右下",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 2,
+       "text": "下中",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 3,
+       "column": 3,
+       "text": "下右",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "table_index": 0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "hidden:2",
+     "type": "hidden_text",
+     "parent_id": "table:1",
+     "order": 1,
+     "visibility": "hidden",
+     "status": "active",
+     "text": "セルの隠し",
+     "cells": null,
+     "source_map": {
+      "table_index": 0,
+      "row": 2,
+      "column": 2,
+      "cell_paragraph_index": 0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": "hidden_run"
+    },
+    {
+     "element_id": "deleted:3",
+     "type": "deleted_text",
+     "parent_id": "table:1",
+     "order": 2,
+     "visibility": "visible",
+     "status": "deleted",
+     "text": "セルの削除",
+     "cells": null,
+     "source_map": {
+      "table_index": 0,
+      "row": 2,
+      "column": 2,
+      "cell_paragraph_index": 0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "link:3",
+     "type": "hyperlink",
+     "parent_id": "table:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "セルのリンク",
+     "cells": null,
+     "source_map": {
+      "table_index": 0,
+      "row": 2,
+      "column": 2,
+      "cell_paragraph_index": 1,
+      "target": "https://example.invalid/doc"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "textbox:3",
+     "type": "textbox",
+     "parent_id": "table:1",
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "セルの箱の文字",
+     "cells": null,
+     "source_map": {
+      "table_index": 0,
+      "row": 2,
+      "column": 2,
+      "cell_paragraph_index": 1,
+      "object_ids": [
+       "30"
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:2",
+     "type": "table",
+     "parent_id": "table:1",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "子の表",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      },
+      {
+       "row": 1,
+       "column": 2,
+       "text": "子の右",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "table_index": 0,
+      "host_row": 2,
+      "host_column": 3
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:3",
+     "type": "table",
+     "parent_id": "table:2",
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "孫の表",
+       "row_span": 1,
+       "column_span": 1,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "table_index": 0,
+      "host_row": 1,
+      "host_column": 1
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "deleted:4",
+     "type": "deleted_text",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "deleted",
+     "text": "途中の削除",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 3,
+      "after_body_order": 3,
+      "floating_anchors": [
+       {
+        "behind_doc": false,
+        "name": "本文の無い段落の図形"
+       }
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "table:4",
+     "type": "table",
+     "parent_id": null,
+     "order": 4,
+     "visibility": "visible",
+     "status": "active",
+     "text": null,
+     "cells": [
+      {
+       "row": 1,
+       "column": 1,
+       "text": "後の表",
+       "row_span": 1,
+       "column_span": 63,
+       "role": "unknown"
+      }
+     ],
+     "source_map": {
+      "table_index": 2,
+      "flags": [
+       "docx_column_span_clamped"
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "textbox:4",
+     "type": "textbox",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "箱だけの文字",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 4,
+      "after_body_order": 4,
+      "floating_anchors": [
+       {
+        "behind_doc": false,
+        "name": "箱だけの段落",
+        "text": "箱だけの文字"
+       }
+      ],
+      "object_ids": [
+       "13"
+      ]
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "heading:2",
+     "type": "heading",
+     "parent_id": null,
+     "order": 5,
+     "visibility": "visible",
+     "status": "active",
+     "text": "節",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 5,
+      "level": 2
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "para:2",
+     "type": "paragraph",
+     "parent_id": null,
+     "order": 6,
+     "visibility": "visible",
+     "status": "active",
+     "text": "終わりの段落",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 6
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "header:1",
+     "type": "header",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "二番目のヘッダ\n【取り消し線：旧】",
+     "cells": null,
+     "source_map": {
+      "part": "header2.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "header:2",
+     "type": "header",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "十番目のヘッダ",
+     "cells": null,
+     "source_map": {
+      "part": "header10.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "footer:1",
+     "type": "footer",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "フッタ",
+     "cells": null,
+     "source_map": {
+      "part": "footer1.xml"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "footnote:1",
+     "type": "footnote",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "脚注の一",
+     "cells": null,
+     "source_map": {
+      "note_id": 1
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "footnote:2",
+     "type": "footnote",
+     "parent_id": null,
+     "order": 2,
+     "visibility": "visible",
+     "status": "active",
+     "text": "脚注の二",
+     "cells": null,
+     "source_map": {
+      "note_id": 2
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "endnote:1",
+     "type": "endnote",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "文末脚注",
+     "cells": null,
+     "source_map": {
+      "note_id": 1
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    },
+    {
+     "element_id": "comment:1",
+     "type": "comment",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "コメントの本文",
+     "cells": null,
+     "source_map": {
+      "comment_id": 0,
+      "author": "架空の査読者",
+      "date": "2020-01-01T00:00:00Z"
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    }
+   ],
+   "picture_count": 2
+  },
+  "convert": {
+   "document": true,
+   "notes": [
+    "docx_column_span_clamped_tables:1"
+   ],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "synthetic/side_parts_without_body": {
+  "unclosed": 0,
+  "ir": null,
+  "convert": {
+   "document": false,
+   "notes": [
+    "document_ir_failed:malformed_structure"
+   ],
+   "md": false
+  }
+ },
+ "synthetic/empty_body": {
+  "unclosed": 0,
+  "sha256": "978fd34abdd3401e8b913d614977e848908375c0145be1ef9e9afd5d9eb0b009",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "empty_body.docx",
+    "content_hash": "sha256:8e06451a107ebc61824684d7027c6e2f9d1989994b6b6f974f56f7278c2bb57b",
+    "file_type": "docx"
+   },
+   "elements": [],
+   "picture_count": 0
+  },
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": false,
+   "same_as_direct": true
+  }
+ },
+ "synthetic/missing_document_part": {
+  "unclosed": 0,
+  "ir": {
+   "raises": "KeyError",
+   "message": "\"There is no item named 'word/document.xml' in the archive\""
+  },
+  "convert": {
+   "document": false,
+   "notes": [
+    "document_ir_failed:malformed_structure"
+   ],
+   "md": false
+  }
+ },
+ "synthetic/broken_xml": {
+  "unclosed": 0,
+  "ir": {
+   "raises": "ParseError",
+   "message": "unbound prefix: line 1, column 0"
+  },
+  "convert": {
+   "document": false,
+   "notes": [
+    "document_ir_failed:malformed_structure"
+   ],
+   "md": false
+  }
+ },
+ "synthetic/broken_side_parts": {
+  "unclosed": 0,
+  "sha256": "7839403bfe8cda243fbf8423f13163381b66494e3d37f47d7dc2ac7fe1b3add9",
+  "ir": {
+   "schema_version": "document-ir-v3",
+   "doc_id": "",
+   "source": {
+    "path": "broken_side_parts.docx",
+    "content_hash": "sha256:8c1a2f6366edae9126cf16ba22ed0964e3d7968e83bd413471dbd5e02803927f",
+    "file_type": "docx"
+   },
+   "elements": [
+    {
+     "element_id": "para:1",
+     "type": "paragraph",
+     "parent_id": null,
+     "order": 1,
+     "visibility": "visible",
+     "status": "active",
+     "text": "本文だけ",
+     "cells": null,
+     "source_map": {
+      "paragraph_index": 0
+     },
+     "extraction": {
+      "method": "ooxml",
+      "confidence": 1.0
+     },
+     "visibility_reason": null
+    }
+   ],
+   "picture_count": 0
+  },
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "synthetic/not_a_zip": {
+  "unclosed": 0,
+  "ir": {
+   "raises": "BadZipFile",
+   "message": "File is not a zip file"
+  },
+  "convert": {
+   "document": false,
+   "notes": [
+    "document_ir_failed:malformed_structure"
+   ],
+   "md": false
+  }
+ },
+ "eval/deprecation_markers/inputs/DEP-DOCX-MARKERS.docx": {
+  "unclosed": 0,
+  "sha256": "438b46cdddf53194753ef24cfe6bbc492d25f6fcd76789bfb1465d6f1cda9bdb",
+  "ordered_sha256": "226c539383aeb5b70390172934be7186e3d0096c5fb271dd10114edd4cc896c0",
+  "elements": 7,
+  "element_types": {
+   "deleted_text": 1,
+   "hidden_text": 1,
+   "paragraph": 3,
+   "strike_text": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/office_ja/inputs/OJA-DOCX-EASY.docx": {
+  "unclosed": 0,
+  "sha256": "512724af7b9334a1f505adaacc887660613fc321d29372d301efb0a09cf1de7c",
+  "ordered_sha256": "726e6453ee2eb154b48256a47ce973e61ee5a0cec92d4ac8d9ae0eff8a2284fa",
+  "elements": 4,
+  "element_types": {
+   "heading": 1,
+   "paragraph": 2,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/office_ja/inputs/OJA-DOCX-HARD.docx": {
+  "unclosed": 0,
+  "sha256": "c6b05096800e0d3e6510de7a2af3d72d44bcb39c8ee18b5ed1ffdb0bd8ca8511",
+  "ordered_sha256": "1dde864dd527b2e3d1f616dd098ebafd6aecabb3f7e68b7b6fe66cd03baa277b",
+  "elements": 646,
+  "element_types": {
+   "comment": 1,
+   "heading": 2,
+   "paragraph": 640,
+   "table": 1,
+   "textbox": 2
+  },
+  "picture_count": 1,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/office_ja/inputs/OJA-DOCX-LARGE-TABLE.docx": {
+  "unclosed": 0,
+  "sha256": "6e21fb0e1d2a274c00632291cbed5f4d8b0e638f5f7bd761233e92d066719be7",
+  "ordered_sha256": "2befcff35b6944e08248ce08a9d7afbdac7376642ea90090b43cbdf036694307",
+  "elements": 1,
+  "element_types": {
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/office_ja/inputs/OJA-DOCX-LONG-DESIGN.docx": {
+  "unclosed": 0,
+  "sha256": "ad653a27c66d0885c1f4090c57ac08fb919610cc04dda90d66fffb5df3e3ee9d",
+  "ordered_sha256": "2eb3dfb3036f4d339cf94fc3e60b371a87f18db548504835da404f2747b85922",
+  "elements": 1,
+  "element_types": {
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval/office_ja/inputs/OJA-DOCX-MEDIUM.docx": {
+  "unclosed": 0,
+  "sha256": "abf7c2db022756c316ab2a18682e0a70d213fa93eec1911d2ed460c3ee735403",
+  "ordered_sha256": "26f8b552e1bb57e99b09066e30408ce5711e4d6a8b8064099c296c2c11634822",
+  "elements": 7,
+  "element_types": {
+   "heading": 1,
+   "paragraph": 3,
+   "table": 2,
+   "textbox": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/ポイント管理/02_設計/01_基本設計/ポイント失効設計書.docx": {
+  "unclosed": 0,
+  "sha256": "b84378e91e35e1202094493a0fca14f9f3c23d51c6f3e9c58a7993bf464a06f0",
+  "ordered_sha256": "d56886b52407249d588b977f2190e9288e72c5cfa3663b3d0c0404a4ca86f386",
+  "elements": 9,
+  "element_types": {
+   "heading": 5,
+   "paragraph": 4
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理/02_設計/01_基本設計/在庫引当設計書.docx": {
+  "unclosed": 0,
+  "sha256": "ed5474a381aef76ce061582be895fc525d5fa07bedaed5583def646fc3cd65af",
+  "ordered_sha256": "fbabfd03ddf2a64b5c2357a41985a38120e921e4199f62a3c44bf14de4ddacd1",
+  "elements": 12,
+  "element_types": {
+   "heading": 6,
+   "paragraph": 5,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理/02_設計/01_基本設計/在庫引当設計書_旧.docx": {
+  "unclosed": 0,
+  "sha256": "7de6711054d9a268750611f02274419903d609e5c798dcde35986a9908718c7d",
+  "ordered_sha256": "28db866594fbe2425403c5f8b8404f3e8988325303145d22d50df16d96bb4c52",
+  "elements": 8,
+  "element_types": {
+   "heading": 4,
+   "paragraph": 4
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理_識別子置換/02_設計/01_基本設計/在庫引当設計書.docx": {
+  "unclosed": 0,
+  "sha256": "bf65c395407b051c1506d11fae88fd6f3bfe581073ccde10e26ef2d99015223c",
+  "ordered_sha256": "81f065770d5a82d2d413b08b1304f6d218223bbaa43d7fdb438fc97999e7c529",
+  "elements": 12,
+  "element_types": {
+   "heading": 6,
+   "paragraph": 5,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理_識別子置換/02_設計/01_基本設計/在庫引当設計書_旧.docx": {
+  "unclosed": 0,
+  "sha256": "2440fefa33800adb6044fcf873f3d782007113fdef3fde5bb80bd2aa7dc9c338",
+  "ordered_sha256": "29ab3b95b7c5978bf322e00d279c0790481a1a4d7ee3eb85ebd07b3835c0473c",
+  "elements": 8,
+  "element_types": {
+   "heading": 4,
+   "paragraph": 4
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理_資料追加/02_設計/01_基本設計/勤怠集計設計書.docx": {
+  "unclosed": 0,
+  "sha256": "d78bbb2268ae918d3c949e49b3527a9faa111dac850683326fc13ef1b9a1a58c",
+  "ordered_sha256": "d1929fae773ce3a0df4b7e2a6ff258d8be038dc88c212d4b85811986cc35e8f4",
+  "elements": 5,
+  "element_types": {
+   "heading": 3,
+   "paragraph": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理_資料追加/02_設計/01_基本設計/在庫引当設計書.docx": {
+  "unclosed": 0,
+  "sha256": "8a394cf733b63ea8f7a18b006ca40f09f812f8648aadf56b23be2a057b519d1b",
+  "ordered_sha256": "5194800a3784897307084d7bd1cc3c534b0fe616f74b24917195d1bd8f4ba189",
+  "elements": 12,
+  "element_types": {
+   "heading": 6,
+   "paragraph": 5,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/在庫管理_資料追加/02_設計/01_基本設計/在庫引当設計書_旧.docx": {
+  "unclosed": 0,
+  "sha256": "1434536244e21a9bbdd5092ba89798ec95a9504c6c8d6e45ee5fdcfc61da93da",
+  "ordered_sha256": "9c08aaae6aa094ea12daeb917ea62d2967a21304a40d314284ceae184a54895d",
+  "elements": 8,
+  "element_types": {
+   "heading": 4,
+   "paragraph": 4
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/経費精算/02_設計/01_基本設計/経費承認フロー設計書.docx": {
+  "unclosed": 0,
+  "sha256": "72166359438e7c37e7d70d969956ca81d17329aafef584952088ec650c11fe9e",
+  "ordered_sha256": "5851ab5ee84586de631e27de974d05643d1746398fd2496d806cf1d61f855ce5",
+  "elements": 7,
+  "element_types": {
+   "heading": 4,
+   "paragraph": 3
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/配送料金/02_設計/01_基本設計/配送料金計算設計書.docx": {
+  "unclosed": 0,
+  "sha256": "1346b9e402f1745d42be5763a6620faec8e7ab0af1044b23cde6ba5f761a5599",
+  "ordered_sha256": "bf8fa03e5ce183904a24bfeece89954606054add72f554a5023bb6935cf50c03",
+  "elements": 11,
+  "element_types": {
+   "heading": 6,
+   "paragraph": 5
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/配送料金_加算変更/02_設計/01_基本設計/配送料金計算設計書.docx": {
+  "unclosed": 0,
+  "sha256": "b39d8505cbf68fa984c411f43661d52f72512b9fa0b481c19430bfed1fb852b6",
+  "ordered_sha256": "159f552a52d85f58d97dd782ee48daba544430ff0921009223683c1f2bef28bf",
+  "elements": 11,
+  "element_types": {
+   "heading": 6,
+   "paragraph": 5
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v020/配送料金_単位変更/02_設計/01_基本設計/配送料金計算設計書.docx": {
+  "unclosed": 0,
+  "sha256": "581f6dea5b0e12f1978c334522c591ff6ce9e283a322d8c5992856654ea3e71f",
+  "ordered_sha256": "528e97f4c81463bd021831fee9c5e1e945b032dce4fcbefa6085a5afeb1b7f11",
+  "elements": 11,
+  "element_types": {
+   "heading": 6,
+   "paragraph": 5
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/01_基本設計/貸出条件書.docx": {
+  "unclosed": 0,
+  "sha256": "c01e9e0fff3c0201ad9bb6104745746702a84fe67e08e7ff2de4674b5e6556af",
+  "ordered_sha256": "0904be80f44f28166a408f8ed082ca83845a4cf0ae4fb6723aa71c6dbf7051a5",
+  "elements": 10,
+  "element_types": {
+   "heading": 4,
+   "paragraph": 4,
+   "strike_text": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/02_運用/運用手引き.docx": {
+  "unclosed": 0,
+  "sha256": "a84acd8abb2f10cd2e096ecd8482237e23a22b519403dc93f690b7f7f511f992",
+  "ordered_sha256": "c0c0b5c783616c169bc0ed33c3d79fb3e2f4232ea5e5794dde7efb28eb6d2317",
+  "elements": 9,
+  "element_types": {
+   "heading": 4,
+   "paragraph": 3,
+   "strike_text": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/04_添付/機器一覧と添付.docx": {
+  "unclosed": 0,
+  "sha256": "d0dd4892c4adf1f53c5cc876320a3f2319d2a91cc7131ff1bba8d2c691e4cff4",
+  "ordered_sha256": "8cb52d32f762ec2bd0a9c0ec688775f4a7150d33489de600ed0901ed27bc749e",
+  "elements": 3,
+  "element_types": {
+   "heading": 1,
+   "paragraph": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/05_検証/基準値の枠.docx": {
+  "unclosed": 0,
+  "sha256": "cbf2062d49eaccf3ba4dd89d67bd2d7ac6e1acf1e5b0ffaaca89e31fac81cfd7",
+  "ordered_sha256": "515d2b0dd4a350110dd0b0dee57e53455a0f194d214ac6b96bd07d2b6928e72c",
+  "elements": 4,
+  "element_types": {
+   "heading": 1,
+   "paragraph": 2,
+   "textbox": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "eval_v021/備品貸出/02_設計/05_検証/条件の比較図.docx": {
+  "unclosed": 0,
+  "sha256": "b805781b7488fd8d59146987633d3b3c4fd570d5e81fbbdf5b55341e57ce795d",
+  "ordered_sha256": "61954439fff9107ad7fb377d458106425659f57aabe1c9ddd16125cf0e26526c",
+  "elements": 5,
+  "element_types": {
+   "heading": 1,
+   "paragraph": 2,
+   "textbox": 2
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ },
+ "pdf_export/PDFX-MERGED.docx": {
+  "unclosed": 0,
+  "sha256": "079b9099f4550768c45073b51c150ed44c6184295bada4471594d4761817e9dc",
+  "ordered_sha256": "a4b2ba4701172e18fe2ddb5ae9459956861886e7f5ae40b6cff8ca6f41af3c1c",
+  "elements": 3,
+  "element_types": {
+   "heading": 1,
+   "paragraph": 1,
+   "table": 1
+  },
+  "picture_count": 0,
+  "convert": {
+   "document": true,
+   "notes": [],
+   "md": true,
+   "same_as_direct": true
+  }
+ }
+}

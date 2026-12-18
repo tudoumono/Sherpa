@@ -16,6 +16,7 @@ import stat
 import threading
 import time
 from pathlib import Path
+from sherpa import scope_sel
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
@@ -77,8 +78,7 @@ class _FakeSessionProvider:
 def _fake_provider(monkeypatch, new_sid: str | None) -> _FakeSessionProvider:
     fake = _FakeSessionProvider(new_sid=new_sid)
     monkeypatch.setattr(CS, "get_provider", lambda settings, **kw: fake)
-    # 資料参照オフの頭脳選択（`plain_provider_for`）は別テストで検証する。ここでは差し替えた `get_provider` を使う。
-    monkeypatch.setattr(CS, "plain_provider_for", lambda *a, **k: None)
+    monkeypatch.setattr(CS, "_known_terms", lambda session, world: [])   # グラフに問い合わせない（空で続行の注記を出さない）
     return fake
 
 
@@ -86,7 +86,7 @@ def test_stream_message_passes_prior_session_id_into_ctx(monkeypatch):
     cid = _new_conv()
     store.set_session_id(cid, "sid-prior")
     fake = _fake_provider(monkeypatch, None)
-    list(CS.stream_message(session=None, message="続きです", conversation_id=cid, knowledge=False))
+    list(CS.stream_message(session=None, message="続きです", conversation_id=cid, scope_paths=scope_sel.ALL, ))
     assert fake.seen_ctx is not None
     assert fake.seen_ctx.codex_session_id == "sid-prior"
     assert fake.seen_ctx.conversation_id == cid
@@ -95,7 +95,7 @@ def test_stream_message_passes_prior_session_id_into_ctx(monkeypatch):
 def test_stream_message_persists_new_session_id_from_env(monkeypatch):
     cid = _new_conv()
     _fake_provider(monkeypatch, "sid-fresh-001")
-    list(CS.stream_message(session=None, message="新規です", conversation_id=cid, knowledge=False))
+    list(CS.stream_message(session=None, message="新規です", conversation_id=cid, scope_paths=scope_sel.ALL, ))
     assert store.get_session_id(cid) == "sid-fresh-001"
 
 
@@ -104,7 +104,7 @@ def test_stream_message_does_not_touch_session_id_when_env_has_none(monkeypatch)
     cid = _new_conv()
     store.set_session_id(cid, "sid-keep")
     _fake_provider(monkeypatch, None)
-    list(CS.stream_message(session=None, message="OpenAI 頭脳のターンです", conversation_id=cid, knowledge=False))
+    list(CS.stream_message(session=None, message="OpenAI 頭脳のターンです", conversation_id=cid, scope_paths=scope_sel.ALL, ))
     assert store.get_session_id(cid) == "sid-keep"
 
 
@@ -112,7 +112,7 @@ def test_stream_message_passes_and_persists_session_id(monkeypatch):
     cid = _new_conv()
     store.set_session_id(cid, "sid-stream-prior")
     fake = _fake_provider(monkeypatch, "sid-stream-new")
-    events = list(CS.stream_message(session=None, message="ストリーム継続", conversation_id=cid, knowledge=False))
+    events = list(CS.stream_message(session=None, message="ストリーム継続", conversation_id=cid, scope_paths=scope_sel.ALL, ))
     assert fake.seen_ctx.codex_session_id == "sid-stream-prior"
     assert any(e.get("type") == "answer" for e in events)
     assert store.get_session_id(cid) == "sid-stream-new"
@@ -126,9 +126,11 @@ def test_session_id_persist_failure_is_fail_open(monkeypatch):
         raise RuntimeError("db unreachable")
 
     monkeypatch.setattr(store, "set_session_id", _boom)
-    events = list(CS.stream_message(session=None, message="失敗しても続く", conversation_id=cid, knowledge=False))
+    events = list(CS.stream_message(session=None, message="失敗しても続く", conversation_id=cid, scope_paths=scope_sel.ALL, ))
     answer = next(e for e in events if e.get("type") == "answer")
-    assert answer["message"]["content"] == "ok"
+    shaped = answer["message"]["answer"]
+    assert shaped["body"] == "ok"
+    assert [n["kind"] for n in shaped["notices"]] == ["session_unsaved"]   # 継続できないことを回答に残す
 
 
 # ===== C. CodexProvider 実プロセス管理（偽 codex） =====
@@ -209,11 +211,7 @@ def _ctx(uid: str, conversation_id=None, codex_session_id=None, message="R1b res
         message=message,
         world="v1",
         route=lambda msg: {"lens": "qa", "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "lens": lens_, "headline": "dispatch-headline",
-            "summary": {"total": 0}, "data": {}, "sources": [],
-        },
-        knowledge=True,
+        scope_meta={"world": "v1", "scope_paths": [], "source": "all"},
         uid=uid,
         conversation_id=conversation_id,
         codex_session_id=codex_session_id,
@@ -291,7 +289,8 @@ def test_resume_failure_falls_back_to_fresh_session_once(tmp_path, monkeypatch, 
     # そのターン内で 1 回だけ resume 無しの新規セッションへフォールバックする。
     argv_log = _setup(tmp_path, monkeypatch, "users_resume_fail")
     env = _result_env(_run(A.CodexProvider(), _ctx("r1b-resume-fail", 303, sid, history=_HISTORY)))
-    assert env["headline"] == "fresh-ok", env
+    assert env["body"] == "fresh-ok", env
+    assert "resume_restarted" in [n["kind"] for n in env["notices"]]   # 新しく調べ直したことを回答に残す
     assert _history_flags(argv_log) == ["without", "with"]  # 作り直した新規セッションには履歴を入れる
     assert env.get("codex_session_id") == "TH-FRESH"
     calls = _read_argv_log(argv_log)

@@ -11,14 +11,16 @@
 """
 from __future__ import annotations
 
+import base64
 import json
 import pathlib
 import re
 import urllib.request
+from array import array
 
 import pytest
 
-from sherpa import embeddings, health, intent_llm, llm, store
+from sherpa import embeddings, health, llm, store
 from sherpa.ingest import graph_extract
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -98,9 +100,8 @@ def test_no_ollama_url_evasion_patterns():
 
 _KNOWN_SINK_MODULES = {
     "embeddings.py": "embeddings（ES kNN 用ベクトル埋め込み）",
-    "simple_chat.py": "simple_chat._resolve_llm（簡易の AI の接続先）",
-    "ingest/graph_extract.py": "graph_extract.complete_json（intent_llm.classify も再利用）",
-    "health.py": "health（状態ドット／AI 再チェック）",
+    "ingest/graph_extract.py": "graph_extract.complete_json",
+    "ai_targets.py": "ai_targets（状態の軽い確認・接続テストが共有する Ollama の読み取り）",
     "ingest/arms/vision_arm.py": "vision_arm（VLM 画像読取）",
 }
 
@@ -110,13 +111,6 @@ def test_known_sink_modules_reference_ollama_url_chokepoint():
     for rel, desc in _KNOWN_SINK_MODULES.items():
         text = (SHERPA / rel).read_text(encoding="utf-8")
         assert "llm.ollama_url(" in text, f"{rel}（{desc}）が llm.ollama_url() を経由していない"
-
-
-def test_intent_llm_delegates_to_graph_extract_chokepoint():
-    """intent_llm.classify は自前で Ollama URL を組み立てず `graph_extract.complete_json` に委譲する。"""
-    text = (SHERPA / "intent_llm.py").read_text(encoding="utf-8")
-    assert "llm.ollama_url(" not in text
-    assert "complete_json" in text
 
 
 # ===== 2. per-sink degrade（非 allowlist URL でネットワークへ出ず安全に degrade） =====
@@ -134,9 +128,8 @@ def _only_ollama_candidate(monkeypatch):
 
 def test_embeddings_degrades_without_network_for_unlisted_url(monkeypatch, _no_network_by_default):
     _only_ollama_candidate(monkeypatch)
-    c = embeddings.cfg({"ollama_url": _UNLISTED_LAN})
-    assert c is not None and c["provider"] == "ollama"
-    assert embeddings.embed(["hello"], c) is None            # ベクトル無効へ degrade（BM25 のみ）
+    c = embeddings.cfg({"ollama_url": _UNLISTED_LAN}, probe=False)  # 個人の接続先は埋め込みに使わない
+    assert c is not None and c["provider"] == "ollama" and _UNLISTED_LAN not in c["url"]
     assert _no_network_by_default.calls == []
 
 
@@ -146,72 +139,12 @@ def test_graph_extract_probe_degrades_without_network_for_unlisted_url(_no_netwo
     assert _no_network_by_default.calls == []
 
 
-def test_intent_llm_classify_degrades_without_network_for_unlisted_url(monkeypatch, _no_network_by_default):
-    _only_ollama_candidate(monkeypatch)
-    assert intent_llm.classify("消費税率は?", {"ollama_url": _UNLISTED_LAN}) is None  # clarify へフォールバック
-    assert _no_network_by_default.calls == []
-
-
-def test_simple_provider_is_unwired_without_network_for_malformed_central_url(_no_network_by_default):
-    """保存済みの中央の接続先が解釈できない形なら `_resolve_llm` で止まり頭脳は未接続（ナレッジ参照のオン/オフどちらも通信なし）。"""
-    from sherpa import providers as providers_pkg
-    from sherpa.agents import Ctx
-
-    p = providers_pkg.get_provider({"agent": "simple"},
-                                   system_settings={"ollama_url": f"{_UNLISTED_EXTERNAL}/api"})
-    assert isinstance(p, providers_pkg._UnwiredProvider)
-    for knowledge in (True, False):
-        ctx = Ctx(message="消費税率は?", world="v1", knowledge=knowledge,
-                  route=lambda m: {"lens": "qa", "input": m, "reason": "t"},
-                  dispatch=lambda lens, inp: {}, make_sources=lambda docs: [])
-        result = next(ev for ev in p.run(ctx) if ev["type"] == "_result")
-        assert "接続されていません" in result["env"]["headline"]
-    assert _no_network_by_default.calls == []
-
-
-def test_select_provider_wires_simple_with_resolved_target_for_allowlisted_url():
-    """許可リストにある接続先なら簡易の頭脳が組み立てられ、接続先は `llm.ollama_url` 経由の `/api/chat`。"""
-    from sherpa import providers as providers_pkg
-
-    p = providers_pkg.get_provider(
-        {"agent": "simple"},
-        system_settings={"ollama_url": _UNLISTED_LAN, "ollama_allowlist": [_UNLISTED_LAN.split("//")[1]]})
-    assert type(p).__name__ == "SimpleProvider"
-    assert p.provider_id == "ollama" and p._endpoint.endswith("/api/chat")
-
-
-def test_select_provider_wires_same_system_settings_object_into_simple_provider(monkeypatch):
-    """`_select_provider` が入口で読んだ system_settings と同一オブジェクトを SimpleProvider へ渡す（identity で確認）。"""
-    from sherpa import agents, providers as providers_pkg
-
-    sentinel = {"ollama_allowlist": ["192.168.1.80:11434"], "ollama_url": "http://192.168.1.80:11434",
-                "research_default_provider": "ollama"}
-    captured: list = []
-
-    class _RecorderSimpleProvider:
-        def __init__(self, provider, model, endpoint, headers, system_settings=None):
-            captured.append(system_settings)
-
-    monkeypatch.setattr(agents, "SimpleProvider", _RecorderSimpleProvider)
-    providers_pkg.get_provider({"agent": "simple"}, system_settings=sentinel)
-    assert len(captured) == 1, "SimpleProvider が構築されなかった"
-    assert captured[0] is sentinel, "入口で読んだ system_settings と別オブジェクトが渡された"
-
-
-def test_health_ping_ollama_degrades_without_network_for_malformed_central_url(monkeypatch, _no_network_by_default):
-    """DB に不正な中央設定が残っていても `_ping_ollama` は通信せず ok=False に倒れる（多層防御）。"""
-    monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {"ollama_url": "not a url"})
-    out = health._check_one("ollama", "ローカルLLM（Ollama）", "none", health._ping_ollama, "hint")
-    assert out["ok"] is False
-    assert _no_network_by_default.calls == []
-
-
-def test_health_ai_check_ollama_degrades_without_network_for_unlisted_url(monkeypatch, _no_network_by_default):
-    """per-user 設定の `_ai_check_ollama` は env の暗黙 allowlist を持たず、未登録の接続先は ok=False。"""
+def test_health_codex_check_degrades_without_network_for_unlisted_url(monkeypatch, _no_network_by_default):
+    """個人設定の Ollama の接続先は env の暗黙 allowlist を持たず、未登録の接続先は ok=False（Codex の行）。"""
     monkeypatch.delenv("OLLAMA_URL", raising=False)
-    settings = {"ollama_url": _UNLISTED_LAN}
-    out = health._check_one("ollama", "ローカルLLM（Ollama）", "none",
-                            lambda: health._ai_check_ollama(settings), "hint")
+    monkeypatch.setattr(health.shutil, "which", lambda _: "/usr/bin/codex")
+    settings = {"codex_model_provider": "ollama", "ollama_url": _UNLISTED_LAN}
+    out = health._check_one_ai("codex", "Codex 調査", "none", lambda: health._ai_check_codex(settings, {}), "hint")
     assert out["ok"] is False
     assert _no_network_by_default.calls == []
 
@@ -439,20 +372,23 @@ def test_embeddings_ollama_sends_post_json_body_within_no_proxy_requests_context
             return False
 
         def read(self):
-            return b'{"embeddings": [[0.25, 0.5]]}'
+            return json.dumps({"data": [{"index": 0, "embedding": base64.b64encode(
+                array("f", [0.25, 0.5]).tobytes()).decode("ascii")}]}).encode("utf-8")
 
     def _fake_open(req, timeout=None):
         captured["method"] = req.get_method()
+        captured["url"] = req.full_url
         captured["body"] = json.loads(req.data.decode("utf-8"))
         captured["ctx"] = llm._no_proxy_ctx.get()
         return _Resp()
 
     monkeypatch.setattr(llm._NO_REDIRECT_NO_PROXY_OPENER, "open", _fake_open)
 
-    c = embeddings.cfg({"ollama_url": "http://127.0.0.1:11434"})
+    c = embeddings.cfg(None, system_settings={"ollama_embed_url": "http://127.0.0.1:11434"})
     assert c is not None and c["provider"] == "ollama"
     c = {**c, "dim": 2}   # フェイク応答のベクトル長に合わせる
-    assert embeddings.embed(["hello"], c) == [[0.25, 0.5]]
+    assert embeddings.embed(["hello"], c) == [array("f", [0.25, 0.5])]
     assert captured.get("method") == "POST"
-    assert captured.get("body") == {"model": c["model"], "input": ["hello"]}
+    assert captured.get("url") == "http://127.0.0.1:11434/v1/embeddings"
+    assert captured.get("body") == {"model": c["model"], "input": ["hello"], "encoding_format": "base64"}
     assert captured.get("ctx") is True, "no_proxy_requests() のコンテキスト外で送信された"

@@ -54,3 +54,9 @@ def rule5(rep: Report, report: dict | None, marks_sig: str) -> None:
                 "使わない定義を管理画面で「読む場所にしない」にするか、置き場を分ける。",
                 count=report["conflict_count"],
                 examples=[f"{c.get('name')}（{c.get('from')}）: {'・'.join(c.get('candidates') or [])}" for c in report.get("conflicts") or []])
+    if report.get("dest_mismatch_count"):
+        rep.add(r, WARN, ".", f"ビルドの定義と、宣言名でつながっていた行き先が合わない呼び出しが {report['dest_mismatch_count']} 件ある",
+                "宣言名でつながった今の線を残し、実行名へは付け替えない。",
+                "ビルドの定義の材料と、呼ばれるプログラムの宣言名が同じソースを指すか確かめる。",
+                count=report["dest_mismatch_count"],
+                examples=[f"{m.get('name')}（{m.get('from')}）: {m.get('definition')}" for m in report.get("dest_mismatch") or []])

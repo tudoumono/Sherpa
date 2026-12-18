@@ -1,19 +1,17 @@
 """チャットで選べる「実行構成」（どのオーケストレータで、どのモデルを使うか）の単一の真実源。
 設計: docs/design/chat.md「2つの頭脳と、頭脳の選び方」
 
-標準の構成は 3 つ:
-    simple        簡易。資料を数回検索して手早く答える（使う AI は管理者設定の `research_default_provider`）
+標準の構成は 2 つ（回答は Codex だけ）:
     codex_openai  Codex CLI が段取りとツール実行を行い、実行モデルが OpenAI
     codex_ollama  同上で実行モデルが Ollama
 
-`codex` / `simple` 以外の保存値（`openai`/`ollama`/`gemini`/`bedrock`/`heuristic` など）はチャットで選べない（`_select_provider` が選び直しを案内する）。
+`codex` 以外の保存値（`openai`/`ollama`/`gemini`/`bedrock`/`heuristic` など）はチャットで選べない（`_select_provider` が選び直しを案内する）。
 Codex 構成だけが `codex_model_provider` を持ち、Codex CLI の接続先モデルを決める（未選択は管理者の既定→自動）。
 """
 from __future__ import annotations
 
 import logging
 import os
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -25,12 +23,10 @@ CONSTRUCTS: tuple[dict[str, Any], ...] = (
      "label": "Codex 調査（OpenAI）", "hint": "Codex が自分で資料を探して調べる・モデルは OpenAI"},
     {"id": "codex_ollama", "agent": "codex", "codex_model_provider": "ollama",
      "label": "Codex 調査（Ollama）", "hint": "Codex が自分で資料を探して調べる・モデルは Ollama"},
-    {"id": "simple", "agent": "simple", "codex_model_provider": None,
-     "label": "簡易（検索して答える）", "hint": "資料を数回検索して手早く答える・網羅性が要る質問は Codex 調査へ"},
 )
 
 # 標準構成が使う頭脳（env に関わらず常に有効）。
-STANDARD_AGENTS = frozenset({"codex", "simple"})
+STANDARD_AGENTS = frozenset({"codex"})
 
 # Codex 構成が接続できるモデル提供元。
 CODEX_MODEL_PROVIDERS = frozenset({"openai", "ollama"})
@@ -52,24 +48,22 @@ def is_real_api_key(value: str | None) -> bool:
 
 def _codex_auth_available(system_settings: dict | None = None) -> bool:
     """Codex CLI が使える認証を持っているか。
-    解決済みの OpenAI キー（`keys.resolve_api_key` 経由）または `~/.codex/auth.json` の存在（`CODEX_HOME` を尊重）。中身の検証はしない。
+    解決済みの OpenAI キー（`keys.resolve_api_key` 経由）・接続先の保存値が不正で返されない中央キー（`keys.central_key_on_invalid_endpoint`）・
+    `~/.codex/auth.json` の存在（`CODEX_HOME` を尊重）のどれか。中身の検証はしない。
     `system_settings` を渡すとキー解決に使う（省略時は自分で読む）。
     """
     from sherpa import keys
     if is_real_api_key(keys.resolve_api_key("openai", None, system_settings=system_settings)):
+        return True
+    if keys.central_key_on_invalid_endpoint(system_settings):
         return True
     codex_home = Path(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"))
     return (codex_home / "auth.json").exists()
 
 
 def _auto_default_agent(system_settings: dict | None = None) -> str:
-    """個人設定が未選択のときに、この環境で使える頭脳を選ぶ。
-    Codex CLI が PATH にあり使える → codex、無ければ simple。接続先は `codex_model_provider()` が決める。
-    """
-    from sherpa import required_tools
-    if shutil.which("codex") and not required_tools.codex_cli_missing():
-        return "codex"
-    return "simple"
+    """個人設定が未選択のときの頭脳。回答は Codex だけ（Codex CLI が使えないときは `_select_provider` が「Codex が使えない」と止める）。接続先は `codex_model_provider()` が決める。"""
+    return "codex"
 
 
 class InvalidAgentConfigError(ValueError):
@@ -85,7 +79,7 @@ def default_agent(system_settings: dict | None = None) -> str:
 
 
 def enabled_agents() -> frozenset[str]:
-    """現在の環境で選べる頭脳（標準 2）。"""
+    """現在の環境で選べる頭脳（Codex だけ）。"""
     return STANDARD_AGENTS
 
 
@@ -133,7 +127,7 @@ def effective_agent(settings: dict | None, *, system_settings: dict | None = Non
 
 
 def available_constructs(system_settings: dict | None = None) -> list[dict[str, Any]]:
-    """画面に出す実行構成の一覧（標準 3）。
+    """画面に出す実行構成の一覧（標準 2）。
     保存済みの構成が一覧から消えても `construct_id()` は値を返す。`system_settings` は署名互換のため受け取る（未使用）。
     """
     from sherpa import required_tools

@@ -1,0 +1,246 @@
+"""つながりの確認のうち、道具のサーバーへの直接の呼び出し（`sherpa/connectivity_tools.py`）。
+外部の境界（窓口への JSON-RPC）だけ、決まった応答を返す偽の窓口に差し替える。
+"""
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from sherpa import connectivity_tools as ct
+from sherpa import store
+from test_mcp_http_server import window  # noqa: F401  (window は fixture)
+
+BASE = list(ct.BASE_TOOLS)
+SECRET_BODY = "社外秘の本文ZZ-SECRET-BODY"
+SECRET_FILE = "秘密の設計書ZZ-SECRET-NAME"
+
+
+class _FakeWindow:
+    """`_HttpServer` の代わり。`cfg` の道具の一覧・結果で答え、呼ばれた道具を `calls` に残す。"""
+
+    def __init__(self, cfg: dict):
+        if cfg.get("mode") == "down":
+            raise ct._Down("道具のサーバーが動いていない")
+        self.cfg, self.closed = cfg, False
+
+    def rpc(self, method: str, params: dict, timeout_s: float) -> dict:
+        if method == "initialize":
+            return {"result": {"protocolVersion": "x", "capabilities": {}, "serverInfo": {}}}
+        if method == "tools/list":
+            return {"result": {"tools": [{"name": n} for n in self.cfg["tools"]]}}
+        if self.cfg.get("mode") == "hang" or (
+                self.cfg.get("mode") == "hang_vector" and params["arguments"].get("mode") == "vector"):
+            raise ct._Down("応答が無い（時間切れ）")
+        self.cfg["calls"].append({"tool": params["name"], "args": params["arguments"]})
+        spec = self.cfg["results"].get(params["name"], {"body": {"ok": True}})
+        return {"result": {"content": [{"type": "text", "text": json.dumps(spec["body"], ensure_ascii=False)}],
+                           "isError": bool(spec.get("error"))}}
+
+    def notify(self, method: str) -> None:
+        pass
+
+    def close(self) -> None:
+        self.closed = True
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    cfg = {"tools": BASE + ["es_search"], "results": {}, "calls": [], "mode": None,
+           "embed": {"provider": "ollama", "model": "m", "url": "http://embed-host:11434"}}
+    docs = [{"rel_path": f"{SECRET_FILE}.txt", "doctype": "text", "state": "ready"}]
+    cfg["results"]["list_docs"] = {"body": {"count": 1, "docs": docs}}
+    opened: list[_FakeWindow] = []
+
+    def open_window(env, uid):
+        w = _FakeWindow(cfg)
+        opened.append(w)
+        return w
+    monkeypatch.setattr(ct, "_HttpServer", open_window)
+    monkeypatch.setattr(ct, "_server_env", lambda: {})
+    monkeypatch.setattr(store, "get_system_settings", lambda **k: {})
+    monkeypatch.setattr(ct, "resolve_embed", lambda sys_s: SimpleNamespace(cfg=cfg["embed"]))
+
+    class F:
+        def __init__(self):
+            self.cfg, self.opened = cfg, opened
+
+        def run(self, *a, **k):
+            cfg["calls"].clear()
+            return {r["id"]: r for r in ct.run_server_checks(*a, **k)}
+
+        def calls(self):
+            return [c["tool"] for c in cfg["calls"]]
+    return F()
+
+
+def test_all_rows_pass_and_ledger_and_ask_tools_are_never_called(fake):
+    """道具のまとまりごとに 1 行。台帳・質問・ページ画像・比較の道具は、一覧にあっても呼ばない。"""
+    fake.cfg["tools"] += ["ask_user", "ledger_put", "ledger_status", "pdf_page_image", "compare_documents"]
+    rows = fake.run()
+    assert list(rows) == [c for c, _l in ct.ROWS]
+    assert rows["tools_list"]["status"] == "ok" and rows["tools_list"]["note"] == f"{len(fake.cfg['tools'])}本"
+    assert rows["tools_docs"]["status"] == rows["tools_read"]["status"] == rows["tools_es"]["status"] == "ok"
+    assert rows["tools_graph"]["status"] == "skipped" and rows["tools_office"]["status"] == "skipped"
+    called = set(fake.calls())
+    assert called and not called & {"ask_user", "ledger_put", "ledger_status", "pdf_page_image", "compare_documents"}
+
+
+def test_missing_base_tool_fails_the_list_row_and_names_it(fake):
+    fake.cfg["tools"].remove("read_around")
+    rows = fake.run()
+    assert rows["tools_list"]["status"] == "ng" and "read_around" in rows["tools_list"]["reason"]
+
+
+def test_a_tool_error_fails_only_its_row(fake):
+    fake.cfg["results"]["read_doc"] = {"error": True, "body": {"error": "read_failed", "hint": SECRET_BODY}}
+    rows = fake.run()
+    assert rows["tools_read"]["status"] == "ng" and "read_doc（read_failed）" in rows["tools_read"]["reason"]
+    assert rows["tools_docs"]["status"] == "ok" and rows["tools_es"]["status"] == "ok"
+
+
+def test_results_never_carry_tool_bodies_or_document_names(fake):
+    fake.cfg["results"]["ripgrep_search"] = {"body": {"hits": [{"text": SECRET_BODY}]}}
+    fake.cfg["results"]["doc_outline"] = {"error": True, "body": {"error": "Bad Kind!", "text": SECRET_BODY, "path": SECRET_FILE}}
+    blob = json.dumps(fake.run(), ensure_ascii=False)
+    assert SECRET_BODY not in blob and SECRET_FILE not in blob and "ZZ-SECRET" not in blob
+
+
+def test_graph_rows_use_a_name_from_the_tools_and_skip_without_one(fake):
+    fake.cfg["tools"] += ["graph_neighbors", "graph_resolve", "graph_impact"]
+    fake.cfg["results"]["name_lookup"] = {"body": {"matches": [{"name": "AAA"}]}}
+    fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [{"canonical_id": "c1"}]}}
+    rows = fake.run()
+    assert rows["tools_graph"]["status"] == "ok" and rows["tools_graph"]["note"] == "graph_neighbors・graph_resolve・graph_impact"
+    fake.cfg["results"]["graph_neighbors"] = {"error": True, "body": {"error": "graph_start_not_found"}}
+    assert fake.run()["tools_graph"]["status"] == "ok"   # 起点が見つからない応答は、道具が動いて答えた
+    fake.cfg["results"]["graph_neighbors"] = {"error": True, "body": {"error": "neo4j_unavailable"}}
+    assert fake.run()["tools_graph"]["status"] == "ng"
+
+
+def test_office_row_calls_only_the_tools_that_match_listed_documents(fake):
+    fake.cfg["tools"] += ["pdf_pages", "xlsx_sheets"]
+    fake.cfg["results"]["list_docs"] = {"body": {"count": 2, "docs": [
+        {"rel_path": "a.pdf", "state": "ready"}, {"rel_path": "b.xlsx", "state": "ready"}]}}
+    rows = fake.run()
+    assert rows["tools_office"]["status"] == "ok" and set(rows["tools_office"]["note"].split("・")) == {"pdf_pages", "xlsx_sheets"}
+    assert "docx_paragraphs" not in fake.calls()
+
+
+def test_no_documents_skips_the_read_row(fake):
+    fake.cfg["results"]["list_docs"] = {"body": {"count": 0, "docs": []}}
+    assert fake.run()["tools_read"]["status"] == "skipped"
+
+
+def test_es_row_is_skipped_without_the_tool(fake):
+    fake.cfg["tools"].remove("es_search")
+    assert fake.run()["tools_es"]["status"] == "skipped"
+
+
+def test_window_that_is_down_leaves_every_row_incomplete(fake):
+    fake.cfg["mode"] = "down"
+    rows = fake.run()
+    assert set(rows) == {c for c, _l in ct.ROWS} and all(r["status"] == "incomplete" for r in rows.values())
+    assert all("道具のサーバーが動いていない" in r["reason"] for r in rows.values())
+
+
+def test_a_call_without_an_answer_leaves_the_remaining_rows_incomplete_and_closes_the_key(fake):
+    fake.cfg["mode"] = "hang"
+    rows = fake.run()
+    assert rows["tools_list"]["status"] == "ok"
+    assert all(rows[c]["status"] == "incomplete" for c, _l in ct.ROWS if c != "tools_list")
+    assert fake.opened and all(w.closed for w in fake.opened)
+
+
+def test_slow_embed_row_runs_last_and_keeps_the_earlier_rows(fake):
+    fake.cfg["tools"] += ["graph_neighbors", "pdf_pages"]
+    fake.cfg["results"]["name_lookup"] = {"body": {"matches": [{"name": "AAA"}]}}
+    fake.cfg["results"]["list_docs"] = {"body": {"count": 2, "docs": [
+        {"rel_path": "src/AAA.txt", "state": "ready"}, {"rel_path": "a.pdf", "state": "ready"}]}}
+    fake.cfg["mode"] = "hang_vector"
+    rows = fake.run()
+    assert [c for c, _l in ct.ROWS][-1] == "tools_embed"
+    assert rows["tools_graph"]["status"] == rows["tools_office"]["status"] == rows["tools_es"]["status"] == "ok"
+    assert rows["tools_embed"]["status"] == "incomplete"
+
+
+def test_embed_row_asks_the_window_for_a_meaning_search(fake):
+    """埋め込みの行は、窓口のプロセスで質問の埋め込みを作る意味の検索を 1 回呼ぶ。届けば成功、届かなければ失敗。"""
+    row = fake.run()["tools_embed"]
+    assert row["status"] == "ok" and row["note"] == "ollama / m" and row["host"] == "embed-host" and row["paid"] is False
+    assert {"tool": "es_search", "args": {"query": ct._EMBED_QUERY, "mode": "vector"}} in fake.cfg["calls"]
+    fake.cfg["results"]["es_search"] = {"body": {"hits": [], "degrade_reason": "query_embed_failed"}}
+    row = fake.run()["tools_embed"]
+    assert row["status"] == "ng" and "埋め込みの接続先に届かない" in row["reason"]
+    assert fake.run()["tools_es"]["status"] == "ok"   # 全文検索の行は語の一致だけで確かめる
+
+
+@pytest.mark.parametrize("reason,status", [("embedding_not_configured", "skipped"), ("vector_feature_mismatch", "skipped"),
+                                           ("embedding_cloud_unavailable", "ng"), ("es_unavailable", "incomplete")])
+def test_embed_row_reads_the_degrade_reason(fake, reason, status):
+    fake.cfg["results"]["es_search"] = {"body": {"hits": [], "degrade_reason": reason}}
+    assert fake.run()["tools_embed"]["status"] == status
+
+
+def test_embed_row_on_openai_sends_only_when_paid(fake):
+    fake.cfg["embed"] = {"provider": "openai", "model": "text-embedding-3-small"}
+    vector = {"tool": "es_search", "args": {"query": ct._EMBED_QUERY, "mode": "vector"}}
+    row = fake.run()["tools_embed"]
+    assert row["status"] == "skipped" and row["paid"] is True and vector not in fake.cfg["calls"]
+    row = fake.run(True)["tools_embed"]
+    assert row["status"] == "ok" and row["paid"] is True and vector in fake.cfg["calls"]
+
+
+def test_embed_row_is_skipped_without_the_search_tool(fake):
+    fake.cfg["tools"].remove("es_search")
+    assert fake.run()["tools_embed"]["status"] == "skipped"
+
+
+def test_graph_row_fails_when_the_name_lookup_itself_fails_and_says_which_tool_was_not_run(fake):
+    fake.cfg["tools"] += ["graph_neighbors", "graph_resolve", "graph_impact"]
+    fake.cfg["results"]["name_lookup"] = {"error": True, "body": {"error": "ledger_unavailable"}}
+    row = fake.run()["tools_graph"]
+    assert row["status"] == "ng" and "name_lookup" in row["reason"]
+    fake.cfg["results"]["name_lookup"] = {"body": {"matches": [{"name": "AAA"}]}}
+    fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": []}}
+    row = fake.run()["tools_graph"]
+    assert row["status"] == "ok" and "graph_impact は起点の候補が無く流していない" in row["note"]
+
+
+def test_documents_with_the_same_name_do_not_repeat_the_same_name_lookup(fake):
+    fake.cfg["tools"] += ["graph_neighbors"]
+    fake.cfg["results"]["list_docs"] = {"body": {"count": 2, "docs": [
+        {"rel_path": "a/README.md", "state": "ready"}, {"rel_path": "b/README.md", "state": "ready"},
+        {"rel_path": "c/readme.md", "state": "ready"}]}}
+    fake.cfg["results"]["name_lookup"] = {"body": {"matches": []}}
+    assert fake.run()["tools_graph"]["status"] == "skipped"
+    assert fake.calls().count("name_lookup") == 1   # 表記だけ違う名前も、名前の検索と同じ見方で 1 回にまとめる
+
+
+def test_repeated_names_do_not_use_up_the_tries_for_the_start_name(fake):
+    fake.cfg["tools"] += ["graph_neighbors"]
+    docs = [{"rel_path": f"d{i}/README.md", "state": "ready"} for i in range(12)] + [{"rel_path": "src/AAA.txt", "state": "ready"}]
+    fake.cfg["results"]["list_docs"] = {"body": {"count": len(docs), "docs": docs}}
+    fake.cfg["results"]["name_lookup"] = {"body": {"matches": []}}
+    fake.run()
+    assert fake.calls().count("name_lookup") == 2   # README と AAA を 1 回ずつ
+
+
+@pytest.mark.slow
+@pytest.mark.usefixtures("real_mcp_window")  # 本物の窓口へ鍵をつけて確かめる
+def test_checks_go_through_the_window_and_close_the_key(window, monkeypatch):
+    """常に動く窓口へ鍵をつけて確かめ、終わったら鍵を無効にする。"""
+    from sherpa.store import mcp_keys
+    port, _app = window
+    monkeypatch.setenv("SHERPA_MCP_HTTP_PORT", str(port))
+    made = []
+    real = mcp_keys.issue_key
+    monkeypatch.setattr(mcp_keys, "issue_key", lambda *a, **k: made.append(real(*a, **k)) or made[-1])
+    rows = {r["id"]: r for r in ct.run_server_checks(uid="admin")}
+    assert rows["tools_list"]["status"] == "ok", rows["tools_list"]
+    assert rows["tools_docs"]["status"] != "incomplete", rows["tools_docs"]
+    assert len(made) == 1 and mcp_keys.lookup_key(made[0]) is None
+    monkeypatch.setenv("SHERPA_MCP_HTTP_PORT", "1")
+    down = ct.run_server_checks()
+    assert {r["status"] for r in down} == {"incomplete"} and "道具のサーバーが動いていない" in down[0]["reason"]

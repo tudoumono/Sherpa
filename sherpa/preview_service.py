@@ -243,6 +243,8 @@ class _LedgerView(NamedTuple):
 
 # 資料フォルダごとの台帳由来の一覧の元。鍵＝`_view_key`で、変われば作り直す。
 _LEDGER_VIEW_CACHE: dict[str, tuple[tuple, _LedgerView]] = {}
+LEDGER_VIEW_CACHE_MAX_WORLDS = 8        # 作り置く資料フォルダの数の上限（超えたら古いものから捨てる）
+LEDGER_VIEW_CACHE_MAX_ROWS = 200_000    # 作り置く行数の合計の上限（1 つでも超える資料フォルダは作り置かない）
 _LEDGER_VIEW_LOCKS: dict[str, threading.Lock] = {}
 _LEDGER_VIEW_LOCKS_GUARD = threading.Lock()
 
@@ -250,6 +252,18 @@ _LEDGER_VIEW_LOCKS_GUARD = threading.Lock()
 def _world_lock(locks: dict, world: str) -> threading.Lock:
     with _LEDGER_VIEW_LOCKS_GUARD:
         return locks.setdefault(world, threading.Lock())
+
+
+def _cache_ledger_view(world: str, stamp: tuple, view: _LedgerView) -> None:
+    """作り置きに入れる。資料フォルダの数と行数の合計が上限を超えるときは、古いものから捨てる。"""
+    with _LEDGER_VIEW_LOCKS_GUARD:
+        _LEDGER_VIEW_CACHE.pop(world, None)
+        if len(view.rows) > LEDGER_VIEW_CACHE_MAX_ROWS:
+            return
+        _LEDGER_VIEW_CACHE[world] = (stamp, view)
+        while (len(_LEDGER_VIEW_CACHE) > LEDGER_VIEW_CACHE_MAX_WORLDS
+               or sum(len(v.rows) for _, v in _LEDGER_VIEW_CACHE.values()) > LEDGER_VIEW_CACHE_MAX_ROWS):
+            _LEDGER_VIEW_CACHE.pop(next(iter(_LEDGER_VIEW_CACHE)))
 
 
 def _with_ancestors(folders) -> frozenset:
@@ -324,7 +338,7 @@ def _ledger_view(world: str) -> _LedgerView | None:
         if view is None:
             _LEDGER_VIEW_CACHE.pop(world, None)
             return None
-        _LEDGER_VIEW_CACHE[world] = (stamp, view)
+        _cache_ledger_view(world, stamp, view)
         return view
 
 

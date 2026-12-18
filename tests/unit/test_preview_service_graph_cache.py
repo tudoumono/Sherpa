@@ -219,7 +219,7 @@ def test_delete_evicts_cache_entry(monkeypatch):
     """GRA-1是正#6: world 削除成功時にキャッシュ entry を破棄する（`worlds.delete`）。"""
     ps._GRAPH_VIEW_CACHE["w1"] = {"sig": "sig-a", "synced_at": "t1", "raw_nodes": [], "raw_edges": [], "raw_flags": []}
     from sherpa import store, worlds as worlds_mod
-    from sherpa.ingest import worker as worker_mod
+    from sherpa.ingest import wipe
 
     class _FakeLock:
         def __enter__(self):
@@ -230,7 +230,7 @@ def test_delete_evicts_cache_entry(monkeypatch):
 
     monkeypatch.setattr(store, "world_lock", lambda world_id, **kw: _FakeLock())
     monkeypatch.setattr(store, "delete_world_row", lambda world_id: True)
-    monkeypatch.setattr(worker_mod, "_wipe_locked", lambda world_id, reflect=True: None)
+    monkeypatch.setattr(wipe, "wipe_locked", lambda world_id, reflect=True, **_kw: None)
 
     ok = worlds_mod.delete("w1", reflect=False)
 
@@ -252,7 +252,7 @@ def test_current_world_status_missing_row_returns_empty_generation(monkeypatch):
 
 def test_current_world_status_does_not_swallow_store_exceptions(monkeypatch):
     """GRA-1是正#3: store 例外は握り潰さない（silent degradation なし・router 側がログ付き503へ
-    変換する契約——`sherpa/routers/worlds.py::ingest_preview` 参照）。"""
+    変換する契約——`sherpa/routers/world_admin/preview.py::ingest_preview` 参照）。"""
     def _boom(w, **kw):
         raise RuntimeError("db down")
     monkeypatch.setattr(ps.store, "get_world_status_row", _boom)
@@ -329,7 +329,7 @@ def test_delete_pop_is_serialized_with_publish_via_graph_view_lock(monkeypatch):
     """GRA-1是正RV2#3: `worlds.delete()` の pop は `_GRAPH_VIEW_LOCK` で build の代入と直列化
     される——delete の直後に旧 view が再挿入されて残ることを防ぐ。"""
     from sherpa import store, worlds as worlds_mod
-    from sherpa.ingest import worker as worker_mod
+    from sherpa.ingest import wipe
 
     class _FakeLock:
         def __enter__(self):
@@ -340,7 +340,7 @@ def test_delete_pop_is_serialized_with_publish_via_graph_view_lock(monkeypatch):
 
     monkeypatch.setattr(store, "world_lock", lambda world_id, **kw: _FakeLock())
     monkeypatch.setattr(store, "delete_world_row", lambda world_id: True)
-    monkeypatch.setattr(worker_mod, "_wipe_locked", lambda world_id, reflect=True: None)
+    monkeypatch.setattr(wipe, "wipe_locked", lambda world_id, reflect=True, **_kw: None)
 
     entered_publish = threading.Event()
     release_publish = threading.Event()

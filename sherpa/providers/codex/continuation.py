@@ -63,16 +63,11 @@ def _split_trailing_progress(text: str) -> tuple[str, str]:
     return kept, "".join(dropped).strip()
 
 
-def _trim_trailing_progress(text: str) -> str:
-    """末尾の作業宣言文を落として結論で締める（落とした文は `_split_trailing_progress` が返す）。"""
-    return _split_trailing_progress(text)[0]
-
-
 def _pick_codex_headline(completed: list[str], partial: str = "", prefer_marker: str | None = None,
                          dropped: list | None = None) -> str:
     """集めた複数の agent_message から headline を決定的に選ぶ（LLM 不使用）。
     `prefer_marker`（素の Codex 用）: この文字列を含む message があれば、その最後のものを優先する。
-    ① 結論を含む最後の message を優先する。② その末尾に連なる作業宣言文は落とす（`_trim_trailing_progress`）。③ どれも作業宣言だけなら最後の message をそのまま返す。
+    ① 結論を含む最後の message を優先する。② その末尾に連なる作業宣言文は落とす（`_split_trailing_progress`）。③ どれも作業宣言だけなら最後の message をそのまま返す。
     `partial`＝item.updated だけ来て item.completed が来なかった未完 message（打ち切り時の保険）。
     `dropped`（省略可）: 末尾から落とした作業宣言文を `{"kind": "trailing_progress", "text": ...}` で足す（内部記録用）。
     """
@@ -138,10 +133,9 @@ def _needs_continuation(completed: list[str], partial: str = "") -> bool:
     return _is_progress_only(joined) or _is_report_with_next_action(joined)
 
 
-# 続き・見直しで最終回答を書き直すときの規則（回答の情報量を削らない）。台帳継続・見直しのプロンプト（`ledger_gate.py`）も共有する。
+# 続きで最終回答を書き直すときの規則（回答の情報量を削らない）。
 _KEEP_FULL_ANSWER_RULE = (
     "書き直すときは前の回答の内容を削らず、直した点を反映した完全な回答を書き、短くまとめ直さないでください。"
-    "worker・evaluator が見つけた事実と根拠は統合のときに落とさず含め、"
     "台帳の各項目の内容・条件・例外・根拠は詳しく書いてください（台帳に無い新しい主張は作らない）。"
 )
 _FULL_ANSWER_RULE = (

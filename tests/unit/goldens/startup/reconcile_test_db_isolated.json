@@ -1,0 +1,25 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "thread.start",
+   "sherpa-reconcile",
+   true
+  ]
+ ],
+ "logs": [
+  [
+   "WARNING",
+   "reconcile_derivatives(): SHERPA_TEST_DB_ISOLATED によりスキップしました（孤児派生物の自動掃除は無効・テスト用 DB 分離時の想定内動作）。"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

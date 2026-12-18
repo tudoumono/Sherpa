@@ -1,8 +1,8 @@
 """Codex ジョブ（外部 API の非同期 Codex 実行・`C-EXT-CODEXJOB-*`）の契約テスト。
 
 要 Postgres。DB 不可は SKIP。Codex CLI は外部境界のため偽の実行ファイルを PATH に差し込む
-（内部関数の monkeypatch では成立させない）。背景ディスパッチャは TestClient 経由では起動しないため、
-各テストは `codex_jobs_worker.dispatch_cycle()` を直接呼んでジョブを進め、完了まで短い間隔で
+（内部関数の monkeypatch では成立させない）。取り出しのループは試験の回答のワーカーでは回さないため（`_answer_loop`）、
+各テストは `codex_jobs_worker.dispatch_cycle()` を直接呼んでジョブを進め（持ち主は試験の回答のワーカー）、完了まで短い間隔で
 ポーリングする。`codex_mode=plain` に固定し、最小の偽 codex（`agent_message` 1件＋`turn.completed`）で
 決定的に完走させる。
 
@@ -20,7 +20,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from _test_users import register_test_uid
-from sherpa import auth, ext_api, store
+from sherpa import auth, codex_jobs_worker, store
 from sherpa.api import app
 from sherpa.store import codex_jobs as store_jobs
 
@@ -113,22 +113,19 @@ def _write_fake_codex(bin_dir) -> None:
 
 @pytest.fixture
 def fake_codex(tmp_path, monkeypatch):
-    """偽 codex を PATH に差し込み、`agent=codex`/`codex_mode=plain` に固定する。共有 dev DB の
-    `admin` アカウントの設定（`check_available()`/`_execute_job` が読む唯一の Codex 接続設定）は
-    他の検証で変わっていることがあるため、テストの間だけ固定し終了時に元へ戻す。"""
+    """偽 codex を PATH に差し込み、Codex の既定の接続先を `openai`・`codex_mode=plain` に固定する。共有 dev DB の
+    全体設定（`check_available()`/`_execute_job` が読む Codex の接続設定）は他の検証で変わっていることがあるため、
+    テストの間だけ固定し終了時に元へ戻す。"""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     _write_fake_codex(bin_dir)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
-    prev_settings = store.get_settings("admin")
-    store.update_settings("admin", agent="codex", codex_model_provider="openai")
-    store.set_system_settings("admin-uid", {"codex_mode": "plain"})
+    prev_default = store.get_system_settings().get("codex_default_model_provider")
+    store.set_system_settings("admin-uid", {"codex_mode": "plain", "codex_default_model_provider": "openai"})
     try:
         yield
     finally:
-        store.set_system_settings("admin-uid", {"codex_mode": None})
-        store.update_settings("admin", agent=prev_settings.get("agent") or "",
-                              codex_model_provider=prev_settings.get("codex_model_provider") or "")
+        store.set_system_settings("admin-uid", {"codex_mode": None, "codex_default_model_provider": prev_default})
 
 
 def _dispatch_and_wait(job_id: str, timeout: float = 20.0) -> dict:
@@ -171,6 +168,8 @@ def _keyed(label: str, with_destination: bool) -> dict:
 
 
 def _submit_job(key: str, query: str, **extra) -> str:
+    if "scope_paths" not in extra and "scope_all" not in extra:
+        extra = {**extra, "scope_all": True}   # 範囲の指定は必須（省略は 422）。指定の無い呼び出しは全体を明示して流す
     r = _submit({"world": "v1", "query": query, **extra}, api_key=key)
     assert r.status_code == 202, r.text
     return r.json()["job_id"]
@@ -190,7 +189,7 @@ def _complete_directly(key_id: int, query: str, **mark_completed_kw) -> str:
     job_id = store_jobs.new_job_id()
     store_jobs.insert_job(job_id=job_id, key_id=key_id, world="v1", query=query, scope_paths=[],
                           depth="standard")
-    claimed = store_jobs.claim_queued_jobs(1)
+    claimed = store_jobs.claim_queued_jobs(1, owner=codex_jobs_worker._owner)
     assert [j["id"] for j in claimed] == [job_id]   # 共有 DB に他の queued ジョブが無いことの保険
     store_jobs.mark_completed(job_id, answer=f"{query}の回答", sources=[], unconfirmed_items=[],
                               elapsed_ms=5, **mark_completed_kw)
@@ -199,31 +198,44 @@ def _complete_directly(key_id: int, query: str, **mark_completed_kw) -> str:
 
 @pytest.fixture
 def sent_notices(monkeypatch):
-    """HTTP 送信（外部境界）だけを差し替え、キュー投入は同期で `_deliver` へ流す。"""
-    from sherpa import webhooks
-    sent: list[dict] = []
+    """HTTP 送信（外部境界）だけを差し替える。配送待ちへの保存は本物で、`deliver()` で送り手を1周させて送る。"""
+    from sherpa import outbox_sender, webhooks
+
+    class _Sent(list):
+        def deliver(self) -> "_Sent":
+            """配送待ちに保存済みの通知を送り手に1周させて送る。"""
+            outbox_sender.run_due({"webhook": webhooks.KIND})
+            return self
+
+        def of(self, *job_ids) -> list:
+            """この試験のジョブの通知だけ（共有の DB に残るほかの試験の通知は数えない）。"""
+            import json
+            return [n for n in self if json.loads(n["body"]).get("job_id") in job_ids]
+
+    sent = _Sent()
     monkeypatch.setattr(webhooks, "assert_webhook_url_allowed", lambda url, **kw: None)
     monkeypatch.setattr(webhooks, "_send_once",
                         lambda url, secret, body, rid, event: sent.append(
                             {"url": url, "secret": secret, "body": body, "rid": rid, "event": event}))
-    monkeypatch.setattr(webhooks, "_enqueue",
-                        lambda key_id, url, secret, payload: webhooks._deliver(key_id, url, secret, payload))
     return sent
 
 
 # ===== 受付 =====
 
 @pytest.mark.parametrize("case,payload,status", [
-    ("webhook_without_destination", {"world": "v1", "query": "x", "webhook": True}, 422),
-    ("world_out_of_key_scope", {"world": "other-world-xyz", "query": "x"}, 403),
-    # Codex が今実行できないなら受付時点で 503（簡易チャットへ黙って切り替えない）
-    ("codex_unavailable", {"world": "v1", "query": "x"}, 503),
+    ("webhook_without_destination", {"world": "v1", "query": "x", "webhook": True, "scope_all": True}, 422),
+    ("world_out_of_key_scope", {"world": "other-world-xyz", "query": "x", "scope_all": True}, 403),
+    # 範囲（scope_all か scope_paths）の指定が無いのは 422（全体にしない）
+    ("scope_missing", {"world": "v1", "query": "x"}, 422),
+    ("scope_both", {"world": "v1", "query": "x", "scope_all": True, "scope_paths": ["4期"]}, 422),
+    # Codex が今実行できないなら受付時点で 503（ほかの回答の道へ黙って切り替えない）
+    ("codex_unavailable", {"world": "v1", "query": "x", "scope_all": True}, 503),
 ])
 def test_codex_job_submission_rejections(monkeypatch, case, payload, status):
     if case == "codex_unavailable":
         def _boom():
-            raise ext_api.codex_jobs_worker.CodexUnavailable("codex CLI が見つかりません")
-        monkeypatch.setattr(ext_api.codex_jobs_worker, "check_available", _boom)
+            raise codex_jobs_worker.CodexUnavailable("codex CLI が見つかりません")
+        monkeypatch.setattr(codex_jobs_worker, "check_available", _boom)
     issued = _new_keys(f"cj-{case}", allowed_worlds=["v1"] if case == "world_out_of_key_scope" else None)[0]
     r = _submit(payload, api_key=issued["key"])
     assert r.status_code == status, r.text
@@ -238,15 +250,15 @@ def test_codex_job_webhook_true_accepted_with_destination_and_notified_on_comple
     issued = _keyed("cj-wh-ok", with_destination=True)
     job_id = _submit_job(issued["key"], "通知テスト", webhook=True)
     assert store_jobs.get_job(job_id)["status"] == "queued"
-    assert sent_notices == []                      # 終了前には送らない
+    assert sent_notices.of(job_id) == []           # 終了前には送らない
 
     job = _dispatch_and_wait(job_id)
     assert job["status"] == "completed"
     deadline = time.monotonic() + 5                # 通知は状態の確定（commit）の後に送る＝少し遅れて届く
-    while not sent_notices and time.monotonic() < deadline:
+    while not sent_notices.deliver().of(job_id) and time.monotonic() < deadline:
         time.sleep(0.05)
-    assert len(sent_notices) == 1                  # 遷移1回につき通知1回
-    n = sent_notices[0]
+    assert len(sent_notices.of(job_id)) == 1       # 遷移1回につき通知1回
+    n = sent_notices.of(job_id)[0]
     body = json.loads(n["body"])
     assert set(body) == {"event", "job_id", "status", "finished_at"}   # 回答本文は載せない
     assert body["event"] == "codex_job.completed" and body["status"] == "completed"
@@ -264,8 +276,8 @@ def test_codex_job_webhook_cancel_queued_and_failed_notify_once_each(fake_codex,
     _cancel(j1, issued["key"])                     # 冪等な再取消では再送しない
     j2 = _submit_job(issued["key"], "失敗", webhook=True)
     store_jobs.mark_failed(j2, error_code="codex_failed", from_status="queued")
-    events = [(json.loads(n["body"])["event"], json.loads(n["body"])["job_id"]) for n in sent_notices]
-    assert events == [("codex_job.cancelled", j1), ("codex_job.failed", j2)]
+    events = [(json.loads(n["body"])["event"], json.loads(n["body"])["job_id"]) for n in sent_notices.deliver().of(j1, j2)]
+    assert sorted(events) == sorted([("codex_job.cancelled", j1), ("codex_job.failed", j2)])
 
 
 def test_codex_job_webhook_not_sent_when_not_requested_or_destination_removed(fake_codex, sent_notices):
@@ -276,14 +288,14 @@ def test_codex_job_webhook_not_sent_when_not_requested_or_destination_removed(fa
     with store._connect() as c:
         c.execute("UPDATE api_keys SET webhook_url=NULL, webhook_secret=NULL WHERE id=%s", (issued["id"],))
     _cancel(j2, issued["key"])
-    assert sent_notices == []
+    assert sent_notices.deliver().of(j1, j2) == []
 
 
 # ===== 受付→状態→結果の一巡 =====
 
 def test_codex_job_round_trip_completed(fake_codex):
     issued = _new_keys("cj-ok")[0]
-    r = _submit({"world": "v1", "query": "税率改定の障害は？"}, api_key=issued["key"])
+    r = _submit({"world": "v1", "query": "税率改定の障害は？", "scope_all": True}, api_key=issued["key"])
     assert r.status_code == 202, r.text
     assert r.json()["status"] == "queued"
     job_id = r.json()["job_id"]
@@ -411,41 +423,61 @@ def test_codex_job_expired_after_retention_returns_410(fake_codex):
     assert row["answer"] is None and row["query"] is None and row["sources"] is None
 
 
-def test_codex_job_recover_interrupted_on_startup(fake_codex):
-    """再起動時: `running` のまま残ったジョブは `failed(interrupted)`、`queued` は残す。"""
-    issued = _new_keys("cj-recover")[0]
-    running_id = _submit_job(issued["key"], "running のまま残る")
+def test_codex_job_recovery_fails_only_jobs_whose_owner_is_empty_or_dead(fake_codex, sent_notices):
+    """周期の回収: 持ち主が空か死んでいる `running` のジョブは `failed(interrupted)` になり、枠が返り、終わりの通知が出る。
+    持ち主が生きているジョブと枠、`queued` は残す。"""
+    import json
+    import uuid
+    from sherpa import chat_run_journal as J
+    from sherpa.store import workers as store_workers
+    issued = _keyed("cj-recover", with_destination=True)
+    dead_id = _submit_job(issued["key"], "持ち主が死んだ", webhook=True)
+    empty_id = _submit_job(issued["key"], "持ち主が空")
+    live_id = _submit_job(issued["key"], "持ち主が生きている", webhook=True)
     queued_id = _submit_job(issued["key"], "queued のまま残る")
-
-    claimed = store_jobs.claim_queued_jobs(1)
-    assert [j["id"] for j in claimed] == [running_id]   # 古い順＝先に受け付けた方を claim
-
-    assert running_id in store_jobs.recover_interrupted_on_startup()
-
-    running_row = store_jobs.get_job(running_id)
-    assert running_row["status"] == "failed"
-    assert running_row["error_code"] == "interrupted"
-    assert store_jobs.get_job(queued_id)["status"] == "queued"   # 続きから実行できるよう残す
-
-    store_jobs.cancel_if_queued(queued_id)   # 後片付け
+    dead_owner, live_owner = (f"answer:test-{n}:{uuid.uuid4().hex[:6]}" for n in ("dead", "live"))
+    with store._connect() as c:
+        for jid, owner in ((dead_id, dead_owner), (empty_id, None), (live_id, live_owner)):
+            c.execute("UPDATE codex_jobs SET status='running', started_at=now(), claimed_by=%s WHERE id=%s", (owner, jid))
+            c.execute("INSERT INTO codex_job_slots (job_id) VALUES (%s)", (jid,))
+    holder = store_workers.hold_liveness_lock(live_owner)
+    try:
+        J.recover_if_needed()
+        for jid in (dead_id, empty_id):
+            row = store_jobs.get_job(jid)
+            assert (row["status"], row["error_code"]) == ("failed", "interrupted")
+        assert store_jobs.get_job(live_id)["status"] == "running"
+        assert store_jobs.get_job(queued_id)["status"] == "queued"   # 続きから実行できるよう残す
+        with store._connect() as c:
+            held = {r["job_id"] for r in c.execute("SELECT job_id FROM codex_job_slots WHERE job_id = ANY(%s)",
+                                                   ([dead_id, empty_id, live_id],)).fetchall()}
+        assert held == {live_id}
+        events = [(json.loads(n["body"])["event"], json.loads(n["body"])["job_id"])
+                  for n in sent_notices.deliver().of(dead_id, live_id)]
+        assert events == [("codex_job.failed", dead_id)]
+    finally:
+        holder.close()
+        store_jobs.mark_failed(live_id, error_code="codex_failed")
+        store_jobs.release_slot(live_id)
+        store_jobs.cancel_if_queued(queued_id)   # 後片付け
 
 
 # ===== チャットとジョブの同時実行を合計で数える =====
 
 def test_codex_job_not_dispatched_when_chat_turns_at_global_max(fake_codex):
     """チャットの未完了ターンが同時実行の上限（global）まで埋まっているとき、Codex ジョブは
-    `dispatch_cycle()` を呼んでも claim されず `queued` のまま残る（`try_reserve_external` が
-    チャットの実行中ターン数＋外部予約数の合計で判定する・ジョブ専用の別枠を持たない）。
-    チャットの実行中ターンは本物の `chat_turns.start_turn` に、合図があるまで待つだけの軽い
-    `run_fn` を渡して作る。"""
+    `dispatch_cycle()` を呼んでも claim されず `queued` のまま残る（取り出しが、チャットの未完了ターン＋
+    実行枠の合計を DB で数える・ジョブ専用の別枠を持たない）。
+    チャットの実行中ターンは本物の受付（`chat_turns.start_turn`）を通し、回答のワーカーが、合図があるまで待つだけの軽い
+    `run_fn` で実行する。"""
+    import _answer_loop as AL
     from sherpa import chat_turns as CT
-    from sherpa import codex_jobs_worker
+    from sherpa import codex_jobs_worker, store
+    from sherpa.store import chat_runs
 
     _per_user, max_global = CT.effective_limits()
-    with CT._REGISTRY_LOCK:
-        current = sum(1 for r in CT._REGISTRY.values() if not r.buffer.done)
-    need = max(0, max_global - current)
-    assert need > 0, f"このプロセスの chat_turns レジストリが既に満杯です（max_global={max_global}）"
+    need = max(0, max_global - chat_runs.count_unfinished())
+    assert need > 0, f"全体の上限が既に埋まっています（max_global={max_global}）"
 
     release = threading.Event()
     started = [threading.Event() for _ in range(need)]
@@ -460,7 +492,9 @@ def test_codex_job_not_dispatched_when_chat_turns_at_global_max(fake_codex):
     sfx = _sfx()
     try:
         for i, ev in enumerate(started):
-            rec = CT.start_turn(uid=f"cj-cap-filler-{i}-{sfx}", conversation_factory=lambda i=i: -(9_000_000 + i),
+            uid = f"cj-cap-filler-{i}-{sfx}"
+            cid = store.create_conversation(user_id=uid, world="v1", title="cap")["id"]
+            rec = AL.start_turn(uid=uid, conversation_factory=lambda cid=cid: cid,
                                 run_fn_factory=lambda cid, ev=ev: _make_blocking_run(ev))
             recs.append(rec)
         for ev in started:
@@ -477,10 +511,25 @@ def test_codex_job_not_dispatched_when_chat_turns_at_global_max(fake_codex):
     finally:
         release.set()
         for rec in recs:
-            rec.stop_event.set()
-        with CT._REGISTRY_LOCK:
-            for rec in recs:
-                CT._REGISTRY.pop(rec.turn_id, None)
+            CT.stop_turn(rec.turn_id, rec.uid)
+        for rec in recs:
+            assert AL.wait_done(rec.turn_id)
+
+
+def test_codex_job_slot_is_held_only_while_the_job_runs(fake_codex):
+    """取り出したジョブの分だけ実行枠を持ち、ジョブが終われば返す（取り出せなかった分は持たない）。"""
+    from sherpa.store.db import _connect
+    issued = _new_keys("cj-slot")[0]
+    job_id = _submit_job(issued["key"], "実行枠テスト")
+    _dispatch_and_wait(job_id)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        with _connect() as c:
+            held = c.execute("SELECT count(*) AS n FROM codex_job_slots").fetchone()["n"]
+        if held == 0:
+            break
+        time.sleep(0.05)
+    assert held == 0, "終わったジョブの実行枠が残っている"
 
 
 # ===== 取消と完了の競合 =====
@@ -492,7 +541,7 @@ def test_codex_job_cancel_wins_race_against_late_completion(fake_codex):
     `store_jobs.mark_completed` を直接呼んで模する（DB 層の原子性の検証）。"""
     issued = _new_keys("cj-race")[0]
     job_id = _submit_job(issued["key"], "競合テスト")
-    claimed = store_jobs.claim_queued_jobs(1)
+    claimed = store_jobs.claim_queued_jobs(1, owner=codex_jobs_worker._owner)
     assert [j["id"] for j in claimed] == [job_id]   # running へ（ワーカーのスレッドは起こさない）
 
     c = _cancel(job_id, issued["key"])

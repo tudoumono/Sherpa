@@ -1,0 +1,32 @@
+{
+ "calls": [
+  {
+   "ret": {
+    "deleted": 0
+   }
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "DELETE FROM announcements WHERE expire_at IS NOT NULL AND expire_at<=now() RETURNING id, author_uid, title, body, category, pinned, published, publish_at, expire_at, created_at, updated_at",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

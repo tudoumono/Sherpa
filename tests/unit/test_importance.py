@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from sherpa import corpus_docs, doc_ledger, documents, es_index, preview_service, scope, store, worlds
+from sherpa import build_marks, corpus_docs, doc_ledger, documents, preview_service, scope, store, text_encoding, worlds
 from sherpa.ingest import importance as imp
-from sherpa.ingest import worker, world_neo4j
+from sherpa.ingest import source_scan, world_graph, world_neo4j; from sherpa.ingest.runs import change_sync, full_run; from sherpa.es import freshness
 
 # `.md`＝「設計書」の doctype を前提にするため、登録簿を上流限定に固定する。
 pytestmark = pytest.mark.usefixtures("upstream_only_registry")
@@ -623,25 +623,28 @@ def test_world_signature_changes_when_importance_schema_version_bumped(monkeypat
     wd.mkdir()
     (wd / "a.md").write_text("x", encoding="utf-8")
     monkeypatch.setattr(imp, "IMPORTANCE_SCHEMA_VERSION", 1)
-    sig_v1 = worker.world_signature_of_root(wd)
+    sig_v1 = source_scan.world_signature_of_root(wd)
     monkeypatch.setattr(imp, "IMPORTANCE_SCHEMA_VERSION", 2)
-    assert worker.world_signature_of_root(wd) != sig_v1
+    assert source_scan.world_signature_of_root(wd) != sig_v1
     monkeypatch.setattr(imp, "IMPORTANCE_SCHEMA_VERSION", 1)
-    assert worker.world_signature_of_root(wd) == sig_v1
+    assert source_scan.world_signature_of_root(wd) == sig_v1
 
 
 def test_sync_stays_on_unchanged_path_when_signature_matches(monkeypatch, tmp_path):
     wd = _world(monkeypatch, tmp_path)
     _write(wd / "a.md", "x")
-    sig = worker.world_signature("wtest")
+    sig = source_scan.world_signature("wtest")
     monkeypatch.setattr(store, "get_world",
-                        lambda w: {"last_sig": sig, "last_manifest": {"a.md": [1, 2, 3]}, "last_doc_count": 1})
-    monkeypatch.setattr(worker, "_derived_stale", lambda w: False)
-    monkeypatch.setattr(es_index, "needs_reindex", lambda w, s: False)
+                        lambda w: {"last_sig": sig, "last_manifest": {"a.md": [1, 2, 3]}, "last_doc_count": 1,
+                                   "last_scan_report": text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())})
+    monkeypatch.setattr(change_sync, "_derived_stale", lambda w: False)
+    monkeypatch.setattr(freshness, "needs_reindex", lambda w, s: False)
     monkeypatch.setattr(world_neo4j, "load_world", lambda *a, **kw: None)   # 実 Neo4j との境界だけを外す
     monkeypatch.setattr(world_neo4j, "check_graph_counts", lambda *a, **kw: None)
+    monkeypatch.setattr(world_neo4j, "read_build_marks_sig",   # グラフの持つ印を今の印に揃える（台帳の作り直しへ進ませない）
+                        lambda w: world_graph.applied_marks_sig(wd, "wtest", build_marks.load("wtest")))
     run_calls = []
-    monkeypatch.setattr(worker, "run", lambda w, reflect=True: run_calls.append(w) or {})
-    res = worker.sync("wtest")
+    monkeypatch.setattr(full_run, "run", lambda w, reflect=True: run_calls.append(w) or {})
+    res = change_sync.sync("wtest")
     assert run_calls == []
     assert res == {"world": "wtest", "changed": False, "status": "unchanged", "ledger": 0}

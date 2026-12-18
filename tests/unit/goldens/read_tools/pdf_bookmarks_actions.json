@@ -1,0 +1,53 @@
+{
+ "calls": [
+  {
+   "ret": [
+    {
+     "doc_id": "o/行き先.pdf",
+     "total_pages": 5,
+     "has_bookmarks": true,
+     "count": 5,
+     "bookmarks": [
+      {
+       "level": 1,
+       "title": "直接の行き先",
+       "page": 3
+      },
+      {
+       "level": 1,
+       "title": "この PDF の中へのアクション",
+       "page": 4
+      },
+      {
+       "level": 1,
+       "title": "別のファイル（番号）",
+       "page": null
+      },
+      {
+       "level": 1,
+       "title": "別のファイル（名前）",
+       "page": null
+      },
+      {
+       "level": 1,
+       "title": "URI",
+       "page": null
+      }
+     ],
+     "truncated": false
+    },
+    [
+     "o/行き先.pdf"
+    ],
+    [],
+    []
+   ]
+  }
+ ],
+ "state": {
+  "scores": [],
+  "ranks": []
+ },
+ "events": [],
+ "logs": []
+}

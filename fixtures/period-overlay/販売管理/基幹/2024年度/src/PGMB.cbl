@@ -1,0 +1,10 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PGMB.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       COPY CPYZ.
+       PROCEDURE DIVISION.
+           CALL 'PGMA'.
+           CALL 'PGME'.
+           DISPLAY 'B 2024'.
+           GOBACK.

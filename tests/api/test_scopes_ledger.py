@@ -1,6 +1,6 @@
 """範囲の選択肢（`GET /scopes`）・範囲の検証・文書一覧・管理者の ES 検索が、取り込みの台帳から答え、資料フォルダを歩かないこと。
 台帳が無いときだけ期限つきで歩き、期限を超えたら 503 で「時間内に取得できない」を返す。
-台帳の書き込みは取り込みと同じ `worker._ledger_rows`、DB は実物（差し替えは資料フォルダの場所の解決と ES 検索の戻りだけ）。
+台帳の書き込みは取り込みと同じ `runs.ledger_rows._ledger_rows`、DB は実物（差し替えは資料フォルダの場所の解決と ES 検索の戻りだけ）。
 """
 from __future__ import annotations
 
@@ -11,9 +11,10 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from sherpa import deps, es_index, scope_infer, store, worlds
+from sherpa import deps, scope_infer, store, worlds; from sherpa.es import search
 from sherpa.api import app
-from sherpa.ingest import worker
+from sherpa.ingest.runs import ledger_rows
+from tests._replace_row import offline_row
 
 _FILES = {
     "gen1/design/spec_a.md": "# spec A\n",
@@ -38,7 +39,7 @@ def world(monkeypatch, tmp_path, auth_disabled):
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: der)
     monkeypatch.setattr(worlds, "archives_dir", lambda w: arch)
     yield wid
-    store.replace_documents(wid, [])
+    store.replace_documents(wid, [], row=offline_row(wid))
 
 
 def _forbid_walk(monkeypatch):
@@ -52,7 +53,7 @@ def test_scopes_endpoint_from_ledger_returns_same_tree_without_walking(world, mo
     c = TestClient(app, raise_server_exceptions=False)
     walked = c.get("/scopes", params={"world": world})            # 台帳が無い＝歩いて答える
     assert walked.status_code == 200, walked.text
-    store.replace_documents(world, worker._ledger_rows(world))
+    store.replace_documents(world, ledger_rows._ledger_rows(world), row=offline_row(world))
     with monkeypatch.context() as mp:
         _forbid_walk(mp)
         from_ledger = c.get("/scopes", params={"world": world})
@@ -69,14 +70,14 @@ def test_scopes_endpoint_without_ledger_times_out_with_503(world, monkeypatch):
 
 
 def test_scope_validation_uses_ledger_and_times_out_without_it(world, monkeypatch):
-    store.replace_documents(world, worker._ledger_rows(world))
+    store.replace_documents(world, ledger_rows._ledger_rows(world), row=offline_row(world))
     with monkeypatch.context() as mp:
         _forbid_walk(mp)
         assert deps.validated_scope(world, ["gen1/src"]) == ["gen1/src"]
         with pytest.raises(HTTPException) as e:
             deps.validated_scope(world, ["gen1/nothing"])
         assert e.value.status_code == 422
-    store.replace_documents(world, [])
+    store.replace_documents(world, [], row=offline_row(world))
     monkeypatch.setattr(scope_infer, "USER_OP_WALK_SECONDS", -1.0)
     with pytest.raises(HTTPException) as e:
         deps.validated_scope(world, ["gen1/src"])
@@ -91,8 +92,8 @@ def test_documents_endpoint_without_ledger_times_out_with_503(world, monkeypatch
 
 
 def test_admin_es_search_checks_hits_without_walking(world, monkeypatch):
-    store.replace_documents(world, worker._ledger_rows(world))
-    monkeypatch.setattr(es_index, "search", lambda w, q, scope_paths=None, k=20, settings=None, vector=True: (
+    store.replace_documents(world, ledger_rows._ledger_rows(world), row=offline_row(world))
+    monkeypatch.setattr(search, "search", lambda w, q, scope_paths=None, k=20, settings=None, vector=True: (
         [{"doc_id": "gen1/design/spec_a.md", "line": 1, "text": "hit", "score": 1.0, "ext": ".md"},
          {"doc_id": "gone.md", "line": 1, "text": "stale", "score": 1.0, "ext": ".md"}], None))
     with monkeypatch.context() as mp:

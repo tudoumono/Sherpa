@@ -58,14 +58,3 @@ def add_usage_event(*, kind, provider, model=None, input_tokens=None, cached_inp
                 (kind, provider, model, input_tokens, cached_input_tokens,
                  output_tokens, reasoning_output_tokens, calls, user_id, world, elapsed_ms,
                  conversation_id, meta_json, cache_write_tokens))
-
-
-def list_recent_events(kind: str, *, limit: int = 200) -> list:
-    """`kind` 種別のイベントを新しい順で返す（world 単位の直近完了の通知用）。
-    `world` が NULL の行は除く。既読管理は無く、毎回全件を読み直す。
-    """
-    _ensure()
-    with _connect() as c:
-        return c.execute(
-            "SELECT ts, world, calls FROM usage_events WHERE kind=%s AND world IS NOT NULL "
-            "ORDER BY ts DESC LIMIT %s", (kind, limit)).fetchall()

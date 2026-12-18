@@ -1,0 +1,293 @@
+{
+ "bulk_batches": [
+  {
+   "ctype": "application/x-ndjson",
+   "docs": 2,
+   "first_id": "帳票/改修/改良版/変更一覧.csv#1",
+   "refresh": true
+  }
+ ],
+ "bulk_docs": [
+  {
+   "_id": "帳票/改修/改良版/変更一覧.csv#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "帳票/改修/改良版/変更一覧.csv",
+    "ext": ".csv",
+    "line": 1,
+    "scopes": [
+     "帳票",
+     "帳票/改修",
+     "帳票/改修/改良版"
+    ],
+    "text": "改良版 の変更一覧（基準: 初版）\n追加,app/Fmt.java",
+    "top_scope": "帳票"
+   },
+   "index": "/sherpa-kb-period-proj-e812cf1ef7-g<GEN>/_bulk"
+  },
+  {
+   "_id": "注文管理/改修/3期/変更一覧.csv#1",
+   "doc": {
+    "branch": "office",
+    "doc_id": "注文管理/改修/3期/変更一覧.csv",
+    "ext": ".csv",
+    "line": 1,
+    "scopes": [
+     "注文管理",
+     "注文管理/改修",
+     "注文管理/改修/3期"
+    ],
+    "text": "3期 の変更一覧（基準: 2期）\n追加,src/app/Order.java",
+    "top_scope": "注文管理"
+   },
+   "index": "/sherpa-kb-period-proj-e812cf1ef7-g<GEN>/_bulk"
+  }
+ ],
+ "embed_metrics_available": true,
+ "requests": [
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/sherpa-kb-period-proj-e812cf1ef7/_mapping"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-period-proj-e812cf1ef7"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-period-proj-e812cf1ef7*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-period-proj-e812cf1ef7*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "body": {
+    "mappings": {
+     "_meta": {
+      "analyzer_config_sig": "<SIG>",
+      "arms_sig": "<SIG>",
+      "dim": 8,
+      "embed_algo": "utf8-window-mean-l2-v2",
+      "embed_model": "golden-8",
+      "embed_provider": "golden",
+      "human_md_sig": "<SIG>",
+      "mapping_version": "15",
+      "quant": "byte_maxabs_v1",
+      "source_excluded": true,
+      "world_id": "period-proj"
+     },
+     "_source": {
+      "excludes": [
+       "embedding"
+      ]
+     },
+     "properties": {
+      "branch": {
+       "type": "keyword"
+      },
+      "chunk_id": {
+       "type": "keyword"
+      },
+      "confidence": {
+       "type": "float"
+      },
+      "doc_id": {
+       "type": "keyword"
+      },
+      "embedding": {
+       "dims": 8,
+       "element_type": "byte",
+       "index": true,
+       "similarity": "cosine",
+       "type": "dense_vector"
+      },
+      "ext": {
+       "type": "keyword"
+      },
+      "extraction_method": {
+       "type": "keyword"
+      },
+      "has_conflicts": {
+       "type": "boolean"
+      },
+      "identifier_values": {
+       "type": "keyword"
+      },
+      "importance": {
+       "type": "keyword"
+      },
+      "importance_reason": {
+       "index": false,
+       "type": "keyword"
+      },
+      "labels": {
+       "analyzer": "kuromoji",
+       "type": "text"
+      },
+      "line": {
+       "type": "integer"
+      },
+      "locator": {
+       "enabled": false,
+       "type": "object"
+      },
+      "logical_record_id": {
+       "type": "keyword"
+      },
+      "next_chunk_id": {
+       "type": "keyword"
+      },
+      "parent_id": {
+       "type": "keyword"
+      },
+      "previous_chunk_id": {
+       "type": "keyword"
+      },
+      "record_identity_values": {
+       "type": "keyword"
+      },
+      "region_context": {
+       "analyzer": "kuromoji",
+       "type": "text"
+      },
+      "row_group": {
+       "enabled": false,
+       "type": "object"
+      },
+      "row_group_head_chunk_id": {
+       "type": "keyword"
+      },
+      "row_group_identifier_rows": {
+       "enabled": false,
+       "type": "object"
+      },
+      "row_group_identifier_values": {
+       "type": "keyword"
+      },
+      "scopes": {
+       "type": "keyword"
+      },
+      "section_path": {
+       "type": "keyword"
+      },
+      "text": {
+       "analyzer": "kuromoji",
+       "type": "text"
+      },
+      "top_scope": {
+       "type": "keyword"
+      },
+      "vector_status": {
+       "type": "keyword"
+      },
+      "vector_text": {
+       "index": false,
+       "type": "text"
+      }
+     }
+    },
+    "settings": {
+     "index": {
+      "merge.policy.max_merge_at_once": 4,
+      "merge.policy.segments_per_tier": 4,
+      "refresh_interval": "-1",
+      "translog.flush_threshold_size": "256mb"
+     }
+    }
+   },
+   "method": "PUT",
+   "path": "/sherpa-kb-period-proj-e812cf1ef7-g<GEN>"
+  },
+  {
+   "body": {
+    "index": {
+     "refresh_interval": null
+    }
+   },
+   "method": "PUT",
+   "path": "/sherpa-kb-period-proj-e812cf1ef7-g<GEN>/_settings"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/sherpa-kb-period-proj-e812cf1ef7-g<GEN>/_count"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/sherpa-kb-period-proj-e812cf1ef7-g<GEN>/_mapping"
+  },
+  {
+   "body": {
+    "_meta": {
+     "analyzer_config_sig": "<SIG>",
+     "arms_sig": "<SIG>",
+     "content_sig": "golden-content-sig",
+     "dim": 8,
+     "doc_count": 2,
+     "embed_algo": "utf8-window-mean-l2-v2",
+     "embed_model": "golden-8",
+     "embed_provider": "golden",
+     "human_md_sig": "<SIG>",
+     "ingest_no": 1,
+     "mapping_version": "15",
+     "quant": "byte_maxabs_v1",
+     "settings_sig": "44136fa355b3678a",
+     "source_excluded": true,
+     "world_id": "period-proj"
+    }
+   },
+   "method": "PUT",
+   "path": "/sherpa-kb-period-proj-e812cf1ef7-g<GEN>/_mapping"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-period-proj-e812cf1ef7"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-period-proj-e812cf1ef7*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "body": {
+    "actions": [
+     {
+      "add": {
+       "alias": "sherpa-kb-period-proj-e812cf1ef7",
+       "index": "sherpa-kb-period-proj-e812cf1ef7-g<GEN>"
+      }
+     }
+    ]
+   },
+   "method": "POST",
+   "path": "/_aliases"
+  },
+  {
+   "body": null,
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-period-proj-e812cf1ef7"
+  }
+ ],
+ "result": {
+  "available": true,
+  "chunks": 2,
+  "embedded": 0,
+  "indexed": 2,
+  "rag_degraded": 0,
+  "reused": 0,
+  "vectors": false
+ },
+ "stray": []
+}

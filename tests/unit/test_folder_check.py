@@ -1,6 +1,6 @@
 """`sherpa.ingest.check`（案 B の置き方の点検）: 決まり 1〜4 と今ある記録の 合う／注意／合わない。
 
-入力は相対パスの一覧と、変更一覧を読む関数。資料は試験の中に書いた小さな架空の木と、V2・V5・V9 と同じ形の木。
+入力はフォルダの中の場所の一覧と、変更一覧を読む関数。資料は試験の中に書いた小さな架空の木と、V2・V5・V9 と同じ形の木。
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import json
 import pytest
 
 from sherpa.ingest.check import (BAD, GOOD, RULES, WARN, Item, Report, inspect_folder, json_text, summarize,
-                                 to_json, to_markdown, write_json, write_markdown)
+                                 to_json, to_markdown, write_json)
 from sherpa.ingest.periods import read_periods
 
 EXAMPLE_LIMIT = 5
@@ -321,15 +321,14 @@ def test_reports_are_written_where_asked_and_the_input_is_not_touched(tmp_path):
     files = {"README.md": "x\n"}
     _periods(files, "P", ["2期", "3期"])
     rep = inspect_folder(list(files), files.get)
-    md, js = tmp_path / "r.md", tmp_path / "r.json"
-    write_markdown(rep, "r", md)
+    js = tmp_path / "r.json"
     write_json(rep, "r", js)
     body = json.loads(js.read_text(encoding="utf-8"))
     assert body["root"] == "r" and set(body["summary"]) == {n for n, _ in RULES} and body == json.loads(json_text(rep, "r"))
     assert {"rule", "result", "path", "what", "treatment", "fix", "count", "examples"} <= set(body["items"][0])
-    text = md.read_text(encoding="utf-8")
+    text = to_markdown(rep, "r")
     assert text.startswith("# フォルダの点検報告（r）") and "| 決まり | 合う | 注意 | 合わない |" in text
-    assert "次の取り込み直しの版での扱い:" in text and "直し方:" in text and str(tmp_path) not in text
+    assert "Sherpa の扱い:" in text and "直し方:" in text and str(tmp_path) not in text
     assert summarize(rep.items) == body["summary"] and isinstance(rep.items[0], Item)
     assert files["README.md"] == "x\n"
 

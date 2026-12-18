@@ -65,12 +65,12 @@ def test_by_kind_aggregation_roundtrip():
     sfx = _sfx()
     admin, admin_uid = _admin_client()
     world = f"usgevworld{sfx}"
-    m_intent = f"test-model-intent-{sfx}"
+    m_vlm = f"test-model-vlm-{sfx}"
     m_embed = f"test-model-embed-{sfx}"
     m_graph = f"test-model-graph-{sfx}"
-    models = [m_intent, m_embed, m_graph]
+    models = [m_vlm, m_embed, m_graph]
     try:
-        store.add_usage_event(kind="intent", provider="openai", model=m_intent,
+        store.add_usage_event(kind="vlm", provider="openai", model=m_vlm,
                               input_tokens=100, cached_input_tokens=20, output_tokens=30,
                               reasoning_output_tokens=5, calls=1, user_id=admin_uid, world=world)
         # embed: Gemini（batchEmbedContents は usage を返さない）＝全 None（報告不能マーカー）・calls=3。
@@ -91,10 +91,10 @@ def test_by_kind_aggregation_roundtrip():
         tokens = r.json()["tokens"]
         by_kind = {(row["kind"], row["model"]): row for row in tokens["by_kind"]}
 
-        intent_row = by_kind[("intent", m_intent)]
-        assert intent_row["provider"] == "openai" and intent_row["calls"] == 1
-        assert intent_row["input"] == 100 and intent_row["cached_input"] == 20
-        assert intent_row["output"] == 30 and intent_row["reasoning_output"] == 5
+        vlm_row = by_kind[("vlm", m_vlm)]
+        assert vlm_row["provider"] == "openai" and vlm_row["calls"] == 1
+        assert vlm_row["input"] == 100 and vlm_row["cached_input"] == 20
+        assert vlm_row["output"] == 30 and vlm_row["reasoning_output"] == 5
 
         embed_row = by_kind[("embed", m_embed)]
         assert embed_row["provider"] == "gemini" and embed_row["calls"] == 3
@@ -128,10 +128,10 @@ def test_by_kind_cache_write_keeps_unknown_distinct_from_zero():
     try:
         common = dict(provider="openai", input_tokens=10, cached_input_tokens=0, output_tokens=1,
                       reasoning_output_tokens=0, calls=1, user_id=admin_uid, world=world)
-        store.add_usage_event(kind="intent", model=m_known, cache_write_tokens=0, **common)
-        store.add_usage_event(kind="intent", model=m_mixed, cache_write_tokens=8, **common)
-        store.add_usage_event(kind="intent", model=m_mixed, cache_write_tokens=None, **common)
-        store.add_usage_event(kind="intent", model=m_unknown, cache_write_tokens=None, **common)
+        store.add_usage_event(kind="vlm", model=m_known, cache_write_tokens=0, **common)
+        store.add_usage_event(kind="vlm", model=m_mixed, cache_write_tokens=8, **common)
+        store.add_usage_event(kind="vlm", model=m_mixed, cache_write_tokens=None, **common)
+        store.add_usage_event(kind="vlm", model=m_unknown, cache_write_tokens=None, **common)
         conv = store.create_conversation(user_id=admin_uid, world=world, title="cw")
         _turn_with_usage(conv["id"], "qa", {"provider": "openai", "model": f"chat-cw-{sfx}", "input_tokens": 5,
                                             "cached_input_tokens": 0, "output_tokens": 1,
@@ -140,9 +140,9 @@ def test_by_kind_cache_write_keeps_unknown_distinct_from_zero():
         assert r.status_code == 200, r.text
         tokens = r.json()["tokens"]
         by_kind = {(row["kind"], row["model"]): row for row in tokens["by_kind"]}
-        assert (by_kind[("intent", m_known)]["cache_write"], by_kind[("intent", m_known)]["cache_write_unknown"]) == (0, 0)
-        assert (by_kind[("intent", m_mixed)]["cache_write"], by_kind[("intent", m_mixed)]["cache_write_unknown"]) == (8, 1)
-        assert (by_kind[("intent", m_unknown)]["cache_write"], by_kind[("intent", m_unknown)]["cache_write_unknown"]) == (None, 1)
+        assert (by_kind[("vlm", m_known)]["cache_write"], by_kind[("vlm", m_known)]["cache_write_unknown"]) == (0, 0)
+        assert (by_kind[("vlm", m_mixed)]["cache_write"], by_kind[("vlm", m_mixed)]["cache_write_unknown"]) == (8, 1)
+        assert (by_kind[("vlm", m_unknown)]["cache_write"], by_kind[("vlm", m_unknown)]["cache_write_unknown"]) == (None, 1)
         chat_row = by_kind[("chat", f"chat-cw-{sfx}")]
         assert chat_row["cache_write"] is None and chat_row["cache_write_unknown"] == 1
         assert tokens["totals"]["cache_write_unknown"] >= 1
@@ -254,7 +254,7 @@ def test_by_kind_period_bounds():
     m = f"test-model-oldrow-{sfx}"
     old_ts = datetime.now(timezone.utc) - timedelta(days=40)
     try:
-        store.add_usage_event(kind="intent", provider="openai", model=m, input_tokens=1,
+        store.add_usage_event(kind="vlm", provider="openai", model=m, input_tokens=1,
                               cached_input_tokens=0, output_tokens=1, reasoning_output_tokens=0,
                               calls=1, user_id=admin_uid, ts=old_ts)
 

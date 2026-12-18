@@ -18,6 +18,7 @@ import pytest
 from sherpa.ingest.analyzers import registry
 from sherpa.ingest.analyzers._base import Analyzer
 from sherpa.ingest.analyzers.java import JavaAnalyzer
+from sherpa import scope_sel
 
 
 _OMIT = object()
@@ -293,9 +294,9 @@ def test_verify_extension_subprocess_reports_ng_and_exits_nonzero_for_planted_di
 
 def test_document_extension_collision_set_matches_corpus_docs_and_text_kind():
     from sherpa import corpus_docs
-    from sherpa.ingest import office_md, text_kind
+    from sherpa.ingest import text_kind; from sherpa.ingest.derived import base as derived_base
     expected = (set(corpus_docs._NONCODE_DOCTYPE) | set(corpus_docs._OFFICE_DOCTYPE)
-                | set(text_kind.DOCUMENT_EXT) | set(office_md.IMAGE_EXT))
+                | set(text_kind.DOCUMENT_EXT) | set(derived_base.IMAGE_EXT))
     assert registry._noncode_document_extensions() == frozenset(expected)
 
 
@@ -340,6 +341,7 @@ def test_build_world_skips_sensitive_named_files_even_if_an_analyzer_claims_the_
 
 from sherpa import graph_coverage  # noqa: E402
 from sherpa.ingest import world_graph, world_neo4j  # noqa: E402
+from sherpa.ingest.graph import select as graph_select  # noqa: E402
 from sherpa.ingest.analyzers._base import (  # noqa: E402
     DefItem, DefResult, Dropped, FwPlugin, PluginAmbiguity, PluginDefs, PluginRefs, RefCandidate, RefResult)
 
@@ -459,7 +461,7 @@ def test_plugin_exception_keeps_base_and_reports_failure_in_flags_coverage_and_d
     gh.run_coverage = res["coverage"]
     monkeypatch.setattr(fused_search, "_search_graph", lambda *a, **k: (gh, None))
     monkeypatch.setattr(fused_search.documents, "world_rel_set", lambda *a, **k: set())
-    out = fused_search.search("w", "q", engines=["graph"])
+    out = fused_search.search("w", "q", engines=["graph"], scope_paths=scope_sel.ALL)
     assert out["degraded"] == []                                   # 結果が返るので degraded には入れない（従来どおり失敗して結果なしだけ）
     assert out["engines_used"] == ["graph"] and {"kind": "plugin_failed"} in out["coverage"]["graph"]["limits"]
     assert out["coverage"]["graph"]["complete"] is False
@@ -658,9 +660,9 @@ def test_type_relations_resolve_a_qualified_name_without_file_context_by_the_qua
     from sherpa.ingest.analyzers._base import TypeRelations  # noqa: F401
     qd = {("Module", "app.Svc"): [("app/Svc.java", "Svc")], ("Module", "other.Svc"): [("app/O.java", "Svc")]}
     defs = {("Module", "Svc"): ["app/Svc.java", "app/O.java"]}
-    cands, status = world_graph._type_candidates(qd, defs, "Module", "app.Svc", "app/Ctl.java", None, False)
+    cands, status = graph_select.type_candidates(qd, defs, "Module", "app.Svc", "app/Ctl.java", None, False)
     assert (cands, status) == ([("app/Svc.java", "Svc", "app.Svc")], "")
-    assert world_graph._type_candidates(qd, defs, "Module", "no.Svc", "app/Ctl.java", None, False)[1] == "unresolved"
+    assert graph_select.type_candidates(qd, defs, "Module", "no.Svc", "app/Ctl.java", None, False)[1] == "unresolved"
 
 
 def test_invalid_item_after_valid_one_discards_the_whole_plugin_output_and_keeps_base(tmp_path, monkeypatch):
@@ -685,7 +687,7 @@ def test_type_relations_resolve_a_dotted_name_with_file_context_by_the_qualified
     ctx = FileContext(package="app")
     rel = "app/Ctl.java"
     # 修飾名は単純名の規則（同じ package の lib.Base→app.lib.Base）ではなく、完全修飾名の完全一致で引く
-    cands, status = world_graph._type_candidates(qd, {}, "Module", "lib.Base", rel, ctx, False, qualified=True)
+    cands, status = graph_select.type_candidates(qd, {}, "Module", "lib.Base", rel, ctx, False, qualified=True)
     assert (cands, status) == ([("app/B.java", "Base", "lib.Base")], "")
 
 

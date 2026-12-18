@@ -61,6 +61,9 @@ def _patch_endpoint(monkeypatch, kind, base_url):
         monkeypatch.setattr(llm, "openai_base_url", lambda system_settings=None: base_url, raising=False)
 
 
+_AZURE_ENDPOINT = {"openai_endpoint_kind": "azure", "openai_base_url": "https://myres.openai.azure.com/openai/v1"}
+
+
 def _patch_sys_settings(monkeypatch, value):
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: value)
 
@@ -158,7 +161,7 @@ def test_settings_test_codex_default_endpoint_still_checks_login_status(monkeypa
 
 def test_settings_test_codex_azure_missing_key_reports_reason_without_login_status(monkeypatch, user_client):
     _stub_codex_cli(monkeypatch)
-    monkeypatch.setattr(llm, "openai_endpoint_kind", lambda system_settings=None: "azure", raising=False)
+    _patch_sys_settings(monkeypatch, dict(_AZURE_ENDPOINT))
     r = user_client.post("/settings/test", json={"provider": "codex", "codex_model": "my-deployment"})
     assert r.status_code == 200, r.text
     body = r.json()
@@ -170,9 +173,8 @@ def _azure_codex_probe_setup(monkeypatch, complete_json):
     """Azure 構成の codex 接続テスト用: login status は呼ばせず、実接続（complete_json）だけ差し替える。
     入力中キーも personal_api_keys_allowed のゲートを通り、モデル名はカタログから解決される。"""
     _stub_codex_cli(monkeypatch)
-    monkeypatch.setattr(llm, "openai_endpoint_kind", lambda system_settings=None: "azure", raising=False)
     monkeypatch.setattr(graph_extract, "complete_json", complete_json)
-    _patch_sys_settings(monkeypatch, {"personal_api_keys_allowed": True, "model_catalog": _AZURE_CATALOG})
+    _patch_sys_settings(monkeypatch, {**_AZURE_ENDPOINT, "personal_api_keys_allowed": True, "model_catalog": _AZURE_CATALOG})
 
 
 def test_settings_test_codex_azure_fully_configured_skips_login_status(monkeypatch, user_client):
@@ -262,7 +264,8 @@ def test_settings_test_codex_azure_branch_shares_one_system_settings_snapshot(mo
 
     read_calls = []
     sentinel = {"personal_api_keys_allowed": True, "cloud_provider": "openai",
-                "openai_api_key": "sk-central-azure", "model_catalog": _AZURE_CATALOG}
+                "openai_api_key": "sk-central-azure", "model_catalog": _AZURE_CATALOG,
+                "openai_base_url": "https://res.openai.azure.com/openai/v1"}
 
     def _spy_get_system_settings():
         read_calls.append(1)
@@ -291,6 +294,22 @@ def test_settings_test_codex_azure_branch_shares_one_system_settings_snapshot(mo
     for name, snaps in seen_by_name.items():
         assert all(snap is sentinel for snap in snaps), \
             f"{name} が settings_test と異なる system_settings オブジェクトを受け取った"
+
+
+def test_settings_test_codex_azure_does_not_send_saved_personal_key(monkeypatch, user_client):
+    """保存済みの個人キーは本家に向けたもの。Azure 等の接続先の接続テストには中央のキーを使う。"""
+    _stub_codex_cli(monkeypatch)
+    monkeypatch.setattr(store, "get_settings", lambda uid: {"openai_api_key": "sk-personal-saved"})
+    _patch_sys_settings(monkeypatch, {"personal_api_keys_allowed": True, "cloud_provider": "openai",
+                                      "openai_api_key": "sk-central-azure", "openai_endpoint_kind": "azure",
+                                      "openai_base_url": "https://myres.openai.azure.com/openai/v1",
+                                      "model_catalog": _AZURE_CATALOG})
+    sent = []
+    monkeypatch.setattr(graph_extract, "_probe", lambda cfg, timeout=None: (sent.append(cfg["key"]), (True, "ok"))[1])
+
+    r = user_client.post("/settings/test", json={"provider": "codex"})
+    assert r.status_code == 200, r.text
+    assert sent == ["sk-central-azure"]
 
 
 def test_settings_test_openai_ignores_endpoint_override_from_general_user(monkeypatch, user_client):
@@ -399,6 +418,123 @@ def test_admin_openai_endpoint_test_input_key_overrides_saved_central_key(monkey
     r = admin_client.post(_EP_TEST, json={"provider": "openai", "openai_api_key": "sk-input-in-progress"})
     assert r.status_code == 200, r.text
     assert captured["cfg"]["key"] == "sk-input-in-progress"
+
+
+_SAVED_CUSTOM = {"cloud_provider": "openai", "openai_api_key": "sk-saved-central-key",
+                 "openai_endpoint_kind": "custom", "openai_base_url": "https://saved.example.com/v1"}
+_OTHER_URL = {"openai_endpoint_kind": "custom", "openai_base_url": "https://other.example.com/v1"}
+
+
+def _spy_probe(monkeypatch):
+    calls = []
+
+    def _fake_probe(cfg, timeout=None):
+        calls.append(cfg)
+        return True, "ok"
+
+    monkeypatch.setattr(graph_extract, "_probe", _fake_probe)
+    return calls
+
+
+@pytest.mark.parametrize("provider", ["openai", "codex"])
+@pytest.mark.parametrize("typed_key", [None, "", "   "])
+def test_admin_openai_endpoint_test_changed_target_without_key_does_not_send_saved_key(
+        monkeypatch, admin_client, provider, typed_key):
+    """接続先を入力中に変えてキーが空なら、保存済みの中央キーを新しい接続先へ送らない。"""
+    _patch_sys_settings(monkeypatch, _SAVED_CUSTOM)
+    calls = _spy_probe(monkeypatch)
+    body = {"provider": provider, **_OTHER_URL}
+    if typed_key is not None:
+        body["openai_api_key"] = typed_key
+
+    before_id = _max_audit_id()
+    r = admin_client.post(_EP_TEST, json=body)
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is False
+    assert "API キー" in r.json()["detail"]
+    assert calls == []
+    with store._connect() as c:
+        row = c.execute(
+            "SELECT outcome, reason FROM audit_log WHERE action = 'openai_endpoint.tested' AND id > %s "
+            "ORDER BY id DESC LIMIT 1", (before_id,)).fetchone()
+    assert row is not None
+    assert (row["outcome"], row["reason"]) == ("deny", "key_required_for_changed_target")
+
+
+@pytest.mark.parametrize("field, value", [("openai_endpoint_kind", "azure"), ("openai_auth_header", "api-key")])
+def test_admin_openai_endpoint_test_changed_kind_or_header_without_key_does_not_send_saved_key(
+        monkeypatch, admin_client, field, value):
+    _patch_sys_settings(monkeypatch, _SAVED_CUSTOM)
+    calls = _spy_probe(monkeypatch)
+    body = {"provider": "openai", "openai_base_url": _SAVED_CUSTOM["openai_base_url"], field: value}
+    if field == "openai_auth_header":
+        body["openai_endpoint_kind"] = "custom"
+
+    r = admin_client.post(_EP_TEST, json=body)
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is False
+    assert calls == []
+
+
+def test_admin_openai_endpoint_test_same_target_without_key_uses_saved_key(monkeypatch, admin_client):
+    _patch_sys_settings(monkeypatch, _SAVED_CUSTOM)
+    calls = _spy_probe(monkeypatch)
+
+    r = admin_client.post(_EP_TEST, json={"provider": "openai", "openai_endpoint_kind": "custom",
+                                          "openai_base_url": "https://saved.example.com/v1/"})
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+    assert [c["key"] for c in calls] == ["sk-saved-central-key"]
+
+
+def test_admin_openai_endpoint_test_back_to_key_target_without_key_uses_saved_key(monkeypatch, admin_client):
+    """保存済みのキーが本家向けで今の接続先が別の URL のとき、本家を指定した接続テストは保存済みのキーで試す。"""
+    _patch_sys_settings(monkeypatch, {**_SAVED_CUSTOM, keys_mod.KEY_TARGET_FIELD: keys_mod.openai_key_target({})})
+    calls = _spy_probe(monkeypatch)
+
+    before_id = _max_audit_id()
+    r = admin_client.post(_EP_TEST, json={"provider": "openai", "openai_endpoint_kind": "openai"})
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+    assert [c["key"] for c in calls] == ["sk-saved-central-key"]
+    with store._connect() as c:
+        row = c.execute(
+            "SELECT outcome, reason FROM audit_log WHERE action = 'openai_endpoint.tested' AND id > %s "
+            "ORDER BY id DESC LIMIT 1", (before_id,)).fetchone()
+    assert (row["outcome"], row["reason"]) == ("success", None)
+
+
+@pytest.mark.parametrize("bad", ["/", "  //  "])
+def test_admin_openai_endpoint_test_rejects_slash_only_base_url(monkeypatch, admin_client, bad):
+    _patch_sys_settings(monkeypatch, _SAVED_CUSTOM)
+    calls = _spy_probe(monkeypatch)
+    r = admin_client.post(_EP_TEST, json={"provider": "openai", "openai_endpoint_kind": "custom",
+                                          "openai_base_url": bad})
+    assert r.status_code == 422, r.text
+    assert calls == []
+
+
+def test_admin_openai_endpoint_test_changed_target_with_typed_key_uses_typed_key(monkeypatch, admin_client):
+    _patch_sys_settings(monkeypatch, _SAVED_CUSTOM)
+    calls = _spy_probe(monkeypatch)
+
+    r = admin_client.post(_EP_TEST, json={"provider": "openai", **_OTHER_URL,
+                                          "openai_api_key": "sk-typed-for-other"})
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is True
+    assert [c["key"] for c in calls] == ["sk-typed-for-other"]
+
+
+def test_admin_openai_endpoint_test_invalid_saved_target_without_key_does_not_send_saved_key(
+        monkeypatch, admin_client):
+    """保存済みの接続先が不正で比べられないときは、違うとみなして送らない。"""
+    _patch_sys_settings(monkeypatch, {**_SAVED_CUSTOM, "openai_base_url": 12345})
+    calls = _spy_probe(monkeypatch)
+
+    r = admin_client.post(_EP_TEST, json={"provider": "openai", **_OTHER_URL})
+    assert r.status_code == 200, r.text
+    assert r.json()["ok"] is False
+    assert calls == []
 
 
 _AZURE_BODY = {"provider": "codex", "openai_endpoint_kind": "azure",

@@ -3,7 +3,7 @@
 正典: `docs/archive/2026-09-03-世代間diff比較.md` §3〜§8。ツールは grep と同格の素朴な決定的
 diff——レコード同定・業務キー対応付け・要約はしない（agentic loop の LLM が diff テキストを読んで
 行う）。ここでは決定的な入出力契約（`sherpa/compare_docs.py`）と、`tool_dispatch.run_tool`/
-`mcp_server._tool_defs()` への配線を、実ファイル（`office_md.
+`mcp_server._tool_defs()` への配線を、実ファイル（`derived.publish.
 build_derived()` の実往復）で固定する。
 
 **openpyxl 再保存の偽差分に注意**（CONV-CACHE レーンの教訓）: 世代間で「意図的に変えた値」以外の
@@ -19,6 +19,7 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
+from sherpa import scope_sel
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
@@ -26,7 +27,8 @@ import openpyxl
 import pytest
 
 from sherpa import compare_docs, mcp_server, tool_dispatch, worlds
-from sherpa.ingest import evidence_render, office_md
+from sherpa.ingest.derived import publish; from sherpa.ingest.rag_render import base
+from tests._replace_row import offline_row
 
 _WORLD = "gendiff-test"
 _XLSX_NAME = "代理店手数料機能設計書.xlsx"
@@ -73,7 +75,7 @@ def _world_dir():
 
     derived_root = d / "derived"
     os.environ["SHERPA_DERIVED_DIR"] = str(derived_root)
-    rep = office_md.build_derived(wd, worlds.derived_md_dir(_WORLD))
+    rep = publish.build_derived(wd, worlds.derived_md_dir(_WORLD), row=offline_row("w"))
     assert rep["rag_failed"] == 0, rep
 
     # 表現バージョン不一致を検証するため、4期側の旧仕様書.rag.md だけヘッダの
@@ -81,7 +83,7 @@ def _world_dir():
     # §3 step4 は「現行と一致しない側があれば」を機械的な文字列比較で判定するだけ）。
     stale_rag = worlds.derived_rag_dir(_WORLD) / "4期" / f"{_STABLE_NAME}.rag.md"
     text = stale_rag.read_text(encoding="utf-8")
-    patched = text.replace(evidence_render.RAG_RENDERER_VERSION, "evidence-rag-renderer-v1alpha1")
+    patched = text.replace(base.RAG_RENDERER_VERSION, "evidence-rag-renderer-v1alpha1")
     assert patched != text
     stale_rag.write_text(patched, encoding="utf-8")
 
@@ -101,7 +103,7 @@ def _pinned_world(_world_dir):
 def test_comparable_explicit_pair_has_expected_diff(_pinned_world):
     world = _pinned_world
     result = compare_docs.compare(world, {
-        "left_doc_id": f"4期/{_XLSX_NAME}", "right_doc_id": f"5期/{_XLSX_NAME}"})
+        "left_doc_id": f"4期/{_XLSX_NAME}", "right_doc_id": f"5期/{_XLSX_NAME}"}, scope_paths=scope_sel.ALL)
     assert result["status"] == "comparable"
     diff = result["diff"]
     assert "-手数料率区分: 「固定率」" in diff
@@ -112,13 +114,13 @@ def test_comparable_explicit_pair_has_expected_diff(_pinned_world):
 def test_comparable_compare_conditions_carries_sha_and_version(_pinned_world):
     world = _pinned_world
     result = compare_docs.compare(world, {
-        "left_doc_id": f"4期/{_XLSX_NAME}", "right_doc_id": f"5期/{_XLSX_NAME}"})
+        "left_doc_id": f"4期/{_XLSX_NAME}", "right_doc_id": f"5期/{_XLSX_NAME}"}, scope_paths=scope_sel.ALL)
     cc = result["compare_conditions"]
     assert cc["left"]["doc_id"] == f"4期/{_XLSX_NAME}"
     assert cc["right"]["doc_id"] == f"5期/{_XLSX_NAME}"
     assert cc["left"]["sha256"] and cc["right"]["sha256"]
     assert cc["left"]["sha256"] != cc["right"]["sha256"]     # 中身が違う＝原本ハッシュも違う
-    assert cc["left"]["renderer_version"] == evidence_render.RAG_RENDERER_VERSION
+    assert cc["left"]["renderer_version"] == base.RAG_RENDERER_VERSION
     assert result["notices"] == []                           # 表現バージョンは両側とも最新＝注記なし
 
 
@@ -126,7 +128,7 @@ def test_comparable_auto_discovery_exact_suffix_match(_pinned_world):
     """§4 step2: 世代を除いた相対 suffix が完全一致すれば1件に決まる（曖昧解消なし）。"""
     world = _pinned_world
     result = compare_docs.compare(world, {
-        "source_doc_id": f"4期/{_XLSX_NAME}", "target_generation": "5期"})
+        "source_doc_id": f"4期/{_XLSX_NAME}", "target_generation": "5期"}, scope_paths=scope_sel.ALL)
     assert result["status"] == "comparable"
     assert result["compare_conditions"]["right"]["doc_id"] == f"5期/{_XLSX_NAME}"
 
@@ -136,7 +138,7 @@ def test_comparable_auto_discovery_exact_suffix_match(_pinned_world):
 def test_unsupported_when_rag_md_missing(_pinned_world):
     world = _pinned_world
     result = compare_docs.compare(world, {
-        "left_doc_id": f"4期/{_CBL_NAME}", "right_doc_id": f"5期/{_CBL_NAME}"})
+        "left_doc_id": f"4期/{_CBL_NAME}", "right_doc_id": f"5期/{_CBL_NAME}"}, scope_paths=scope_sel.ALL)
     assert result["status"] == "unsupported"
     assert result["left_doc_id"] == f"4期/{_CBL_NAME}"
     assert result["right_doc_id"] == f"5期/{_CBL_NAME}"
@@ -148,7 +150,7 @@ def test_unsupported_when_rag_md_missing(_pinned_world):
 def test_needs_disambiguation_zero_candidates(_pinned_world):
     world = _pinned_world
     result = compare_docs.compare(world, {
-        "source_doc_id": f"4期/{_XLSX_NAME}", "target_generation": "6期"})   # 存在しない世代
+        "source_doc_id": f"4期/{_XLSX_NAME}", "target_generation": "6期"}, scope_paths=scope_sel.ALL)   # 存在しない世代
     assert result["status"] == "needs_disambiguation"
     assert result["candidates"] == []
     assert result["source_doc_id"] == f"4期/{_XLSX_NAME}"
@@ -160,7 +162,7 @@ def test_needs_disambiguation_zero_candidates(_pinned_world):
 def test_version_mismatch_notice_does_not_block_diff(_pinned_world):
     world = _pinned_world
     result = compare_docs.compare(world, {
-        "left_doc_id": f"4期/{_STABLE_NAME}", "right_doc_id": f"5期/{_STABLE_NAME}"})
+        "left_doc_id": f"4期/{_STABLE_NAME}", "right_doc_id": f"5期/{_STABLE_NAME}"}, scope_paths=scope_sel.ALL)
     assert result["status"] == "comparable"                  # 停止しない
     assert any("表現バージョンが古い" in n and "4期" in n for n in result["notices"])
     assert "evidence-rag-renderer-v1alpha1" in result["notices"][0]
@@ -170,7 +172,7 @@ def test_version_mismatch_notice_does_not_block_diff(_pinned_world):
 
 def test_missing_args_returns_error(_pinned_world):
     world = _pinned_world
-    result = compare_docs.compare(world, {})
+    result = compare_docs.compare(world, {}, scope_paths=scope_sel.ALL)
     assert "error" in result
 
 
@@ -178,7 +180,7 @@ def test_traversal_doc_id_falls_back_to_unsupported(_pinned_world):
     """封じ込め拒否＝rag.md が見つからないのと同じ扱い（情報を漏らさない・fail-closed）。"""
     world = _pinned_world
     result = compare_docs.compare(world, {
-        "left_doc_id": "../evil.xlsx", "right_doc_id": f"5期/{_XLSX_NAME}"})
+        "left_doc_id": "../evil.xlsx", "right_doc_id": f"5期/{_XLSX_NAME}"}, scope_paths=scope_sel.ALL)
     assert result["status"] == "unsupported"
 
 
@@ -197,7 +199,7 @@ def test_run_tool_comparable_adds_both_doc_ids_to_sources(_pinned_world):
     result, docs, _cites, _cards = tool_dispatch.run_tool(
         "compare_documents",
         {"left_doc_id": f"4期/{_XLSX_NAME}", "right_doc_id": f"5期/{_XLSX_NAME}"},
-        world, None)
+        world, scope_sel.ALL)
     assert result["status"] == "comparable"
     assert docs == {f"4期/{_XLSX_NAME}", f"5期/{_XLSX_NAME}"}
 
@@ -207,7 +209,7 @@ def test_run_tool_clips_diff_to_budget_and_reports_truncated(_pinned_world):
     result, _docs, _cites, _cards = tool_dispatch.run_tool(
         "compare_documents",
         {"left_doc_id": f"4期/{_XLSX_NAME}", "right_doc_id": f"5期/{_XLSX_NAME}"},
-        world, None, tool_result_max_bytes=64)
+        world, scope_sel.ALL, tool_result_max_bytes=64)
     assert result["status"] == "comparable"
     assert result["truncated"] is True
     assert len(result["diff"].encode("utf-8")) <= 64
@@ -238,5 +240,5 @@ def test_sensitive_named_pair_is_unsupported_even_if_rag_md_exists(monkeypatch, 
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("原本SHA-256: dummy\n本文\n", encoding="utf-8")
     result = compare_docs.compare(world, {
-        "left_doc_id": "4期/credentials.xlsx", "right_doc_id": "5期/credentials.xlsx"})
+        "left_doc_id": "4期/credentials.xlsx", "right_doc_id": "5期/credentials.xlsx"}, scope_paths=scope_sel.ALL)
     assert result["status"] == "unsupported"

@@ -40,11 +40,11 @@ def _put_without_agent(records):
 def test_save_and_connection_test_do_not_echo_saved_keys(page, web_base_url):
     records = _settings(page, web_base_url)
 
-    expect(page.locator("#agent")).to_have_value("simple")   # 3構成: 既定の構成id
+    expect(page.locator("#agent")).to_have_value("codex_openai")   # 2構成: 既定の構成id
     expect(page.locator("#okey")).to_have_value("")
     expect(page.locator("#okey")).to_have_attribute("placeholder", "設定済み（変更する時だけ入力）")
 
-    # 実行構成は選び直した時だけ送る＝既定の simple から codex_ollama へ実際に変える。
+    # 実行構成は選び直した時だけ送る＝既定の codex_openai から codex_ollama へ実際に変える。
     page.locator("#agent").select_option("codex_ollama")
     page.locator("#okey").fill("sk-test")
     _save_ok(page)
@@ -59,10 +59,14 @@ def test_save_and_connection_test_do_not_echo_saved_keys(page, web_base_url):
     assert records["settings_test"][-1]["provider"] == "openai"
 
 
-@pytest.mark.parametrize("agent,provider", [("codex_ollama", "ollama"), ("codex_openai", None)])
-def test_agent_change_sends_agent_and_codex_model_provider_together(page, web_base_url, agent, provider):
-    """Codex のモデル・思考の深さは管理者の既定に一本化されており、このページは実行構成の選択だけを送る。"""
-    records = _settings(page, web_base_url)
+@pytest.mark.parametrize("agent,provider,start", [("codex_ollama", "ollama", None), ("codex_openai", None, "codex_ollama")])
+def test_agent_change_sends_agent_and_codex_model_provider_together(page, web_base_url, agent, provider, start):
+    """Codex のモデル・思考の深さは管理者の既定に一本化されており、このページは実行構成の選択だけを送る。
+    既定の構成は codex_openai のため、そこへ変える場合は codex_ollama から始める。"""
+    kw = {}
+    if start:
+        kw["settings"] = {**mock_api.SETTINGS_RESP, "agent": "codex", "construct_id": start, "codex_model_provider": "ollama"}
+    records = _settings(page, web_base_url, **kw)
 
     page.locator("#agent").select_option(agent)
     _save_ok(page)
@@ -85,8 +89,8 @@ def test_agent_unchanged_save_omits_agent_fields(page, web_base_url, case):
     if case == "untouched":
         page.locator("#okey").fill("sk-untouched")
     elif case == "reselect-same":
-        expect(page.locator("#agent")).to_have_value("simple")
-        page.locator("#agent").select_option("simple")
+        expect(page.locator("#agent")).to_have_value("codex_openai")
+        page.locator("#agent").select_option("codex_openai")
     else:
         expect(page.locator("#agent")).to_have_value("heuristic")
         expect(page.locator("#agent option[value='heuristic']")).to_contain_text("現在の設定（一覧外）")
@@ -122,14 +126,14 @@ def test_agent_put_4xx_keeps_old_baseline_and_omits_fields_after_revert(page, we
     records = install_api_mocks(page)
     _fail_first_put(page, "4xx")
     page.goto(f"{web_base_url}/settings.html")
-    expect(page.locator("#agent")).to_have_value("simple")
+    expect(page.locator("#agent")).to_have_value("codex_openai")
 
     page.locator("#agent").select_option("codex_ollama")
     page.locator("#save").click()
     expect(page.locator("#msg")).to_contain_text("invalid")
     assert records["settings_put"] == []   # モック側の記録はフォールバック経路でしか積まれない
 
-    page.locator("#agent").select_option("simple")
+    page.locator("#agent").select_option("codex_openai")
     _save_ok(page)
     _put_without_agent(records)
 
@@ -141,7 +145,7 @@ def test_agent_put_5xx_or_network_error_resends_on_retry_then_omits_after_succes
     records = install_api_mocks(page)
     _fail_first_put(page, mode)
     page.goto(f"{web_base_url}/settings.html")
-    expect(page.locator("#agent")).to_have_value("simple")
+    expect(page.locator("#agent")).to_have_value("codex_openai")
 
     page.locator("#agent").select_option("codex_ollama")
     page.locator("#save").click()
@@ -174,16 +178,16 @@ def test_agent_survives_reload_failure_and_resends_on_revert(page, web_base_url)
 
     page.route("**/settings", fail_second_settings_get)
     page.goto(f"{web_base_url}/settings.html")
-    expect(page.locator("#agent")).to_have_value("simple")
+    expect(page.locator("#agent")).to_have_value("codex_openai")
 
     page.locator("#agent").select_option("codex_ollama")
     page.locator("#save").click()
     expect(page.locator("#msg")).to_contain_text("再読込に失敗しました")
     assert records["settings_put"][-1]["agent"] == "codex"
 
-    page.locator("#agent").select_option("simple")
+    page.locator("#agent").select_option("codex_openai")
     _save_ok(page)
-    assert records["settings_put"][-1]["agent"] == "simple"
+    assert records["settings_put"][-1]["agent"] == "codex"
 
 
 def test_save_bar_stays_visible_when_scrolled_and_ctrl_s_saves(page, web_base_url):
@@ -233,10 +237,15 @@ def test_save_waits_for_reload_before_showing_success(page, web_base_url):
 
     page.route("**/settings", hold_second_settings_get)   # goto より前に登録して初回から経由させる
     page.goto(f"{web_base_url}/settings.html")
-    expect(page.locator("#agent")).to_have_value("simple")
+    expect(page.locator("#agent")).to_have_value("codex_openai")
 
     page.locator("#okey").fill("sk-held-get")
     page.locator("#save").click()
+    for _ in range(100):   # 2 回目の GET を保留するまで待ってから状態を見る
+        if "route" in held:
+            break
+        page.wait_for_timeout(50)
+    assert "route" in held, "保存後の 2 回目の GET /settings が来ていない"
 
     expect(page.locator("#save")).to_be_disabled()
     assert len(records["settings_put"]) == 1, "PUT 自体は保留の影響を受けず完了しているはず"

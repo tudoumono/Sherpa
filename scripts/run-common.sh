@@ -61,6 +61,13 @@ sherpa_env_default() {  # VAR...  （既に環境にあれば何もしない）
     line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${name}=" "$file" | tail -1 || true)"
     [ -n "$line" ] || continue
     value="${line#*=}"
+    case "$value" in [[:space:]]*\#*) [ -z "$(printf '%s' "${value%%#*}" | tr -d '[:space:]')" ] && value="" ;; esac   # 「= # …」は空の値
+    value="${value#"${value%%[![:space:]]*}"}"      # 「=」の後ろの空白を外す
+    case "$value" in   # compose と同じく、引用符の無い値は「空白＋#」から後、引用符の値は閉じた後ろの空白とコメントを外す
+      \"*) value="$(printf '%s' "$value" | sed -E 's/^("[^"]*")[[:space:]]*(#.*)?$/\1/')" ;;
+      \'*) value="$(printf '%s' "$value" | sed -E "s/^('[^']*')[[:space:]]*(#.*)?\$/\\1/")" ;;
+      *) value="$(printf '%s' "$value" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//')" ;;
+    esac
     value="${value%\"}"; value="${value#\"}"      # 前後の引用符だけ外す
     value="${value%\'}"; value="${value#\'}"
     printf -v "$name" '%s' "$value"
@@ -87,6 +94,18 @@ sherpa_source_dotenv() {  # [file]
   done
 }
 
+# 起動と同じ読み方（sherpa_source_dotenv・変数の展開を含む）で決まる、変数 $1 の実効の値を出す。
+# 呼び出し前から環境にある値が勝つ。読み込みが失敗するか、未定義の変数を参照していれば非 0 を返す。
+sherpa_effective_env() {  # $1=変数名
+  local file
+  file="$(sherpa_dotenv_file)"
+  # 書き出された環境と ROOT だけを引き継ぐ別の bash で読む（起動時と同じ環境にそろえる）
+  ROOT="$ROOT" bash -c "$(declare -f sherpa_source_dotenv)"'
+    set -u
+    if [ -f "$1" ]; then sherpa_source_dotenv "$1" >/dev/null 2>&1 || exit 1; fi
+    printf "%s" "${!2-}"' _ "$file" "$1"
+}
+
 # ランタイム状態（pid/log）の置き場は RUN_DIR の 1 か所（既定 <Sherpa のフォルダ>/data/run）。アプリ（Python）の各部分のログも
 # 同じ場所へ書く。相対パスは Sherpa のフォルダ基準（起動したフォルダに依らない・sherpa/log_setup.py::run_dir と同じ解釈）。
 # data/ は .gitignore 済み＝配布物にも入らない。テストは APP_PID_FILE / APP_PROC_NEEDLE を環境で差し替えられる。
@@ -105,11 +124,57 @@ CADDY_LOG="$RUN_DIR/caddy.log"
 WORKER_PID_FILE="${WORKER_PID_FILE:-$RUN_DIR/ingest-worker.pid}"
 WORKER_LOG="$RUN_DIR/ingest-worker.log"
 WORKER_STATE_FILE="${SHERPA_INGEST_STATE_FILE:-$RUN_DIR/ingest_worker_active}"
+# 道具のサーバー（HTTP の窓口・scripts/run-mcp.sh が python -m sherpa.mcp_http を exec する）。
+MCP_PID_FILE="${MCP_PID_FILE:-$RUN_DIR/mcp.pid}"
+MCP_LOG="$RUN_DIR/mcp.log"
+# 回答のワーカー（チャットの回答を実行する・scripts/run-answer-worker.sh が python -m sherpa.answer_worker を exec する）。
+ANSWER_PID_FILE="${ANSWER_PID_FILE:-$RUN_DIR/answer-worker.pid}"
+ANSWER_LOG="$RUN_DIR/answer-worker.log"
 
 # 廃止した SHERPA_LOG_DIR が環境にあるときは黙って無視せず知らせる（ログは RUN_DIR に書く）。
 sherpa_warn_legacy_log_dir() {
   [ -n "${SHERPA_LOG_DIR:-}" ] || return 0
   echo "SHERPA_LOG_DIR はもう使いません。ログは ${RUN_DIR} に書きます" >&2
+}
+
+# 使う箱（compose のプロジェクト）の名前を SHERPA_PROJECT に入れる。名前は compose と同じ順
+# （シェルの COMPOSE_PROJECT_NAME → 設定ファイル → docker-compose.yml の name:）で決める。
+# SHERPA_COMPOSE_PROJECT は書かれていれば同じであることを確かめるだけ。食い違えば案内を出して 2 を返す。
+# 明示した SHERPA_ENV_FILE が無いか読めなければ、名前を決められないので 3 を返す。
+sherpa_project() {
+  SHERPA_PROJECT=""
+  if [ -n "${SHERPA_ENV_FILE:-}" ] && { [ ! -f "$SHERPA_ENV_FILE" ] || [ ! -r "$SHERPA_ENV_FILE" ]; }; then
+    echo "指定された SHERPA_ENV_FILE が無いか読めません: ${SHERPA_ENV_FILE}（箱の名前を決められません）" >&2
+    return 3
+  fi
+  sherpa_env_default COMPOSE_PROJECT_NAME SHERPA_COMPOSE_PROJECT
+  SHERPA_PROJECT="${COMPOSE_PROJECT_NAME:-$(sed -n 's/^name:[[:space:]]*//p' "$ROOT/docker-compose.yml" 2>/dev/null | head -n 1)}"
+  if [ -n "${SHERPA_COMPOSE_PROJECT:-}" ] && [ "$SHERPA_COMPOSE_PROJECT" != "$SHERPA_PROJECT" ]; then
+    echo "箱の名前が食い違っています: 起動に使う名前=${SHERPA_PROJECT} ／ SHERPA_COMPOSE_PROJECT=${SHERPA_COMPOSE_PROJECT}" >&2
+    echo "  今までの環境を使い続けるなら、SHERPA_COMPOSE_PROJECT を ${SHERPA_PROJECT} に直してください（データはこの名前の箱にあります）。" >&2
+    echo "  新しい環境を作るなら、COMPOSE_PROJECT_NAME と SHERPA_COMPOSE_PROJECT の両方を新しい名前にしてください。" >&2
+    echo "  設定ファイル: $(sherpa_dotenv_file)" >&2
+    return 2
+  fi
+  return 0
+}
+
+# compose の引数が、箱を作る・起こす・消す操作なら 0。
+sherpa_compose_writes() {
+  local a
+  for a in "$@"; do
+    case "$a" in up|start|restart|create|run|rm|-v|--volumes) return 0 ;; esac
+  done
+  return 1
+}
+
+# compose の引数が、箱を作る・起こす操作なら 0。
+sherpa_compose_starts() {
+  local a
+  for a in "$@"; do
+    case "$a" in up|start|restart|create|run) return 0 ;; esac
+  done
+  return 1
 }
 
 # docker compose の呼び出しは**必ずこれ経由**（2026-08-18）。compose 自身は「自分のディレクトリの .env」しか
@@ -124,6 +189,19 @@ sherpa_compose() {
   if [ -n "${SHERPA_ENV_FILE:-}" ] && [ ! -f "$file" ]; then
     echo "指定された SHERPA_ENV_FILE がありません: $file" >&2
     return 2
+  fi
+  if ! sherpa_project; then
+    if sherpa_compose_writes "$@"; then echo "✗ 何も変更せずに止めました。" >&2; return 2; fi
+    echo "ⓘ  起動に使う名前（${SHERPA_PROJECT}）の箱を対象に続けます。" >&2
+  fi
+  if sherpa_compose_starts "$@"; then
+    # shellcheck source=scripts/lib/restore_state.sh
+    . "$ROOT/scripts/lib/restore_state.sh"
+    if [ -e "$(restore_marker_file "$SHERPA_PROJECT")" ]; then
+      restore_guard || true
+      echo "✗ 何も変更せずに止めました。" >&2
+      return 2
+    fi
   fi
   # ES・Neo4j・OCR のメモリ上限を全体のメモリから決めて compose に渡す（scripts/lib/mem_budget.sh・割り振り済みなら何もしない）。
   # shellcheck source=scripts/lib/mem_budget.sh
@@ -155,6 +233,25 @@ sherpa_resolve_real_path() {  # $1=path -> stdout に canonical path
   "${PYTHON_BIN:-python3}" -c 'import os, sys
 print(os.path.realpath(sys.argv[1]))' "$p" 2>/dev/null
 }
+
+# $1 が $2 と同じ場所か、その中なら 0。引数は sherpa_resolve_real_path で解いた絶対パス。
+# 文字で比べ、実在する所は同じ実体か（-ef＝同じ装置と inode）でも比べる（大文字小文字を区別しないディスク・bind mount）。
+sherpa_path_within() {  # $1=中のパス $2=外のパス
+  local p="$1" outer="$2" up
+  [ "$p" = "$outer" ] && return 0
+  case "$p" in "${outer%/}"/*) return 0 ;; esac
+  [ -e "$outer" ] || return 1
+  while [ -n "$p" ]; do
+    if [ -e "$p" ] && [ "$p" -ef "$outer" ]; then return 0; fi
+    up="$(dirname "$p")"
+    [ "$up" != "$p" ] || return 1
+    p="$up"
+  done
+  return 1
+}
+
+# 2 つの置き場が同じ実体か、片方がもう片方の中にあれば 0。
+sherpa_paths_overlap() { sherpa_path_within "$1" "$2" || sherpa_path_within "$2" "$1"; }
 
 # sha256 の計算はこれに一本化する（$@ =対象ファイル1件以上）。出力は sha256sum 互換の
 # "<hex>  <path>"（path は引数をそのまま反映）。解決順: sha256sum → shasum -a 256（stock macOS）→
@@ -225,6 +322,8 @@ CHAT_URL="http://127.0.0.1:${SHERPA_PORT}/ui/chat.html"
 APP_PROC_NEEDLE="${APP_PROC_NEEDLE:-uvicorn}"
 CADDY_PROC_NEEDLE="caddy"
 WORKER_PROC_NEEDLE="${WORKER_PROC_NEEDLE:-run-ingest-worker}"
+MCP_PROC_NEEDLE="${MCP_PROC_NEEDLE:-sherpa.mcp_http}"
+ANSWER_PROC_NEEDLE="${ANSWER_PROC_NEEDLE:-sherpa.answer_worker}"
 
 # pid ファイルから生存している PID を stdout に返す（0）。無い/空/死亡なら非0で何も出さない。
 # 注意: これだけでは「pid は生きているが再利用された別プロセス」を見分けられない。
@@ -275,6 +374,34 @@ live_matching_pid() {
     return 0
   fi
   return 2
+}
+
+# 道具のサーバーの 127.0.0.1 のポートにいるものを window（窓口）・other（別のもの）・down（応答なし）で出す（curl 前提・プロキシを通さない）。
+# 窓口とみなすのは sherpa/mcp_http/endpoint.py::probe と同じ: 鍵なしの GET /mcp が 401 で WWW-Authenticate が Bearer、鍵なしの POST /close が 401 で invalid_key。
+mcp_window_state() {
+  local port url t hdr code body
+  sherpa_env_default SHERPA_MCP_HTTP_PORT
+  port="${SHERPA_MCP_HTTP_PORT:-8765}"
+  url="http://127.0.0.1:${port}"
+  t="${SHERPA_HEALTH_CURL_TIMEOUT:-3}"
+  command -v curl >/dev/null 2>&1 || { echo down; return 0; }
+  hdr="$(curl -s -o /dev/null -D - --noproxy '*' --max-time "$t" "$url/mcp" 2>/dev/null | tr -d '\r' || true)"
+  if [ -z "$hdr" ]; then echo down; return 0; fi
+  code="$(printf '%s\n' "$hdr" | awk 'NR==1 {print $2}')"
+  if [ "$code" != 401 ] || ! printf '%s\n' "$hdr" | grep -qiE '^www-authenticate:[[:space:]]*bearer'; then
+    echo other; return 0
+  fi
+  body="$(curl -s -X POST --noproxy '*' --max-time "$t" -w '\n%{http_code}' "$url/close" 2>/dev/null || true)"
+  if [ "$(printf '%s\n' "$body" | tail -n 1)" = 401 ] && printf '%s' "$body" | grep -q '"invalid_key"'; then
+    echo window
+  else
+    echo other
+  fi
+}
+
+# 道具のサーバー（窓口）が応答するか。
+mcp_window_ok() {
+  [ "$(mcp_window_state)" = window ]
 }
 
 # healthz が 200 を返すか（curl 前提・curl が無ければ常に false）。

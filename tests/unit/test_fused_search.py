@@ -14,8 +14,10 @@ import pytest
 from neo4j.exceptions import AuthError, ServiceUnavailable
 
 import _fresh_import as FI   # noqa: E402   # import-time 固定 env 定数の実プロセス検証
-from sherpa import documents, ext_api
+from sherpa import documents
+from sherpa import ext as ext_pkg
 from sherpa.parts.read import fused_search as ss
+from sherpa import scope_sel
 
 
 def _hit(key, judgement=None, snippet="s", line=None, doc_id=None, paths=None):
@@ -38,7 +40,7 @@ def test_default_engines_keyword_vector(monkeypatch):
         raise AssertionError("graph は既定 engines に含まれず呼ばれてはいけない")
 
     monkeypatch.setattr(ss, "_search_graph", _boom)
-    res = ss.search("w", "q")   # engines=None → DEFAULT_ENGINES
+    res = ss.search("w", "q", scope_paths=scope_sel.ALL)   # engines=None → DEFAULT_ENGINES
     assert set(calls) == {"keyword", "vector"}
     assert res["engines_used"] == ["keyword", "vector"]
     assert res["degraded"] == []
@@ -50,7 +52,7 @@ def test_engine_normalization(monkeypatch):
     monkeypatch.setattr(ss, "_search_keyword", lambda w, q, sp, k, s, layer=None: ([_hit("a")], None))
     monkeypatch.setattr(ss, "_search_vector", lambda w, q, sp, k, s, layer=None: ([_hit("b")], None))
     monkeypatch.setattr(ss, "_search_graph", lambda w, q, sp, k, d=8: ([_hit("c", judgement="sure")], None))
-    res = ss.search("w", "q", engines=["graph", "keyword", "keyword", "vector"])
+    res = ss.search("w", "q", engines=["graph", "keyword", "keyword", "vector"], scope_paths=scope_sel.ALL)
     assert res["engines_used"] == ["keyword", "vector", "graph"]
 
 
@@ -63,7 +65,7 @@ def test_seven_combinations(monkeypatch):
     all_subsets = [c for n in range(1, 4) for c in itertools.combinations(ss.ENGINES, n)]
     assert len(all_subsets) == 7
     for combo in all_subsets:
-        res = ss.search("w", "q", engines=list(combo))
+        res = ss.search("w", "q", engines=list(combo), scope_paths=scope_sel.ALL)
         assert res["engines_used"] == [e for e in ss.ENGINES if e in combo]
         assert len(res["hits"]) == 1   # 同一 key なので融合後は1件
 
@@ -77,7 +79,7 @@ def test_search_filters_nonexistent_docs(monkeypatch):
     monkeypatch.setattr(ss, "_search_vector", lambda w, q, sp, k, s, layer=None: ([], None))
     monkeypatch.setattr(documents, "existing_rels",
                         lambda world, rels, **kw: {r for r in rels if r in {"real.md"}})
-    res = ss.search("w", "q", engines=["keyword", "vector"])
+    res = ss.search("w", "q", engines=["keyword", "vector"], scope_paths=scope_sel.ALL)
     ids = {h["doc_id"] for h in res["hits"]}
     assert ids == {"real.md"}
     assert res["engines_used"] == ["keyword", "vector"]   # フィルタで0件になっても degrade 扱いにはしない
@@ -91,7 +93,7 @@ def test_search_checks_existence_once(monkeypatch):
     monkeypatch.setattr(ss, "_search_keyword", lambda w, q, sp, k, s, layer=None: ([_hit("a")], None))
     monkeypatch.setattr(ss, "_search_vector", lambda w, q, sp, k, s, layer=None: ([_hit("b")], None))
     monkeypatch.setattr(ss, "_search_graph", lambda w, q, sp, k, d=8: ([_hit("c", judgement="sure")], None))
-    ss.search("world-x", "q", engines=["keyword", "vector", "graph"])
+    ss.search("world-x", "q", engines=["keyword", "vector", "graph"], scope_paths=scope_sel.ALL)
     assert calls == ["world-x"]
 
 
@@ -119,7 +121,7 @@ def test_search_forwards_layer_to_keyword_and_vector_but_not_graph(monkeypatch):
     monkeypatch.setattr(ss, "_search_keyword", kw_spy)
     monkeypatch.setattr(ss, "_search_vector", v_spy)
     monkeypatch.setattr(ss, "_search_graph", g_spy)
-    ss.search("w", "q", engines=["keyword", "vector", "graph"], layer="code")
+    ss.search("w", "q", engines=["keyword", "vector", "graph"], layer="code", scope_paths=scope_sel.ALL)
     assert captured["keyword_layer"] == "code"
     assert captured["vector_layer"] == "code"
     assert captured["graph_called"] is True
@@ -136,7 +138,7 @@ def test_search_layer_omitted_defaults_to_none_forwarded_unchanged(monkeypatch):
 
     monkeypatch.setattr(ss, "_search_keyword", kw_spy)
     monkeypatch.setattr(ss, "_search_vector", lambda w, q, sp, k, s, layer=None: ([_hit("b")], None))
-    ss.search("w", "q", engines=["keyword", "vector"])
+    ss.search("w", "q", engines=["keyword", "vector"], scope_paths=scope_sel.ALL)
     assert captured["layer"] is None
 
 
@@ -338,21 +340,21 @@ def test_degrade_vocabulary():
 
 
 def test_search_keyword_degrade_when_es_down(monkeypatch):
-    from sherpa import es_index
-    monkeypatch.setattr(es_index, "available", lambda: False)
+    from sherpa.es import base as es_base
+    monkeypatch.setattr(es_base, "available", lambda: False)
     hits, reason = ss._search_keyword("w", "q", [], 10, None)
     assert hits == [] and reason == "es_unavailable"
     assert reason in ss.DEGRADE_REASONS
 
 
 def test_search_keyword_propagates_es_index_search_reason(monkeypatch):
-    """RV3（FBK-1・境界回帰#3・2026-09-01）: `vector=False` でも `es_index.search()` は BM25 自体の
+    """RV3（FBK-1・境界回帰#3・2026-09-01）: `vector=False` でも `es.search.search()` は BM25 自体の
     実クエリ失敗を `es_query_failed` として返しうる（埋め込み関連の reason だけが None に潰れる
     わけではない）——以前は `_search_keyword()` がここで reason を一律 `None` に捨てており、
     keyword-only 障害が「正常 0 件・degraded なし」に化けていた。"""
-    from sherpa import es_index
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "search",
+    from sherpa.es import base as es_base, search
+    monkeypatch.setattr(es_base, "available", lambda: True)
+    monkeypatch.setattr(search, "search",
                         lambda world, query, scope_paths=None, k=20, settings=None, vector=True,
                               layer=None, **kw: ([], "es_query_failed"))
     hits, reason = ss._search_keyword("w", "q", [], 10, None)
@@ -366,14 +368,14 @@ def test_search_keyword_failure_surfaces_in_outer_degraded(monkeypatch):
     確認する）。"""
     monkeypatch.setattr(documents, "existing_rels", lambda world, rels, **kw: {r for r in rels if r})
     monkeypatch.setattr(ss, "_search_keyword", lambda w, q, sp, k, s, layer=None: ([], "es_query_failed"))
-    res = ss.search("w", "q", engines=["keyword"])
+    res = ss.search("w", "q", engines=["keyword"], scope_paths=scope_sel.ALL)
     assert res["engines_used"] == []                      # degrade したエンジンは used に入らない
     assert res["degraded"] == [{"engine": "keyword", "reason": "es_query_failed"}]
 
 
 def test_search_vector_propagates_es_reason(monkeypatch):
-    from sherpa import es_index
-    monkeypatch.setattr(es_index, "search_knn_only",
+    from sherpa.es import search
+    monkeypatch.setattr(search, "search_knn_only",
                         lambda world, query, scope_paths=None, k=20, settings=None, layer=None:
                             ([], "vector_feature_mismatch"))
     hits, reason = ss._search_vector("w", "q", [], 10, None)
@@ -393,12 +395,12 @@ def test_search_keyword_and_vector_tolerate_es_hit_without_line():
 def test_search_keyword_and_vector_exclude_sensitive_doc_ids(monkeypatch):
     """秘匿名（更新前に索引化された `credentials.xlsx` 等）は `_parse_hits`（共有変換点）で
     一律除外する——`/ext/v1/search` の snippet／親返し本文へ本文を返さない（台帳 #85〜#88）。"""
-    from sherpa import es_index
+    from sherpa.es import base as es_base, search
     hits = [{"doc_id": "credentials.xlsx", "text": "secret", "score": 1.0, "ext": ".xlsx"},
             {"doc_id": "report.xlsx", "text": "ok", "score": 0.5, "ext": ".xlsx"}]
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "search", lambda *a, **kw: (list(hits), None))
-    monkeypatch.setattr(es_index, "search_knn_only", lambda *a, **kw: (list(hits), None))
+    monkeypatch.setattr(es_base, "available", lambda: True)
+    monkeypatch.setattr(search, "search", lambda *a, **kw: (list(hits), None))
+    monkeypatch.setattr(search, "search_knn_only", lambda *a, **kw: (list(hits), None))
     hits_k, _ = ss._search_keyword("w", "q", None, 10, None)
     hits_v, _ = ss._search_vector("w", "q", None, 10, None)
     assert [h["doc_id"] for h in hits_k] == ["report.xlsx"]
@@ -409,7 +411,7 @@ def test_search_keyword_and_vector_exclude_sensitive_before_parent_return(monkey
     """秘匿名ヒットは `rag_parent_return.apply_to_hits`（親返し＝rag.md 全文読み）へ渡す前に
     落とす（台帳 #92/#93）——後段の `_parse_hits` 除外だけだと、更新前に索引化された
     `credentials.xlsx` 等の秘匿本文を親返しが一度読んで返却予算を消費してしまう。"""
-    from sherpa import es_index
+    from sherpa.es import base as es_base, search
     hits = [{"doc_id": "credentials.xlsx", "text": "secret", "score": 1.0, "ext": ".xlsx"},
             {"doc_id": "report.xlsx", "text": "ok", "score": 0.5, "ext": ".xlsx"}]
     seen: list = []
@@ -418,9 +420,9 @@ def test_search_keyword_and_vector_exclude_sensitive_before_parent_return(monkey
         seen.append([h["doc_id"] for h in given_hits])
         return given_hits
 
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    monkeypatch.setattr(es_index, "search", lambda *a, **kw: (list(hits), None))
-    monkeypatch.setattr(es_index, "search_knn_only", lambda *a, **kw: (list(hits), None))
+    monkeypatch.setattr(es_base, "available", lambda: True)
+    monkeypatch.setattr(search, "search", lambda *a, **kw: (list(hits), None))
+    monkeypatch.setattr(search, "search_knn_only", lambda *a, **kw: (list(hits), None))
     monkeypatch.setattr(ss.rag_parent_return, "apply_to_hits", _spy_apply)
 
     ss._search_keyword("w", "q", None, 10, None)
@@ -430,12 +432,12 @@ def test_search_keyword_and_vector_exclude_sensitive_before_parent_return(monkey
 
 
 def test_search_keyword_and_vector_engines_tolerate_missing_line(monkeypatch):
-    from sherpa import es_index
+    from sherpa.es import base as es_base, search
     rag_hit = {"doc_id": "a.docx", "text": "本文", "score": 1.0, "ext": ".docx", "chunk_id": "rc1"}
-    monkeypatch.setattr(es_index, "available", lambda: True)
-    # RV2（FBK-1・2026-09-01）: `es_index.search()` は (hits, degrade_reason) を返す。
-    monkeypatch.setattr(es_index, "search", lambda *a, **kw: ([rag_hit], None))
-    monkeypatch.setattr(es_index, "search_knn_only", lambda *a, **kw: ([rag_hit], None))
+    monkeypatch.setattr(es_base, "available", lambda: True)
+    # RV2（FBK-1・2026-09-01）: `es.search.search()` は (hits, degrade_reason) を返す。
+    monkeypatch.setattr(search, "search", lambda *a, **kw: ([rag_hit], None))
+    monkeypatch.setattr(search, "search_knn_only", lambda *a, **kw: ([rag_hit], None))
     hits_k, reason_k = ss._search_keyword("w", "q", None, 10, None)
     hits_v, reason_v = ss._search_vector("w", "q", None, 10, None)
     assert reason_k is None and reason_v is None
@@ -447,7 +449,7 @@ def test_search_keyword_and_vector_engines_tolerate_missing_line(monkeypatch):
 _FORBIDDEN_MODULE_REFS = {
     "api", "agents", "chat_service", "chat_router", "grep_tool", "providers",
     "sherpa.api", "sherpa.agents", "sherpa.chat_service", "sherpa.chat_router",
-    "sherpa.grep_tool", "sherpa.ingest.worker", "ingest.worker", "sherpa.providers",
+    "sherpa.grep_tool", "sherpa.ingest.runs", "ingest.runs", "sherpa.providers",
 }
 _FORBIDDEN_NAMES = {
     "ensure_workspace", "_workspace_files_dir", "record_workspace_file",
@@ -476,9 +478,10 @@ def _imported_refs(path: pathlib.Path) -> tuple[set, set]:
 
 
 def test_no_forbidden_imports():
-    """ext_api.py・parts/read/fused_search.py が禁止モジュール/関数を import・参照していないこと（静的検査）。"""
-    for mod in (ext_api, ss):
-        path = pathlib.Path(mod.__file__)
+    """ext/*.py・parts/read/fused_search.py が禁止モジュール/関数を import・参照していないこと（静的検査）。"""
+    paths = [pathlib.Path(ss.__file__),
+             *sorted(pathlib.Path(ext_pkg.__file__).parent.glob("*.py"))]
+    for path in paths:
         modules, names = _imported_refs(path)
         # RV LOW（2026-07-14 フェーズ5）: 完全一致だけだと `from sherpa.providers.openai import X` の
         # ようなサブモジュール import（記録されるモジュール名は "sherpa.providers.openai"）が素通りする。
@@ -497,8 +500,8 @@ def _impact_max_depth_propagation_script() -> str:
     return (
         "import inspect, json\n"
         "import sherpa.parts.read.fused_search as ss\n"
-        "import sherpa.ext_api as ext_api\n"
-        "field = ext_api.ExtSearchReq.model_fields['depth']\n"
+        "from sherpa.ext import search as ext_search\n"
+        "field = ext_search.ExtSearchReq.model_fields['depth']\n"
         "ge = next(m.ge for m in field.metadata if hasattr(m, 'ge'))\n"
         "le = next(m.le for m in field.metadata if hasattr(m, 'le'))\n"
         "print(json.dumps({\n"

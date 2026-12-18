@@ -15,7 +15,7 @@
 #   8. Node.js 本体 + marp-cli（marp スキルの実行に必須。Node は公式 tarball を sha256 検証込みで収集）
 #   9. Playwright Chromium（marp の PDF/PPTX 出力に必須。本体 tar に加え、起動に要るシステム共有
 #      ライブラリ .deb も収集する＝同梱しないと最小構成ホストで起動できない）
-#  10. LibreOffice（旧形式 Office 変換バックエンドの選択肢の一つ・sherpa/ingest/arms/legacy_convert.py）
+#  10. LibreOffice（旧形式 Office 変換バックエンドの選択肢の一つ・sherpa/ingest/arms/legacy_convert/）
 #  11. OCR（画像内文字の読み取り・既定ON）＝隔離ワーカーのイメージ＋専用 wheel＋モデル。
 #  14. Codex CLI（固定版・scripts/codex-version.env に集約された配布物を取得。既定 linux_x86_64。
 #      --skip-codex で除外。ネットワークから直接取得＝収集機に Codex/npm の導入は不要）
@@ -54,6 +54,8 @@ cd "$ROOT"
 . "$ROOT/scripts/codex-version.env"
 # shellcheck source=scripts/lib/codex_pin.sh
 . "$ROOT/scripts/lib/codex_pin.sh"
+# shellcheck source=scripts/lib/docker_save.sh
+. "$ROOT/scripts/lib/docker_save.sh"
 
 OUT="$ROOT/dist/offline-kit"
 # shellcheck source=scripts/node-version.env
@@ -634,9 +636,9 @@ if [ "$FETCH" = 1 ] && [ "$SKIP_DOCKER" != 1 ]; then
   docker build -t "$ES_IMAGE" ./docker/elasticsearch
   reset_dir "$OUT/docker-images"
   note "docker save でイメージを書き出します（数百MB〜1GB超・時間がかかります）..."
-  docker save "$PG_IMAGE" -o "$OUT/docker-images/postgres-16.tar"
-  docker save "$NEO4J_IMAGE" -o "$OUT/docker-images/neo4j-5-community.tar"
-  docker save "$ES_IMAGE" -o "$OUT/docker-images/es-kuromoji-8.19.20.tar"
+  docker_save_image "$PG_IMAGE" "$OUT/docker-images/postgres-16.tar"
+  docker_save_image "$NEO4J_IMAGE" "$OUT/docker-images/neo4j-5-community.tar"
+  docker_save_image "$ES_IMAGE" "$OUT/docker-images/es-kuromoji-8.19.20.tar"
   ok "docker イメージ: $OUT/docker-images/"
 elif [ "$SKIP_DOCKER" = 1 ]; then
   warn "--skip-docker が指定されたため、Docker イメージの収集をスキップしました。"
@@ -792,8 +794,8 @@ if [ "$FETCH" = 1 ] && [ "$SKIP_NODE" != 1 ]; then
   if [ -d "$ROOT/tools/marp/node_modules" ]; then
     note "既存の tools/marp/node_modules を tar 化します..."
   elif command -v npm >/dev/null 2>&1; then
-    note "npm --prefix tools/marp install @marp-team/marp-cli を実行します（ネットワーク要）..."
-    npm --prefix "$ROOT/tools/marp" install @marp-team/marp-cli
+    note "npm --prefix tools/marp ci で固定の版を入れます（ネットワーク要）..."
+    npm --prefix "$ROOT/tools/marp" ci
   else
     fail "tools/marp/node_modules が無く、npm も見つかりません。marp-cli を導入できません。"
     exit 1
@@ -804,7 +806,7 @@ elif [ "$SKIP_NODE" = 1 ]; then
   warn "--skip-node が指定されたため、Node.js/marp-cli の収集をスキップしました。"
 else
   note "[計画] curl -fsSL $NODE_URL -o $OUT/node/${NODE_TARBALL}（+ SHASUMS256.txt で sha256 検証）"
-  note "[計画] tools/marp/node_modules が無ければ npm --prefix tools/marp install @marp-team/marp-cli"
+  note "[計画] tools/marp/node_modules が無ければ npm --prefix tools/marp ci（package-lock.json の固定の版）"
   note "  → tar czf $OUT/marp/tools-marp-node_modules.tar.gz"
   note "→ 実行するには --fetch を指定してください（--skip-node で除外可）。"
 fi
@@ -878,7 +880,7 @@ fi
 echo ""
 
 # ---------------------------------------------------------------------------
-# 10. LibreOffice（旧形式 Office 変換バックエンドの選択肢の一つ・legacy_convert.py）
+# 10. LibreOffice（旧形式 Office 変換バックエンドの選択肢の一つ・sherpa/ingest/arms/legacy_convert/）
 # ---------------------------------------------------------------------------
 echo "--- 10. LibreOffice ---"
 if [ "$FETCH" = 1 ] && [ "$SKIP_LIBREOFFICE" != 1 ]; then
@@ -908,7 +910,7 @@ if [ "$FETCH" = 1 ] && [ "$SKIP_OCR" != 1 ]; then
   # ① 隔離ワーカーのイメージ（アプリのコードを焼き込むため、配布物の版と対で作る）
   rm -rf "$OUT/ocr"; mkdir -p "$OUT/ocr"
   if sherpa_compose --profile ocr build ocr-worker >/dev/null 2>&1; then
-    docker save sherpa/ocr-worker:paddleocr-3.7.0-cpu -o "$OUT/ocr/ocr-worker-paddleocr-3.7.0-cpu.tar"
+    docker_save_image sherpa/ocr-worker:paddleocr-3.7.0-cpu "$OUT/ocr/ocr-worker-paddleocr-3.7.0-cpu.tar"
     ok "OCR ワーカーのイメージ: $OUT/ocr/ocr-worker-paddleocr-3.7.0-cpu.tar"
   else
     fail "OCR ワーカーのイメージ作成に失敗しました（--skip-ocr で除外できます）。"
@@ -919,7 +921,7 @@ if [ "$FETCH" = 1 ] && [ "$SKIP_OCR" != 1 ]; then
   _pip_download_wheels requirements-ocr.txt "" "$OUT/ocr/wheels" >/dev/null
   ( cd "$OUT/ocr/wheels" && sha256sum ./* > SHA256SUMS )
   ok "OCR の wheel 一式: $OUT/ocr/wheels/"
-  # ③ モデル（約134MB・Apache-2.0。配布可否は docker/ocr-models.lock.json の方針欄を参照）
+  # ③ モデル（small・medium・mobile の全部で約190MB・Apache-2.0。配布可否は docker/ocr-models.lock.json の方針欄を参照）
   SHERPA_OCR_MODEL_CACHE="$OUT/ocr/models" "$ROOT/scripts/fetch_ocr_models.sh" >/dev/null
   cp "$ROOT/docker/ocr-models.lock.json" "$OUT/ocr/"
   ok "OCR のモデル: $OUT/ocr/models/（照合済み）"
@@ -928,7 +930,7 @@ elif [ "$SKIP_OCR" = 1 ]; then
 else
   note "[計画] OCR ワーカーのイメージを build → docker save（約550MB）"
   note "[計画] requirements-ocr.txt の wheel を pip download（約1.3GB 相当）"
-  note "[計画] PP-OCRv6 モデルを取得し docker/ocr-models.lock.json と照合（約134MB）"
+  note "[計画] OCR モデル（small・medium・mobile）を取得し docker/ocr-models.lock.json と照合（約190MB）"
   note "  → $OUT/ocr/"
   note "→ 実行するには --fetch を指定してください（--skip-ocr で除外可）。"
 fi

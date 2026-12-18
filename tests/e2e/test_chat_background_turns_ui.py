@@ -63,7 +63,9 @@ def test_chat_background_turn_survives_navigation_and_resumes_on_return(page, we
 
     page.goto(f"{web_base_url}/chat.html")
     page.locator("#input").fill("消費税率を変えたい。影響は？")
-    page.locator("#send").click()
+    # 最初の購読が飛んでから移動する（■ は購読より先に出る）。
+    with page.expect_request("**/chat/turns/*/stream?**"):
+        page.locator("#send").click()
 
     send_btn = page.locator("#send")
     expect(send_btn).to_have_text("■")   # 実行中（サーバはまだ応答を返していない＝保留中）

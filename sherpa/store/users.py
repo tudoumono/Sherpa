@@ -111,6 +111,20 @@ def upsert_user(uid, email=None, display_name=None, password_hash=None, role="us
              must_change_password, must_change_password)).fetchone()
 
 
+def ensure_passwordless_user(uid) -> None:
+    """パスワードの無い利用者（role=user・active）の行を、無ければ作る。
+
+    既にある行は役割・状態・パスワードを変えない。行があるときは連番を進めない。
+    """
+    _ensure()
+    with _connect() as c:
+        c.execute(
+            "INSERT INTO users (uid, role, status, must_change_password) "
+            "SELECT %s,'user','active',FALSE WHERE NOT EXISTS (SELECT 1 FROM users WHERE uid=%s) "
+            "ON CONFLICT (uid) DO NOTHING",
+            (uid, uid))
+
+
 def set_last_login(uid) -> None:
     _ensure()
     with _connect() as c:

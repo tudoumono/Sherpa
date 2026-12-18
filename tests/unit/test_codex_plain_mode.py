@@ -1,6 +1,6 @@
 """素の Codex モード（`codex_mode=plain`・docs/archive/2026-09-24-素のCodexモード.md）の
 統合検証。既存 `tests/unit/test_codex_no_presearch.py` と同じ「偽 codex 実行ファイルを PATH に
-差し込む」流儀（実 codex は一切呼ばない）に、`tests/unit/test_codex_ledger_gate.py` の
+差し込む」流儀（実 codex は一切呼ばない）に、`tests/unit/test_codex_plan_turn.py` の
 「偽 codex が自分の `CODEX_HOME`（config.toml）を読んで検証結果をファイルへ書く」手法を組み合わせる
 ——AGENTS.md／config.toml は run_dir/codex_home の後始末で消えるため、外側の pytest からではなく
 偽 codex プロセス自身が実行中に読んでログへ控える。
@@ -17,6 +17,7 @@ from pathlib import Path
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
+import _mcp_window_fake  # noqa: E402
 from sherpa import agents as A  # noqa: E402
 
 _FAKE_CODEX_PLAIN_PY = r'''#!/usr/bin/env python3
@@ -24,7 +25,6 @@ import json
 import os
 import pathlib
 import sys
-import tomllib
 
 argv_log = pathlib.Path(r"__ARGV_LOG__")
 agents_md_log = pathlib.Path(r"__AGENTS_MD_LOG__")
@@ -40,12 +40,9 @@ agents_md = run_dir / "AGENTS.md"
 agents_md_log.write_text(
     agents_md.read_text(encoding="utf-8") if agents_md.exists() else "<missing>", encoding="utf-8")
 
-config_path = pathlib.Path(os.environ["CODEX_HOME"]) / "config.toml"
-if config_path.exists():
-    config = tomllib.loads(config_path.read_text())
-    toolset = config.get("mcp_servers", {}).get("sherpa", {}).get("env", {}).get("SHERPA_MCP_TOOLSET", "")
-else:
-    toolset = "<no-config>"
+__READ_CONTEXT__
+key_context = _mcp_key_context()
+toolset = key_context.get("SHERPA_MCP_TOOLSET", "") if key_context else "<no-key>"
 toolset_log.write_text(toolset, encoding="utf-8")
 
 print(json.dumps({"type": "thread.started", "thread_id": "SID-PLAIN"}))
@@ -59,7 +56,8 @@ print(json.dumps({"type": "turn.completed", "usage": {
 def _write_fake_codex(bin_dir: Path, argv_log: Path, agents_md_log: Path, toolset_log: Path) -> None:
     script = bin_dir / "codex"
     script.write_text(
-        _FAKE_CODEX_PLAIN_PY.replace("__ARGV_LOG__", str(argv_log))
+        _FAKE_CODEX_PLAIN_PY.replace("__READ_CONTEXT__", _mcp_window_fake.READ_CONTEXT)
+                            .replace("__ARGV_LOG__", str(argv_log))
                             .replace("__AGENTS_MD_LOG__", str(agents_md_log))
                             .replace("__TOOLSET_LOG__", str(toolset_log)))
     mode = script.stat().st_mode
@@ -78,7 +76,8 @@ def test_plain_mode_turn_skips_schema_and_multi_agent_and_uses_minimal_prompt(tm
     investigate 誘導の段落が無い、(d) プロンプトに変換済みテキストの場所があり ripgrep_search の語が
     無い、(e) 平文の回答がそのまま headline になる。`SHERPA_CODEX_OUTPUT_SCHEMA` は明示的に
     セットしない——env の既定（2＝有効）に勝つことを確かめるため。"""
-    monkeypatch.setenv("SHERPA_LEDGER_STYLE", "plan_main")
+    from sherpa.providers.codex import plan_ledger
+    monkeypatch.setattr(plan_ledger, "effective_style", plan_ledger.effective_style.real)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     argv_log = tmp_path / "argv.log"
@@ -93,11 +92,8 @@ def test_plain_mode_turn_skips_schema_and_multi_agent_and_uses_minimal_prompt(tm
         message="消費税率の仕様を教えて",
         world="v1",
         route=lambda msg: {"lens": "qa", "input": msg, "reason": "test", "confident": True},
-        dispatch=lambda lens_, inp: {
-            "lens": lens_, "headline": "dispatch-headline", "summary": {"total": 0},
-            "data": {}, "sources": []},
-        knowledge=True, uid="plain-mode-u1", make_sources=lambda docs: [],
-        scope_meta={"depth_profile": "quick"},   # plain では調べる深さが効かない（推論は基準値のまま）
+        uid="plain-mode-u1", make_sources=lambda docs: [],
+        scope_meta={"world": "v1", "scope_paths": [], "source": "all", "depth_profile": "quick"},   # plain では調べる深さが効かない（推論は基準値のまま）
     )
     # 基準値は管理画面の設定（クイックの standard なら low へ下がる値）
     prov = A.CodexProvider(system_settings={"codex_mode": "plain", "depth_base_codex_reasoning": "medium"})
@@ -107,7 +103,7 @@ def test_plain_mode_turn_skips_schema_and_multi_agent_and_uses_minimal_prompt(tm
     assert env["headline"] == "Codex の素の回答です。"
     assert env.get("activity", {}).get("settings", {}).get("mode") == "plain"
     assert env["activity"]["settings"]["schema_level"] == 0
-    assert env["activity"]["settings"]["multi_agent"] is False
+    assert "multi_agent" not in env["activity"]["settings"]
 
     calls = [eval(line) for line in argv_log.read_text().splitlines() if line.strip()]
     assert len(calls) == 1, "自動継続などで2回以上 codex exec が呼ばれている"
@@ -128,7 +124,7 @@ def test_plain_mode_turn_skips_schema_and_multi_agent_and_uses_minimal_prompt(tm
     assert ".rag.md" in prompt and "rg -E sjis" in prompt   # 正本の変換テキストと Shift_JIS のソースの読み方
     assert "設計書と実装（ソース）の両方で確かめ" in prompt   # 両面で確かめ、食い違いは並べて書く
 
-    # (b) MCP サーバへの環境に SHERPA_MCP_TOOLSET=plain がある（config.toml 経由・サンドボックス既定 ON）。
+    # (b) MCP サーバへの環境に SHERPA_MCP_TOOLSET=plain がある（窓口の鍵の文脈経由・サンドボックス既定 ON）。
     assert toolset_log.read_text(encoding="utf-8") == "plain"
 
     # (c) AGENTS.md に台帳・worker・investigate 誘導の段落が無い（最小形）。

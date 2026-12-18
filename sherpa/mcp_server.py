@@ -1,240 +1,56 @@
-"""Sherpa MCP サーバ（stdio・自前実装・SDK 非依存）。Codex に Sherpa の read-only ツール（grep / 精読 / グラフ近傍 / ES）を MCP で渡す。
+"""Sherpa MCP サーバの道具の入口（`handle`・自前実装）。Codex に Sherpa の read-only ツール（grep / 精読 / グラフ近傍 / ES）を MCP で渡す。
+HTTP の窓口（`sherpa/mcp_http/`）が鍵の文脈で呼ぶ。
 設計: docs/design/codex.md「MCP の道具」／docs/design/interfaces.md「MCP の道具」
-ツールの実装は `tool_dispatch.run_tool`（読み取り部品 `parts/read/tools.py` への振り分け）を API 経路と共用する。
+ツールの実装は `tool_dispatch.run_tool`（読み取り部品 `parts/read/kb_tools/` への振り分け）を API 経路と共用する。
 
-- world / scope / layer は起動時の環境変数（`SHERPA_MCP_WORLD` / `SHERPA_MCP_SCOPE` / `SHERPA_MCP_LAYER`）で固定する（Codex には選ばせない）。
-- トランスポートは改行区切り JSON-RPC 2.0（MCP stdio）。stdin から 1 行 1 メッセージ、stdout に応答、ログは stderr。
+- world / scope / layer は文脈（`SHERPA_MCP_WORLD` / `SHERPA_MCP_SCOPE` / `SHERPA_MCP_LAYER` と同じ名前の値）で固定する（Codex には選ばせない）。
+- `serve()`・`python -m sherpa.mcp_server` は改行区切り JSON-RPC 2.0 の調べ用の入口（製品の経路からは使わない）。
 - `ask_user` は Codex にも公開する。質問カードはラッパー（`agents._run_authoring`）が届け、ここは「届いた・調査をやめて要約せよ」のツール結果を返すだけ。
-  1 実行 1 回の上限は本サーバのプロセス寿命で数える（エージェント＝MCP 接続ごとに別プロセスなので、multi_agent の子は親と別カウント）。
+  1 実行 1 回の上限は道具の文脈（`mcp_context.McpContext`）ごとに数える。
 - `SHERPA_MCP_ASK_DISABLED=1`（確認ID 付き再送）では `ask_user` を tools/list から外す。それでも呼ばれたら初回でも `_ASK_RESULT_AGAIN` を返す（質問カードを出さないまま調査を打ち切らせない）。
-- 道具 1 回ごとに期限（`SHERPA_MCP_TOOL_DEADLINE_SEC`・既定 120 秒）を付ける。サーバーは 1 行ずつ同期で処理するため、1 件が止まると後続の呼び出しも待たされる。
+- 道具 1 回ごとに期限（`SHERPA_MCP_TOOL_DEADLINE_SEC`・既定 120 秒）を付ける。1 つの文脈の呼び出しは 1 件ずつ処理するため、1 件が止まると同じ文脈の後続の呼び出しも待たされる。
   `ripgrep_search`／`graph_neighbors` は期限までに見つけた分を `deadline_exceeded: true`・`notice` つきで返し、それ以外で期限を超えた道具は `{"error": "tool_deadline_exceeded"}`（`isError`）の通常の結果にする。
-- `SHERPA_MCP_SIDECAR`（JSONL パス・codex_home 配下など model-shell の書込許可領域の外）が設定されていれば、読取系ツールの doc_id と ask_user の質問だけを本文なしで追記する。
-  multi_agent の子の MCP 呼出は親の `--json` に現れないため、`providers/codex/provider.py` が codex exec 終了後にこのファイルを読み、子が読んだ資料を出典へ・子の ask_user を確認カードへ合流させる。未設定なら何もしない。
+- 呼び出しの記録（`SHERPA_MCP_CALL_LOG_DIR`）の各行に、その呼び出しの事実（`facts`: 読んだ資料・一覧にした資料・ask_user の質問・障害の閉じたコード・打ち切りの種類）を本文なしで書く。
+  親（`providers/codex/turn_candidates.py`）が実行のたびに記録を読み、読んだ資料を出典へ・ask_user を確認カードへ合流させる。
 """
 from __future__ import annotations
 
 import json
-import os
-import re
 import sys
 import time
-from collections import OrderedDict
-from datetime import datetime, timezone
-from pathlib import Path
 
-from . import (agentic_search, es_index, graph_coverage, graph_tools, grep_tool, investigation_ledger, proxy_bypass,
-               scope_infer, tool_call_log, tool_dispatch)
+from . import documents, mcp_context, research_deadline
+from . import (agentic_search, grep_tool, image_input, path_rules, proxy_bypass,
+               mcp_personal, mcp_same_call, mcp_view_record, retrieval_ledger, scope, scope_infer, scope_sel, store, tool_call_log, tool_dispatch, tool_names); from .es import base as es_base
 from .ingest.world_neo4j import GraphSchemaEraError
-
+from .parts.read.kb_tools import base as kb_tools_base, doc_paths as kb_doc_paths
+from .mcp_context import current as _ctx
+from .mcp_result_clip import (_clip_tool_result, _env_int_override, _tool_budget_bytes, attach_continuation, fit_final,
+                              result_budget)
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_INFO = {"name": "sherpa", "version": "0.1.0"}
 
-# 読取系ツールの分類。`providers/codex/provider.py` の出典収集がこのタプルを import して使う。`LISTED_DOC_TOOLS`（シート一覧のみ）は sources_verified に数えない。
+# 読取系ツールの分類。`providers/codex/provider.py` の出典収集がこのタプルを import して使う。`LISTED_DOC_TOOLS`（シート一覧・PDF のしおりと縮小一覧）は sources_verified に数えない。
 READ_DOC_TOOLS = ("read_doc", "read_around", "doc_outline",
-                  "xlsx_range", "docx_paragraphs", "pptx_slides", "pdf_pages", "pdf_page_image", "file_head")
-LISTED_DOC_TOOLS = ("xlsx_sheets",)
+                  "xlsx_range", "docx_paragraphs", "pptx_slides", "pdf_pages", "pdf_page_image", "pdf_page_ocr", "file_head")
+LISTED_DOC_TOOLS = ("xlsx_sheets", "pdf_bookmarks", "pdf_thumbnails")
 COMPARE_DOC_ID_ARGS = ("left_doc_id", "right_doc_id", "source_doc_id")
 
-# ask_user は検索ツールではなく、ここでは Codex に返すツール結果だけを持つ。1 実行 1 回まで（プロセス寿命＝エージェント 1 体ぶんをモジュール変数で数える）。
-_ASK_STATE = {"count": 0}
+# ask_user は検索ツールではなく、ここでは Codex に返すツール結果だけを持つ。1 実行 1 回まで（回数は文脈の `ask_state` で数える）。
 _ASK_RESULT_FIRST = "質問はユーザーに届きました。追加調査はせず、ここまでに確認できたことを省略せずまとめて終了してください。"
 _ASK_RESULT_AGAIN = "既に質問済みです。調査を続けて回答をまとめてください。"
-
-_LEDGER_TOOLS = frozenset({"ledger_manifest_set", "ledger_item_put", "ledger_status", "ledger_review_put"})
 
 # 道具 1 回あたりの期限（秒）。Codex CLI の MCP 道具の待ち上限（300 秒）より必ず短くする。
 _TOOL_DEADLINE_DEFAULT_SEC = 120.0
 _TOOL_DEADLINE_MAX_SEC = 280.0
-_TOOL_DEADLINE_NOTICE = ("時間内に探し終えられませんでした。検索語をより具体的な語に絞るか、範囲を選び直すか、"
-                         "別の道具（es_search や、name_pattern で名前を絞れる list_docs など）で調べてください")
 
 # 素の Codex モード（`plain`）で公開するツールの全体。`_tool_defs()`・`handle()` のどちらもこの集合だけを見る。
 _PLAIN_TOOLSET = frozenset({"graph_neighbors", "ask_user"})
 
 
-def _ledger_tool_defs() -> list:
-    return [
-        {"name": "ledger_manifest_set",
-         "description": "親が調査対象の目録を登録・更新する。ファイルを直接書かずこのツールを使う。",
-         "inputSchema": {
-             "type": "object", "additionalProperties": False,
-             "required": ["question_kind", "items"],
-             "properties": {
-                 "question_kind": {"type": "string", "enum": ["list", "compare", "impact", "troubleshoot", "other"]},
-                 "items": {"type": "array", "items": {"type": "string"}},
-             }}},
-        {"name": "ledger_item_put",
-         "description": "担当する調査項目を検査して保存する。ファイルを直接書かずこのツールを使う。",
-         "inputSchema": {
-             "type": "object", "additionalProperties": False,
-             "required": ["id", "kind", "subject", "required_checks", "evidence", "status", "reason", "owner"],
-             "properties": {
-                 "id": {"type": "string"}, "kind": {"type": "string"},
-                 "subject": {"type": "string", "maxLength": investigation_ledger.SUBJECT_MAX_LEN},
-                 "required_checks": {"type": "array", "minItems": 1, "uniqueItems": True,
-                                     "items": {"type": "string", "enum": list(investigation_ledger.EVIDENCE_KINDS)}},
-                 "evidence": {"type": "array", "items": {
-                     "type": "object", "additionalProperties": False,
-                     "required": ["kind", "path", "line"],
-                     "properties": {
-                         "kind": {"type": "string", "enum": list(investigation_ledger.EVIDENCE_KINDS)},
-                         "path": {"type": "string"}, "line": {"type": "integer"},
-                     }}},
-                 "status": {"type": "string", "enum": sorted(investigation_ledger.NON_TERMINAL_STATUSES
-                                                              | investigation_ledger.TERMINAL_STATUSES)},
-                 "reason": {"type": "string", "maxLength": investigation_ledger.REASON_MAX_LEN},
-                 "owner": {"type": "string"},
-             }}},
-        {"name": "ledger_status",
-         "description": "調査台帳の完了・未充足・無効・欠落を確認する。ファイルを直接書かず台帳ツールを使う。",
-         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
-        {"name": "ledger_review_put",
-         "description": "回答を確定する前の中間の見直しを1件記録する（本体だけが呼ぶ・worker は呼ばない）。"
-                        "先に item を1件以上終端にしてから呼ぶこと（終端が0件なら拒否される）。"
-                        "ファイルを直接書かずこのツールを使う。",
-         "inputSchema": {
-             "type": "object", "additionalProperties": False,
-             "required": ["purpose", "perspectives", "summary", "added_items", "removed_items",
-                         "verdict", "extra_perspectives"],
-             "properties": {
-                 "purpose": {"type": "string", "maxLength": investigation_ledger.SUBJECT_MAX_LEN},
-                 "perspectives": {"type": "array",
-                                  "items": {"type": "string", "maxLength": investigation_ledger.SUBJECT_MAX_LEN}},
-                 "summary": {"type": "string", "maxLength": investigation_ledger.REVIEW_SUMMARY_MAX_LEN},
-                 "added_items": {"type": "array", "items": {
-                     "type": "object", "additionalProperties": False, "required": ["id", "reason"],
-                     "properties": {
-                         "id": {"type": "string"},
-                         "reason": {"type": "string", "maxLength": investigation_ledger.REASON_MAX_LEN},
-                     }}},
-                 "removed_items": {"type": "array", "items": {
-                     "type": "object", "additionalProperties": False, "required": ["id", "reason"],
-                     "properties": {
-                         "id": {"type": "string"},
-                         "reason": {"type": "string", "maxLength": investigation_ledger.REASON_MAX_LEN},
-                     }}},
-                 "verdict": {"type": "string", "enum": sorted(investigation_ledger.REVIEW_VERDICTS)},
-                 "extra_perspectives": {"type": "array",
-                                        "items": {"type": "string",
-                                                  "maxLength": investigation_ledger.SUBJECT_MAX_LEN}},
-             }}},
-    ]
-
-
-def _run_ledger_tool(name: str, args: dict) -> dict:
-    ledger_dir = os.environ.get("SHERPA_MCP_LEDGER_DIR")
-    if not ledger_dir:
-        # 書込先が未設定なら fail-closed（別の場所へ台帳を作らない）。
-        return {"error": "ledger_unavailable"}
-    directory = Path(ledger_dir)
-    try:
-        if name == "ledger_status":
-            snapshot = investigation_ledger.load_ledger(directory)
-            _require_review = _ledger_require_review()
-            _reviews = investigation_ledger.load_reviews(directory) if _require_review else ()
-            verdict = investigation_ledger.ledger_complete(
-                snapshot, required_extra=_ledger_required_extra(),
-                reviews=_reviews, require_review=_require_review,
-                require_continuation_resolved=_ledger_require_continuation_resolved())
-            return {
-                "complete": verdict.complete, "manifest_invalid": verdict.manifest_invalid,
-                "items": len(snapshot.items) + len(snapshot.invalid_ids),
-                "non_terminal": verdict.non_terminal_ids, "unsatisfied": verdict.unsatisfied,
-                "invalid": verdict.invalid_ids, "missing": verdict.missing_ids,
-                "unregistered": verdict.unregistered_ids, "counts": verdict.terminal_counts,
-                "review_missing": verdict.review_missing, "review_pending": verdict.review_pending_ids,
-            }
-        if name == "ledger_item_put":
-            problems = investigation_ledger.validate_item(args)
-            if problems:
-                return {"error": "ledger_item_invalid", "problems": problems}
-            try:
-                investigation_ledger.write_item_atomic(directory, args)
-            except ValueError as exc:
-                return {"error": "ledger_item_invalid", "problems": [str(exc)]}
-            return {"ok": True, "id": args["id"]}
-        if name == "ledger_review_put":
-            # 見直しは終端の item が 1 件以上できてから書く。受付時に現在の台帳の終端件数を数え、0 件なら拒否する。
-            # `ts`/`terminal_count` はサーバが付ける（`terminal_count` は書いた時点の件数としてそのまま記録する）。
-            # 数えるのは manifest に登録済みの id だけ（未登録の item を終端にしても前提にならない・`ledger_complete()` の `unregistered_ids` と同じ）。
-            snapshot = investigation_ledger.load_ledger(directory)
-            manifest_ids = (set(snapshot.manifest["items"])
-                            if snapshot.manifest is not None else set())
-            terminal_count = sum(
-                1 for item_id, item in snapshot.items.items()
-                if item_id in manifest_ids
-                and item.get("status") in investigation_ledger.TERMINAL_STATUSES)
-            if terminal_count < 1:
-                return {"error": "ledger_review_rejected",
-                       "problems": ["終端の項目がまだ1件もありません。先に item を1件以上"
-                                   "終端にしてから見直しを書いてください。"]}
-            stored = {**args, "ts": time.time(), "terminal_count": terminal_count}
-            problems = investigation_ledger.validate_review_entry(stored)
-            if problems:
-                return {"error": "ledger_review_invalid", "problems": problems}
-            try:
-                investigation_ledger.append_review_atomic(directory, stored)
-            except (OSError, ValueError) as exc:
-                return {"error": "ledger_review_rejected", "problems": [str(exc)]}
-            return {"ok": True}
-
-        manifest_path = directory / "manifest.json"
-        if manifest_path.is_symlink():
-            return {"error": "ledger_manifest_invalid", "problems": ["既存の manifest が symlink です"]}
-        created_at = None
-        if manifest_path.exists():
-            # 内容が規約に合わない通常ファイルは、検証済みの入力で修復できる（拒否すると修復手段が無くなるため）。`created_at` は既存が文字列なら保持し、無ければ作り直す。読取不能（OSError）は外側で拒否する。
-            try:
-                existing = json.loads(manifest_path.read_text(encoding="utf-8"))
-            except ValueError:
-                existing = None
-            if isinstance(existing, dict) and isinstance(existing.get("created_at"), str) and existing["created_at"]:
-                created_at = existing["created_at"]
-        if created_at is None:
-            created_at = datetime.now(timezone.utc).isoformat()
-        manifest = {**args, "created_at": created_at}
-        problems = investigation_ledger.validate_manifest(manifest)
-        if problems:
-            return {"error": "ledger_manifest_invalid", "problems": problems}
-        investigation_ledger.write_manifest_atomic(directory, manifest)
-        return {"ok": True}
-    except OSError as exc:
-        # ファイル操作の失敗は fail-closed。MCP のエラーとして返し、自動再試行しない。
-        print(f"[sherpa-mcp] {name} failed: {type(exc).__name__} errno={exc.errno}", file=sys.stderr)
-        return {"error": "ledger_write_failed", "problems": [f"{type(exc).__name__}: errno={exc.errno}"]}
-
-
 def _toolset() -> str:
-    """MCP が公開するツールの絞り込み（`SHERPA_MCP_TOOLSET`）。`"plain"` は最小構成、`"plan"` はJSON台帳の道具を除いた構成。それ以外はフル公開。"""
-    v = os.environ.get("SHERPA_MCP_TOOLSET", "").strip().lower()
-    return v if v in ("plain", "plan") else "full"
-
-
-# plain で公開するグラフの説明。standard 用の説明は plain で公開しないツールの使用を指示するため使わない。es_search は plain では出さない。
-_DESC_GRAPH_PLAIN = (
-    "関係グラフから、ある名前（プログラム/コピーブック/ジョブ/データ項目/テーブルなど）の関連部品"
-    "（コピー・呼び出し・参照・関連文書（言及）の近傍）を、辺ごとの種類と向き（from→to）付きの経路で返す。"
-    "COPIES／INVOKES／ACCESSES／CONTAINS／BUILT_FROM だけの経路は構造的な依存＝根拠にしてよい（影響は矢印をさかのぼる: "
-    "A →COPIES→ B は B を変えると A が影響を受ける）。DOCUMENTS（言及）・CORRESPONDS_TO（同名の対応）や "
-    "`unverified` の辺を含む経路は候補＝原本で確認する。種類 Executable は呼ばれる実行名で、BUILT_FROM の先が材料のソース"
-    "（実行名は材料のソースとビルドの定義の行を根拠に書く）。名前は完全一致で引く（シェルで正確な名前を見つけてから"
-    "渡す）。名前に当てはまる起点が多すぎる（既定 50 件超）ときは、関係をたどらずに too_broad（anchors・by_folder・by_kind の件数）を"
-    "返す＝path_prefix（フォルダ）か kind（種類）で絞って聞き直す。近傍が上限で切られたときは truncated:true・count（総数）・next_offset が付く＝同じ条件に offset=next_offset を付けて呼び直すと続きが取れる。truncated:true で next_offset が無いときは続きが取れない＝その範囲は未確認として扱う。"
-    "coverage.complete が false のとき（時間切れ・件数の上限・文書探索の打ち切り・カード数の上限）は、近傍が空でも"
-    "「近傍なし」とは言えない＝未確認（理由は coverage.limits[].kind）。"
-)
-# plain は台帳を持たないため `item` を除いたコピーを使う（`name` の schema/説明は共有する）。
-_PARAMS_GRAPH_PLAIN = {**agentic_search._PARAMS_GRAPH,
-                      "properties": {k: v for k, v in agentic_search._PARAMS_GRAPH["properties"].items()
-                                     if k != "item"}}
-
-
-def _without_item_param(d: dict) -> dict:
-    """評価用の計画書方式（`SHERPA_MCP_TOOLSET=plan`）では台帳が無いため、道具の定義から台帳の項目 id の引数と説明を外す。"""
-    props = {k: v for k, v in (d.get("inputSchema") or {}).get("properties", {}).items() if k != "item"}
-    desc = (d.get("description") or "").replace(agentic_search._ITEM_PARAM_NOTE, "")
-    return {**d, "description": desc, "inputSchema": {**d["inputSchema"], "properties": props}}
+    """MCP が公開するツールの絞り込み（`SHERPA_MCP_TOOLSET`）。`"plain"` は最小構成、`"personal"` は個人ファイルの道具と ask_user だけ。それ以外（`"plan"` を含む）はフル公開。"""
+    return _ctx().toolset
 
 
 def _tool_defs() -> list:
@@ -242,13 +58,81 @@ def _tool_defs() -> list:
     並びは「構造を掴む→通読→精読」（ripgrep_search の直後に glob_search、read_around の直前に doc_outline・read_doc）。
     `SHERPA_MCP_ASK_DISABLED=1` の実行では ask_user を外す。探す対象（層）が限定されている間は `graph_neighbors` を外す（`run_tool` の拒否と多層防御）。
     `graph_resolve`・`graph_impact` は層が資料のみ（docs）のときだけ外す（ソース限定の層では出す）。plain には出さない。
-    `_toolset()` が `"plain"` のときは `_PLAIN_TOOLSET`（graph_neighbors・ask_user）だけを返す（出す条件は同じ）。`handle()` 側も同じ集合だけを許可する。
+    `_toolset()` が `"plain"` のときは `_PLAIN_TOOLSET`（graph_neighbors・ask_user）だけ、`"personal"` のときは個人ファイルの道具と ask_user だけを返す（出す条件は同じ）。`handle()` 側も同じ集合だけを許可する。
+    範囲に確かに無いと分かった種類（Excel・Word・PowerPoint・PDF）の読取の道具は出さない（`_absent_kind_tools`）。
     """
-    if _toolset() == "plain":
-        defs = []
-        if _layer() in (None, "both"):
-            defs.append({"name": "graph_neighbors", "description": _DESC_GRAPH_PLAIN,
-                        "inputSchema": _PARAMS_GRAPH_PLAIN})
+    absent = _absent_kind_tools()
+    return [tool_names.qualify_descriptions(d, tool_names.mcp_prefixed()) for d in _tool_defs_raw() if d["name"] not in absent]
+
+
+# 資料の種類（拡張子）ごとの原本の読取の道具。範囲にその種類の資料が確かに無いターンでは公開しない。
+_KIND_TOOLS = {
+    (".xlsx", ".xlsm", ".xls"): ("xlsx_sheets", "xlsx_range"),
+    (".docx", ".doc"): ("docx_paragraphs",),
+    (".pptx", ".ppt"): ("pptx_slides",),
+    (".pdf",): ("pdf_pages", "pdf_bookmarks", "pdf_thumbnails", "pdf_page_image", "pdf_page_ocr"),
+}
+
+
+# 台帳に無い種類があるとき、範囲の実ファイルを確かめる時間の上限（秒）。超えたら確かめきれない＝隠さない。
+_KIND_WALK_SECONDS = 3.0
+
+
+def _absent_kind_tools() -> set:
+    """範囲に確かに無いと分かった種類の読取の道具の名前。分からなければ隠さない（空集合）。
+    ① 共有資料を読まないターン（個人ファイルだけ・素の Codex・範囲が未選択）は何も読まず空集合
+    ② 範囲に「範囲の外でも読む」を足す ③ 台帳の名前の拡張子で有る種類を決める
+    ④ 台帳に無い種類だけ、範囲の実ファイルを期限つきで歩いて確かめる（取り込みの後に置かれた資料を拾う）
+    """
+    if _toolset() in ("plain", mcp_personal.TOOLSET):
+        return set()
+    sp = _scope()
+    if scope_sel.is_none(sp):
+        return set()
+    world = _world()
+    try:
+        names = store.list_document_names(world)
+        if not scope_sel.is_all(sp):
+            sp = path_rules.rules_for(world).extend_scope(scope_sel.normalize(sp))
+            names = [n for n in names if scope.in_scope(n, sp)]
+    except Exception:
+        return set()
+    missing = {exts: tools for exts, tools in _KIND_TOOLS.items() if not _has_ext(names, exts)}
+    if not missing:
+        return set()
+    walked = _walked_names(world, sp)
+    if walked is None:
+        return set()
+    return {t for exts, tools in missing.items() if not _has_ext(walked, exts) for t in tools}
+
+
+def _has_ext(names, exts: tuple) -> bool:
+    return any(str(n).lower().endswith(exts) for n in names)
+
+
+def _walked_names(world: str, sp) -> list | None:
+    """範囲 `sp`（`scope_sel.ALL` か prefix の list）の実ファイルの名前。期限切れ・読めない部分・失敗のときは None（確かめきれない）。
+    1 つの文脈では 1 度だけ歩く。"""
+    k = scope_sel.key(sp)
+    key = ("reader_kinds", world, k if isinstance(k, str) else tuple(k))
+    walks = _ctx().after_ingest_walks
+    if key not in walks:
+        skipped: dict = {}
+        try:
+            rels = documents.scope_rel_set(world, sp, deadline=time.monotonic() + _KIND_WALK_SECONDS,
+                                           skipped=skipped)
+            walks[key] = None if documents.walk_incomplete(skipped) else sorted(rels)
+        except Exception:
+            walks[key] = None
+    return walks[key]
+
+
+def _tool_defs_raw(with_es: bool | None = None) -> list:
+    if _toolset() in ("plain", mcp_personal.TOOLSET):
+        defs = mcp_personal.tool_defs(_toolset())
+        if _layer() in (None, "both") and _toolset() == "plain":
+            defs.append({"name": "graph_neighbors", "description": agentic_search._DESC_GRAPH_PLAIN,
+                        "inputSchema": agentic_search._PARAMS_GRAPH_PLAIN})
         if not _ask_disabled():
             defs.append({"name": "ask_user", "description": agentic_search._DESC_ASK,
                         "inputSchema": agentic_search._PARAMS_ASK})
@@ -257,8 +141,8 @@ def _tool_defs() -> list:
         {"name": "list_docs", "description": agentic_search._DESC_LIST_DOCS,
          "inputSchema": agentic_search._PARAMS_LIST_DOCS},
         # 台帳ベースの土台系ツール（ES/graph の可用性に依存しない）。常に公開する。
-        {"name": "folder_tree", "description": agentic_search._DESC_FOLDER_TREE,
-         "inputSchema": agentic_search._PARAMS_FOLDER_TREE},
+        {"name": "folder_tree", "description": agentic_search._DESC_FOLDER_TREE, "inputSchema": agentic_search._PARAMS_FOLDER_TREE},
+        {"name": "name_lookup", "description": agentic_search._DESC_NAME_LOOKUP, "inputSchema": agentic_search._PARAMS_NAME_LOOKUP},
         {"name": "ripgrep_search", "description": agentic_search._DESC_SEARCH,
          "inputSchema": agentic_search._PARAMS_SEARCH},
         {"name": "glob_search", "description": agentic_search._DESC_GLOB,
@@ -285,10 +169,16 @@ def _tool_defs() -> list:
                      "inputSchema": agentic_search._PARAMS_DOCX_PARAGRAPHS})
         defs.append({"name": "pptx_slides", "description": agentic_search._DESC_PPTX_SLIDES,
                      "inputSchema": agentic_search._PARAMS_PPTX_SLIDES})
-        defs.append({"name": "pdf_pages", "description": agentic_search._DESC_PDF_PAGES,
+        defs.append({"name": "pdf_pages", "description": image_input.pdf_pages_description(agentic_search._DESC_PDF_PAGES),
                      "inputSchema": agentic_search._PARAMS_PDF_PAGES})
-        defs.append({"name": "pdf_page_image", "description": agentic_search._DESC_PDF_PAGE_IMAGE,
-                     "inputSchema": agentic_search._PARAMS_PDF_PAGE_IMAGE})
+        defs.append({"name": "pdf_bookmarks", "description": agentic_search._DESC_PDF_BOOKMARKS,
+                     "inputSchema": agentic_search._PARAMS_PDF_BOOKMARKS})
+        defs += image_input.pdf_page_image_defs([
+            {"name": "pdf_thumbnails", "description": agentic_search._DESC_PDF_THUMBNAILS, "inputSchema": agentic_search._PARAMS_PDF_THUMBNAILS},
+            {"name": "pdf_page_image", "description": agentic_search._DESC_PDF_PAGE_IMAGE, "inputSchema": agentic_search._PARAMS_PDF_PAGE_IMAGE}])
+        # 画像を読めない構成でも出す（OCR の入切でも一覧を変えない＝切なら呼ばれたときに ocr_off を返す）
+        defs.append({"name": "pdf_page_ocr", "description": agentic_search._DESC_PDF_PAGE_OCR,
+                     "inputSchema": agentic_search._PARAMS_PDF_PAGE_OCR})
     if _layer() in (None, "both"):
         defs.append({"name": "graph_neighbors", "description": agentic_search._DESC_GRAPH,
                      "inputSchema": agentic_search._PARAMS_GRAPH})
@@ -302,190 +192,61 @@ def _tool_defs() -> list:
         # ask_user を Codex にも公開する（description・schema は agentic と共通）。
         defs.append({"name": "ask_user", "description": agentic_search._DESC_ASK,
                      "inputSchema": agentic_search._PARAMS_ASK})
-    if es_index.available():
+    if es_base.available() if with_es is None else with_es:   # `with_es` は ES への到達を確かめずに定義を見たいとき（引数の検査）に渡す
         # ripgrep_search の直後に挿む。名前で位置を探す（index 決め打ちにしない）。
         _idx = next(i for i, d in enumerate(defs) if d["name"] == "ripgrep_search") + 1
         defs.insert(_idx, {"name": "es_search", "description": agentic_search._DESC_ES,
                            "inputSchema": agentic_search._PARAMS_ES_SEARCH})
-    if _toolset() == "plan":
-        return [_without_item_param(d) for d in defs]
-    return defs + _ledger_tool_defs()
+    defs += mcp_personal.tool_defs(_toolset())  # 個人ファイルを使うターンだけ
+    return defs
 
 
 def _world() -> str:
-    return os.environ.get("SHERPA_MCP_WORLD", "v1")
+    return _ctx().world
 
 
 def _scope():
-    raw = os.environ.get("SHERPA_MCP_SCOPE", "")
-    paths = [s.strip() for s in raw.split("\n") if s.strip()]
-    return paths or None
+    return _ctx().scope
 
 
 def _layer():
-    """探す対象（層フィルタ）。未設定は `None`（`agentic_search.run_tool` が both 扱い）。
-    親プロセス（`codex/mcp.py::_mcp_env`）が qa レンズのときだけ渡す。
-    """
-    return os.environ.get("SHERPA_MCP_LAYER") or None
-
-
-def _ledger_required_extra() -> tuple[str, ...]:
-    """`ledger_status` の完了判定へ追加で足す必須根拠種別（`SHERPA_MCP_LEDGER_REQUIRED_EXTRA`・親プロセスが台帳ゲートへ渡すものと同じ値のカンマ区切り）。
-    未設定・空文字は空タプル。`EVIDENCE_KINDS` に無い値が 1 つでもあれば部分的に受け入れず空タプルにする（fail-closed）。
-    """
-    raw = os.environ.get("SHERPA_MCP_LEDGER_REQUIRED_EXTRA", "").strip()
-    if not raw:
-        return ()
-    kinds = tuple(s.strip() for s in raw.split(",") if s.strip())
-    if not all(k in investigation_ledger.EVIDENCE_KINDS or k == investigation_ledger.SOURCE_EXEMPT for k in kinds):
-        return ()
-    return kinds
-
-
-def _ledger_require_review() -> bool:
-    """`ledger_status` の自己確認が `ledger_complete()` へ `require_review=True` を渡すか（`SHERPA_MCP_LEDGER_REQUIRE_REVIEW`・`"1"` のとき）。未設定・`"1"` 以外は要求しない。
-    この env は自己確認用で、実際の完了判定（provider.py の台帳ゲート）とは独立。
-    """
-    return os.environ.get("SHERPA_MCP_LEDGER_REQUIRE_REVIEW", "").strip() == "1"
-
-
-def _ledger_require_continuation_resolved() -> bool:
-    """`ledger_status` の自己確認へ渡す `require_continuation_resolved`（`SHERPA_MCP_LEDGER_REQUIRE_CONTINUATION_RESOLVED`・「続き」ターンだけ `1`）。未設定・`"1"` 以外は要求しない。"""
-    return os.environ.get("SHERPA_MCP_LEDGER_REQUIRE_CONTINUATION_RESOLVED", "").strip() == "1"
+    """探す対象（層フィルタ）。未設定は `None`（`agentic_search.run_tool` が both 扱い）。"""
+    return _ctx().layer
 
 
 def _ask_disabled() -> bool:
     """確認ID 付き再送の実行ではラッパーが ask_user を無視するため、サーバ側でも隠す。"""
-    return os.environ.get("SHERPA_MCP_ASK_DISABLED", "").strip().lower() in ("1", "true", "yes", "on")
+    return _ctx().ask_disabled
 
 
-def _sidecar_path() -> str | None:
-    """run ごとのサイドカーファイルパス（`SHERPA_MCP_SIDECAR`・未設定は None＝無効）。"""
-    p = os.environ.get("SHERPA_MCP_SIDECAR", "").strip()
-    return p or None
-
-
-_sidecar_write_failed_once = False  # 書込失敗の warning はプロセス寿命に 1 回だけ出す
-
-
-def _sidecar_append(entry: dict) -> None:
-    """サイドカーへ 1 行（JSON）追記する。fail-open（書けなくてもツール呼出は失敗させない）。
-    渡すのは doc_id／ツール名／種別／時刻（と ask_user の質問）だけで、資料本文・回答本文は書かない。書込失敗は型と errno だけを stderr へ 1 回知らせる。
+def _fact(key: str, value) -> None:
+    """今の呼び出しの事実（呼び出しの記録の行の `facts`）に 1 つ足す。質問（`ask`）と障害（`fault`）は最初の 1 つ、それ以外は並べる。
+    資料本文・回答本文は入れない。
     """
-    global _sidecar_write_failed_once
-    path = _sidecar_path()
-    if not path:
-        return
-    try:
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    except OSError as e:
-        if not _sidecar_write_failed_once:
-            _sidecar_write_failed_once = True
-            print(f"[sherpa-mcp] sidecar write failed: {type(e).__name__} errno={e.errno}",
-                  file=sys.stderr)
+    facts = _ctx().call_facts
+    if key in ("ask", "fault"):
+        facts.setdefault(key, value)
+    else:
+        facts.setdefault(key, []).append(value)
 
 
-# 子エージェントの障害を親が観測するための閉じたコード。親の `--json` に子の MCP 呼出が現れないため、サイドカーが唯一の観測経路（`providers/codex/provider.py::_read_mcp_sidecar`）。本文・資料名は書かない。
-_SIDECAR_ERROR_CODES = frozenset({
+# 道具の障害を親が観測するための閉じたコード。呼び出しの記録の事実（`tool_call_log.call_facts`）で渡す。本文・資料名は書かない。
+_FAULT_CODES = frozenset({
     agentic_search.GRAPH_REINGEST_ERROR_CODE, "graph_unavailable",
     "es_unavailable", "es_query_failed", "es_query_rejected", "read_io_failed"})
 
 
-def _sidecar_error_code(name, result) -> None:
-    """ツール結果が既知の障害コードを持つときだけ `{"kind": "error", ...}` を 1 行書く。
-    コードは `error`（`isError`）・`error_code`（内部で障害を捕捉）・`degrade_reason`（`es_search` の縮退）のいずれかで、閉集合に含まれる値のときだけ書く（自由文は書かない）。
+def _fact_fault(result) -> None:
+    """ツール結果が既知の障害コードを持つときだけ、事実の `fault` に入れる。
+    コードは `error`（`isError`）・`error_code`（内部で障害を捕捉）・`degrade_reason`（`es_search` の縮退）のいずれかで、閉集合に含まれる値のときだけ（自由文は入れない）。
     """
     if not isinstance(result, dict):
         return
     for key in ("error", "error_code", "degrade_reason"):
         code = result.get(key)
-        if isinstance(code, str) and code in _SIDECAR_ERROR_CODES:
-            _sidecar_append({"kind": "error", "code": code, "tool": name, "ts": time.time()})
+        if isinstance(code, str) and code in _FAULT_CODES:
+            _fact("fault", code)
             return
-
-
-# 項目ごとの未確認の記録。読み取り・検索・一覧・比較の道具すべて（任意引数 `item`＝台帳の項目 id・`agentic_search._ITEM_PARAM_SCHEMA`）の呼出結果と、
-# 検索語・資料・読んだ範囲を `investigation_ledger.append_coverage_atomic` で台帳の置き場（coverage.jsonl）へ記録する。親と子は同じ `SHERPA_MCP_LEDGER_DIR` を共有する。
-_ITEM_PARAM_TOOLS = frozenset({
-    "ripgrep_search", "es_search", "read_doc", "read_around", "file_head", "graph_neighbors",
-    "graph_resolve", "graph_impact", "doc_outline", "compare_documents", "xlsx_sheets", "xlsx_range",
-    "docx_paragraphs", "pptx_slides", "pdf_pages", "pdf_page_image", "list_docs", "glob_search", "folder_tree"})
-_ITEM_HITS_TOOLS = frozenset({"ripgrep_search", "es_search"})  # `hits` 配列を持つ形
-# 単一文書読取の形（原本の Office／PDF の読み取り・見出し・比較を含む）。
-_ITEM_READ_TOOLS = frozenset({"read_doc", "read_around", "file_head", "doc_outline", "compare_documents",
-                              "xlsx_sheets", "xlsx_range", "docx_paragraphs", "pptx_slides", "pdf_pages", "pdf_page_image"})
-_ITEM_LIST_TOOLS = frozenset({"list_docs", "glob_search", "folder_tree"})  # 一覧の形（打ち切りだけを区分にする）
-# 単一文書読取の error は「その doc_id を読めなかった」とみなす。検索・グラフ系の error は、`error_code` が既知の「読めない」系コードのときだけ unreadable にする。
-_ITEM_UNREADABLE_ERROR_CODES = frozenset({"read_io_failed"})
-
-
-def _coverage_outcome(name: str, result, is_error: bool) -> str | None:
-    """`item` 付き呼出しの結果を `investigation_ledger.COVERAGE_OUTCOMES` の 7 区分へ落とす。`None` は記録しない対象（呼び出し側の引数誤り）。
-    母集団側の打切り（`truncated`）・1 件あたりのバイト予算の打切り（`text_truncated`／`file_truncated`／`byte_clipped`／`partial_hit`／`partial_line`）は、
-    利用統計「打ち切りの内訳」（`agentic_search._SEARCH_TRUNCATED_TOOLS`/`_BYTE_CLIP_TOOLS`）と同じ判定キーを使う。
-    `timeout` はこの経路では発生しないが、`UNVERIFIED_REASON_CODES` の語彙に対応する区分として残す。
-    """
-    if not isinstance(result, dict):
-        return "error"
-    if is_error:
-        if result.get("error") == "tool_deadline_exceeded":
-            return "timeout"
-        if name in _ITEM_READ_TOOLS:
-            if result.get("error_code") == agentic_search._READ_INVALID_ARGS_ERROR_CODE:
-                return None  # 呼び出し側の引数誤り（範囲外・型不正）は読めない扱いにしない
-            return "unreadable"
-        if result.get("error_code") in _ITEM_UNREADABLE_ERROR_CODES:
-            return "unreadable"
-        return "error"
-    if name in _ITEM_HITS_TOOLS:
-        # 0 件の判定より前に、道具の失敗・母集団側の打切り・バイト予算での打切りを判定する（ヒットがあっても `truncated_docs` があれば truncated）。
-        if name == "es_search" and result.get("degrade_reason") in (
-                "es_unavailable", "es_query_failed", "es_query_rejected"):
-            return "error"
-        if result.get("truncated"):
-            return "limit"
-        if result.get("truncated_docs"):
-            return "truncated"
-        hits = result.get("hits")
-        if isinstance(hits, list) and len(hits) == 0:
-            return "no_hits"
-        if isinstance(hits, list) and any(
-                isinstance(h, dict) and (h.get("text_truncated") or h.get("file_truncated"))
-                for h in hits):
-            return "truncated"
-        return "hit"
-    if name in _ITEM_LIST_TOOLS:
-        return "truncated" if (result.get("truncated") or result.get("next_offset") is not None) else "hit"
-    if name in ("graph_resolve", "graph_impact"):
-        if result.get("error_code"):  # `graph_unavailable`/`graph_internal_error`（isError ではない縮退）
-            return "error"
-        coverage = result.get("coverage")
-        if isinstance(coverage, dict) and coverage.get("complete") is False:
-            return "limit"  # 時間切れ・天井・深さの先・件数の上限は、空でも「該当なし・影響なし」（確認済みの 0 件）にしない
-        if result.get("truncated"):
-            return "limit"
-        items = result.get("candidates" if name == "graph_resolve" else "impact")
-        if isinstance(items, list) and len(items) == 0:
-            return "no_hits"
-        return "hit"
-    if name == "graph_neighbors":
-        if result.get("error_code"):  # `graph_unavailable`/`graph_internal_error`（isError ではない縮退）
-            return "error"
-        coverage = result.get("coverage")
-        if isinstance(coverage, dict) and coverage.get("complete") is False:
-            return "limit"  # 時間切れの空・天井の部分結果を「近傍なし」（確認済みの 0 件）にしない
-        neighbors = result.get("neighbors")
-        if isinstance(neighbors, list) and len(neighbors) == 0:
-            return "no_hits"
-        if result.get("truncated"):
-            return "limit"
-        return "hit"
-    # read_doc/read_around/file_head（単一文書読取の形）
-    if (result.get("text_truncated") or result.get("file_truncated") or result.get("truncated")
-            or result.get("byte_clipped") or result.get("partial_hit") or result.get("partial_line")):
-        return "truncated"
-    return "hit"
 
 
 def _coverage_detail(name: str, args) -> dict:
@@ -512,10 +273,10 @@ def _coverage_detail(name: str, args) -> dict:
         detail["query"] = _s("canonical_id")
     elif name == "glob_search":
         detail["query"] = _s("pattern")
-    elif name in ("list_docs", "folder_tree"):
-        detail["query"] = _s("name_pattern") or _s("path_prefix")
+    elif name in ("list_docs", "folder_tree", "name_lookup"):
+        detail["query"] = _s("name_pattern") or _s("path_prefix") or _s("name")
     elif name == "compare_documents":
-        pair = [x for x in (_s("left_doc_id") or _s("source_doc_id"), _s("right_doc_id")) if x]
+        pair = [x for x in (_s("left_doc_id") or _s("source_doc_id") or _s("path"), _s("right_doc_id")) if x]
         detail["doc"] = " ⇔ ".join(pair) if pair else None
     elif name in READ_DOC_TOOLS or name in LISTED_DOC_TOOLS:
         detail["doc"] = _s("doc_id")
@@ -536,487 +297,24 @@ def _coverage_detail(name: str, args) -> dict:
             detail["range"] = f"ページ {_s('pages') or '1-5'}"
         elif name == "pdf_page_image":
             detail["range"] = f"ページ {_n('page') or '?'} の画像"
+        elif name == "pdf_page_ocr":
+            detail["range"] = f"ページ {_n('page') or '?'} の OCR"
+        elif name == "pdf_bookmarks":
+            detail["range"] = "しおり"
+        elif name == "pdf_thumbnails":
+            detail["range"] = f"ページ {_s('pages') or '先頭から'} の縮小一覧"
         elif name == "file_head":
             mb = _n("max_bytes")
             detail["range"] = f"先頭 {mb if mb is not None else 65536} バイト"
     # 検索語・グラフの名前は、個人ファイルを使ったターン（`SHERPA_MCP_COVERAGE_NO_QUERY`）では記録しない。
-    if os.environ.get("SHERPA_MCP_COVERAGE_NO_QUERY") == "1":
+    if _ctx().coverage_no_query:
         detail.pop("query", None)
     return {k: v for k, v in detail.items() if v}
 
 
-def _append_coverage(ledger_dir: str, item_id: str, name: str, outcome: str, args) -> None:
-    """coverage.jsonl へ 1 行追記する。書けなかったら黙らず、親が注記できるようサイドカーへ `coverage_write_failed` を残す（ツール呼出しは失敗させない）。"""
-    try:
-        investigation_ledger.append_coverage_atomic(Path(ledger_dir), item_id, name, outcome,
-                                                    _coverage_detail(name, args))
-    except (OSError, ValueError):
-        _sidecar_append({"kind": "limit", "field": "coverage_write_failed", "ts": time.time()})
-
-
-def _record_item_coverage(name: str, args: dict, result, is_error: bool) -> None:
-    """`item` 付きの検索・読取ツール呼出しの結果区分と内容を coverage.jsonl へ追記する。書込失敗はツール呼出しを失敗させず、サイドカーで親へ知らせる（fail-open）:
-    `item` が無い/不正・対象外ツール・`_coverage_outcome` が `None`・`SHERPA_MCP_LEDGER_DIR` 未設定（台帳を使わないターン・plain）は何もしない。
-    """
-    if name not in _ITEM_PARAM_TOOLS:
-        return
-    outcome = _coverage_outcome(name, result, is_error)
-    if outcome is None:
-        return
-    # `item` を除いた正規化キー（`_dedup_key`）にこの結果区分を控える。同じ条件が別の item で重複呼出しされたとき、run_tool を再実行せず転記できる（`_record_duplicate_item_coverage`）。
-    _dkey = _dedup_key(name, args)
-    if _dkey is not None and _dkey in _seen_tool_calls:
-        _seen_tool_calls[_dkey] = outcome
-    item_id = args.get("item") if isinstance(args, dict) else None
-    if not isinstance(item_id, str) or not item_id:
-        return
-    ledger_dir = os.environ.get("SHERPA_MCP_LEDGER_DIR")
-    if not ledger_dir:
-        return
-    _append_coverage(ledger_dir, item_id, name, outcome, args)
-
-
-# ツール結果 1 件あたりのバイト予算・調べる深さ連動の実効上限。
-# API 経路と同じ実効値解決（バイト予算＝`effective_tool_result_max_bytes`・grep ヒット上限/読み取り窓＝`depth_profile.scaled_ratio`＋`effective_base`）を使う。
-# 1 run 全体の累計バイト予算・呼び出し回数の上限は Codex 経路では持たない（到達後に本文系ツールが永続的に拒否されるため）。1 件あたりの上限は CLI の remote compact 失敗（`_CONTEXT_WINDOW_EXCEEDED_CODE`）対策として残す。
 # `list_docs`/`folder_tree`（一覧のみ）と `ask_user`（制御系）はバイト予算の対象外。
-_BUDGET_EXEMPT_TOOLS = frozenset({"list_docs", "folder_tree"}) | _LEDGER_TOOLS
-
-
-def _env_int_override(var_name: str) -> int | None:
-    """`SHERPA_MCP_TOOL_BUDGET_BYTES`/`_MAX_HITS`/`_WINDOW_CAP`（親の `CodexProvider` が調べる深さ連動込みで解決した実効値・`providers/codex/usage.py::_resolve_mcp_budget`）を優先して読む。
-    未設定/不正値（0 以下・数値でない）は None を返し、呼び出し元はモジュール既定へ戻る。
-    """
-    raw = os.environ.get(var_name, "").strip()
-    if not raw:
-        return None
-    try:
-        v = int(raw)
-    except ValueError:
-        return None
-    return v if v > 0 else None
-
-
-# 原本読取ツール 7 本（`read_doc`／`read_around` を含む）。応答 1 件を Codex CLI が中央を落とす上限（約 40,000 バイト）より小さくするため、`SHERPA_MCP_READER_BUDGET_BYTES` があれば他のツールより小さい予算を使う。
-_READER_BUDGET_TOOLS = frozenset({"xlsx_sheets", "xlsx_range", "docx_paragraphs", "pptx_slides", "pdf_pages", "read_doc", "read_around"})
-# 検索ツール 4 本（`folder_tree`・`graph_neighbors` を含む）。同じく CLI が中央を落とさない大きさにするため、`SHERPA_MCP_SEARCH_BUDGET_BYTES` があれば他のツールより小さい予算を使う。
-_SEARCH_BUDGET_TOOLS = frozenset({"ripgrep_search", "es_search", "folder_tree", "graph_neighbors"})
-
-
-def _tool_budget_bytes(name: str) -> int | None:
-    """`run_tool` へ渡す 1 件あたりのバイト予算。原本読取ツールは `SHERPA_MCP_READER_BUDGET_BYTES`、検索ツールは `SHERPA_MCP_SEARCH_BUDGET_BYTES` との小さい方（未設定なら全ツール共通の予算）。"""
-    base = _env_int_override("SHERPA_MCP_TOOL_BUDGET_BYTES")
-    cap_var = ("SHERPA_MCP_READER_BUDGET_BYTES" if name in _READER_BUDGET_TOOLS
-               else "SHERPA_MCP_SEARCH_BUDGET_BYTES" if name in _SEARCH_BUDGET_TOOLS else None)
-    if cap_var:
-        cap = _env_int_override(cap_var)
-        if cap:
-            return min(base, cap) if base else cap
-    return base
-
-
-def _json_bytes(obj) -> int:
-    """`handle()` の最終再シリアライズと同じ関数・同じ引数（`ensure_ascii=False`）で実バイト数を測る（`content[].text` の最終出力の保証になる）。"""
-    return len(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
-
-
-def _offset_arg(args: dict | None) -> int:
-    """呼び出し引数の `offset` を int 化する。省略/不正値（負・数値でない）は 0。"""
-    if not isinstance(args, dict):
-        return 0
-    try:
-        v = int(args.get("offset") or 0)
-    except (TypeError, ValueError):
-        return 0
-    return max(0, v)
-
-
-_PARTIAL_HIT_NOTE_WITH_OFFSET_TMPL = "先頭ヒットが長すぎるため本文を途中まで。次は offset={next_offset} から"
-_PARTIAL_HIT_NOTE_NO_OFFSET = ("先頭ヒットが長すぎるため本文を途中まで"
-                               "（続きは取れないため範囲を絞るか別の語で探してください）")
-_TOOL_RESULT_BUDGET_TOO_SMALL_HINT = "1件も返せません。範囲を絞るか、1件あたりの上限を上げてください"
-
-
-def _clip_hits_partial_first_hit(result: dict, max_bytes: int, *, offset: int, allow_next_offset: bool):
-    """`_clip_hits_field` で先頭ヒット 1 件すら丸ごとは残せないときの最終手段。先頭ヒットの `text` だけを UTF-8 バイト単位で縮め、位置情報（`text` 以外の全キー）付きの 1 件を残す。
-    `hits=[]`・`next_offset` を進めないページを返すと、続きの呼び出しが前回と同一引数になり重複拒否で進めなくなるため。
-    位置情報だけでも `max_bytes` に収まらなければ `tool_result_budget_too_small` エラーを返す。エラー自体も収まらなければ `None`。
-    """
-    first = result["hits"][0]
-    has_text_field = isinstance(first, dict) and isinstance(first.get("text"), str)
-    body = first["text"] if has_text_field else (first if isinstance(first, str) else "")
-    body_bytes = body.encode("utf-8")
-
-    def _build(byte_len: int) -> dict:
-        r = dict(result)
-        if has_text_field:
-            item = dict(first)
-            item["text"] = agentic_search._clip_utf8_bytes(body, byte_len)
-        elif isinstance(first, str):
-            item = agentic_search._clip_utf8_bytes(body, byte_len)
-        else:
-            item = first  # 文字列でも text 付き dict でもない＝縮められる本文が無い
-        r["hits"] = [item]
-        r["truncated"] = True
-        r["partial_hit"] = True
-        if allow_next_offset:
-            r["next_offset"] = offset + 1
-            r["note"] = _PARTIAL_HIT_NOTE_WITH_OFFSET_TMPL.format(next_offset=offset + 1)
-        else:
-            r.pop("next_offset", None)
-            r["note"] = _PARTIAL_HIT_NOTE_NO_OFFSET
-        return r
-
-    lo, hi, best = 0, len(body_bytes), -1
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        if _json_bytes(_build(mid)) <= max_bytes:
-            best = mid
-            lo = mid + 1
-        else:
-            hi = mid - 1
-    if best >= 0:
-        return _build(best), True
-
-    err = {"error": "tool_result_budget_too_small", "hint": _TOOL_RESULT_BUDGET_TOO_SMALL_HINT,
-          "offset": offset}
-    if _json_bytes(err) <= max_bytes:
-        return err, True
-    return None
-
-
-def _clip_hits_field(result: dict, max_bytes: int, *, offset: int, allow_next_offset: bool):
-    """`hits` を持つ結果（`ripgrep_search`/`es_search`）を、末尾のヒットから落として `max_bytes` に収める。`truncated=true` は常に付ける。
-    `next_offset` は `allow_next_offset`（ツールが `ripgrep_search`）のときだけ、「呼び出し引数の `offset`」＋「今回残した件数」で計算して付ける（`es_search` はページングを持たない）。
-    先頭 1 件すら丸ごとは残せない場合は `_clip_hits_partial_first_hit` に委譲する。envelope（`hits=[]`）自体も収まらなければ `None`。
-    """
-    hits = result.get("hits")
-    if not isinstance(hits, list):
-        return None
-    n = len(hits)
-
-    def _build(k: int) -> dict:
-        r = dict(result)
-        r["hits"] = hits[:k]
-        r["truncated"] = True
-        if not allow_next_offset:
-            r.pop("next_offset", None)
-        elif k < n:
-            r["next_offset"] = offset + k
-        # allow_next_offset かつ hits を削っていない場合は、元の next_offset（無ければ無し）をそのまま残す。
-        return r
-
-    lo, hi, best_k = 0, n, -1
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        if _json_bytes(_build(mid)) <= max_bytes:
-            best_k = mid
-            lo = mid + 1
-        else:
-            hi = mid - 1
-    if best_k > 0:
-        return _build(best_k), True
-    if best_k < 0:
-        return None  # envelope（0 件ページ）すら収まらない
-    if n == 0:
-        return _build(0), True  # 元々 0 件＝縮める本文が無い正当な 0 件ページ
-    return _clip_hits_partial_first_hit(result, max_bytes, offset=offset, allow_next_offset=allow_next_offset)
-
-
-_PARTIAL_LINE_NOTE_TMPL = "行の途中まで。続きは start_line={line}・start_char={next_char} から"
-
-
-def _clip_read_doc_partial_first_line(result: dict, max_bytes: int, first_line: str, start_line: int):
-    """`_clip_read_doc_field` で 1 行も丸ごとは残せないときの最終手段。先頭行の本文を文字単位で縮める（毎回 1 文字以上進める）。
-    返した分だけを読んだ扱いにし、`next_char`（その行の続きの位置）と `partial_line=true` を付ける。
-    """
-    m = re.match(r"\d+: ", first_line)
-    prefix = m.group(0) if m else ""
-    content = first_line[len(prefix):]
-    base = result.get("start_char") if isinstance(result.get("start_char"), int) else 0
-
-    def _build(n_chars: int) -> dict:
-        r = dict(result)
-        r["text"] = prefix + content[:n_chars]
-        r["truncated"] = True
-        r["end_line"] = start_line
-        if n_chars < len(content):
-            r["partial_line"] = True
-            r["next_char"] = base + n_chars
-            r["note"] = _PARTIAL_LINE_NOTE_TMPL.format(line=start_line, next_char=base + n_chars)
-        else:
-            r.pop("next_char", None)
-            r.pop("partial_line", None)
-        return r
-
-    lo, hi, best = 1, len(content), 0
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        if _json_bytes(_build(mid)) <= max_bytes:
-            best = mid
-            lo = mid + 1
-        else:
-            hi = mid - 1
-    if best < 1:
-        return None
-    return _build(best), True
-
-
-def _clip_read_doc_field(result: dict, max_bytes: int):
-    """`text`＋`end_line`（`read_doc` の形）を持つ結果を、行境界を保ったまま `max_bytes` に収める。`end_line`/`total_lines` を残し、`truncated=true` を付ける（続きは `start_line=end_line+1`）。
-    1 行も残せない場合は `_clip_read_doc_partial_first_line` に委譲する。`text`/`end_line` の両方を持たない結果には適用できない（`None`）。
-    """
-    text = result.get("text")
-    end_line = result.get("end_line")
-    if not isinstance(text, str) or not isinstance(end_line, int):
-        return None
-    lines = text.split("\n") if text else []
-    n = len(lines)
-    start_line = result.get("start_line")
-    if not isinstance(start_line, int):
-        start_line = end_line - n + 1  # 行数から逆算（start_line を持たない読取系向けの近似）
-
-    def _build(k: int) -> dict:
-        r = dict(result)
-        r["text"] = "\n".join(lines[:k])
-        r["truncated"] = True
-        r["end_line"] = start_line + k - 1 if k > 0 else start_line - 1
-        return r
-
-    lo, hi, best_k = 0, n, -1
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        if _json_bytes(_build(mid)) <= max_bytes:
-            best_k = mid
-            lo = mid + 1
-        else:
-            hi = mid - 1
-    if best_k > 0:
-        return _build(best_k), True
-    if n == 0:
-        return None
-    return _clip_read_doc_partial_first_line(result, max_bytes, lines[0], start_line)
-
-
-# 構造が分からない結果、または 0 件/0 行まで削っても収まらない極端なケース向けの最終防衛線。続きの位置を保証できないことを明示する。
-_CLIP_FALLBACK_NOTE = "結果が大きすぎるため先頭のみ。範囲を絞って再実行してください"
-
-
-def _clip_graph_neighbors(result: dict, max_bytes: int):
-    """`graph_neighbors` の結果を、`coverage`・`error_code` などの固定欄を残したまま `neighbors` の末尾から削って収める。
-    削った件数は `coverage` に `card_cap`（`omitted` へ加算）として足す。0 件まで削っても収まらなければ `None`。
-    """
-    neighbors = result.get("neighbors")
-    if not isinstance(neighbors, list):
-        return None
-    kept = list(neighbors)
-    offset = result.get("offset") if isinstance(result.get("offset"), int) else 0
-    unverified_cards = (result.get("unverified") or {}).get("cards", 0)
-    up = result.get("coverage") or {}
-    unknown = not up.get("complete", True) and up.get("omitted") is None  # 上流が部分結果で総数が不明
-
-    def _cov(dropped: int) -> dict:
-        cov = {"complete": False, "limits": [dict(x) for x in up.get("limits", [])],
-               "omitted": None if unknown else (0 if up.get("complete", True) else up["omitted"]) + dropped}
-        if "depth" in up:
-            cov["depth"] = dict(up["depth"])
-        if {"kind": graph_coverage.KIND_CARD_CAP, "stage": graph_coverage.STAGE_CARDS} not in cov["limits"]:
-            cov["limits"].append({"kind": graph_coverage.KIND_CARD_CAP, "stage": graph_coverage.STAGE_CARDS})
-        return cov
-
-    count = None if unknown else result.get("count", len(neighbors))
-    while True:
-        dropped = len(neighbors) - len(kept)
-        r = dict(result)
-        r["neighbors"] = kept
-        if dropped:
-            r["coverage"] = _cov(dropped)
-            r["truncated"] = True
-            r["count"] = count
-            # 続きは最初に落とした近傍から。確認できず除いたカードがある・取得が部分結果のときは元の位置を数えられないので、続きの位置は付けない
-            if unverified_cards or unknown or not kept:
-                r.pop("next_offset", None)
-            else:
-                r["next_offset"] = offset + len(kept)
-        if _json_bytes(r) <= max_bytes:
-            return r, True
-        if not kept:
-            break
-        kept.pop()
-    # 近傍を 0 件にしても収まらない: 固定欄だけの最小形、それも入らなければ明示のエラー（`hit` に分類させない）
-    minimal = {"neighbors": [], "truncated": True, "count": count, "coverage": _cov(len(neighbors))}
-    if offset:
-        minimal["offset"] = offset
-    if result.get("error_code"):
-        minimal["error_code"] = result["error_code"]
-    if _json_bytes(minimal) <= max_bytes:
-        return minimal, True
-    err = {"error": "tool_result_budget_too_small"}
-    return (err, True) if _json_bytes(err) <= max_bytes else None
-
-
-def _clip_glob_paths(result: dict, max_bytes: int):
-    """`glob_search` の結果を、`count`・`generation` などの固定欄を残したまま `paths` の末尾から削って収める。
-    `next_offset` は「そのページの offset＋残した件数」に計算し直す（続きで重複も欠けも出さない）。1 件も収まらなければ `tool_result_budget_too_small`（続きの位置は返さない）。
-    """
-    paths = result.get("paths")
-    if not isinstance(paths, list):
-        return None
-    offset = result.get("offset") if isinstance(result.get("offset"), int) else 0
-    for keep in range(len(paths), 0, -1):
-        r = dict(result)
-        r["paths"] = paths[:keep]
-        if keep < len(paths):
-            r["truncated"] = True
-            r["next_offset"] = offset + keep
-        if _json_bytes(r) <= max_bytes:
-            return r, True
-    if not paths:
-        return None
-    # 1 件も収まらない: 進まない続きの位置は返さず、予算不足として返す
-    err = {"error": "tool_result_budget_too_small", "hint": _TOOL_RESULT_BUDGET_TOO_SMALL_HINT, "offset": offset}
-    return (err, True) if _json_bytes(err) <= max_bytes else None
-
-
-def _clip_tool_result(result, name: str | None = None, args: dict | None = None):
-    """1 件あたりのバイト予算を超えた結果を切り詰める（`SHERPA_MCP_TOOL_BUDGET_BYTES` 優先・無ければ `effective_tool_result_max_bytes`）。
-    `run_tool` 自身が収まりを保証するため、ここに来るのは通常その保証が効かない極端なケースだけの最終防衛線。
-    `name`・`args` は `handle()` が渡す（`next_offset` の付与可否と基準位置の判定に使う）。省略時は `next_offset` を付けず `offset=0`。
-    ① `hits` を持つ結果 → `_clip_hits_field`。
-    ② `text`＋`end_line` を持つ結果 → `_clip_read_doc_field`。
-    ③ どちらでもない、または削っても収まらない → 直列化済み JSON の先頭の断片を `text` に残す（fail-open・`note` で続きの位置を保証できないと明示）。
-    戻り値は `(result_or_clipped, clipped: bool)`。
-    """
-    if not isinstance(result, dict):
-        return result, False
-    max_bytes = _tool_budget_bytes(name) or agentic_search.effective_tool_result_max_bytes()
-    size = _json_bytes(result)
-    if size <= max_bytes:
-        return result, False
-
-    structured = _clip_hits_field(result, max_bytes, offset=_offset_arg(args),
-                                  allow_next_offset=(name == "ripgrep_search"))
-    if structured is None and name in graph_tools.TOOL_NAMES:
-        structured = graph_tools.fit_to_bytes(result, max_bytes)
-    if structured is None and name == "graph_neighbors":
-        structured = _clip_graph_neighbors(result, max_bytes)
-    if structured is None and name == "glob_search":
-        structured = _clip_glob_paths(result, max_bytes)
-    if structured is None:
-        structured = _clip_read_doc_field(result, max_bytes)
-    if structured is not None:
-        return structured
-
-    raw = json.dumps(result, ensure_ascii=False)
-
-    def _wrapped_bytes(text: str) -> int:
-        clipped = size - len(text.encode("utf-8"))
-        envelope = json.dumps({"truncated": True, "clipped_bytes": clipped, "text": text,
-                               "note": _CLIP_FALLBACK_NOTE}, ensure_ascii=False)
-        return len(envelope.encode("utf-8"))
-
-    # 二分探索: `raw` の UTF-8 バイト接頭辞長 `mid` を調整し、包んだ最終形が `max_bytes` 以下になる最大の `mid` を探す。空 text でも収まらない極端な予算では空文字のまま返す。
-    lo, hi, best = 0, size, ""
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        candidate = agentic_search._clip_utf8_bytes(raw, mid)
-        if _wrapped_bytes(candidate) <= max_bytes:
-            best = candidate
-            lo = mid + 1
-        else:
-            hi = mid - 1
-    clipped_bytes = size - len(best.encode("utf-8"))
-    return {"truncated": True, "clipped_bytes": clipped_bytes, "text": best,
-            "note": _CLIP_FALLBACK_NOTE}, True
-
-
-# 同一クエリの重複実行の抑止。同じ ripgrep_search が同条件で二重に実行され、同一結果が文脈に積まれるのを防ぐ。
-# プロセス寿命（エージェントごと）で (ツール名, 引数の正規化 JSON) だけを覚え、結果本文は保持しない。
-_DUPLICATE_CALL_CACHE_MAX = 64
-# 値は結果区分（`_coverage_outcome` の戻り値）。初回呼出しの結果が確定するまでは `None`（`_record_item_coverage` が後から埋める）。
-_seen_tool_calls: "OrderedDict[tuple, str | None]" = OrderedDict()
-# ask_user は専用分岐で処理済みのため対象外。`_BUDGET_EXEMPT_TOOLS`（一覧のみの土台系）も対象外。
-_DUPLICATE_CHECK_EXEMPT_TOOLS = frozenset({"ask_user"}) | _BUDGET_EXEMPT_TOOLS
-# 同じ条件の呼び出しを拒否せず、同じ内容を返し直す道具。`graph_impact` はページ単位で取るので、取り直したページが拒否されて失われないようにする
-# （`offset`・`part`・`generation` が違う呼び出しは、キーが違うので元から別の呼び出し）。
-_DUPLICATE_REPLAY_TOOLS = frozenset({"graph_impact", "pdf_page_image"})
-
-
-def _glob_key_args(args: dict) -> dict:
-    """`glob_search` の重複のキー用の引数。検索と同じ形にする（pattern は検索と同じ検証・照合の形・offset 0 では offset も generation も見ない）。"""
-    from .parts.read import tools as read_tools
-    out = {k: args[k] for k in ("pattern", "offset", "generation") if k in args}   # 検索が使う引数だけ（未定義の引数は無視する）
-    if isinstance(out.get("pattern"), str):
-        valid = read_tools._validate_glob_pattern(out["pattern"])
-        out["pattern"] = read_tools._glob_match_pattern(valid).lower() if valid is not None else out["pattern"]
-    try:
-        offset = int(out.get("offset") or 0)
-    except (TypeError, ValueError):
-        offset = 0
-    if offset <= 0:
-        out.pop("generation", None)
-        out.pop("offset", None)
-    else:
-        out["offset"] = offset
-    return out
-
-
-def _dedup_key(name: str, args) -> tuple | None:
-    """重複判定と結果区分キャッシュが共有する正規化キー。`item`（台帳の項目 id）は除く。直列化できない引数は `None`（同一性を判定できない・fail-open）。"""
-    try:
-        _key_args = ({k: v for k, v in args.items() if k != "item"}
-                    if isinstance(args, dict) else args)
-        if name == "glob_search" and isinstance(_key_args, dict):
-            _key_args = _glob_key_args(_key_args)
-        return (name, json.dumps(_key_args, sort_keys=True, ensure_ascii=False))
-    except TypeError:
-        return None
-
-
-def _is_duplicate_tool_call(name: str, args: dict) -> bool:
-    """同一 `(name, 正規化した args)` の 2 回目以降の呼出なら True（初回は記録するだけ）。`_dedup_key` でキー順・`item` の違いを同一視する。
-    件数上限（`_DUPLICATE_CALL_CACHE_MAX`）に達したら最も古いキーから捨てる（LRU）。
-    """
-    key = _dedup_key(name, args)
-    if key is None:
-        return False  # 直列化できない引数は重複扱いしない（fail-open）
-    if key in _seen_tool_calls:
-        _seen_tool_calls.move_to_end(key)
-        return True
-    _seen_tool_calls[key] = None
-    if len(_seen_tool_calls) > _DUPLICATE_CALL_CACHE_MAX:
-        _seen_tool_calls.popitem(last=False)
-    return False
-
-
-def _forget_glob_first_page(args: dict) -> None:
-    """`glob_search` が generation の違いを返したとき、先頭ページ（offset 0・generation なし）の重複のキーを消し、取り直しを通す。ほかの呼び出しのキーは消さない。"""
-    if not isinstance(args, dict):
-        return
-    base = {k: v for k, v in args.items() if k not in ("offset", "generation")}
-    for cand in (base, {**base, "offset": 0}):
-        key = _dedup_key("glob_search", cand)
-        if key is not None:
-            _seen_tool_calls.pop(key, None)
-
-
-def _record_duplicate_item_coverage(name: str, args: dict) -> None:
-    """重複拒否した呼出しでも、`item` が付いていれば初回の結果区分（`_seen_tool_calls`）をこの item にも記録する（しないと「調べた記録が無い」と誤判定される）。
-    結果区分が未確定・`item` 無し・対象外ツール・記録しない対象のときは何もしない（fail-open）。
-    """
-    if name not in _ITEM_PARAM_TOOLS:
-        return
-    item_id = args.get("item") if isinstance(args, dict) else None
-    if not isinstance(item_id, str) or not item_id:
-        return
-    key = _dedup_key(name, args)
-    outcome = _seen_tool_calls.get(key) if key is not None else None
-    if outcome is None:
-        return
-    ledger_dir = os.environ.get("SHERPA_MCP_LEDGER_DIR")
-    if not ledger_dir:
-        return
-    _append_coverage(ledger_dir, item_id, name, outcome, args)
+# ページの画像・縮小一覧は本文を持たず、長さの決まっていない欄は `mcp_view_record` が切るので対象外（区切りの知らせの付いた結果を切り詰めに置き換えない）。
+_BUDGET_EXEMPT_TOOLS = frozenset({"list_docs", "folder_tree", "pdf_page_image", "pdf_thumbnails"})
 
 
 def _ok(rid, result: dict) -> dict:
@@ -1029,7 +327,7 @@ def _err(rid, code: int, msg: str) -> dict:
 
 def _tool_deadline_sec() -> float:
     """`SHERPA_MCP_TOOL_DEADLINE_SEC`（秒）。未設定・不正値・0 以下は既定、上限は `_TOOL_DEADLINE_MAX_SEC`。"""
-    raw = os.environ.get("SHERPA_MCP_TOOL_DEADLINE_SEC", "").strip()
+    raw = _ctx().get("SHERPA_MCP_TOOL_DEADLINE_SEC").strip()
     try:
         v = float(raw) if raw else _TOOL_DEADLINE_DEFAULT_SEC
     except ValueError:
@@ -1039,160 +337,240 @@ def _tool_deadline_sec() -> float:
     return min(v, _TOOL_DEADLINE_MAX_SEC)
 
 
+def _fact_reads(name: str, args: dict, result) -> None:
+    """成功した読取の呼び出しで読んだ資料を事実に入れる（本文は入れない）。"""
+    if name in READ_DOC_TOOLS:
+        d = args.get("doc_id")
+        if isinstance(d, str) and d:
+            _fact("read", d)
+    elif name in LISTED_DOC_TOOLS:
+        d = args.get("doc_id")
+        if isinstance(d, str) and d:
+            _fact("listed", d)
+    elif name == "compare_documents" and isinstance(result, dict) and result.get("status") == "comparable":
+        for d in compare_read_doc_ids(args, result):
+            _fact("read", d)
+
+
+def compare_read_doc_ids(args: dict, result: dict) -> list:
+    """比べられた `compare_documents` が読んだ資料（引数で名指しした doc_id と、結果の比べた 2 つの doc_id）。"""
+    out = [args.get(k) for k in COMPARE_DOC_ID_ARGS]
+    cond = result.get("compare_conditions") if isinstance(result, dict) else None
+    if isinstance(cond, dict):
+        out += [(cond.get(side) or {}).get("doc_id") for side in ("left", "right") if isinstance(cond.get(side), dict)]
+    return list(dict.fromkeys(d for d in out if isinstance(d, str) and d))
+
+
+def _fact_got(name: str, result) -> None:
+    """Codex へ返す最終の結果から、道具ごとの表（`retrieval_ledger.RULES`・`LISTING_RULES`）に従って、中身が届いた資料と位置を事実 `got`・
+    最終の結果に名前が載った資料を事実 `found` に入れる（本文は入れない）。上限で省いた件数は `got_omitted`・`found_omitted`。"""
+    for key, table, make in (("got", retrieval_ledger.RULES,
+                              lambda: retrieval_ledger.got_facts(name, result, origin=kb_doc_paths._ocr_origin)),
+                             ("found", retrieval_ledger.LISTING_RULES, lambda: retrieval_ledger.found_facts(name, result))):
+        if name not in table:
+            continue
+        items, omitted = make()
+        for item in items:
+            _fact(key, item)
+        if omitted:
+            _ctx().call_facts[f"{key}_omitted"] = omitted
+
+
+def _refused(name) -> bool:
+    """今の道具の形（plain・個人ファイルだけ）では出していない道具か。"""
+    return (_toolset() == "plain" and name not in _PLAIN_TOOLSET) or mcp_personal.refused(name, _toolset())
+
+
+def _run_tool_kwargs(name: str, args) -> dict:
+    """`run_tool` に渡す、文脈で決まる引数（調べる深さ連動の hits/window・バイト予算（続きの呼び出しの分を引いた値）・層・個人ファイルの文脈）。"""
+    return {"layer": _layer(), "max_hits": _env_int_override("SHERPA_MCP_TOOL_MAX_HITS"),
+            "window_cap": _env_int_override("SHERPA_MCP_TOOL_WINDOW_CAP"),
+            "tool_result_max_bytes": result_budget(name, args), "graph_only": _toolset() == "plain",
+            "partial_on_deadline": True, "personal_ctx": mcp_personal.context(name, _toolset())}
+
+
+def _research_deadline_passed() -> bool:
+    """鍵の文脈の調べる時間の期限を過ぎたか。"""
+    return research_deadline.passed(research_deadline.parse(_ctx().get(research_deadline.ENV)))
+
+
+def run_tool_ahead(params: dict, deadline: float, should_stop) -> tuple | None:
+    """窓口が、文脈の錠の外で先に道具の本体だけを動かす（待つだけの道具用）。出していない道具なら動かさず None。
+    戻り値を `ctx.run_tool_hook` で返すと、`handle` は記録・切り詰めまでを今までどおりに通す。"""
+    name = params.get("name")
+    if _refused(name) or name == "ask_user" or _unknown_arguments(name, params.get("arguments")):
+        return None
+    if _research_deadline_passed():  # 期限の後は先に動かさない（`handle` が書く段の文で断る）
+        return None
+    return tool_dispatch.run_tool(name, params.get("arguments") or {}, _world(), _scope(), deadline=deadline,
+                                  should_stop=should_stop, **_run_tool_kwargs(name, params.get("arguments") or {}))
+
+
+def _schema_props(name) -> set | None:
+    """道具の型の引数名の集合。今の道具の形で出していない道具は None。"""
+    if _refused(name):
+        return None
+    schema = next((d.get("inputSchema") or {} for d in _tool_defs_raw(with_es=True) if d["name"] == name), None)
+    return None if schema is None else set(schema.get("properties", {}))
+
+
+def _unknown_arguments(name, args) -> list:
+    """道具の定義（inputSchema）に無い引数名。黙って無視すると、効いていない絞り込みを効いたものと思わせるため断る。"""
+    if not isinstance(args, dict):
+        return []
+    schema = next((d.get("inputSchema") or {} for d in _tool_defs_raw(with_es=True) if d["name"] == name), None)
+    return [] if schema is None else agentic_search.unknown_args(args, schema)
+
+
 def _handle_tool_call(rid, params: dict) -> dict:
-    """`tools/call` 1 件を処理して応答を返す（台帳・ask_user・重複拒否・通常の道具）。"""
+    """`tools/call` 1 件を処理して応答を返す（ask_user・通常の道具）。"""
     name = params.get("name")
     args = params.get("arguments") or {}
-    if _toolset() == "plain" and name not in _PLAIN_TOOLSET:
-        # plain は es_search・graph_neighbors・ask_user だけ。tools/list に出していなくても、直接呼ばれたら存在しないツールと同じエラーで拒否する（fail-closed）。
+    if _refused(name):
+        # plain は graph_neighbors・ask_user だけ。個人ファイルの道具は個人ファイルを使うターンだけ。個人ファイルだけの形は個人ファイルの道具・ask_user だけ。出していない道具は存在しない道具と同じエラーで拒む（fail-closed）。
         err_body = {"error": f"unknown tool: {name}"}
         return _ok(rid, {"content": [{"type": "text", "text": json.dumps(err_body, ensure_ascii=False)}],
                          "isError": True})
-    if _toolset() == "plan" and name in _LEDGER_TOOLS:
-        err_body = {"error": f"unknown tool: {name}"}
+    if name != "ask_user" and _research_deadline_passed():
+        # 調べる時間の期限の後は Sherpa の道具を動かさず、書く段の文を返す（同じ鍵の子にも効く）。
+        _fact("limits", research_deadline.REFUSED_CODE)
+        return _ok(rid, {"content": [{"type": "text", "text": json.dumps(research_deadline.refusal_body(), ensure_ascii=False)}],
+                         "isError": True})
+    unknown = _unknown_arguments(name, args)
+    if unknown:
+        err_body = {"error": "unknown_argument", "arguments": unknown,
+                    "message": "この道具が受け付けない引数です。道具の定義にある引数だけを渡してください"}
         return _ok(rid, {"content": [{"type": "text", "text": json.dumps(err_body, ensure_ascii=False)}],
                          "isError": True})
-    if name in _LEDGER_TOOLS:
-        # 台帳の応答は探索量に計上せず、クリップ・重複拒否・読取サイドカーの対象外にする。
-        result = _run_ledger_tool(name, args)
-        return _ok(rid, {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}],
-                         "isError": bool(result.get("error"))})
     if name == "ask_user":
         # ask_user は質問であって検索ツールではない。質問カードの表示はラッパー（`agents._run_authoring`）が行い、ここは「届いた・追加調査せず要約して終了せよ」を返すだけ（2 回目以降は別文言で調査続行を促す）。
         # 確認ID 付き再送では初回でも `_ASK_RESULT_AGAIN` を返す（質問カードを出さないまま調査を打ち切らせない）。
         if _ask_disabled():
             return _ok(rid, {"content": [{"type": "text", "text": _ASK_RESULT_AGAIN}], "isError": False})
-        _ASK_STATE["count"] += 1
-        if _ASK_STATE["count"] == 1:
+        _ctx().ask_state["count"] += 1
+        if _ctx().ask_state["count"] == 1:
             text = _ASK_RESULT_FIRST
-            # 子（worker/evaluator）の ask_user は親の `--json` に現れず、呼び出し元が親か子か区別できないため、初回の質問は常にサイドカーへも書く（provider.py が `codex_question is None` のときだけサイドカー分を使う）。
+            # 初回の質問は常に事実へも入れる（親は `codex_question is None` のときだけ事実の分を使う）。
             _q = agentic_search._question_from_args(args)
             if isinstance(_q, dict):
-                _sidecar_append({"kind": "ask_user", "ts": time.time(), "question": _q})
+                _fact("ask", _q)
         else:
             text = _ASK_RESULT_AGAIN
         return _ok(rid, {"content": [{"type": "text", "text": text}], "isError": False})
-    if (name not in _DUPLICATE_CHECK_EXEMPT_TOOLS and _is_duplicate_tool_call(name, args)
-            and name not in _DUPLICATE_REPLAY_TOOLS):
-        # 同一条件の再実行は run_tool を呼ばず本文も再送しない。
-        _sidecar_append({"kind": "limit", "field": "duplicate_tool_call", "ts": time.time()})
-        _record_duplicate_item_coverage(name, args)  # 初回の結果区分をこの item にも転記
-        err_body = {"error": "duplicate_tool_call",
-                   "hint": "同じ条件の検索は既に実行済みです。条件を変えてください。"}
-        return _ok(rid, {"content": [{"type": "text", "text": json.dumps(err_body, ensure_ascii=False)}],
-                         "isError": True})
-    deadline = time.monotonic() + _tool_deadline_sec()
+    deadline = time.monotonic() + _tool_deadline_sec() - _ctx().queue_wait_sec
     try:
         # 調べる深さ連動込みの実効 hits/window（`SHERPA_MCP_TOOL_MAX_HITS`/`_WINDOW_CAP`）とバイト予算を `run_tool()` の内部クリップにも渡す。env 未設定/不正値は `None`＝`run_tool()` の既定。後段の `_clip_tool_result` は最終形を保証する多層防御。
-        result, _docs, _cites, _cards = tool_dispatch.run_tool(
-            name, args, _world(), _scope(), layer=_layer(),
-            max_hits=_env_int_override("SHERPA_MCP_TOOL_MAX_HITS"),
-            window_cap=_env_int_override("SHERPA_MCP_TOOL_WINDOW_CAP"),
-            tool_result_max_bytes=_tool_budget_bytes(name),
-            graph_only=(_toolset() == "plain"), deadline=deadline, partial_on_deadline=True)
+        result, _docs, _cites, _cards = (_ctx().run_tool_hook or tool_dispatch.run_tool)(
+            name, args, _world(), _scope(), deadline=deadline, **_run_tool_kwargs(name, args))
     except (grep_tool.GrepDeadlineExceeded, scope_infer.ScopeWalkDeadlineExceeded):
         # 期限を超えた道具は JSON-RPC のエラーにせず通常の道具の失敗として返し、サーバーは次の行へ進む。
-        err_body = {"error": "tool_deadline_exceeded", "notice": _TOOL_DEADLINE_NOTICE}
-        _sidecar_append({"kind": "limit", "field": "search_truncated", "ts": time.time()})
-        _record_item_coverage(name, args, err_body, True)
+        err_body = {"error": "tool_deadline_exceeded", "notice": kb_tools_base.DEADLINE_STOPPED_NOTICE}
+        _fact("limits", "search_truncated")
         return _ok(rid, {"content": [{"type": "text", "text": json.dumps(err_body, ensure_ascii=False)}],
                          "isError": True})
     except GraphSchemaEraError as e:
         # `graph_neighbors` が検知した旧世代グラフは、JSON-RPC のプロトコルエラーにせず通常のツール結果（`isError` あり・`content[].text` に機械可読コード）で返す。`providers/codex/mcp.py::_graph_schema_era_from_item` が `GraphSchemaEraError` を再構成する。
         err_body = {"error": agentic_search.GRAPH_REINGEST_ERROR_CODE,
                     "world": e.world, "stored_era": e.stored_era}
-        _sidecar_error_code(name, err_body)  # 子が受け取った障害も親が観測できるようにする
-        _record_item_coverage(name, args, err_body, True)
+        _fact_fault(err_body)  # 子が受け取った障害も親が観測できるようにする
         return _ok(rid, {"content": [{"type": "text", "text": json.dumps(err_body, ensure_ascii=False)}],
                          "isError": True})
     is_error = bool(isinstance(result, dict) and result.get("error"))
-    if name == "glob_search" and is_error and result.get("error") == "glob_generation_mismatch":
-        _forget_glob_first_page(args)
-    _sidecar_error_code(name, result)
-    # `run_tool()` 自身が内部で行った打ち切りをサイドカーへ記録する（API 経路の `agentic_search._SEARCH_TRUNCATED_TOOLS`/`_BYTE_CLIP_TOOLS` と同じ判定キー・語彙）。`_tool_result_clipped_recorded` は 1 回の呼び出しで `tool_result_clipped` を二重に書かないためのフラグ。
+    _fact_fault(result)
+    # `run_tool()` 自身が内部で行った打ち切りを事実へ記録する（API 経路の `agentic_search._SEARCH_TRUNCATED_TOOLS`/`_BYTE_CLIP_TOOLS` と同じ判定キー・語彙）。`_tool_result_clipped_recorded` は 1 回の呼び出しで `tool_result_clipped` を二重に書かないためのフラグ。
     _tool_result_clipped_recorded = False
     if isinstance(result, dict):
-        if name in agentic_search._SEARCH_TRUNCATED_TOOLS and result.get("truncated"):
-            _sidecar_append({"kind": "limit", "field": "search_truncated", "ts": time.time()})
+        if name in agentic_search._SEARCH_TRUNCATED_TOOLS and (result.get("truncated") or result.get("candidates_truncated")):
+            _fact("limits", "search_truncated")
         if name in agentic_search._BYTE_CLIP_TOOLS and (result.get("text_truncated") or result.get("byte_clipped")):
-            _sidecar_append({"kind": "limit", "field": "tool_result_clipped", "ts": time.time()})
+            _fact("limits", "tool_result_clipped")
             _tool_result_clipped_recorded = True
     if not is_error:
-        # 子が読んだ doc_id をサイドカーへ（本文は書かない・失敗した呼出は数えない）。
-        if name in READ_DOC_TOOLS:
-            d = args.get("doc_id")
-            if isinstance(d, str) and d:
-                _sidecar_append({"kind": "read", "tool": name, "doc_id": d, "ts": time.time()})
-        elif name in LISTED_DOC_TOOLS:
-            d = args.get("doc_id")
-            if isinstance(d, str) and d:
-                _sidecar_append({"kind": "listed", "tool": name, "doc_id": d, "ts": time.time()})
-        elif name == "compare_documents" and isinstance(result, dict) and result.get("status") == "comparable":
-            for k in COMPARE_DOC_ID_ARGS:
-                d = args.get(k)
-                if isinstance(d, str) and d:
-                    _sidecar_append({"kind": "read", "tool": name, "doc_id": d, "ts": time.time()})
+        _fact_reads(name, args, result)
+    result = mcp_view_record.annotate(_ctx().view_record, name, result, _ctx().int_override(mcp_view_record.SECTION_PAGES_ENV))
     if name not in _BUDGET_EXEMPT_TOOLS:
-        result, _clipped = _clip_tool_result(result, name=name, args=args)
+        result, _clipped = _clip_tool_result(result, name=name, args=args, max_bytes=result_budget(name, args))
+        _ctx().outer_clipped = bool(_clipped)
         if _clipped and not _tool_result_clipped_recorded:
-            _sidecar_append({"kind": "limit", "field": "tool_result_clipped", "ts": time.time()})
+            _fact("limits", "tool_result_clipped")
         # `_clip_tool_result` が結果を `{"error": ...}` へ置き換えることがあるため、クリップ後に error 形へ変わった分もここで拾い直す。
         is_error = is_error or bool(isinstance(result, dict) and result.get("error"))
-    # `item` 付き呼出しの結果区分を台帳へ記録する（Codex へ返す最終形＝クリップ後の `result`/`is_error` を使う）。
-    _record_item_coverage(name, args, result, is_error)
-    # MCP 標準＝content[].text。Codex が読む本文は run_tool の結果。外へ出る最後の網として、管理者の除外の資料を落とす（設定が無ければそのまま）。
-    from . import path_rules
-    result = path_rules.filter_output(result, _world())
-    _recount_returned_docs(result)
+    # MCP 標準＝content[].text。Codex が読む本文は run_tool の結果（外へ出る最後の網として、管理者の除外の資料を落とす・個人ファイルの道具にはかけない）。
+    if name not in mcp_personal.TOOL_NAMES:
+        result = path_rules.recount_returned_docs(path_rules.filter_output(result, _world()))
+        if not is_error:
+            _fact_got(name, result)
+    result = attach_continuation(name, args, result, _tool_budget_bytes(name), _schema_props, tool_names.mcp_prefixed())
     text = json.dumps(result, ensure_ascii=False)
     return _ok(rid, {"content": [{"type": "text", "text": text}], "isError": is_error})
 
 
-def _recount_returned_docs(result) -> None:
-    """最終のクリップと管理者の除外の濾過の後に `returned_docs` を数え直す（`parts.read.tools.recount_returned_docs`）。"""
-    from .parts.read.tools import recount_returned_docs
-    recount_returned_docs(result)
-
-
-_call_log_writer: tool_call_log.CallLogWriter | None = None
-_call_log_write_failed_once = False  # 書込失敗の warning はプロセス寿命に 1 回だけ出す
-
-
-def _call_log_dir() -> str | None:
-    """道具の呼び出しの記録の置き場（`SHERPA_MCP_CALL_LOG_DIR`・ターンの作業フォルダの中・未設定は None＝記録しない）。"""
-    p = os.environ.get(tool_call_log.ENV_DIR, "").strip()
-    return p or None
-
-
-def _env_int(name: str) -> int | None:
-    raw = os.environ.get(name, "").strip()
+def _fit_response(params: dict, resp):
+    """道具の応答を外へ出す前の最後の大きさの確かめ（成功・誤り・拒否・混雑のどれも、ここを必ず通る）。
+    道具の予算を超える本文は構造を保って縮める（`mcp_result_clip.fit_final`）。縮めたら外側の切り詰めの印と事実を残す。
+    守ること: 個々の分岐で縮めない（出口はここ 1 か所）。"""
+    name = params.get("name") if isinstance(params.get("name"), str) else ""
     try:
-        return int(raw) if raw else None
-    except ValueError:
+        text = resp["result"]["content"][0]["text"]
+        body = json.loads(text)
+    except (KeyError, IndexError, TypeError, ValueError):
+        return resp
+    fitted, clipped = fit_final(name, params.get("arguments") or {}, body)
+    if not clipped:
+        return resp
+    if not _ctx().outer_clipped and "tool_result_clipped" not in _ctx().call_facts.get("limits", []):
+        _fact("limits", "tool_result_clipped")
+    _ctx().outer_clipped = True
+    for key in ("got", "found", "got_omitted", "found_omitted"):  # 届いた資料は縮めた後の結果から作り直す
+        _ctx().call_facts.pop(key, None)
+    if name not in mcp_personal.TOOL_NAMES and not (isinstance(fitted, dict) and fitted.get("error")):
+        _fact_got(name, fitted)
+    result = dict(resp["result"], content=[{"type": "text", "text": json.dumps(fitted, ensure_ascii=False)}])
+    return {**resp, "result": result}
+
+
+def _same_call_reply(params: dict, resp) -> dict | None:
+    """同じ道具・同じ引数・同じ結果の呼び出しなら、短い返し（`mcp_same_call`）の応答を返す。全文を返すときは None。"""
+    name = params.get("name")
+    args = params.get("arguments") or {}
+    result_obj = resp.get("result") if isinstance(resp, dict) else None
+    try:
+        text = result_obj["content"][0]["text"]
+    except (KeyError, IndexError, TypeError):
         return None
+    key = tool_call_log.args_key(name, args) if isinstance(name, str) else None
+    label = tool_names.tool_ref(name, tool_names.mcp_prefixed()) if isinstance(name, str) else ""
+    short = mcp_same_call.check(_ctx().same_calls, name, args, key, text, bool(result_obj.get("isError")), label)
+    short_text = json.dumps(short, ensure_ascii=False) if short is not None else None
+    budget = _tool_budget_bytes(name) if isinstance(name, str) else None
+    if short_text is None or (budget and len(short_text.encode("utf-8")) > budget):
+        return None   # 予算に収まらない短い返しは送らず、予算内に収めた元の応答を返す
+    return _ok(resp.get("id"), {"content": [{"type": "text", "text": short_text}], "isError": False})
 
 
-def _record_tool_call(rid, params: dict) -> dict:
+def _record_tool_call(rid, params: dict, run=None) -> dict:
     """道具の入口。呼び出しを処理し、終わったら 1 行を自分のプロセス専用のファイルへ追記する（書けなくても道具は失敗させない）。
-    ① 開始時刻を取る ② 道具を処理する ③ 結果・件数・資料と範囲・かかった時間を 1 行にして書く。
+    ① 開始時刻を取る ② 道具を処理する ③ 同じ呼び出しなら短い返しに差し替える ④ 結果（短くする前）・件数・資料と範囲・かかった時間・事実を 1 行にして書く。
     """
-    global _call_log_writer, _call_log_write_failed_once
-    ts = time.time()
-    t0 = time.monotonic()
+    ctx = _ctx()
+    ts, t0 = ctx.call_started or (time.time(), time.monotonic())
     raised = None
+    ctx.outer_clipped = False
+    ctx.call_facts = {}
     tool_dispatch.pop_hit_scores()
     tool_dispatch.pop_hit_ranks()
     try:
-        resp = _handle_tool_call(rid, params)
+        resp = _fit_response(params, (run or _handle_tool_call)(rid, params))
     except Exception as exc:  # 例外の呼び出しも 1 行残してから、従来どおり serve に応答させる
         resp, raised = None, exc
     hit_scores = tool_dispatch.pop_hit_scores()
     hit_ranks = tool_dispatch.pop_hit_ranks()
-    directory = _call_log_dir()
+    short = _same_call_reply(params, resp) if raised is None else None
+    directory = ctx.call_log_dir
     if directory is None:
         if raised is not None:
             raise raised
-        return resp
+        return short or resp
     try:
         name = params.get("name")
         args = params.get("arguments") or {}
@@ -1204,18 +582,18 @@ def _record_tool_call(rid, params: dict) -> dict:
             body = json.loads(text) if isinstance(text, str) else None
         except (KeyError, IndexError, TypeError, ValueError):
             body = None
-        if _call_log_writer is None or str(_call_log_writer.directory) != directory:
-            _call_log_writer = tool_call_log.CallLogWriter(directory)
+        if ctx.call_log_writer is None or str(ctx.call_log_writer.directory) != directory:
+            ctx.call_log_writer = tool_call_log.CallLogWriter(directory, pid=ctx.log_id, turn=ctx.turn_id, flush_at_exit=ctx.log_id is None)
         detail = _coverage_detail(name, args) if isinstance(name, str) else {}
-        seq = _call_log_writer.next_seq()
+        seq = ctx.call_log_writer.next_seq()
         entry = {
             "v": tool_call_log.SCHEMA_VERSION,
-            "turn": os.environ.get("SHERPA_MCP_TURN_ID", ""),
-            "conv": os.environ.get("SHERPA_MCP_CONVERSATION_ID", ""),
-            "attempt": _env_int("SHERPA_MCP_ATTEMPT_NO"),
-            "proc": _call_log_writer.pid,
+            "turn": ctx.turn_id,
+            "conv": ctx.conversation_id,
+            "attempt": ctx.int_or_none("SHERPA_MCP_ATTEMPT_NO"),
+            "proc": ctx.call_log_writer.pid,
             "seq": seq,
-            "call_id": f"{_call_log_writer.pid}:{seq}",
+            "call_id": f"{ctx.call_log_writer.pid}:{seq}",
             "ts": ts,
             "tool": name if isinstance(name, str) else "",
             "ms": max(0, round((time.monotonic() - t0) * 1000)),
@@ -1224,35 +602,41 @@ def _record_tool_call(rid, params: dict) -> dict:
                                                          scores=hit_scores, ranks=hit_ranks))
         if raised is not None:
             entry["error_kind"] = "tool_exception"
+        entry.update(tool_call_log.call_marks(ctx.outer_clipped, raised))
+        if short is not None:
+            entry["same_as_call"] = json.loads(short["result"]["content"][0]["text"])["same_as_call"]
+        args_key = tool_call_log.args_key(entry["tool"], args)
+        if args_key is not None:
+            entry["args_key"] = args_key
         arg_summary = {k: tool_call_log.clip(v) for k, v in detail.items() if k in ("query", "doc", "range")}
         if isinstance(args, dict):
             for key in ("depth", "limit", "offset"):
                 v = args.get(key)
                 if isinstance(v, int) and not isinstance(v, bool):
                     arg_summary[key] = v
-            if isinstance(args.get("item"), str) and args["item"]:
-                arg_summary["item"] = tool_call_log.clip(args["item"])
         if arg_summary:
             entry["args"] = arg_summary
-        if not _call_log_writer.append(entry) and not _call_log_write_failed_once:
-            _call_log_write_failed_once = True
-            print("[sherpa-mcp] call log write failed", file=sys.stderr)
+        if ctx.call_facts:
+            entry["facts"] = ctx.call_facts
+        if not ctx.call_log_writer.append(entry):
+            ctx.warn_once("call_log_write_failed_once", "[sherpa-mcp] call log write failed")
         if name in tool_call_log.GRAPH_TOOLS:  # グラフの結果の行は影響一覧の素材として別ファイルへ（ログには出さない）
             view = tool_call_log.graph_view(name, body)
             if view is not None:
-                _call_log_writer.append_graph({k: entry[k] for k in ("v", "turn", "proc", "seq", "call_id", "ts", "tool", "attempt")}
+                ctx.call_log_writer.append_graph({k: entry[k] for k in ("v", "turn", "proc", "seq", "call_id", "ts", "tool", "attempt")}
                                               | view)
     except Exception as e:  # 記録の失敗で道具の応答を落とさない
-        if not _call_log_write_failed_once:
-            _call_log_write_failed_once = True
-            print(f"[sherpa-mcp] call log failed: {type(e).__name__}", file=sys.stderr)
+        ctx.warn_once("call_log_write_failed_once", f"[sherpa-mcp] call log failed: {type(e).__name__}")
     if raised is not None:
         raise raised
-    return resp
+    return short or resp
 
 
-def handle(req: dict) -> dict | None:
-    """JSON-RPC 1 件を処理して応答 dict を返す。通知（id 無し）は None＝応答しない。"""
+def handle(req: dict, ctx: mcp_context.McpContext | None = None) -> dict | None:
+    """JSON-RPC 1 件を処理して応答 dict を返す。通知（id 無し）は None＝応答しない。`ctx` を渡すとその文脈で処理する（省略は既定の文脈）。"""
+    if ctx is not None:
+        with mcp_context.use(ctx):
+            return handle(req)
     method = req.get("method")
     rid = req.get("id")
     is_notification = "id" not in req
@@ -1271,7 +655,8 @@ def handle(req: dict) -> dict | None:
 
 
 def serve(stdin=None, stdout=None) -> None:
-    """stdin から改行区切り JSON-RPC を読み、stdout に応答を書く（MCP stdio ループ）。"""
+    """stdin から改行区切り JSON-RPC を読み、stdout に応答を書く。文脈は起動時の環境変数から作った既定の文脈。
+    調べ用の入口: 製品の経路からは使わない（調べの台本 `scripts/slow_turn_report.py` だけが `python -m sherpa.mcp_server` で使う）。"""
     stdin = stdin if stdin is not None else sys.stdin
     stdout = stdout if stdout is not None else sys.stdout
     for line in stdin:

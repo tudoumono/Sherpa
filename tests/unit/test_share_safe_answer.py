@@ -25,7 +25,7 @@ def test_share_keeps_download_link_stop_flags_retry_hints_limits_and_created_fil
     out = shares._safe_share_answer(_answer())
     assert out["sources"][0]["download_url"] == "/documents/download?world=w&rel=a%2Fb.md"
     assert out["codex_stopped_early"] is True and out["stop_kind"] == "codex_partial"
-    assert [h["kind"] for h in out["retry_hints"]] == ["resume", "depth"]
+    assert [h["kind"] for h in out["retry_hints"]] == ["resume"]   # 古い回答の深さの案内は残さない
     assert out["limits"] == {"wall_clock_hit": True, "search_truncated": 2}
     assert out["lens"] == "author" and out["completion"] == "partial"
     assert out["notices"] == [{"kind": "stopped_early", "text": "途中までの結果です。"}]

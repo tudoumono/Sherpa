@@ -39,15 +39,16 @@ def test_auto_default_prefers_codex_when_cli_present(_clean_env, monkeypatch):
     assert AC.default_agent() == "codex"
 
 
-def test_auto_default_falls_to_openai_when_no_cli_but_key(_clean_env, monkeypatch):
+def test_auto_default_stays_codex_when_no_cli_but_key(_clean_env, monkeypatch):
+    """CLI が無くても別の頭脳へは落ちない（実行の入口が「Codex が使えない」と止まる）。"""
     monkeypatch.setattr(shutil, "which", _which({}))
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {"openai_api_key": "sk-x"})
-    assert AC.default_agent() == "simple"
+    assert AC.default_agent() == "codex"
 
 
-def test_auto_default_falls_to_ollama_when_nothing(_clean_env, monkeypatch):
+def test_auto_default_stays_codex_when_nothing(_clean_env, monkeypatch):
     monkeypatch.setattr(shutil, "which", _which({}))
-    assert AC.default_agent() == "simple"
+    assert AC.default_agent() == "codex"
 
 
 def test_auto_default_selects_codex_when_cli_present_but_no_auth_at_all(_clean_env, monkeypatch):
@@ -92,9 +93,9 @@ def test_sherpa_agent_env_is_ignored(_clean_env, monkeypatch):
     monkeypatch.setattr(shutil, "which", _which({}))
     for value in ("codex", "bogus-agent-name"):
         monkeypatch.setenv("SHERPA_AGENT", value)
-        assert AC.default_agent() == "simple"
+        assert AC.default_agent() == "codex"
     p = providers._select_provider({})
-    assert not isinstance(p, providers._UnwiredProvider)
+    assert isinstance(p, providers._UnwiredProvider) and p.label == "Codex"   # 別の頭脳へ落ちず、Codex が使えないと止まる
 
 
 def test_select_provider_codex_without_cli_is_unwired(_clean_env, monkeypatch):
@@ -102,7 +103,9 @@ def test_select_provider_codex_without_cli_is_unwired(_clean_env, monkeypatch):
     p = providers._select_provider({"agent": "codex"})
     assert isinstance(p, providers._UnwiredProvider)
     assert "Codex CLI" in p.howto and "tools/codex" in p.howto
-    assert "接続されていません" in p._plain_text()
+    from sherpa.providers.base import Ctx
+    ctx = Ctx(message="質問", world="v1", route=lambda m: {"lens": "qa", "reason": "t", "input": m})
+    assert "接続されていません" in next(e for e in p.run(ctx) if e.get("type") == "answer_delta")["text"]
 
 
 def test_unwired_provider_run_includes_scope_in_env(_clean_env, monkeypatch):
@@ -114,9 +117,8 @@ def test_unwired_provider_run_includes_scope_in_env(_clean_env, monkeypatch):
 
     p = _UnwiredProvider("Codex", "案内文")
     narrow_scope = {"world": "v1", "scope_paths": ["4期/"], "source": "scope"}
-    ctx = Ctx(message="質問", world="v1", knowledge=True, scope_meta=narrow_scope,
+    ctx = Ctx(message="質問", world="v1", scope_meta=narrow_scope,
              route=lambda m: {"lens": "qa", "reason": "t", "input": m},
-             dispatch=lambda l, i: {"summary": {"total": 0}, "data": {}, "sources": []},
              make_sources=lambda docs: [{"doc_id": d} for d in docs])
     result = next(e for e in p.run(ctx) if e.get("type") == "_result")
     # qa 相当の honest failure は layer_applied=True を含む scope 契約を保持する。
@@ -131,9 +133,8 @@ def test_unwired_provider_preserves_requested_layer_value():
 
     scope_meta = {"world": "v1", "scope_paths": [], "source": "all", "layer": "code"}
     p = _UnwiredProvider("Codex", "案内文")
-    ctx = Ctx(message="質問", world="v1", knowledge=True, scope_meta=scope_meta,
+    ctx = Ctx(message="質問", world="v1", scope_meta=scope_meta,
              route=lambda m: {"lens": "qa", "reason": "t", "input": m},
-             dispatch=lambda l, i: {"summary": {"total": 0}, "data": {}, "sources": []},
              make_sources=lambda docs: [{"doc_id": d} for d in docs])
     result = next(e for e in p.run(ctx) if e.get("type") == "_result")
     assert result["env"]["scope"]["layer"] == "code"

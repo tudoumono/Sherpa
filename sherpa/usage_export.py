@@ -1,8 +1,8 @@
 """管理者の利用明細エクスポート（ZIP・`GET /admin/usage/export`）。
 
 期間内の回答（`messages.answer`）から、本文（質問・回答・会話タイトル・参照した資料・ツールの引数）を含めず、数字・閉じた語彙の欄だけを
-取り出し、`turns.csv`/`agents.csv`/`tools.csv`/`aux_calls.csv`/`daily.csv`/`activity/<会話番号>.txt`/`summary.json`/`README.txt` を
-1つの ZIP にまとめる。母集団・期間境界は `store.usage` に委ね、このモジュールは受け取った行を整形するだけ。
+取り出し、`turns.csv`/`tools.csv`/`aux_calls.csv`/`daily.csv`/`activity/<会話番号>.txt`/`summary.json`/`README.txt` を
+1つの ZIP にまとめる。母集団・期間境界は `store.usage_agg` に委ね、このモジュールは受け取った行を整形するだけ。
 activity 由来の文字列の安全化は `turn_activity_format` に従う。
 設計: docs/design/usage.md「明細エクスポート」
 """
@@ -21,16 +21,16 @@ from datetime import datetime
 from fastapi.encoders import jsonable_encoder
 
 from sherpa.csv_safe import csv_safe
-from sherpa.store.usage import _JST, _USAGE_LIMIT_FIELD_KINDS
+from sherpa.store.usage_agg import base, vocab
 from sherpa.turn_activity_format import _IDENT, _WORD, _safe, _version, format_turn, label_agents, merge_tools
 
-# 打ち切りの内訳（answer.limits）の列見出し。`web/usage.js` の LIMIT_LABEL と同じ表記、列順は `_USAGE_LIMIT_FIELD_KINDS` の定義順
+# 打ち切りの内訳（answer.limits）の列見出し。`web/usage-trends.js` の REVIEW_LABELS と同じ表記、列順は `_USAGE_LIMIT_FIELD_KINDS` の定義順
 _LIMIT_LABELS = {
     "tool_result_clipped": "1件の読取量を制限",
-    "total_budget_hit": "累計の読取量に到達",
+    "total_budget_hit": "累計の読取量・文脈の長さに到達",
     "search_truncated": "検索件数を制限",
     "auto_continues": "続きを自動で実行",
-    "duplicate_tool_call": "同じ条件の再検索を省略",
+    "repeated_tool_call": "同じ条件の調べ直し",
     "tool_calls_exhausted": "調査の回数上限に到達",
     "backend_unavailable_fulltext": "全文検索が使えなかった",
     "backend_unavailable_graph": "グラフが使えなかった",
@@ -39,7 +39,7 @@ _LIMIT_LABELS = {
     "synthesis_truncated": "回答用の情報量を制限",
     "depth_escalated": "自動で深く調べた",
 }
-_LIMIT_FIELDS = list(_USAGE_LIMIT_FIELD_KINDS.items())
+_LIMIT_FIELDS = list(vocab._USAGE_LIMIT_FIELD_KINDS.items())
 # CSV のモデル名の形。パス区切り・空白・非 ASCII を含むものは中身を出さず「（その他）」にまとめる
 _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$")
 
@@ -48,14 +48,10 @@ _TURNS_HEADER = [
     "終了理由", "エラーコード", "所要ms",
     "準備ms", "Codex実行ms", "後処理ms",
     "入力トークン", "キャッシュ入力トークン", "キャッシュ書込トークン", "出力トークン", "推論トークン",
-    "下調べ役の数", "下調べ役トークン合計",
     "本体往復数", "本体最大入力", "圧縮回数",
     "台帳完了", "台帳継続回数",
-    "設定mode", "設定depth", "設定review_rounds", "設定reasoning", "版",
-] + [_LIMIT_LABELS[f] for f, _ in _LIMIT_FIELDS]
-
-_AGENTS_HEADER = ["会話番号", "回答番号", "役割", "モデル", "入力トークン", "キャッシュ入力トークン",
-                 "キャッシュ書込トークン", "出力トークン", "推論トークン", "往復数", "最大入力", "圧縮回数"]
+    "設定mode", "設定depth", "設定reasoning", "版",
+] + [_LIMIT_LABELS[f] for f, _ in _LIMIT_FIELDS] + ["文脈の長さを超えた"]
 
 _TOOLS_HEADER = ["会話番号", "回答番号", "役割", "ツール名", "回数", "バイト", "最大バイト",
                 "合計ms", "切詰", "打切", "失敗", "サンド失敗"]
@@ -86,7 +82,7 @@ def _setting_value(v):
 
 
 def _jst_str(dt) -> str | None:
-    return dt.astimezone(_JST).strftime("%Y-%m-%d %H:%M:%S") if isinstance(dt, datetime) else None
+    return dt.astimezone(base._JST).strftime("%Y-%m-%d %H:%M:%S") if isinstance(dt, datetime) else None
 
 
 def _turns_row(row: dict, answer: dict) -> list:
@@ -102,17 +98,8 @@ def _turns_row(row: dict, answer: dict) -> list:
 
     agents = activity.get("agents") if is_codex and isinstance(activity.get("agents"), list) else []
     labeled = label_agents(agents)
-    parent = next((a for label, a in labeled if label == "本体"), None)
-    children = [a for label, a in labeled if label != "本体"]
+    parent = next((a for _, a in labeled), None)
     has_agents = bool(labeled)
-
-    def _agent_tok(agent: dict, key: str) -> int:
-        tok = agent.get("tokens") if isinstance(agent.get("tokens"), dict) else {}
-        return _num(tok.get(key)) or 0
-
-    sub_agent_tokens_total = (
-        sum(_agent_tok(a, "input_tokens") + _agent_tok(a, "output_tokens") for a in children)
-        if has_agents else None)
 
     parent_rounds = (parent.get("rounds") if isinstance(parent, dict) and isinstance(parent.get("rounds"), list)
                      else [])
@@ -140,7 +127,6 @@ def _turns_row(row: dict, answer: dict) -> list:
         _num(usage.get("input_tokens")), _num(usage.get("cached_input_tokens")),
         _num(usage.get("cache_write_tokens")),
         _num(usage.get("output_tokens")), _num(usage.get("reasoning_output_tokens")),
-        len(children) if has_agents else None, sub_agent_tokens_total,
         len(parent_rounds) if parent is not None else None,
         (max(parent_inputs) if parent_inputs else None) if parent is not None else None,
         compactions_total,
@@ -148,25 +134,9 @@ def _turns_row(row: dict, answer: dict) -> list:
         _num(investigation.get("continuations")) if isinstance(investigation, dict) else None,
         _setting_value(settings.get("mode")) if "mode" in settings else None,
         _setting_value(settings.get("depth")) if "depth" in settings else None,
-        _setting_value(settings.get("review_rounds")) if "review_rounds" in settings else None,
         _setting_value(settings.get("reasoning")) if "reasoning" in settings else None,
         _version(app_version) if isinstance(app_version, str) and app_version else None,
-    ] + limit_values
-
-
-def _agent_row(conv_id, msg_id, label: str, agent: dict) -> list:
-    tok = agent.get("tokens") if isinstance(agent.get("tokens"), dict) else {}
-    rounds = agent.get("rounds") if isinstance(agent.get("rounds"), list) else []
-    inputs = [r[0] for r in rounds
-             if isinstance(r, list) and r and isinstance(r[0], int) and not isinstance(r[0], bool)]
-    comps = agent.get("compactions") if isinstance(agent.get("compactions"), list) else []
-    return [
-        conv_id, msg_id, label, _safe(agent.get("model"), _MODEL),
-        _num(tok.get("input_tokens")), _num(tok.get("cached_input_tokens")),
-        _num(tok.get("cache_write_tokens")),
-        _num(tok.get("output_tokens")), _num(tok.get("reasoning_output_tokens")),
-        len(rounds), max(inputs) if inputs else None, len(comps),
-    ]
+    ] + limit_values + [answer.get("codex_error_code") == "context_window_exceeded"]
 
 
 def _tool_row(conv_id, msg_id, label: str, name: str, t: dict) -> list:
@@ -177,9 +147,12 @@ def _tool_row(conv_id, msg_id, label: str, name: str, t: dict) -> list:
     ]
 
 
+_AUX_KIND = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")   # 用途の名前（chat-deleted のようにハイフンを含む）
+
+
 def _aux_row(r: dict) -> list:
     return [
-        _jst_str(r.get("ts")), _safe_or_none(r.get("kind"), _IDENT), _safe_or_none(r.get("provider"), _IDENT),
+        _jst_str(r.get("ts")), _safe_or_none(r.get("kind"), _AUX_KIND), _safe_or_none(r.get("provider"), _IDENT),
         _safe_or_none(r.get("model"), _MODEL),
         _num(r.get("input_tokens")), _num(r.get("cached_input_tokens")),
         _num(r.get("cache_write_tokens")),
@@ -238,7 +211,7 @@ def _readme_text(period: dict, retrieved_at: datetime, app_ver: str | None) -> s
         "",
         f"期間: {period.get('start')} 〜 {period.get('end')}（JST 暦日・両日を含む）",
         f"実際に使った半開区間: {period.get('from')} 〜 {period.get('to')}",
-        f"取得時刻: {retrieved_at.astimezone(_JST).strftime('%Y-%m-%d %H:%M:%S')} JST",
+        f"取得時刻: {retrieved_at.astimezone(base._JST).strftime('%Y-%m-%d %H:%M:%S')} JST",
         f"アプリの版: {app_ver or '不明'}",
         "",
         "質問と回答の本文・会話の題名・参照した資料・ツールの引数は含みません。会話番号・回答番号で",
@@ -249,17 +222,20 @@ def _readme_text(period: dict, retrieved_at: datetime, app_ver: str | None) -> s
         "（上位10件などの絞り込みも画面と同じ）。",
         "  turns.csv       回答（assistant 返答）1件=1行。会話番号・回答番号・日時・利用者ID・"
         "用途・経路・モデル・終了理由・エラーコード・所要時間・準備/Codex/後処理の所要時間・"
-        "トークン4種・キャッシュ書込・下調べ役の数とトークン合計・本体の往復数と最大入力・圧縮回数・調査台帳"
-        "（完了・継続回数）・主な設定・版・打ち切りの内訳。Codex 経路の詳しい記録が無い回答は"
-        "該当欄が空欄です。",
-        "  agents.csv      回答×エージェント（本体/下調べ役N）=1行。モデル・トークン4種・キャッシュ書込・"
-        "往復数・最大入力・圧縮回数。",
+        "トークン4種・キャッシュ書込・本体の往復数と最大入力・圧縮回数・調査台帳"
+        "（完了・継続回数）・主な設定・版・打ち切りの内訳・文脈の長さを超えた（Codex のエラーコードが"
+        "context_window_exceeded のとき真。そのときは打ち切りの内訳の「累計の読取量・文脈の長さに到達」も真）。"
+        "Codex 経路の詳しい記録が無い回答は該当欄が空欄です。",
         "  tools.csv       回答×エージェント×ツール=1行。回数・バイト・最大バイト・合計所要"
         "時間・切詰/打切/失敗/サンドボックス失敗の件数。",
         "  aux_calls.csv   期間内のチャット以外のAI呼び出し（usage_events）1件=1行。日時・"
         "用途・経路・モデル・トークン4種・キャッシュ書込・呼び出し回数・経過時間・利用者ID・会話番号。",
         "  daily.csv       日別。日付・利用者数・ターン数・入力/出力トークン。",
-        "  activity/<会話番号>.txt   その会話の期間内の回答ごとの活動記録（本体と下調べ役の"
+        "",
+        "削除された会話: summary.json のトークンと daily.csv の入力/出力トークンは、削除された会話の分を含みます。"
+        "turns.csv・tools.csv・activity は残っている会話の回答だけです。会話を消すときに残した利用量の合計は"
+        " aux_calls.csv に用途 chat-deleted の行（日・利用者・経路・モデルごと・呼び出し回数＝ターン数）として出ます。",
+        "  activity/<会話番号>.txt   その会話の期間内の回答ごとの活動記録（本体の"
         "トークン・往復・圧縮・ツール別の回数とバイト）を数字だけで表示。",
         "",
         "列が空欄なのは「その経路・その回答では記録されない」ことを表し、0（測って0だった）とは"
@@ -283,19 +259,17 @@ def build_export_zip(fileobj, *, summary: dict, turn_rows: Iterable[dict], aux_r
 
     `summary`: `store.usage_stats(...)` の結果（読み取るだけ）。`turn_rows`: `store.usage_export_turns(...)` の行
     （会話番号順・数字・閉じた語彙の欄だけを抜き出し、本文は zip のどのファイルへも書かない）。`aux_rows`: `store.usage_export_aux_calls(...)` の行。
-    ① README・summary を書く ② 回答の行を1回だけ読み、turns.csv は ZIP へ直接流し、agents/tools/activity は一時ファイルへ書く
+    ① README・summary を書く ② 回答の行を1回だけ読み、turns.csv は ZIP へ直接流し、tools/activity は一時ファイルへ書く
     ③ 一時ファイルを ZIP へ移す ④ aux・daily を流す。activity は会話ごとに書いたら捨てる（全行をメモリに持たない）。
     守ること: ZIP は同時に1つしか書き込み口を開けないため、turns.csv の書き込み中は他のファイルを ZIP へ書かない。
     """
     period = summary.get("period") or {}
-    with tempfile.SpooledTemporaryFile(max_size=_SPOOL_MAX) as agents_spool, \
-            tempfile.SpooledTemporaryFile(max_size=_SPOOL_MAX) as tools_spool, \
+    with tempfile.SpooledTemporaryFile(max_size=_SPOOL_MAX) as tools_spool, \
             tempfile.SpooledTemporaryFile(max_size=_SPOOL_MAX) as activity_spool, \
             zipfile.ZipFile(fileobj, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("README.txt", _readme_text(period, retrieved_at, app_ver))
         zf.writestr("summary.json", json.dumps(jsonable_encoder(summary), ensure_ascii=False, indent=2))
 
-        agents_csv = _CsvStream(agents_spool, _AGENTS_HEADER)
         tools_csv = _CsvStream(tools_spool, _TOOLS_HEADER)
         activity_conv = None
         activity_lines: list[str] = []
@@ -323,7 +297,6 @@ def build_export_zip(fileobj, *, summary: dict, turn_rows: Iterable[dict], aux_r
                 if isinstance(activity, dict) and activity.get("source") == "codex_rollout":
                     agents = activity.get("agents") if isinstance(activity.get("agents"), list) else []
                     for label, agent in label_agents(agents):
-                        agents_csv.row(_agent_row(conv_id, msg_id, label, agent))
                         for name, t in merge_tools(agent.get("tools")).items():
                             tools_csv.row(_tool_row(conv_id, msg_id, label, name, t))
 
@@ -341,10 +314,8 @@ def build_export_zip(fileobj, *, summary: dict, turn_rows: Iterable[dict], aux_r
                 }))
             _flush_activity()
             turns_csv.flush()
-        agents_csv.flush()
         tools_csv.flush()
 
-        _copy_spool_into_zip(zf, "agents.csv", agents_spool)
         _copy_spool_into_zip(zf, "tools.csv", tools_spool)
         with zf.open("aux_calls.csv", "w") as aux_dest:
             aux_csv = _CsvStream(aux_dest, _AUX_HEADER)

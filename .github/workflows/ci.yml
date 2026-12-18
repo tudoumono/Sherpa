@@ -1,6 +1,6 @@
 name: ci
 
-# push・PR のたびに基本セット（ruff・単体テスト全件・契約テスト・壁時計予算チェック）を回す
+# push・PR のたびに基本セット（ruff・単体と契約のテストのうち印 slow 以外の全件・壁時計予算チェック）と、印 slow のテストを回す
 # 二重確認（開発ハーネス正典の段階表・提案書 S3）。結合テスト・ブラウザ結合テストは CI 化しない
 # （手元の `make gate-merge`／`make gate-release` に委ねる）。
 
@@ -42,5 +42,9 @@ jobs:
       - name: Install dependencies
         run: pip install -c constraints.txt -r requirements.txt -r requirements-dev.txt   # 版は constraints.txt に固定（ruff の規則が CI だけ新しくならないように）
 
-      - name: Run gate-ci (ruff + unit + contract, budget-checked)
+      - name: Run gate-ci (ruff + unit + contract except slow, budget-checked)
         run: make gate-ci
+
+      - name: Run slow unit and contract tests (outside the budget)
+        if: ${{ !cancelled() }}
+        run: make test-slow

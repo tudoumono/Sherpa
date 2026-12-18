@@ -285,7 +285,7 @@ def _fresh_logging(tmp_path, owner, rotate=True):
     log_setup.configure_logging(log_dir=tmp_path, force=True, rotate=rotate, owner=owner)
 
 
-def test_web_start_rotates_only_its_own_logs_and_worker_keeps_writing_to_the_current_convert_log(tmp_path):
+def test_web_start_rotates_none_of_the_workers_logs_and_worker_keeps_writing_to_the_current_convert_log(tmp_path):
     import logging
     (tmp_path / "convert.log").write_text("MD化を開始します: a.xlsx\n", encoding="utf-8")
     (tmp_path / "codex.log").write_text("old codex\n", encoding="utf-8")
@@ -294,7 +294,9 @@ def test_web_start_rotates_only_its_own_logs_and_worker_keeps_writing_to_the_cur
     _fresh_logging(tmp_path, "web")                            # Web の再起動（起動処理のログ退避）
     names = sorted(p.name for p in tmp_path.glob("*.log"))
     assert "convert.log" in names and not [n for n in names if n.startswith("convert-")]   # 取り込みのログは動かない
-    assert [n for n in names if n.startswith("codex-")]        # 自分（Web）の codex.log だけ退避
+    assert not [n for n in names if n.startswith("codex-")]    # codex.log の持ち主は回答のワーカー
+    _fresh_logging(tmp_path, "answer")                         # 回答のワーカーの起動
+    assert [p.name for p in tmp_path.glob("codex-*.log")]      # 自分（回答のワーカー）の codex.log だけ退避
     logging.getLogger("sherpa.ingest.convert").info("MD化が完了しました: b.xlsx")
     text = (tmp_path / "convert.log").read_text(encoding="utf-8")
     assert "a.xlsx" in text and "b.xlsx" in text
@@ -364,3 +366,27 @@ def test_total_limit_removes_oldest_archives_but_not_current_logs_or_other_files
     assert {"api.log", "api.pid", "ingest_worker_active", "notes-20260101-000000.txt"} <= set(left)
     log_setup.prune_run_dir_total(tmp_path, limit=1)          # 退避済みが尽きても今のログは消さない
     assert (tmp_path / "api.log").exists() and not list(tmp_path.glob("api-2026*.log"))
+
+
+def test_the_tool_server_watches_only_its_own_run_log_and_leaves_other_logs_alone(tmp_path, monkeypatch):
+    monkeypatch.delenv("SHERPA_TEST_DB_ISOLATED", raising=False)
+    watched = []
+    monkeypatch.setattr(log_setup, "_start_run_log_watcher", watched.append)
+    others = ("api.log", "answer-worker.log", "ingest-worker.log", "codex.log", "convert.log", "embed.log", "usage.log")
+    for name in others:
+        (tmp_path / name).write_text(f"old {name}\n", encoding="utf-8")
+    log_setup.configure_logging(log_dir=tmp_path, owner="mcp")
+    assert watched == [tmp_path / "mcp.log"]
+    assert sorted(p.name for p in tmp_path.glob("*-*-*.log") if p.name not in others) == []
+    for name in others:
+        assert (tmp_path / name).read_text(encoding="utf-8") == f"old {name}\n", name
+
+
+def test_the_tool_server_sets_up_its_logging_before_it_serves(monkeypatch):
+    from sherpa.mcp_http import __main__ as mcp_main
+    order = []
+    monkeypatch.setattr(log_setup, "configure_logging", lambda **kw: order.append(("logging", kw.get("owner"))))
+    monkeypatch.setattr(mcp_main.uvicorn, "run", lambda *a, **kw: order.append(("serve", kw.get("access_log", True))))
+    monkeypatch.setattr(mcp_main, "create_app", lambda port: object())
+    mcp_main.main()
+    assert order == [("logging", "mcp"), ("serve", True)]

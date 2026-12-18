@@ -1,4 +1,4 @@
-"""利用統計の SQL 集計（`sherpa/store/usage.py`）を検算するための Python 参照実装。
+"""利用統計の SQL 集計（`sherpa/store/usage_agg/`）を検算するための Python 参照実装。
 
 本番の集計は SQL が担う。ここの関数は SQL 集計の定義を Python で表したもので、SQL との一致を確かめる
 テストと、DB を介さない純粋関数のテストが基準として使う（製品コードからは呼ばない）。
@@ -8,12 +8,7 @@ from __future__ import annotations
 import math
 import statistics
 
-from sherpa.store.usage import (
-    _CLAIM_STATUS_KEYS,
-    _ROUND_LIMIT_KEYS,
-    _merge_final_missing_agg,
-    _new_round_bucket,
-)
+from sherpa.store.usage_agg import round_sql
 
 
 def _compute_retention(week_user_rows) -> dict:
@@ -101,7 +96,7 @@ def _accumulate_round(agg: dict, r, meta: dict) -> None:
         agg["output_tokens"] += int(outp or 0)
         agg["tokens_n"] += 1
     claims = meta.get("claims") or {}
-    for status in _CLAIM_STATUS_KEYS:
+    for status in round_sql._CLAIM_STATUS_KEYS:
         v = claims.get(status)
         if isinstance(v, int) and not isinstance(v, bool):
             agg["claims"][status] += v
@@ -112,7 +107,7 @@ def _accumulate_round(agg: dict, r, meta: dict) -> None:
     limits = meta.get("limits")
     if isinstance(limits, dict):
         for k, v in limits.items():
-            if k not in _ROUND_LIMIT_KEYS:
+            if k not in round_sql._ROUND_LIMIT_KEYS:
                 continue
             if isinstance(v, bool):
                 if v:
@@ -152,12 +147,12 @@ def _compute_round_stats(round_rows) -> dict:
         depth = r["depth_profile"] or "unknown"
         provider = r["provider"] or "unknown"
 
-        agg = by_dp.setdefault((depth, provider), _new_round_bucket(depth, provider))
+        agg = by_dp.setdefault((depth, provider), round_sql._new_round_bucket(depth, provider))
         _accumulate_round(agg, r, meta)
 
         rd = meta.get("round")
         round_no = rd if isinstance(rd, int) and not isinstance(rd, bool) else None
-        ragg = by_round.setdefault((depth, provider, round_no), _new_round_bucket(depth, provider))
+        ragg = by_round.setdefault((depth, provider, round_no), round_sql._new_round_bucket(depth, provider))
         ragg["round_no"] = round_no
         _accumulate_round(ragg, r, meta)
 
@@ -232,4 +227,4 @@ def _compute_final_missing_codes(final_claims_rows) -> dict[tuple, dict[str, int
 
 def _merge_final_missing_codes(rounds_stats: dict, final_claims_rows) -> None:
     """最終回答由来の不足軸（`_compute_final_missing_codes`）を、既存の巡別集計（`rounds_stats["by_depth_provider"]`）へ深さ×経路で合流させる。対応するバケットが無い（深さ, "codex"）組は新規バケットとして追加する（巡別の指標は0のまま）。"""
-    _merge_final_missing_agg(rounds_stats, _compute_final_missing_codes(final_claims_rows))
+    round_sql._merge_final_missing_agg(rounds_stats, _compute_final_missing_codes(final_claims_rows))

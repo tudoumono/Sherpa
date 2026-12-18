@@ -195,9 +195,9 @@ def test_tree_and_files_list_documents_without_extension_filtering(client, env, 
 
 
 def test_admin_es_search_keeps_outside_scope_hits(client, env, monkeypatch):
-    from sherpa import documents, es_index
+    from sherpa import documents; from sherpa.es import search
     monkeypatch.setenv(PR.ENV_KEY, json.dumps({WORLD: [{"path": "ZZsysA", "kind": "priority", "outside_scope": True}]}))
-    monkeypatch.setattr(es_index, "search", lambda *a, **k: ([
+    monkeypatch.setattr(search, "search", lambda *a, **k: ([
         {"doc_id": "ZZsysA/ZZintro.md", "text": "t", "line": 1}, {"doc_id": "ZZtop.md", "text": "t", "line": 1}], None))
     monkeypatch.setattr(documents, "existing_rels", lambda w, ids: set(ids))
     r = client.get("/admin/es/search", params={"world": WORLD, "query": "q", "scope_paths": ["ZZsysB"]})

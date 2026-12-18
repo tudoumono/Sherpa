@@ -3,6 +3,8 @@
 """
 from __future__ import annotations
 
+from . import answer_kinds
+
 
 # 根拠の種別（閉集合）。評価（見直し）は根拠の量ではなく、質問の型ごとに必要な種別が揃っているかで判定する。
 # 語彙は統計（`chat-round` の `missing_codes`）・回答の告知で共通。
@@ -14,12 +16,7 @@ EVIDENCE_KIND_LABELS = {
     "log_config": "ログ・設定", "callgraph": "呼出関係"}
 
 # 「確定」に要る根拠種別（どの調べ方でもソースだけ）。設計書・呼び出し関係・ログや設定は無いことを理由に推定へ落とさない。
-LENS_REQUIRED_EVIDENCE_KINDS = {
-    "qa": ("source",),
-    "impact": ("source",),
-    "troubleshoot": ("source",),
-    "author": ("source",),
-}
+LENS_REQUIRED_EVIDENCE_KINDS = answer_kinds.table("required_evidence", order=("qa", "impact", "troubleshoot", "author"))
 
 # 定義（DDL・copybook・データ構造の宣言）。コード層の拡張子だが実装そのものではないため `source` と分ける。設定ファイルは `log_config`。
 _DEFINITION_EXT = frozenset({".sql", ".cpy", ".copybook", ".json", ".xml", ".toml"})
@@ -81,12 +78,5 @@ def demote_reason_for_missing_kinds(lacking) -> str:
 
 
 # 網羅性の要求検知。「Xごとに Y」のような親子二段の列挙を求める依頼を検知する語彙の唯一の真実源。
-# `codex_agents_md.py`・`providers/base.py`（査読プロンプトの `coverage_required`）・`chat_service.py`（クイック時の深さ案内）が同じ集合を使う。
+# `codex_agents_md.py`・`providers/base.py`（査読プロンプトの `coverage_required`）が同じ集合を使う。
 COVERAGE_KEYWORDS = ("ごと", "すべて", "全て", "全部", "各", "それぞれ", "一覧", "漏れなく", "網羅", "全件")
-
-
-def coverage_requested(question: str) -> bool:
-    """質問文が親子二段の網羅（列挙の抜け漏れが起きやすい依頼）を求めているかの純粋な語彙判定。"""
-    if not isinstance(question, str) or not question:
-        return False
-    return any(kw in question for kw in COVERAGE_KEYWORDS)

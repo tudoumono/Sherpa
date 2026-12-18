@@ -19,9 +19,10 @@ import pytest
 from openpyxl.styles import Font, GradientFill, PatternFill
 from openpyxl.styles.colors import Color
 
-from sherpa.ingest import office_md
+from sherpa.ingest.derived import publish, sigs, refresh
 from sherpa.ingest.arms import ooxml_arm
 from sherpa.ingest.ooxml import excel
+from tests._replace_row import offline_row
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _EVAL_XLSX_DIR = _ROOT / "fixtures" / "eval" / "excel_ja" / "inputs"
@@ -541,8 +542,8 @@ def _sig_component(sig: str, key: str) -> str | None:
 
 
 def test_xlsx_extractor_version_included_in_document_and_evidence_sig():
-    assert _sig_component(office_md._current_document_ir_sig(), "xlsx") == ooxml_arm.XLSX_EXTRACTOR_VERSION
-    assert _sig_component(office_md._current_evidence_ir_sig(), "xlsx") == ooxml_arm.XLSX_EXTRACTOR_VERSION
+    assert _sig_component(sigs._current_document_ir_sig(), "xlsx") == ooxml_arm.XLSX_EXTRACTOR_VERSION
+    assert _sig_component(sigs._current_evidence_ir_sig(), "xlsx") == ooxml_arm.XLSX_EXTRACTOR_VERSION
 
 
 def test_upgrade_from_v1_signature_regenerates_v2_region_structure(tmp_path):
@@ -563,7 +564,7 @@ def test_upgrade_from_v1_signature_regenerates_v2_region_structure(tmp_path):
             ws.cell(row=r, column=c, value=f"B{r}{c}")
     wb.save(world / "a.xlsx")
 
-    office_md.build_derived(world, derived)
+    publish.build_derived(world, derived, row=offline_row("w"))
     doc_path = derived.parent / "ir" / "a.xlsx.document.json"
     evidence_path = derived.parent / "ir" / "a.xlsx.evidence.json"
     assert not doc_path.exists()
@@ -571,8 +572,8 @@ def test_upgrade_from_v1_signature_regenerates_v2_region_structure(tmp_path):
     v2_tables = [e for e in dataclasses.asdict(ooxml_arm._build_xlsx_ir(world / "a.xlsx"))["elements"] if e["type"] == "table"]
     assert len(v2_tables) == 2 and all("score" in t["source_map"] for t in v2_tables)
 
-    doc_marker = derived / office_md._DOCUMENT_IR_SIG_MARKER
-    evidence_marker = derived / office_md._EVIDENCE_IR_SIG_MARKER
+    doc_marker = derived / sigs._DOCUMENT_IR_SIG_MARKER
+    evidence_marker = derived / sigs._EVIDENCE_IR_SIG_MARKER
     current_doc_sig = doc_marker.read_text(encoding="utf-8")
     current_evidence_sig = evidence_marker.read_text(encoding="utf-8")
     xlsx_component = f"xlsx={ooxml_arm.XLSX_EXTRACTOR_VERSION}"
@@ -580,11 +581,11 @@ def test_upgrade_from_v1_signature_regenerates_v2_region_structure(tmp_path):
     doc_marker.write_text(current_doc_sig.replace(xlsx_component, "xlsx=xlsx-ooxml-v1"), encoding="utf-8")
     evidence_marker.write_text(current_evidence_sig.replace(f"{xlsx_component};", "xlsx=xlsx-ooxml-v1;"), encoding="utf-8")
     evidence_path.write_text('{"corrupted": "v1-era placeholder"}', encoding="utf-8")
-    assert office_md.document_ir_sig_drift(derived) is True and office_md.evidence_ir_sig_drift(derived) is True
+    assert sigs.document_ir_sig_drift(derived) is True and sigs.evidence_ir_sig_drift(derived) is True
 
-    assert office_md.refresh_document_ir(world, derived)["document_ir_failed"] == 0
-    assert office_md.refresh_evidence_ir(world, derived)["evidence_ir_failed"] == 0
-    assert office_md.document_ir_sig_drift(derived) is False and office_md.evidence_ir_sig_drift(derived) is False
+    assert refresh.refresh_document_ir(world, derived, row=offline_row("w"))["document_ir_failed"] == 0
+    assert refresh.refresh_evidence_ir(world, derived, row=offline_row("w"))["evidence_ir_failed"] == 0
+    assert sigs.document_ir_sig_drift(derived) is False and sigs.evidence_ir_sig_drift(derived) is False
     assert doc_marker.read_text(encoding="utf-8") == current_doc_sig
     assert evidence_marker.read_text(encoding="utf-8") == current_evidence_sig
     assert not doc_path.exists()

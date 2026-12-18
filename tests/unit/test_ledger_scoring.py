@@ -166,7 +166,7 @@ def test_version_mismatch_stops_with_the_differing_keys():
 
 def _runner_args(out: Path, retry: bool = True):
     return SimpleNamespace(out=out, pg_port=15433, neo_http_port=17475, neo_bolt_port=17688, es_port=19201,
-                           api_port=18072, timeout=1.0, retry_from=out if retry else None, only=sc.DEFAULT_RETRY)
+                           api_port=18072, mcp_port=18765, timeout=1.0, retry_from=out if retry else None, only=sc.DEFAULT_RETRY)
 
 
 def _build_runner(monkeypatch, tmp_path: Path, head: str, out: Path):
@@ -330,19 +330,19 @@ def test_summary_names_the_recorded_model_and_adds_metrics_without_new_fields():
 
 def test_metrics_tables_aggregate_reach_graph_gate_and_review():
     reach = {"body": {"recall": .5}, "referenced": {"recall": 1.0}, "claims": {"recall": 0.0}}
-    rows = [_row("plan_gate", "self", "a", 1.0, 1.0, evidence_reach=reach,
+    rows = [_row("plan_main", "self", "a", 1.0, 1.0, evidence_reach=reach,
                  graph={"impact_calls": 4, "impact_incomplete": 1, "impact_depth_truncated": 2},
                  gate={"accepted_with_graph_incomplete": True}, gate_closed_count=3,
                  review={"requests": 2, "gained_hits": 3}),
-            _row("plan_gate", "multihop", "b", .5, .5, graph={"impact_calls": 4, "impact_incomplete": 0,
+            _row("plan_main", "multihop", "b", .5, .5, graph={"impact_calls": 4, "impact_incomplete": 0,
                                                               "impact_depth_truncated": 0},
                  gate={"accepted_with_graph_incomplete": False}, gate_closed_count=1,
                  review={"requests": 1, "gained_hits": 0}, stall_count=1)]
     text = sc.metrics_markdown(rows, ("multihop", "self"))
-    assert "|plan_gate|all|2|0.750|0.750|" in text
-    assert "|plan_gate|公開|1|0.500|" in text and "|plan_gate|独自|1|1.000|" in text
-    assert "|plan_gate|self|0.500|1.000|0.000|" in text
-    assert "|plan_gate|all|0.125 (1/8)|0.250 (2/8)|2.000|1/2|3|3|1.000|" in text
+    assert "|plan_main|all|2|0.750|0.750|" in text
+    assert "|plan_main|公開|1|0.500|" in text and "|plan_main|独自|1|1.000|" in text
+    assert "|plan_main|self|0.500|1.000|0.000|" in text
+    assert "|plan_main|all|0.125 (1/8)|0.250 (2/8)|2.000|1/2|3|3|1.000|" in text
     assert text.count("|1|\n") >= 1  # 無応答の回数
 
 
@@ -356,7 +356,6 @@ def test_compare_reports_per_question_differences_and_wins_between_styles():
     assert "|plan_main|1|0.500|1.000|-0.500|—|0.000|—|" in text
     assert "|json|code|q1|1.000|0.500|0.500|0.500|0.500|0.000|" in text
     assert "|one|json|plan_main|1|0|1|" in text and "|two|json|plan_main|0|1|0|" in text
-    assert "|one|json|plan_gate|0|0|0|" in text
 
 
 def _runner_with(monkeypatch, tmp_path: Path, **args):
@@ -376,15 +375,28 @@ def _runner_with(monkeypatch, tmp_path: Path, **args):
 def test_runner_narrows_questions_and_styles_without_changing_the_fingerprint(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(ledger_eval, "fixed_checkout", lambda root, expected=None: "head")
     full = _runner_with(monkeypatch, tmp_path, out=tmp_path / "a", rep=2)
-    narrow = _runner_with(monkeypatch, tmp_path, out=tmp_path / "b", questions=("q2",), styles=("plan_main", "json"))
-    assert [q["id"] for q in narrow.questions] == ["q2"] and narrow.styles == ("plan_main", "json")
-    assert full.styles == sc.STYLES and full.fingerprint == narrow.fingerprint
+    narrow = _runner_with(monkeypatch, tmp_path, out=tmp_path / "b", questions=("q2",), styles=("plan_main",))
+    assert [q["id"] for q in narrow.questions] == ["q2"] and narrow.styles == ("plan_main",)
+    assert full.styles == ledger_eval.RUNNABLE_STYLES and full.fingerprint == narrow.fingerprint
     meta = json.loads((tmp_path / "a" / "metadata.json").read_text(encoding="utf-8"))
     assert meta["rep"] == 2 and meta["sherpa_env"]["SHERPA_ES_PORT"] == "19201"
     assert "SHERPA_ADMIN_PASSWORD" in meta["sherpa_env_secret_names"] and len(meta["sherpa_env_sha256"]) == 64
     assert meta["question_ids"] == ["code/q1", "code/q2"]  # 絞っても記録は全体
     with pytest.raises(sc.EvalError, match="未知"):
         _runner_with(monkeypatch, tmp_path, out=tmp_path / "c", questions=("nope",))
+
+
+def test_tool_settings_are_recorded_and_runs_with_other_settings_are_not_mixed(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(ledger_eval, "fixed_checkout", lambda root, expected=None: "head")
+    plain = _runner_with(monkeypatch, tmp_path, out=tmp_path / "a")
+    tuned = _runner_with(monkeypatch, tmp_path, out=tmp_path / "b", mcp_env=[("SHERPA_MCP_TOOL_DEADLINE_SEC", "2")])
+    assert tuned.fingerprint != plain.fingerprint
+    meta = json.loads((tmp_path / "b" / "metadata.json").read_text(encoding="utf-8"))
+    assert meta["mcp_env"] == {"SHERPA_MCP_TOOL_DEADLINE_SEC": "2"}
+    assert meta["sherpa_env"]["SHERPA_MCP_TOOL_DEADLINE_SEC"] == "2" and meta["sherpa_env"]["SHERPA_MCP_HTTP_PORT"] == "18765"
+    assert meta["ports"]["mcp_port"] == 18765
+    with pytest.raises(sc.EvalError, match="mcp_env"):
+        _runner_with(monkeypatch, tmp_path, out=tmp_path / "a", mcp_env=[("SHERPA_MCP_TOOL_DEADLINE_SEC", "2")])
 
 
 def test_allow_dirty_changes_the_fingerprint_and_is_checked_each_stage(monkeypatch, tmp_path: Path):
@@ -454,16 +466,13 @@ def test_stage_summary_aggregates_totals_means_loss_threads_tokens_and_review_se
     assert "見直し上限: 試行に記録が無い" in old and "反復番号の記録なし" in old
 
 
-def test_gate_dry_run_goes_to_the_server_env_and_the_fingerprint_only_when_given(monkeypatch, tmp_path: Path):
+def test_styles_that_the_product_cannot_select_are_rejected(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(ledger_eval, "fixed_checkout", lambda root, expected=None, **kw: "head")
-    plain = _runner_with(monkeypatch, tmp_path, out=tmp_path / "a")
-    dry = _runner_with(monkeypatch, tmp_path, out=tmp_path / "b", gate_dry_run=True)
-    assert "SHERPA_LEDGER_GATE_DRYRUN" not in plain.server_env("plan_gate")
-    assert dry.server_env("plan_gate")["SHERPA_LEDGER_GATE_DRYRUN"] == "1"
-    assert dry.fingerprint != plain.fingerprint
-    meta = json.loads((tmp_path / "b" / "metadata.json").read_text(encoding="utf-8"))
-    assert meta["gate_dry_run"] is True and "gate_dry_run" not in json.loads((tmp_path / "a" / "metadata.json").read_text())
-    assert meta["sherpa_env"]["SHERPA_LEDGER_GATE_DRYRUN"] == "1"
+    for bad in ("json", "no_such_style"):
+        with pytest.raises(sc.EvalError, match="回せない構成"):
+            _runner_with(monkeypatch, tmp_path, out=tmp_path / bad, styles=(bad,))
+    env = _runner_with(monkeypatch, tmp_path, out=tmp_path / "ok").server_env("plan_main")
+    assert "SHERPA_LEDGER_STYLE" not in env and "SHERPA_LEDGER_GATE_DRYRUN" not in env
 
 
 def test_end_state_never_calls_stopped_or_missing_attempts_complete():
@@ -490,9 +499,9 @@ def test_summary_aggregates_target_check_and_gate_log_and_keeps_absent_records_a
     def check(status, decision, dry, missing):
         return {"status": status, "decision": decision, "dry_run": dry, "missing_count": missing}
 
-    rows = [_row("plan_gate", "code", "q1", .5, .5, target_check=check("missing", "revert", True, 2),
+    rows = [_row("plan_main", "code", "q1", .5, .5, target_check=check("missing", "revert", True, 2),
                  gate_log=[{"decision": "revert"}, {"decision": "accept"}]),
-            _row("plan_gate", "code", "q2", .5, .5, target_check=check("ok", "accept", True, 0),
+            _row("plan_main", "code", "q2", .5, .5, target_check=check("ok", "accept", True, 0),
                  gate_log=[{"decision": "accept"}]),
             _row("json", "code", "q3", .5, .5)]
     text = sc.summary_markdown(rows, ("code",), "m")

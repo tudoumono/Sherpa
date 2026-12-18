@@ -1,0 +1,139 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT key, value FROM system_settings",
+   null
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397048644
+   ]
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM system_settings WHERE key=%s",
+   [
+    "user_agent_seed_version"
+   ]
+  ],
+  [
+   "sql",
+   "UPDATE user_settings SET agent=%s, updated_at=now() WHERE COALESCE(agent,'')='' RETURNING user_id",
+   [
+    "codex"
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO user_settings (user_id, agent, updated_at) SELECT u.uid, %s, now() FROM users u WHERE u.uid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM user_settings s WHERE s.user_id = u.uid) ON CONFLICT (user_id) DO NOTHING RETURNING user_id",
+   [
+    "codex"
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO system_settings (key, value, updated_by) VALUES (%s, %s, 'system') ON CONFLICT (key) DO NOTHING",
+   [
+    "user_agent_seed_version",
+    {
+     "$json": 1
+    }
+   ]
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    1397248577
+   ]
+  ],
+  [
+   "sql",
+   "SELECT last_hash, cnt FROM audit_chain_head WHERE singleton",
+   null
+  ],
+  [
+   "sql",
+   "INSERT INTO audit_log (actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, prev_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id, actor_user_id, action, resource_type, resource_id, detail, outcome, reason, severity, request_id, session_id, ip_hash, user_agent, before_state, after_state, created_at",
+   [
+    "system",
+    "system_settings.env_seeded",
+    "system_settings",
+    null,
+    null,
+    "success",
+    null,
+    "info",
+    null,
+    null,
+    null,
+    null,
+    null,
+    {
+     "$json": {
+      "user_agent_seeded": 3,
+      "agent": "codex"
+     }
+    },
+    null
+   ]
+  ],
+  [
+   "sql",
+   "UPDATE audit_log SET entry_hash=%s WHERE id=%s",
+   [
+    "8661b5aaefa1631d0efc9fb1a9f96e9e069e24b0ecdc9903824faefe4cf394db",
+    41
+   ]
+  ],
+  [
+   "sql",
+   "INSERT INTO audit_chain_head (singleton, last_id, last_hash, cnt, chain_start_id) VALUES (TRUE,%s,%s,%s,%s) ON CONFLICT (singleton) DO UPDATE SET last_id=EXCLUDED.last_id, last_hash=EXCLUDED.last_hash, cnt=EXCLUDED.cnt, chain_start_id=COALESCE(audit_chain_head.chain_start_id, EXCLUDED.chain_start_id)",
+   [
+    41,
+    "8661b5aaefa1631d0efc9fb1a9f96e9e069e24b0ecdc9903824faefe4cf394db",
+    1,
+    41
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [
+  [
+   "INFO",
+   "起動時シード: 頭脳が未選択の利用者 3 人へ SHERPA_AGENT の値を保存しました"
+  ]
+ ],
+ "state": {
+  "auth_startup_audited": false,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

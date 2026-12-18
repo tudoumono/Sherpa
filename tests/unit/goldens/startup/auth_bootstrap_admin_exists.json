@@ -1,0 +1,32 @@
+{
+ "calls": [
+  {
+   "ret": null
+  }
+ ],
+ "events": [
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT uid, email, display_name, role, status, must_change_password, password_hash FROM users WHERE uid=%s",
+   [
+    "admin"
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ]
+ ],
+ "logs": [],
+ "state": {
+  "auth_startup_audited": true,
+  "openai_endpoint_seed_blocked": null
+ },
+ "env_changed": []
+}

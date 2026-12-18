@@ -1,7 +1,7 @@
-"""`evidence_render.py` の key-value 直列化（`〈ヘッダ〉: 「値」`）の文字列契約。
+"""`sherpa/ingest/rag_render/` の key-value 直列化（`〈ヘッダ〉: 「値」`）の文字列契約。
 
 テンプレート箇所は決定的な文字列組み立てなので、IR のバリデーションを経由しない直接呼び出しで確かめる。
-group repack・chunk リンク・identifier overflow は `office_md.build_derived()` の実ファイル往復で確かめる。
+group repack・chunk リンク・identifier overflow は `derived.publish.build_derived()` の実ファイル往復で確かめる。
 """
 from __future__ import annotations
 
@@ -18,10 +18,11 @@ import openpyxl
 import pytest
 
 from sherpa import json_io
-from sherpa.ingest import context_ir as CIR
+from sherpa.ingest.doc_context import model, core
 from sherpa.ingest import evidence_ir as IR
-from sherpa.ingest import evidence_render as R
-from sherpa.ingest import office_md
+from sherpa.ingest.rag_render import element_piece, element_records, table_fields, table_records, excel_values, finalize, base as rag_render_base, context_labels, api, notes, coverage_records
+from sherpa.ingest.derived import arms_state, pdf_md as derived_pdf_md, publish
+from tests._replace_row import offline_row
 
 _HASH = "sha256:" + "0" * 64
 
@@ -45,18 +46,18 @@ def _element(eid, etype, value, *, visibility="visible", lifecycle="active", **e
         visibility=visibility, lifecycle=lifecycle, extension=extension)
 
 
-def _region(**kw) -> CIR.ContextRegion:
+def _region(**kw) -> model.ContextRegion:
     defaults = dict(region_id="r1", table_id="t1", sheet="明細", start_column=1, end_column=3,
                     start_row=1, end_row=1, title=None, header_row=1, header_paths=(),
                     mode="grid", confidence=1.0)
     defaults.update(kw)
-    return CIR.ContextRegion(**defaults)
+    return model.ContextRegion(**defaults)
 
 
-def _ctx(source_name="API詳細設計_顧客照会.xlsx", **kw) -> CIR.ContextIR:
+def _ctx(source_name="API詳細設計_顧客照会.xlsx", **kw) -> model.ContextIR:
     kw.setdefault("document_titles", {})
-    return CIR.ContextIR(
-        schema_version=CIR.CONTEXT_IR_SCHEMA_VERSION, analyzer_version="test",
+    return model.ContextIR(
+        schema_version=core.CONTEXT_IR_SCHEMA_VERSION, analyzer_version="test",
         source_hash=_HASH, source_name=source_name, **kw)
 
 
@@ -69,7 +70,7 @@ def _ir(file_type="xlsx", elements=None) -> IR.EvidenceIR:
 
 def _piece(element, *, doc="doc.docx", path=("見出し",), relations=(), native=True, others=()):
     elements = {e.element_id: e for e in (element, *others)}
-    return R._element_piece(element, elements, list(relations), doc, list(path),
+    return element_piece._element_piece(element, elements, list(relations), doc, list(path),
                             include_native_metadata=native)
 
 
@@ -77,16 +78,16 @@ def _non_table(long_text="あ" * 1500, **kw):
     element = IR.EvidenceElement(
         element_id="e1", type=kw.pop("etype", "paragraph"), parent_id=None, order=0, value=long_text,
         locator=IR.Locator(part="word/document.xml"), coverage_id="c1", **kw)
-    return R._non_table_records(_ir(file_type="docx", elements=[element]), _ctx(source_name="doc.docx"), {}, set())
+    return element_records._non_table_records(_ir(file_type="docx", elements=[element]), _ctx(source_name="doc.docx"), {}, set())
 
 
 # ---- _field_piece ----
 
 def test_field_piece_single_and_multi_span():
     cell = _cell("e1", "2026-09-01", row=2, column=1)
-    single = R._field_piece(cell, "納期", 0, 1, 0, 10, "2026-09-01", [])
+    single = table_fields._field_piece(cell, "納期", 0, 1, 0, 10, "2026-09-01", [])
     assert single["semantic"] == single["markdown"] == "納期: 「2026-09-01」"
-    multi = R._field_piece(_cell("e1", "長文本体", row=2, column=1), "備考", 0, 2, 0, 4, "長文本体", [])
+    multi = table_fields._field_piece(_cell("e1", "長文本体", row=2, column=1), "備考", 0, 2, 0, 4, "長文本体", [])
     assert multi["semantic"] == "備考（1/2）:\n長文本体"
 
 
@@ -96,13 +97,13 @@ def test_field_piece_single_and_multi_span():
 ])
 def test_field_piece_layout_note(note, expected):
     cell = _cell("e1", "値", row=2, column=1)
-    assert R._field_piece(cell, "項目", 0, 1, 0, 1, "値", [{"type": note}])["semantic"] == expected
+    assert table_fields._field_piece(cell, "項目", 0, 1, 0, 1, "値", [{"type": note}])["semantic"] == expected
 
 
 def test_field_piece_order_layout_before_excel_note():
     cell = _cell("e1", "45900", row=2, column=1, raw_value="45900", number_format="yyyy/mm/dd",
                  display_status="rendered", display_value="2025/09/10")
-    sem = R._field_piece(cell, "期限", 0, 1, 0, 5, "45900", [{"type": "continues"}])["semantic"]
+    sem = table_fields._field_piece(cell, "期限", 0, 1, 0, 5, "45900", [{"type": "continues"}])["semantic"]
     assert sem.startswith("期限: 「45900」")
     assert sem.index("（同じ") < sem.index("Excel原値")
 
@@ -113,7 +114,7 @@ def test_context_summary_record_three_labels():
     region = _region(start_row=1, end_row=1, header_row=3)
     cells = [_cell("h1", "No", row=1, column=1), _cell("h2", "業務名", row=3, column=1),
              _cell("h3", "備考欄", row=2, column=1)]
-    record = R._context_summary_record(_ir(elements=cells), _ctx(), region, cells, None, {})
+    record = table_records._context_summary_record(_ir(elements=cells), _ctx(), region, cells, None, {})
     texts = record["semantic_text"].splitlines()[1:]
     assert "領域見出し: 「No」" in texts
     assert "列見出し: 「業務名」" in texts
@@ -123,17 +124,17 @@ def test_context_summary_record_three_labels():
 def test_context_prefix_levels():
     region, ctx = _region(), _ctx()
     base = "出所: 原本「API詳細設計_顧客照会.xlsx」 / シート「明細」"
-    assert R._context_prefix(ctx, region, None) == base
+    assert context_labels._context_prefix(ctx, region, None) == base
 
     def record(*keys):
-        return CIR.ContextRecord(record_id="cr1", region_id="r1", row=2, keys=keys, identifiers=(),
+        return model.ContextRecord(record_id="cr1", region_id="r1", row=2, keys=keys, identifiers=(),
                                  identifier_mentions=(), confidence=1.0)
-    k1 = CIR.RecordKey(label="No", value="1", evidence_id="e1")
-    k2 = CIR.RecordKey(label="区分 > 明細番号", value="A-1", evidence_id="e2")
-    assert R._context_prefix(ctx, region, record(k1)) == base + " / No「1」"
-    assert R._context_prefix(ctx, region, record(k1, k2)) == base + " / No「1」、明細番号「A-1」"
+    k1 = model.RecordKey(label="No", value="1", evidence_id="e1")
+    k2 = model.RecordKey(label="区分 > 明細番号", value="A-1", evidence_id="e2")
+    assert context_labels._context_prefix(ctx, region, record(k1)) == base + " / No「1」"
+    assert context_labels._context_prefix(ctx, region, record(k1, k2)) == base + " / No「1」、明細番号「A-1」"
     sectioned = _region(title="明細領域", section_path=("第1章", "明細"))
-    assert R._context_prefix(ctx, sectioned, None, common_header=("共通区分",)) == (
+    assert context_labels._context_prefix(ctx, sectioned, None, common_header=("共通区分",)) == (
         base + " / 節「第1章」 / 節「明細」 / 領域「明細領域」 / 区分「共通区分」")
 
 
@@ -147,11 +148,12 @@ def test_non_table_long_text_split_keeps_prefix():
     assert "は次のとおりである" not in records[0]["semantic_text"]
 
 
-def test_non_table_long_text_split_keeps_kv_tail_on_first_chunk():
+def test_non_table_long_text_split_keeps_state_kv_on_every_chunk():
     records = _non_table(visibility="hidden", lifecycle="deleted")
     assert len(records) == 2
     assert records[0]["semantic_text"].endswith("可視性: 「hidden」 / 状態: 「deleted」")
-    assert "可視性" not in records[1]["semantic_text"]
+    # 状態行は文字の解釈を変えるので、後続の片にも付く
+    assert records[1]["semantic_text"].endswith("可視性: 「hidden」 / 状態: 「deleted」")
 
 
 def test_non_table_long_text_split_keeps_shape_fill_asset_on_first_chunk():
@@ -214,13 +216,13 @@ def test_element_piece_relation_target_name_is_not_cut():
                                    target_id="t1", evidence_ids=[], confidence=1.0)
     sem = _piece(source, relations=[relation], others=[target])["semantic"]
     assert f"この要素は対象「{long_name}」へ接続している" in sem
-    huge = "あ" * (R._RELATION_TARGET_NAME_MAX + 500)          # チャンクの上限を壊さない長さに収め、省いた字数を明記する
+    huge = "あ" * (rag_render_base._RELATION_TARGET_NAME_MAX + 500)          # チャンクの上限を壊さない長さに収め、省いた字数を明記する
     target2 = _element("t2", "shape", huge)
     relation2 = IR.EvidenceRelation(relation_id="rel2", type="connects_to", source_id="e1",
                                     target_id="t2", evidence_ids=[], confidence=1.0)
     sem2 = _piece(source, relations=[relation2], others=[target2])["semantic"]
     assert "以下 500 字は対象の要素の本文に全文あり" in sem2 and huge not in sem2
-    target3 = _element("t3", "shape", None, name="い" * (R._RELATION_TARGET_NAME_MAX + 7))
+    target3 = _element("t3", "shape", None, name="い" * (rag_render_base._RELATION_TARGET_NAME_MAX + 7))
     relation3 = IR.EvidenceRelation(relation_id="rel3", type="connects_to", source_id="e1",
                                     target_id="t3", evidence_ids=[], confidence=1.0)
     sem3 = _piece(source, relations=[relation3], others=[target3])["semantic"]
@@ -261,7 +263,7 @@ def test_element_piece_shape_fill_asset_description_is_independent_line():
 # ---- _excel_value_note ----
 
 def test_excel_value_note_all_six_fields():
-    note = R._excel_value_note({
+    note = excel_values._excel_value_note({
         "raw_value": "45900", "number_format": "yyyy/mm/dd", "display_status": "rendered",
         "display_value": "2025/09/10", "formula": "=A1+1", "display_reason": "date_serial"})
     assert note == (
@@ -270,7 +272,7 @@ def test_excel_value_note_all_six_fields():
 
 
 def test_excel_value_note_display_value_material_even_if_equal_raw():
-    note = R._excel_value_note({
+    note = excel_values._excel_value_note({
         "raw_value": "10", "number_format": "General", "display_status": "rendered",
         "display_value": "10", "formula": "=SUM(A1:A2)", "display_reason": None})
     assert "Excel表示値: 「10」" in note
@@ -294,7 +296,7 @@ def test_out_of_scope_sentences_unchanged():
         coverage_id="cov1", scope="shape", detected_kind="chart",
         locator=IR.Locator(part="ppt/slides/slide1.xml", slide=1), status="unsupported",
         content_basis="structured", reason_code="unsupported_shape", parser_id="p", detail={}))
-    assert R._coverage_notice_records(ir, "deck.pptx")[0]["semantic_text"] == (
+    assert coverage_records._coverage_notice_records(ir, "deck.pptx")[0]["semantic_text"] == (
         "原本「deck.pptx」には、chartとして検知した内容があるが、変換結果は未対応である。"
         "理由コードはunsupported_shape、原本位置は"
         '{"part":"ppt/slides/slide1.xml","slide":1}である。内容を抽出済みとは扱わない。')
@@ -313,7 +315,7 @@ def test_coverage_notice_embeds_measured_values(file_type, name, reason, detail,
         coverage_id="cov1", scope="document", detected_kind="legacy_office_binary",
         locator=IR.Locator(part="source-file", object_id="legacy-office-source"), status="failed",
         content_basis="binary_only", reason_code=reason, parser_id="p", detail=detail))
-    assert expected in R._coverage_notice_records(ir, name)[0]["semantic_text"]
+    assert expected in coverage_records._coverage_notice_records(ir, name)[0]["semantic_text"]
 
 
 def test_ai_observation_disclaimer_unchanged():
@@ -325,7 +327,7 @@ def test_ai_observation_disclaimer_unchanged():
         model_revision=None, execution_mode="batch", prompt_schema_version="v1",
         preprocessing_profile="p1", engine_profile_hash="h1", response_hash="r1",
         inputs=[], observations=[], observation_set_hash="obsset1")
-    md = R._markdown(_ir(), "a.xlsx", [], {}, observation_set)
+    md = finalize._markdown(_ir(), "a.xlsx", [], {}, observation_set)
     assert "採用AI観測Set: obsset1" in md
     assert "AI観測生成元: openai/gpt-test（batch）" in md
     assert "AI観測は原本確定値ではない。" in md
@@ -368,13 +370,13 @@ def _pdf_with(path: Path, page_size, content: str, resources_font=True):
 
 
 def _build_derived_pypdf(src: Path, der: Path) -> dict:
-    orig = office_md._pdf_backend, office_md._pdf_pages
+    orig = arms_state._pdf_backend, derived_pdf_md._pdf_pages
     try:
-        office_md._pdf_backend = lambda: "pypdf"
-        office_md._pdf_pages = lambda p: ["ダミー本文"]
-        return office_md.build_derived(src, der)
+        arms_state._pdf_backend = lambda: "pypdf"
+        derived_pdf_md._pdf_pages = lambda p: ["ダミー本文"]
+        return publish.build_derived(src, der, row=offline_row("w"))
     finally:
-        office_md._pdf_backend, office_md._pdf_pages = orig
+        arms_state._pdf_backend, derived_pdf_md._pdf_pages = orig
 
 
 def _rag_md(der: Path, rel: str) -> str:
@@ -448,7 +450,7 @@ def test_docx_non_table_paragraph_is_key_value_end_to_end():
         '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>業務フロー補足_契約</w:t></w:r></w:p>'
         "<w:p><w:r><w:t>対象システム: BETA契約管理システム</w:t></w:r></w:p>"
         "</w:body></w:document>")})
-    rep = office_md.build_derived(src, der)
+    rep = publish.build_derived(src, der, row=offline_row("w"))
     assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0
     md = _rag_md(der, "業務フロー補足_契約.docx")
     assert "出所: 原本「業務フロー補足_契約.docx」 / 文書「業務フロー補足_契約」" in md
@@ -479,7 +481,7 @@ def _build_wide_xlsx(ncols: int) -> Path:
         ws.cell(row=1, column=c, value=f"項目{c:03d}")
         ws.cell(row=2, column=c, value=f"値{c:03d}の内容テキストはグループ分割の閾値を試すために十分に長くしてある")
     wb.save(src / "big.xlsx")
-    office_md.build_derived(src, der)
+    publish.build_derived(src, der, row=offline_row("w"))
     return der
 
 
@@ -498,7 +500,7 @@ def test_group_repack_at_max_group_chars_boundary_no_data_loss(wide_der):
     assert all(f"値{c:03d}の内容" in body for c in range(1, 61))
 
     ir = IR.read_json_file(wide_der.parent / "ir" / "big.xlsx.evidence.json")
-    cell_ids = {el.element_id for el in ir.elements if el.type == "cell" and R._value_text(el.value)}
+    cell_ids = {el.element_id for el in ir.elements if el.type == "cell" and rag_render_base._value_text(el.value)}
     cited_ids = {citation["evidence_id"] for chunk in chunks for citation in chunk["citations"]}
     assert cell_ids <= cited_ids
 
@@ -529,7 +531,7 @@ def test_identifier_mentions_overflow_caps_at_limit_with_exact_value_set():
         ws.cell(row=1, column=c, value=f"項{c:03d}")
         ws.cell(row=2, column=c, value=f"A{c:03d}")
     wb.save(src / "ids.xlsx")
-    office_md.build_derived(src, der)
+    publish.build_derived(src, der, row=offline_row("w"))
 
     chunks = _read_chunks(der, "ids.xlsx")
     data_chunks = sorted((c for c in chunks if c["content_type"] != "context_summary"),
@@ -561,7 +563,7 @@ def test_xlsx_rag_chunks_omit_excel_value_breakdown_but_evidence_keeps_it():
     ws["A2"].number_format = "yyyy/mm/dd"
     ws["B2"] = "=1+2"
     wb.save(src / "v.xlsx")
-    office_md.build_derived(src, der)
+    publish.build_derived(src, der, row=offline_row("w"))
     chunks = _read_chunks(der, "v.xlsx")
     assert chunks
     for chunk in chunks:
@@ -574,14 +576,14 @@ def test_xlsx_rag_chunks_omit_excel_value_breakdown_but_evidence_keeps_it():
     assert cells and any(e.extension.get("number_format") for e in cells)
 
 
-def test_chunk_versions_are_v1alpha13():
+def test_chunk_versions_are_v1alpha16():
     chunks = _read_chunks(_build_wide_xlsx(4), "big.xlsx")
     assert chunks
     for chunk in chunks:
-        assert chunk["renderer_version"] == "evidence-rag-renderer-v1alpha13"
-        assert chunk["chunker_version"] == "evidence-rag-chunker-v1alpha13"
-    assert R.RAG_RENDERER_VERSION == "evidence-rag-renderer-v1alpha13"
-    assert R.RAG_CHUNKER_VERSION == "evidence-rag-chunker-v1alpha13"
+        assert chunk["renderer_version"] == "evidence-rag-renderer-v1alpha16"
+        assert chunk["chunker_version"] == "evidence-rag-chunker-v1alpha16"
+    assert rag_render_base.RAG_RENDERER_VERSION == "evidence-rag-renderer-v1alpha16"
+    assert rag_render_base.RAG_CHUNKER_VERSION == "evidence-rag-chunker-v1alpha16"
 
 
 def test_markdown_anchors_precede_each_chunk_and_match_chunk_ids_1to1():
@@ -598,14 +600,14 @@ def test_markdown_anchors_precede_each_chunk_and_match_chunk_ids_1to1():
 def test_render_validation_errors_catch_anchor_chunk_mismatch():
     ir = _ir(file_type="docx")
     ir.elements.append(_element("e1", "paragraph", "本文A"))
-    result = R.RenderedEvidence(
+    result = rag_render_base.RenderedEvidence(
         markdown="<!-- chunk:wrong-id -->\n本文A\n",
         chunks=[{"chunk_id": "rag-chunk:actual", "citations": [{"evidence_id": "e1"}],
                  "logical_record_id": "l1", "field_group_index": 1, "field_group_count": 1,
                  "sibling_chunk_ids": [], "source_rel_path": "doc.docx", "evidence_tier": "canonical",
                  "coverage_statuses": [], "has_unresolved_coverage": False, "needs_optional_vision": False}],
         coverage_summary={})
-    assert "rag_md_anchor_mismatch" in R.validation_errors(ir, result)
+    assert "rag_md_anchor_mismatch" in api.validation_errors(ir, result)
 
 
 # ---- 可視性・廃止表現の KV 直列化 ----
@@ -622,7 +624,7 @@ def test_render_validation_errors_catch_anchor_chunk_mismatch():
     ({"visibility_reason": "hidden_slide_inherited"}, ["可視性: 「非表示スライド内の要素」"]),
     ({"visibility_reason": "off_slide"}, ["可視性: 「スライド範囲外」"]),
     ({"visibility_reason": "occluded"}, ["可視性: 「図形に覆われている」"]),
-    ({"visibility_reason": "strike"}, ["取り消し線: 「あり」"]),
+    ({"format_state": {"strike": "whole"}}, ["取り消し線: 「あり」"]),
     ({"occluded_by": {"kind": "shape", "text": "廃止"}}, ["重なり: 「廃止」"]),
     ({"covered_by_text": {"element_id": "shape:2", "text": "廃止"}}, ["重なり: 「廃止」"]),
     ({"occluded_by": {"kind": "picture", "z_index": 3}}, []),
@@ -633,34 +635,36 @@ def test_render_validation_errors_catch_anchor_chunk_mismatch():
     ({}, []),
 ])
 def test_occlusion_kv_lines(ext, expected):
-    assert R._occlusion_kv_lines(ext) == expected
+    assert notes._occlusion_kv_lines(ext) == expected
 
 
 @pytest.mark.parametrize("value,label,ext,expected", [
     ("使用中", "状態", {"visibility_reason": "occluded_by_picture",
                        "occluded_by": {"kind": "picture", "element_id": "shape:1", "z_order": 2}},
      "可視性: 「画像に覆われている」"),
-    ("廃止予定", "状態", {"visibility_reason": "strike"}, "取り消し線: 「あり」"),
+    ("廃止予定", "状態", {"format_state": {"strike": "whole"}}, "取り消し線: 「あり」"),
     ("非表示行", "状態", {"visibility_reason": "hidden_row"}, "可視性: 「行が非表示」"),
     ("X02", "内部コード", {"visibility_reason": "hidden_column"}, "可視性: 「列が非表示」"),
 ])
 def test_field_piece_occlusion_kv(value, label, ext, expected):
-    piece = R._field_piece(_cell("e1", value, row=3, column=2, **ext), label, 0, 1, 0, len(value), value, [])
+    piece = table_fields._field_piece(_cell("e1", value, row=3, column=2, **ext), label, 0, 1, 0, len(value), value, [])
     assert expected in piece["semantic"] and expected in piece["exact"]
     assert "occluded_by_picture" not in piece["semantic"]
 
 
-def test_field_piece_occlusion_kv_only_on_first_span():
-    cell = _cell("e1", "長文", row=2, column=2, visibility_reason="strike")
-    p0 = R._field_piece(cell, "備考", 0, 2, 0, 2, "長文A", [])
-    p1 = R._field_piece(cell, "備考", 1, 2, 2, 4, "長文B", [])
-    assert "取り消し線" in p0["semantic"] and "取り消し線" not in p1["semantic"]
+def test_field_piece_occlusion_kv_on_every_span():
+    cell = _cell("e1", "長文", row=2, column=2, format_state={"strike": "whole"})
+    p0 = table_fields._field_piece(cell, "備考", 0, 2, 0, 2, "長文A", [])
+    p1 = table_fields._field_piece(cell, "備考", 1, 2, 2, 4, "長文B", [])
+    for piece in (p0, p1):
+        assert piece["semantic"].endswith("\n取り消し線: 「あり」")
+        assert piece["exact"].endswith("\n取り消し線: 「あり」")
 
 
 @pytest.mark.parametrize("etype,value,ext,doc,path,expected", [
     ("hidden_text", "内部メモ", {"visibility": "hidden", "visibility_reason": "hidden_run"},
      "doc.docx", "見出し", "可視性: 「非表示文字」"),
-    ("strike_text", "旧料金プラン", {"visibility_reason": "strike"}, "doc.docx", "見出し", "取り消し線: 「あり」"),
+    ("strike_text", "旧料金プラン", {"format_state": {"strike": "whole"}}, "doc.docx", "見出し", "取り消し線: 「あり」"),
     ("shape", "旧料金体系: 月額1000円", {"covered_by_text": {"element_id": "shape:2", "text": "廃止"}},
      "deck.pptx", "スライド2", "重なり: 「廃止」"),
     ("shape", "旧仕様メモ", {"visibility": "hidden", "visibility_reason": "off_slide"},

@@ -52,7 +52,7 @@ def test_usage_export_days_and_from_to_conflict_is_422():
 
 def test_usage_export_zip_excludes_content_but_includes_conversation_and_message_ids():
     """本文・題名・参照資料・台帳の id 一覧はどのファイルにも出さない。turns.csv には会話番号・
-    回答番号が入り、agents.csv/tools.csv も対応する下調べ役・ツールの行を持つ。"""
+    回答番号が入り、tools.csv も対応するツールの行を持つ。古い記録の子（下調べ役）の行は出さない。"""
     if not _try_init():
         pytest.skip("DB down")
     sfx = _sfx()
@@ -108,7 +108,7 @@ def test_usage_export_zip_excludes_content_but_includes_conversation_and_message
     assert "README.txt" in names
     assert "summary.json" in names
     assert "turns.csv" in names
-    assert "agents.csv" in names
+    assert "agents.csv" not in names
     assert "tools.csv" in names
     assert "aux_calls.csv" in names
     assert "daily.csv" in names
@@ -128,11 +128,9 @@ def test_usage_export_zip_excludes_content_but_includes_conversation_and_message
     assert str(msg_id) in turns_csv
     assert "completed" in turns_csv          # 終了理由（閉じた語彙）はそのまま出る
 
-    agents_csv = zf.read("agents.csv").decode("utf-8-sig")
-    assert "本体" in agents_csv and "下調べ役1" in agents_csv
 
     tools_csv = zf.read("tools.csv").decode("utf-8-sig")
-    assert "ripgrep_search" in tools_csv
+    assert "ripgrep_search" in tools_csv and "下調べ役" not in tools_csv
 
     activity_txt = zf.read(f"activity/{cid}.txt").decode("utf-8-sig")
     assert f"会話 {cid}" in activity_txt
