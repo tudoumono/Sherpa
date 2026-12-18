@@ -1,74 +1,91 @@
 # Slouch
 
-<p align="center"><img src="assets/logo-banner.png" alt="Slouch — AI knowledge search across documents and code" width="420"></p>
-
-Slouch は、社内の設計書・仕様書・Office 資料・COBOL/JCL/コピーブックといった業務ドキュメントを対象に、
-**チャットで検索・影響範囲の調査・トラブルシュートができる Agentic RAG 基盤**です。
-資料フォルダを登録すると、全文検索とナレッジグラフが構築され、根拠（出典）つきの回答が返ります。
-
-## できること
-
-- **チャットで調べる**: 「消費税率を変えると何に影響する？」のような自然文の質問に、根拠つきで回答します。
-- **影響範囲分析**: 変更が波及するソース・データ項目・関連文書を、依存関係をたどって漏れなく洗い出します。
-- **フォルダ＝そのまま取り込み**: 登録したフォルダ構造がそのまま検索・分析の範囲になります（コピー・変換の手間なし・更新や削除も自動で反映）。
-- **閉域ネットワーク対応**: インターネットに出られない環境向けの一括導入キットを用意しています。
-- **共有と監査**: 会話の共有は招待制・閲覧専用・期限つき。操作は改ざん検知つきの監査ログに残ります。
-
-## 画面
-
-<p>
-  <img src="docs/manual/images/10-chat-overview.png" alt="チャット画面（左=会話履歴／中央=回答／右=思考の流れ）" width="32%">
-  <img src="docs/manual/images/10-chat-impact-card.png" alt="影響分析の回答カード（内訳と対象一覧）" width="32%">
-  <img src="docs/manual/images/20-ingest-status.png" alt="取り込み状況画面（フォルダツリーと状態）" width="32%">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/slouch-logo-stacked-clear-dark.svg">
+    <img src="web/slouch-logo-stacked-clear.svg" width="180" alt="Slouch">
+  </picture>
 </p>
 
-## 全体像
+Slouch は、社内の設計書とソースコードを横断して、システムの仕様や変更の影響をチャットで調べるアプリです。回答から出典を開き、原本で確かめられます。
 
-<p align="center"><img src="assets/architecture-overview.png" alt="Slouch アーキテクチャ全体図（Web UI・FastAPI・Agent/検索レンズ・取り込み・Elasticsearch/Neo4j/PostgreSQL・クラウド/ローカルAI）" width="800"></p>
+[初めて使う](#初めて使う) · [導入と更新](#導入と更新) · [製品マニュアル](docs/manual/README.md) · [変更履歴](CHANGELOG.md)
 
-## 動作環境
+> [!IMPORTANT]
+> **0.19.8 系から 0.20.0 へ更新する方へ**
+> 旧環境の上に展開しないでください。利用者や会話を引き継ぐ場合は、[データを残して版を上げる手順](docs/manual/42-データを残して版を上げる.md)から始めます。
 
-- WSL2 または Linux
-- Docker Engine / Docker Compose
-- Python 3.12
-- PostgreSQL / Elasticsearch / Neo4j（Docker で起動、アプリ本体はホスト直で動作）
+## チャットで調べる
 
-## クイックスタート
+たとえば「消費税率を変えたい。影響は？」と聞くと、関連する処理や資料をたどり、変更の影響を受けるプログラムや帳票を調べられます。右側には調査の進み具合、回答の下には出典が表示されます。
 
-```bash
-git clone <このリポジトリのURL>
-cd Sherpa
-make bootstrap   # 初回準備（.env 作成・作業ディレクトリ用意）
-make start       # 依存インストール・ストア起動・アプリ起動
+![税率変更の影響を調べた例。中央に関連するプログラムと帳票、右に調査の進み具合が表示されている](assets/readme-chat.png)
+
+### こんな質問に使えます
+
+| 調べたいこと | 質問の例 |
+| --- | --- |
+| 現在の仕様 | 請求金額はどこで丸めている？　設計書と実装は一致している？ |
+| 影響範囲 | この共通部品を呼んでいるバッチと、その起動元のジョブは？ |
+| 開発の期ごとの差分 | 二次開発から三次開発で何が変わった？　前の期から引き継いだ処理は？ |
+| 障害の切り分け | 夜間バッチが異常終了した。どの入力ファイルと終了条件を確認すればいい？ |
+
+同じシステム内で開発の期を分けている場合は、前の期から引き継いだファイルと、後の期で差し替えたファイルを合わせて調べられます。後の期にファイルがないだけでは、廃止とは限りません。削除の判断は変更一覧と原本でも確認してください。
+
+## 初めて使う
+
+1. **管理者が資料を登録します。** 「資料」で資料フォルダを登録し、取り込みの完了を確認します。ファイルを追加・変更した後は「今すぐ更新」で検索用の索引とファイル間の関係を更新します。
+2. **利用者が調べる範囲を選びます。** 新しい会話は「未選択」で始まります。共有資料を使うには「全体」または対象のフォルダを選びます。
+3. **質問して、根拠を確認します。** 調べる深さを選んで質問します。回答に挙がった資料は出典から開けます。会話を共有するときは、閲覧者と有効期限を指定できます。
+
+| 資料の登録と更新 | チャットでの範囲選択 |
+| --- | --- |
+| [![取り込みの状態と今すぐ更新ボタン](assets/readme-ingest.png)](assets/readme-ingest.png) | [![未選択から全体またはフォルダを指定する画面](assets/readme-scope.png)](assets/readme-scope.png) |
+
+画面例は 0.20.0 の画面に架空のデータを表示したものです。画像をクリックすると拡大できます。
+
+## 資料の取り込みと回答の仕組み
+
+```mermaid
+flowchart LR
+    folder[共有の資料フォルダ] --> ingest[取り込み]
+    ingest --> es[全文検索・意味検索<br/>Elasticsearch]
+    ingest --> graph[ファイル間の関係<br/>Neo4j]
+    chat[チャット] --> app[Slouch]
+    app --> db[会話・設定<br/>PostgreSQL]
+    app --> codex[Codex による調査]
+    codex --> es
+    codex --> graph
+    codex --> read[許可された原本の検索・読み取り]
+    codex --> answer[回答と出典]
 ```
 
-起動したらブラウザで <http://127.0.0.1:8000/ui/chat.html> を開きます。初回ログインの手順・パスワード変更・
-LAN 公開・常駐運用など詳しい手順は [製品マニュアル](docs/manual/README.md) を参照してください。
+- **共有資料**には、Office 文書、PDF、COBOL、JCL、コピーブックなどを使えます。検索サービスが使えないときも、範囲内の原本を直接調べられます。
+- **個人ファイル**は個人の作業領域で扱います。共有資料の検索索引やグラフには登録しません。
+- **AI の接続先**は回答と埋め込みで別々に設定できます。たとえば、回答に Azure OpenAI、意味検索用の埋め込みに Ollama を利用できます。
 
-停止は `make stop`、状態確認は `make status` です。
+## 導入と更新
 
-## パッケージでの導入・更新（本番・閉域）
+| 目的 | 手順 |
+| --- | --- |
+| 初めて導入する、閉域環境に導入する | [事前確認とフルパッケージの導入](INSTALL.md) |
+| 0.19.8 系のデータを残して更新する | [旧環境の控え・複製・照合・切り戻し](docs/manual/42-データを残して版を上げる.md) |
+| 新しい環境を作って資料を取り込み直す | [運用の手引き](docs/manual/41-運用Runbook.md) |
 
-配布パッケージ（`sherpa-<版>-<full|app>-<短いコミットハッシュ>.tar.gz`）は、初回導入も更新も同じ手順です。
-初回導入はフルのパッケージだけです（`<作業フォルダ>`・`<圧縮ファイル名>` は環境の値に読み替えてください）。
+### ソースから試す場合
+
+Linux または WSL2 で Python 3.12 と Docker Engine・Docker Compose を用意します。アプリはホスト側で起動し、PostgreSQL、Elasticsearch、Neo4j はコンテナで動作します。
+
+新規に取得したリポジトリのルートで実行します。
 
 ```bash
-cd <作業フォルダ>
-sha256sum -c <圧縮ファイル名>.sha256      # macOS は shasum -a 256 -c。失敗したら展開しない
-tar xzf <圧縮ファイル名>                   # Sherpa/ ができる（更新では上書きされる）
-cd Sherpa && ./install.sh 2>&1 | tee ~/install-sherpa.log
-make check-ports && make start            # 更新のときは、最初に make stop
+make bootstrap
+make start
 ```
 
-`.env`・`data/`・`.venv`・`tools/` の実行物はパッケージに入っていないので、上書き展開で消えません。`Sherpa/` の中のパッケージの
-ファイルは更新のたびに置き換わります（編集しないでください）。手順の全文は `INSTALL.md`（パッケージにも入っています）、
-元に戻す手順・systemd での常駐・閉域の資材の作り方は [運用マニュアル](docs/manual/40-運用.md)・
-[閉域向け配布資材キット](docs/manual/offline-kit.md) を参照してください。
+[チャットを開く](http://127.0.0.1:8000/ui/chat.html) · [初回ログインと共有](docs/manual/12-使い方-ログイン共有個人ファイル.md) · [AI と検索の設定](docs/manual/25-設定リファレンス.md)
 
-## ドキュメント
-
-- **[製品マニュアル](docs/manual/README.md)** — 使い方・管理・運用の手順（利用者・管理者・運用担当向け）
-- **[設計ドキュメント](docs/README.md)** — アーキテクチャ・データモデル・設計判断（開発者向け）
+稼働状況は `make status` で確認し、停止するときは `make stop` を実行します。開発者向けの資料は[設計ドキュメント](docs/README.md)にあります。
 
 ## ライセンス
 
@@ -78,7 +95,7 @@ make check-ports && make start            # 更新のときは、最初に make 
 - 業務・商用での利用、第三者への提供・再配布（組織内の別のプロジェクトへの提供を含む）、SaaS としての提供には、著作権者の書面による許諾が必要です。
 - 許諾の無い再配布・公開はできません。許諾を受けて改変した場合は、なるべくその内容を著作権者へ提供してください（義務ではありません）。
 
-詳細は [LICENSE](LICENSE) を参照してください。第三者ソフトウェアのライセンスは `NOTICE` と `licenses/` にあります。
+詳細は [LICENSE](LICENSE) を参照してください。同梱している部品の表記は [OCR](docker/ocr/NOTICE.md)、[フォント](web/licenses/Solway-OFL.txt)、[Swagger UI](web/vendor/swagger-ui.NOTICE.txt) を参照してください。
 
 ### 許諾の問い合わせ
 
