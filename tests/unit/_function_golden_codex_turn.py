@@ -479,6 +479,11 @@ def compact_launch(rec: dict, norm: Norm) -> dict:
             for a in (norm.text(x).replace(cwd, "<cwd>") for x in rec["argv"])]
     prompt = norm.text(rec["prompt"])
     config = norm.text(rec["config"]) if rec["config"] is not None else None
+    if config:
+        # 独立した拒否2行は実パスの辞書順で並ぶ。パスを置き換えた後の順も固定する。
+        corpus = '"<repo>/fixtures/corpus/v1" = "deny"'
+        venv = '"<venv>" = "deny"'
+        config = config.replace(f"{corpus}\n{venv}\n", f"{venv}\n{corpus}\n")
     agents = norm.text(rec["agents_md"]) if rec["agents_md"] is not None else None
     return {"argv": shlex.join(argv), "prompt": _short(digest(prompt)), "prompt_tail": prompt[-60:],
             "cwd": cwd, "codex_home": norm.text(rec["codex_home"]) if rec["codex_home"] else None,
