@@ -411,6 +411,7 @@ def test_gather_seam_intercepted_by_codex_provider(monkeypatch):
     def _no_popen(*_a, **_k):
         raise AssertionError("subprocess.Popen に到達（退行時の実 CLI 起動を封じるガード）")
 
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/codex" if name == "codex" else None)
     monkeypatch.setattr(subprocess, "Popen", _no_popen)
 
     def fake_gather(ctx, **_kw):

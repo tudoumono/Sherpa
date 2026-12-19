@@ -43,6 +43,12 @@ jobs:
           python-version: '3.12'
           cache: pip
 
+      - name: Install ripgrep
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ripgrep
+          rg --version
+
       - name: Install dependencies
         run: pip install -c constraints.txt -r requirements.txt -r requirements-dev.txt   # 版は constraints.txt に固定（ruff の規則が CI だけ新しくならないように）
 

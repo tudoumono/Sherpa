@@ -255,7 +255,7 @@ def _marp(tmp: Path, mode: str | None):
     if mode is None:
         return lambda: None
     exe = tmp / "bin" / "marp"
-    exe.write_text(f"#!{sys.executable} -I -S\n" + _MARP.replace("__MODE__", mode), encoding="utf-8")
+    exe.write_text(f"#!{sys.executable} -IS\n" + _MARP.replace("__MODE__", mode), encoding="utf-8")
     exe.chmod(0o755)
     return lambda: str(exe)
 

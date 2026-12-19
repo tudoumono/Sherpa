@@ -29,7 +29,10 @@ def stub_es_index(monkeypatch, index) -> None:
     """`index_world` の形の偽物 `index` で、ES の作り直し（`index_world`）と窓の前の作り直し（`build_index`）を差し替える。
     `build_index` は `index` の結果をそのまま返し、付け替えを待つ索引は作らない。
     """
-    from sherpa.es import build
+    from sherpa.es import base, build
+
+    # 部分更新の事前確認でも実際の ES には接続しない。
+    monkeypatch.setattr(base, "available", lambda: False)
 
     monkeypatch.setattr(build, "index_world", index)
     monkeypatch.setattr(build, "build_index",

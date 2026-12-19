@@ -123,7 +123,7 @@ os._exit(step.get("exit", 0))
 def _shared_bin(broken: bool) -> Path:
     """偽の codex の置き場（中身ごとに 1 つ・プロセスをまたいで使い回す）。手順と記録は起動した場所の上の `plan.json` から引く。
     守ること: ケースごとに新しい実行ファイルを書かない（macOS では新しいファイルの最初の起動が遅い）。"""
-    shebang = "#!/nonexistent/sherpa-golden-python\n" if broken else f"#!{sys.executable} -I -S\n"
+    shebang = "#!/nonexistent/sherpa-golden-python\n" if broken else f"#!{sys.executable} -IS\n"
     body = shebang + _SCRIPT.replace("__READ_CONTEXT__", _mcp_window_fake.READ_CONTEXT)
     tag = hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
     bin_dir = Path(tempfile.gettempdir()) / f"sherpa-golden-codex-{tag}"

@@ -343,6 +343,7 @@ def world(spec: dict):
     import psycopg
 
     from sherpa import llm, required_tools, store
+    from sherpa.providers.codex import sandbox
 
     w = World(spec)
     patches = _Patches()
@@ -366,6 +367,8 @@ def world(spec: dict):
         patches.set(urllib.request, "urlopen", w.urlopen)
         patches.set(llm, "_NO_REDIRECT_OPENER", _FakeOpener(w, "opener"))
         patches.set(llm, "_NO_REDIRECT_NO_PROXY_OPENER", _FakeOpener(w, "opener_no_proxy"))
+        # 期待値には macOS での Codex のリンク探索も含む。
+        patches.set(sandbox, "sys", types.SimpleNamespace(**{**vars(sys), "platform": "darwin"}))
         patches.set(shutil, "which", w.which)
         patches.set(subprocess, "run", w.run)
         patches.set(http.client, "HTTPConnection", w.http_connection)

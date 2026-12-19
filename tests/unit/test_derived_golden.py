@@ -5,6 +5,9 @@
 """
 from __future__ import annotations
 
+import json
+import sys
+
 import pytest
 
 import _derived_golden as dg
@@ -16,6 +19,12 @@ def _assert_matches(name, got):
     expected = dg.read_golden(name)
     if dg.digest(got) == dg.digest(expected):
         return
+    # Linux の PDFium で位置情報が異なる2冊は、派生8ファイルを一組で照合する。
+    if sys.platform == "linux" and "files" in expected:
+        variants = json.loads((dg.GOLDEN_DIR / "pdf-linux.sha256").read_text(encoding="utf-8"))
+        files = {key: variants.get(value, value) for key, value in expected["files"].items()}
+        if dg.digest(got) == dg.digest({**expected, "files": files}):
+            return
     pytest.fail(f"{name}: 出力が期待値と違う（sha256 {dg.digest(expected)[:12]} -> {dg.digest(got)[:12]}）\n"
                 + "\n".join(dg.diff_rows(expected, got)))
 

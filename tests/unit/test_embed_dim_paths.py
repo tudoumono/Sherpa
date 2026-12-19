@@ -303,6 +303,8 @@ def test_needs_reindex_is_not_prompted_by_unmeasurable_dim(monkeypatch):
 def test_replace_document_stops_when_vector_index_and_dim_unmeasurable(monkeypatch, tmp_path):
     _no_network(monkeypatch)
     monkeypatch.setattr(base, "available", lambda: True)
+    monkeypatch.setattr(doc_replace.es_publish, "drop_stale_physicals", lambda *a, **kw: True)
+    monkeypatch.setattr(indices, "_alias_targets", lambda w: [])
     monkeypatch.setattr(indices, "count", lambda w: 3)
     monkeypatch.setattr(indices, "_index_meta", lambda w, idx=None: {**_meta(), "content_sig": "s"})
     row = offline_row("w")

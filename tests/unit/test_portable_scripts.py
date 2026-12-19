@@ -25,7 +25,7 @@ def nognu_path(tmp_path_factory) -> str:
     bindir = tmp_path_factory.mktemp("nognu")
     for d in ("/usr/bin", "/bin"):
         for p in pathlib.Path(d).glob("*"):
-            if p.name not in GNU_ONLY and not (bindir / p.name).exists():
+            if p.name not in GNU_ONLY and not os.path.lexists(bindir / p.name):
                 (bindir / p.name).symlink_to(p)
     return str(bindir)
 
