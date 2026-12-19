@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from urllib.parse import unquote
 
+import pytest
 from mock_api import install_api_mocks
 
 # 1x1 透明 PNG（配信画像の実体は API 側で検証済み。ここでは manual.js が <img> を正しく
@@ -53,8 +54,6 @@ def test_manual_page_renders_screenshots(page, web_base_url):
     from playwright.sync_api import expect
 
     _install_manual_mocks(page)
-    # #chat（10-使い方-チャットで調べる.md）は画像を含む章。既定の #start（00-製品概要.md）は
-    # 図を持たないため、画像描画の確認には画像がある章を明示して開く。
     page.goto(f"{web_base_url}/manual.html#chat")
 
     imgs = page.locator(".manual-doc img")
@@ -106,7 +105,7 @@ def test_manual_search_filters_by_manifest_metadata(page, web_base_url):
 
     manifest = json.loads((_DOCS_MANUAL / "manifest.json").read_text(encoding="utf-8"))
     total = len(manifest["chapters"])
-    assert page.locator(".manual-nav a").count() == total
+    assert page.locator(".manual-nav a[data-doc]").count() == total
 
     page.fill("#doc-search", "監査ログ")
     expect(page.locator("#manual-filter-result")).to_be_visible()
@@ -219,3 +218,107 @@ def test_manual_cross_chapter_md_link_rewritten_to_anchor(page, web_base_url):
 
     expect(page.locator("#doc-title")).to_have_text("範囲とAIの切り替え")
     expect(page.locator(".manual-nav a.on")).to_have_attribute("data-doc", "scope")
+
+
+def test_manual_locate_then_enlarge(page, web_base_url):
+    """全体図と部分図は一緒に拡大でき、狭い画面で操作箇所が横に隠れない。"""
+    from playwright.sync_api import expect
+
+    _install_manual_mocks(page)
+    page.goto(f"{web_base_url}/manual.html#start")
+    pair = page.locator("details.manual-pair").filter(has=page.locator('img[src$="/00-task.png"]'))
+    summary = pair.locator("summary")
+    images = summary.locator("img")
+    expect(images).to_have_count(2)
+    assert images.first.get_attribute("src").endswith("/00-task-view.png")
+    summary.focus()
+    summary.press("Enter")
+    expect(pair).to_have_attribute("open", "")
+    summary.press("Enter")
+    expect(pair).not_to_have_attribute("open", "")
+    page.set_viewport_size({"width": 390, "height": 800})
+    assert images.first.bounding_box()["y"] < images.last.bounding_box()["y"]
+    summary.click()
+    assert summary.evaluate("el => el.getBoundingClientRect().right <= window.innerWidth")
+
+
+def test_manual_copy_only_code_and_select_on_denial(page, web_base_url):
+    """再クリック時もボタン文言・末尾改行を含めず、拒否時は本文だけを選択する。"""
+    from playwright.sync_api import expect
+
+    _install_manual_mocks(page)
+    page.add_init_script("""Object.defineProperty(navigator, 'clipboard', {
+      value: {writeText: async value => {
+        if (window.denyCopy) throw Error('denied');
+        (window.copied ||= []).push(value);
+      }}
+    })""")
+    page.goto(f"{web_base_url}/manual.html#operations")
+    button = page.locator("#manual-doc .manual-copy").first
+    button.click()
+    expect(button).to_have_text("コピー済み")
+    button.click()
+    assert page.evaluate("window.copied") == ["make status", "make status"]
+    page.evaluate("window.denyCopy = true")
+    button.click()
+    expect(button).to_contain_text("選択済み")
+    assert page.evaluate("window.getSelection().toString()") == "make status"
+
+
+def test_manual_section_links_reopen_and_restore_after_search(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_manual_mocks(page)
+    page.goto(f"{web_base_url}/manual.html#scope")
+    menu = page.locator(".manual-sections")
+    extra = menu.get_by_text("追加の機能を使う", exact=True)
+    expect(extra).to_have_attribute("data-number", "11.1.1")
+    extra.click()
+    expect(page.locator("#manual-doc h3").first).to_have_attribute("data-number", "11.1.1")
+    menu.get_by_text("共有資料の範囲を選ぶ", exact=True).click()
+    expect(extra).to_be_hidden()
+    expect(menu.get_by_text("フォルダが見つからないとき")).to_be_visible()
+    heading = page.locator("#manual-doc h2", has_text="共有資料の範囲を選ぶ")
+    expect(heading).to_be_in_viewport()
+    url = page.url
+    assert "#scope--" in url
+    page.reload()
+    expect(heading).to_be_in_viewport()
+    menu.get_by_text("Web 検索を使う", exact=True).click()
+    expect(page.locator("#manual-doc h2", has_text="Web 検索を使う")).to_be_in_viewport()
+    page.go_back()
+    expect(heading).to_be_in_viewport()
+    page.fill("#doc-search", "監査ログ")
+    expect(menu).to_have_count(0)
+    page.fill("#doc-search", "")
+    expect(menu.locator("[aria-current]")).to_have_text("共有資料の範囲を選ぶ")
+    page.locator("a[data-doc='register']").click()
+    expect(menu).to_have_attribute("data-chapter", "register")
+    expect(menu.get_by_text("Web 検索を使う", exact=True)).to_have_count(0)
+
+
+@pytest.mark.parametrize("scroll_away", [False, True])
+def test_same_chapter_jump_waits_for_delayed_image(page, web_base_url, scroll_away):
+    from playwright.sync_api import expect
+
+    _install_manual_mocks(page)
+    page.route("**/manual-images/**", lambda route: pending.append(route))
+    pending = []
+    page.goto(f"{web_base_url}/manual.html#scope", wait_until="domcontentloaded")
+    page.add_style_tag(content=".manual-main {overflow-anchor:none}")
+    page.locator(".manual-sections").get_by_text("共有資料の範囲を選ぶ", exact=True).click()
+    heading = page.locator("#manual-doc h2", has_text="共有資料の範囲を選ぶ")
+    expect(heading).to_be_in_viewport()
+    count = page.locator("#manual-doc img").count()
+    assert pending
+    if scroll_away:
+        page.locator(".manual-main").evaluate("el => el.scrollTop = 0")
+    for route in pending:
+        route.fulfill(content_type="image/png", body=_PNG_1x1)
+    assert len(pending) == count
+    page.wait_for_function("Array.from(document.images).every(img => img.complete)")
+    page.evaluate("() => Promise.all([...document.images].map(img => img.decode()))")
+    if scroll_away:
+        assert page.locator(".manual-main").evaluate("el => el.scrollTop") == 0
+    else:
+        expect(heading).to_be_in_viewport()

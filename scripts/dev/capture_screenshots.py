@@ -38,6 +38,7 @@ E2E_DIR = ROOT / "tests" / "e2e"
 
 # e2e テスト基盤（モック API・デモデータ）をそのまま import して使う（テストコードは変更しない）。
 sys.path.insert(0, str(E2E_DIR))
+from manual_steps import capture_step, steps  # noqa: E402
 from mock_api import install_api_mocks  # noqa: E402
 
 DEFAULT_PORT = 8901
@@ -170,6 +171,8 @@ class Scene:
     mock_kwargs: dict = field(default_factory=dict)
     routes: Callable | None = None               # 追加の page.route（install_api_mocks の後に登録）
     is_chat: bool = False                         # チャット系（3 カラム幅を固定）
+    focus: str | None = None
+    frame_size: tuple[int, int] = DEFAULT_VIEWPORT
     settle_ms: int = 300                          # 撮影前の追加待ち
     skip: str | None = None                       # 非空なら SKIP（理由を出力）
 
@@ -245,6 +248,7 @@ def _scene_admin_settings(page):
 
 
 SCENES: list[Scene] = [
+    *steps(Scene),
     # --- 10. 使い方：チャットで調べる ---
     Scene("10-chat-overview", "chat.html",
           "チャットを開き→共有資料の全体を選択→影響を質問。左=履歴/中央=回答/右=思考の流れの全体像",
@@ -328,6 +332,7 @@ def _capture_scene(browser, base_url: str, scene: Scene) -> None:
         page.on("pageerror", lambda exc: page_errors.append(str(exc)))
 
         install_api_mocks(page, **scene.mock_kwargs)
+        page.set_default_timeout(5000)
         if scene.is_chat:
             routes_methods(page)
         if scene.routes:
@@ -345,7 +350,9 @@ def _capture_scene(browser, base_url: str, scene: Scene) -> None:
             raise RuntimeError("ページ内 JS エラー: " + " / ".join(page_errors))
 
         out = OUT_DIR / f"{scene.name}.png"
-        if scene.crop:
+        if scene.focus:
+            capture_step(page, scene, out)
+        elif scene.crop:
             page.locator(scene.crop).last.screenshot(path=str(out))
         else:
             page.screenshot(path=str(out), full_page=False)

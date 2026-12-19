@@ -21,8 +21,9 @@ function textOf(ch) {
 }
 
 function currentId() {
-  const id = decodeURIComponent((location.hash || '').replace(/^#/, ''));
-  return byId[id] ? id : 'start';
+  const id = location.hash.slice(1);
+  const chapter = id.split('--')[0];
+  return Object.hasOwn(byId, chapter) ? chapter : 'start';
 }
 
 // ===== サニタイズ =====
@@ -132,22 +133,40 @@ function sanitizeHtml(html) {
 }
 
 function addCodeCopyButtons(root) {
-  root.querySelectorAll('pre').forEach((pre) => {
+  const labels = {sh:'シェル', bash:'Bash', powershell:'PowerShell', python:'Python',
+    json:'JSON', ini:'設定ファイル', cron:'cron', text:'表示例'};
+  root.querySelectorAll('pre > code').forEach((code) => {
+    const pre = code.parentElement;
+    const bar = document.createElement('div');
+    bar.className = 'manual-codebar';
+    const lang = code.className.replace(/^language-/, '');
+    bar.textContent = Object.hasOwn(labels, lang) ? labels[lang] : '記入例';
     const btn = document.createElement('button');
     btn.className = 'manual-copy';
     btn.type = 'button';
     btn.textContent = 'コピー';
+    btn.setAttribute('aria-live', 'polite');
+    let timer;
     btn.addEventListener('click', async () => {
+      clearTimeout(timer);
+      // 末尾の改行で端末に貼り付けた瞬間に実行されないようにする。
+      const value = code.textContent.replace(/[\r\n]+$/, '');
       try {
-        await navigator.clipboard.writeText(pre.innerText.replace(/\s*コピー$/, ''));
+        await navigator.clipboard.writeText(value);
         btn.textContent = 'コピー済み';
-        setTimeout(() => { btn.textContent = 'コピー'; }, 1200);
-      } catch (_) {
-        btn.textContent = '失敗';
-        setTimeout(() => { btn.textContent = 'コピー'; }, 1200);
+      } catch {
+        const selection = window.getSelection();
+        const range = document.createRange();
+        code.textContent = value;
+        range.selectNodeContents(code);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        btn.textContent = '選択済み · Ctrl+C / ⌘C';
       }
+      timer = setTimeout(() => { btn.textContent = 'コピー'; }, 2600);
     });
-    pre.appendChild(btn);
+    bar.append(btn);
+    pre.before(bar);
   });
 }
 
@@ -168,6 +187,10 @@ function renderNav(filter = '') {
     )).join('')}</div>`;
   }).join('');
   highlightNav(currentId());
+  const article = document.getElementById('manual-doc');
+  if (!q && article.dataset.chapter === currentId()) {
+    sectionMenu(nav, article, currentId(), location.hash.slice(1));
+  }
 }
 
 function highlightNav(id) {
@@ -185,11 +208,130 @@ async function fetchMd(file) {
   return text;
 }
 
+// 同じ操作の全体図と部分図をまとめる。単独の図と旧版の手順書はそのまま表示する。
+function pairScreenshots(article) {
+  for (const view of article.querySelectorAll('p > img[src$="-view.png"]')) {
+    const detail = view.nextElementSibling;
+    const row = view.parentElement;
+    if (row.children.length !== 2 || row.textContent.trim() || detail?.tagName !== 'IMG' ||
+        detail.src !== view.src.replace(/-view\.png$/, '.png')) continue;
+    const pair = document.createElement('details');
+    pair.className = 'manual-pair';
+    const summary = document.createElement('summary');
+    for (const [label, image] of [['① 画面全体', view], ['② 操作する場所', detail]]) {
+      const panel = document.createElement('span');
+      panel.append(label, image);
+      summary.append(panel);
+    }
+    pair.append(summary);
+    row.replaceWith(pair);
+  }
+}
+
+// 開いた章の見出しを左の目次にも表示する。配布用HTMLでも同じ見出しを使う。
+function sectionMenu(nav, article, chapter, selected) {
+  const link = Array.from(nav.querySelectorAll('a[data-doc]')).find(a => a.dataset.doc === chapter);
+  const headings = Array.from(article.querySelectorAll('h2,h3,h4'));
+  const base = article.dataset.numberPrefix;
+  const counters = [];
+  for (const [i, h] of headings.entries()) {
+    h.id = chapter + '--' + (i + 1);
+    if (h.dataset.number) continue;
+    const level = Number(h.tagName.slice(1)) - 2;
+    counters.length = level + 1;
+    const prefix = h.textContent.match(/^(\d+)\.\s+/);
+    if (prefix && h.firstChild?.nodeType === Node.TEXT_NODE) {
+      counters[level] = Number(prefix[1]);
+      h.firstChild.textContent = h.firstChild.textContent.slice(prefix[0].length);
+    } else {
+      counters[level] = (counters[level] ?? (base === '42' && !i ? -1 : 0)) + 1;
+    }
+    h.dataset.number = [base, ...counters].join('.');
+    const label = document.createElement('span');
+    label.className = 'heading-text';
+    label.append(...h.childNodes);
+    h.append(label);
+  }
+  const target = headings.find(h => h.id === selected);
+  const previous = nav.querySelector('.manual-sections');
+  const keep = previous?.dataset.chapter === chapter && link;
+  if (!keep) previous?.remove();
+  if (!link || !headings.length) return target;
+  const menu = keep ? previous : document.createElement('details');
+  if (!keep) {
+    menu.className = 'manual-sections';
+    menu.dataset.chapter = chapter;
+    menu.open = true;
+    const title = document.createElement('summary');
+    title.textContent = 'この章の目次';
+    menu.append(title);
+    for (const [i, h] of headings.entries()) {
+      const sub = document.createElement('a');
+      sub.href = '#' + h.id;
+      sub.className = 'level-' + h.tagName.toLowerCase();
+      sub.textContent = h.textContent.trim();
+      sub.dataset.number = h.dataset.number;
+      if (h.tagName === 'H2') {
+        const next = headings[i + 1];
+        if (next && next.tagName !== 'H2') sub.dataset.children = 'true';
+      }
+      menu.append(sub);
+    }
+    link.after(menu);
+  }
+  const group = (target || headings[0]).dataset.number.split('.').slice(0, 2).join('.');
+  for (const a of menu.querySelectorAll('a')) {
+    const number = a.dataset.number;
+    if (a.dataset.children) a.setAttribute('aria-expanded', String(number === group));
+    a.hidden = !a.classList.contains('level-h2') && !number.startsWith(group + '.');
+    if (target && a.hash === '#' + target.id) {
+      a.setAttribute('aria-current', 'location');
+      menu.open = true;
+    } else a.removeAttribute('aria-current');
+  }
+  const active = menu.querySelector('[aria-current]') || link;
+  const side = nav.closest('.manual-side') || nav;
+  if (side.scrollHeight > side.clientHeight) {
+    const rect = active.getBoundingClientRect(), bounds = side.getBoundingClientRect();
+    if (rect.top < bounds.top || rect.bottom > bounds.bottom) side.scrollTop += rect.top - bounds.top - 60;
+  }
+  return target;
+}
+
+function positionChapter(ch, article) {
+  const nav = document.getElementById('manual-nav');
+  const target = sectionMenu(nav, article, ch.id, location.hash.slice(1));
+  const anchor = target || (ch.anchor && Array.from(article.querySelectorAll('h1,h2,h3'))
+    .find(h => h.textContent.trim() === ch.anchor));
+  if (anchor) anchor.scrollIntoView({block: 'start'});
+  else document.querySelector('.manual-main').scrollTop = 0;
+}
+
+async function positionAfterLoad(ch, article, version) {
+  positionChapter(ch, article);
+  if (location.hash.includes('--') || ch.anchor) {
+    // 読み進めた位置を、遅れて届いた画像で巻き戻さない。
+    const main = article.closest('.manual-main');
+    const start = main.scrollTop, pageTop = window.scrollY;
+    await Promise.allSettled(Array.from(article.querySelectorAll('img'), img => img.decode()));
+    if (version === renderVersion && main.scrollTop === start && window.scrollY === pageTop) {
+      positionChapter(ch, article);
+    }
+  }
+}
+
+let renderVersion = 0;
 async function renderDoc(id) {
+  const version = ++renderVersion;
   const ch = byId[id] || byId.start;
   document.getElementById('doc-title').textContent = ch.title;
   document.getElementById('doc-summary').textContent = ch.summary;
   const article = document.getElementById('manual-doc');
+  if (article.dataset.chapter === ch.id) {
+    return positionAfterLoad(ch, article, version);
+  }
+  delete article.dataset.chapter;
+  document.querySelector('.manual-sections')?.remove();
   const tagsHtml = `<div class="manual-tags">${(ch.tags || []).map((t) => `<span>${esc(t)}</span>`).join('')}</div>`;
   article.innerHTML = `${tagsHtml}<p class="manual-loading">読み込み中...</p>`;
   highlightNav(ch.id);
@@ -197,17 +339,17 @@ async function renderDoc(id) {
 
   try {
     const raw = await fetchMd(ch.file);
+    if (version !== renderVersion) return;
     const html = sanitizeHtml(window.marked.parse(raw));
     article.innerHTML = tagsHtml + html;
+    pairScreenshots(article);
     addCodeCopyButtons(article);
 
-    if (main) main.scrollTop = 0;
-    if (ch.anchor) {
-      const heading = Array.from(article.querySelectorAll('h1, h2, h3'))
-        .find((h) => h.textContent.trim() === ch.anchor);
-      if (heading) heading.scrollIntoView({ block: 'start' });
-    }
+    article.dataset.chapter = ch.id;
+    article.dataset.numberPrefix = ch.file.split('-')[0];
+    await positionAfterLoad(ch, article, version);
   } catch (err) {
+    if (version !== renderVersion) return;
     article.innerHTML = `${tagsHtml}<p class="manual-error">このページを読み込めませんでした。時間をおいて再度お試しください。</p>`;
     if (main) main.scrollTop = 0;
   }
@@ -224,6 +366,10 @@ async function init() {
 
   document.getElementById('doc-search').addEventListener('input', (e) => {
     renderNav(e.target.value);
+  });
+  document.getElementById('manual-nav').addEventListener('click', (event) => {
+    const link = event.target.closest('a');
+    if (link && link.hash === location.hash) renderDoc(currentId());
   });
   window.addEventListener('hashchange', () => renderDoc(currentId()));
 
