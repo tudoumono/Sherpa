@@ -645,6 +645,7 @@ def test_sync_stays_on_unchanged_path_when_signature_matches(monkeypatch, tmp_pa
                         lambda w: world_graph.applied_marks_sig(wd, "wtest", build_marks.load("wtest")))
     run_calls = []
     monkeypatch.setattr(full_run, "run", lambda w, reflect=True: run_calls.append(w) or {})
-    res = change_sync.sync("wtest")
+    from tests._ingest_stubs import sync_offline
+    res = sync_offline("wtest")
     assert run_calls == []
     assert res == {"world": "wtest", "changed": False, "status": "unchanged", "ledger": 0}

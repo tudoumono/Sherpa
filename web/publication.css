@@ -1,0 +1,22 @@
+#tabarea > .tabs {flex-wrap:wrap}
+.publication {font-size:var(--text-body); color:var(--ink); overflow-wrap:anywhere}
+.publication h2,.publication h3 {font-size:1em; margin:0}
+.publication section,.publication .pub-row {margin:14px 0}
+.publication .pub-row {display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+.publication .pub-row h2 {margin-right:auto}
+.publication p,.publication details {line-height:1.65; margin:10px 0}
+.publication .pub-scroll {overflow:auto; max-height:65vh}
+.publication table {width:100%; min-width:490px; border-collapse:collapse; table-layout:fixed}
+.publication td,.publication th {padding:8px 12px; border-bottom:1px solid var(--border); text-align:left; vertical-align:middle; white-space:normal}
+.publication th:first-child {width:24%}
+.publication thead th {position:sticky; top:0; background:var(--surface); z-index:1}
+.publication .pub-live {font-weight:700; color:var(--accent-ink)}
+.publication .pub-warning {padding:10px; border-left:3px solid var(--warn); background:var(--surface)}
+.publication pre {max-height:260px; overflow:auto; white-space:pre-wrap; font:inherit}
+.publication summary {cursor:pointer}
+.publication input,.publication select {padding:7px; font:inherit; border-radius:5px; color:inherit; background:var(--surface); border:1px solid var(--control-border); max-width:100%}
+.publication a {color:var(--accent-ink)}
+.publication button:disabled {opacity:.55; cursor:not-allowed}
+.publication .pub-comparison {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:16px}
+.publication .pub-comparison article {padding:14px; border:1px solid var(--border); border-radius:var(--radius)}
+.publication .pub-hit {padding:8px 0; border-bottom:1px solid var(--border); white-space:pre-wrap}

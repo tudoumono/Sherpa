@@ -36,17 +36,12 @@ CASES: dict[str, dict] = {
         "env": {"SHERPA_ENV": "production", "SHERPA_AUTH_DISABLED": "1"},
         "db": [[USER_BY_UID_SQL, [dict(_ADMIN_ROW, password_hash="x")]]],
         "calls": [_fn("_auth_bootstrap_on_startup")]},
-    # ── 個人キーの一括削除
-    "purge_keys_allowed": {"db": [settings({"personal_api_keys_allowed": True})],
-                           "calls": [_fn("_purge_personal_keys_if_disabled_on_startup")]},
-    "purge_keys_removed": {"db": [settings({}), ["UPDATE user_settings SET openai_api_key=NULL",
-                                                 [{"user_id": "u-alpha"}, {"user_id": "u-beta"}]]],
-                           "calls": [_fn("_purge_personal_keys_if_disabled_on_startup")]},
-    "purge_keys_nothing": {"db": [settings({"personal_api_keys_allowed": False})],
-                           "calls": [_fn("_purge_personal_keys_if_disabled_on_startup")]},
+    # ── 旧個人キーは件数だけを確認する
+    **{name: {"db": [["SELECT count(*) AS n FROM user_settings", rows]],
+              "calls": [_fn("_purge_personal_keys_if_disabled_on_startup")]}
+       for name, rows in (("purge_keys_allowed", [{"n": 1}]), ("purge_keys_removed", [{"n": 2}]),
+                          ("purge_keys_nothing", [{"n": 0}]), ("purge_keys_update_fails", {"raise": "op"}))},
     "purge_keys_db_down": {"db": "down", "calls": [_fn("_purge_personal_keys_if_disabled_on_startup")]},
-    "purge_keys_update_fails": {"db": [settings({}), ["UPDATE user_settings", {"raise": "op"}]],
-                                "calls": [_fn("_purge_personal_keys_if_disabled_on_startup")]},
     # ── fixtures への到達
     "under_fixtures_values": {
         "dirs": ["fixtures/corpus/w1", "plain/w2"], "symlinks": {"alias": "$BASE/fixtures/corpus"},

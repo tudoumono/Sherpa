@@ -32,6 +32,7 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "get_world", lambda world_id: None)
     monkeypatch.setattr(store, "get_world_root", lambda world_id: None)
     monkeypatch.setattr(period_compare, "_CACHE", {})
+    monkeypatch.setattr(store, "get_world_status_row", lambda world: None)
     return name
 
 

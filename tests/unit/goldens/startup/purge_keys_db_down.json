@@ -12,7 +12,7 @@
  "logs": [
   [
    "WARNING",
-   "起動時の個人キー一括削除に失敗しました（DB 不達の可能性）: database unavailable (fake)"
+   "個人 API キーの保有件数を確認できません"
   ]
  ],
  "state": {

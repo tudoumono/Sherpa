@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-import logging
 import os
 import stat as stat_mod
 from pathlib import Path
@@ -43,7 +42,8 @@ def derived_dir(world_id: str) -> Path:
     """資料フォルダの派生領域ルート（READ-ONLY のソースには書かない）。配下: `md/`（人間用）／`rag/`（RAG 正本＋証跡）／`ir/`（中間表現）／`semantic/`（ES 埋め込みキャッシュ）。削除時はこの木ごと消す。"""
     v = os.environ.get("SHERPA_DERIVED_DIR")
     base = Path(v) if v else _repo_root() / "data" / "derived"
-    return base / world_id
+    from .publication.binding import secondary
+    return base / ".publication-b" / world_id if secondary(world_id) else base / world_id
 
 
 _DERIVED_LAYERS = ("md", "rag", "ir")
@@ -64,6 +64,9 @@ def reading_staged_derived(world_id: str):
 
 
 def _derived_layer(world_id: str, layer: str) -> Path:
+    from .publication.sources import available
+    if not available(world_id):
+        return derived_dir(world_id) / ".unavailable" / layer
     d = derived_dir(world_id) / layer
     if world_id in _staged_derived.get():
         from .ingest.derived_swap import _STAGING_SUFFIX
@@ -133,7 +136,8 @@ def archives_dir(world_id: str) -> Path:
     """zip/tar(.gz)/tgz の展開先（`derived_dir` の兄弟 `archives/`）。原本（登録ディレクトリ）には書かない。
     木の構成がそのまま doc_id（`<アーカイブの相対パス>/<中のパス>`）になる（`scope_infer.safe_files(..., also=archives_dir(world_id))` で列挙に合流する）。
     """
-    return derived_dir(world_id) / "archives"
+    from .publication.sources import available
+    return derived_dir(world_id) / ("archives" if available(world_id) else ".unavailable/archives")
 
 
 def archives_work_dir(world_id: str) -> Path:
@@ -266,6 +270,9 @@ def observation_removal_target(world_id: str) -> Path | None:
 
 def observation_tree_dir(world_id: str) -> Path | None:
     """公開した OCR の grep 用の平文の木（`{observation_dir}/ocr-text`）。無ければ None。"""
+    from .publication.sources import available
+    if not available(world_id):
+        return None
     from .ingest import ocr_text
 
     try:
@@ -348,7 +355,8 @@ def observation_dir(
         validate_observation_registered_sources(*extra_roots)
     elif source_root is not None:
         validate_observation_source_separation(source_root)
-    return base / world_id
+    from .publication.binding import secondary
+    return base / ".publication-b" / world_id if secondary(world_id) else base / world_id
 
 
 # ---- 解決済み root の request-scope pin（TOCTOU 対策）----
@@ -677,7 +685,7 @@ def register(world_id: str, root_path: str, label=None, storage_mode="external_r
         try:
             store.upsert_world(world_id, root_path, label=label, storage_mode=storage_mode)
         except psycopg.errors.UniqueViolation:  # 同一 root を同時に別 world_id で新規登録した競合
-            raise WorldConflict(f"その参照元は既に別 world に登録済みです（同時登録の競合）")
+            raise WorldConflict("その参照元は既に別 world に登録済みです（同時登録の競合）")
         registered_ok = False
         try:
             # `_run_locked` の失敗（`failed` の返却・途中の例外）はどちらも `finally` の cleanup 後に伝播させる（registry 行だけが残る孤児状態を作らない）
@@ -695,66 +703,6 @@ def register(world_id: str, root_path: str, label=None, storage_mode="external_r
                 wipe.compensate_failed_register(world_id, run_id, reflect=reflect)
 
 
-def _finalize_pending_run(run_id, world_id: str, pending: dict, *, status: str | None = None,
-                          extraction_snapshot: dict | None = None) -> dict:
-    """`runs.full_run._run_locked(..., finalize=False)` の保留分（`_pending_finalize`）を使って、受付 run の確定を一度だけ行う（`rebind` の最終結末が判明してからまとめて書く）。
-    `status`／`extraction_snapshot` を渡すと保留分のその値だけ上書きする。他フィールドは保留分のまま温存する（Graph 件数等を NULL で消さない）。
-    """
-    from . import store, webhooks
-    st = status if status is not None else pending.get("status", "failed")
-    snap = extraction_snapshot if extraction_snapshot is not None else pending.get("extraction_snapshot")
-    if pending.get("confirm_sig") is not None:
-        from .ingest import replace_guard
-        drop = replace_guard.final_check(replace_guard.row_for_run(world_id, run_id)) if st.startswith("auto_published") else None
-        rec = store.finish_ingest_run_and_confirm_world(
-            run_id, world_id, status=st, extraction_snapshot=snap,
-            published_snapshot=pending.get("published_snapshot"),
-            source_doc_ids=pending.get("source_doc_ids"),
-            sig=pending["confirm_sig"], manifest=pending.get("confirm_manifest"),
-            doc_count=pending.get("confirm_doc_count"), scan_report=pending.get("confirm_scan_report"),
-            resolve_sig=pending.get("confirm_resolve_sig"), drop=drop,
-            **({"failed_docs": pending["failed_docs"]} if pending.get("failed_docs") is not None else {}))
-        if pending.get("failed_docs") is not None:
-            from .ingest.runs import failed_list
-            failed_list._write_failed_docs_marker(world_id)
-    else:
-        rec = store.finish_ingest_run(
-            run_id, status=st, extraction_snapshot=snap,
-            published_snapshot=pending.get("published_snapshot"),
-            source_doc_ids=pending.get("source_doc_ids"))
-    # rebind の内部多段は terminal 化がここ 1 回だけなので、通知もここ 1 点に集約する
-    try:
-        # `source_doc_ids` の空リスト（0 件・既知）と None（未算出）を区別する
-        ids = pending.get("source_doc_ids")
-        doc_count = len(ids) if ids is not None else None
-        webhooks.notify_run_terminal(world_id, run_id, "rebind", st, doc_count=doc_count)
-    except Exception:
-        logging.getLogger(__name__).warning(
-            "Webhook 通知の起動に失敗しました（rebind 自体は継続）: world_id=%s", world_id, exc_info=True)
-    return rec
-
-
-_REBIND_PENDING_FALLBACK = {
-    "status": "failed", "extraction_snapshot": {}, "published_snapshot": None,
-    "source_doc_ids": None, "confirm_sig": None, "confirm_manifest": None,
-    "confirm_doc_count": None, "confirm_scan_report": None}
-
-
-def _select_rebind_pending(recovery_pending: dict | None, attempt_pending: dict | None) -> dict:
-    """rebind 失敗確定に使う保留分（`_pending_finalize`）を選ぶ。新 root 試行・旧 root 復旧のどちらが Graph へ反映済みか（`published_snapshot is not None`）を最優先する。
-    優先順位: ① 復旧が反映済みなら復旧 ② 復旧が未反映で新 root 試行が反映済みなら新 root 試行 ③ どちらも未反映なら復旧 ④ 復旧の情報が無ければ新 root 試行 ⑤ どちらも無ければ最小限のフォールバック。
-    """
-    if recovery_pending is not None and recovery_pending.get("published_snapshot") is not None:
-        return recovery_pending
-    if attempt_pending is not None and attempt_pending.get("published_snapshot") is not None:
-        return attempt_pending
-    if recovery_pending is not None:
-        return recovery_pending
-    if attempt_pending is not None:
-        return attempt_pending
-    return dict(_REBIND_PENDING_FALLBACK)
-
-
 DERIVED_BACKUP_KEY = "derived_backup"   # 行の `old_things` に、付け替えが脇へ退避した旧派生の置き場を控えるキー
 
 
@@ -766,14 +714,6 @@ def _set_aside_derived(der, backup, *, row) -> None:
     replace_rows.note_old(row, row.world, DERIVED_BACKUP_KEY, [str(backup)])
     shutil.rmtree(backup, ignore_errors=True)
     os.replace(der, backup)
-
-
-def _renumber_for_recovery(world_id: str, run_id) -> None:
-    """付け替えが失敗して旧 root から作り直す前に、失敗した試行の番号・原本の確定を捨てて、新しい番号で始め直す。"""
-    from .ingest import replace_guard
-    from .store import replace_rows
-    with replace_guard.held_row(world_id, run_id) as row:
-        replace_rows.renumber(row)
 
 
 def drop_set_aside_derived(row) -> None:
@@ -800,7 +740,7 @@ def rebind(world_id: str, new_root: str, label=None, reflect=True, run_id=None, 
     `run_id`: 呼び出し元が受付時に確保済みの `ingest_runs` 行。新 root 試行・旧 root 復旧はどちらも `_run_locked` を `finalize=False` で呼び、受付 run の terminal 化はこの関数の最後で 1 回だけ行う。
     rebind 失敗時は採用した内部段の snapshot を残し、status を `failed`、reason を `rebind_failed_rolled_back`（bind 復元＋旧 root 再構築が成功）または `rebind_rollback_failed`（それ以外）にする。`on_run_id` は確保された run_id が判明した時点で呼ばれるコールバック。
     """
-    from . import store
+    from . import store, world_rebind
     from .ingest import replace_guard; from .ingest.runs import full_run
     from .store.worlds import rebind_bind_invalidate_sig  # 内部専用・facade に re-export しない
     with store.world_lock(world_id), store.world_swap_lock(world_id):
@@ -813,7 +753,6 @@ def rebind(world_id: str, new_root: str, label=None, reflect=True, run_id=None, 
         # 新 root へのバインドと `last_sig`／`last_doc_count` の無効化を同一 tx で確定する（label None は既存保持）。`storage_mode` は既存値を引き継ぐ
         rebind_bind_invalidate_sig(world_id, new_root, label=label,
                                    storage_mode=old.get("storage_mode"))
-        import os as _os
         import shutil
         der = derived_dir(world_id)
         # 退避先は `.` 始まり（`valid_world` が False＝自動リコンサイルの対象外。rebind 中に旧派生バックアップを孤児削除させない）
@@ -840,65 +779,17 @@ def rebind(world_id: str, new_root: str, label=None, reflect=True, run_id=None, 
             # 復元側の二次例外で元例外を握りつぶさない
             if attempt_pending is None:
                 attempt_pending = getattr(e, "_sherpa_ingest_run_pending", None)
-            bind_restored = False
-            try:
-                store.restore_bind_invalidate_sig(
-                    world_id, old["root_path"],
-                    label=old.get("label"), storage_mode=old.get("storage_mode"))
-                bind_restored = True
-            except Exception:
-                pass
-            # ② ③ は bind が旧へ戻った時だけ行う（bind 未復元で旧派生を戻すと新 root に旧派生が混入する）
-            recovery_pending = None
-            recovery_ok = False
-            if bind_restored:
-                if backup is not None:
-                    try:
-                        shutil.rmtree(der, ignore_errors=True)  # 途中まで作った新派生を捨てる
-                        _os.replace(backup, der)  # 旧派生を完全復元
-                    except Exception:
-                        pass
-                try:
-                    _renumber_for_recovery(world_id, run_id)
-                    # 旧 root から即時再構築（Neo4j を旧へ戻す）。署名の確定／無効化は `_run_locked` 内部が行う（戻り値の sig 系は参照しない）
-                    res2 = full_run._run_locked(world_id, reflect=reflect,
-                                              created_by="admin",
-                                              run_id=run_id, on_run_id=on_run_id, finalize=not defer_finalize,
-                                              op="rebind")
-                    # 全文検索の索引を作り直せなかった復旧は「戻せた」と扱わない。
-                    recovery_ok = res2["status"] != "failed" and not any(
-                        str(f.get("reason") or "").startswith("es_index_failed")
-                        for f in res2.get("flags") or [] if isinstance(f, dict))
-                    if defer_finalize:
-                        recovery_pending = res2.get("_pending_finalize")
-                except Exception as e2:
-                    if defer_finalize:
-                        recovery_pending = getattr(e2, "_sherpa_ingest_run_pending", None)
-            e._sherpa_rebind_restored = bool(bind_restored and recovery_ok)  # 呼び出し側が失敗文を復元の成否で分ける
-            # 受付 run の終端確定は復旧結果が判明した後に 1 回だけ行う。採用した内部段の snapshot を残して status だけ `failed` にし、reason で復元の成否を区別する
+            restored, recovery_pending = world_rebind.restore_previous_world(
+                world_id, old, der, backup, reflect=reflect, run_id=run_id, on_run_id=on_run_id)
+            e._sherpa_rebind_restored = restored
             if defer_finalize:
-                reason = ("rebind_failed_rolled_back" if (bind_restored and recovery_ok)
-                         else "rebind_rollback_failed")
-                pending = _select_rebind_pending(recovery_pending, attempt_pending)
-                snap = dict(pending.get("extraction_snapshot") or {})
-                snap["flags"] = list(snap.get("flags", [])) + [
-                    {"doc": None, "action": "blocked", "reason": reason}]
-                try:
-                    _finalize_pending_run(run_id, world_id, pending, status="failed",
-                                          extraction_snapshot=snap)
-                    e._sherpa_ingest_run_recorded = True
-                    from .ingest import scan_pdf_ocr_status
-                    scan_pdf_ocr_status.settle(world_id)
-                except Exception:
-                    logging.getLogger(__name__).warning(
-                        "rebind 失敗の run 記録に失敗しました（best-effort）: world_id=%s",
-                        world_id, exc_info=True)
+                world_rebind.record_failure(world_id, run_id, e, recovery_pending, attempt_pending)
             raise
         if backup is not None:  # 成功＝退避した旧派生を破棄
             shutil.rmtree(backup, ignore_errors=True)
         # 署名の確定は `_run_locked` 内部が済ませている（ここで上書きしない）
         if defer_finalize:
-            res["run"] = _finalize_pending_run(run_id, world_id, res["_pending_finalize"])
+            res["run"] = world_rebind.finalize_pending_run(run_id, world_id, res["_pending_finalize"])
             from .ingest import scan_pdf_ocr_status
             scan_pdf_ocr_status.settle(world_id)   # 失敗の一覧の置き換えが済んだ後に、スキャン PDF の OCR の状態を反映する
         return res

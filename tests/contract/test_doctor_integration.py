@@ -18,6 +18,8 @@ import shutil; from scripts.doctor_parts import cloud_probe, consumption, ollama
 from sherpa import agent_constructs, health
 from sherpa.ingest import graph_extract
 
+from _fake_bin import write_fake
+
 ROOT = Path(__file__).resolve().parents[2]
 DOCTOR_SH = ROOT / "scripts" / "doctor.sh"
 _SEEDED = {"key": "openai_endpoint_seed_version", "value": 1}
@@ -192,7 +194,7 @@ def test_run_all_agent_resolution_failure_is_reported_on_own_items(monkeypatch):
         assert by_id[cid].detail == consumption._AGENT_RESOLUTION_FAILED_DETAIL
 
 
-def test_run_all_personal_keys_neither_ng_nor_probed(monkeypatch):
+def test_run_all_retired_personal_keys_require_migration_without_probe(monkeypatch):
     _agent_from_settings(monkeypatch, "openai")
     _no_send(monkeypatch)
     _env(monkeypatch, settings=_kv(cloud_provider="openai", personal_api_keys_allowed=True,
@@ -200,9 +202,9 @@ def test_run_all_personal_keys_neither_ng_nor_probed(monkeypatch):
          users=[{"agent": "openai", "codex_model_provider": None, "ollama_url": None, "search_helper": "",
                  "has_openai_key": True}])
     by_id = _run(probe_cloud=True)
-    assert by_id["selected_provider_key"].status == "ok" and "1" in by_id["selected_provider_key"].detail
+    assert by_id["selected_provider_key"].status == "ng" and "旧個人キー" in by_id["selected_provider_key"].detail
     assert by_id["llm_openai"].status == "skip" and "個人キー" in by_id["llm_openai"].detail
-    assert not any(r.status == "ng" for r in by_id.values())
+    assert {r.id for r in by_id.values() if r.status == "ng"} == {"selected_provider_key"}
 
 
 @pytest.mark.parametrize("msg", [
@@ -350,8 +352,7 @@ def _sh_env(tmp_path, **extra):
 
 def _fake_runner(tmp_path, body):
     p = tmp_path / "fake_python_runner.sh"
-    p.write_text("#!/usr/bin/env bash\n" + body + "\n", encoding="utf-8")
-    p.chmod(0o755)
+    write_fake(p, "#!/usr/bin/env bash\n" + body + "\n")
     return p
 
 

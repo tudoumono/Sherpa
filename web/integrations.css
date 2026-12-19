@@ -1,0 +1,24 @@
+#integration-body [hidden],#integration-body[hidden]{display:none}
+.directions{display:flex;gap:16px;border-bottom:1px solid var(--border);margin:0 0 20px}
+.directions button{border:0;background:none;color:var(--ink-2);padding:12px 10px;font:inherit;font-weight:600;cursor:pointer;border-bottom:3px solid transparent}
+.directions button[aria-pressed=true]{border-color:var(--accent-ink);color:var(--accent-ink)}
+#integration-body .card{padding:0 22px 20px;margin-bottom:18px;font-size:14px;line-height:1.7}
+#integration-body .card-head{margin:0 -22px 14px;padding:14px 22px;display:flex;align-items:center;gap:12px;font-size:17px}
+.card-head button{margin-left:auto;font-size:14px}
+#integration-body p{margin:10px 0}
+.endpoint,.download-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.endpoint{margin:14px 0;background:var(--surface-2);padding:10px 14px;border-radius:8px}
+#integration-body ol{padding-left:22px;line-height:2}
+#integration-body details{border-top:1px solid var(--border);margin-top:18px;padding-top:12px}
+#integration-body summary{cursor:pointer;color:var(--accent-ink);font-weight:600}
+#integration-body .hint,.optional{font-size:13px;color:var(--ink-3)}
+#ext-keys-list,#hooks{overflow:auto}
+#integration-body .ek-table{width:100%;font-size:13px}
+#integration-body .ek-table th{white-space:nowrap;background:var(--surface-2)}
+#integration-body .ek-table td{overflow-wrap:anywhere}
+.events,.route{display:grid;grid-template-columns:160px 1fr;gap:10px}
+.events dt{font-weight:600}
+.events dd{margin:0}
+.route{grid-template-columns:minmax(0,45%) 1fr;border-bottom:1px solid var(--border);padding:6px 0}
+#hooks{white-space:pre-line}
+.route,.endpoint{overflow-wrap:anywhere}

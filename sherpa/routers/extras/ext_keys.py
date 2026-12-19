@@ -9,8 +9,9 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, StrictInt, field_validator
 
 from sherpa import store, webhooks, worlds
-from sherpa.ext import audit, auth, request_id
 from sherpa.api_models import api_keys
+from sherpa.ext import audit, auth, request_id
+from sherpa.store import key_policy
 
 from . import base
 
@@ -44,6 +45,7 @@ def _validate_client_op_id_format(v: str) -> str:
 
 class ExtKeyCreateReq(BaseModel):
     """外部連携 API キーの発行リクエスト（/ext/v1・admin のみ）。"""
+    permissions: list[key_policy.Permission] = Field(min_length=1, max_length=4)
     label: str = Field(min_length=1, max_length=100)
     # world スコープ（オプトイン）。未指定/null＝全 world 許可、空リスト＝どの world にもアクセスできないキー。形式検証はここ、実在検証は `ext_key_create` 側。
     allowed_worlds: list[str] | None = None
@@ -73,6 +75,7 @@ class ExtKeyCreateReq(BaseModel):
 
 class ExtSelfKeyCreateReq(BaseModel):
     """利用者本人による外部連携 API キー発行のリクエスト。`system_settings.user_api_keys_allowed` が true のときのみ受理される。"""
+    permissions: list[key_policy.Permission] = Field(min_length=1, max_length=4)
     label: str = Field(min_length=1, max_length=100)
     # 本人がアクセスできる範囲の部分集合に強制する（`_enforce_self_world_scope` が `worlds.accessible_world_ids` で検証）。ここでは形式検証のみ（`ExtKeyCreateReq` と同型）。
     allowed_worlds: list[str] | None = None
@@ -152,7 +155,7 @@ _EXT_ADMIN_RESPONSES = {
 
 def _key_created_out(row: dict, plain: str) -> dict:
     """発行直後のレスポンス（プレーンキーを含み、このレスポンスでのみ返す）。admin 発行・利用者自己発行で共通の形。`webhook_secret` もここでのみ平文で返す（`webhook_url` 未指定なら両方 null）。"""
-    return {"ok": True, "id": row["id"], "key": plain, "key_prefix": row["key_prefix"],
+    return {"ok": True, "id": row["id"], "permissions": row["permissions"], "key": plain, "key_prefix": row["key_prefix"],
             "label": row["label"], "created_at": str(row["created_at"]),
             "allowed_worlds": row.get("allowed_worlds"),
             "expires_at": str(row["expires_at"]) if row.get("expires_at") else None,
@@ -160,12 +163,21 @@ def _key_created_out(row: dict, plain: str) -> dict:
             "webhook_url": row.get("webhook_url"), "webhook_secret": row.get("webhook_secret")}
 
 
-def _key_list_out(rows: list, call_counts: dict) -> dict:
+def _key_list_out(rows: list, call_counts: dict, uid: str, *, admin=False) -> dict:
     """キー一覧のレスポンス（プレーンキーは含めない）。admin 全件一覧・利用者本人一覧で共通の形。
     `client_op_id` は発行操作の相関トークン（秘密ではない・参照用）。`webhook` は Webhook 登録の有無のみ、`webhook_host` は宛先の host:port までで、path/query・`webhook_secret` は返さない。
     """
-    return {"keys": [{**{k: r[k] for k in
-                          ("id", "key_prefix", "label", "created_by", "revoked_by", "allowed_worlds",
+    cap = store.get_system_settings().get(key_policy.PERMISSIONS) or []
+    now = datetime.now(timezone.utc)
+
+    def can_rotate(r):
+        return (r["created_by"] == uid and r["owner_uid"] == (None if admin else uid)
+                and r["permissions"] is not None and not r["revoked_at"]
+                and (not r["expires_at"] or r["expires_at"] > now))
+
+    return {"user_api_keys_permissions": cap,
+            "keys": [{"can_rotate": can_rotate(r), **{k: r[k] for k in
+                          ("id", "key_prefix", "label", "created_by", "display_name", "revision", "permissions", "revoked_by", "allowed_worlds",
                            "daily_quota", "owner_uid", "client_op_id")},
                       "created_at": str(r["created_at"]),
                       "revoked_at": str(r["revoked_at"]) if r["revoked_at"] else None,
@@ -199,7 +211,7 @@ def ext_key_create(req: ExtKeyCreateReq, request: Request,
     u = base._require_admin(base._current_user(request))
     pending = audit.start_audit(request, u["uid"], "ext_api.key_created", "api_key")
     # 検証前に積む（`req.label`/`req.allowed_worlds` は正規化済みの値）。422/503 で失敗しても、何を発行しようとしたかが監査に残る。
-    pending["detail"].update({"label": req.label, "allowed_worlds": req.allowed_worlds,
+    pending["detail"].update({"permissions": req.permissions, "label": req.label, "allowed_worlds": req.allowed_worlds,
                               "expires_at": req.expires_at, "daily_quota": req.daily_quota,
                               "webhook": bool(req.webhook_url)})
     _validate_allowed_worlds_or_error(req.allowed_worlds)
@@ -213,6 +225,7 @@ def ext_key_create(req: ExtKeyCreateReq, request: Request,
         row = store.insert_api_key(auth._hash_key(plain), plain[:12], req.label, u["uid"],
                                    allowed_worlds=req.allowed_worlds, expires_at=expires_at,
                                    daily_quota=req.daily_quota, client_op_id=req.client_op_id,
+                                   permissions=sorted(set(req.permissions)),
                                    webhook_url=req.webhook_url, webhook_secret=webhook_secret)
     except store.ClientOpIdConflictError as e:
         pending["reason"] = "client_op_id_conflict"
@@ -239,7 +252,7 @@ def ext_key_list(request: Request, x_request_id: str | None = request_id._XReque
     rows = store.list_api_keys()
     pending["detail"]["result_count"] = len(rows)
     call_counts = store.count_ext_api_calls_by_key([r["id"] for r in rows])
-    return _key_list_out(rows, call_counts)
+    return _key_list_out(rows, call_counts, u["uid"], admin=True)
 
 
 @base.extras_router.delete("/ext/v1/admin/keys/{key_id}", tags=["管理者:外部APIキー"],
@@ -291,14 +304,6 @@ def ext_key_recover(req: ExtKeyRecoverReq, request: Request,
 
 # 利用者本人による API キーの自己発行/一覧/失効/回復（4 ルート）。個人設定ページと同じ Cookie 認証（`_current_user`）で、admin 権限は不要（`_require_admin` を呼ばない）。本人の分だけ見え、本人の分だけ失効・回復できる。
 
-def _require_user_api_keys_allowed(u: dict) -> dict:
-    """`system_settings.user_api_keys_allowed` が偽なら 403（本人一覧/失効/回復を含む 4 ルート共通のゲート）。戻り値は以後の処理で使い回す system_settings。"""
-    sysset = store.get_system_settings()
-    if not bool(sysset.get("user_api_keys_allowed")):
-        raise HTTPException(403, "利用者による API キー発行は許可されていません（管理者に確認してください）")
-    return sysset
-
-
 def _enforce_self_world_scope(uid: str, requested: list[str] | None) -> list[str] | None:
     """利用者自己発行キーの world スコープを本人のアクセス範囲の部分集合に強制する。`worlds.accessible_world_ids(uid)` が None（現状＝全ユーザーが全 world にアクセス可）ならそのまま返し、非 None なら未指定は本人の範囲へ絞り、範囲外の world を指定されたら 403。"""
     accessible = worlds.accessible_world_ids(uid)
@@ -337,9 +342,9 @@ def ext_self_key_create(req: ExtSelfKeyCreateReq, request: Request,
     """
     del x_request_id
     u = base._current_user(request)
-    _require_user_api_keys_allowed(u)
+    auth.require_user_api_keys_allowed()
     pending = audit.start_audit(request, u["uid"], "ext_api.key_created", "api_key")
-    pending["detail"].update({"label": req.label, "allowed_worlds": req.allowed_worlds,
+    pending["detail"].update({"permissions": req.permissions, "label": req.label, "allowed_worlds": req.allowed_worlds,
                               "expires_at": req.expires_at, "daily_quota": req.daily_quota,
                               "self_issued": True, "webhook": bool(req.webhook_url)})
     _validate_allowed_worlds_or_error(req.allowed_worlds)
@@ -354,6 +359,7 @@ def ext_self_key_create(req: ExtSelfKeyCreateReq, request: Request,
                                    allowed_worlds=allowed_worlds, expires_at=expires_at,
                                    daily_quota=req.daily_quota, owner_uid=u["uid"],
                                    client_op_id=req.client_op_id,
+                                   permissions=sorted(set(req.permissions)),
                                    webhook_url=req.webhook_url, webhook_secret=webhook_secret)
     except store.UserApiKeysDisallowedError as e:
         pending["reason"] = "user_api_keys_disallowed"
@@ -383,12 +389,12 @@ def ext_self_key_list(request: Request, x_request_id: str | None = request_id._X
     """本人が発行した API キーの一覧を返す（プレーンキーは含めない・他人のキーは見えない）。機能トグルが OFF のときは一覧そのものを見せない。"""
     del x_request_id
     u = base._current_user(request)
-    _require_user_api_keys_allowed(u)
+    auth.require_user_api_keys_allowed()
     pending = audit.start_audit(request, u["uid"], "ext_api.key_listed", "api_key")
     rows = store.list_api_keys(owner_uid=u["uid"])
     pending["detail"]["result_count"] = len(rows)
     call_counts = store.count_ext_api_calls_by_key([r["id"] for r in rows])
-    return _key_list_out(rows, call_counts)
+    return _key_list_out(rows, call_counts, u["uid"])
 
 
 @base.extras_router.delete("/ext/v1/keys/{key_id}", tags=["外部連携API"],
@@ -406,7 +412,7 @@ def ext_self_key_revoke(key_id: int, request: Request,
     """本人が発行したキーを失効する（soft・冪等）。他人/admin 発行のキー・未知 id は 404。機能トグルが OFF のときは拒否する。"""
     del x_request_id
     u = base._current_user(request)
-    _require_user_api_keys_allowed(u)
+    auth.require_user_api_keys_allowed()
     pending = audit.start_audit(request, u["uid"], "ext_api.key_revoked", "api_key",
                                   resource_id=str(key_id))
     row = store.revoke_api_key(key_id, u["uid"], owner_uid=u["uid"])
@@ -431,7 +437,7 @@ def ext_self_key_recover(req: ExtKeyRecoverReq, request: Request,
     """自己発行の `POST /ext/v1/keys` の応答が届かなかった場合の回復専用エンドポイント（自己発行版・本人のキーだけを照合）。機能トグルが OFF のときは拒否する（OFF になった時点で自己発行キーは一括失効済みのため、実質は常に `found: false`）。"""
     del x_request_id
     u = base._current_user(request)
-    _require_user_api_keys_allowed(u)
+    auth.require_user_api_keys_allowed()
     pending = audit.start_audit(request, u["uid"], "ext_api.key_recover_attempted", "api_key")
     pending["detail"]["client_op_id"] = req.client_op_id
     row = store.revoke_unconfirmed_key_by_client_op_id(

@@ -56,7 +56,8 @@ NAV_GENERATED_IDS = {
 # ホワイトリスト。実装を読んで洗い出し済みの唯一の1件（新規に増えたら追記・下の
 # test_dynamic_id_lookups_whitelist_targets_exist が実在チェックする＝形骸化を防ぐ）。
 DYNAMIC_ID_LOOKUPS = {
-    "settings.js": ["t-openai", "t-ollama", "t-codex"],   # $('t-' + provider)
+    "publication.js": {"publication-mode", "tabpanel-ingest", "currentcard", "list",
+                       "tab-publication", "tabbtn-publication", "version"},
 }
 
 _ID_CALL_RE = re.compile(r"""\$\(\s*['"]([\w.\-]+)['"]\s*\)|getElementById\(\s*['"]([\w.\-]+)['"]\s*\)""")
@@ -78,7 +79,8 @@ NAV_SHERPA_MEMBERS = {"$", "esc", "api", "getJSON", "fmtDateTime", "downloadBlob
                       "comparePath"}         # 資料の画面の木・表・優先と除外の木の並び
 # 例外は common.js の Sherpa（共通ユーティリティ・フェーズ6 S2 で nav.js から分離）・
 # chat.js の e2e seam __sherpaChatTest・資料の画面のタブ切り替え IngestTabs と優先と除外 RulesTab・回答の種類の一覧 AnswerKinds のみ（危険地雷1・window 公開名 golden 節）。
-WINDOW_ASSIGNMENT_ALLOWLIST = {"Sherpa", "__sherpaChatTest", "IngestTabs", "RulesTab", "AnswerKinds"}
+WINDOW_ASSIGNMENT_ALLOWLIST = {"AdminOps", "AdminAI", "AdminHistory", "AdminInvestigation",
+                               "Sherpa", "__sherpaChatTest", "IngestTabs", "RulesTab", "AnswerKinds"}
 
 
 def _web_js_files() -> list[pathlib.Path]:
@@ -147,7 +149,9 @@ def test_dom_id_references_resolve_to_existing_ids():
         for js_path in page_js:
             src = js_path.read_text(encoding="utf-8")
             for m in _ID_CALL_RE.finditer(src):
-                used_ids.add(m.group(1) or m.group(2))
+                element = m.group(1) or m.group(2)
+                if element not in DYNAMIC_ID_LOOKUPS.get(js_path.name, ()):
+                    used_ids.add(element)
             own_generated_ids |= set(_ID_ATTR_RE.findall(src))
         allowed = html_ids | own_generated_ids | NAV_GENERATED_IDS
         missing = used_ids - allowed
@@ -367,7 +371,7 @@ def test_chat_render_modules_keep_top_level_names_once():
     files = ["render.js"] + sorted(p.name for p in (WEB / "chat").glob("render-*.js"))
     assert files == ["render.js", "render-answer.js", "render-sources.js", "render-trace.js"]
     defined: list[str] = []
-    for rel in files:
+    for rel in [*files, "trace-tree.js"]:
         text = (WEB / "chat" / rel).read_text(encoding="utf-8")
         defined += [a or b or c for a, b, c in _TOP_LEVEL_DECL_EXPORT_RE.findall(text)]
     dup = sorted({n for n in defined if defined.count(n) > 1})

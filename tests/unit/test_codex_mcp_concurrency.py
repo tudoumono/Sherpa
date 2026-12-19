@@ -8,12 +8,13 @@ from __future__ import annotations
 import json
 import logging
 import os
-import stat
 from pathlib import Path
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 from sherpa import agents as A  # noqa: E402
+
+from _fake_bin import write_fake
 
 
 def _ctx(uid: str, message: str = "MCP 並走計測テスト") -> "A.Ctx":
@@ -38,9 +39,7 @@ def _setup(tmp_path: Path, monkeypatch, users_dirname: str = "users") -> Path:
 
 def _write_fake_codex(bin_dir: Path, script_body: str) -> None:
     script = bin_dir / "codex"
-    script.write_text(script_body)
-    mode = script.stat().st_mode
-    script.chmod(mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    write_fake(script, script_body)
 
 
 def _run(prov, ctx) -> list:
@@ -161,10 +160,8 @@ def _write_fake_codex_multi(bin_dir: Path, argv_log: Path, plan_path: Path, plan
     """
     plan_path.write_text(json.dumps(plan), encoding="utf-8")
     script = bin_dir / "codex"
-    script.write_text(
+    write_fake(script,
         _FAKE_CODEX_MULTI_PY.replace("__ARGV_LOG__", str(argv_log)).replace("__PLAN_PATH__", str(plan_path)))
-    mode = script.stat().st_mode
-    script.chmod(mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
 
 _FAKE_CODEX_MULTI_PY = r'''#!/usr/bin/env python3

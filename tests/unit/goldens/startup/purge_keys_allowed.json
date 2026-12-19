@@ -10,7 +10,7 @@
   ],
   [
    "sql",
-   "SELECT key, value FROM system_settings",
+   "SELECT count(*) AS n FROM user_settings WHERE openai_api_key IS NOT NULL",
    null
   ],
   [
@@ -21,7 +21,12 @@
    "pool.putconn"
   ]
  ],
- "logs": [],
+ "logs": [
+  [
+   "WARNING",
+   "廃止済みの個人 API キーを保持しています（1 件）"
+  ]
+ ],
  "state": {
   "auth_startup_audited": false,
   "openai_endpoint_seed_blocked": null

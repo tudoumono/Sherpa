@@ -62,12 +62,12 @@ def doc_mentions(world_dir, world_id: str, entries, load_top) -> tuple[list, lis
     flags: list = []
     tops: dict = {}
     for rel, text in office_texts(world_dir, world_id, graph_files(world_dir, world_id, entries), flags, subset=True):
-        top = top_folder(rel)
+        top = rel.partition("/")[0] if "/" in rel else None
         if top not in tops:
             tops[top] = load_top(top) or {"names": {}, "periods": {}}
         mention_edges_for_doc(rel, text, tops[top]["names"], mention_min_len(), mention_max_per_doc(), world_id, nodes, edges, flags)
     for node in nodes.values():
-        hit = tops[top_folder(node["path"])]["periods"].get(node["path"])
+        hit = tops[node["top_scope"]]["periods"].get(node["path"])
         if hit:
             node["period"], node["period_place"] = hit[0], hit[1]
             if len(hit) > 2 and hit[2] is not None:

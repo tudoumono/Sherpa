@@ -1,0 +1,208 @@
+/* ===== 左ナビ＋右「思考の流れ」のレイアウト ===== */
+.pane.left .pane-body{display:flex;flex-direction:column;padding:14px 12px}
+.lbrand{display:flex;align-items:center;gap:8px;padding:2px 4px 12px}
+.lbrand .ltitle{font-size:var(--text-label);font-weight:600;color:var(--ink-2)}
+.lbrand .mark{width:26px;height:26px;border-radius:7px;background:var(--action-bg);display:grid;place-items:center;color:var(--action-fg);font-size:var(--text-body)}
+.navv{display:flex;flex-direction:column;gap:2px;margin:2px 0 14px}
+.navv a{display:flex;align-items:center;gap:9px;height:36px;padding:0 11px;border-radius:8px;color:var(--ink-2);text-decoration:none;font-size:var(--text-label)}
+.navv a:hover{background:var(--surface-2)}
+.navv a.on{background:var(--accent-weak);color:var(--accent-ink);font-weight:600}
+.histhead{font-size:var(--text-caption);font-weight:700;letter-spacing:.04em;color:var(--ink-3);margin:6px 8px 6px}
+.hist{flex:1;overflow:auto;min-height:0}
+
+.chead{display:flex;align-items:center;gap:10px;padding:0 18px;height:54px;border-bottom:1px solid var(--border);background:var(--surface);flex:0 0 auto;font-weight:600}
+.chead .spacer{flex:1}
+
+/* 右ペイン: 思考の流れ */
+.rhead{display:flex;align-items:center;gap:8px;padding:0 16px;height:54px;border-bottom:1px solid var(--border);font-weight:700;flex:0 0 auto}
+.rhead .rt{margin-left:auto;font-size:var(--text-caption);font-weight:600;padding:3px 10px;border-radius:999px;background:var(--surface-2);color:var(--ink-3);display:inline-flex;align-items:center;gap:6px}
+.rhead .rt .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.rhead .rt.live{background:var(--accent-weak);color:var(--accent-ink)} .rhead .rt.live .dot{animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+/* 上（思考の流れ）＝スクロールする残り領域・下（調べ方ブロック）＝固定フッター */
+.flow{flex:1 1 auto;min-height:0;padding:18px 16px;overflow:auto}
+.flow .hint{color:var(--ink-3);font-size:var(--text-small)}
+/* 調べ方ブロック（右ペイン下部の固定フッター） */
+.inquiry{flex:0 0 auto;border-top:1px solid var(--border);background:var(--surface)}
+.inquiry-head{display:flex;align-items:center;gap:8px;width:100%;padding:10px 16px;border:none;
+  background:transparent;font-family:inherit;font-weight:700;font-size:var(--text-label);color:var(--ink);cursor:pointer;text-align:left}
+.inquiry-head:hover{background:var(--surface-2)}
+.inquiry-sum{flex:1;min-width:0;font-weight:400;font-size:var(--text-caption);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inquiry-head .caret{transition:transform .15s ease}
+.inquiry-head[aria-expanded="false"] .caret{transform:rotate(-90deg)}
+.inquiry-body{display:flex;flex-direction:column;gap:10px;padding:0 16px 14px}
+.inquiry-body[hidden]{display:none}
+.inquiry-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inquiry-row[hidden]{display:none}
+.inquiry-label{flex:0 0 auto;width:52px;font-size:var(--text-caption);color:var(--ink-3)}
+.inquiry-note{font-size:var(--text-caption);color:var(--ink-3);padding-left:60px;margin-top:-4px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;overflow:hidden}
+.segbtn{border:none;background:transparent;font-family:inherit;padding:5px 10px;font-size:var(--text-small);
+  color:var(--ink-2);cursor:pointer}
+.segbtn+.segbtn{border-left:1px solid var(--border)}
+.segbtn:hover{background:var(--surface-2)}
+.segbtn.on{background:var(--accent-weak);color:var(--accent-ink);font-weight:600}
+.segbtn[disabled]{opacity:.4;cursor:not-allowed;color:var(--ink-3)}
+.segbtn[disabled]:hover{background:transparent}
+/* 検索経路トグル（調べ方ブロック内の既定閉の折りたたみ） */
+.inquiry-details{border-top:1px dashed var(--border);margin-top:2px;padding-top:8px}
+.inquiry-details-head{display:flex;align-items:center;gap:4px;padding:0;border:none;
+  background:transparent;font-family:inherit;font-size:var(--text-caption);color:var(--ink-3);cursor:pointer}
+.inquiry-details-head:hover{color:var(--ink-2)}
+.inquiry-details-head .caret{transition:transform .15s ease}
+.inquiry-details-head[aria-expanded="false"] .caret{transform:rotate(-90deg)}
+.inquiry-details-body{display:flex;flex-direction:column;gap:10px;padding-top:8px}
+.inquiry-details-body[hidden]{display:none}
+/* 入力欄の要約チップ（押すと右ペインを開いて調べ方ブロックへスクロール） */
+.inquiry-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;
+  border:1px solid var(--border);background:var(--surface-2);color:var(--ink-2);font-size:var(--text-small);
+  font-family:inherit;cursor:pointer}
+.inquiry-chip:hover{background:var(--surface)}
+.inquiry-chip b{color:var(--accent-ink)}
+/* 積み上げ表示（ターン単位の折りたたみ） */
+.fturn{margin-bottom:12px}
+.fturn:last-child{margin-bottom:0}
+.fturn-head{display:flex;align-items:baseline;gap:8px;cursor:pointer;padding:6px 4px;
+  border-radius:8px;font-size:var(--text-small);list-style:none}
+.fturn-head::-webkit-details-marker{display:none}
+.fturn-head::before{content:"▸";display:inline-block;color:var(--ink-3);font-size:var(--text-caption);flex:none;transition:transform .15s}
+details.fturn[open]>.fturn-head::before{transform:rotate(90deg)}
+.fturn-head:hover{background:var(--surface-2)}
+.fturn-q{font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.fturn-time{color:var(--ink-3);font-size:var(--text-caption);flex:none;font-variant-numeric:tabular-nums}
+.fturn-note{color:var(--ink-3);font-size:var(--text-caption);flex:none}
+.fturn-body{padding:8px 4px 0 18px}
+.fturn.fturn-empty .fturn-head{cursor:default}
+.fturn.fturn-empty .fturn-head::before{content:none}          /* 開閉できないので三角は出さない */
+.fstep{position:relative;display:flex;gap:12px;padding:0 0 22px}
+.fstep::before{content:"";position:absolute;left:13px;top:26px;bottom:-2px;width:2px;background:var(--border);transition:background .4s}
+.fstep:last-child::before{display:none}
+.fnode{width:28px;height:28px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;background:var(--surface);
+  border:2px solid var(--border);color:#fff;font-size:var(--text-label);position:relative;z-index:1;transition:.3s}
+.fbody{flex:1;min-width:0;padding-top:2px}
+/* .flabel は残り幅を使い（flex:1 1 auto+min-width:0）、CJK は keep-all で折り返す（隣に幅固定のバッジが並んでも1文字ずつ縦積みにならない）。 */
+.flabel{font-weight:600;font-size:var(--text-label);line-height:1.6;color:var(--ink-3);transition:color .3s;
+  flex:1 1 auto;min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+.fdetail{font-size:var(--text-caption);color:var(--ink-3);margin-top:2px}
+/* parent_id によるネスト。親ノードの直下に子ノードを畳み込む。子が無いときは :empty で余白を出さない。 */
+.fchildren:not(:empty){margin-top:10px;padding-left:16px;border-left:2px dotted var(--border)}
+.fstep.done .fnode{background:var(--ok);border-color:var(--ok);color:var(--action-fg)}
+.fstep.done .flabel{color:var(--ink)}
+.fstep.done::before{background:var(--ok)}
+.fstep.active .fnode{border-color:var(--accent);background:var(--accent-weak);animation:glow 1.5s infinite}
+.fstep.active .flabel{color:var(--accent-ink)}
+.fstep.active .fnode::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--accent);animation:corepulse 1.2s infinite}
+@keyframes glow{0%{box-shadow:0 0 0 0 rgba(30,58,110,.45)}70%{box-shadow:0 0 0 11px rgba(30,58,110,0)}100%{box-shadow:0 0 0 0 rgba(30,58,110,0)}}
+@keyframes corepulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.6);opacity:.6}}
+/* ツールノード（実ツール実行）＝思考ノードと色で区別 */
+.fstep.tool .fnode{border-color:var(--accent)}
+.fstep.tool.active .fnode{background:var(--accent-weak)}
+.fstep.tool.done .fnode{background:var(--accent);border-color:var(--accent)}
+.fstep.tool.done::before{background:var(--accent)}
+.fstep.tool .flabel::before{content:"🔧 ";font-size:var(--text-caption)}
+/* 経過時間バッジ（右肩・tabular-nums） */
+/* flex-wrap:wrap で、収まらないバッジは次の行へ回す（ラベルを圧縮しない） */
+.fhead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+.ftime{margin-left:auto;flex:none;font-size:var(--text-caption);color:var(--ink-3);font-variant-numeric:tabular-nums}
+/* ツールのクエリチップ（.chip 系のミニ版）＋残りテキスト */
+.fchip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:var(--text-caption);
+  font-weight:600;border:1px solid var(--accent);background:var(--accent-weak);color:var(--accent-ink)}
+.frest{margin-left:6px;color:var(--ink-3)}
+/* detail 履歴の開閉（max-height アニメ・caret 回転） */
+.fhist{display:inline-flex;align-items:center;gap:4px;margin-top:6px;padding:2px 8px;border-radius:999px;
+  border:1px solid var(--border);background:var(--surface);color:var(--ink-3);font-size:var(--text-caption);font-weight:600}
+.fhist:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fhist .caret{display:inline-block;transition:transform .18s ease}
+.fstep.hist-open .fhist .caret{transform:rotate(180deg)}
+.fhist-list{max-height:0;overflow:hidden;opacity:0;margin-top:0;display:flex;flex-direction:column;gap:4px;
+  transition:max-height .2s ease,opacity .18s ease,margin .2s ease}
+.fstep.hist-open .fhist-list{max-height:320px;opacity:1;margin-top:6px}
+.fhist-item{font-size:var(--text-caption);color:var(--ink-3);padding-left:8px;border-left:2px solid var(--border)}
+/* active ステップの柔らかいパルス（done で停止） */
+.fstep.active{border-radius:10px;animation:fstep-pulse 1.6s ease-in-out infinite}
+@keyframes fstep-pulse{0%,100%{box-shadow:0 0 0 0 rgba(30,58,110,0)}50%{box-shadow:0 0 10px 0 rgba(30,58,110,.12)}}
+@media (prefers-reduced-motion: reduce){
+  .fstep.active{animation:none}
+  .fhist-list,.fhist .caret{transition-duration:.001ms !important}
+}
+
+/* ===== trace_version=2 の階層描画 ===== */
+/* kind（agent/evidence/evaluation/hook）ごとの葉ノード配色（.fstep.tool と同じ意匠） */
+.fstep.agent .fnode{border-color:var(--accent-ink)}
+.fstep.agent.done .fnode{background:var(--accent-ink);border-color:var(--accent-ink)}
+.fstep.agent .flabel::before{content:"🧑‍💻 ";font-size:var(--text-caption)}
+.fstep.evidence .fnode{border-color:var(--ok)}
+.fstep.evidence.done .fnode{background:var(--ok);border-color:var(--ok)}
+.fstep.evidence .flabel::before{content:"📌 ";font-size:var(--text-caption)}
+.fstep.evaluation .fnode{border-color:var(--warn)}
+.fstep.evaluation.done .fnode{background:var(--warn);border-color:var(--warn)}
+.fstep.evaluation .flabel::before{content:"🧭 ";font-size:var(--text-caption)}
+.fstep.hook .fnode{border-color:var(--ink-3)}
+.fstep.hook.done .fnode{background:var(--ink-3);border-color:var(--ink-3)}
+.fstep.hook .flabel::before{content:"🪝 ";font-size:var(--text-caption)}
+/* status（failed/cancelled）。done/active と同じく fnode を塗る */
+.fstep.failed .fnode{background:var(--danger);border-color:var(--danger);color:var(--action-fg)}
+.fstep.failed .flabel{color:var(--danger)}
+.fstep.failed::before{background:var(--danger)}
+.fstep.cancelled .fnode{background:var(--ink-3);border-color:var(--ink-3)}
+.fstep.cancelled .flabel{color:var(--ink-3)}
+.fstep.cancelled::before{background:var(--ink-3)}
+
+/* サブエージェントのレーン（折りたたみ可能なカード）。ネストでも本文幅を圧迫しないよう、1段の字下げを 12px 程度に抑える。 */
+.fagent{margin:4px 0 16px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);
+  background:var(--surface-2);padding:2px 0}
+.fagent-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;cursor:pointer;padding:8px 10px;
+  list-style:none;font-size:var(--text-small);min-width:0}
+.fagent-head::-webkit-details-marker{display:none}
+.fagent-head::before{content:"▸";display:inline-block;color:var(--ink-3);font-size:var(--text-caption);flex:none;transition:transform .15s}
+details.fagent[open]>.fagent-head::before{transform:rotate(90deg)}
+/* 名前は CJK 文字間で折り返さず残り幅を使う。バッジ・状態・統計チップは flex-shrink:0 とし、収まらなければ .fagent-head の flex-wrap で次の行へ回す。 */
+.fagent-name{font-weight:700;color:var(--ink);flex:1 1 auto;min-width:0;
+  white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+.fagent-role{color:var(--ink-3);font-size:var(--text-caption);padding:1px 7px;border-radius:999px;
+  border:1px solid var(--border);flex-shrink:0}
+.fagent-stat{color:var(--ink-3);font-size:var(--text-caption);flex-shrink:0}
+.fagent-stopreason{color:var(--danger);font-size:var(--text-caption);flex-shrink:0;flex-basis:100%}
+.fagent-body{padding:2px 10px 10px 14px}
+.fagent-op{padding:0 10px 6px 10px;font-size:var(--text-caption);color:var(--accent-ink);font-style:italic}
+.fagent-status{font-size:var(--text-caption);padding:1px 7px;border-radius:999px;font-weight:600;flex-shrink:0}
+.fagent-status.active{background:var(--accent-weak);color:var(--accent-ink)}
+.fagent-status.done{background:var(--ok-bg);color:var(--ok)}
+.fagent-status.failed{background:var(--danger-bg);color:var(--danger)}
+.fagent-status.cancelled{background:var(--surface);color:var(--ink-3);border:1px solid var(--border)}
+/* 停止操作/期限/エラー/不明で打ち切られたレーンの状態。done（緑）と紛れないよう warn 系の配色にする。 */
+.fagent-status.aborted{background:var(--warn-bg);color:var(--warn)}
+/* 担当不明バッジ（is_local が判定不能） */
+.provider-badge.unknown{background:var(--surface);color:var(--ink-3);border:1px solid var(--border)}
+
+/* 集約表示（同種操作を件数で畳み、展開すると個別ノード） */
+.fagg{margin:0 0 14px 0;border-left:2px dashed var(--border);padding-left:10px}
+.fagg-head{cursor:pointer;list-style:none;color:var(--ink-3);font-size:var(--text-small);font-weight:600;padding:2px 0}
+.fagg-head::-webkit-details-marker{display:none}
+.fagg-head::before{content:"▸ ";color:var(--ink-3);font-size:var(--text-caption)}
+details.fagg[open]>.fagg-head::before{content:"▾ "}
+.fagg-body{padding-top:6px}
+
+/* 担当バッジ（ローカル/社内サーバ/クラウド AI の3色分け）。自身は縮まず（flex-shrink:0）、長いモデル名は max-width+ellipsis で切り詰める（全文は title 属性）。 */
+.provider-badge{display:inline-flex;align-items:center;height:19px;padding:0 8px;border-radius:999px;
+  font-size:var(--text-caption);font-weight:600;white-space:nowrap;flex-shrink:0;max-width:100%;
+  overflow:hidden;text-overflow:ellipsis}
+.provider-badge.local{background:var(--ok-bg);color:var(--ok)}
+.provider-badge.on_prem{background:var(--warn-bg);color:var(--warn)}
+.provider-badge.cloud{background:var(--accent-weak);color:var(--accent-ink)}
+
+/* 検証バッジ（出典リンクの右に添える） */
+.verif-badge{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:999px;
+  font-size:var(--text-caption);font-weight:600;margin-left:4px;vertical-align:middle}
+.verif-badge.ok{background:var(--ok-bg);color:var(--ok)}
+.verif-badge.warn{background:var(--warn-bg);color:var(--warn)}
+.verif-badge.unknown{background:var(--surface);color:var(--ink-3);border:1px solid var(--border)}
+
+/* 登録者重要度バッジ（出典リンクの右に添える）。「高」は強調・「低」は淡色。「中」・未設定は描かない。 */
+
+/* 実行の分担サマリ（回答カード末尾） */
+.provider-summary{font-size:var(--text-caption);margin-top:6px}
+
+/* 「考え中」ティック表示＋終了理由 */
+.fthinking{font-size:var(--text-caption);color:var(--ink-3);padding:4px 4px 0;font-style:italic}
+.ftrace-stopreason{font-size:var(--text-caption);padding:6px 4px 0;color:var(--ink-3)}

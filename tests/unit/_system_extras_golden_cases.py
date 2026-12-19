@@ -120,8 +120,8 @@ def _settings_cases() -> dict:
         "put_empty": _put({}),
         "put_unknown_key_ignored": _put({"not_a_setting": 1, "agentic_max_tools_per_turn": 3}),
         "put_retired_keys_ignored": _put({"codex_worker_model": "worker-a", "max_review_rounds": 5}),
-        "put_all_valid": _put({k: v[0] for k, v in PUT_VALUES.items()}, soffice="LibreOffice 7.6.4.1"),
-        "put_all_null_from_full": _put({k: None for k in PUT_VALUES}, settings=FULL),
+        "put_all_valid": _put({k: v[0] for k, v in PUT_VALUES.items() if k != "personal_api_keys_allowed"}, soffice="LibreOffice 7.6.4.1"),
+        "put_all_null_from_full": _put({k: None for k in PUT_VALUES if k != "personal_api_keys_allowed"}, settings=FULL),
         "put_then_get": {"settings": FULL, "requests": [["PUT", "/admin/settings", {"codex_mode": "standard", "vlm": None}],
                                                         ["GET", "/admin/settings"]]},
         "put_member_403": _put({"codex_mode": "plain"}, user=MEMBER),
@@ -216,18 +216,18 @@ def _announcement_cases() -> dict:
 
 
 _KEYS = [
-    {"id": 1, "key_prefix": "fake-prefix1", "label": "連携その一", "created_by": "admin-a", "revoked_by": None,
+    {"revision": 0, "permissions": ["search"], "display_name": "sample", "id": 1, "key_prefix": "fake-prefix1", "label": "連携その一", "created_by": "admin-a", "revoked_by": None,
      "allowed_worlds": None, "daily_quota": None, "owner_uid": None, "client_op_id": None,
      "created_at": "2026-01-02T03:04:05+00:00", "revoked_at": None, "last_used_at": "2026-01-03T00:00:00+00:00",
      "expires_at": None, "webhook_url": "https://hooks.example.test/path?q=1"},
-    {"id": 2, "key_prefix": "fake-prefix2", "label": "本人のキー", "created_by": "member-b", "revoked_by": "member-b",
+    {"revision": 0, "permissions": ["search"], "display_name": "sample", "id": 2, "key_prefix": "fake-prefix2", "label": "本人のキー", "created_by": "member-b", "revoked_by": "member-b",
      "allowed_worlds": ["w1"], "daily_quota": 50, "owner_uid": "member-b", "client_op_id": _UUID.lower(),
      "created_at": "2026-01-02T03:04:05+00:00", "revoked_at": "2026-01-04T00:00:00+00:00", "last_used_at": None,
      "expires_at": "2099-01-01T00:00:00+00:00", "webhook_url": None},
 ]
-_CREATE = {"label": "新しい連携", "allowed_worlds": ["w1", "w1", "w2"], "expires_at": "2099-01-01T00:00:00+00:00",
+_CREATE = {"permissions": ["search"], "label": "新しい連携", "allowed_worlds": ["w1", "w1", "w2"], "expires_at": "2099-01-01T00:00:00+00:00",
            "daily_quota": 10, "client_op_id": _UUID, "webhook_url": " https://hooks.example.test/notify "}
-_ON = {"user_api_keys_allowed": True, "webhook_allowlist": ["hooks.example.test:443"]}
+_ON = {"user_api_keys_permissions": ["search"], "user_api_keys_allowed": True, "webhook_allowlist": ["hooks.example.test:443"]}
 
 
 def _key_cases() -> dict:
@@ -237,8 +237,8 @@ def _key_cases() -> dict:
     adm, me = "/ext/v1/admin/keys", "/ext/v1/keys"
     return {
         "key_admin_create_ok": r(["POST", adm, _CREATE]),
-        "key_admin_create_minimal": r(["POST", adm, {"label": "最小"}]),
-        "key_admin_create_null_worlds": r(["POST", adm, {"label": "全部", "allowed_worlds": None, "client_op_id": None,
+        "key_admin_create_minimal": r(["POST", adm, {"permissions": ["search"], "label": "最小"}]),
+        "key_admin_create_null_worlds": r(["POST", adm, {"permissions": ["search"], "label": "全部", "allowed_worlds": None, "client_op_id": None,
                                                          "webhook_url": "  "}]),
         "key_admin_create_member_403": r(["POST", adm, _CREATE], user=MEMBER),
         "key_admin_create_unknown_world": r(["POST", adm, _CREATE], worlds={"w1": "ok"}),
@@ -258,8 +258,8 @@ def _key_cases() -> dict:
         "key_admin_recover_none": r(["POST", f"{adm}/recover", {"client_op_id": "00000000-0000-0000-0000-000000000000"}]),
         "key_admin_recover_bad": r(["POST", f"{adm}/recover", {"client_op_id": "x"}]),
         "key_self_create_ok": r(["POST", me, _CREATE], user=MEMBER),
-        "key_self_create_scoped_default": r(["POST", me, {"label": "範囲"}], user=MEMBER, accessible=["w2", "w1"]),
-        "key_self_create_scoped_inside": r(["POST", me, {"label": "範囲", "allowed_worlds": ["w1"]}], user=MEMBER,
+        "key_self_create_scoped_default": r(["POST", me, {"permissions": ["search"], "label": "範囲"}], user=MEMBER, accessible=["w2", "w1"]),
+        "key_self_create_scoped_inside": r(["POST", me, {"permissions": ["search"], "label": "範囲", "allowed_worlds": ["w1"]}], user=MEMBER,
                                            accessible=["w1"]),
         "key_self_create_scoped_outside": r(["POST", me, _CREATE], user=MEMBER, accessible=["w1"]),
         "key_self_create_disallowed": r(["POST", me, _CREATE], user=MEMBER, settings={}),

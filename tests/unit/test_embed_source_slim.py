@@ -37,10 +37,10 @@ def test_effective_embed_dim(raw, model, expected):
 def test_embed_dim_changes_cfg_dim_cache_key_and_forces_reindex(monkeypatch):
     from sherpa import store
     monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)
-    monkeypatch.setattr(store, "get_system_settings", lambda: {"personal_api_keys_allowed": True, "embed_dim": 512})
-    ec512 = embeddings.cfg({"extract_provider": "openai", "openai_api_key": "sk-test"})
-    monkeypatch.setattr(store, "get_system_settings", lambda: {"personal_api_keys_allowed": True})
-    ec1536 = embeddings.cfg({"extract_provider": "openai", "openai_api_key": "sk-test"})
+    monkeypatch.setattr(store, "get_system_settings", lambda: {"openai_api_key": "sk-test", "embed_dim": 512})
+    ec512 = embeddings.cfg({"extract_provider": "openai"})
+    monkeypatch.setattr(store, "get_system_settings", lambda: {"openai_api_key": "sk-test"})
+    ec1536 = embeddings.cfg({"extract_provider": "openai"})
     assert (ec512["dim"], ec1536["dim"]) == (512, 1536)
     assert embed_cache._chunk_key(ec512, "本文") != embed_cache._chunk_key(ec1536, "本文")  # 違う次元のキャッシュは使い回さない
 

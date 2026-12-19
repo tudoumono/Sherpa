@@ -205,8 +205,6 @@ _MOCK_SCHEMA_CASES = [
      "workspace_upload_response"),
     (schemas_workspace.WorkspaceFileDeleteResponse, mock_api.workspace_delete_response(501, "note.md"),
      "workspace_delete_response"),
-    (schemas_workspace.WorkspaceSearchResponse, mock_api.workspace_search_response("消費税率"),
-     "workspace_search_response"),
     (folders.WorldDiffResponse, mock_api.world_diff_response("/mnt/c/ProjectA"), "world_diff_response(未登録)"),
     (folders.WorldDiffResponse,
      mock_api.world_diff_response("/mnt/c/ProjectA", world_id="w1", label="4期更改",

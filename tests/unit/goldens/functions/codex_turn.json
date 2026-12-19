@@ -7839,7 +7839,7 @@
       "codex_usage_total": "json:{\"session_id\": null, \"input_tokens\": 120, \"cached_input_tokens\": 20, \"output_tokens\": 30, \"reasoning_output_tokens\": 5}",
       "usage": "json:{\"provider\": \"codex\", \"model\": \"gpt-5.5\", \"input_tokens\": 120, \"cached_input_tokens\": 20, \"output_tokens\": 30, \"reasoning_output_tokens\": 5, \"is_local\": \"cloud\", \"depth_profile\": \"standard\", \"reasoning\": \"medium\"}",
       "sources_verified": "json:[\"<spec>/請求機能設計書.md\", \"<src>/BILLGEN.cbl\"]",
-      "citations": "json:{\"v\": 1, \"record_complete\": true, \"docs\": [{\"doc\": \"<src>/BILLGEN.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": [0]}, {\"doc\": \"<src>/TAXCALC.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": []}], \"marks\": [{\"i\": 0, \"source\": \"block\", \"ref\": \"<src>/BILLGEN.cbl\", \"doc\": \"<src>/BILLGEN.cbl\", \"state\": \"found_only\"}, {\"i\": 1, \"source\": \"block\", \"ref\": \"<spec>/請求機能設計書.md\", \"doc\": \"<spec>/請求機能設計書.md\", \"state\": \"no_record\"}]}",
+      "citations": "json:{\"v\": 1, \"record_complete\": true, \"docs\": [{\"doc\": \"<src>/BILLGEN.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": [0]}, {\"doc\": \"<src>/TAXCALC.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": []}], \"marks\": [{\"i\": 0, \"source\": \"block\", \"ref\": \"<src>/BILLGEN.cbl\", \"doc\": \"<src>/BILLGEN.cbl\", \"state\": \"found_only\"}, {\"i\": 1, \"source\": \"block\", \"ref\": \"<spec>/請求機能設計書.md\", \"doc\": \"<spec>/請求機能設計書.md\", \"state\": \"no_record\"}], \"extra_sources\": [{\"doc_id\": \"<src>/TAXCALC.cbl\", \"download_url\": \"/dl/<src>/TAXCALC.cbl\"}]}",
       "codex_referenced_docs": "json:{\"listed\": 3, \"verified\": 2}",
       "codex_reference_resolution": "json:[{\"input\": \"<src>/BILLGEN.cbl\", \"doc_id\": \"<src>/BILLGEN.cbl\", \"class\": \"direct\"}, {\"input\": \"<spec>/請求機能設計書.md\", \"doc_id\": \"<spec>/請求機能設計書.md\", \"class\": \"direct\"}]",
       "completion": "complete",
@@ -7897,7 +7897,8 @@
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
   ],
   "make_sources": [
-   "4期/02_設計/01_基本設計/請求機能設計書.md 4期/03_開発/01_ソース/BILLGEN.cbl"
+   "4期/02_設計/01_基本設計/請求機能設計書.md 4期/03_開発/01_ソース/BILLGEN.cbl",
+   "4期/03_開発/01_ソース/TAXCALC.cbl"
   ],
   "proc": "popen → killpg → kill_session → wait 5",
   "tree": [
@@ -7934,7 +7935,7 @@
       "codex_usage_total": "json:{\"session_id\": null, \"input_tokens\": 120, \"cached_input_tokens\": 20, \"output_tokens\": 30, \"reasoning_output_tokens\": 5}",
       "usage": "json:{\"provider\": \"codex\", \"model\": \"gpt-5.5\", \"input_tokens\": 120, \"cached_input_tokens\": 20, \"output_tokens\": 30, \"reasoning_output_tokens\": 5, \"is_local\": \"cloud\", \"depth_profile\": \"standard\", \"reasoning\": \"medium\"}",
       "sources_verified": "json:[\"<spec>/請求機能設計書.md\", \"<src>/BILLGEN.cbl\"]",
-      "citations": "json:{\"v\": 1, \"record_complete\": true, \"docs\": [{\"doc\": \"<src>/BILLGEN.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": [0]}, {\"doc\": \"<src>/TAXCALC.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": []}], \"marks\": [{\"i\": 0, \"source\": \"block\", \"ref\": \"<src>/BILLGEN.cbl\", \"doc\": \"<src>/BILLGEN.cbl\", \"state\": \"found_only\"}, {\"i\": 1, \"source\": \"block\", \"ref\": \"<spec>/請求機能設計書.md\", \"doc\": \"<spec>/請求機能設計書.md\", \"state\": \"no_record\"}]}",
+      "citations": "json:{\"v\": 1, \"record_complete\": true, \"docs\": [{\"doc\": \"<src>/BILLGEN.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": [0]}, {\"doc\": \"<src>/TAXCALC.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": []}], \"marks\": [{\"i\": 0, \"source\": \"block\", \"ref\": \"<src>/BILLGEN.cbl\", \"doc\": \"<src>/BILLGEN.cbl\", \"state\": \"found_only\"}, {\"i\": 1, \"source\": \"block\", \"ref\": \"<spec>/請求機能設計書.md\", \"doc\": \"<spec>/請求機能設計書.md\", \"state\": \"no_record\"}], \"extra_sources\": [{\"doc_id\": \"<src>/TAXCALC.cbl\", \"download_url\": \"/dl/<src>/TAXCALC.cbl\"}]}",
       "codex_referenced_docs": "json:{\"listed\": 3, \"verified\": 2}",
       "codex_reference_resolution": "json:[{\"input\": \"<src>/BILLGEN.cbl\", \"doc_id\": \"<src>/BILLGEN.cbl\", \"class\": \"direct\"}, {\"input\": \"<spec>/請求機能設計書.md\", \"doc_id\": \"<spec>/請求機能設計書.md\", \"class\": \"direct\"}]",
       "notices": "json:[{\"kind\": \"investigation_record_trimmed\", \"text\": \"調査の記録が大きすぎたため、見つかった資料の記録 2 件・調べた経路の記録 2 件を保存していません。\"}]",
@@ -7992,7 +7993,8 @@
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
   ],
   "make_sources": [
-   "4期/02_設計/01_基本設計/請求機能設計書.md 4期/03_開発/01_ソース/BILLGEN.cbl"
+   "4期/02_設計/01_基本設計/請求機能設計書.md 4期/03_開発/01_ソース/BILLGEN.cbl",
+   "4期/03_開発/01_ソース/TAXCALC.cbl"
   ],
   "proc": "popen → killpg → kill_session → wait 5",
   "tree": [
@@ -8029,7 +8031,7 @@
       "codex_usage_total": "json:{\"session_id\": null, \"input_tokens\": 120, \"cached_input_tokens\": 20, \"output_tokens\": 30, \"reasoning_output_tokens\": 5}",
       "usage": "json:{\"provider\": \"codex\", \"model\": \"gpt-5.5\", \"input_tokens\": 120, \"cached_input_tokens\": 20, \"output_tokens\": 30, \"reasoning_output_tokens\": 5, \"is_local\": \"cloud\", \"depth_profile\": \"standard\", \"reasoning\": \"medium\"}",
       "sources_verified": "json:[\"<spec>/請求機能設計書.md\", \"<src>/BILLGEN.cbl\"]",
-      "citations": "json:{\"v\": 1, \"record_complete\": true, \"docs\": [{\"doc\": \"<src>/BILLGEN.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": [0]}, {\"doc\": \"<src>/TAXCALC.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": []}], \"marks\": [{\"i\": 0, \"source\": \"block\", \"ref\": \"<src>/BILLGEN.cbl\", \"doc\": \"<src>/BILLGEN.cbl\", \"state\": \"found_only\"}, {\"i\": 1, \"source\": \"block\", \"ref\": \"<spec>/請求機能設計書.md\", \"doc\": \"<spec>/請求機能設計書.md\", \"state\": \"no_record\"}]}",
+      "citations": "json:{\"v\": 1, \"record_complete\": true, \"docs\": [{\"doc\": \"<src>/BILLGEN.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": [0]}, {\"doc\": \"<src>/TAXCALC.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"parent\"], \"first_rid\": \"t:4242-1\", \"marks\": []}], \"marks\": [{\"i\": 0, \"source\": \"block\", \"ref\": \"<src>/BILLGEN.cbl\", \"doc\": \"<src>/BILLGEN.cbl\", \"state\": \"found_only\"}, {\"i\": 1, \"source\": \"block\", \"ref\": \"<spec>/請求機能設計書.md\", \"doc\": \"<spec>/請求機能設計書.md\", \"state\": \"no_record\"}], \"extra_sources\": [{\"doc_id\": \"<src>/TAXCALC.cbl\", \"download_url\": \"/dl/<src>/TAXCALC.cbl\"}]}",
       "codex_referenced_docs": "json:{\"listed\": 3, \"verified\": 2}",
       "codex_reference_resolution": "json:[{\"input\": \"<src>/BILLGEN.cbl\", \"doc_id\": \"<src>/BILLGEN.cbl\", \"class\": \"direct\"}, {\"input\": \"<spec>/請求機能設計書.md\", \"doc_id\": \"<spec>/請求機能設計書.md\", \"class\": \"direct\"}]",
       "completion": "complete",
@@ -8086,7 +8088,8 @@
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
   ],
   "make_sources": [
-   "4期/02_設計/01_基本設計/請求機能設計書.md 4期/03_開発/01_ソース/BILLGEN.cbl"
+   "4期/02_設計/01_基本設計/請求機能設計書.md 4期/03_開発/01_ソース/BILLGEN.cbl",
+   "4期/03_開発/01_ソース/TAXCALC.cbl"
   ],
   "proc": "popen → killpg → kill_session → wait 5",
   "tree": [
@@ -8125,7 +8128,7 @@
       "usage": "json:{\"provider\": \"codex\", \"model\": \"gpt-5.5\", \"input_tokens\": 120, \"cached_input_tokens\": 20, \"output_tokens\": 30, \"reasoning_output_tokens\": 5, \"is_local\": \"cloud\", \"depth_profile\": \"standard\", \"reasoning\": \"medium\"}",
       "codex_session_id": "th-t",
       "sources_verified": "json:[\"<spec>/請求機能設計書.md\", \"<src>/BILLGEN.cbl\"]",
-      "citations": "json:{\"v\": 1, \"record_complete\": false, \"docs\": [{\"doc\": \"<src>/BILLGEN.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"undetermined\"], \"first_rid\": \"t:4242-1\", \"marks\": [0, 2]}, {\"doc\": \"<src>/TAXCALC.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"undetermined\"], \"first_rid\": \"t:4242-1\", \"marks\": []}], \"incomplete\": [\"shell_not_recorded\", \"tool_record_missing\"], \"marks\": [{\"i\": 0, \"source\": \"block\", \"ref\": \"<src>/BILLGEN.cbl\", \"doc\": \"<src>/BILLGEN.cbl\", \"state\": \"unknown\"}, {\"i\": 1, \"source\": \"block\", \"ref\": \"<spec>/請求機能設計書.md\", \"doc\": \"<spec>/請求機能設計書.md\", \"state\": \"unknown\"}, {\"i\": 2, \"source\": \"claim\", \"ref\": \"<src>/BILLGEN.cbl\", \"doc\": \"<src>/BILLGEN.cbl\", \"state\": \"unknown\", \"claim_index\": 0}]}",
+      "citations": "json:{\"v\": 1, \"record_complete\": false, \"docs\": [{\"doc\": \"<src>/BILLGEN.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"undetermined\"], \"first_rid\": \"t:4242-1\", \"marks\": [0, 2]}, {\"doc\": \"<src>/TAXCALC.cbl\", \"tier\": \"found\", \"read\": [], \"loc\": [], \"via\": [\"tool\"], \"actors\": [\"undetermined\"], \"first_rid\": \"t:4242-1\", \"marks\": []}], \"incomplete\": [\"shell_not_recorded\", \"tool_record_missing\"], \"marks\": [{\"i\": 0, \"source\": \"block\", \"ref\": \"<src>/BILLGEN.cbl\", \"doc\": \"<src>/BILLGEN.cbl\", \"state\": \"unknown\"}, {\"i\": 1, \"source\": \"block\", \"ref\": \"<spec>/請求機能設計書.md\", \"doc\": \"<spec>/請求機能設計書.md\", \"state\": \"unknown\"}, {\"i\": 2, \"source\": \"claim\", \"ref\": \"<src>/BILLGEN.cbl\", \"doc\": \"<src>/BILLGEN.cbl\", \"state\": \"unknown\", \"claim_index\": 0}], \"extra_sources\": [{\"doc_id\": \"<src>/TAXCALC.cbl\", \"download_url\": \"/dl/<src>/TAXCALC.cbl\"}]}",
       "codex_referenced_docs": "json:{\"listed\": 3, \"verified\": 2}",
       "codex_reference_resolution": "json:[{\"input\": \"<src>/BILLGEN.cbl\", \"doc_id\": \"<src>/BILLGEN.cbl\", \"class\": \"direct\"}, {\"input\": \"<spec>/請求機能設計書.md\", \"doc_id\": \"<spec>/請求機能設計書.md\", \"class\": \"direct\"}]",
       "limits": "json:{\"claims_unmatched\": true}",
@@ -8183,7 +8186,8 @@
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
   ],
   "make_sources": [
-   "4期/02_設計/01_基本設計/請求機能設計書.md 4期/03_開発/01_ソース/BILLGEN.cbl"
+   "4期/02_設計/01_基本設計/請求機能設計書.md 4期/03_開発/01_ソース/BILLGEN.cbl",
+   "4期/03_開発/01_ソース/TAXCALC.cbl"
   ],
   "proc": "popen → killpg → kill_session → wait 5",
   "tree": [

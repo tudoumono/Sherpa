@@ -78,15 +78,16 @@ def get_world(world_id, *, connect_timeout: float | None = None,
             # SET LOCAL にして、返却後の接続へ statement_timeout を残さない。
             c.execute(f"SET LOCAL statement_timeout = '{remaining_ms}ms'")
         return c.execute(
-            "SELECT world_id, root_path, label, storage_mode, last_sig, last_synced_at, "
-            "last_manifest, last_doc_count, last_scan_report, last_scan_report_at, resolve_settings, resolve_applied_sig, "
-            "created_at, updated_at "
-            "FROM worlds WHERE kb_id=%s AND world_id=%s", (_KB_ID, world_id)).fetchone()
+            "SELECT world_id, w.root_path, w.label, w.storage_mode, w.last_sig, w.last_synced_at, "
+            "w.last_manifest, w.last_doc_count, w.last_scan_report, w.last_scan_report_at, "
+            "r.resolve_settings, w.resolve_applied_sig, w.created_at, w.updated_at "
+            "FROM worlds w JOIN public.worlds r USING (kb_id, world_id) "
+            "WHERE kb_id=%s AND world_id=%s", (_KB_ID, world_id)).fetchone()
 
 
 def read_resolve_settings(conn, world_id) -> dict | None:
     """接続 `conn` で world 登録行の `resolve_settings` だけを引く（別の接続を取らない）。行が無ければ `None`。"""
-    row = conn.execute("SELECT resolve_settings FROM worlds WHERE kb_id=%s AND world_id=%s", (_KB_ID, world_id)).fetchone()
+    row = conn.execute("SELECT resolve_settings FROM public.worlds WHERE kb_id=%s AND world_id=%s", (_KB_ID, world_id)).fetchone()
     return None if row is None else row["resolve_settings"]
 
 
@@ -100,12 +101,29 @@ def get_world_root(world_id) -> dict | None:
                          (_KB_ID, world_id)).fetchone()
 
 
+def save_folder_corrections(world_id, actor, before, after) -> bool:
+    """照合した設定が変わっていなければ補正と監査記録を同時に保存する。"""
+    from .audit import _audit_insert
+
+    _ensure()
+    with _connect() as c:
+        row = c.execute(
+            "UPDATE public.worlds SET resolve_settings=%s, updated_at=now() "
+            "WHERE kb_id=%s AND world_id=%s AND resolve_settings IS NOT DISTINCT FROM %s::jsonb RETURNING 1",
+            (Json(after), _KB_ID, world_id, Json(before) if before is not None else None)).fetchone()
+        if not row:
+            return False
+        _audit_insert(c, actor, "world.folder_corrections_updated", "world", f"world:{world_id}",
+                      before_state=(before or {}).get("corrections") or {}, after_state=after.get("corrections") or {})
+        return True
+
+
 def set_resolve_settings(world_id, settings) -> bool:
     """解決範囲の設定（正規化済みの dict。空は NULL）を保存する。資料フォルダが無ければ False。署名は `source_scan._sig` が設定のハッシュを材料にするため、次回の更新で全件の取り込みになる。"""
     _ensure()
     with _connect() as c:
         row = c.execute(
-            "UPDATE worlds SET resolve_settings=%s, updated_at=now() WHERE kb_id=%s AND world_id=%s RETURNING 1",
+            "UPDATE public.worlds SET resolve_settings=%s, updated_at=now() WHERE kb_id=%s AND world_id=%s RETURNING 1",
             (Json(settings) if settings else None, _KB_ID, world_id)).fetchone()
     return row is not None
 
@@ -130,9 +148,10 @@ def get_world_status_row(world_id, *, connect_timeout: float | None = None,
             # SET LOCAL にして、返却後の接続へ statement_timeout を残さない。
             c.execute(f"SET LOCAL statement_timeout = '{remaining_ms}ms'")
         return c.execute(
-            "SELECT world_id, root_path, label, last_sig, last_synced_at, last_scan_report, "
-            "last_scan_report_at, resolve_settings, resolve_applied_sig "
-            "FROM worlds WHERE kb_id=%s AND world_id=%s", (_KB_ID, world_id)).fetchone()
+            "SELECT world_id, w.root_path, w.label, w.last_sig, w.last_synced_at, w.last_scan_report, "
+            "w.last_scan_report_at, r.resolve_settings, w.resolve_applied_sig "
+            "FROM worlds w JOIN public.worlds r USING (kb_id, world_id) "
+            "WHERE kb_id=%s AND world_id=%s", (_KB_ID, world_id)).fetchone()
 
 
 def world_by_root(root_path) -> dict | None:

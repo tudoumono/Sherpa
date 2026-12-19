@@ -5,155 +5,24 @@
 
 import { S } from './state.js';
 import {
-  questionHTML, _renderDetail, appendAssistantRaw, appendUser,
+  questionHTML, appendAssistantRaw, appendUser,
   ensureAnswerCard, finalizeAnswer, showAnswerText,
-  TraceTreeV2, deriveTraceStopReason, stopReasonInfo, stopReasonCategoryFromError,
+  deriveTraceStopReason, stopReasonInfo, stopReasonCategoryFromError,
 } from './render.js';
+import { validation } from './validation.js';
 import { loadConversations, syncConvParam } from './history.js';
 import { updateScopeHeader } from './scope.js';
-import { setInquiryOpen, toolsForSend, toolsExplicitForSend } from './inquiry.js';
+import { setInquiryOpen, methodForSend, rejectMethod } from './inquiry.js';
 import { normalizeLens, hasDocFocus } from './kinds.js';
 import { updateShareButtonState } from '../chat.js';
+import {
+  setRt, startFlow, startThinkingTicker, onNode, onTraceMeta, _finalizeLiveTraceTree, _stopThinkingTicker,
+} from './live-flow.js';
 
-const $ = Sherpa.$, esc = Sherpa.esc, fmtDateTime = Sherpa.fmtDateTime, getJSON = Sherpa.getJSON;
+export { setRt, startFlow, startThinkingTicker, resetFlow, _closeOtherTurns } from './live-flow.js';
 
-// ===== 思考の流れ（右ペイン） =====
-// 右ペイン見出しの状態表示を更新する（render.js からも呼ぶ）。
-export function setRt(text, live) {
-  const rt = $('rt'); rt.classList.toggle('live', !!live);
-  rt.lastChild.textContent = text;
-}
-// 右ペインを初期状態に戻す（会話切替でも呼ぶ。終了理由は出さずティックだけ止める）。
-export function resetFlow() {
-  _stopThinkingTicker();
-  if (S.liveTraceTree) { S.liveTraceTree.destroy(); S.liveTraceTree = null; }
-  $('flow').innerHTML = '<div class="hint">質問すると、考えた流れがここに流れます。</div>';
-  S.nodes = {}; S.liveTurnId = null; S.turnSeq = 0;
-  setRt('待機中', false);
-}
-// exceptEl 以外の過去ターンを全て閉じる（単一展開）。chat.js の data-showtrace ハンドラからも呼ぶ。
-export function _closeOtherTurns(exceptEl) {
-  $('flow').querySelectorAll('details.fturn[open]').forEach((d) => { if (d !== exceptEl) d.open = false; });
-}
-// 新ターン（ライブ）を右ペインの末尾に積む。開いている過去ターンは畳み、プレースホルダがあれば消す。
-export function startFlow(question) {
-  const flow = $('flow');
-  _closeOtherTurns(null);
-  const hint = flow.querySelector(':scope > .hint'); if (hint) hint.remove();
-  const id = `fturn-${S.turnSeq++}`;
-  const det = document.createElement('details');
-  det.className = 'fturn'; det.id = id; det.open = true;
-  det.innerHTML = '<summary class="fturn-head"><span class="fturn-q"></span><span class="fturn-time"></span></summary>'
-    + '<div class="fturn-body"></div>';
-  det.querySelector('.fturn-q').textContent = (question || '').slice(0, 40);
-  det.querySelector('.fturn-time').textContent = fmtDateTime(new Date().toISOString());
-  flow.appendChild(det);
-  S.nodes = {}; S.liveTurnId = id;
-  setRt('リアルタイム', true);
-}
-// 経過時間の表示形式（1.2s）
-function _fmtElapsed(ms) { return (ms / 1000).toFixed(1) + 's'; }
-// 思考/ツールのノードを id で追加・更新する（v1 の描画）。
-function onNode(e) {
-  let el = S.nodes[e.id];
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'fstep' + (e.kind === 'tool' ? ' tool' : '');
-    el.innerHTML = '<div class="fnode"></div><div class="fbody">'
-      + '<div class="fhead"><div class="flabel"></div><span class="ftime" hidden></span></div>'
-      + '<div class="fdetail"></div></div>';
-    el._details = [];                      // detail 履歴（変化時のみ蓄積）
-    el._t0 = performance.now();            // 初回受信時刻
-    // ライブ中のターン要素（.fturn-body）に追記する（無ければ #flow 直下）
-    const liveBody = S.liveTurnId && document.getElementById(S.liveTurnId)
-      ? document.getElementById(S.liveTurnId).querySelector('.fturn-body') : null;
-    (liveBody || $('flow')).appendChild(el); S.nodes[e.id] = el;
-  }
-  el.classList.remove('active', 'done'); el.classList.add(e.status);
-  el.querySelector('.flabel').textContent = e.label;
-  _renderDetail(el.querySelector('.fdetail'), e);
-  el.querySelector('.fnode').textContent = e.status === 'done' ? '✓' : '';
-  // detail が変わったら履歴として蓄積する（直近は .fdetail・過去分は隠し領域）
-  const d = e.detail || '';
-  if (d && d !== el._details[el._details.length - 1]) el._details.push(d);
-  if (el._details.length >= 2) {                        // 2件以上で履歴ボタンを出す
-    let hb = el.querySelector('.fhist');
-    let list = el.querySelector('.fhist-list');
-    if (!hb) {
-      hb = document.createElement('button');
-      hb.className = 'fhist'; hb.type = 'button'; hb.setAttribute('aria-expanded', 'false');
-      hb.innerHTML = '<span class="fhtxt"></span> <span class="caret" aria-hidden="true">▾</span>';
-      list = document.createElement('div'); list.className = 'fhist-list';
-      const body = el.querySelector('.fbody'); body.appendChild(hb); body.appendChild(list);
-    }
-    hb.querySelector('.fhtxt').textContent = `履歴 ${el._details.length}`;
-    list.textContent = '';
-    el._details.slice(0, -1).forEach((t) => {
-      const it = document.createElement('div'); it.className = 'fhist-item'; it.textContent = t;
-      list.appendChild(it);
-    });
-  }
-  // done になった初回だけ経過時間（300ms 以上）を右肩に出す
-  if (e.status === 'done' && !el._timed) {
-    el._timed = true;
-    const ms = performance.now() - el._t0;
-    if (ms >= 300) {
-      const t = el.querySelector('.ftime'); t.textContent = _fmtElapsed(ms); t.hidden = false;
-    }
-  }
-  $('flow').scrollTop = $('flow').scrollHeight;
-}
-// ===== trace_version=2 のライブ階層描画 =====
-// ストリーム先頭の trace_meta で v2 と分かったときだけ S.liveTraceTree を張る（v1 のターンでは生成しない）。
-function _liveBodyEl() {
-  const liveBody = S.liveTurnId && document.getElementById(S.liveTurnId)
-    ? document.getElementById(S.liveTurnId).querySelector('.fturn-body') : null;
-  return liveBody || $('flow');
-}
-function onTraceMeta(e) {
-  if (S.liveTraceTree) { S.liveTraceTree.destroy(); S.liveTraceTree = null; }
-  // タブが非表示のときは live:false で生成する（ティックだけ止め、ノードは描画する）
-  if (e.trace_version === 2) {
-    const hidden = typeof document !== 'undefined' && document.hidden;
-    S.liveTraceTree = new TraceTreeV2(_liveBodyEl(), { live: !hidden, startedAtMs: S.turnStartedAtMs });
-  }
-}
-// ターン終端（answer/stopped/error/question）で必ず呼ぶ（呼ばないとティックの setInterval が残る）。
-// stopInfo は render.js の deriveTraceStopReason/stopReasonInfo が組む {text, interrupted}（null＝終了理由を出さず畳むだけ）。
-// 戻り値は finalize したツリー（張られていなければ null）。停止 POST 結果待ちの onerror が後で終了理由を訂正するのに使う。
-function _finalizeLiveTraceTree(stopInfo) {
-  if (!S.liveTraceTree) return null;
-  const tree = S.liveTraceTree;
-  tree.finalize(stopInfo || null);
-  S.liveTraceTree = null;
-  return tree;
-}
-// 待ち時間の「AI が考えています（N秒）」表示を1秒ごとに更新する（v1/v2 共通）。
-// thinking 要素が DOM から外れたら自己停止し、ターン終端の各経路でも明示的に止める（同時に動くのは1本）。
-// history.js の resumeRunningTurn（再購読）からも使う。
-let _thinkingTickerStop = null;
-export function startThinkingTicker(thinkingEl) {
-  if (_thinkingTickerStop) _thinkingTickerStop();
-  const startedAt = S.turnStartedAtMs || Date.now();
-  const timer = setInterval(() => {
-    if (!thinkingEl.isConnected) { stop(); return; }
-    const span = thinkingEl.querySelector('.thinking span:last-child');
-    if (!span) { stop(); return; }
-    const secs = Math.round((Date.now() - startedAt) / 1000);
-    span.textContent = secs >= 2 ? `AI が考えています（${secs}秒）` : '回答を準備しています...';
-  }, 1000);
-  function stop() { clearInterval(timer); if (_thinkingTickerStop === stop) _thinkingTickerStop = null; }
-  _thinkingTickerStop = stop;
-}
-function _stopThinkingTicker() { if (_thinkingTickerStop) _thinkingTickerStop(); }
-// タブが非表示になったらティックを止める（再表示時の自動再開はしない）。
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return;
-    _stopThinkingTicker();
-    if (S.liveTraceTree) S.liveTraceTree.destroy();
-  });
-}
+const $ = Sherpa.$, esc = Sherpa.esc, getJSON = Sherpa.getJSON;
+
 function appendQuestion(q) {
   const el = appendAssistantRaw(questionHTML(q));
   el._question = q;
@@ -401,15 +270,20 @@ async function showDisconnectNote(thinking, ansEl, turnId) {
 }
 // 入力欄の質問を送信する（POST /chat/turns → SSE 購読）。
 // override（省略可）: {lens, scope_paths, depth_profile, tools, doc_focus} の指定キーだけ、この1回の送信でブロックの設定の代わりに使う（確認カードの回答再送用）。
-export async function send(override) {
+export async function send(override, resendText) {
   // S.es（ストリーミング中）と S.sending（開始 POST 応答待ち）の両方で二重送信を防ぐ
   if (S.es || S.sending) return;
-  const message = $('input').value.trim();
+  const message = (resendText ?? $('input').value).trim();
   if (!message) return;
+  if (validation && !validation.ready) return;
+  const method = methodForSend();
+  if (!method) return;
   S.sending = true;
   S.turnStartedAtMs = Date.now();
-  $('input').value = '';
-  $('input').style.height = '';   // 広げた入力欄を 1 行に戻す
+  if (resendText == null) {
+    $('input').value = '';
+    $('input').style.height = '';
+  }
   const w = $('messages').querySelector('.welcome-msg'); if (w) w.remove();
   appendUser(message);
   S.ansEl = null; S.ansHead = null;
@@ -425,33 +299,22 @@ export async function send(override) {
   const ov0 = override || {};
   const sendAll = Object.prototype.hasOwnProperty.call(ov0, 'scope_all') ? ov0.scope_all === true : S.scopeAll;
   const sendPaths = Object.prototype.hasOwnProperty.call(ov0, 'scope_paths') ? (ov0.scope_paths || []) : S.scope;
-  if (S.webSearch && (sendAll || sendPaths.length)) body.web_search = true;
-  // 範囲・調べ方・資料中心・深さ・検索経路は、共有資料の範囲（全体か部分選択）を選んだときだけ送り、既定値は省略する。override のキーはこの1回だけ優先する
+  if (S.webSearch && !$('websearchtoggle').hidden && (sendAll || sendPaths.length)) body.web_search = true;
   if (sendAll || sendPaths.length) {
-    const ov = override || {};
-    const lens = Object.prototype.hasOwnProperty.call(ov, 'lens') ? ov.lens : S.lens;
-    const depthProfile = Object.prototype.hasOwnProperty.call(ov, 'depth_profile') ? ov.depth_profile : S.depthProfile;
-    // override の tools は解決済みの値＝全軸明示扱いで省略せず渡す
-    const isOverride = Object.prototype.hasOwnProperty.call(ov, 'tools');
-    const tools = isOverride ? ov.tools : S.tools;
     if (sendAll) body.scope_all = true; else body.scope_paths = sendPaths;
-    // 調べ方は investigate／author だけを送る（保存済みの古い値は調べるに読み替える）。
-    {
-      const mode = normalizeLens(lens);
-      body.lens = mode;
-      const docFocus = Object.prototype.hasOwnProperty.call(ov, 'doc_focus') ? ov.doc_focus : S.docFocus;
-      if (hasDocFocus(mode) && docFocus) body.doc_focus = true;
-    }
-    if (depthProfile && depthProfile !== 'standard') body.depth_profile = depthProfile;
-    // 未操作の既定 ON だけを省略する（toolsForSend）。空になれば body.tools 自体を省く
-    if (tools) {
-      const sendTools = toolsForSend(tools, isOverride ? { grep: true, fulltext: true, graph: true } : undefined);
-      if (Object.keys(sendTools).length) body.tools = sendTools;
-      // 会話へ保存する明示状態は実際の操作履歴（S.toolsExplicit）だけ。override の全軸 true は保存しない
-      const sendExplicit = toolsExplicitForSend(S.toolsExplicit);
-      if (sendExplicit.length) body.tools_explicit = sendExplicit;
-    }
+    body.lens = normalizeLens(ov0.lens ?? S.lens);
+    if (hasDocFocus(body.lens) && ov0.doc_focus) body.doc_focus = true;
+    if (ov0.depth_profile && ov0.depth_profile !== 'standard') body.depth_profile = ov0.depth_profile;
+    if (ov0.tools) body.tools = ov0.tools;
   }
+  if (S.personal && !sendAll && !sendPaths.length) body.lens = normalizeLens(ov0.lens ?? S.lens);
+  if (validation) {
+    delete body.conversation_id;
+    delete body.scope_paths;
+    Object.assign(body, { candidate: validation.id, world: validation.world,
+      scope_all: true, personal: false, web_search: false, lens: 'investigate' });
+  }
+  if (method.id) body.method_id = method.id;
   // 開始 POST の前に世代を進めて捕捉する（await 後に世代が進んでいたら何もしない。ターンは続行し resumeRunningTurn が拾う）
   turnGen++;
   const myGen = turnGen;
@@ -463,6 +326,10 @@ export async function send(override) {
     // 世代照合は S.sending の解除より先に行う（世代不一致なら後続のターンの共有状態に触れない）
     if (turnGen !== myGen) return;
     S.sending = false;
+    if (method.id && [403, 409, 422].includes(e?.status)) {
+      rejectMethod();
+      if (resendText == null && !$('input').value) $('input').value = message;
+    }
     setRt('待機中', false); setSendButtonStopping(false); $('messages').setAttribute('aria-busy', 'false');
     if (thinking.isConnected) {
       const t = thinking.querySelector('.thinking');
@@ -477,7 +344,7 @@ export async function send(override) {
   // 受理されたら調べ方ブロックを畳む
   setInquiryOpen(false);
   S.cid = started.conversation_id;
-  syncConvParam(S.cid);
+  if (!validation) syncConvParam(S.cid);
   S.turnId = started.turn_id;
   subscribeTurn(thinking);
   loadConversations();

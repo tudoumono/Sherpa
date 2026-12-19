@@ -6,9 +6,13 @@
 <title>Slouch — チャット</title>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="chat/panel.css">
+<link rel="stylesheet" href="chat/evidence.css">
+<link rel="stylesheet" href="chat/answer-actions.css">
 <script>document.documentElement.dataset.theme = localStorage.getItem('sherpa-theme') || 'light';</script>
 <script src="common.js"></script>
 <script src="answer-kinds.js"></script>
+<script src="nav-status.js"></script>
 <script src="nav.js"></script>                      <!-- 共通の上部ナビ（コンポーネント）-->
 <style>
   /* ヘッダは折り返さず1行に。タイトルは長ければ省略。 */
@@ -109,6 +113,11 @@
 
   <!-- 中央: 会話 -->
   <main class="pane center">
+    <div id="validation-notice" hidden role="status" style="padding:10px;background:var(--accent-weak);color:var(--accent-ink)">
+      <strong id="validation-title">管理者専用の検証チャット</strong>
+      <a href="admin.html?publication=1#folders">公開管理に戻る</a>
+      <div>共有資料全体を質問ごとに検証します。通常の履歴には表示されません。AI利用料が発生する場合があります。</div>
+    </div>
     <div class="chead">
       <button class="sidetoggle" id="sideopen" title="サイドバーを開く"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg></button>
       <span id="conv-title">新しい会話</span>
@@ -119,31 +128,16 @@
       </span>
       <span class="headctl">
         <span class="exportsel">
-          <button class="btn-ghost" id="exportbtn" title="この会話を書き出す">⬇ <span class="btxt">書き出し</span></button>
-          <div class="exportmenu fontmenu" id="exportmenu" hidden></div>
+          <button class="btn-ghost" id="exportbtn" title="会話全体を書き出す">⬇ <span class="btxt">会話全体を書き出す</span></button>
         </span>
         <button class="btn-ghost" id="sharebtn" title="この会話を共有">🔗 <span class="btxt">共有</span></button>
         <button class="btn-ghost" id="forkbtn" title="この会話を引き継いで質問する" hidden>🔀 <span class="btxt">引き継いで質問</span></button>
         <span class="verselect"><span class="btxt">資料フォルダ</span> <select id="version"></select></span>
-        <button class="sidetoggle" id="rightopen" title="思考の流れを開く"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg></button>
+        <button class="sidetoggle" id="rightopen" title="思考の流れと質問設定を開く">思考の流れ・設定</button>
       </span>
     </div>
     <div class="messages" id="messages"></div>
     <div class="composer">
-      <!-- 入力欄付近のコントロール: 調べ方ブロックの要約チップ＋個人ファイル追加＋頭脳（AI）。 -->
-      <!-- 調べ方・範囲・探す対象・参照先は右ペイン下部の固定フッター（#inquiry）にある。 -->
-      <div class="cbar">
-        <button class="inquiry-chip" id="inquiry-chip" type="button" title="やりたいこと・調べる深さ・範囲・探す対象・参照先を設定する">🎯 <b id="inquiry-chip-label">自動 · 全体 · 資料＋コード · 標準</b></button>
-        <button class="kbtoggle" id="chat-upload-btn" title="このファイルを本人だけの個人ワークスペースへ保存する">📎 個人ファイルを追加</button>
-        <input id="chat-file-input" type="file" hidden multiple accept=".txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.cbl,.cob,.cobol,.cpy,.copybook,.jcl,.sql,.py,.sh,.bat,.xlsx,.docx,.pptx,.pdf">
-        <span id="chat-upload-status" style="font-size:var(--text-caption);color:var(--ink-3)" aria-live="polite"></span>
-        <span id="personal-blocked-note" style="display:none;font-size:var(--text-caption);color:var(--ink-3);margin-left:4px">（共有不可の会話）</span>
-        <span class="spacer"></span>
-        <span class="brainwrap">
-          <button class="badge-brain" id="brainbadge" title="利用するAI・実行環境を選ぶ">🧠 <b id="brain-label">…</b> <small id="brain-model"></small> ▾</button>
-          <div class="brainmenu" id="brainmenu" hidden></div>
-        </span>
-      </div>
       <div class="box">
         <textarea id="input" rows="1" placeholder="メッセージを入力（例: 消費税率を変えたい。影響は？）"></textarea>
         <button class="sendbtn" id="send" title="送信">↑</button>
@@ -155,11 +149,11 @@
 
   <!-- 右: 思考の流れ（上・スクロール）＋調べ方ブロック（下・固定フッター） -->
   <aside class="pane right">
-    <div class="rhead"><button class="sidetoggle" id="rightclose" title="思考の流れを閉じる"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg></button>思考の流れ <span class="rt" id="rt"><span class="dot"></span>待機中</span></div>
+    <div class="rhead"><button class="sidetoggle" id="rightclose" title="右側を閉じる"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg></button>思考の流れ <span class="rt" id="rt"><span class="dot"></span>待機中</span></div>
     <div class="flow" id="flow"><div class="hint">質問すると、考えた流れがここに流れます。</div></div>
     <div class="inquiry" id="inquiry">
       <button class="inquiry-head" id="inquiry-head" type="button" aria-expanded="true" aria-controls="inquiry-body">
-        <span class="inquiry-title">🎯 次の質問でやりたいこと</span>
+        <span class="inquiry-title">次の質問の設定</span>
         <span class="inquiry-sum muted" id="inquiry-sum"></span>
         <span class="caret" aria-hidden="true">▾</span>
       </button>
@@ -173,55 +167,40 @@
             <!-- /answer-kinds buttons -->
           </div>
         </div>
-        <div class="inquiry-row" id="docfocus-row">
-          <span class="inquiry-label">見方</span>
-          <button class="kbtoggle" id="docfocustoggle" aria-pressed="false" title="オンにすると設計書・資料を中心に調べます（ソースは設計書との食い違いの確認のために読みます）">📄 資料を中心に見る <b>オフ</b></button>
-        </div>
-        <div class="inquiry-row" id="depth-row">
-          <span class="inquiry-label" title="読む量の目安です。深く＝広く読む／最大＝さらに広く読む。十分に調べられたら途中で終わります。">調べる深さ</span>
-          <div class="seg" id="depth-seg">
-            <button class="segbtn" data-depth="quick" type="button">クイック</button>
-            <button class="segbtn on" data-depth="standard" type="button">標準</button>
-            <button class="segbtn" data-depth="deep" type="button">深く</button>
-            <button class="segbtn" data-depth="max" type="button">最大</button>
-          </div>
-        </div>
+        <fieldset class="methods" id="method-row">
+          <legend>調べ方</legend>
+          <div id="turn-method"></div>
+          <span id="method-description" role="status">取得中…</span>
+          <button type="button" class="btn-ghost" id="method-reload">再取得</button>
+          <details id="method-details" hidden><summary>使用するモデル</summary><small id="method-model"></small></details>
+          <span class="brainwrap" hidden>
+            <button class="badge-brain" id="brainbadge" title="利用するAI・実行環境を選ぶ">🧠 <b id="brain-label">…</b> <small id="brain-model"></small> ▾</button>
+            <div class="brainmenu" id="brainmenu" hidden></div>
+          </span>
+        </fieldset>
         <div class="inquiry-row" id="scope-row">
-          <span class="inquiry-label">範囲</span>
+          <span class="inquiry-label">共有資料</span>
           <span class="scopesel" id="scopesel" style="display:none">
             <button class="scopebtn" id="scopebtn" title="調べる共有資料の範囲を選ぶ（全体か、フォルダ）">📂 <b id="scopelabel">未選択</b> ▾</button>
             <div class="scopepanel" id="scopepanel" hidden></div>
           </span>
         </div>
+        <small class="scope-note muted" id="scope-note">未選択のまま送ると共有資料は調べません。</small>
         <div class="inquiry-row">
-          <span class="inquiry-label">参照する</span>
+          <span class="inquiry-label">個人資料</span>
           <button class="kbtoggle" id="personaltoggle" aria-pressed="false" title="自分の個人ワークスペース（アップロード済みのファイル）を参照する。共有資料の範囲を選ばないときは、個人ワークスペースだけを読んで答えます">🗂 個人ファイル <b>オフ</b></button>
-          <!-- 管理者が許可し、かつ現在の頭脳が Codex（OpenAI直結）のときだけ表示する（既定は非表示）。 -->
-          <button class="kbtoggle" id="websearchtoggle" aria-pressed="false" hidden
-                  title="Web も参照する（社内資料に加えて・Codex のみ）">🌐 Web 検索 <b>オフ</b></button>
+          <button class="kbtoggle" id="chat-upload-btn" title="このファイルを本人だけの個人ワークスペースへ保存する">＋ 追加</button>
+          <input id="chat-file-input" type="file" hidden multiple accept=".txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.cbl,.cob,.cobol,.cpy,.copybook,.jcl,.sql,.py,.sh,.bat,.xlsx,.docx,.pptx,.pdf">
+          <span id="chat-upload-status" style="font-size:var(--text-caption);color:var(--ink-3)" aria-live="polite"></span>
+          <span id="personal-blocked-note" style="display:none;font-size:var(--text-caption);color:var(--ink-3);margin-left:4px">（共有不可の会話）</span>
         </div>
-        <!-- 検索経路トグル。既定閉の「詳細」の中に置く。 -->
-        <div class="inquiry-details" id="tools-details">
-          <button class="inquiry-details-head" id="tools-details-head" type="button" aria-expanded="false" aria-controls="tools-details-body">
-            詳細 <span class="caret" aria-hidden="true">▾</span>
-          </button>
-          <div class="inquiry-details-body" id="tools-details-body" hidden>
-            <div class="inquiry-row">
-              <span class="inquiry-label" title="Codex では効きません（Codex は自前でファイルを検索するため）">使う検索</span>
-              <div class="seg" id="tools-seg">
-                <button class="segbtn on" data-tool="grep" type="button" title="(grep)">語句そのまま検索</button>
-                <button class="segbtn on" data-tool="fulltext" type="button" title="(全文・ベクトル)">意味・表記ゆれも探す</button>
-                <button class="segbtn on" data-tool="graph" type="button">グラフ</button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <button class="kbtoggle" id="websearchtoggle" aria-pressed="false" hidden
+                title="社内資料に加えて Web も参照する">🌐 Web 検索 <b>オフ</b></button>
       </div>
     </div>
   </aside>
 </div>
 
-<!-- 設定（APIキー・モデル・抽出プロバイダ）は専用ページ settings.html にある。チャットの AI/モデルは上部の頭脳バッジ（brainmenu）で完結。 -->
 <div class="toast" id="toast"></div>
 
 <!-- 共有ダイアログ（所有者が共有リンクを発行） -->

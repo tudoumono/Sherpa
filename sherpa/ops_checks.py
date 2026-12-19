@@ -1,0 +1,165 @@
+"""管理者が選んだ動作確認の実行と、監査記録からの履歴参照。"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import hashlib
+import http.client
+import json
+import threading
+import time
+import uuid
+from datetime import UTC, datetime
+
+from . import app_version, connectivity, connectivity_tools, ops_resources, store
+from .connectivity_base import endpoint_of
+from .es import base
+from .ingest import connectivity_relay, world_neo4j
+from .mcp_http import endpoint
+
+running = threading.Lock()
+_MODEL_IDS = {"codex.codex", "codex.sample_tools", "codex.image", "api.embed", "api.sandbox"}
+
+
+class Busy(Exception):
+    pass
+
+
+def _conditions(settings):
+    tracked = ("cloud_provider", "research_default_provider", "codex_default_model_provider",
+               "embed_provider", "embed_dim", "ocr_enabled", "legacy_backend", "openai_endpoint_kind")
+    conditions = {key: settings.get(key) for key in tracked}
+    conditions.update(version=app_version.current(), mcp=endpoint_of(endpoint.mcp_url()),
+                      elasticsearch=endpoint_of(base._url()), neo4j=endpoint_of(world_neo4j.default_neo4j_uri()))
+    for key in ("ollama_url", "ollama_embed_url", "openai_base_url"):
+        conditions[key] = endpoint_of(settings.get(key))
+    options = {key: settings.get(key) for key in ("model_catalog", "codex_image_input", "openai_api_version",
+               "openai_auth_header", "embed_request_timeout_s", "search_embed_timeout_s", "embed_batch_size",
+               "embed_parallel", "ai_registry", "openai_base_url", "ollama_url", "ollama_embed_url")}
+    payload = json.dumps([conditions, options], sort_keys=True).encode()
+    conditions["revision"] = hashlib.sha256(payload).hexdigest()
+    return conditions
+
+
+def catalog() -> list[dict]:
+    entries = []
+    for path in ("api", "mcp", "ingest", "codex", "worker"):
+        if path == "worker":
+            rows = [{"id": k, "label": label + "の稼働状態"} for k, label in ops_resources.WORKERS.items()]
+        elif path == "mcp":
+            rows = connectivity_tools.rows_incomplete("")
+        else:
+            rows = connectivity.selected_checks(path)
+        for row in rows:
+            cid = row["id"]
+            group = "縮退" if cid.startswith("degrade_") else "総合" if cid == "codex_tools" else "機能別"
+            if cid == "codex_tools":
+                row["label"] = "Codex から本番の MCP 窓口で資料一覧を取得"
+            entries.append({"group": group, "id": f"{path}.{cid}", "label": row["label"], "path": path,
+                            "may_charge": cid in {"embed", "tools_embed", "store_roundtrip_vector"} or path == "codex",
+                            "temporary_write": cid.startswith("store_roundtrip_")})
+    return sorted(entries, key=lambda item: ("総合", "機能別", "縮退").index(item["group"]))
+
+
+def _group(path, ids, paid, uid, settings, run_settings):
+    if path == "worker":
+        return [ops_resources.worker_check(cid) for cid in ids]
+    if path == "mcp":
+        return connectivity_tools.run_server_checks(paid, uid=uid, ids=ids)
+    if path == "ingest":
+        return connectivity_relay.request_and_wait(paid, ids=ids)
+    return connectivity.run_checks(paid, path=path, ids=ids, settings=settings, run_settings=run_settings)
+
+
+def _run_group(path, items, paid, uid, settings, run_settings):
+    ids = [item["id"].split(".", 1)[1] for item in items]
+    started = time.monotonic()
+    rows = _group(path, ids, paid, uid, settings, run_settings)
+    elapsed = int((time.monotonic() - started) * 1000)
+    by_id = {row["id"]: row for row in rows}
+    for item, cid in zip(items, ids):
+        row = by_id.get(cid, {"status": "incomplete", "reason": "実行元から確認結果を取得できません"})
+        status = row["status"]
+        host = endpoint_of(row.get("host"))
+        if path == "mcp" and not host:
+            host = endpoint_of(endpoint.mcp_url())
+        yield {"host": host, "id": item["id"], "label": item["label"], "status": status, "path": path,
+               "elapsed_ms": row.get("elapsed_ms") or (elapsed if len(items) == 1 else 0),
+               "reason": row.get("reason"), "note": row.get("note"), "route": row.get("route"),
+               "paid": row.get("paid", False), "failed_stage": cid if status in ("ng", "incomplete") else None}
+
+
+def run_checks(ids: list[str], include_paid: bool, uid: str, *, settings=None, run_settings=None):
+    selected = [item for item in catalog() if item["id"] in ids]
+    if not selected or len(selected) != len(set(ids)):
+        raise ValueError("確認項目を選び直してください")
+    if not running.acquire(blocking=False):
+        raise Busy()
+    try:
+        started = time.monotonic()
+        source = "model" if settings is not None else "system"
+        if settings is None:
+            settings = store.get_system_settings()
+        conditions = _conditions(settings)
+        run = {"run_id": uuid.uuid4().hex, "started_at": datetime.now(UTC).isoformat(),
+               "conditions": {**conditions, "source": source, "include_paid": include_paid}}
+        store.audit(uid, "admin.ops.start", "connectivity", run["run_id"], detail={**run, "ids": list(dict.fromkeys(ids))})
+        results = []
+        for path in dict.fromkeys(item["path"] for item in selected):
+            items = [item for item in selected if item["path"] == path]
+            results.extend(_run_group(path, items, include_paid, uid, settings, run_settings))
+        run.update(results=results, elapsed_ms=int((time.monotonic() - started) * 1000))
+        store.audit(uid, "admin.ops.result", "connectivity", run["run_id"], detail=run)
+        return run
+    finally:
+        running.release()
+
+
+def run_model_checks(ids: list[str], settings: dict, include_paid: bool, uid: str, *, run_settings=None):
+    if not set(ids) <= _MODEL_IDS:
+        raise ValueError("モデルの確認項目を選び直してください")
+    return run_checks(ids, include_paid, uid, settings=settings, run_settings=run_settings)
+
+
+def history(run_id: str | None = None):
+    current = _conditions(store.get_system_settings())["revision"]
+    runs = []
+    for row in store.list_audit(action="admin.ops.result", resource_id=run_id, limit=30):
+        run = row["detail"]
+        revision = run["conditions"].get("revision")
+        results = run["results"]
+        if not revision:
+            results = [{**r, "id": "codex.sample_tools"} if r["id"] == "codex.codex_tools" else r for r in results]
+        runs.append({**run, "results": results, "settings_changed": revision != current if revision else None})
+    return runs
+
+
+def main():
+    parser = argparse.ArgumentParser(description="管理者用の動作確認。ID を省略すると一覧を表示します。")
+    parser.add_argument("ids", nargs="*")
+    parser.add_argument("--include-paid", action="store_true")
+    parser.add_argument("--port", type=int, required=False)
+    args = parser.parse_args()
+    if not args.ids:
+        print(json.dumps(catalog(), ensure_ascii=False, indent=2))
+        return 0
+    if not args.port:
+        parser.error("実行時は --port でサーバーのローカルポートを指定してください")
+    session = getpass.getpass("管理者のセッション（非表示）: ")
+    conn = http.client.HTTPConnection("127.0.0.1", args.port, timeout=900)
+    try:
+        body = json.dumps({"ids": args.ids, "include_paid": args.include_paid})
+        conn.request("POST", "/admin/ops/checks", body,
+                     {"Content-Type": "application/json", "Cookie": "sherpa_session=" + session})
+        response = conn.getresponse()
+        if response.status != 200:
+            raise SystemExit(f"動作確認を実行できませんでした（HTTP {response.status}）")
+        run = json.load(response)
+        print(json.dumps(run, ensure_ascii=False, indent=2))
+        return int(any(row["status"] != "ok" for row in run["results"]))
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

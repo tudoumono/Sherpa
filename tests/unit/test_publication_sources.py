@@ -1,0 +1,112 @@
+"""検索データが古い場合は、現在の原本だけを参照する。"""
+from __future__ import annotations
+
+import pytest
+
+from sherpa import grep_tool, path_rules, worlds
+from sherpa.es import search
+from sherpa.ingest import resolve_settings, source_scan
+from sherpa.providers.codex import sandbox
+from sherpa.publication import binding, manifest, sources
+
+WORLD = "test"
+
+
+@pytest.fixture
+def original(monkeypatch, tmp_path):
+    monkeypatch.setenv("SHERPA_USE_FIXTURES", "0")
+    monkeypatch.setenv("SHERPA_DERIVED_DIR", str(tmp_path / "derived"))
+    monkeypatch.setenv(path_rules.ENV_KEY, "{}")
+    root = tmp_path / "original"
+    root.mkdir()
+    path = root / "sample.txt"
+    path.write_text("before")
+    with worlds.pin_world_root(WORLD, root), resolve_settings.pinned(WORLD, settings={}):
+        sig, _, access = manifest.scan(WORLD)
+        record = dict(slot="A", id="one", sig=sig, access=access, status="ready")
+        for folder in sources.derived_roots(WORLD):
+            folder.mkdir(parents=True, exist_ok=True)
+        with binding.select(WORLD, record):
+            yield path, record
+
+
+@pytest.mark.parametrize("change", ["replace", "delete", "rules", "missing"])
+def test_changed_original_keeps_direct_reads_only(original, change):
+    path, record = original
+    if change == "replace":
+        path.write_text("after!")
+    elif change == "delete":
+        path.unlink()
+    elif change == "rules":
+        record["access"] = "different"
+    else:
+        record.pop("sig")
+    with sources.checking(WORLD):
+        assert not sources.available(WORLD)
+        assert sandbox._direct_read_roots(WORLD) == [str(path.parent.resolve())]
+        roots, _, _ = grep_tool._prepare_roots(WORLD, None, ocr=True)
+        assert roots == [(path.parent, False)]
+        assert search.search(WORLD, "before", scope_paths=["demo"]) == ([], "es_unavailable")
+        assert search.search_knn_only(WORLD, "before", scope_paths=["demo"]) == ([], "es_unavailable")
+        assert search.search_exact(WORLD, ["before"], scope_paths=["demo"]) == ([], "es_unavailable")
+    assert sources.available(WORLD)
+
+
+def test_same_answer_shares_the_observation_but_next_answer_rescans(original, monkeypatch):
+    path, _ = original
+    calls = []
+    signature = source_scan._scan_walk
+
+    def observe(world):
+        calls.append(WORLD)
+        return signature(world)
+
+    monkeypatch.setattr(source_scan, "_scan_walk", observe)
+    with sources.checking(WORLD):
+        assert sources.available(WORLD)
+        assert len(sandbox._direct_read_roots(WORLD)) == 4
+        with sources.checking(WORLD):
+            assert sources.available(WORLD)
+        assert calls == [WORLD]
+    path.unlink()
+    with sources.checking(WORLD):
+        assert not sources.available(WORLD)
+    assert calls == [WORLD, WORLD]
+
+
+def test_private_registry_cannot_collect_public_indices(monkeypatch):
+    from sherpa import reconcile
+    from sherpa.es import base, indices
+    from sherpa.publication import binding
+
+    live = base._index("sample")
+    with binding.select("sample", {"slot": "B"}):
+        candidate = base._index("sample")
+        assert live != candidate
+        monkeypatch.setattr(indices, "list_kb_indices", lambda: [live, candidate])
+        assert indices.orphan_indices(["sample"]) == []
+        assert reconcile.reconcile_derivatives() == {"skipped": "private_registry"}
+
+
+@pytest.mark.parametrize("mutation", ["replace", "delete", "exchange"])
+def test_only_changed_original_is_excluded(original, monkeypatch, mutation):
+    from sherpa.publication import state
+
+    path, record = original
+    stable = path.with_name("stable.txt")
+    stable.write_text("unchanged")
+    record["sig"], files, _ = manifest.scan(WORLD)
+    monkeypatch.setattr(state, "files", lambda *_: files)
+    if mutation == "replace":
+        path.write_text("after!")
+    else:
+        path.unlink()
+        if mutation == "exchange":
+            path.with_name("new.txt").write_text("before")
+    with sources.checking(WORLD):
+        assert sources.excluded(WORLD) == {path.name}
+        assert not sources.available(WORLD)
+        assert sandbox._direct_read_roots(WORLD) == [str(path.parent.resolve())]
+    files[stable.name][2] += 1
+    with sources.checking(WORLD):
+        assert sources.excluded(WORLD) is None

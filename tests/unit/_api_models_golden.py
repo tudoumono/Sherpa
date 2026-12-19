@@ -31,7 +31,7 @@ _OTHERS = {
     "sherpa.schemas_admin_users": ("AdminUserCreateResponse", "AdminUserImportResponse", "AdminUserPatchResponse"),
     "sherpa.schemas_resolve": ("WorldResolveSettingsResponse",),
     "sherpa.schemas_workspace": ("WorkspaceFileDeleteResponse", "WorkspaceFileRow", "WorkspaceFileUploadResponse",
-                                 "WorkspaceFilesListResponse", "WorkspaceSearchResponse"),
+                                 "WorkspaceFilesListResponse"),
 }
 
 

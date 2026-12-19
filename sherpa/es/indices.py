@@ -167,7 +167,11 @@ def _concrete_indices(world: str) -> list[str] | None:
         return [] if index_missing(e, path) else None
     except Exception:
         return None
-    names = [r.get("index") for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    if not isinstance(rows, list) or any(
+            not isinstance(row, dict) or not isinstance(row.get("index"), str) or not row["index"].strip()
+            for row in rows):
+        return None
+    names = [row["index"] for row in rows]
     return sorted(n for n in names if n == alias or (n.startswith(alias + "-g") and _physical_base(n) == alias))
 
 
@@ -230,7 +234,7 @@ def orphan_indices(valid_worlds) -> list:
     """孤児 ES 索引の一覧: `sherpa-kb-*` のうち、登録資料フォルダの現行索引名のいずれにも一致しないもののエイリアス名（世代の接尾辞を除く）。
     `valid_worlds` は確実に取得できた登録 ID 集合（不確実なら呼ばない）。ES に届かなければ例外。消すのは `delete_orphan`。
     """
-    keep = {base._index(w) for w in (valid_worlds or [])}
+    keep = {base.physical_index(name) for w in (valid_worlds or []) for name in (w, "publication:B:" + w)}
     return sorted({_physical_base(i) for i in list_kb_indices()} - keep)
 
 
@@ -274,7 +278,10 @@ def store_bytes(world: str) -> int | None:
         return 0
     try:
         rows = base._req("GET", f"/_cat/indices/{','.join(names)}?format=json&bytes=b&h=index,pri.store.size")
-        return sum(int(r.get("pri.store.size") or 0) for r in rows)
+        if sorted(row["index"] for row in rows) != sorted(names):
+            return None
+        sizes = [int(row["pri.store.size"]) for row in rows]
+        return sum(sizes) if min(sizes) >= 0 else None
     except Exception:
         return None
 

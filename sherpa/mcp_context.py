@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import contextvars
+from contextlib import contextmanager
 import os
 import sys
 from collections import OrderedDict
@@ -114,13 +115,16 @@ def current() -> McpContext:
     return _current.get() or DEFAULT
 
 
+@contextmanager
 def use(ctx: McpContext):
-    """`with use(ctx):` の間、`current()` が `ctx` を返す。"""
-    class _Use:
-        def __enter__(self):
-            self._tok = _current.set(ctx)
-            return ctx
-
-        def __exit__(self, *exc):
-            _current.reset(self._tok)
-    return _Use()
+    """HTTP の窓口と検索プロセスで同じターンの公開先を使う。"""
+    tok = _current.set(ctx)
+    try:
+        if ctx.get("SHERPA_MCP_PUBLICATION"):
+            from .publication import binding
+            with binding.restore_env():
+                yield ctx
+        else:
+            yield ctx
+    finally:
+        _current.reset(tok)

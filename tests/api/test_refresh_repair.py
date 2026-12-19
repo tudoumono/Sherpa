@@ -67,8 +67,10 @@ def _graph_counts(drv, world: str):
 
 
 def _teardown_world(world: str, root, drv) -> None:
+    from sherpa.publication import updates
+
     try:
-        worlds.delete(world)
+        updates.run(world, "delete", lambda: worlds.delete(world))
     except Exception:
         pass
     store.delete_world_row(world)

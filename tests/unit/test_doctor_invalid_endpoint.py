@@ -41,7 +41,7 @@ def test_personal_key_holders_on_non_default_endpoint_do_not_count(monkeypatch):
     assert consumption._second_path_truthy("openai", _PERSONAL_ON_AZURE, [_HOLDER]) is False
     r = consumption.check_selected_provider_key(dict(_PERSONAL_ON_AZURE), [_HOLDER])
     assert r.status == "ng" and "未設定" in r.detail
-    assert consumption._personal_key_holder_count("openai", {"personal_api_keys_allowed": True}, [_HOLDER]) == 1
+    assert consumption._personal_key_holder_count("openai", {"personal_api_keys_allowed": True}, [_HOLDER]) == 0
 
 
 _UNSENDABLE_ENDPOINTS = [

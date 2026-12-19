@@ -208,7 +208,7 @@ def prepare_run(self, ctx, st, decision):
     _codex_msg = personal_tools.prepare(ctx, st, ollama=self._ollama_base_url is not None)
     def _build_prompt(with_history: bool) -> str:
         if st._personal.only:
-            return self._prompt_personal(_codex_msg, with_history=with_history)
+            return self._prompt_personal(_codex_msg, with_history=with_history, lens=decision["lens"])
         if _plain:
             return self._prompt_plain(_codex_msg, decision["lens"], ctx.world, with_history=with_history,
                                       doc_focus=ctx.doc_focus)

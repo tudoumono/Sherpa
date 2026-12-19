@@ -57,7 +57,7 @@ def _history_pairs(conversation_id, target: str | None = None) -> list[dict]:
     二重キャップ: 直近 `_HISTORY_TURNS` 対＋`_HISTORY_CHAR_BUDGET`（新しい対から積み、超える対は捨てる）。メッセージ単体も `_HISTORY_MSG_CHARS` で切る。
     呼び出しは `store.add_message(現在の user)` より前（in-flight の質問を履歴に含めない）。conversation_id が None・`_HISTORY_TURNS <= 0` は `[]`。読み取りに失敗したら `HistoryUnavailable`（前のやり取りを失ったまま答えない）。
     対数・文字予算で古い対を落としたときは、戻り値の `note` にその一言を持たせる。
-    `target`（今の送り先の印）が外部なら、同じ印で答えたと確かめられる対だけを添える（社内・省略なら全部）。
+    `target`（今の送り先の印）が外部なら、同じ印で答えたと確かめられる対だけを添える。調べ方を選んだ質問は同じ調べ方だけに添える。
     """
     if conversation_id is None or _HISTORY_TURNS <= 0:
         return []
@@ -70,7 +70,8 @@ def _history_pairs(conversation_id, target: str | None = None) -> list[dict]:
             i = 0
             while i < len(rows) - 1:
                 if rows[i]["role"] == "user" and rows[i + 1]["role"] == "assistant":
-                    if keep is None or keep(rows[i], rows[i + 1]):
+                    method = (rows[i].get("sent_to") or "").startswith("method:")
+                    if (not method if keep is None else keep(rows[i], rows[i + 1])):
                         pairs.append((rows[i], rows[i + 1]))
                     elif rows[i].get("sent_to") != send_target.UNSENT:   # 送らずに止めた質問は、添えなかったやり取りに数えない
                         withheld += 1

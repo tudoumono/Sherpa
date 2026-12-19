@@ -101,6 +101,8 @@ def _search_env(monkeypatch, meta):
     def fake_req(method, path, body=None, **kw):
         if path.startswith("/_alias/"):
             return {}
+        if path.startswith("/_cat/indices/"):
+            return [{"index": base._index("w")}]
         bodies.append(body)
         return {"hits": {"hits": []}}
 

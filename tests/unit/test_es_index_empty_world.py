@@ -18,6 +18,8 @@ def test_index_world_empty_text_only_world_converges_without_no_chunks(monkeypat
     alias_to: list = []
 
     def fake_req(method, path, body=None, **kw):    # 付け替えた先を引き直すと答える小さな模擬（公開は確かめてから旧い索引を消す）
+        if path.startswith("/_cat/indices/"):
+            return [{"index": name} for name in alias_to]
         if method == "POST" and path == "/_aliases":
             alias_to[:] = [a["add"]["index"] for a in body["actions"] if "add" in a]
         if method == "GET" and path.startswith("/_alias/") and alias_to:

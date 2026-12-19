@@ -164,3 +164,9 @@ def test_query_embed_arriving_after_the_deadline_is_discarded(monkeypatch):
     hits, reason = search.search("w", "質問", scope_paths=scope_sel.ALL)
     assert reason == "query_embed_failed"
     assert [h["doc_id"] for h in hits] == ["a.md"]
+
+
+def test_saved_search_deadline_precedes_environment(monkeypatch):
+    monkeypatch.setenv("SHERPA_SEARCH_EMBED_TIMEOUT_SEC", "4.5")
+    assert search._search_embed_timeout_s({"search_embed_timeout_s": 22}) == 22
+    assert search._search_embed_timeout_s({"search_embed_timeout_s": None}) == 4.5

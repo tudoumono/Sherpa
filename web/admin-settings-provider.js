@@ -1,4 +1,4 @@
-// システム管理「プロバイダ＋接続先」タブ（クラウド AI・Ollama・接続先・同時実行の上限・個人ファイル・質問例）。admin-settings.js の後に読む。
+// 接続先の表示・動作確認と中央キーの管理。
 'use strict';
 
 // ===== クラウド AI プロバイダの中央設定 =====
@@ -57,8 +57,7 @@ function renderCloudStatus(cloud) {
   if (!el) return;
   const provider = cloud.provider || 'openai';
   const meta = CLOUD_PROVIDER_LABELS[provider] || { label: provider };
-  el.textContent = `クラウド AI: ${meta.label}`
-    + (cloud.personal_api_keys_allowed ? '（個人キーの利用を許可中）' : '（個人キーは無効・中央設定のみ）');
+  el.textContent = `クラウド AI: ${meta.label}（中央設定のみ）`;
 }
 
 function renderCloud(cloud) {
@@ -66,8 +65,6 @@ function renderCloud(cloud) {
   renderCloudProviderRadios(cloud);
   renderCloudKeyBlock(cloud);
   renderCloudStatus(cloud);
-  const pk = $('personal-keys-allowed');
-  if (pk) pk.checked = !!cloud.personal_api_keys_allowed;
   const ws = $('web-search-allowed');
   if (ws) ws.checked = !!cloud.web_search_allowed;
   const ourl = $('cloud-ollama-url');
@@ -85,7 +82,6 @@ function cloudChanged() {
   return provider !== _cloudBaseline.provider
     || cloudProviderNeedsExplicitSave(provider)
     || keyInput !== ''
-    || !!($('personal-keys-allowed') || {}).checked !== _cloudBaseline.personalAllowed
     || !!($('web-search-allowed') || {}).checked !== _cloudBaseline.webSearchAllowed
     || (($('cloud-ollama-url') || {}).value || '').trim() !== _cloudBaseline.ollamaUrl;
 }
@@ -103,7 +99,7 @@ function ollamaAllowlistChanged() {
 // Webhook 許可リストの変更判定（ollamaAllowlistChanged() と同型）。
 function webhookAllowlistChanged() {
   return JSON.stringify(_sortedUniqueLines(($('webhook-allowlist') || {}).value))
-    !== JSON.stringify(_webhookAllowlistBaseline);
+    !== JSON.stringify([...(_webhookAllowlistBaseline || [])].sort());
 }
 
 function collectCloud(body) {
@@ -111,8 +107,6 @@ function collectCloud(body) {
   if (provider !== _cloudBaseline.provider || cloudProviderNeedsExplicitSave(provider)) body.cloud_provider = provider;
   const keyInput = (($('cloud-key') || {}).value || '').trim();
   if (keyInput !== '') body[provider + '_api_key'] = keyInput;   // 空文字＝クリア（サーバ側で正規化）
-  const personalNow = !!($('personal-keys-allowed') || {}).checked;
-  if (personalNow !== _cloudBaseline.personalAllowed) body.personal_api_keys_allowed = personalNow;
   const webSearchNow = !!($('web-search-allowed') || {}).checked;
   if (webSearchNow !== _cloudBaseline.webSearchAllowed) body.web_search_allowed = webSearchNow;
   const ollamaUrlNow = (($('cloud-ollama-url') || {}).value || '').trim();
@@ -139,106 +133,6 @@ function renderWebhookAllowlist(info) {
   const ta = $('webhook-allowlist');
   if (!ta || !info) return;
   ta.value = (info.configured || []).join('\n');
-}
-
-// ===== OpenAI 互換 API の接続先（本家／Azure OpenAI／その他 OpenAI 互換） =====
-
-function selectedOpenaiEndpointKind() {
-  const el = document.querySelector('#openai-endpoint-radios input[data-openai-endpoint-kind]:checked');
-  return el ? el.dataset.openaiEndpointKind : 'openai';
-}
-
-function renderOpenaiEndpointRadios(oe) {
-  const wrap = $('openai-endpoint-radios');
-  if (!wrap) return;
-  const kinds = oe.kinds || ['openai', 'azure', 'custom'];
-  const current = (oe.effective || {}).kind || 'openai';
-  wrap.innerHTML = kinds.map((k) => {
-    const meta = OPENAI_ENDPOINT_KIND_LABELS[k] || { label: k };
-    const checked = k === current ? ' checked' : '';
-    return `<label class="cloud-provider-row">`
-      + `<input type="radio" name="openai-endpoint-kind" data-openai-endpoint-kind="${esc(k)}"${checked}>`
-      + `<span><span class="arm-t">${esc(meta.label)}</span></span></label>`;
-  }).join('');
-}
-
-// 「OpenAI 本家」選択時は base URL 等の詳細欄を隠す（本家以外を選んだときだけ必要な設定のため）。
-function updateOpenaiEndpointFieldsVisibility() {
-  const fields = $('openai-endpoint-fields');
-  if (fields) fields.hidden = selectedOpenaiEndpointKind() === 'openai';
-}
-
-// 埋め込みのデプロイ名欄は「使えるモデル」（model_catalog.openai.embed）の値の唯一の表示先。
-// どちらの面で編集しても _mcState が単一の真実源のため、変更時はこの関数で表示を同期する。
-function syncEmbedDeploymentField() {
-  const el = $('openai-endpoint-embed-deployment');
-  if (el) el.value = ((_mcState.openai || {}).embed || {}).default || '';
-}
-
-function renderOpenaiEndpoint(oe) {
-  oe = oe || {};
-  renderOpenaiEndpointRadios(oe);
-  const cfg = oe.configured || {};
-  const baseUrl = $('openai-endpoint-base-url');
-  if (baseUrl) baseUrl.value = cfg.base_url || '';
-  const authHeader = $('openai-endpoint-auth-header');
-  if (authHeader) authHeader.value = cfg.auth_header || 'bearer';
-  const apiVersion = $('openai-endpoint-api-version');
-  if (apiVersion) apiVersion.value = cfg.api_version || '';
-  syncEmbedDeploymentField();
-  updateOpenaiEndpointFieldsVisibility();
-  const res = $('openai-endpoint-test-res');
-  if (res) { res.className = 'tres muted'; res.textContent = ''; }
-}
-
-// 保存（collectOpenaiEndpoint）と接続テストが共有する pending 生成処理。フォームの現在値を返す。
-// 「本家」選択時は他の3項目を含めない（llm.py は kind=openai なら無視する契約）。
-function collectOpenaiEndpointPending() {
-  const kind = selectedOpenaiEndpointKind();
-  const pending = { openai_endpoint_kind: kind };
-  if (kind !== 'openai') {
-    pending.openai_base_url = (($('openai-endpoint-base-url') || {}).value || '').trim();
-    pending.openai_auth_header = ($('openai-endpoint-auth-header') || {}).value || 'bearer';
-    pending.openai_api_version = (($('openai-endpoint-api-version') || {}).value || '').trim();
-  }
-  return pending;
-}
-
-// 接続先が render() 時点の基準値から変わっているか。認証ヘッダ・APIバージョンは #openai-endpoint-fields の外にあるため、値そのものを比較する。
-function openaiEndpointChanged() {
-  const kind = selectedOpenaiEndpointKind();
-  if (kind !== _openaiEndpointBaseline.kind) return true;
-  if (kind === 'openai') return false;   // 本家選択時は他の3項目を見ない（常に無視される値のため）
-  const base = (($('openai-endpoint-base-url') || {}).value || '').trim();
-  const auth = ($('openai-endpoint-auth-header') || {}).value || 'bearer';
-  const ver = (($('openai-endpoint-api-version') || {}).value || '').trim();
-  return base !== _openaiEndpointBaseline.base_url || auth !== _openaiEndpointBaseline.auth_header
-    || ver !== _openaiEndpointBaseline.api_version;
-}
-
-function collectOpenaiEndpoint(body) {
-  if (!openaiEndpointChanged()) return;
-  const pending = collectOpenaiEndpointPending();
-  body.openai_endpoint_kind = pending.openai_endpoint_kind;
-  if (pending.openai_endpoint_kind === 'openai') return;   // 他の3項目は触らない（現在の保存値を維持）
-  body.openai_base_url = pending.openai_base_url || null;
-  body.openai_auth_header = pending.openai_auth_header;
-  body.openai_api_version = pending.openai_api_version || null;
-}
-
-// 埋め込みのデプロイ名欄の編集確定（'change'）時の反映先は model_catalog（openai/embed）。
-// 表の直接編集と同じ規約（default が allowed に無ければ先頭へ足す）で _mcState を更新し、表の表示も追従させる。
-function applyEmbedDeploymentFieldEdit() {
-  const el = $('openai-endpoint-embed-deployment');
-  if (!el) return;
-  const value = (el.value || '').trim();
-  const cur = (_mcState.openai || {}).embed || { allowed: [], default: '' };
-  if (value === (cur.default || '')) return;   // 変化なし
-  const allowed = value && !(cur.allowed || []).includes(value) ? [value, ...(cur.allowed || [])] : (cur.allowed || []);
-  _mcState.openai = _mcState.openai || {};
-  _mcState.openai.embed = { allowed, default: value };
-  _mcTouched.add('openai/embed');
-  if (_mcCloudProvider === 'openai') renderModelCatalogTable();
 }
 
 // 接続テスト（POST /admin/settings/openai-endpoint-test）。中央キー・中央モデルだけを使い、保存しない。
@@ -320,7 +214,6 @@ async function testCentralOllama(purpose) {
 }
 
 // 中央キーの接続テスト（POST /admin/settings/openai-endpoint-test・入力中のキー、無ければ保存済みの中央キーで1回だけ試す・保存しない）。
-// 個人設定用の POST /settings/test は呼ばない（押した管理者の個人のキーを使わない）。
 async function testCloudKey() {
   const provider = selectedCloudProvider();
   const res = $('cloud-key-test-res');
@@ -354,7 +247,7 @@ async function clearCloudKey() {
   const provider = selectedCloudProvider();
   const meta = CLOUD_PROVIDER_LABELS[provider] || { label: provider };
   if (!window.confirm(`${meta.label} の中央 API キーを削除しますか？`
-    + '削除すると、個人キーが無いユーザーはこのクラウド AI を呼び出せなくなります（元に戻せません）。')) {
+    + '削除すると、この中央キーを使う処理は利用できなくなります（元に戻せません）。')) {
     return;
   }
   _invalidateCloudKeyClear();   // 新しい削除操作自体も、それ以前の削除待ちを無効化する対象
@@ -392,13 +285,12 @@ function renderProviderTab(view) {
   _cloudBaseline = {
     provider: cloud.provider || 'openai',
     providerRaw: cloud.provider_raw || null,
-    personalAllowed: !!cloud.personal_api_keys_allowed,
     webSearchAllowed: !!cloud.web_search_allowed,
     ollamaUrl: cloud.ollama_url || '',
   };
   _cloudProviderTouched = false;   // サーバの現況を基準に描画し直すたび、この描画以降の操作だけを追跡する
   _ollamaAllowlistBaseline = [...((view.ollama_allowlist || {}).configured || [])].sort();
-  _webhookAllowlistBaseline = [...((view.webhook_allowlist || {}).configured || [])].sort();
+  _webhookAllowlistBaseline = view.webhook_allowlist?.configured?.slice() ?? null;
   const oe = view.openai_endpoint || {};
   const cfg = oe.configured || {};
   _openaiEndpointBaseline = {
@@ -409,133 +301,6 @@ function renderProviderTab(view) {
   };
 }
 
-// 「チャットと個人ファイル」タブ。接続設定と独立して描画・リセットする。
-function renderChatTab(view) {
-  renderChatMaxTurns(view.chat_max_turns);
-  renderWorkspace(view.workspace);
-  renderChatExamples(view.chat_examples);
-}
-
-// 同時実行の上限（chat_max_turns）。renderDepthProfile/collectDepthProfile/depthProfileChanged と同じ流儀。「チャットと個人ファイル」タブのカード。
-function renderChatMaxTurns(cmt) {
-  cmt = cmt || {};
-  _chatMaxTurnsBaseline = {};
-  _CHAT_MAX_TURNS_FIELDS.forEach(({ view, put, id }) => {
-    const info = cmt[view] || {};
-    const input = $(id);
-    if (input) input.value = info.configured != null ? info.configured : '';
-    _chatMaxTurnsBaseline[put] = info.configured != null ? String(info.configured) : '';
-    const hint = $(id + '-hint');
-    if (hint) {
-      hint.textContent = info.configured != null
-        ? `この値で固定中です（既定値: ${info.default}）。`
-        : `未設定です（組み込みの既定 ${info.effective} が適用されます）。`;
-    }
-  });
-}
-function collectChatMaxTurns(body) {
-  _CHAT_MAX_TURNS_FIELDS.forEach(({ put, id }) => {
-    const v = (($(id) || {}).value || '').trim();
-    if (v !== (_chatMaxTurnsBaseline[put] || '')) body[put] = v === '' ? null : Number(v);
-  });
-}
-function chatMaxTurnsChanged() {
-  return _CHAT_MAX_TURNS_FIELDS.some(({ put, id }) =>
-    ((($(id) || {}).value || '').trim()) !== (_chatMaxTurnsBaseline[put] || ''));
-}
-// validateDepthProfileInputs と同じ流儀。
-function validateChatMaxTurnsInputs() {
-  const errors = [];
-  _CHAT_MAX_TURNS_FIELDS.forEach(({ id, label }) => {
-    const el = $(id);
-    if (!el) return;
-    const raw = (el.value || '').trim();
-    if (raw === '') return;
-    const n = Number(raw);
-    const lo = Number(el.min), hi = Number(el.max);
-    if (!Number.isFinite(n) || !Number.isInteger(n) || n < lo || n > hi) {
-      errors.push(`${label}は${lo}〜${hi}の整数で指定してください`);
-    }
-  });
-  return errors;
-}
-
-// 個人ファイル（workspace）。renderChatMaxTurns と同じ流儀（表示単位は MB／日）。
-function renderWorkspace(ws) {
-  ws = ws || {};
-  _workspaceBaseline = {};
-  _WORKSPACE_FIELDS.forEach(({ view, put, id, unit, unitLabel }) => {
-    const info = ws[view] || {};
-    const shown = info.configured != null ? Math.round(info.configured / unit) : '';
-    const input = $(id);
-    if (input) input.value = shown;
-    _workspaceBaseline[put] = shown === '' ? '' : String(shown);
-    const hint = $(id + '-hint');
-    if (hint) {
-      const dflt = Math.round(info.default / unit);
-      hint.textContent = info.configured != null
-        ? `この値で固定中です（既定値: ${dflt}${unitLabel}）。`
-        : `未設定です（組み込みの既定 ${Math.round(info.effective / unit)}${unitLabel} が適用されます）。`;
-    }
-  });
-}
-function collectWorkspace(body) {
-  _WORKSPACE_FIELDS.forEach(({ put, id, unit }) => {
-    const v = (($(id) || {}).value || '').trim();
-    if (v !== (_workspaceBaseline[put] || '')) body[put] = v === '' ? null : Math.round(Number(v) * unit);
-  });
-}
-function workspaceChanged() {
-  return _WORKSPACE_FIELDS.some(({ put, id }) =>
-    ((($(id) || {}).value || '').trim()) !== (_workspaceBaseline[put] || ''));
-}
-function validateWorkspaceInputs() {
-  const errors = [];
-  _WORKSPACE_FIELDS.forEach(({ id, label, unitLabel }) => {
-    const el = $(id);
-    if (!el) return;
-    const raw = (el.value || '').trim();
-    if (raw === '') return;
-    const n = Number(raw);
-    const lo = Number(el.min), hi = Number(el.max);
-    if (!Number.isFinite(n) || !Number.isInteger(n) || n < lo || n > hi) {
-      errors.push(`${label}は${lo}〜${hi}（${unitLabel}）の整数で指定してください`);
-    }
-  });
-  return errors;
-}
-
-// チャット画面のクイック入力例（chat_examples）。「チャットと個人ファイル」タブのカード。
-function renderChatExamples(ce) {
-  ce = ce || {};
-  const configured = ce.configured;
-  const enabledInput = $('chat-examples-enabled');
-  const itemsInput = $('chat-examples-items');
-  const enabled = configured != null ? (configured.enabled !== false) : true;
-  const items = configured != null ? (configured.items || []) : [];
-  if (enabledInput) enabledInput.checked = enabled;
-  if (itemsInput) itemsInput.value = items.join('\n');
-  _chatExamplesBaseline = { enabled, items };
-  const status = $('chat-examples-status');
-  if (status) {
-    status.textContent = configured != null
-      ? `固定中です（${(ce.effective || []).length ? (ce.effective || []).length + '件を表示' : '非表示'}）。`
-      : `未設定です（組み込みの既定 ${(ce.default || []).length}例が表示されます）。`;
-  }
-}
-function _collectChatExamplesItems() {
-  return (($('chat-examples-items') || {}).value || '').split('\n')
-    .map((s) => s.trim()).filter((s) => s !== '');
-}
-function collectChatExamples() {
-  return { enabled: !!($('chat-examples-enabled') || {}).checked, items: _collectChatExamplesItems() };
-}
-function chatExamplesChanged() {
-  const enabledNow = !!($('chat-examples-enabled') || {}).checked;
-  const itemsNow = _collectChatExamplesItems();
-  return enabledNow !== _chatExamplesBaseline.enabled
-    || JSON.stringify(itemsNow) !== JSON.stringify(_chatExamplesBaseline.items);
-}
 // #cloud-provider-radios は render() の度に innerHTML が入れ替わるため委譲リスナー1本にする。プロバイダを切り替えたらキー欄を再描画し、前のプロバイダ向けのキー値を誤って送らない。
 const _cloudRadios = $('cloud-provider-radios');
 // click（change ではない）で明示操作を記録する: 選択中の radio の再クリックでは change が発火しない（_cloudProviderTouched 参照）。

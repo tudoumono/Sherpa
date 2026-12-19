@@ -1,6 +1,8 @@
 """グラフを作ったときに `:SherpaMeta` へ刻んだ値（失敗したプラグイン・ビルドの報告・世代・グラフに入れなかったソース）の読み取りと、実物との照合。読み取り専用。"""
 from __future__ import annotations
 
+from ..publication.binding import storage
+
 import json
 
 from . import world_neo4j
@@ -10,7 +12,7 @@ def read_plugin_failures(session, world_id) -> list:
     """その資料フォルダのグラフを作ったときに失敗した FW プラグイン（`[{plugin, files, why}]`・保存が無い旧グラフ・失敗なしは空）。範囲（フォルダ）では絞らない。"""
     rows = world_neo4j._run_read_capped(
         session, "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.plugin_failures AS pf",
-        world=world_id, w=world_id)
+        world=world_id, w=storage(world_id))
     if not rows or not rows[0].get("pf"):
         return []
     return json.loads(rows[0]["pf"])
@@ -23,7 +25,7 @@ def read_build_report(world_id) -> dict | None:
     driver = GraphDatabase.driver(env["uri"], auth=(env["user"], env["pw"]), connection_timeout=5)
     try:
         with driver.session() as s:
-            rows = s.run("MATCH (m:SherpaMeta {world_id:$w}) RETURN m.build_report AS br", w=world_id).data()
+            rows = s.run("MATCH (m:SherpaMeta {world_id:$w}) RETURN m.build_report AS br", w=storage(world_id)).data()
     finally:
         driver.close()
     if not rows or rows[0].get("br") is None:
@@ -39,7 +41,7 @@ def read_build_marks_sig(world_id) -> str | None:
     driver = GraphDatabase.driver(env["uri"], auth=(env["user"], env["pw"]), connection_timeout=5)
     try:
         with driver.session() as s:
-            rows = s.run("MATCH (m:SherpaMeta {world_id:$w}) RETURN m.build_marks_sig AS bms", w=world_id).data()
+            rows = s.run("MATCH (m:SherpaMeta {world_id:$w}) RETURN m.build_marks_sig AS bms", w=storage(world_id)).data()
     finally:
         driver.close()
     return None if not rows else (rows[0].get("bms") or "")
@@ -51,7 +53,7 @@ def read_generation(session, world_id) -> str | None:
         session, "MATCH (m:SherpaMeta {world_id:$w}) "
                  "RETURN coalesce(m.generation,m.active_generation) AS g, "
                  "m.node_count AS nc, m.edge_count AS ec, m.schema_era AS era",
-        world=world_id, w=world_id)
+        world=world_id, w=storage(world_id))
     if not rows:
         return None
     r = rows[0]
@@ -61,7 +63,7 @@ def read_generation(session, world_id) -> str | None:
 def read_ingest_no(session, world_id) -> int:
     """そのグラフを作ったときの取り込みの番号（`load_world` が刻む `ingest_no`）。番号が付く前のグラフ・グラフが無いときは 0。"""
     rows = world_neo4j._run_read_capped(
-        session, "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.ingest_no AS n", world=world_id, w=world_id)
+        session, "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.ingest_no AS n", world=world_id, w=storage(world_id))
     return int(rows[0]["n"] or 0) if rows else 0
 
 
@@ -69,7 +71,7 @@ def read_unparsed_sources(session, world_id) -> dict | None:
     """そのグラフを作ったときにグラフへ入れなかったソースのファイル数 `{syntax, size_exceeded}`。保存が無い旧グラフは None（不明・申告しない）。範囲（フォルダ）では絞らない。"""
     rows = world_neo4j._run_read_capped(
         session, "MATCH (m:SherpaMeta {world_id:$w}) RETURN m.unparsed_sources AS us",
-        world=world_id, w=world_id)
+        world=world_id, w=storage(world_id))
     if not rows or not rows[0].get("us"):
         return None
     info = json.loads(rows[0]["us"])
@@ -94,7 +96,7 @@ def check_graph_counts(world_id, uri, user, password, build_marks_sig: str = "")
                 "MATCH (m:SherpaMeta {world_id:$w}) "
                 "RETURN m.schema_era AS era, m.node_count AS nc, m.edge_count AS ec, "
                 "m.active_generation AS generation, m.build_marks_sig AS bms",
-                w=world_id,
+                w=storage(world_id),
             ).data()
             meta = rows[0] if rows else None
             if not meta or meta.get("nc") is None or meta.get("ec") is None:
@@ -105,13 +107,13 @@ def check_graph_counts(world_id, uri, user, password, build_marks_sig: str = "")
             actual_nc = s.run(
                 "MATCH (n:Entity {world_id:$w}) "
                 "WHERE ($g IS NULL AND n.graph_generation IS NULL) OR n.graph_generation=$g "
-                "RETURN count(n) AS c", w=world_id, g=generation
+                "RETURN count(n) AS c", w=storage(world_id), g=generation
             ).single()["c"]
             actual_ec = s.run(
                 "MATCH (a:Entity {world_id:$w})-[r]->() WHERE r.world_id=$w "
                 "AND (($g IS NULL AND a.graph_generation IS NULL AND r.graph_generation IS NULL) "
                 "OR (a.graph_generation=$g AND r.graph_generation=$g)) RETURN count(r) AS c",
-                w=world_id, g=generation,
+                w=storage(world_id), g=generation,
             ).single()["c"]
             if actual_nc != meta["nc"] or actual_ec != meta["ec"]:
                 return "count_mismatch"

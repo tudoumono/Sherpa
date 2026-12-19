@@ -1,0 +1,205 @@
+(() => {
+  'use strict';
+  const h = (tag, ...children) => {
+    const node = document.createElement(tag);
+    node.append(...children);
+    return node;
+  };
+  const button = (label, action) => {
+    const btn = h('button', label);
+    btn.type = 'button';
+    btn.onclick = action;
+    return btn;
+  };
+  const bytes = n => {
+    if (n == null) return '未計測';
+    const i = Math.max(0, Math.min(4, Math.floor(Math.log2(n || 1) / 10)));
+    return (n / 1024 ** i).toFixed(i ? 1 : 0) + ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB'][i];
+  };
+  const pct = n => n == null ? '未計測' : n + ' %';
+  const stamp = t => new Date(t).toLocaleString('ja-JP');
+  const status = row => {
+    const node = h('strong', {ok:'正常', ng:'失敗', incomplete:'未確認', skipped:'対象外'}[row.status] || '未確認');
+    node.dataset.state = row.status;
+    return node;
+  };
+  const table = (headers, rows) => h('table',
+    h('thead', h('tr', ...headers.map(x => h('th', x)))),
+    h('tbody', ...rows.map(row => h('tr', ...row.map(x => h('td', x))))));
+  async function request(path, body) {
+    const res = await fetch('/admin/ops/' + path, body ? {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
+    } : {cache:'no-store'});
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      throw new Error(typeof data?.detail === 'string' ? data.detail : '取得できません（HTTP ' + res.status + '）');
+    }
+    return res.json();
+  }
+  function panel(root) {
+    const view = h('div', '取得中…');
+    view.className = 'admin-ops';
+    root.replaceChildren(view);
+    return view;
+  }
+  function usage(label, n, detail) {
+    const card = h('section', h('b', label), h('strong', pct(n)));
+    if (n != null) {
+      const bar = h('meter');
+      bar.max = 100;
+      bar.value = n;
+      bar.setAttribute('aria-label', label);
+      card.append(bar);
+    }
+    card.append(h('small', detail));
+    return card;
+  }
+  function serverCards(s) {
+    const cards = h('div', usage('CPU', s.cpu_pct, '全コア合計を100%として計測'));
+    cards.className = 'ops-cards';
+    for (const [key, name] of [['memory','メモリ'], ['swap','スワップ'], ['disk','ディスク']]) {
+      const used = s[key + '_used'], total = s[key + '_total'];
+      const card = usage(name, total && used != null ? Math.round(100 * used / total) : null,
+        total === 0 ? '未構成' : bytes(used) + ' / ' + bytes(total));
+      if (key === 'swap' && s.swap_io.seconds != null) {
+        card.append(h('small', '直近' + s.swap_io.seconds + '秒　読込 ' + bytes(s.swap_io.read) + '・書込 ' + bytes(s.swap_io.write)));
+      }
+      cards.append(card);
+    }
+    return cards;
+  }
+  async function resources(root) {
+    const view = panel(root), content = h('div'), message = h('p'), disk = h('div');
+    const measure = button('ディスクの内訳を計測', async () => {
+      if (!confirm('解析結果・OCR・稼働記録を走査します。資料が多いと数分かかる場合があります。開始しますか？')) return;
+      measure.disabled = true;
+      disk.textContent = '計測中…';
+      try {
+        const d = await request('disk');
+        disk.replaceChildren(table(['対象', '使用量', '計測日時'], d.items.map(r => [r.label, bytes(r.bytes), stamp(d.at)])));
+      } catch (err) { disk.textContent = err.message; }
+      finally { measure.disabled = false; }
+    });
+    view.replaceChildren(message, content, h('h3', 'Slouch のディスク使用量'), measure, disk);
+    async function refresh() {
+      if (!view.isConnected || !root.contains(view)) return;
+      try {
+        const d = await request('resources'), a = d.app;
+        message.textContent = stamp(d.at) + ' 計測　30秒ごとに更新';
+        content.replaceChildren(h('h3', 'サーバー全体'), serverCards(d.server),
+          h('small', 'ディスクは稼働記録を置くファイルシステムの使用量です。'),
+          h('h3', 'Slouch の使用量'), h('p', 'CPU ' + pct(a.cpu_pct) + '　メモリ ' + bytes(a.memory_used) + '　スワップ ' + bytes(a.swap_used)),
+          h('small', '検出できたホストプロセスの合計です。共有メモリは重複を含みます。コンテナや別サーバーは含みません。'),
+          table(['プロセス', 'PID', 'メモリ', 'CPU', 'スワップ'], d.processes.map(p =>
+            [p.label, p.pid, bytes(p.memory_used), pct(p.cpu_pct), bytes(p.swap_used)])),
+          h('h3', 'ワーカーの状態'), table(['対象','判定','稼働状況'], d.workers.map(w => [w.label, status(w), w.reason])));
+      } catch (err) { message.textContent = err.message; content.replaceChildren(); }
+      if (view.isConnected) setTimeout(refresh, 30000);
+    }
+    await refresh();
+  }
+  const paths = {api:'Web アプリ', mcp:'検索・読み取り（MCP）', ingest:'取り込みワーカー', codex:'Codex', worker:'ワーカー'};
+  function report(run, selected) {
+    const results = run.results.filter(r => selected.has(r.id));
+    const save = button('選択結果を JSON で保存', () => {
+      Sherpa.downloadBlob(new Blob([JSON.stringify({...run, results}, null, 2)], {type:'application/json'}),
+                          'checks-' + run.run_id + '.json');
+    });
+    const marker = run.settings_changed === true ? '設定変更前' : run.settings_changed === false ? '過去の実行' : '実行時点';
+    const labels={version:'バージョン',cloud_provider:'クラウド',codex_default_model_provider:'回答の既定',
+      openai_endpoint_kind:'接続方式',openai_base_url:'クラウド接続先',ollama_url:'Ollama',
+      ollama_embed_url:'埋め込み用 Ollama',embed_provider:'埋め込み',embed_dim:'次元数',ocr_enabled:'OCR',
+      legacy_backend:'旧形式の変換',mcp:'MCP',elasticsearch:'全文検索',neo4j:'関係グラフ'};
+    const scope=run.conditions.source==='model'?'モデル登録での確認':'システムの動作確認';
+    const values=Object.entries(labels).filter(([k])=>run.conditions[k]!=null).map(([k,title])=>
+      [title,typeof run.conditions[k]==='boolean'?(run.conditions[k]?'有効':'無効'):String(run.conditions[k])]);
+    return h('details', h('summary', marker + '　' + stamp(run.started_at) + '　' + results.length + ' 件　' + run.run_id),
+      h('p',scope+' ・ '+(run.conditions.include_paid?'有料経路を許可':'有料経路を除外')),
+      h('details',h('summary','実行時の設定'),table(['項目','記録された値'],values)),
+      table(['確認 ID','接続先','結果','所要時間','失敗段階','詳細'], results.map(r =>
+        [r.id, r.host || '—', status(r), r.elapsed_ms + ' ms', r.failed_stage || '—', [r.reason,r.note,r.route].filter(Boolean).join('・') || '—'])), save);
+  }
+  async function checks(root) {
+    const view = panel(root);
+    let data;
+    try { data = await request('checks'); }
+    catch (err) { view.textContent = err.message; return; }
+    const message = h('p'), selected = new Set(), rows = h('div'), history = h('div');
+    message.setAttribute('role', 'status');
+    const paid = h('input');
+    paid.type = 'checkbox';
+    const run = button('選択した項目を確認', async () => {
+      if (!selected.size) { message.textContent = '確認項目を選んでください。'; return; }
+      const chosen=data.checks.filter(c=>selected.has(c.id));
+      const note=[chosen.length+' 件を実行します。',...chosen.map(c=>paths[c.path]+' ・ '+c.label)];
+      if(chosen.some(c=>c.temporary_write))note.push('確認用データの一時書き込みと削除を行います。');
+      if(chosen.some(c=>c.id==='codex.codex_tools'))note.push('本番の資料一覧を取得し、設定中の回答モデルに渡すことがあります。');
+      if(chosen.some(c=>c.may_charge))note.push(paid.checked?'外部 AI への送信と料金が発生する場合があります。':'有料の確認は除きます。');
+      if(!confirm(note.join('\n')))return;
+      run.disabled = paid.disabled = true;
+      message.textContent = '確認中…';
+      render();
+      try {
+        const record = await request('checks', {ids:[...selected], include_paid:paid.checked});
+        for (const previous of data.history) {
+          if (previous.conditions.revision) previous.settings_changed = previous.conditions.revision !== record.conditions.revision;
+        }
+        data.history.unshift(record);
+        message.textContent = '確認が終了しました。実行履歴から詳細を確認できます。';
+      } catch (err) { message.textContent = err.message; }
+      finally { run.disabled = paid.disabled = false; render(); }
+    });
+    function renderHistory() {
+      const ids = selected.size ? selected : new Set(data.checks.map(c => c.id));
+      history.replaceChildren(...data.history.filter(r => r.results.some(x => ids.has(x.id))).slice(0, 30).map(r => report(r, ids)));
+    }
+    function render() {
+      const list = data.checks.filter(item => item.group === tab);
+      run.textContent=selected.size?'選択した '+selected.size+' 件を確認':'選択した項目を確認';
+      rows.replaceChildren(table(['選択','実行元','確認項目','送信・書き込み','前回の記録'], list.map(c => {
+        const box = h('input');
+        box.type = 'checkbox';
+        box.checked = selected.has(c.id);
+        box.disabled = run.disabled;
+        box.setAttribute('aria-label', c.label);
+        box.onchange = () => { if (box.checked) selected.add(c.id); else selected.delete(c.id); run.textContent=selected.size?'選択した '+selected.size+' 件を確認':'選択した項目を確認'; renderHistory(); };
+        const last = data.history.find(r => r.conditions.source === 'system' && r.results.some(x => x.id === c.id));
+        const result = last?.results.find(x => x.id === c.id);
+        const past = !last ? '未実行' : last.settings_changed === true ? '設定変更前・再確認してください'
+          : last.settings_changed === null ? '旧記録・設定未照合' : status(result);
+        return [box, paths[c.path], h('div', c.label, h('small', c.id)),
+          [c.may_charge && '有料の場合あり', c.temporary_write && '一時書込・削除'].filter(Boolean).join('・') || '—',
+          box.checked && run.disabled ? '確認中…' : result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), result.reason || '') : '未実行'];
+      })));
+      renderHistory();
+    }
+    let tab = '総合';
+    const description = h('p');
+    const tabs = [...new Set(data.checks.map(c => c.group))].map(name => button(name, () => {
+      if (run.disabled) return;
+      tab = name;
+      description.textContent = {
+        '総合':'保存済みのモデルで本番の MCP 窓口から資料一覧を取得できるか確認します。架空資料での回答照合は「機能別」にあります。',
+        '機能別':'各プロセスから個別に確認します。Codex と Bash は Web アプリから起動します。ファイル変換は架空の文書を設定先へ送ります。',
+        '縮退':'確認用の道具が障害を返した後、Codex が架空資料を読み、回答できるかを調べます。稼働中のサービスは停止しません。',
+      }[name];
+      selected.clear();
+      for (const item of tabs) item.setAttribute('aria-pressed', String(item.textContent === name));
+      render();
+    }));
+    function batch(includeAI) {
+      if(run.disabled)return;
+      selected.clear();
+      for(const item of data.checks)if(includeAI||!item.may_charge)selected.add(item.id);
+      paid.checked=includeAI;
+      render();
+      run.click();
+    }
+    const shortcuts=h('div',button('AI 送信なしの項目を実行',()=>batch(false)),button('すべて実行',()=>batch(true)));
+    shortcuts.className='adm-row';
+    view.replaceChildren(shortcuts,h('nav', ...tabs), description, h('p', '前回の記録は実行時点の結果です。設定変更後は再確認してください。'),
+      rows, h('label', paid, ' 有料の経路を含める　'), run, message, h('h3', '実行履歴（直近30回・選択項目で絞り込み）'), history);
+    tabs[0].click();
+  }
+  window.AdminOps = {resources, checks};
+})();

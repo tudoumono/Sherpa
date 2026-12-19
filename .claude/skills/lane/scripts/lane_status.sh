@@ -3,15 +3,17 @@
 # main 本体と `tmp/worktrees/rv-*`（RV 用の切り離し worktree）を除く各 worktree について
 # 1行のレーン状態を出す。最終ゲート結果は追わない（メインが `make gate-slice` を自分で
 # 実行した出力を別途貼る・docs/20-開発ハーネス.md §5・.claude/skills/lane/SKILL.md ④）。
+# 使い方: lane_status.sh [統合の枝]（既定 main）
 set -u
 
-MAIN_SHA="$(git rev-parse main 2>/dev/null)"
-if [ -z "$MAIN_SHA" ]; then
-  echo "main ブランチが解決できません" >&2
+TRUNK="${1:-main}"
+TRUNK_REF="refs/heads/$TRUNK"     # 同じ名前のタグを枝と取り違えない
+if ! git show-ref --verify -q "$TRUNK_REF"; then
+  echo "${TRUNK} ブランチが解決できません" >&2
   exit 1
 fi
 
-echo "| レーン(ブランチ) | パス | 基点=main? | ahead/behind main | 変更ファイル数 | 未コミット件数 | 状態 |"
+echo "| レーン(ブランチ) | パス | 基点=${TRUNK}? | ahead/behind ${TRUNK} | 変更ファイル数 | 未コミット件数 | 状態 |"
 echo "|---|---|---|---|---|---|---|"
 
 # `merge-tree --write-tree` は名前どおり、実際にマージ結果のツリーオブジェクトを本体の
@@ -28,7 +30,7 @@ _merge_tree_no_conflict() {
     *) common_dir="$path/$common_dir" ;;
   esac
   GIT_OBJECT_DIRECTORY="$tmp_objdir" GIT_ALTERNATE_OBJECT_DIRECTORIES="${common_dir}/objects" \
-    git -C "$path" merge-tree --write-tree main HEAD >/dev/null 2>&1
+    git -C "$path" merge-tree --write-tree "$TRUNK_REF" HEAD >/dev/null 2>&1
   rc=$?
   rm -rf "$tmp_objdir"
   return $rc
@@ -48,11 +50,11 @@ _emit() {
 
   local lane_label="${branch:-detached}"
 
-  # `main...HEAD`（triple-dot）は内部で merge-base(main,HEAD) を求めた上での対称差分なので、
-  # 左側の behind は「merge-base から main までのコミット数」＝旧実装が別呼び出しで求めていた
+  # `<統合の枝>...HEAD`（triple-dot）は内部で merge-base を求めた上での対称差分なので、
+  # 左側の behind は「merge-base から統合の枝までのコミット数」＝旧実装が別呼び出しで求めていた
   # 値と同一。merge-base を別途呼ばず、この1回の rev-list から baseline 状態も導く（重複計算の除去）。
   local lr behind ahead status_baseline baseline_stale
-  lr="$(git -C "$path" rev-list --left-right --count main...HEAD 2>/dev/null)"
+  lr="$(git -C "$path" rev-list --left-right --count "$TRUNK_REF...HEAD" 2>/dev/null)"
   behind="$(echo "$lr" | awk '{print $1}')"
   ahead="$(echo "$lr" | awk '{print $2}')"
   [ -z "$behind" ] && behind="?"
@@ -71,7 +73,7 @@ _emit() {
   fi
 
   local changed_files
-  changed_files="$(git -C "$path" diff --name-only main...HEAD 2>/dev/null | wc -l | tr -d ' ')"
+  changed_files="$(git -C "$path" diff --name-only "$TRUNK_REF...HEAD" 2>/dev/null | wc -l | tr -d ' ')"
 
   local uncommitted
   uncommitted="$(git -C "$path" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"

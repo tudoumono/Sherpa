@@ -230,6 +230,7 @@ def _store_fakes(w: World, store) -> dict[str, Callable]:
         return None
 
     return {
+        "list_worlds_db": lambda: [],
         "get_system_settings": rec("get_system_settings", lambda: dict(w.settings)),
         "get_settings": rec("get_settings", lambda uid: {}),
         "list_document_worlds": rec("list_document_worlds", lambda: list(w.spec.get("document_worlds", []))),

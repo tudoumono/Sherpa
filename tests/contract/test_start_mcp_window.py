@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from _fake_bin import write_fake
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -74,16 +76,13 @@ def _app(tmp_path: Path) -> tuple[Path, dict]:
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text, encoding="utf-8")
     runner = root / "scripts" / "run-answer-worker.sh"
-    runner.write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
-    runner.chmod(0o755)
+    write_fake(runner, "#!/bin/sh\nexec sleep 60\n")
     py = root / ".venv" / "bin" / "python"
     py.parent.mkdir(parents=True)
-    py.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
-    py.chmod(0o755)
+    write_fake(py, f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
     bindir = tmp_path / "fakebin"
     bindir.mkdir()
-    (bindir / "docker").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    (bindir / "docker").chmod(0o755)
+    write_fake(bindir / "docker", "#!/bin/sh\nexit 0\n")
     run = tmp_path / "run"
     run.mkdir()
     env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "SHERPA_ENV_FILE": str(root / ".env"),

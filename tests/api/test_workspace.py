@@ -15,7 +15,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-import sherpa.api as api_mod
+from sherpa.parts.read import personal
+from sherpa.providers.codex import personal_tools
 import sherpa.es as es_part
 import sherpa.ingest.world_graph as wg
 from _test_users import register_test_uid
@@ -72,10 +73,11 @@ def _upload_ok(filename: str, content: bytes) -> dict:
     return r.json()
 
 
-def _search_hits(q: str) -> list[dict]:
-    r = client.get("/workspace/search", params={"q": q})
-    assert r.status_code == 200, r.text
-    return r.json()["hits"]
+def _search(uid: str, q: str) -> dict:
+    ctx = personal.PersonalContext(_files_dir(uid).resolve(), frozenset(personal_tools.allowed_files(uid)))
+    out, evidence, sources, citations = personal.run_tool("personal_search", {"terms": [q]}, ctx)
+    assert not evidence and not sources and not citations
+    return out
 
 
 def _files_dir(uid: str) -> pathlib.Path:
@@ -100,7 +102,7 @@ def test_provisioning_on_user_create():
 
 def test_upload_list_search_delete():
     sfx = _sfx()
-    _new_login(sfx)
+    uid, _ = _new_login(sfx)
     data = _upload_ok(f"taxconfig{sfx}.txt", "TAX_RATE=0.10\n# shohizei-ritsu no settei\nvalue=100".encode())
     assert data["ok"] is True
     assert "rel_path" in data
@@ -108,12 +110,9 @@ def test_upload_list_search_delete():
 
     r = client.get("/workspace/files")
     assert r.status_code == 200, r.text
-    assert any(f["id"] == fid for f in r.json()["files"])
+    assert any(f["id"] == fid and f["origin"] == "upload" for f in r.json()["files"])
 
-    r = client.get("/workspace/search", params={"q": "TAX_RATE"})
-    assert r.status_code == 200, r.text
-    assert r.json()["source"] == "個人ファイル内ヒット"
-    assert any("TAX_RATE" in h["text"] for h in r.json()["hits"])
+    assert any("TAX_RATE" in h["text"] for h in _search(uid, "TAX_RATE")["hits"])
 
     r = client.delete(f"/workspace/files/{fid}")
     assert r.status_code == 200, r.text
@@ -136,7 +135,7 @@ def test_cross_user_isolation():
     assert not any(f["id"] == fid_a for f in r.json()["files"])
     r = client.delete(f"/workspace/files/{fid_a}")
     assert r.status_code == 404, r.text
-    assert not _search_hits("A's secret")
+    assert not _search(uid_b, "A's secret")["hits"]
     r = client.get(f"/workspace/files/{fid_a}/download")
     assert r.status_code == 404, r.text
 
@@ -154,7 +153,7 @@ def test_path_traversal_rejected():
 
 
 def test_invariant_workspace_not_documents_nor_rag_indexed():
-    """workspace は /documents 台帳に出ず、ES/グラフ索引・workspace_search からも RAG 側を参照しない。"""
+    """workspace は /documents 台帳に出ず、ES/グラフ索引・personal_search からも RAG 側を参照しない。"""
     sfx = _sfx()
     _new_login(sfx)
     rel_path = _upload_ok(f"inv_check_{sfx}.txt", b"invariant test content")["rel_path"]
@@ -165,7 +164,7 @@ def test_invariant_workspace_not_documents_nor_rag_indexed():
     for mod in (*es_modules, wg):
         assert "personal_workspace_files" not in inspect.getsource(mod), mod.__name__
 
-    code_only = "\n".join(ln for ln in inspect.getsource(api_mod.workspace_search).splitlines()
+    code_only = "\n".join(ln for ln in inspect.getsource(personal.search_files).splitlines()
                           if not ln.lstrip().startswith("#"))
     assert not re.search(r"\b_TEXT_EXT\b", code_only)
     assert "es_index" not in code_only
@@ -243,11 +242,11 @@ def test_ledger_based_search_excludes_fs_residue():
     marker = f"W1_RESIDUE_MARKER_{sfx}"
     content = f"{marker}=secret".encode()
     data = _upload_ok(f"w1test{sfx}.txt", content)
-    assert any(marker in h["text"] for h in _search_hits(marker))
+    assert any(marker in h["text"] for h in _search(uid, marker)["hits"])
 
     assert client.delete(f"/workspace/files/{data['id']}").status_code == 200
     (_files_dir(uid) / data["rel_path"]).write_bytes(content)   # 削除失敗を模した FS 残骸
-    assert not any(marker in h["text"] for h in _search_hits(marker))
+    assert not any(marker in h["text"] for h in _search(uid, marker)["hits"])
 
 
 def test_allowed_exts_are_the_searchable_exts():
@@ -300,17 +299,17 @@ def _office_bytes(marker: str) -> dict:
 
 
 def test_office_and_pdf_uploads_are_searchable_and_readable_by_the_personal_tools():
-    """上げた Office・PDF を、画面の検索と個人ファイルの道具（区切り 1 の部品）が中の文字で探して読める。"""
-    from sherpa.parts.read import personal
-    from sherpa.providers.codex import personal_tools
+    """上げた Office・PDF を、個人ファイルの道具（区切り 1 の部品）が中の文字で探して読める。"""
     sfx = _sfx()
     uid, _ = _new_login(sfx)
     marker = f"OFFICEMARK{sfx}"
     for ext, data in _office_bytes(marker).items():
         _upload_ok(f"doc{sfx}.{ext}", data)
-    where = {h["rel_path"]: h["where"] for h in _search_hits(marker)}
-    assert where == {f"doc{sfx}.xlsx": "シート「集計」の B3", f"doc{sfx}.docx": "2 段落目",
-                     f"doc{sfx}.pptx": "2 枚目のスライド", f"doc{sfx}.pdf": "1 ページ"}
+    locations = {personal.rel_of(h["id"]): h["loc"] for h in _search(uid, marker)["hits"]}
+    assert locations[f"doc{sfx}.xlsx"]["cell"] == "B3"
+    assert locations[f"doc{sfx}.docx"]["paragraph"] == 1
+    assert locations[f"doc{sfx}.pptx"]["slide"] == 2
+    assert locations[f"doc{sfx}.pdf"]["page"] == 1
     ctx = personal.PersonalContext(pathlib.Path(os.path.realpath(_files_dir(uid))),
                                    frozenset(personal_tools.allowed_files(uid)))
     sheet, _, _, _ = personal.run_tool("personal_read", {"id": f"personal:doc{sfx}.xlsx", "sheet": "集計"}, ctx)
@@ -321,9 +320,9 @@ def test_office_and_pdf_uploads_are_searchable_and_readable_by_the_personal_tool
 
 def test_search_masks_key_values_like_the_personal_tools():
     sfx = _sfx()
-    _new_login(sfx)
+    uid, _ = _new_login(sfx)
     _upload_ok(f"conf{sfx}.txt", f"KEYMARK{sfx}\napi_key = sk-{'a' * 24}\n".encode())
-    text = "\n".join(h["text"] for h in _search_hits(f"KEYMARK{sfx}"))
+    text = "\n".join(h["text"] for h in _search(uid, f"KEYMARK{sfx}")["hits"])
     assert "sk-" + "a" * 24 not in text and "KEYMARK" in text
 
 
@@ -334,10 +333,10 @@ def test_search_masks_key_values_like_the_personal_tools():
 ])
 def test_csv_json_yaml_are_uploadable_and_searchable(ext, tmpl):
     sfx = _sfx()
-    _new_login(sfx)
+    uid, _ = _new_login(sfx)
     _upload_ok(f"data{sfx}.{ext}", tmpl.format(s=sfx).encode())
     marker = f"{ext.upper()}_MARKER_{sfx}"
-    assert any(marker in h["text"] for h in _search_hits(marker))
+    assert any(marker in h["text"] for h in _search(uid, marker)["hits"])
 
 
 def test_download_roundtrip_then_404_after_delete_and_for_unknown_id():
@@ -416,22 +415,36 @@ def test_search_reports_unreadable_files():
     try:
         if os.access(bad_path, os.R_OK):
             pytest.skip("権限を外しても読める環境（root）")
-        r = client.get("/workspace/search", params={"q": f"needle{sfx}"})
+        body = _search(uid, f"needle{sfx}")
     finally:
         bad_path.chmod(0o600)
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert [h["rel_path"] for h in body["hits"]] == [ok["rel_path"]]
-    assert body["unsearched"] == [bad["rel_path"]]
+    assert [personal.rel_of(h["id"]) for h in body["hits"]] == [ok["rel_path"]]
+    assert body["unreadable_files"] == 1
 
 
 def test_search_reports_an_image_only_pdf_instead_of_no_match(tmp_path):
     """文字の層が無いページ（画像だけ）の PDF は「一致なし」に混ぜず、読めなかった部分のあるファイルとして返す。"""
     from tests._scan_pdf import book_pdf
     sfx = _sfx()
-    _new_login(sfx)
+    uid, _ = _new_login(sfx)
     book_pdf(tmp_path / "scan.pdf", 2, image=(40, 30))
     scan = _upload_ok(f"scan_{sfx}.pdf", (tmp_path / "scan.pdf").read_bytes())
-    r = client.get("/workspace/search", params={"q": f"needle{sfx}"})
-    assert r.status_code == 200, r.text
-    assert r.json()["hits"] == [] and r.json()["unsearched"] == [scan["rel_path"]]
+    body = _search(uid, f"needle{sfx}")
+    assert body["hits"] == [] and body["partial_files"] == ["personal:" + scan["rel_path"]]
+
+
+def test_ai_file_replaces_unknown_origin_and_expires():
+    uid, _ = _new_login(_sfx())
+    path = _files_dir(uid) / "summary.txt"
+    path.parent.mkdir(exist_ok=True, parents=True)
+    path.write_bytes(b"report")
+    args = (uid, path.name, str(path), 6, "0" * 64)
+    row = store.record_workspace_file(*args)
+    assert store.list_workspace_files(uid)[0]["origin"] is None
+    store.record_workspace_file(*args, origin="ai")
+    assert client.get("/workspace/files").json()["files"][0]["origin"] == "ai"
+    url = f"/workspace/files/{row['id']}/download"
+    assert client.get(url).content == b"report"
+    with store._connect() as c:
+        c.execute("UPDATE personal_workspace_files SET expires_at=now() WHERE id=%s", (row["id"],))
+    assert client.get(url).status_code == 404

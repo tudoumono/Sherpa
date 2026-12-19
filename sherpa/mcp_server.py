@@ -678,4 +678,5 @@ def serve(stdin=None, stdout=None) -> None:
 
 if __name__ == "__main__":
     proxy_bypass.apply({})  # 設定 DB には繋がない（親が組んだ NO_PROXY を使う）
-    serve()
+    with mcp_context.use(mcp_context.DEFAULT):
+        serve()

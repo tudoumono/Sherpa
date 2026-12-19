@@ -10,29 +10,7 @@
   ],
   [
    "sql",
-   "SELECT key, value FROM system_settings",
-   null
-  ],
-  [
-   "pg.exit",
-   "commit"
-  ],
-  [
-   "pool.putconn"
-  ],
-  [
-   "pool.getconn"
-  ],
-  [
-   "sql",
-   "SELECT pg_advisory_xact_lock(%s)",
-   [
-    1347110233
-   ]
-  ],
-  [
-   "sql",
-   "UPDATE user_settings SET openai_api_key=NULL, updated_at=now() WHERE openai_api_key IS NOT NULL RETURNING user_id",
+   "SELECT count(*) AS n FROM user_settings WHERE openai_api_key IS NOT NULL",
    null
   ],
   [

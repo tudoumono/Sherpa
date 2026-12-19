@@ -18,6 +18,7 @@ import threading
 
 from _world_setup import driver
 
+from sherpa.publication import state as publication_state
 from sherpa import corpus_docs, store, text_encoding, worlds
 
 W = "test_ext_doc_count_real"
@@ -62,6 +63,7 @@ def _cleanup(wid, roots, drv):
         worlds.delete(wid)
     except Exception:
         pass
+    publication_state.clear(wid)
     store.delete_world_row(wid)
     with drv.session() as s:
         s.run("MATCH (n:Entity {world_id:$w}) DETACH DELETE n", w=wid)
@@ -231,6 +233,7 @@ def test_sync_backfills_last_doc_count_for_existing_null_row():
         assert after["last_synced_at"] == synced_at_before, (
             "last_synced_at が書き換わっている（後追い補完は confirmed 時刻を偽らないはず）")
     finally:
+        publication_state.clear(wid)
         store.delete_world_row(wid)
         shutil.rmtree(root, ignore_errors=True)
 
@@ -272,6 +275,7 @@ def test_sync_backfills_manifest_and_doc_count_together_when_both_null():
         assert after["last_synced_at"] == synced_at_before, (
             "last_synced_at が書き換わっている（後追い補完は confirmed 時刻を偽らないはず）")
     finally:
+        publication_state.clear(wid)
         store.delete_world_row(wid)
         shutil.rmtree(root, ignore_errors=True)
 
@@ -314,5 +318,6 @@ def test_sync_of_empty_world_does_not_bump_last_synced_at_on_repeated_calls():
             "last_synced_at が書き換わっている（空 manifest を『未設定』と誤認して"
             "不要なバックフィルを繰り返している可能性）")
     finally:
+        publication_state.clear(wid)
         store.delete_world_row(wid)
         shutil.rmtree(root, ignore_errors=True)

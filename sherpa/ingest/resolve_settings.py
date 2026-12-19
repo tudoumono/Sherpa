@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import copy
 import functools
 import hashlib
 import json
@@ -232,7 +233,7 @@ def warnings_for(settings: dict, *dirs: Path | None) -> list[str]:
 
 def is_empty(settings) -> bool:
     return not settings or (not settings.get("copy_paths") and not settings.get("path_aliases")
-                            and not settings.get("name_rules"))
+                            and not settings.get("name_rules") and not settings.get("corrections"))
 
 
 def signature_material(settings) -> str:
@@ -243,6 +244,8 @@ def signature_material(settings) -> str:
                 "path_aliases": dict(sorted((settings.get("path_aliases") or {}).items()))}
     if settings.get("name_rules"):                     # 空なら材料に足さない（既存の資料フォルダの署名を変えない）
         material["name_rules"] = [{"from": r["from"], "to": r["to"]} for r in settings["name_rules"]]
+    if settings.get("corrections"):
+        material["corrections"] = settings["corrections"]
     body = json.dumps(material, ensure_ascii=False, sort_keys=True)
     return hashlib.sha1(body.encode("utf-8")).hexdigest()
 
@@ -251,9 +254,9 @@ _PINNED: contextvars.ContextVar = contextvars.ContextVar("resolve_settings_pinne
 
 
 @contextlib.contextmanager
-def pinned(world_id: str):
+def pinned(world_id: str, *, settings=None):
     """取り込み 1 回の間、設定を始めに読んだ 1 つの値に固定する（`load` が同じ値を返す＝署名・グラフ・確定の記録が同じ設定を使う）。"""
-    token = _PINNED.set((world_id, load(world_id)))
+    token = _PINNED.set((world_id, load(world_id) if settings is None else settings))
     try:
         yield
     finally:
@@ -271,7 +274,8 @@ def unpinned():
 
 
 def _copy(s: dict) -> dict:
-    return {"copy_paths": list(s.get("copy_paths") or []), "path_aliases": dict(s.get("path_aliases") or {}),
+    return {**{k: copy.deepcopy(s[k]) for k in ("corrections", "previous_corrections") if k in s},
+            "copy_paths": list(s.get("copy_paths") or []), "path_aliases": dict(s.get("path_aliases") or {}),
             "name_rules": [{"from": r["from"], "to": r["to"]} for r in s.get("name_rules") or []]}
 
 
@@ -298,3 +302,9 @@ def pending(row) -> bool:
     """保存済みの設定が、最後に確定したグラフに反映されていないか（`worlds` の行から判定・設定が無く未記録も一致とみなす）。"""
     row = row or {}
     return signature_material(row.get("resolve_settings")) != (row.get("resolve_applied_sig") or "")
+
+
+def applied_corrections(row) -> dict:
+    """最後に反映したグラフの補正。次の取り込みを待つ間は保存前の指定を使う。"""
+    settings = (row or {}).get("resolve_settings") or {}
+    return settings.get("previous_corrections" if pending(row) else "corrections") or {}

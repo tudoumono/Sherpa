@@ -15,6 +15,8 @@ import unicodedata
 
 import pytest
 
+from _fake_bin import write_fake
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "disk_report.sh"
 
@@ -131,11 +133,10 @@ def _width(line: str) -> int:
 
 def _fake_psql(bin_dir: pathlib.Path, root: pathlib.Path) -> None:
     f = bin_dir / "psql"
-    f.write_text(
+    write_fake(f,
         "#!/bin/sh\n"
         'case "$*" in *"from worlds"*) printf \'%s\\t%s\\n\' "' + WORLD + '" "' + str(root / "data" / "kb" / WORLD) + '"; exit 0;; esac\n'
         "exit 1\n")
-    f.chmod(0o755)
 
 
 def _all_text(out: pathlib.Path, stdout: str) -> str:
@@ -362,7 +363,7 @@ def test_gnu_find_printf_path(tmp_path, sherpa):
     bin_dir = _make_bin(tmp_path, drop=("find",))
     _fake_psql(bin_dir, sherpa)
     real = shutil.which("find")
-    (bin_dir / "find").write_text(f"""#!{sys.executable}
+    write_fake(bin_dir / "find", f"""#!{sys.executable}
 import os, subprocess, sys
 a = sys.argv[1:]
 if a[:1] == ["--version"]:
@@ -382,7 +383,6 @@ if "-printf" in a:
     sys.exit(0)
 os.execv({real!r}, [{real!r}] + a)
 """)
-    (bin_dir / "find").chmod(0o755)
     p, out = _run(tmp_path, sherpa, "--deep", bin_dir=bin_dir)
     detail = next(out.glob("*-detail.txt")).read_text()
     assert p.returncode == 0
@@ -440,7 +440,7 @@ def test_garbage_total_notes_missing_source_matching_without_deep(tmp_path, sher
 def _fake_docker_two_stores(bin_dir: pathlib.Path, log: pathlib.Path, mine_label: str) -> None:
     """PostgreSQL のコンテナが 2 つ（ほかのプロジェクトの物が先）並ぶ偽の docker。docker exec の相手を記録する。"""
     f = bin_dir / "docker"
-    f.write_text(
+    write_fake(f,
         "#!/bin/sh\n"
         "case \"$1\" in\n"
         "  info) exit 0 ;;\n"
@@ -450,7 +450,6 @@ def _fake_docker_two_stores(bin_dir: pathlib.Path, log: pathlib.Path, mine_label
         "      *) echo POSTGRES_DB=sherpa ;; esac; exit 0 ;;\n"
         f"  exec) shift; [ \"$1\" = -i ] && shift; echo \"$1\" >> '{log}'; exit 1 ;;\n"
         "esac\nexit 1\n")
-    f.chmod(0o755)
 
 
 @pytest.mark.slow

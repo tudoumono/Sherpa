@@ -45,6 +45,7 @@ class ExtKeysResearchProviderInfo(BaseModel):
 class ExtKeysAdminInfo(BaseModel):
     """外部連携 API キーの自己発行の許可。`self_issued_active_count` は OFF にする前の確認用の件数（失効済み/期限切れは含まない）。"""
     user_api_keys_allowed: bool
+    user_api_keys_permissions: list[str]
     self_issued_active_count: int
     daily_quota_default: ExtKeysDailyQuotaDefaultInfo
     codex_default_model_provider: ExtKeysResearchProviderInfo
@@ -238,6 +239,7 @@ class AdminSettingsView(BaseModel):
     embed_dim: EmbedDimInfo
     embed_provider: EmbedProviderInfo
     # 1 回の要求の待ち時間（秒）と 1 回の件数の上限。`min`/`max` は記入できる範囲
+    search_embed_timeout_s: dict[str, float | None]
     embed_request_timeout_s: EmbedRangeInfo
     embed_batch_size: EmbedRangeInfo
     # 素の Codex モード（default="standard"）

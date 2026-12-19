@@ -4,8 +4,23 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict
 
 
+class FolderCorrection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: str
+    edge_key: str | None = None
+    exclude: bool = False
+    project: str | None = None
+    period: str | None = None
+    boundary: str | None = None
+    period_path: str | None = None
+    skip: bool = False
+    parent: str | None = None
+    auto: bool = False
+
+
 class ResolveSettingsReq(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    correction: FolderCorrection | None = None
     copy_paths: list[str] = []
     path_aliases: dict[str, str] = {}
     name_rules: list[dict[str, str]] = []

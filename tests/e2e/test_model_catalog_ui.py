@@ -1,7 +1,6 @@
 """モデルカタログの e2e。管理画面の「使えるモデル」表・Ollama 許可ホスト一覧と、個人設定の Ollama 接続先選択。"""
 from __future__ import annotations
 
-import mock_api
 import pytest
 from mock_api import SYSTEM_SETTINGS_VIEW, install_api_mocks
 from _admin_page import goto_admin_settings
@@ -159,42 +158,3 @@ def test_admin_ollama_allowlist_textarea_saves(page, web_base_url):
     _save(page)
     put = records["admin_settings_put"][-1]
     assert sorted(put["ollama_allowlist"]) == ["10.0.0.5:11434", "10.0.0.6:11434"]
-
-
-# ===== 個人設定（settings.html） =====
-
-def _open_settings(page, web_base_url, ollama_url, allowed):
-    settings = {**mock_api.SETTINGS_RESP, "ollama_url": ollama_url,
-                "ollama_url_choice": {"allowed": allowed, "default": "http://localhost:11434"}}
-    records = install_api_mocks(page, settings=settings)
-    page.goto(f"{web_base_url}/settings.html")
-    return records
-
-
-def test_settings_ollama_url_select_from_allowed_hosts_and_saves(page, web_base_url):
-    """許可ホスト一覧（完全 URL）から選ぶ。scheme 込みの完全 URL のまま保存される（HTTPS が HTTP に化けない）。"""
-    records = _open_settings(page, web_base_url, "http://localhost:11434",
-                             ["http://localhost:11434", "https://ollama.lan:8443"])
-
-    ourl = page.locator("#ourl")
-    values = ourl.locator("option").evaluate_all("els => els.map(e => e.value)")
-    assert values == ["", "http://localhost:11434", "https://ollama.lan:8443"]   # 先頭は「管理者の既定を使う」
-    expect(ourl).to_have_value("http://localhost:11434")
-    expect(page.locator("#ourl-warn")).to_be_hidden()
-
-    ourl.select_option("https://ollama.lan:8443")
-    _save(page)
-    assert records["settings_put"][-1]["ollama_url"] == "https://ollama.lan:8443"
-
-
-def test_settings_ollama_url_select_clear_to_admin_default_sends_empty_string(page, web_base_url):
-    """「管理者の既定を使う」を選んで保存すると一覧外の既存値をクリアできる（null でなく空文字を送る）。"""
-    records = _open_settings(page, web_base_url, "http://legacy-unlisted:11434", ["http://localhost:11434"])
-
-    ourl = page.locator("#ourl")
-    expect(ourl).to_have_value("http://legacy-unlisted:11434")
-    expect(page.locator("#ourl-warn")).to_be_visible()
-
-    ourl.select_option("")
-    _save(page)
-    assert records["settings_put"][-1]["ollama_url"] == ""

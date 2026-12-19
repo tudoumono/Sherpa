@@ -12,6 +12,7 @@ from test_ingest_stop_matrix import (  # noqa: F401  (registered_world は fixtu
 
 from sherpa import store
 from sherpa.ingest import background, replace_guard, resume, source_guard
+from sherpa.publication import state as publication_state
 from sherpa.store import replace_rows
 from sherpa.store.replace_rows import SourceChanged
 
@@ -112,6 +113,8 @@ def test_settings_changed_to_b_and_back_to_a_never_build_with_b(registered_world
 
 def test_source_changed_before_the_es_stage_fails_the_run_instead_of_publishing_with_flags(registered_world):
     """ES の段に入る前に原本が変わると、回は失敗で終わり、auto_published_with_flags にならない。ES は入れ替わらず行が残る。"""
+    # 公開台帳の初期化で送る HTTP は、原本を走査する前に済ませる。
+    publication_state.ensure(W)
     src = _new_source("c2")
     run_id = _enqueue_refresh(W)
     child = run_worker_once(touch_file=str(src), touch_on="http")
@@ -135,6 +138,8 @@ def test_rule_only_regeneration_keeps_its_row_when_the_source_changes_during_it(
 
 def test_unchanged_branch_keeps_its_row_when_the_source_changes_during_it(registered_world):
     """変更なしの更新の途中で原本が変わると、行を消す直前の確かめで止まり、行が残る。"""
+    # 公開台帳の初期化で送る HTTP は、原本を走査する前に済ませる。
+    publication_state.ensure(W)
     src = _root() / "sample.xlsx"
     run_id = _enqueue_refresh(W)
     child = run_worker_once(touch_file=str(src), touch_on="http")

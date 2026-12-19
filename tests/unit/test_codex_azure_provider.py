@@ -218,10 +218,10 @@ _OLLAMA_CFG = {"agent": "codex", "codex_model_provider": "ollama", "ollama_url":
     ({"openai_base_url": "http://myres.openai.azure.com/openai/v1"},
      {**_AZ_KEY, "codex_model": "my-deployment"}, None, ["接続先"]),
     # サンドボックス無効（fail-closed）
-    ({}, {**_AZ_KEY, "codex_model": "my-deployment"}, "0", ["サンドボックス"]),
+    (dict(_AZ_KEY), {"codex_model": "my-deployment"}, "0", ["サンドボックス"]),
     # cloud_provider の不正値はキーを渡さず honest failure
-    ({"cloud_provider": "not-a-real-provider", "model_catalog": _catalog("my-deployment")},
-     {"openai_api_key": "sk-should-not-leak"}, None, ["not-a-real-provider"]),
+    ({**_AZ_KEY, "cloud_provider": "not-a-real-provider", "model_catalog": _catalog("my-deployment")},
+     {}, None, ["not-a-real-provider"]),
 ])
 def test_select_provider_azure_unwired_cases(sysset, monkeypatch, azure_extra, cfg_extra, env, howto_has):
     _azure(sysset, **azure_extra)

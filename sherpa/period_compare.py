@@ -11,7 +11,7 @@ import threading
 from dataclasses import dataclass, field, replace
 
 from . import doc_ledger, documents, store, worlds
-from .ingest import periods
+from .ingest import folder_corrections, resolve_settings
 from .ingest.graph import PeriodSelect, overlay
 from .ingest.period_text import read_text_via
 
@@ -81,9 +81,9 @@ def _root(world: str) -> str:
         return ""
 
 
-def _build(world: str, rels: list) -> Loaded | None:
+def _build(world: str, rels: list, corrections: dict) -> Loaded | None:
     read = read_text_via(lambda rel: documents.resolve(rel, world))
-    found = periods.read_periods(rels, read)
+    found = folder_corrections.recognize(rels, read, corrections)
     if not PeriodSelect.active(found):
         return None
     ps = PeriodSelect(found)
@@ -110,7 +110,8 @@ def load(world: str) -> Loaded | None:
         if not stamp[0]:
             _CACHE.pop(world, None)
             return None
-        key = (stamp, _root(world))
+        corrections = resolve_settings.applied_corrections(store.get_world_status_row(world))
+        key = (stamp, _root(world), corrections)
         hit = _CACHE.get(world)
         if hit is not None and hit[0] == key:
             return hit[1]
@@ -119,7 +120,8 @@ def load(world: str) -> Loaded | None:
             if not stamp[0]:
                 _CACHE.pop(world, None)
                 return None
-            key = (stamp, _root(world))
+            corrections = resolve_settings.applied_corrections(store.get_world_status_row(world))
+            key = (stamp, _root(world), corrections)
             hit = _CACHE.get(world)
             if hit is not None and hit[0] == key:
                 return hit[1]
@@ -127,7 +129,7 @@ def load(world: str) -> Loaded | None:
             if rels is None:
                 _CACHE.pop(world, None)
                 return None
-            loaded = _build(world, rels)
+            loaded = _build(world, rels, corrections)
             _CACHE[world] = (key, loaded)
             return loaded
     except Exception as e:  # noqa: BLE001
@@ -160,7 +162,7 @@ def _deleted_side(ps, side: Side | None, key: str, place: str, comps: tuple, del
     守ること: その期に置いた原本は削除の行より優先する（原本がある＝ソースを正とする）。"""
     if not deleted or side is None or side.rel is None or side.basis != overlay.INHERITED:
         return side
-    steps, _end = ps.chain(place.split("/", 1)[0], side.period, comps)
+    steps, _end = ps.chain(ps.chain_key(place), side.period, comps)
     if overlay.deleted_on_way(deleted, place, key, [side.period] + [q for q, _f in steps], ps.period_of(side.rel)):
         return Side(side.period, None, DELETED, side.chain)
     return side
@@ -186,7 +188,7 @@ def counterpart(ps, rels, rel: str, periods=None, *, cache: dict | None = None, 
     if periods is None:
         if own not in children:
             return Counterpart(rel, reason=UNKNOWN_PERIOD)
-        steps, end = ps.chain(place.split("/", 1)[0], own, comps)
+        steps, end = ps.chain(ps.chain_key(place), own, comps)
         if not steps:
             return Counterpart(rel, reason=NO_EARLIER if end == "oldest" else PARENT_UNDETERMINED)
         parent, by_order = steps[0]
@@ -223,7 +225,7 @@ def deletion_sources(world: str, rel: str) -> list:
     if latest is None:
         return []
     key = overlay.logical_of(ps, rel)[0]
-    steps, _end = ps.chain(place.split("/", 1)[0], latest, tuple(ps.found.placement.rel_path(rel).split("/")[:-1]))
+    steps, _end = ps.chain(ps.chain_key(place), latest, tuple(ps.found.placement.rel_path(rel).split("/")[:-1]))
     out: list = []
     for p in [latest] + [q for q, _f in steps]:
         if p == ps.period_of(rel):
@@ -242,7 +244,7 @@ def latest_pair(ps, rel: str) -> tuple | None:
     if latest is None or own == latest:
         return None
     comps = tuple(ps.found.placement.rel_path(rel).split("/")[:-1])
-    steps, _end = ps.chain(place.split("/", 1)[0], latest, comps)
+    steps, _end = ps.chain(ps.chain_key(place), latest, comps)
     chain = [p for p, _f in steps]
     if not chain or own not in chain or _branched(ps, place, slot, comps):
         return None
@@ -251,7 +253,7 @@ def latest_pair(ps, rel: str) -> tuple | None:
 
 def _branched(ps, place: str, slot, comps: tuple) -> bool:
     """rel の適用範囲（comps）で、置き場の期のうち 2 つ以上が同じ親の期を持つ（枝分かれしている）か。親は `PeriodSelect.chain` と同じ規則で引く。"""
-    top = place.split("/", 1)[0]
+    top = ps.chain_key(place)
     parents = [steps[0][0] for c in slot.children if (steps := ps.chain(top, c, comps)[0])]
     return len(parents) != len(set(parents))
 

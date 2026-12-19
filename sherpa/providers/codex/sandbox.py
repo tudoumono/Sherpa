@@ -80,12 +80,11 @@ def _direct_read_roots(world: str) -> list:
     このリストに無い派生サブディレクトリは読めない。
     範囲（scope）は read root を狭めずに、`_scope_deny_entries` が経路上にない兄弟を個別 deny して表す（親フォルダの deny が子の read に勝つため）。
     """
-    from ... import worlds
+    from ...publication import sources
 
     roots = list(_kb_read_roots(world))
-    for fn in (worlds.derived_md_dir, worlds.derived_rag_dir, worlds.archives_dir):
+    for d in sources.derived_roots(world) or ():
         try:
-            d = fn(world)
             if d.exists():
                 roots.append(str(d.resolve()))
         except OSError:

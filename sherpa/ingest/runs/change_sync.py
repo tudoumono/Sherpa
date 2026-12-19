@@ -166,10 +166,15 @@ def sync(world, *, reflect=True, force=False, run_id=None, on_run_id=None, op: s
     資料フォルダが解決できなかった（`status="unavailable"`）場合と、`SHERPA_TEST_DB_ISOLATED`（pytest 実行中に立つ内部フラグ）が立っている間は登録しない。
     登録の失敗は best-effort で、`sync()` の戻り値・例外には影響させない。
     """
+    from ...publication import updates
+
+    def apply_changes():
+        with resolve_settings.pinned(world), replace_guard.settings_pinned(), scope_infer.walk_reuse_scope():
+            return _sync_impl(world, reflect=reflect, force=force, run_id=run_id, on_run_id=on_run_id, op=op)
+
     writer_mark = stage_progress._stage_writer_mark()
     try:
-        with resolve_settings.pinned(world), replace_guard.settings_pinned(), scope_infer.walk_reuse_scope():   # 変更なしの分岐（グラフの自己修復）も含め、1 回の sync は同じ設定・同じ列挙を使う
-            result = _sync_impl(world, reflect=reflect, force=force, run_id=run_id, on_run_id=on_run_id, op=op)
+        result = updates.run(world, "rerun" if force else op, apply_changes)
     except background.StopRequested as e:           # 変更なしの分岐の ES の区切りで止まった＝失敗ではなく中断（起動時に自動で続きを始める。空きの不足は除く）
         _log.info("ES 索引の区切りで同期を中断しました: world=%s・%s", world, str(e) or "停止要求")
         if run_id is not None:

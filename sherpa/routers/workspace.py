@@ -1,4 +1,4 @@
-"""個人ワークスペースのエンドポイント: `POST/GET /workspace/files`・`DELETE /workspace/files/{file_id}`・`GET /workspace/files/{file_id}/download`・`GET /workspace/search`。
+"""個人ワークスペースのエンドポイント: `POST/GET /workspace/files`・`DELETE /workspace/files/{file_id}`・`GET /workspace/files/{file_id}/download`。
 sweep/GC 系（`_sweep_expired_workspace`・`_gc_orphan_workspace_files`・`_run_workspace_maintenance`・`_sweep_expired_on_startup`）は lifespan.py が `maintenance._X()` で呼ぶ（実体は `sherpa/startup/maintenance.py`）。
 `sherpa.api` を import しない。
 設計: docs/design/users.md「個人の作業領域（workspace）」
@@ -7,13 +7,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
-import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -24,7 +22,6 @@ from sherpa.schemas_workspace import (
     WorkspaceFileDeleteResponse,
     WorkspaceFilesListResponse,
     WorkspaceFileUploadResponse,
-    WorkspaceSearchResponse,
 )
 
 _log = logging.getLogger("sherpa")
@@ -42,15 +39,12 @@ _WORKSPACE_ALLOWED_EXT = {
 }
 # 検索対象＝個人ファイルの道具が読める形式（`parts/read/personal.READABLE_EXT`）。
 _WORKSPACE_SEARCHABLE_EXT = personal.READABLE_EXT
-_SEARCH_HITS_MAX = 50
-_SEARCH_MAX_BYTES = 256 * 1024
-_SEARCH_DEADLINE_SEC = 30.0
 # アップロードファイル名の安全チェック（パス成分・制御文字を拒否）。
 _SAFE_FILENAME_CHARS = set("._-() ")
 
 
 def _workspace_files_dir(uid: str) -> Path:
-    """個人 workspace の files/ ディレクトリ（必ず base 配下に閉じる）。files/ 自体が symlink なら全エンドポイント（upload/list/delete/search/download）で fail-closed にする（`_confined_path` は symlink 先を信頼ルートにしてしまうため）。"""
+    """個人 workspace の files/ ディレクトリ（必ず base 配下に閉じる）。files/ 自体が symlink なら全エンドポイント（upload/list/delete/download）で fail-closed にする（`_confined_path` は symlink 先を信頼ルートにしてしまうため）。"""
     d = ensure_workspace(uid) / "files"
     if d.is_symlink():
         raise HTTPException(404, "ファイルが見つかりません")
@@ -157,7 +151,7 @@ async def workspace_file_upload(request: Request, file: UploadFile = File(...)):
         with store.workspace_file_lock(uid, safe_name):
             dest.write_bytes(data)
             # 台帳に登録する（upsert）。`record_workspace_file` は personal_workspace_files だけを書く。
-            row = store.record_workspace_file(uid, safe_name, str(dest), size, sha, expires_at=expires_at)
+            row = store.record_workspace_file(uid, safe_name, str(dest), size, sha, expires_at=expires_at, origin="upload")
 
         # 監査（ファイル内容は保存しない）。
         try:
@@ -180,7 +174,7 @@ def workspace_file_list(request: Request):
     rows = store.list_workspace_files(u["uid"])
     return {"files": [
         {"id": r["id"], "rel_path": r["rel_path"],
-         "size_bytes": r["size_bytes"], "created_at": str(r["created_at"]),
+         "origin": r.get("origin"), "size_bytes": r["size_bytes"], "created_at": str(r["created_at"]),
          "expires_at": str(r["expires_at"]) if r.get("expires_at") is not None else None}
         for r in rows
     ]}
@@ -249,47 +243,3 @@ def workspace_file_download(file_id: int, request: Request):
         _log.critical("audit write failed for workspace.file_downloaded – blocking download")
         raise HTTPException(500, "ダウンロード処理中にエラーが発生しました")
     return FileResponse(p, filename=row["rel_path"])
-
-
-@router.get("/workspace/search", tags=["個人ワークスペース"], response_model=WorkspaceSearchResponse)
-def workspace_search(request: Request, q: str = Query(..., min_length=1)):
-    """個人 workspace の全文検索（current user のみ）。検索範囲は current user の workspace/files/ 配下だけで、共有 KB は混ぜない。返り値は「個人ファイル内ヒット」として明示ラベルを付ける（RAG citation ではない）。
-    探し方は個人ファイルの道具（`personal_search`）と同じ部品で、テキストは行を、Office・PDF は中の文字を見る。台帳上 status='uploaded' で、秘匿名でなく読める形式のファイルだけを対象にし、鍵らしい値は伏せる。
-    設計: docs/design/users.md「個人の作業領域（workspace）」
-    """
-    u = _current_user(request)
-    uid = u["uid"]
-    # 空白のみの q は min_length=1 を通るが全行にマッチしてしまうため拒否する。
-    if not q.strip():
-        raise HTTPException(422, "検索語が空です")
-    ensure_workspace(uid)  # 存在しない場合は冪等に作成する。
-    files_dir = _workspace_files_dir(uid)
-    q_stripped = q.strip()
-    if not files_dir.is_dir():
-        return {"query": q_stripped, "source": "個人ファイル内ヒット", "hits": []}
-    # 台帳の「生きた」rel_path だけを対象にする（FS の残骸・論理削除済みは探さない）。開くときの symlink 拒否・files/ への封じ込めは部品が行う。
-    allowed = frozenset(r for r in store.live_workspace_rel_paths(uid) if personal.valid_rel(r))
-    ctx = personal.PersonalContext(Path(os.path.realpath(files_dir)), allowed)
-    unsearched: list[str] = []  # 台帳にあるのに読めず、検索できなかったファイル（文字の層の無いページなど一部を読めなかったものを含む）。
-    out = personal.search_files(ctx, [q_stripped], deadline=time.monotonic() + _SEARCH_DEADLINE_SEC,
-                                max_bytes=_SEARCH_MAX_BYTES, hits_max=_SEARCH_HITS_MAX, skipped=unsearched)
-    hits = [{"rel_path": personal.rel_of(h["id"]) or "", "line": h["loc"].get("line"),
-             "where": _hit_where(h["loc"]), "text": h["text"].strip(), "match": q_stripped}
-            for h in out["hits"]]
-    # このヒットは個人 workspace 専用（`personal_workspace_files` 台帳のみ由来で ES/Neo4j は参照しない）。
-    return {"query": q_stripped, "source": "個人ファイル内ヒット", "hits": hits, "unsearched": sorted(unsearched)}
-
-
-def _hit_where(loc: dict) -> str | None:
-    """Office・PDF のヒットの位置を画面向けの言葉にする（テキストは行番号で示すので None）。"""
-    if loc.get("cell"):
-        return f"シート「{loc.get('sheet') or ''}」の {loc['cell']}"
-    if loc.get("paragraph") is not None:
-        return f"{int(loc['paragraph']) + 1} 段落目"
-    if loc.get("table") is not None:
-        return f"{int(loc['table']) + 1} 番目の表の {int(loc.get('row') or 0) + 1} 行目"
-    if loc.get("slide") is not None:
-        return f"{loc['slide']} 枚目のスライド"
-    if loc.get("page") is not None:
-        return f"{loc['page']} ページ"
-    return None

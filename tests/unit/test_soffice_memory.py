@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import json
-import stat
 import zipfile
 
 import pytest
@@ -14,6 +13,8 @@ import pytest
 from sherpa.ingest import failure_reasons, md_prefetch, mem_guard; from sherpa.ingest.derived import publish
 from sherpa.ingest.arms import legacy_prefetch; from sherpa.ingest.arms.legacy_convert import libreoffice, soffice
 from tests._replace_row import offline_row
+
+from _fake_bin import write_fake
 
 _DOCX_XML = ('<?xml version="1.0"?>'
              '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
@@ -45,8 +46,7 @@ if [ -n "$FAKE_BATCH_EXIT" ] && [ "${#inputs[@]}" -gt 1 ]; then exit "$FAKE_BATC
 
 def _setup(tmp_path, monkeypatch, *, workers="0", batch="4", memory_limit=True):
     script = tmp_path / "fake_soffice.sh"
-    script.write_text(_FAKE_SOFFICE, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    write_fake(script, _FAKE_SOFFICE)
     template = tmp_path / "template.docx"
     with zipfile.ZipFile(template, "w") as z:
         z.writestr("word/document.xml", _DOCX_XML)

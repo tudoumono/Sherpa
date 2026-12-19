@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 
-from ... import mcp_personal, store, tool_names
+from ... import answer_kinds, mcp_personal, store, tool_names
 from ...parts.read import personal
 from ..base import _log, _node
 from ..prompts import _NO_PRESEARCH_HEADLINE
@@ -207,10 +207,13 @@ def toolset(st) -> str:
 
 
 def gather_only(ctx):
-    """個人ファイルだけのターンの前段。資料フォルダの調べ方は選ばず（確認カードも出さない）、問いへの回答（qa）として `_env` を返す。"""
+    """個人ファイルだけのターンの前段。明示された作成の依頼だけ成果物を残し、それ以外は qa で答える。"""
     yield _node("understand", "think", "質問を理解", "内容を把握しました", "done")
-    decision = {"lens": "qa", "input": ctx.message, "reason": "共有資料は見ず、個人ワークスペースだけを参照"}
-    env = {"lens": "qa", "headline": _NO_PRESEARCH_HEADLINE, "summary": {"total": 0}, "data": {}, "sources": [],
+    scope = ctx.scope_meta or {}
+    requested = ctx.route(ctx.message)["lens"] if scope.get("lens_source") == "slash" else scope.get("lens_block")
+    lens = requested if answer_kinds.kind(requested).keeps_files else "qa"
+    decision = {"lens": lens, "input": ctx.message, "reason": "共有資料は見ず、個人ワークスペースだけを参照"}
+    env = {"lens": lens, "headline": _NO_PRESEARCH_HEADLINE, "summary": {"total": 0}, "data": {}, "sources": [],
            "agentic_failure": "error",
            "scope": ctx.scope_meta or {"world": ctx.world, "scope_paths": [], "source": "none"}}
     yield {"type": "_env", "decision": decision, "env": env}

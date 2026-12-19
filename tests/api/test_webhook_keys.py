@@ -66,7 +66,7 @@ def test_key_create_with_unallowlisted_loopback_webhook_rejected():
     adm_uid, adm_pw = _mk_admin(sfx)
     _login(adm_uid, adm_pw)
     r = client.post("/ext/v1/admin/keys",
-                    json={"label": f"wh-{sfx}", "webhook_url": "http://127.0.0.1:9999/hook"})
+                    json={"permissions": ["convert", "search", "doc", "codex"], "label": f"wh-{sfx}", "webhook_url": "http://127.0.0.1:9999/hook"})
     assert r.status_code == 422, r.text
     _logout()
 
@@ -82,7 +82,7 @@ def test_key_create_with_allowlisted_loopback_webhook_returns_secret_once():
         r = client.put("/admin/settings", json={"webhook_allowlist": ["127.0.0.1:9999"]})
         assert r.status_code == 200, r.text
         r = client.post("/ext/v1/admin/keys",
-                        json={"label": f"wh-{sfx}", "webhook_url": "http://127.0.0.1:9999/hook"})
+                        json={"permissions": ["convert", "search", "doc", "codex"], "label": f"wh-{sfx}", "webhook_url": "http://127.0.0.1:9999/hook"})
         assert r.status_code == 200, r.text
         body = r.json()
         assert body["webhook_url"] == "http://127.0.0.1:9999/hook"
@@ -105,7 +105,7 @@ def test_key_create_without_webhook_has_null_secret_and_false_flag():
     sfx = _sfx()
     adm_uid, adm_pw = _mk_admin(sfx)
     _login(adm_uid, adm_pw)
-    r = client.post("/ext/v1/admin/keys", json={"label": f"nowh-{sfx}"})
+    r = client.post("/ext/v1/admin/keys", json={"permissions": ["convert", "search", "doc", "codex"], "label": f"nowh-{sfx}"})
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["webhook_url"] is None
@@ -126,7 +126,7 @@ def test_key_create_rejects_unallowlisted_non_loopback_webhook():
     adm_uid, adm_pw = _mk_admin(sfx)
     _login(adm_uid, adm_pw)
     r = client.post("/ext/v1/admin/keys",
-                    json={"label": f"whbad-{sfx}", "webhook_url": "https://example.invalid/hook"})
+                    json={"permissions": ["convert", "search", "doc", "codex"], "label": f"whbad-{sfx}", "webhook_url": "https://example.invalid/hook"})
     assert r.status_code == 422, r.text
     _logout()
 
@@ -142,7 +142,7 @@ def test_key_create_accepts_allowlisted_webhook_destination():
                        json={"webhook_allowlist": ["example-webhook-allow.invalid:443"]})
         assert r.status_code == 200, r.text
         r = client.post("/ext/v1/admin/keys",
-                        json={"label": f"whok-{sfx}",
+                        json={"permissions": ["convert", "search", "doc", "codex"], "label": f"whok-{sfx}",
                               "webhook_url": "https://example-webhook-allow.invalid/hooks/sherpa"})
         assert r.status_code == 200, r.text
         assert r.json()["webhook_secret"]
@@ -200,18 +200,18 @@ def test_self_key_create_with_unallowlisted_loopback_webhook_rejected():
     sfx = _sfx()
     adm_uid, adm_pw = _mk_admin(sfx)
     _login(adm_uid, adm_pw)
-    assert client.put("/admin/settings", json={"user_api_keys_allowed": True}).status_code == 200
+    assert client.put("/admin/settings", json={"user_api_keys_permissions": ["convert", "search", "doc", "codex"], "user_api_keys_allowed": True}).status_code == 200
     _logout()
     try:
         uid, pw = _mk_user(sfx)
         _login(uid, pw)
         r = client.post("/ext/v1/keys",
-                        json={"label": f"selfwh-{sfx}", "webhook_url": "http://127.0.0.1:9999/hook"})
+                        json={"permissions": ["convert", "search", "doc", "codex"], "label": f"selfwh-{sfx}", "webhook_url": "http://127.0.0.1:9999/hook"})
         assert r.status_code == 422, r.text
         _logout()
     finally:
         _login(adm_uid, adm_pw)
-        client.put("/admin/settings", json={"user_api_keys_allowed": None})
+        _disable_keys({"user_api_keys_allowed": None})
         _logout()
 
 
@@ -222,7 +222,7 @@ def test_self_key_create_with_allowlisted_loopback_webhook():
     sfx = _sfx()
     adm_uid, adm_pw = _mk_admin(sfx)
     _login(adm_uid, adm_pw)
-    assert client.put("/admin/settings", json={"user_api_keys_allowed": True}).status_code == 200
+    assert client.put("/admin/settings", json={"user_api_keys_permissions": ["convert", "search", "doc", "codex"], "user_api_keys_allowed": True}).status_code == 200
     assert client.put("/admin/settings",
                       json={"webhook_allowlist": ["127.0.0.1:9999"]}).status_code == 200
     _logout()
@@ -230,7 +230,7 @@ def test_self_key_create_with_allowlisted_loopback_webhook():
         uid, pw = _mk_user(sfx)
         _login(uid, pw)
         r = client.post("/ext/v1/keys",
-                        json={"label": f"selfwh-{sfx}", "webhook_url": "http://127.0.0.1:9999/hook"})
+                        json={"permissions": ["convert", "search", "doc", "codex"], "label": f"selfwh-{sfx}", "webhook_url": "http://127.0.0.1:9999/hook"})
         assert r.status_code == 200, r.text
         body = r.json()
         assert body["webhook_secret"]
@@ -240,7 +240,7 @@ def test_self_key_create_with_allowlisted_loopback_webhook():
         _logout()
     finally:
         _login(adm_uid, adm_pw)
-        client.put("/admin/settings", json={"user_api_keys_allowed": None})
+        _disable_keys({"user_api_keys_allowed": None})
         client.put("/admin/settings", json={"webhook_allowlist": None})
         _logout()
 
@@ -252,7 +252,7 @@ def test_key_create_rejects_malformed_webhook_url():
     adm_uid, adm_pw = _mk_admin(sfx)
     _login(adm_uid, adm_pw)
     r = client.post("/ext/v1/admin/keys",
-                    json={"label": f"whmal-{sfx}", "webhook_url": "ftp://127.0.0.1/hook"})
+                    json={"permissions": ["convert", "search", "doc", "codex"], "label": f"whmal-{sfx}", "webhook_url": "ftp://127.0.0.1/hook"})
     assert r.status_code == 422, r.text
     _logout()
 
@@ -266,7 +266,7 @@ def test_ext_openapi_subset_excludes_admin_and_self_key_routes():
     sfx = _sfx()
     adm_uid, adm_pw = _mk_admin(sfx)
     _login(adm_uid, adm_pw)
-    issued = client.post("/ext/v1/admin/keys", json={"label": f"openapi-{sfx}"})
+    issued = client.post("/ext/v1/admin/keys", json={"permissions": ["convert", "search", "doc", "codex"], "label": f"openapi-{sfx}"})
     assert issued.status_code == 200, issued.text
     api_key = issued.json()["key"]
     _logout()
@@ -278,3 +278,8 @@ def test_ext_openapi_subset_excludes_admin_and_self_key_routes():
         assert not p.startswith("/ext/v1/keys")
     schema_names = " ".join(doc.get("components", {}).get("schemas", {}).keys())
     assert "ExtKeyCreatedResponse" not in schema_names
+
+def _disable_keys(settings):
+    plan = client.post("/ext/v1/admin/keys/impact", json={
+        "user_api_keys_allowed": False, "user_api_keys_permissions": ["convert", "search", "doc", "codex"]})
+    return client.put("/admin/settings", json={**settings, "impact_token": plan.json()["impact_token"]})

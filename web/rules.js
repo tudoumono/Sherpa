@@ -7,7 +7,10 @@
 (() => {
 const $ = Sherpa.$, esc = Sherpa.esc, api = Sherpa.api;
 
-const LABEL = { priority: '優先', exclude: '除外', none: 'なし' };
+const embedded = document.documentElement.classList.contains('embedded');
+const suspended = new Map();
+let ready = false, buildsReady = false;
+const LABEL = { priority: '優先', exclude: '除外', none: embedded ? '標準' : 'なし' };
 const state = {
   world: '', label: '',
   folders: [],            // [{path, depth, count}]（path 昇順）
@@ -84,8 +87,11 @@ function setRule(path, kind, outside) {
   if (ruledAncestor(path, state.draft) !== null) return;  // 親に付いている間は、配下は個別に変えられない
   if (kind === 'none') {
     state.draft.delete(path);
+    for (const [key, value] of suspended.get(path) || []) state.draft.set(key, value);
+    suspended.delete(path);
   } else {
     state.draft.set(path, { kind, outside: kind === 'priority' && !!outside });
+    if (!suspended.has(path)) suspended.set(path, [...state.draft].filter(([k]) => k.startsWith(path + '/')));
     // 親に付けたら、配下の個別の設定は消える（保存の確認でも知らせる）
     for (const k of [...state.draft.keys()]) if (k.startsWith(path + '/')) state.draft.delete(k);
   }
@@ -143,9 +149,28 @@ function moreBtn(e) {
   return m ? `<button class="btn-ghost" type="button" data-more="${esc(e.path)}">ファイルの続きを読み込む（あと ${esc(String(m.total - (state.files.get(e.path) || []).length))} 件）</button>` : '';
 }
 
+function settingCell(path) {
+  const own = ruleOf(state.draft, path);
+  const anc = ruledAncestor(path, state.draft);
+  const changed = !sameRule(own, ruleOf(state.saved, path));
+  let set;
+  if (anc !== null) {
+    const pr = ruleOf(state.draft, anc);
+    set = `<span class="tset"><span class="pill ${pr.kind === 'priority' ? 'pri' : 'exc'}">${esc(LABEL[pr.kind])}</span>`
+      + `<span class="tnote">親の「${esc(anc)}」から継承${pr.kind === 'priority' && pr.outside ? '（範囲の外でも読む）' : ''}</span>`
+      + (embedded ? `<button type="button" class="mini" data-rule-parent="${esc(anc)}">設定元へ</button>` : '') + '</span>';
+  } else {
+    const opt = (v) => `<option value="${v}"${own.kind === v ? ' selected' : ''}>${LABEL[v]}</option>`;
+    set = `<span class="tset"><select data-set="${esc(path)}" aria-label="${esc(base(path))}の設定">${opt('none')}${opt('priority')}${opt('exclude')}</select>`
+      + (own.kind === 'priority'
+        ? `<label><input type="checkbox" data-out="${esc(path)}"${own.outside ? ' checked' : ''}> 範囲の外でも読む</label>` : '')
+      + (changed ? '<span class="tnote">（まだ保存していません）</span>' : '') + '</span>';
+  }
+  return set;
+}
+
 function rowHTML(e) {
   const own = ruleOf(state.draft, e.path);
-  const anc = ruledAncestor(e.path, state.draft);
   const changed = !sameRule(own, ruleOf(state.saved, e.path));
   const ind = ancestors(e.path).length * 18;
   const tog = e.dir
@@ -153,18 +178,7 @@ function rowHTML(e) {
     : '<span style="width:22px"></span>';
   const name = `<span class="tname" style="padding-left:${ind}px">${tog}<span>${e.dir ? '📁' : '📄'}</span><span>${esc(base(e.path))}</span>${
     e.dir ? `<span class="muted tnote">${esc(String(e.count))} 件</span>` : ''}${moreBtn(e)}</span>`;
-  let set;
-  if (anc !== null) {
-    const pr = ruleOf(state.draft, anc);
-    set = `<span class="tset"><span class="pill ${pr.kind === 'priority' ? 'pri' : 'exc'}">${esc(LABEL[pr.kind])}</span>`
-      + `<span class="tnote">親の「${esc(base(anc))}」に従います${pr.kind === 'priority' && pr.outside ? '（範囲の外でも読む）' : ''}</span></span>`;
-  } else {
-    const opt = (v) => `<option value="${v}"${own.kind === v ? ' selected' : ''}>${LABEL[v]}</option>`;
-    set = `<span class="tset"><select data-set="${esc(e.path)}" aria-label="${esc(base(e.path))}の設定">${opt('none')}${opt('priority')}${opt('exclude')}</select>`
-      + (own.kind === 'priority'
-        ? `<label><input type="checkbox" data-out="${esc(e.path)}"${own.outside ? ' checked' : ''}> 範囲の外でも読む</label>` : '')
-      + (changed ? '<span class="tnote">（まだ保存していません）</span>' : '') + '</span>';
-  }
+  const set = settingCell(e.path);
   const buildChanged = (state.buildDraft.get(e.path) || '') !== (state.buildSaved.get(e.path) || '');
   const revealed = state.reveal && state.reveal.path === e.path;
   return `<div class="trow${changed || buildChanged ? ' changed' : ''}${revealed ? ' reveal' : ''}" data-row="${esc(e.path)}">${name}${set}${buildCell(e)}</div>`;
@@ -190,6 +204,12 @@ function render() {
   $('savebtn').disabled = !dirty;
   $('discardbtn').disabled = !dirty;
   $('rules-dot').hidden = !dirty;
+  if (embedded) {
+    $('file-save').disabled = $('file-discard').disabled = !dirty;
+    $('file-changes').textContent = dirty ? '未保存　検索 ' + changedPaths().length + ' 件・ビルド定義 ' + changedBuild().length + ' 件' : '';
+    $('rules-tree').querySelectorAll('[data-build]').forEach((el) => { el.disabled = !buildsReady; });
+    document.dispatchEvent(new Event('ingest-rules-render'));
+  }
 }
 
 function applyBuild(marks) {
@@ -202,6 +222,7 @@ let _onRules = null;
 function onRules(fn) { _onRules = fn; }
 
 function applySaved(rules) {
+  suspended.clear();
   state.saved = new Map(rules.map((r) => [r.path, { kind: r.kind, outside: !!r.outside_scope }]));
   state.draft = new Map(state.saved);
   if (_onRules) _onRules(rules.map((r) => ({ path: r.path, kind: r.kind, outside_scope: !!r.outside_scope })));
@@ -234,6 +255,7 @@ async function toggle(path) {
 
 function openConfirm() {
   const ch = changedPaths();
+  const affected = embedded && ch.length ? window.IngestTabs.affected(ch) : null;
   const rows = ch.map((p) => `<div class="item" style="padding:4px 0;border-bottom:1px solid var(--border)"><b>${esc(p)}</b><br>`
     + `<span class="muted">${esc(describe(ruleOf(state.saved, p)))} → ${esc(describe(ruleOf(state.draft, p)))}</span></div>`).join('');
   const bch = changedBuild();
@@ -243,7 +265,7 @@ function openConfirm() {
   const note = dropped.length
     ? `<div class="banner">親のフォルダに設定を付けたため、その下に個別に付けていた設定 ${dropped.length} 件は保存と同時に消えます。<br>`
       + dropped.map((p) => esc(p)).join('<br>') + '</div>' : '';
-  $('dlgbody').innerHTML = (ch.length ? `<div>${ch.length} 件を変えます。保存すると、次の質問からすぐ検索に効きます（作り直しは要りません）。</div>${note}${rows}` : '')
+  $('dlgbody').innerHTML = (ch.length ? `<div>${ch.length} 件を変えます。${affected == null ? '' : '一覧で対象になる資料 ' + affected + ' 件。'}保存すると、次の質問からすぐ検索に効きます（作り直しは要りません）。</div>${note}${rows}` : '')
     + (bch.length ? `<div>ビルドの定義の印を ${bch.length} 件変えます。次の取り込みから効きます（グラフと台帳が作り直されます。検索の索引は作り直しません）。</div>${buildRows}` : '');
   $('rules-ovl').hidden = false;
   $('okbtn').focus();
@@ -253,6 +275,22 @@ async function save() {
   const rules = [...state.draft.entries()].map(([path, r]) => ({ path, kind: r.kind, outside_scope: r.kind === 'priority' && !!r.outside }));
   $('okbtn').disabled = true;
   try {
+    if (embedded) {
+      const world = encodeURIComponent(state.world);
+      if (changedPaths().length) {
+        const data = await api('GET', '/admin/path-rules?world=' + world);
+        const current = new Map(data.rules.map((r) => [r.path, { kind: r.kind, outside: !!r.outside_scope }]));
+        if (current.size !== state.saved.size || [...current].some(([p, r]) => !sameRule(r, ruleOf(state.saved, p)))) {
+          throw new Error('検索の設定が変更されました。変更を取り消して一覧を開き直してください。');
+        }
+      }
+      if (changedBuild().length) {
+        const data = await api('GET', '/admin/build-marks?world=' + world);
+        if (data.marks.length !== state.buildSaved.size || data.marks.some((r) => state.buildSaved.get(r.path) !== r.mark)) {
+          throw new Error('ビルド定義が変更されました。変更を取り消して一覧を開き直してください。');
+        }
+      }
+    }
     if (changedPaths().length) {
       const d = await api('PUT', '/admin/path-rules', { world: state.world, rules });
       applySaved(d.rules || []);
@@ -265,6 +303,7 @@ async function save() {
     $('rules-ovl').hidden = true;
     toast('保存しました');
   } catch (e) {
+    $('rules-ovl').hidden = true;
     toast('保存できませんでした: ' + (e && e.message ? e.message : '時間をおいてやり直してください'));
   } finally {
     $('okbtn').disabled = false;
@@ -283,18 +322,23 @@ function bind() {
     onMore(ev);
   });
   $('rootmore').addEventListener('click', onMore);
-  $('rules-tree').addEventListener('change', (ev) => {
+  const onChange = (ev) => {
     const bsel = ev.target.closest('[data-build]');
     if (bsel) { setBuild(bsel.dataset.build, bsel.value); return; }
     const sel = ev.target.closest('[data-set]');
     if (sel) { setRule(sel.dataset.set, sel.value, ruleOf(state.draft, sel.dataset.set).outside); return; }
     const out = ev.target.closest('[data-out]');
     if (out) setRule(out.dataset.out, 'priority', out.checked);
-  });
+  };
+  $('rules-tree').addEventListener('change', onChange);
+  if (embedded) {
+    $('rows').addEventListener('change', onChange);
+    $('build-list').addEventListener('change', onChange);
+  }
   document.querySelectorAll('.filterchip[data-f]').forEach((b) => b.addEventListener('click', () => { state.filter = b.dataset.f; render(); }));
   $('rules-q').addEventListener('input', (ev) => { state.query = ev.target.value; render(); });
   $('savebtn').addEventListener('click', openConfirm);
-  $('discardbtn').addEventListener('click', () => { state.draft = new Map(state.saved); state.buildDraft = new Map(state.buildSaved); render(); });
+  $('discardbtn').addEventListener('click', () => { suspended.clear(); state.draft = new Map(state.saved); state.buildDraft = new Map(state.buildSaved); render(); });
   $('cancelbtn').addEventListener('click', () => { $('rules-ovl').hidden = true; });
   $('okbtn').addEventListener('click', save);
   $('rules-ovl').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') $('rules-ovl').hidden = true; });
@@ -303,6 +347,8 @@ function bind() {
 // タブを開くたびに読み直す。読み込み前に、前回の木・設定・開閉・消えた場所の知らせを空に戻す。
 let _loadSeq = 0;
 function resetState() {
+  suspended.clear();
+  ready = buildsReady = false;
   state.reveal = null;
   state.world = ''; state.label = '';
   state.folders = []; state.files = new Map(); state.more = new Map(); state.open = new Set(['']);
@@ -349,7 +395,9 @@ async function load() {
     if (seq !== _loadSeq) return;
     applyBuild(b.marks || []);
     state.layout = new Set(b.layout_folders || []);
+    buildsReady = true;
   } catch (_) { toast('ビルドの定義の印を読み込めませんでした'); }
+  ready = true;
   if (d.removed_missing) {
     const b = $('removed-banner');
     b.textContent = `消えた場所の設定を ${d.removed_missing} 件取り除きました`;
@@ -408,5 +456,11 @@ function discard() {
 }
 
 bind();
-window.RulesTab = { open, isDirty, discard, reveal, onRules };
+window.RulesTab = {
+  open, isDirty, discard, reveal, onRules,
+  cell: (path, world) => ready && state.world === world ? settingCell(path) : '',
+  kind: (path) => effective(path, state.draft).kind,
+  build: (path) => buildsReady ? buildCell({ path, dir: false }) : '設定を確認できません',
+  marked: () => [...state.buildDraft.keys()],
+};
 })();

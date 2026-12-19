@@ -85,6 +85,8 @@ def _mcp_env(world: str, scope_paths, ask_disabled: bool = False, layer=None, ru
     from sherpa.ingest import world_neo4j as _neo
     env["ES_URL"] = base._url()
     env["NEO4J_URI"] = _neo.default_neo4j_uri()
+    from ...publication import binding
+    env.update(binding.child_env())
     env["SHERPA_MCP_WORLD"] = world
     if scope_sel.is_all(scope_paths):
         env["SHERPA_MCP_SCOPE_ALL"] = "1"

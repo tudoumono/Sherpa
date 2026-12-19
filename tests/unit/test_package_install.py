@@ -418,6 +418,19 @@ def test_export_public_version_is_version_only(tmp_path: Path):
     assert (dest / "VERSION").read_text(encoding="utf-8").strip() == base
     assert (dest / "install.sh").is_file() and (dest / "INSTALL.md").is_file() and (dest / "precheck.sh").is_file()
     assert not (dest / "scripts" / "publish_public_commit.sh").exists()
+    assert not (dest / "eval").exists()
+    # 公開用に書き出した木だけで試験を収集し、非同梱の原本と期待値の不一致も検出する。
+    env = {**os.environ, "SHERPA_USE_FIXTURES": "1", "PYTHONPATH": str(dest)}
+    for key in ("SHERPA_TEST_DB_SHARED", "SHERPA_TEST_PG_DSN", "PYTEST_ADDOPTS"):
+        env.pop(key, None)
+    checks = "every_case_has_a_golden or every_source_has_a_golden or relative_markdown_links_resolve"
+    for selection in (["--collect-only"], ["-k", checks]):
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-q", "tests/unit", "tests/contract", *selection],
+            cwd=dest, env=env, text=True, capture_output=True, timeout=180,
+        )
+        assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-1000:]
+
 
 
 def test_publish_public_commit_records_content_commit_in_version(tmp_path: Path):

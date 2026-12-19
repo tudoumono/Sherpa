@@ -6,7 +6,7 @@
         test test-unit test-api test-contract test-slow test-integration test-e2e \
         test-db-reset screenshots backup restore usage-backfill trace azure-smoke codex-compat mcp-http-live mcp-http-load answer-load ingest-load es-clone-probe ocr-page-live linux-systemd-check doctor upgrade-check sandbox-check \
         codex-install codex-version \
-        gate-slice gate-merge gate-release gate-ci test-inventory test-durations doc-lint package-build
+        gate-slice gate-plan gate-merge gate-merge-plan gate-release gate-ci gate-durations test-inventory test-durations doc-lint package-build
 
 # 引数なしの `make` は一覧表示にする（いきなりサーバが起動すると事故になるため）。
 .DEFAULT_GOAL := help
@@ -182,30 +182,24 @@ test: test-unit test-api test-contract test-integration  ## 単体＋API＋契�
 
 # --- 開発ハーネスのゲート（段階表は docs/20-開発ハーネス.md §5） ------------------------------
 
-gate-slice:         ## 変更ファイルから該当テストを自動選択して実行（BASE=<ref> 既定 main）
+# 枝の名前は、シェルに解釈させないよう環境変数で渡す。
+gate-slice gate-plan gate-merge gate-merge-plan: export GATE_BASE := $(value BASE)
+gate-slice gate-plan: export GATE_SINCE := $(value SINCE)
+gate-slice:         ## 変更ファイルから該当テストを自動選択して実行（BASE=<ref> 既定 main。SINCE=<前に流したコミット> で残りだけ）
 	$(PY) scripts/check_sizes.py
-	$(PY) scripts/gate_slice.py --base $(BASE)
+	$(PY) scripts/gate_slice.py --base "$$GATE_BASE" $(if $(value SINCE),--since "$$GATE_SINCE")
+
+gate-plan:          ## gate-slice が選ぶテスト・理由・予想の時間・検収に使える前の結果だけを表示（実行しない。BASE・SINCE は gate-slice と同じ）
+	$(PY) scripts/gate_slice.py --base "$$GATE_BASE" $(if $(value SINCE),--since "$$GATE_SINCE") --dry-run
+	$(PY) scripts/check_sizes.py
 
 # set -euo pipefail を使う target の shell。bash の場所は OS で違う（macOS は /bin/bash）ので PATH から解決する。
 BASH_BIN := $(shell command -v bash 2>/dev/null || echo /bin/bash)
-gate-merge: SHELL := $(BASH_BIN)
-gate-merge:         ## マージ前ゲート（単体+契約の slow 以外の全件＋変更領域の必須スイート。BASE=<ref> 既定 main）
-	set -euo pipefail; \
-	. scripts/lib/gate_budget.sh; \
-	$(PY) scripts/check_sizes.py ; \
-	ruff check . ; \
-	gate_run_unit_contract_budgeted "$(PY)" ; \
-	areas_out=$$($(PY) scripts/gate_slice.py --base $(BASE) --areas-only) ; \
-	echo "$$areas_out" ; \
-	if echo "$$areas_out" | grep -q '^AREA:slow$$'; then $(MAKE) test-slow; fi ; \
-	if echo "$$areas_out" | grep -q '^AREA:e2e$$'; then $(MAKE) test-e2e; fi ; \
-	if echo "$$areas_out" | grep -q '^AREA:integration$$'; then $(MAKE) test-integration; fi ; \
-	if echo "$$areas_out" | grep -q '^AREA:api$$'; then $(MAKE) test-api; fi
+gate-merge:         ## 合流のゲート（前に成功した回の後の変更を全部: 単体+契約の slow 以外の全件＋関係する slow＋領域のスイート。まとめて合流した後に 1 回）
+	$(PY) scripts/gate_merge.py $(if $(filter command line environment,$(origin BASE)),--base "$$GATE_BASE")
 
-# gate-merge の「基本セット」は tests/unit tests/contract（DB不要）とし、tests/api は変更領域が
-# api（sherpa/routers/** 変更）のときだけ追加実行する（tests/api 自体は Neo4j/Postgres を使う
-# テストを含む＝DB 要否を機械的に仕分ける仕組みは無いため、DB が使える手元環境での運用に委ねる。
-# routers/** を変更しない限り gate-merge は API 層を要求しない）。
+gate-merge-plan:    ## gate-merge が流すものと、前に成功したコミットだけを表示（実行しない）
+	$(PY) scripts/gate_merge.py --dry-run $(if $(filter command line environment,$(origin BASE)),--base "$$GATE_BASE")
 
 gate-release: SHELL := $(BASH_BIN)
 gate-release:       ## リリース前フルゲート（結合+ブラウザ結合+本番前チェック。VERIFY_KIT=1で追加）
@@ -232,6 +226,16 @@ test-inventory:     ## テスト件数表（ディレクトリ別）＋ slow 以
 
 test-durations:     ## 単体+契約（slow 以外）を --durations=20 で実行し遅い20本を表示（1 秒以上のものは速くするか slow の印を付ける）
 	SHERPA_USE_FIXTURES=1 $(PY) -m pytest tests/unit tests/contract -m "not slow" -q --durations=20
+
+GATE_REPORTS := tmp/gate/reports
+gate-durations: SHELL := $(BASH_BIN)
+gate-durations:     ## 全スイートを流して、gate-plan の予想に使う実測の秒数（scripts/gate_durations.json）を作り直す
+	set -euo pipefail; mkdir -p $(GATE_REPORTS); export SHERPA_USE_FIXTURES=1; \
+	$(PY) -m pytest tests/unit tests/contract -m "not slow" -q --junitxml=$(GATE_REPORTS)/fast.xml; \
+	$(PY) -m pytest tests/unit tests/contract -m slow -q --junitxml=$(GATE_REPORTS)/slow.xml; \
+	for s in api integration e2e; do $(PY) -m pytest tests/$$s -q --junitxml=$(GATE_REPORTS)/$$s.xml; done; \
+	$(PY) -m scripts.gate_run fast=$(GATE_REPORTS)/fast.xml slow=$(GATE_REPORTS)/slow.xml \
+		both=$(GATE_REPORTS)/api.xml both=$(GATE_REPORTS)/integration.xml both=$(GATE_REPORTS)/e2e.xml
 
 test-db-reset:      ## テスト専用 DB を作り直す（DROP→CREATE・既定は共有 sherpa_test。DBNAME=sherpa_test_template でひな型を作り直す）
 	$(PY) scripts/test_db_reset.py $(if $(DBNAME),--name $(DBNAME))

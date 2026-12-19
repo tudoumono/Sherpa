@@ -67,8 +67,7 @@ def _check_codex_auth(sys_s: dict, rows: list[dict] | None, required: bool, note
     要求しない・Ollama 側の疎通は `llm_ollama` 系の項目が別途担う）。`sys_s` が `None`（接続先が
     未確定・system_settings 読み取り不能）の場合も呼ばない（`check_codex` が事前に SKIP へ倒す）。
 
-    決定木は `POST /settings/test`（`sherpa/routers/system.py::settings_test`）の Codex 分岐、
-    および実際にプロバイダを組み立てる `sherpa/providers/__init__.py::_select_provider` の Codex
+    決定木は実際にプロバイダを組み立てる `sherpa/providers/__init__.py::_select_provider` の Codex
     分岐と同じ（重複実装しない・実行時契約と食い違わせない）:
       - 接続先種別（`llm.openai_endpoint_kind`）が openai（既定）なら `codex login status`
         （auth.json の有無・有効性）で確認する。

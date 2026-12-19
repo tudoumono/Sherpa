@@ -178,7 +178,8 @@ def _fake_store(p: Patch, m, rec: Recorder, opts: dict) -> None:
         rec.db.append(["no_live_upload", uid, rel, ok])
         return ok
 
-    def record(uid, rel, path, size, sha, expires_at=None):
+    def record(uid, rel, path, size, sha, expires_at=None, *, origin):
+        assert origin == "ai"
         days = None if expires_at is None else round((expires_at.timestamp() - _now()) / 86400)
         rec.db.append(["record", uid, rel, path, size, sha[:16], days])
         if opts.get("record_fails"):
@@ -480,10 +481,10 @@ def compact_launch(rec: dict, norm: Norm) -> dict:
     prompt = norm.text(rec["prompt"])
     config = norm.text(rec["config"]) if rec["config"] is not None else None
     if config:
-        # 独立した拒否2行は実パスの辞書順で並ぶ。パスを置き換えた後の順も固定する。
-        corpus = '"<repo>/fixtures/corpus/v1" = "deny"'
-        venv = '"<venv>" = "deny"'
-        config = config.replace(f"{corpus}\n{venv}\n", f"{venv}\n{corpus}\n")
+        # 絶対パスの辞書順は作業場所で変わる。同じ拒否規則が連続する部分だけ順序をそろえる。
+        config = re.sub(r'(?m)^(?:"<(?:repo|venv)>[^"\n]*" = "deny"\n)+',
+                        lambda m: "".join(sorted(m[0].splitlines(keepends=True), key=lambda line: not line.startswith('"<venv>"'))),
+                        config)
     agents = norm.text(rec["agents_md"]) if rec["agents_md"] is not None else None
     return {"argv": shlex.join(argv), "prompt": _short(digest(prompt)), "prompt_tail": prompt[-60:],
             "cwd": cwd, "codex_home": norm.text(rec["codex_home"]) if rec["codex_home"] else None,

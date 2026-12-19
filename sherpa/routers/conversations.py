@@ -9,7 +9,7 @@ import json
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 
-from sherpa import investigation_record_render, store
+from sherpa import investigation_download, path_rules, store
 from sherpa.deps import _current_user, _delete_codex_sessions_for_conversation
 from sherpa.store import investigation_records as store_investigation
 
@@ -105,7 +105,7 @@ def conversation_investigation_download(cid: int, message_id: int, request: Requ
     if not store.owns_assistant_message(u["uid"], cid, message_id):
         raise HTTPException(404, "記録が見つかりません")
     record = store_investigation.get_investigation_record(message_id)
-    if record is None:
+    if record is None or record["conversation_id"] != cid:
         raise HTTPException(404, "記録が見つかりません")
     if format == "json":
         body = {"complete": record["complete"], "truncated": record["truncated"],
@@ -115,6 +115,14 @@ def conversation_investigation_download(cid: int, message_id: int, request: Requ
         return Response(content=json.dumps(body, ensure_ascii=False, indent=2),
                         media_type="application/json; charset=utf-8",
                         headers={"Content-Disposition": 'attachment; filename="investigation.json"'})
-    md = investigation_record_render.render_markdown(record)
+    from sherpa.answer_sources import source_rows
+
+    turn = store_investigation.get_investigation_turn(u["uid"], cid, message_id)
+    if not turn:
+        raise HTTPException(404, "記録が見つかりません")
+    answer = turn["answer"] if isinstance(turn["answer"], dict) else {}
+    sm = answer.get("scope") if isinstance(answer.get("scope"), dict) else {}
+    world = sm.get("world") or turn["world"]
+    md = investigation_download.turn_markdown(record, turn, source_rows(answer), path_rules.rules_for(world))
     return Response(content=md, media_type="text/markdown; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="investigation.md"'})

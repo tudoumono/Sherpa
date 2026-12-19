@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import os
 import re
-import stat
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from _fake_bin import write_fake
 
 pytestmark = pytest.mark.contract
 
@@ -33,8 +34,7 @@ esac
 exit 0
 """
     p = bin_dir / "apt-get"
-    p.write_text(script, encoding="utf-8")
-    p.chmod(p.stat().st_mode | stat.S_IEXEC)
+    write_fake(p, script)
 
 
 def _run_lib(args: list[str], bin_dir: Path) -> subprocess.CompletedProcess[str]:
@@ -114,13 +114,10 @@ def test_lib_reports_missing_packages_and_stops(tmp_path: Path):
     )
     # -s のとき exit 100 を返す偽 apt-get
     p = bin_dir / "apt-get"
-    p.write_text(
+    write_fake(p,
         "#!/usr/bin/env bash\n"
         "if printf '%s\\n' \"$@\" | grep -qx -- '-s'; then printf '%b\\n' " + repr(sim) + "; exit 100; fi\n"
-        f"case \" $* \" in *' install '*) echo x > {str(marker)!r};; esac\nexit 0\n",
-        encoding="utf-8",
-    )
-    p.chmod(p.stat().st_mode | stat.S_IEXEC)
+        f"case \" $* \" in *' install '*) echo x > {str(marker)!r};; esac\nexit 0\n")
     kit, group = _make_kit(tmp_path, with_index=False)
     r = _run_lib(["install", "Python 実行系", str(kit), str(group)], bin_dir)
     assert r.returncode == 2
@@ -136,14 +133,11 @@ def test_lib_proceeds_when_simulation_is_clean(tmp_path: Path):
     marker = tmp_path / "REAL"
     argslog = tmp_path / "ARGS"
     p = bin_dir / "apt-get"
-    p.write_text(
+    write_fake(p,
         "#!/usr/bin/env bash\n"
         f"printf '%s\\n' \"$*\" >> {str(argslog)!r}\n"
         "if printf '%s\\n' \"$@\" | grep -qx -- '-s'; then echo 'Inst python3 (3.12.3 local)'; exit 0; fi\n"
-        f"case \" $* \" in *' install '*) echo x > {str(marker)!r};; esac\nexit 0\n",
-        encoding="utf-8",
-    )
-    p.chmod(p.stat().st_mode | stat.S_IEXEC)
+        f"case \" $* \" in *' install '*) echo x > {str(marker)!r};; esac\nexit 0\n")
     kit, group = _make_kit(tmp_path, with_index=True)
     r = _run_lib(["install", "Python 実行系", str(kit), str(group)], bin_dir)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -172,16 +166,13 @@ def test_baseline_mismatch_stops_unless_relaxed(tmp_path: Path):
 def _fake_apt_logging(bin_dir: Path, argslog: Path, sim_exit: int, sim_output: str, marker: Path) -> None:
     """引数と、-s 時に渡された sources.list の中身を記録する偽 apt-get。"""
     p = bin_dir / "apt-get"
-    p.write_text(
+    write_fake(p,
         "#!/usr/bin/env bash\n"
         f"printf '%s\\n' \"$*\" >> {str(argslog)!r}\n"
         "for a in \"$@\"; do case \"$a\" in Dir::Etc::sourcelist=*) cat \"${a#Dir::Etc::sourcelist=}\" >> "
         f"{str(argslog)!r};; esac; done\n"
         "if printf '%s\\n' \"$@\" | grep -qx -- '-s'; then printf '%b\\n' " + repr(sim_output) + f"; exit {sim_exit}; fi\n"
-        f"case \" $* \" in *' install '*) echo x > {str(marker)!r};; esac\nexit 0\n",
-        encoding="utf-8",
-    )
-    p.chmod(p.stat().st_mode | stat.S_IEXEC)
+        f"case \" $* \" in *' install '*) echo x > {str(marker)!r};; esac\nexit 0\n")
 
 
 def test_real_apt_style_removal_refusal_is_explained_and_stops(tmp_path: Path):
@@ -236,8 +227,7 @@ def test_collector_propagates_docker_failure(tmp_path: Path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake = bin_dir / "docker"
-    fake.write_text("#!/usr/bin/env bash\necho 'fake docker: failing' >&2\nexit 125\n", encoding="utf-8")
-    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    write_fake(fake, "#!/usr/bin/env bash\necho 'fake docker: failing' >&2\nexit 125\n")
     helpers = "note(){ :; }; ok(){ :; }; warn(){ :; }; fail(){ :; }; reset_dir(){ rm -rf \"$1\"; mkdir -p \"$1\"; }\n"
     dest = tmp_path / "out" / "python" / "debs"
     script = (helpers + _fn(src, "_apt_write_packages") + "\n" + fn

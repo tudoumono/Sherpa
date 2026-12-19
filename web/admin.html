@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slouch — システム管理</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="admin-ops.css">
+<link rel="stylesheet" href="admin-ai.css">
+<script>document.documentElement.dataset.theme=localStorage.getItem('sherpa-theme')||'light';</script>
+<script src="common.js"></script>
+<script src="nav-status.js"></script>
+<script src="nav.js"></script>
+</head>
+<body class="admin-console">
+<sherpa-topbar></sherpa-topbar>
+<p id="admin-access" role="status">管理者権限を確認しています…</p>
+<div id="console" hidden>
+  <aside id="sections" aria-label="管理メニュー"></aside>
+  <main>
+    <header class="console-heading">
+      <h1 id="screen-title" tabindex="-1"></h1>
+      <details id="screen-help"><summary aria-label="説明">?</summary><p></p></details>
+      <div id="tools"></div>
+    </header>
+    <div id="screen"></div>
+  </main>
+</div>
+<script src="admin-ops.js"></script>
+<script src="admin-ai-assignments.js"></script>
+<script src="admin-ai-actions.js"></script>
+<script src="admin-ai.js"></script>
+<script src="admin-history.js"></script>
+<script src="admin-investigate-view.js"></script>
+<script src="admin-investigate.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

@@ -3,9 +3,9 @@
 'use strict';
 
 import { S } from './state.js';
-import { BUDGET_EXHAUSTED_STOP_REASONS, BUDGET_NOTE_TEXT, _computeProviderSummary, _providerSummaryHTML, attachTraceButton } from './render-trace.js';
+import { BUDGET_EXHAUSTED_STOP_REASONS, BUDGET_NOTE_TEXT, _computeProviderSummary, _providerSummaryHTML } from './render-trace.js';
 import { ANSWER_LABELS } from './kinds.js';
-import { renderImpact, renderTrouble, renderQa, renderSources, linkDocsInBodyHTML, howText, hasReferencedDocs, renderReferencedDocs, renderImpactList, renderFoundDocs, howChipHTML, renderReconciliation, renderSourcesUnverified, renderInvestigationRecord } from './render-sources.js';
+import { renderImpact, renderTrouble, renderEvidence, linkDocsInBodyHTML, howText, renderImpactList, howChipHTML, renderReconciliation, renderInvestigationRecord } from './render-sources.js';
 
 const $ = Sherpa.$, esc = Sherpa.esc, fmtDateTime = Sherpa.fmtDateTime, mdLite = Sherpa.mdLite, analyzerLabel = Sherpa.analyzerLabel;
 const LENS_LABEL = { ...ANSWER_LABELS };
@@ -57,7 +57,7 @@ function _fmtTokensCompact(n) {
 }
 // cached_input_tokens は入力の内数。数値のときだけ「実入力＝入力−キャッシュ」を出し、null は総入力のみにする。
 function _hasCacheBreakdown(v) { return typeof v === 'number'; }
-function usageMetaHTML(u) {
+function usageMetaHTML(u, provider) {
   if (!u || typeof u !== 'object') return '';
   const inTotal = u.input_tokens | 0;
   const hasCache = _hasCacheBreakdown(u.cached_input_tokens);
@@ -71,10 +71,10 @@ function usageMetaHTML(u) {
   const cachedDetail = hasCache
     ? `（実入力 ${actualIn.toLocaleString()}・キャッシュ ${cachedN.toLocaleString()}）` : '';
   const reason = u.reasoning_output_tokens ? `（うち推論 ${(u.reasoning_output_tokens | 0).toLocaleString()}）` : '';
-  return `<details class="usage-meta"><summary>🪙 ${headIn} / ${esc(outC)} out</summary>`
+  return `<details class="usage-meta"><summary>トークン使用量</summary><div>${headIn} / ${esc(outC)} out</div>`
     + `<div class="usage-detail"><div>入力トークン: ${inTotal.toLocaleString()} <span class="muted">${cachedDetail}</span></div>`
     + `<div>出力トークン: ${(u.output_tokens | 0).toLocaleString()} <span class="muted">${reason}</span></div>`
-    + '</div></details>';
+    + '</div>' + provider + '</details>';
 }
 // 下調べ（サブループ）のトークン使用量をプロファイル別に表示する。answer.usage_subs（複数）と answer.usage_sub（単一）のどちらも見る。
 function usageSubMetaHTML(answer) {
@@ -119,32 +119,34 @@ function feedbackHTML(feedback) {
 function answerHTML(answer, trace, feedback) {
   // personal_sources は全レンズで末尾に追加する
   const personalHTML = renderPersonalSources(answer.personal_sources);
-  const usageHTML = usageMetaHTML(answer.usage);
   const usageSubHTML = usageSubMetaHTML(answer);
   const feedbackHtml = feedbackHTML(feedback);
   // 「実行の分担」は trace_version=2 のターンだけ出す
   const summaryHTML = (answer.trace_version === 2)
     ? _providerSummaryHTML(_computeProviderSummary(trace, answer)) : '';
-  if (answer.lens === 'chat') {   // 回答を始められなかったターン・過去の通常チャット（出典枠なし）
-    return `<div class="chips"><span class="chip ghost">💬 共有資料は見ていません</span></div>`
+  const usageHTML = usageMetaHTML(answer.usage, summaryHTML) || summaryHTML;
+  const footer = personalHTML + '<div class="reply-record">' + renderInvestigationRecord(answer.investigation)
+    + usageHTML + usageSubHTML + '</div><div class="reply-actions">'
+    + '<button class="copybtn" data-copy>⧉ コピー</button><button class="copybtn" data-export>この回答を書き出す</button>'
+    + feedbackHtml + '</div>';
+  if (answer.lens === 'chat') {
+    return `<div class="chips"><span class="chip ghost">💬 共有資料は見ていません</span>${_methodHeader(answer)}</div>`
       + answerNoticesHTML(answer) + `<div class="headline">${mdLite(answerBody(answer))}</div>`
-      + investigationSummaryHTML(answer) + personalHTML + summaryHTML + usageHTML + usageSubHTML
-      + '<button class="copybtn" data-copy>⧉ コピー</button><button class="copybtn" data-export>⬇ 書き出し</button>'
-      + feedbackHtml;
+      + investigationSummaryHTML(answer) + footer;
   }
   // レンズ未決定（lens が null）のときは空のチップを出さない
   const lensLabel = LENS_LABEL[answer.lens] || answer.lens;
   const chip = `<div class="chips">${lensLabel && !howText(answer) ? `<span class="chip">${esc(lensLabel)}</span>` : ''}${howChipHTML(answer)}`
     + _scopeChipsHTML(answer.scope, !!answer.how)
     + ((answer.route && answer.route.path) || []).map((p) => `<span class="chip">${esc(p)}</span>`).join('')
-    + _depthHeaderHTML(answer.scope, answer.duration_ms) + '</div>';
+    + _methodHeader(answer) + '</div>';
   // impact はグラフ由来（items/presumed）と検索由来（citations）の2形がある。グラフ結果が無い回答は QA と同じ引用表示にする
   const impactHasGraph = !!(answer.data && ((answer.data.items || []).length || (answer.data.presumed || []).length || (answer.data.candidates || []).length));
   // troubleshoot も、原因候補（candidates）が無ければ QA と同じ引用表示にする
   const troubleHasCandidates = !!(answer.data && (answer.data.candidates || []).length);
   const body = (answer.lens === 'impact' && impactHasGraph) ? renderImpact(answer)
     : (answer.lens === 'troubleshoot' && troubleHasCandidates) ? renderTrouble(answer)
-    : hasReferencedDocs(answer) ? '' : renderQa(answer);
+    : '';
   // 検証バッジは trace_version=2 の回答だけに付ける
   const evidencePacketForBadges = answer.trace_version === 2 ? (answer.data && answer.data.evidence_packet) : null;
   return chip + answerNoticesHTML(answer) + `<div class="headline">${linkDocsInBodyHTML(mdLite(answerBody(answer)), answer)}</div>`
@@ -154,14 +156,8 @@ function answerHTML(answer, trace, feedback) {
     + renderCreatedFiles(answer.created_files)
     + renderReconciliation(answer)
     + renderImpactList(answer)
-    + (hasReferencedDocs(answer) ? renderReferencedDocs(answer, evidencePacketForBadges)
-      : renderSources(answer.sources, answer.sources_verified, evidencePacketForBadges))
-    + renderFoundDocs(answer)
-    + renderSourcesUnverified(answer)
-    + renderInvestigationRecord(answer.investigation) + personalHTML
-    + summaryHTML + usageHTML + usageSubHTML
-    + '<button class="copybtn" data-copy>⧉ コピー</button><button class="copybtn" data-export>⬇ 書き出し</button>'
-    + feedbackHtml;
+    + renderEvidence(answer, evidencePacketForBadges)
+    + footer;
 }
 
 // 回答ヘッダに、使った範囲（古い回答は探す対象も）をチップで示す。層が効かないレンズ（layer_applied:false）は「非適用」と注記する。
@@ -180,19 +176,16 @@ function _scopeChipsHTML(scope, hasHow) {
   return out;
 }
 
-// 調べる深さと所要時間を回答ヘッダの1チップで示す（「調べる深さ: 深く・所要 4分12秒」）。depth_profile が無ければ出さず、duration_ms が無ければ深さだけにする。
-const DEPTH_CHIP_LABEL = { quick: 'クイック', standard: '標準', deep: '深く', max: '最大' };
 function _fmtDurationJa(ms) {
   const totalSec = Math.round(ms / 1000);
   const m = Math.floor(totalSec / 60), s = totalSec % 60;
   return m > 0 ? `${m}分${s}秒` : `${s}秒`;
 }
-function _depthHeaderHTML(scope, durationMs) {
-  if (!scope || !scope.depth_profile) return '';
-  const label = esc(DEPTH_CHIP_LABEL[scope.depth_profile] || scope.depth_profile);
-  const text = (typeof durationMs === 'number')
-    ? `調べる深さ: ${label}・所要 ${_fmtDurationJa(durationMs)}` : `調べる深さ: ${label}`;
-  return `<span class="chip ghost">${text}</span>`;
+function _methodHeader(answer) {
+  const method = answer.method;
+  const fields = [method?.label, method?.model, typeof answer.duration_ms === 'number' ?
+    '所要 ' + _fmtDurationJa(answer.duration_ms) : ''].filter(Boolean);
+  return fields.length ? `<span class="chip ghost">${esc(fields.join(' ・ '))}</span>` : '';
 }
 
 // 出典0件時の再検索案内ボタン。押すと該当設定を広げて同じ質問を再送する（chat.js の #messages リスナーが処理し、data-retry-action は action の JSON）。
@@ -261,7 +254,7 @@ export function ensureAnswerCard(thinking) {
   S.ansEl = appendAssistantRaw('<div class="headline"></div>');
   S.ansHead = S.ansEl.querySelector('.headline');
 }
-// 逐次表示中のカードを確定した回答で置き換える（無ければ新規に追加し、trace があれば思考の流れボタンを添える）。
+// 逐次表示中のカードを確定した回答で置き換える（無ければ新規に追加し）。
 export function finalizeAnswer(thinking, answer, turnId, messageId, trace) {
   let el;
   if (!S.ansEl) {
@@ -274,5 +267,5 @@ export function finalizeAnswer(thinking, answer, turnId, messageId, trace) {
     el = S.ansEl;
     S.ansEl = null; S.ansHead = null;
   }
-  if (turnId && el) attachTraceButton(el, turnId);
+
 }

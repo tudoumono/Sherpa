@@ -224,7 +224,7 @@ Web ログイン資格情報は `runtime/admin-private.json`（0600）に置く�
 1. 費用の上限を**先に**決める。OpenAI の管理画面で、この評価専用のプロジェクト（または API キー）に月額の上限を設定する。
    予備計測（`pilot`）の `pilot-estimate.json` の `tokens`（試行ごとの新規入力・キャッシュ入力・出力と、全体の見込み）が費用の見込みの材料になる。
    本番（`run`）は、この見込みを単価に掛けて上限内に収まることを確かめてから始める。
-2. 評価専用の `CODEX_HOME`（例 `/Users/sanomsf/work/sherpa-eval/codex-home-api`）を作り、**利用者が自分で**
+2. 評価専用の `CODEX_HOME`（例 `$HOME/work/sherpa-eval/codex-home-api`）を作り、**利用者が自分で**
    `CODEX_HOME=<そのフォルダ> codex login --with-api-key` を実行して API キーでログインする。ランナーは認証ファイルの
    存在を確かめるだけで、中身は読まず、表示も複製もしない。個人の `~/.codex` は使わない（`--auth-mode apikey` では `--codex-home` が必須）。
 3. 次のように渡す。`--model` は Codex のモデルに設定され（使えるモデルの一覧を評価 API へ入れる。製品コードは変えない）、
@@ -234,7 +234,7 @@ Web ログイン資格情報は `runtime/admin-private.json`（0600）に置く�
 python scripts/bench/ledger_eval.py pilot \
   --manifest /absolute/eval/datasets/converted/manifest.json \
   --out /absolute/eval/results/YYYYMMDD-HHMM-api \
-  --model gpt-5.5 --codex-home /Users/sanomsf/work/sherpa-eval/codex-home-api --auth-mode apikey \
+  --model gpt-5.5 --codex-home $HOME/work/sherpa-eval/codex-home-api --auth-mode apikey \
   --allow-schema-bootstrap
 ```
 

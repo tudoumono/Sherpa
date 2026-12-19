@@ -36,6 +36,9 @@ def window_check(row: ReplaceRow | None) -> None:
 
 def settings_pinned():
     """with の間、`get_system_settings` の値を始めの 1 つに固定する（取り込み 1 回の作りかけが途中で変わった設定を混ぜない）。"""
+    from ..publication import binding, models
+    if binding.current():
+        return store_settings.pinned_system_settings(models.build_settings(store_settings.get_system_settings()))
     return store_settings.pinned_system_settings()
 
 

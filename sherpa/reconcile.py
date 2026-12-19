@@ -246,6 +246,9 @@ def reconcile_derivatives(reflect: bool = True) -> dict:
     Neo4j/ES/`data/derived` は実環境と共有のため、実世界を孤児と誤判定して消す事故を防ぐ）。
     world 単体の削除（`wipe.wipe_locked`）はここを経由しない。
     """
+    from .publication import binding
+    if binding.secondary():
+        return {"skipped": "private_registry"}
     if os.environ.get("SHERPA_TEST_DB_ISOLATED"):
         _warn_test_db_isolated_once()
         return {"skipped": "test_db_isolated"}

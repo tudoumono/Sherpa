@@ -319,6 +319,12 @@ def _cloud_provider_consumed(selected: str, sys_s: dict, rows: list[dict] | None
     return bool(_consumed_llm_purposes(selected, sys_s, rows))
 
 
+def _needs_key_migration(provider, sys_s, rows):
+    from sherpa import keys
+    return provider == "openai" and any(
+        keys.legacy_key_blocked({"legacy_openai_key": row.get("has_openai_key")}, sys_s) for row in rows or ())
+
+
 def check_selected_provider_key(sys_s: dict | None, rows: list[dict] | None) -> base.CheckResult:
     """選択中クラウドプロバイダ（A7 排他選択）の認証情報があるか。
 
@@ -352,12 +358,8 @@ def check_selected_provider_key(sys_s: dict | None, rows: list[dict] | None) -> 
     if selected == "openai" and keys.central_key_on_invalid_endpoint(sys_s):
         return base.CheckResult(cid, label, "ng", "接続先の設定が不正です（管理画面の「接続先」欄を確認してください）")
 
-    n = _personal_key_holder_count(selected, sys_s, rows)
-    if n:
-        return base.CheckResult(cid, label, "ok",
-                            f"中央キーは未設定ですが個人キーの利用が許可されており、"
-                            f"有効な利用者のうち {n} 人が個人キーを保存済みです"
-                            "（値は確認しません。中央キーが無い他の利用者は動きません）")
+    if _needs_key_migration(selected, sys_s, rows):
+        return base.CheckResult(cid, label, "ng", "中央キーは未設定です。旧個人キーは使えません。接続先の移行を確認してください。")
     # RV1（FBK-1・境界回帰#7・2026-09-01）: `cloud_provider` の生の保存値がある（＝admin が明示選択
     # 済み）なら、チャット/Codex の実効頭脳が Ollama 等で「今は」消費していなくても NG にする——
     # fail-loud（`llm.resolve_auto_provider`）の下では、render/embed（第2経路）は明示選択

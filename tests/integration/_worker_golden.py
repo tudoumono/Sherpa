@@ -563,6 +563,7 @@ def _cleanup(ctx: Ctx) -> None:
             c.execute("DELETE FROM ingest_replacements WHERE kb_id=%s AND world=%s", (db._KB_ID, ctx.world))
             c.execute("DELETE FROM name_ledger WHERE world=%s", (ctx.world,))
             c.execute("DELETE FROM name_ledger_built WHERE world=%s", (ctx.world,))
+            c.execute("DELETE FROM public.search_publications WHERE world=%s", (ctx.world,))
 
 
 def run_case(name: str, base: Path) -> dict:

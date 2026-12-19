@@ -50,7 +50,7 @@ def _issue_key(**body) -> dict:
     register_test_uid(uid)
     assert client.post("/auth/login", json={"username": uid, "password": pw}).status_code == 200
     try:
-        r = client.post("/ext/v1/admin/keys", json={"label": f"surf-{_sfx()}", **body})
+        r = client.post("/ext/v1/admin/keys", json={"permissions": ["convert", "search", "doc", "codex"], "label": f"surf-{_sfx()}", **body})
         assert r.status_code == 200, r.text
         return r.json()
     finally:
@@ -186,6 +186,8 @@ EXPECTED_ROUTES = [
     (['POST'], '/ext/v1/codex/jobs/{job_id}/cancel'),
     (['GET'], '/ext/v1/capabilities'),
     (['GET'], '/ext/v1/doc'),
+    (['GET'], '/ext/v1/keys/openapi.json'),
+    (['GET'], '/ext/v1/keys/docs'),
     (['GET'], '/ext/v1/openapi.json'),
 ]
 
@@ -240,7 +242,7 @@ EXPECTED_CASES = {
     'openapi_no_key':
         (401, 'application/json', ['detail'], {}, 'ext_api.auth_failed api_key deny missing_or_malformed warning 401 denied', 'business_outcome,duration_ms,http_status,method,path,result_count'),
     'openapi_ok':
-        (200, 'application/json', ['components', 'info', 'openapi', 'paths', 'security'], {}, 'ext_api.openapi ext_openapi success None info 200 ok', 'business_outcome,duration_ms,http_status,method,path,result_count'),
+        (200, 'application/json', ['components', 'info', 'openapi', 'paths', 'security', 'servers'], {}, 'ext_api.openapi ext_openapi success None info 200 ok', 'business_outcome,duration_ms,http_status,method,path,result_count'),
     'search_no_key':
         (401, 'application/json', ['detail'], {}, 'ext_api.auth_failed api_key deny missing_or_malformed warning 401 denied', 'business_outcome,duration_ms,http_status,method,path,result_count'),
     'search_no_scope':

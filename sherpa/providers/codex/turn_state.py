@@ -86,6 +86,13 @@ class CodexTurnState:
         self._plain = plain  # 素の Codex モード（ターンの最初に 1 回だけ決める）
         self.users_dir = self.uid = self.run_dir = None
         self._personal = TurnPersonal()  # 個人ファイルの道具（開いてよい一覧・置き場・読んだファイル）
+        self._init_answer_state()
+        self._init_tool_activity(ctx)
+        self._init_outputs_and_investigation()
+        self._init_session()
+        self._init_execution()
+
+    def _init_answer_state(self) -> None:
         self.answer, self._body, self._ending, self._body_chosen, self._limits_merged, self.ran = None, None, None, False, False, False  # `_body` は `answer` と同じ本文の組
         # 回答の注記（文字列、または (kind, 文) の組）。仕上げで `answer.notices` へ移す。
         self._answer_notices: list = []
@@ -108,6 +115,8 @@ class CodexTurnState:
         self._wall_clock_state = {"hit": False}  # いずれかの attempt が上限で打ち切られたら True（attempt をまたいで保持）
         # resume 試行が失敗し新規セッションへ切り替わったら True（usage のターン差分判定に使う）。
         self._resume_fallback_happened = False
+
+    def _init_tool_activity(self, ctx) -> None:
         self._mcp_http = None  # HTTP の窓口を選んだターンの `HttpTurn`
         # `graph_neighbors`・`graph_resolve`・`graph_impact` の mcp_tool_call item が旧世代グラフの構造化エラー（`_graph_schema_era_from_item`）を運んできたら捕まえる。調査は止めない（Codex は grep/原本読取ツールを使える）。「縮退した」という印として、終了後の env に冒頭告知と統計フラグを載せる。
         self._graph_schema_era_error = None
@@ -135,6 +144,8 @@ class CodexTurnState:
         self._event_type_counts: dict[str, int] = {}
         # 利用統計 activity: このターンで「親」として使った thread_id を時刻順に重複なく記録する（run 全体で合算）。resume が失敗して新規スレッドへフォールバックしたターンは2件になるため、`thread_id` が上書きされる前に控える。
         self._all_parent_thread_ids: list = []
+
+    def _init_outputs_and_investigation(self) -> None:
         self.codex_created_files: list[str] = []  # 実行後に台帳登録する新規ファイルの絶対パス
         self._created_file_rows: list[dict] = []  # 台帳登録に成功した行（env["created_files"] 用）
         # move／台帳登録が1件でも失敗したら True（run_dir を消さず回収用に残し、回答本文へ注記を足す判定に使う）。
@@ -163,6 +174,8 @@ class CodexTurnState:
         self._compose_stats = None
         self._adopted_answer = None
         self._composed_answer = None
+
+    def _init_session(self) -> None:
         # 会話継続（Codex ネイティブ resume）と、Codex を起動しない経路でも参照する値。
         self._persist_session = False
         self.resume_sid = None
@@ -179,6 +192,8 @@ class CodexTurnState:
         self._structured_answers: list[dict] = []
         # 台帳ゲートの回答候補・主張の対象範囲。境界より前の本文も部分回答として保持する。
         self._structured_answers_valid_from = 0
+
+    def _init_execution(self) -> None:
         # 起動前の準備（`_run_authoring` が起動条件を満たしたあとに確定する値）。
         self.sp = None
         self._layer = None

@@ -69,7 +69,7 @@ def _cloud_view(sysset: dict) -> dict:
         "openai_key_set": bool(sysset.get("openai_api_key")),
         "retired_provider": keys.retired_cloud_provider(sysset),
         "ollama_url": sysset.get("ollama_url") or keys.DEFAULT_OLLAMA_URL,
-        # 個人秘密キーを保存中のユーザー数（`personal_api_keys_allowed` を OFF で保存すると一括削除される・保存前の確認ダイアログ用）。
+        # 個人秘密キーを保存中のユーザー数。
         "personal_keys_in_use_count": store.count_users_with_personal_keys(),
         # Codex の Web 検索を管理者が許可しているか（既定 false）。チャットの調べ方ブロック（web/chat/menus.js）は、これと現在の頭脳（Codex＋OpenAI直結）が揃ったときだけ Web 検索行を表示する。
         "web_search_allowed": _web_search_admin_allowed(sysset),
@@ -81,6 +81,7 @@ def _ext_keys_view(sysset: dict) -> dict:
     # 許可トグルは既定 false。`self_issued_active_count` は OFF で保存する前の確認ダイアログ用（失効/期限切れは除く）。`daily_quota_default` は自己発行キーの 1 日あたり呼び出し上限の既定/上限（`configured`＝管理者の生値・`effective`＝未設定時のフォールバック込みの適用値・`default`＝組み込みのフォールバック値）。
     return {
         "user_api_keys_allowed": bool(sysset.get("user_api_keys_allowed") or False),
+        "user_api_keys_permissions": sysset.get("user_api_keys_permissions") or [],
         "self_issued_active_count": store.count_self_issued_active_api_keys(),
         "daily_quota_default": {
             "configured": sysset.get("user_api_keys_daily_quota_default"),

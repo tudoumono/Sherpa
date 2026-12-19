@@ -136,5 +136,6 @@ def test_mcp_tool_server_start_does_not_read_settings_db(proxied_env, monkeypatc
     src = open(mcp_server.__file__, encoding="utf-8").read()
     block = src[src.index('if __name__ == "__main__":'):]
     exec(compile(block, mcp_server.__file__, "exec"),
-         {"__name__": "__main__", "proxy_bypass": mcp_server.proxy_bypass, "serve": lambda: None})
+         {"__name__": "__main__", "mcp_context": mcp_server.mcp_context,
+          "proxy_bypass": mcp_server.proxy_bypass, "serve": lambda: None})
     assert not called

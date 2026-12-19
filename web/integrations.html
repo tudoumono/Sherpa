@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slouch — 外部連携</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="fonts.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem('sherpa-theme') || 'light';</script>
+<script src="common.js"></script>
+<script src="nav-status.js"></script>
+<script src="nav.js"></script>
+<link rel="stylesheet" href="integrations.css">
+<style>
+  .tres{font-size:var(--text-small)} .ok{color:var(--ok,#16a34a)} .danger{color:var(--danger,#dc2626)} .muted{color:var(--ink-3,#8b95a3)}
+  .mini{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);font-size:var(--text-small);color:var(--ink-2);cursor:pointer}
+  .ek-table{width:100%;border-collapse:collapse;font-size:var(--text-label);margin-top:8px}
+  .ek-table th,.ek-table td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle}
+  .ek-table th{color:var(--ink-3);font-weight:600;font-size:var(--text-small)}
+  .ek-table td.ek-muted{color:var(--ink-3)}
+  .ek-badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:var(--text-caption)}
+  .ek-badge.ek-active{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+  .ek-badge.ek-revoked,.ek-badge.ek-expired{background:color-mix(in srgb,var(--ink-3) 16%,transparent);color:var(--ink-3)}
+  .mini.ek-danger{color:var(--danger);border-color:var(--danger)}
+  #ek-issue-form label{font-size:var(--text-small);color:var(--ink-3);display:flex;flex-direction:column;gap:3px;margin-bottom:10px}
+  #ek-issue-form input{padding:6px 8px;font-size:var(--text-label);font-family:inherit;
+    border:1px solid var(--control-border);border-radius:var(--radius,8px);background:var(--surface);color:var(--ink)}
+  #ek-reveal-key{font-size:var(--text-label);word-break:break-all;padding:10px;border:1px solid var(--border);
+    border-radius:var(--radius,8px);background:var(--surface-2);margin:10px 0}
+  body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  body > sherpa-topbar{flex:none}
+  body > .wrap{flex:1;min-height:0;overflow:auto;width:100%}
+</style>
+<link rel="stylesheet" href="key-list.css">
+</head>
+<body>
+<sherpa-topbar></sherpa-topbar>
+<div class="wrap">
+  <div class="pagehead"><div><h1>外部連携</h1>
+    <div class="sub">外部アプリからの利用と外部アプリへの通知を管理します。</div>
+  </div></div>
+  <p id="unavailable" hidden>現在、管理者が利用者による API キーの発行を許可していません。</p>
+  <div id="integration-body" hidden>
+    <div class="directions" role="group" aria-label="連携の方向">
+      <button aria-pressed="true" aria-controls="inbound" id="show-api">外部アプリ → Slouch（API）</button>
+      <button aria-pressed="false" aria-controls="outbound" id="show-hooks">Slouch → 外部アプリ（Webhook）</button>
+    </div>
+    <section id="inbound">
+      <div class="card">
+        <div class="card-head">外部アプリから Slouch を呼び出す</div>
+        <p>共有資料の検索、原本の取得、文書の Markdown 変換、AI による調査を外部アプリから利用できます。</p>
+        <div class="endpoint"><b>API 接続先 URL</b><code id="endpoint"></code><button class="mini" id="copy-endpoint">コピー</button><span role="status" id="copied"></span></div>
+        <ol>
+          <li>下の「自分の API キー」で連携用のキーを発行します。</li>
+          <li>OpenAPI 定義をダウンロードし、外部アプリに読み込みます。</li>
+          <li>外部アプリの認証設定で、HTTP ヘッダー <code>X-API-Key</code> に発行したキーを設定します。</li>
+        </ol>
+        <div class="download-row"><button class="btn-secondary" id="download-schema">OpenAPI 定義をダウンロード（JSON）</button>
+        <a href="../ext/v1/keys/docs" target="_blank" rel="noopener">Swagger UI で仕様を確認</a>
+        <span class="hint">定義に API キーは含まれません。Webhook の設定は不要です。</span></div>
+        <details><summary>API 仕様を見る</summary>
+          <div class="hint">接続先 URL に続けて使うパスです。</div>
+          <div id="routes"></div>
+        </details>
+      </div>
+      <div class="card" id="ext-keys-card" hidden>
+        <div class="card-head">自分の API キー<button class="btn-primary" disabled id="ext-key-issue-open" type="button">API キーを発行</button></div>
+        <p>自分の権限の範囲で利用できます。キーの全文は発行直後に一度だけ表示されます。</p>
+        <div id="ext-keys-list"></div>
+      </div>
+    </section>
+    <section id="outbound" hidden>
+      <div class="card">
+        <div class="card-head">Slouch から通知を送る<span class="optional">任意</span></div>
+        <p>外部アプリで通知を受け取る場合は、API キーを発行するときに通知先 URL を指定します。</p>
+        <dl class="events">
+          <dt>資料の取り込み</dt><dd>アクセスできる資料の取り込みが完了または失敗したときに通知します。</dd>
+          <dt>AI 調査</dt><dd>調査依頼で <code>webhook: true</code> を指定した場合に終了を通知します。回答は通知に含まれるジョブ ID で取得できます。</dd>
+        </dl>
+        <details><summary>通知の署名を確認する方法</summary><p>発行時に一度だけ表示される署名検証用のシークレットで、受信した本文のバイト列から HMAC-SHA256 を計算します。<code>X-Sherpa-Signature</code> の <code>sha256=</code> に続く値と照合します。</p></details>
+      </div>
+      <div class="card">
+        <div class="card-head">通知先<button class="btn-primary" disabled id="issue-hook">通知先を指定してキーを発行</button></div>
+        <p>管理者が許可した宛先だけを使えます。ここでは登録済みのホスト名のみ表示します。</p>
+        <div id="hooks"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="overlay" id="ek-overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="ek-modal-title">
+    <div class="modal-h"><span id="ek-modal-title">API キーを発行</span><span class="spacer"></span>
+      <button class="modal-close" id="ek-modal-close" type="button" aria-label="閉じる">✕</button></div>
+    <div class="modal-b">
+      <form id="ek-issue-form">
+        <label>ラベル（用途のメモ）
+          <input type="text" id="ek-label" maxlength="100" placeholder="例: 社内ツール連携" required></label>
+        <label>この日まで有効（任意・空欄で無期限）<input type="date" id="ek-expires"></label>
+        <label>1日あたりの呼び出し上限（任意・空欄で管理者の既定を適用）
+          <input type="number" id="ek-quota" min="1" step="1"></label>
+        <fieldset id="key-features"><legend>利用できる機能（1つ以上）</legend><div id="key-select"></div></fieldset>
+        <details id="ek-hook-options"><summary>外部アプリへの通知（任意）</summary>
+        <label>通知先 URL
+          <input type="url" id="ek-webhook-url" maxlength="2048"
+                 placeholder="https://example.com/hooks/sherpa"></label>
+        <div class="hint">管理者が許可した宛先のみ設定できます（自分のパソコン＝localhost 宛ても、管理者の許可が必要です）。</div>
+        </details>
+      </form>
+      <div id="ek-reveal" hidden>
+        <div class="hint danger">このキーは今だけ表示されます。控えを保管してください（再表示はできません）。</div>
+        <div id="ek-reveal-key"></div>
+        <button class="mini" id="ek-copy" type="button">コピー</button>
+        <span class="tres muted" id="ek-copy-res"></span>
+        <div id="ek-reveal-webhook" hidden style="margin-top:10px">
+          <div class="hint danger">Webhook の署名検証用シークレットも今だけ表示されます（再表示はできません）。</div>
+          <div id="ek-reveal-webhook-secret"></div>
+          <button class="mini" id="ek-copy-webhook-secret" type="button">コピー</button>
+          <span class="tres muted" id="ek-copy-webhook-secret-res"></span>
+        </div>
+      </div>
+      <span class="tres danger" id="ek-issue-err"></span>
+    </div>
+    <div class="modal-f">
+      <button class="btn-ghost" id="ek-modal-cancel" type="button">キャンセル</button>
+      <button class="btn-primary" id="ek-modal-submit" type="button">発行</button>
+    </div>
+  </div>
+</div>
+
+<script src="integrations.js"></script>
+<script src="key-list.js"></script>
+<script src="settings-keys.js"></script>
+</body>
+</html>

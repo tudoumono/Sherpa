@@ -26,10 +26,7 @@ def _factories(calls):
 def _no_env(monkeypatch):
     for k in ("OPENAI_API_KEY", "OLLAMA_URL"):
         monkeypatch.delenv(k, raising=False)
-    # 本ファイルは provider_key 解決ロジックの検証が目的のため、settings に直接書く
-    # テスト用キーが解決されるよう個人キーの利用を許可しておく（A6 既定 false・その挙動自体は
-    # tests/unit/test_keys.py が個別に検証する）。
-    monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {"personal_api_keys_allowed": True})
+    monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {"openai_api_key": "o"})
 
 
 def test_select_provider_ignores_individual_overrides_and_uses_auto(monkeypatch):
@@ -59,14 +56,14 @@ def test_graph_extract_available_usage_render_uses_render_cell(monkeypatch):
     前の版の DB で render が未設定なら、前の版の実効値だった `extract` を render として引き継ぐ（`model_catalog.carry_legacy_extract`）。"""
     _no_env(monkeypatch)
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {
-        "personal_api_keys_allowed": True,
+        "openai_api_key": "o",
         "model_catalog": {"openai": {"extract": {"allowed": ["custom-extract"], "default": "custom-extract"}}},
     })
     settings = {"openai_api_key": "o"}
     assert graph_extract.available(settings, usage="render")["model"] == "custom-extract"
 
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {
-        "personal_api_keys_allowed": True,
+        "openai_api_key": "o",
         "model_catalog": {"openai": {"extract": {"allowed": ["custom-extract"], "default": "custom-extract"},
                                      "render": {"allowed": ["custom-render"], "default": "custom-render"}}},
     })
@@ -80,6 +77,8 @@ def test_embeddings_cfg_ignores_embed_provider_uses_auto(monkeypatch):
     monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)
     monkeypatch.setattr(llm, "post_json", lambda *a, **k: {"data": [{"index": 0, "embedding": [0.1] * 768}]})
     monkeypatch.setattr(embeddings, "_ollama_dim_cache", {})
+    monkeypatch.setattr(embeddings, "_ollama_dim_failed", {})
+    monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {})
     settings = {"extract_provider": "openai", "embed_provider": "openai",
                 "ollama_url": "http://localhost:11434"}
     cfg = embeddings.cfg(settings)
@@ -108,7 +107,7 @@ def test_embeddings_cfg_openai_embed_model_catalog_override(monkeypatch):
     を直接与えて検証する。"""
     _no_env(monkeypatch)
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {
-        "personal_api_keys_allowed": True,
+        "openai_api_key": "o",
         "model_catalog": {"openai": {"embed": {"allowed": ["my-embed-deployment"],
                                                 "default": "my-embed-deployment"}}}})
     monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)

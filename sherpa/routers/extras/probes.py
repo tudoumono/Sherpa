@@ -16,7 +16,7 @@ _ENDPOINT_TEST_TIMEOUT_S = 10  # 接続テスト専用の短いタイムアウ�
 
 class OpenaiEndpointTestReq(BaseModel):
     """管理画面「接続先」欄の接続テスト（admin 専用・`POST /admin/settings/openai-endpoint-test`）。
-    タイムアウトは接続テスト専用に短い（10 秒で「到達できません」を返す）。保存前の入力中の値でその場だけ試し、DB は書かず、秘密は保存も監査もしない。個人設定用の `POST /settings/test` とは別ルートで、一般ユーザーには接続先 override を与えない。
+    タイムアウトは接続テスト専用に短い（10 秒で「到達できません」を返す）。保存前の入力中の値でその場だけ試し、DB は書かず、秘密は保存も監査もしない。一般ユーザーには接続先 override を与えない。
     """
     provider: str = "openai"  # openai（既定）／codex（Codex(OpenAI) 構成の判定）。
     openai_endpoint_kind: str | None = None

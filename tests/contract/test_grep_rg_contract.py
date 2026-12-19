@@ -22,6 +22,8 @@ from sherpa import corpus_docs, grep_tool as G, rg_search, search_cache, store, 
 from sherpa import worlds as W
 from sherpa import scope_sel
 
+from _fake_bin import write_fake
+
 pytestmark = pytest.mark.usefixtures("upstream_only_registry")
 
 _REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -342,8 +344,7 @@ def test_rg_lookup_prefers_codex_bundled_then_path(monkeypatch, tmp_path):
     bundled = tmp_path / "codex" / "codex-path"
     bundled.mkdir(parents=True)
     exe = bundled / "rg"
-    exe.write_text("#!/bin/sh\n", encoding="utf-8")
-    exe.chmod(0o755)
+    write_fake(exe, "#!/bin/sh\n")
     rg_search.find_rg.cache_clear()
     try:
         from sherpa.providers.codex import sandbox

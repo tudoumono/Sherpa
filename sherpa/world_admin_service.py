@@ -263,7 +263,9 @@ def rebind(world_id: str, path: str, *, label: str | None = None, run_id=None, o
     _registered_row(world_id)
     root = resolve_root(path)
     try:
-        result = worlds.rebind(world_id, root, label=label, run_id=run_id, on_run_id=on_run_id)
+        from .publication import updates
+        result = updates.run(world_id, "rebind", lambda: worlds.rebind(
+            world_id, root, label=label, run_id=run_id, on_run_id=on_run_id))
     except worlds.WorldConflict as exc:
         raise WorldAdminConflictError(str(exc)) from exc
     except RuntimeError as exc:  # 取り込み失敗（旧状態への復元を試みた後）
@@ -288,7 +290,8 @@ def delete(world_id: str, *, run_id=None) -> bool:
     """
     _registered_row(world_id)
     try:
-        return worlds.delete(world_id, run_id=run_id)
+        from .publication import updates
+        return updates.run(world_id, "delete", lambda: worlds.delete(world_id, run_id=run_id))
     except Exception as exc:  # グラフ削除失敗＝fail-closed（行は残す）
         raise WorldAdminUnavailableError(
             f"削除に失敗しました（グラフ削除不可・行は保持）: {exc.__class__.__name__}"

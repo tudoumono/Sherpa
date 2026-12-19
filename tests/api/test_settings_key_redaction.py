@@ -49,11 +49,7 @@ def _mk_user(uid: str, password: str) -> None:
 
 @pytest.fixture
 def _personal_keys_allowed_in_db():
-    """`store.update_settings()` の個人キー書込みは、A6（`personal_api_keys_allowed`）を実 DB から
-    直接（`sherpa.store.get_system_settings` の monkeypatch を経由せず）再確認する（advisory lock
-    付き）。個人キーを実際に PUT するテストのために実 DB にも `personal_api_keys_allowed=True` を
-    書き、テスト終了後は元の値（行の有無まで含む）へ復元する（他テストと共有する実 DB の状態を
-    汚さない）。DB 不可はテスト側の `_try_init()` が別途 skip する。"""
+    """旧設定からの移行を再現し、試験後に元の状態に戻す。"""
     try:
         store.init_schema()
         with store._connect() as c:
@@ -116,16 +112,7 @@ def _assert_body_never_leaks(body: dict, raw_values: list[str], where: str) -> N
 
 
 def test_settings_endpoints_never_leak_raw_keys_and_mask_future_fields(monkeypatch, _personal_keys_allowed_in_db):
-    """SettingsReq の *_api_key 全フィールドを保存し、PUT 応答・GET /settings・GET /config を
-    再帰走査してキー値の非露出とマスク規律を確認する（監査台帳 #2 :147 の懸念に対する回帰防止）。
-
-    個人キーの保存/使用には `personal_api_keys_allowed`
-    （既定 false）が要る。また `*_key_set` は「今この設定で実際に使えるキーがあるか」
-    （`sherpa.keys.resolve_api_key`・A7 排他込み）を返すため、3種のキーを同時保存しても
-    `*_key_set` が同時に true になるのは選択中のクラウドプロバイダ（`cloud_provider`）1つだけ。
-    漏洩しないことの確認（全フィールドまとめて1回の PUT/GET）は従来どおり行い、
-    `*_key_set` は各プロバイダを順に選択し直して個別に確認する。
-    """
+    """旧キーの保存拒否と設定取得の双方でキーが漏れない。"""
     if not _try_init():
         pytest.skip("DB down")
     assert _KEY_FIELDS, "SettingsReq に *_api_key フィールドが1つも無い（検出ロジックの前提が崩れている）"
@@ -140,24 +127,15 @@ def test_settings_endpoints_never_leak_raw_keys_and_mask_future_fields(monkeypat
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {"personal_api_keys_allowed": True})
 
     r = c.put("/settings", json=payload)
-    assert r.status_code == 200, r.text
+    assert r.status_code == 422, r.text
     _assert_body_never_leaks(r.json(), raw_values, "PUT /settings")
 
     s = c.get("/settings")
     assert s.status_code == 200, s.text
     body = s.json()
     _assert_body_never_leaks(body, raw_values, "GET /settings")
-    # 各キーの set フラグが true になることを、そのプロバイダを選択中（A7）にして確認する
-    # （マスクした結果が空でないことの担保・非選択プロバイダは false になるのが正しい新契約）。
     for field in _KEY_FIELDS:
-        provider = field.rsplit("_api_key", 1)[0]
-        flag_name = provider + "_key_set"
-        monkeypatch.setattr(
-            "sherpa.store.get_system_settings",
-            lambda p=provider: {"personal_api_keys_allowed": True, "cloud_provider": p})
-        body = c.get("/settings").json()
-        assert body.get(flag_name) is True, (
-            f"{flag_name} が true になっていない（{field} 保存後・cloud_provider={provider}）")
+        assert body[field.rsplit("_api_key", 1)[0] + "_key_set"] is False
 
     cfg = c.get("/config")
     assert cfg.status_code == 200, cfg.text

@@ -1,4 +1,4 @@
-"""チャット系エンドポイント。`chat_router` は `GET /chat/tools-availability`・`POST /chat/turns`・`GET /chat/turns/{turn_id}/stream`・`GET /chat/turns/running`・`POST /chat/turns/{turn_id}/stop` の 5 ルート。
+"""チャット系エンドポイント。`chat_router` は `GET /chat/methods`・`GET /chat/tools-availability`・`POST /chat/turns`・`GET /chat/turns/{turn_id}/stream`・`GET /chat/turns/running`・`POST /chat/turns/{turn_id}/stop` の 6 ルート。
 背景実行の本体（`_turn_run_fn`・`_persist_turn_crash`）は `sherpa/chat_run.py`。
 `sherpa.api` を import しない。
 設計: docs/design/chat.md「1ターンの流れ」
@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StrictBool, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from sherpa import agentic_search, answer_kinds, chat_run, chat_turns, llm, scope_sel, store
+from sherpa import agentic_search, answer_kinds, chat_methods, chat_run, chat_turns, llm, scope_sel, store
 from sherpa import tools_pref as tools_pref_mod
 from sherpa.agents import get_provider
 from sherpa.providers.codex.sandbox import _codex_sandbox_enabled
@@ -29,7 +29,9 @@ chat_router = APIRouter()
 
 class ChatReq(BaseModel):
     message: str
+    method_id: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
     world: str | None = _WorldField
+    candidate: str | None = Field(default=None, min_length=1, max_length=64)
     conversation_id: int | None = None
     # 検索の対象。`scope_all`＝共有資料の全体（明示の値だけ）・`scope_paths`＝選んだフォルダだけ（`scope_all` と併用不可）・どちらも無い＝共有資料を見ない（`personal` も無ければ 422）。
     scope_paths: list[str] = Field(default_factory=list)
@@ -42,6 +44,7 @@ class ChatReq(BaseModel):
     # 資料を中心に調べる指定（investigate のときだけ効く）。範囲（scope_paths）とは別。
     doc_focus: bool = False
     # 調べる深さ。既定 "standard"。
+    reasoning: Literal["low", "medium", "high", "xhigh"] | None = None
     depth_profile: Literal["quick", "standard", "deep", "max"] = "standard"
     personal: bool = False  # 個人ファイル参照トグル（既定OFF）。
     # Codex の Web 検索をこのチャットで希望するか（既定OFF）。管理者許可と、頭脳が Codex であることが揃わなければサーバ側で常に無効化される（`sherpa/providers/codex/sandbox.py::_web_search_disabled_value` が唯一の判定点）。
@@ -90,7 +93,7 @@ def _validate_tools_availability(tools: dict | None, availability: dict | None =
             422, f"検索経路 {', '.join(bad)} は現在利用できません（接続を確認してください）")
 
 
-def _prepare_agentic_snapshot(uid: str, web_search: bool, personal_only: bool = False):
+def _prepare_agentic_snapshot(uid: str, web_search: bool, personal_only: bool = False, *, method_id=None, role=None):
     """`/chat/turns` の準備手順。
     ① ユーザ設定を一度だけ読み、同一のスナップショットから Provider（Codex）を一度だけ組み立てる。
     ② `_agentic_target_check`（接続先の I/O-free allowlist 検証）→ `tool_availability`（ES/Neo4j への実接続チェック）の順で呼ぶ（不許可の接続先へ通信する前に拒否するため）。
@@ -103,13 +106,26 @@ def _prepare_agentic_snapshot(uid: str, web_search: bool, personal_only: bool = 
     # `stream_message` と同じ上書き（実行時にも同じ値で冪等に上書きされる）。
     settings = {**settings, "codex_web_search": bool(web_search) and not personal_only}
     sys_settings = store._read_system_settings_fresh()
+    method_id = method_id or chat_methods.default_token(sys_settings, settings)
+    if method_id:
+        settings, sys_settings = chat_methods.resolve(sys_settings, settings, role, method_id, personal_only)
+    else:
+        chat_methods.check_local_destination(settings, sys_settings)
     provider = get_provider(settings, system_settings=sys_settings)
+    if method_id and not chat_methods.matches_provider(provider, settings, sys_settings):
+        raise HTTPException(409, "選択した調べ方で回答できません。設定を管理者に確認してください。")
     try:
         provider._agentic_target_check()
     except llm.PreflightRejected:
         raise HTTPException(422, "資料参照の接続先が許可されていません（設定画面で確認してください）")
     tools_availability = None if personal_only else agentic_search.tool_availability()
     return provider, settings, sys_settings, tools_availability
+
+
+@chat_router.get("/chat/methods", tags=["チャット"])
+def chat_method_options(request: Request):
+    user = _current_user(request)
+    return chat_methods.options(store._read_system_settings_fresh(), user["role"], store.get_settings(user["uid"]))
 
 
 @chat_router.get("/chat/tools-availability", tags=["チャット"])
@@ -125,9 +141,26 @@ def chat_turns_start(req: ChatReq, request: Request):
     返り値 `{turn_id, conversation_id}` の `turn_id` で `GET /chat/turns/{turn_id}/stream` を購読する（途中からでも続きから追従できる）。同時実行数の上限（既定は 1 ユーザー 2・全体 8・管理画面の「同時実行の上限」で変更可）を超えると 429 を返し、そのとき会話は作られない。回答を作る処理（回答のワーカー）が動いていなければ 503 を返し、そのときも会話は作られない。
     """
     u = _current_user(request)
+    from sherpa.publication import answers
+
     _check_chat_write(u, req.conversation_id)
-    uid = u["uid"]
     w = _resolve_world(req.world)
+    if req.candidate is None:
+        return _start_question(req, u, w)
+    if u.get("role") != "admin":
+        raise HTTPException(403, "検証は管理者専用です。")
+    if (req.personal or req.conversation_id is not None or not req.scope_all or req.scope_paths
+            or req.web_search or req.lens == "author"):
+        raise HTTPException(422, "検証では共有資料全体への新しい質問だけを受け付けます。")
+    try:
+        with answers.execution(w, req.candidate, u["uid"]):
+            return _start_question(req, u, w)
+    except answers.CandidateChanged as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+def _start_question(req, u, w):
+    uid = u["uid"]
     # 範囲の指定があるときだけ実在 world＋scope を検証する（開始前に弾く）。指定が無ければ空（未選択）のまま個人ワークスペースだけで進める。
     scope = (validated_scope(w, req.scope_paths, req.scope_all)
              if (req.scope_all or req.scope_paths) else scope_sel.from_wire([], False))
@@ -138,23 +171,30 @@ def chat_turns_start(req: ChatReq, request: Request):
         raise HTTPException(422, PERSONAL_ONLY_REFUSED)
     # settings を一度だけ読み、Provider を同じスナップショットから準備する。接続先検証→可用性チェックの順で行い、受付（422判定）と背景実行本体へ同じ settings/snapshot を渡す。
     _provider, settings, sys_settings, tools_availability = _prepare_agentic_snapshot(
-        uid, req.web_search, personal_only)
+        uid, req.web_search, personal_only, **({"method_id": req.method_id, "role": u["role"]} if req.method_id else {}))
+    if not req.method_id and u.get("role") != "admin" and (sys_settings or {}).get("ai_registry"):
+        chat_methods.check_default(sys_settings, settings, personal_only)
     if not personal_only:
         _validate_tools_availability(req.tools, availability=tools_availability)  # 明示ON指定の不達ツールは 422（ツール名つき）。
 
     def _make_conversation() -> int:
         # `chat_turns.start_turn` が枠を予約した後・lock の外で呼ぶ（DB I/O をロック保持中に行わない）。会話タイトルはスラッシュ接頭辞を除去した後の本文から作る。
+        if req.candidate:
+            from sherpa.publication.answers import create_validation
+            return create_validation(uid, w, req.candidate)
         _, title_message = _extract_slash_lens(req.message)
         return _ensure_conversation(req.conversation_id, title_message, w, uid)
 
     # 実行へは依頼の中身（JSON にして戻した辞書・鍵の欄なし）を表に置いて渡す。頭脳（`provider`）は受付の確かめにだけ使い、実行の側で作り直す。
     turn_req = chat_run.turn_request(req.message, w, uid, scope, req.personal,
                                      layer=req.layer, lens=req.lens, web_search=req.web_search,
-                                     doc_focus=req.doc_focus,
+                                     doc_focus=req.doc_focus, reasoning=req.reasoning,
                                      depth_profile=req.depth_profile, tools=req.tools,
                                      tools_explicit=req.tools_explicit,
                                      tools_availability=tools_availability,
                                      settings=settings, sys_settings=sys_settings)
+    if req.candidate:
+        turn_req["candidate"] = req.candidate
     try:
         # `known_conversation_id`: リクエストが既存会話への継続（`req.conversation_id` 明示）のときだけ渡す。新規会話（None）は会話単位の排他判定の対象外。
         rec = chat_turns.start_turn(uid=uid, conversation_factory=_make_conversation,

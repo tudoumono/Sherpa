@@ -1,4 +1,4 @@
-"""認証の起動時の状態の記録（初期 admin の用意）と、個人 API キーの起動時の一括削除。"""
+"""認証の起動時の状態の記録（初期 admin の用意）。"""
 from __future__ import annotations
 
 import logging
@@ -34,17 +34,10 @@ def _auth_bootstrap_on_startup():
 
 
 def _purge_personal_keys_if_disabled_on_startup():
-    """A6（個人 API キー原則）が偽なら、起動のたびに全ユーザーの個人秘密キーを一括削除する。
-
-    `_seed_settings_from_env()` の後に呼ぶ。冪等（削除対象が無ければログしない）。
-    """
-    from sherpa import keys, store
-    log = logging.getLogger("sherpa")
+    """旧起動手順との互換用。個人キーが残る場合も件数だけを通知する。"""
     try:
-        if keys.personal_keys_allowed():
-            return
-        count = store.purge_personal_api_keys(actor="system")
+        count = store.count_users_with_personal_keys()
         if count:
-            log.info("起動時: personal_api_keys_allowed=false のため個人 API キーを一括削除しました（%d 件）", count)
-    except Exception as e:
-        log.warning("起動時の個人キー一括削除に失敗しました（DB 不達の可能性）: %s", e)
+            logging.getLogger("sherpa").warning("廃止済みの個人 API キーを保持しています（%d 件）", count)
+    except Exception:
+        common._log.warning("個人 API キーの保有件数を確認できません")

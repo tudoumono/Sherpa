@@ -1,0 +1,50 @@
+.ref-list {margin-top:18px;padding-top:14px;border-top:1px solid var(--border);font-size:14px;line-height:1.55}
+.ref-title,.ref-extra summary,.ref-none {display:flex;align-items:center;gap:9px}
+.ref-title {font-weight:700;font-size:15px}
+.ref-count {font-size:12px;font-weight:500;color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ref-entry {display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;padding:8px 0}
+.ref-path {flex:1 1 180px;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.ref-path small,.ref-location,.ref-reason {font-size:12px;color:var(--ink-3);font-weight:400}
+.ref-entry a {font-size:13px;color:var(--accent-ink);text-underline-offset:3px}
+.ref-extra {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:10px 0 18px}
+.ref-extra>* {border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.ref-extra summary,.ref-extra>.ref-none {padding:0 15px;background:var(--surface-2);border-radius:9px}
+.ref-extra details[open]>summary {border-radius:9px 9px 0 0;border-bottom:1px solid var(--border)}
+.ref-extra>.ref-none {padding-left:36px}
+.ref-extra summary,.ref-none {cursor:pointer;font-size:14px;color:var(--ink);list-style:none}
+.ref-extra summary::-webkit-details-marker {display:none}
+.ref-extra summary:before {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin-right:4px}
+.ref-extra details[open]>summary:before {transform:rotate(45deg)}
+.ref-extra summary:hover {color:var(--accent-ink)}
+.ref-extra .ref-count {margin-left:auto}
+.ref-extra summary,.ref-none {flex-wrap:wrap;row-gap:0;font-weight:600;min-height:42px}
+.ref-extra .ref-help {padding:0;border:1px solid currentColor;border-radius:50%;width:19px;height:19px;font-weight:600;line-height:1;font-size:12px;background:transparent;color:var(--ink-3);cursor:pointer}
+.ref-extra .ref-help:hover,.ref-extra .ref-help[aria-expanded=true] {color:var(--accent-ink);background:var(--surface)}
+.ref-explain {position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(320px,100vw - 24px);padding:12px 15px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--ink);font-size:14px;font-weight:400;line-height:1.65;box-shadow:0 5px 20px #0002;overflow:visible;cursor:text;user-select:text}
+.ref-explain:before {content:"";position:absolute;left:var(--arrow);top:-6px;width:10px;height:10px;background:inherit;border:solid var(--border);border-width:1px 0 0 1px;transform:translateX(-50%) rotate(45deg)}
+.ref-explain.above:before {top:auto;bottom:-6px;transform:translateX(-50%) rotate(225deg)}
+.ref-list .ref-entry {position:relative;margin:0 15px;padding:11px 0 11px 23px;font-size:13px}
+.ref-list .ref-entry+.ref-entry {border-top:1px solid var(--border)}
+.ref-list .ref-entry:before {content:"";position:absolute;top:14px;left:1px;width:10px;height:13px;border:1.5px solid var(--ink-3);border-radius:2px}
+.ref-list .ref-entry:after {content:"";position:absolute;top:19px;left:4px;width:6px;height:1px;background:var(--ink-3);box-shadow:0 3px var(--ink-3)}
+.ref-list .source-controls {margin-inline:15px}
+.ref-reason {flex-basis:100%}
+.ref-location {overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.source-controls {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:13px;color:var(--ink-2)}
+.source-controls button {background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 10px;font:inherit;color:var(--ink)}
+.source-controls button {cursor:pointer;color:var(--accent-ink)}
+.source-controls button:disabled {opacity:.45;cursor:default}
+.source-controls [hidden],.source-results>.ref-entry[hidden] {display:none}
+@media screen {
+  .source-browser:has([aria-expanded=true][data-expand-sources]) .source-results {max-height: min(38vh,420px);overflow:auto;padding-right:6px}
+}
+.ref-discovery {font-size:12px;color:var(--ink-3)}
+.ref-extra>* {min-width:0;overflow-wrap:anywhere}
+.ref-list .ref-entry {min-width:0}
+.ref-list .ref-entry>* {max-width:100%}
+.ref-unknown summary {cursor:pointer;font-size:13px;color:var(--ink-3)}
+.ref-unknown .ref-count {margin-left:9px}
+@media print {
+  .ref-help,.ref-explain,.source-controls {display:none}
+  .source-results>.ref-entry[hidden] {display:flex!important}
+}

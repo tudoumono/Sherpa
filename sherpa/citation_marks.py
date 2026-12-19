@@ -253,6 +253,13 @@ def build(marks: list[dict], records: list[dict], incomplete, marks_more: int = 
     ledger = RL.build(records, incomplete)
     match(marks, records, ledger["record_complete"])
     adopted = {m["doc"] for m in marks if m.get("state") in ADOPTING}
+    kinds = {}
+    for rec in records:
+        if rec.get("kind") == RL.KIND_CONTENT:
+            if rec.get("tool") in RL.ROW_DOCS_TOOLS:
+                kinds.setdefault(rec["doc"], "snippet")
+            else:
+                kinds[rec["doc"]] = "read"
     by_doc: dict[str, list[int]] = {}
     shown = []
     for i, mk in enumerate(marks):
@@ -264,6 +271,8 @@ def build(marks: list[dict], records: list[dict], incomplete, marks_more: int = 
         if mk.get("doc"):
             by_doc.setdefault(mk["doc"], []).append(i)
     for d in ledger["docs"]:
+        if d["doc"] in kinds:
+            d["content_kind"] = kinds[d["doc"]]
         if d["doc"] in adopted:
             d["tier"] = RL.TIER_ADOPTED
         d["marks"] = by_doc.get(d["doc"], [])
@@ -271,6 +280,35 @@ def build(marks: list[dict], records: list[dict], incomplete, marks_more: int = 
     if marks_more:
         payload["marks_more"] = marks_more
     return payload if (marks or ledger["docs"]) else None
+
+
+def add_read_results(cit: dict, calls) -> None:
+    """読み取りの失敗とページ画像の取得を記録する。画像の生成は本文の取得や画像の入力には数えない。"""
+    from .tool_call_log import OPEN_TOOLS
+    results = {}
+    for row in calls.rows:
+        if row.get("tool") not in OPEN_TOOLS:
+            continue
+        image = row["tool"] == "pdf_page_image" and row.get("status") == "ok"
+        if not image and row.get("status") != "error":
+            continue
+        for item in row.get("docs") or []:
+            path = item.get("doc") if isinstance(item, dict) else None
+            if not isinstance(path, str) or len(path) >= RL.CLIPPED_NAME_LEN or RL.doc_key(path) != path:
+                continue
+            if path not in results and len(results) >= RL.DOC_ROWS_MAX:
+                cit["docs_more"] = cit.get("docs_more", 0) + 1
+                continue
+            doc = results.setdefault(path, {"doc": path, "loc": []})
+            if image:
+                doc["image"] = True
+                loc = item.get("range")
+                if isinstance(loc, str) and re.fullmatch(r"ページ [1-9]\d* の画像", loc) and loc not in doc["loc"] and len(doc["loc"]) < RL.RANGES_MAX:
+                    doc["loc"].append(loc)
+            else:
+                doc["failed"] = True
+    if results:
+        cit["read_results"] = list(results.values())
 
 
 def for_turn(ctx, st, layer, body: str, groups, claims, known=None, indexes=None) -> dict | None:
@@ -288,7 +326,12 @@ def for_turn(ctx, st, layer, body: str, groups, claims, known=None, indexes=None
             scope_idx, name_idx = scope_name_indexes(ctx.world, st.sp, layer)  # 空の索引も 1 ターン 1 回だけ作って共有する
         marks, marks_more = resolve_capped(marks, MARKS_MAX, ctx.world, st.sp, layer, index=name_idx, known=known, st=st,
                                            scope_idx=scope_idx)
-        return build(marks, records, incomplete, marks_more=marks_more)
+        cit = build(marks, records, incomplete, marks_more=marks_more)
+        if st.call_log is not None and st.codex_home is not None:
+            if cit is None:
+                cit = {**RL.build([], incomplete), "marks": []}
+            add_read_results(cit, st.call_log)
+        return cit if cit and (cit["docs"] or cit["marks"] or cit.get("read_results")) else None
     except Exception as exc:
         _log.warning("citation marks failed: %s", type(exc).__name__)
         return None

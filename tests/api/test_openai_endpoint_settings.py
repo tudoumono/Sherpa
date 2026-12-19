@@ -1,5 +1,5 @@
 """GET /settings の接続先表示（`openai_endpoint_kind`・`openai_base_url_host`）と、
-POST /settings/test（codex 分岐）・admin 専用 POST /admin/settings/openai-endpoint-test の契約。
+admin 専用 POST /admin/settings/openai-endpoint-test の契約。
 
 接続先の判定そのものは `sherpa/llm.py::openai_base_url` / `openai_endpoint_kind` の担当。
 要 Postgres。DB 不可は SKIP。
@@ -61,8 +61,6 @@ def _patch_endpoint(monkeypatch, kind, base_url):
         monkeypatch.setattr(llm, "openai_base_url", lambda system_settings=None: base_url, raising=False)
 
 
-_AZURE_ENDPOINT = {"openai_endpoint_kind": "azure", "openai_base_url": "https://myres.openai.azure.com/openai/v1"}
-
 
 def _patch_sys_settings(monkeypatch, value):
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda: value)
@@ -72,26 +70,6 @@ def _forbid(msg):
     def _boom(*a, **k):
         raise AssertionError(msg)
     return _boom
-
-
-def _stub_codex_cli(monkeypatch, *, login=None):
-    """codex CLI を見つかる状態にする。`login` は `codex login status` の (rc, stdout, stderr)。
-    None なら `codex login status` が呼ばれたら失敗。"""
-    monkeypatch.delenv("SHERPA_CODEX_SANDBOX", raising=False)
-    # 認証あり（auth.json）の環境＝未選択の接続先が openai に自動で決まる。
-    import tempfile
-    from pathlib import Path
-    home = Path(tempfile.mkdtemp(prefix="codexhome-"))
-    (home / "auth.json").write_text("{}", encoding="utf-8")
-    monkeypatch.setenv("CODEX_HOME", str(home))
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/codex" if name == "codex" else None)
-    if login is None:
-        monkeypatch.setattr(subprocess, "run", _forbid("codex login status を呼ぶべきではない"))
-    else:
-        rc, out, err = login
-        monkeypatch.setattr(
-            subprocess, "run",
-            lambda *a, **k: type("R", (), {"returncode": rc, "stdout": out, "stderr": err})())
 
 
 # ===== GET /settings の表示 =====
@@ -147,195 +125,6 @@ def test_endpoint_helper_exception_falls_back_safely(monkeypatch, user_client):
     body = r.json()
     assert body["openai_endpoint_kind"] == "azure"
     assert body["openai_base_url_host"] == ""
-
-
-# ===== POST /settings/test の codex 分岐（_select_provider と同じ判定を共有する） =====
-
-def test_settings_test_codex_default_endpoint_still_checks_login_status(monkeypatch, user_client):
-    _stub_codex_cli(monkeypatch, login=(0, "logged in", ""))
-    r = user_client.post("/settings/test", json={"provider": "codex"})
-    assert r.status_code == 200, r.text
-    assert r.json()["ok"] is True
-    assert r.json()["detail"] == "接続OK"
-
-
-def test_settings_test_codex_azure_missing_key_reports_reason_without_login_status(monkeypatch, user_client):
-    _stub_codex_cli(monkeypatch)
-    _patch_sys_settings(monkeypatch, dict(_AZURE_ENDPOINT))
-    r = user_client.post("/settings/test", json={"provider": "codex", "codex_model": "my-deployment"})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["ok"] is False
-    assert "キー" in body["detail"]
-
-
-def _azure_codex_probe_setup(monkeypatch, complete_json):
-    """Azure 構成の codex 接続テスト用: login status は呼ばせず、実接続（complete_json）だけ差し替える。
-    入力中キーも personal_api_keys_allowed のゲートを通り、モデル名はカタログから解決される。"""
-    _stub_codex_cli(monkeypatch)
-    monkeypatch.setattr(graph_extract, "complete_json", complete_json)
-    _patch_sys_settings(monkeypatch, {**_AZURE_ENDPOINT, "personal_api_keys_allowed": True, "model_catalog": _AZURE_CATALOG})
-
-
-def test_settings_test_codex_azure_fully_configured_skips_login_status(monkeypatch, user_client):
-    _azure_codex_probe_setup(monkeypatch, lambda system, user, cfg, **kw: '{"ok":true}')
-    r = user_client.post("/settings/test", json={"provider": "codex", "openai_api_key": "sk-azure-key"})
-    assert r.status_code == 200, r.text
-    assert r.json()["ok"] is True
-    assert "codex login" in r.json()["detail"]
-
-
-def test_settings_test_codex_azure_real_connection_failure_is_not_reported_ok(monkeypatch, user_client):
-    """形式確認を通っても実接続が 401 なら ok=False で、失敗理由にキーが混入しない。"""
-    def _fake_complete_json(system, user, cfg, **kw):
-        raise urllib.error.HTTPError("https://myres.openai.azure.com/openai/v1/chat/completions",
-                                     401, "Unauthorized", {}, None)
-
-    _azure_codex_probe_setup(monkeypatch, _fake_complete_json)
-    r = user_client.post("/settings/test", json={"provider": "codex", "openai_api_key": "sk-azure-bad-key"})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["ok"] is False
-    assert "401" in body["detail"]
-    assert "sk-azure-bad-key" not in body["detail"]
-
-
-class _FakeOllamaTags:
-    """Ollama の /api/tags の応答（外部境界）。組み込み既定の Codex モデル名を取得済みにする。"""
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-    def read(self):
-        import json as _json
-        name = model_catalog.resolve_model("codex", "codex", None, system_settings={})
-        return _json.dumps({"models": [{"name": f"{name}:latest"}]}).encode()
-
-
-def _corrupted_kind(system_settings=None):
-    raise ValueError("接続先設定（openai_endpoint_kind）の保存値が不正です（文字列ではありません）")
-
-
-@pytest.mark.parametrize("kind_fn", [
-    lambda system_settings=None: "azure",   # Azure 判定の対象外
-    _corrupted_kind,                          # 型破損で kind 解決が ValueError でも Ollama 分岐が先に確定する
-], ids=["azure-env", "corrupted-kind"])
-def test_settings_test_codex_ollama_construct_ignores_endpoint_kind(monkeypatch, user_client, kind_fn):
-    """Codex(Ollama) 構成は codex login ではなく Ollama に届くか・モデルがあるかを見る。"""
-    assert user_client.put("/settings", json={"codex_model_provider": "ollama"}).status_code == 200
-    _stub_codex_cli(monkeypatch, login=(1, "", "not logged in"))
-    monkeypatch.setattr(llm, "urlopen_no_redirect", lambda *a, **k: _FakeOllamaTags())
-    monkeypatch.setattr(llm, "openai_endpoint_kind", kind_fn, raising=False)
-
-    r = user_client.post("/settings/test", json={"provider": "codex"})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["ok"] is True
-    assert body["detail"].startswith("接続OK")
-
-
-def test_settings_test_codex_ollama_sandbox_disabled_reports_fail_closed(monkeypatch, user_client):
-    """`SHERPA_CODEX_SANDBOX=0` のとき `codex login status` を見る前に fail-closed で ok=False。"""
-    assert user_client.put("/settings", json={"codex_model_provider": "ollama"}).status_code == 200
-    login_calls = []
-    _stub_codex_cli(monkeypatch)
-    monkeypatch.setenv("SHERPA_CODEX_SANDBOX", "0")
-    monkeypatch.setattr(
-        subprocess, "run",
-        lambda *a, **k: (login_calls.append(a) or
-                         type("R", (), {"returncode": 0, "stdout": "logged in", "stderr": ""})()))
-
-    r = user_client.post("/settings/test", json={"provider": "codex"})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["ok"] is False
-    assert "サンドボックス" in body["detail"]
-    assert login_calls == []
-
-
-def test_settings_test_codex_azure_branch_shares_one_system_settings_snapshot(monkeypatch, user_client):
-    """入口で取得した `sys_s` を1回だけ読み、キー・モデル解決の両方へ同一オブジェクトで渡す。
-    本文に openai_api_key を含めない＝`resolve_api_key` が実際に実行される経路を通す。"""
-    _stub_codex_cli(monkeypatch)
-    monkeypatch.setattr(llm, "openai_endpoint_kind", lambda system_settings=None: "azure", raising=False)
-    monkeypatch.setattr(graph_extract, "complete_json", lambda system, user, cfg, **kw: '{"ok":true}')
-
-    read_calls = []
-    sentinel = {"personal_api_keys_allowed": True, "cloud_provider": "openai",
-                "openai_api_key": "sk-central-azure", "model_catalog": _AZURE_CATALOG,
-                "openai_base_url": "https://res.openai.azure.com/openai/v1"}
-
-    def _spy_get_system_settings():
-        read_calls.append(1)
-        return sentinel
-
-    monkeypatch.setattr("sherpa.store.get_system_settings", _spy_get_system_settings)
-
-    seen_by_name: dict[str, list] = {}
-
-    def _spy(name, real):
-        def _wrapped(*a, **kw):
-            seen_by_name.setdefault(name, []).append(kw.get("system_settings"))
-            return real(*a, **kw)
-        return _wrapped
-
-    monkeypatch.setattr(keys_mod, "resolve_api_key", _spy("resolve_api_key", keys_mod.resolve_api_key))
-    monkeypatch.setattr(model_catalog, "resolve_model", _spy("resolve_model", model_catalog.resolve_model))
-
-    r = user_client.post("/settings/test", json={"provider": "codex"})
-    assert r.status_code == 200, r.text
-    assert r.json()["ok"] is True
-
-    assert read_calls == [1], f"store.get_system_settings() が {len(read_calls)} 回呼ばれた（期待は1回）"
-    missing = {"resolve_api_key", "resolve_model"} - set(seen_by_name)
-    assert not missing, f"呼ばれなかったヘルパー: {missing}"
-    for name, snaps in seen_by_name.items():
-        assert all(snap is sentinel for snap in snaps), \
-            f"{name} が settings_test と異なる system_settings オブジェクトを受け取った"
-
-
-def test_settings_test_codex_azure_does_not_send_saved_personal_key(monkeypatch, user_client):
-    """保存済みの個人キーは本家に向けたもの。Azure 等の接続先の接続テストには中央のキーを使う。"""
-    _stub_codex_cli(monkeypatch)
-    monkeypatch.setattr(store, "get_settings", lambda uid: {"openai_api_key": "sk-personal-saved"})
-    _patch_sys_settings(monkeypatch, {"personal_api_keys_allowed": True, "cloud_provider": "openai",
-                                      "openai_api_key": "sk-central-azure", "openai_endpoint_kind": "azure",
-                                      "openai_base_url": "https://myres.openai.azure.com/openai/v1",
-                                      "model_catalog": _AZURE_CATALOG})
-    sent = []
-    monkeypatch.setattr(graph_extract, "_probe", lambda cfg, timeout=None: (sent.append(cfg["key"]), (True, "ok"))[1])
-
-    r = user_client.post("/settings/test", json={"provider": "codex"})
-    assert r.status_code == 200, r.text
-    assert sent == ["sk-central-azure"]
-
-
-def test_settings_test_openai_ignores_endpoint_override_from_general_user(monkeypatch, user_client):
-    """一般ユーザーが本文に接続先 override（`openai_base_url` 等）を含めても無視され、
-    保存済みの接続先で probe される（任意宛先へ中央キーを送れる SSRF の再現）。"""
-    captured = {}
-
-    def _fake_complete_json(system, user, cfg, **kw):
-        captured["cfg"] = cfg
-        return '{"ok":true}'
-
-    monkeypatch.setattr(graph_extract, "complete_json", _fake_complete_json)
-    _patch_sys_settings(monkeypatch, {"cloud_provider": "openai", "openai_api_key": "sk-central-real"})
-
-    r = user_client.post("/settings/test", json={
-        "provider": "openai",
-        "openai_endpoint_kind": "custom",
-        "openai_base_url": "https://evil.example.com/v1",
-        "openai_auth_header": "api-key",
-    })
-    assert r.status_code == 200, r.text
-
-    override = captured["cfg"].get("openai_endpoint_override")
-    resolved_url = llm.openai_url("chat/completions", system_settings=override)
-    assert resolved_url == "https://api.openai.com/v1/chat/completions", \
-        f"一般ユーザーが指定した接続先が使われてしまっている: {resolved_url}"
 
 
 # ===== admin 専用 POST /admin/settings/openai-endpoint-test =====

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +18,8 @@ os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 from sherpa import chat_service as CS
 from sherpa import store
 from sherpa.providers.codex import activity as AC
+
+from _fake_bin import write_fake
 
 
 # ===== 記録の組み立てヘルパ（1レコード1行の JSON） =====
@@ -516,8 +517,7 @@ def _fake_codex_env(tmp_path: Path, monkeypatch, plan: dict) -> None:
     plan_path = tmp_path / "plan.json"
     plan_path.write_text(json.dumps(plan), encoding="utf-8")
     script = bin_dir / "codex"
-    script.write_text(_FAKE_CODEX.replace("__PLAN__", str(plan_path)))
-    script.chmod(script.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    write_fake(script, _FAKE_CODEX.replace("__PLAN__", str(plan_path)))
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setenv("SHERPA_USERS_DIR", str(tmp_path / "users"))
     monkeypatch.setenv("SHERPA_CODEX_OUTPUT_SCHEMA", "0")   # 平文の偽 codex＝構造化応答は使わない

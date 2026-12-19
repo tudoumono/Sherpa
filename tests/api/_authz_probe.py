@@ -30,8 +30,8 @@ from fastapi.testclient import TestClient
 from sherpa.api import app
 
 _PLACEHOLDERS = {
-    "uid": "admin", "cid": "1", "token": "tok", "share_id": "1",
-    "file_id": "1", "aid": "1", "wid": "w1", "source_id": "1",
+    "investigation": "99999999", "uid": "admin", "cid": "1", "token": "tok", "share_id": "1",
+    "file_id": "1", "aid": "1", "wid": "w1", "world": "w1", "source_id": "1",
     "id": "999999999", "turn_id": "x", "key_id": "999999999",
     "conversation_id": "999999999", "message_id": "999999999",
     "job_id": "nonexistent-job-id",
@@ -57,6 +57,13 @@ _PATH_PLACEHOLDER_OVERRIDES: dict[tuple[str, str], dict[str, str]] = {
 #   body の型を固定しない自前パース（`routers/chat.py::chat_message_feedback`）のため対象外・下の最小 body は認証チェックへ
 #   到達させるためだけの任意の妥当な値）
 _JSON_BODY: dict[tuple[str, str], dict] = {
+    ("POST", "/admin/publication/{world}"): {"action":"mode","token":"x","mode":"important"},
+    ("POST", "/admin/investigations"): {"question":"確認","target":"x"*64},
+    ("PATCH", "/admin/investigations/{investigation}"): {"title":"確認","revision":1},
+    ("POST", "/admin/ops/checks"): {"ids":["invalid"]},
+    ("PUT", "/admin/ai"): {"revision":"x","connections":{}},
+    ("POST", "/admin/ai/use"): {"revision":"x","connection":"cloud","model":"example","purpose":"check"},
+    ("POST", "/admin/ai/models"): {"revision":"x","connection":"cloud","approved":False},
     ("POST", "/auth/change-password"): {
         "current_password": "x", "new_password": "x", "confirm_password": "x"},
     ("POST", "/admin/users"): {"uid": "probeuser", "password": "x"},
@@ -65,7 +72,6 @@ _JSON_BODY: dict[tuple[str, str], dict] = {
         "invitee_user_ids": ["x"], "expires_at": "2999-01-01T00:00:00+00:00"},
     ("POST", "/chat/turns"): {"message": "x"},   # ChatReq と同一モデル（背景実行版チャット送信）
     ("POST", "/chat/{conversation_id}/messages/{message_id}/feedback"): {"rating": "up"},
-    ("POST", "/settings/test"): {"provider": "openai"},
     ("PATCH", "/conversations/{cid}"): {"title": "x"},
     ("POST", "/worlds"): {"path": "/tmp/sherpa-auth-snapshot-probe"},
     ("POST", "/worlds/diff"): {"path": "/tmp/sherpa-auth-snapshot-probe"},
@@ -75,11 +81,15 @@ _JSON_BODY: dict[tuple[str, str], dict] = {
     ("POST", "/admin/usage/quality-runs"): {"rounds": 1, "condition": "main",
                                             "executed_from": "2026-01-01T00:00:00+09:00",
                                             "executed_to": "2026-01-02T00:00:00+09:00"},
-    ("POST", "/ext/v1/admin/keys"): {"label": "x"},
+    ("POST", "/ext/v1/admin/keys"): {"permissions": ["search"], "label": "x"},
     ("POST", "/ext/v1/search"): {"world": "x", "query": "x"},
-    ("POST", "/ext/v1/keys"): {"label": "x"},
+    ("POST", "/ext/v1/keys"): {"permissions": ["search"], "label": "x"},
     # `client_op_id` は必須かつ UUID 形式のみ受理（さもないと 422 で止まり 401 を検出できない）。
     ("POST", "/ext/v1/admin/keys/recover"): {"client_op_id": "00000000-0000-4000-8000-000000000000"},
+    ("POST", "/ext/v1/admin/keys/{key_id}/migrate"): {"revision": 0, "permissions": ["search"]},
+    ("POST", "/ext/v1/admin/keys/impact"): {"user_api_keys_allowed": False, "user_api_keys_permissions": []},
+    ("POST", "/ext/v1/admin/keys/{key_id}/rotate"): {"revision": 0, "client_op_id": "00000000-0000-4000-8000-000000000000"},
+    ("POST", "/ext/v1/keys/{key_id}/rotate"): {"revision": 0, "client_op_id": "00000000-0000-4000-8000-000000000000"},
     ("POST", "/ext/v1/keys/recover"): {"client_op_id": "00000000-0000-4000-8000-000000000000"},
 }
 

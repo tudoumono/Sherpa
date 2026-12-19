@@ -5,19 +5,22 @@ from __future__ import annotations
 
 import re
 
-_CREATE_TABLE = re.compile(r"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)", re.IGNORECASE)
+_CREATE_TABLE = re.compile(r"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?(\w+)", re.IGNORECASE)
 
 KEEP, REBUILDABLE, TRANSIENT = "keep", "rebuildable", "transient"
 KINDS = (KEEP, REBUILDABLE, TRANSIENT)
 
 CLASSES: dict[str, str] = {
     # 守る: 利用者・会話・共有・設定・利用実績・監査・登録・個人ファイルの台帳など、作り直せないもの。
+    "search_publications": KEEP,
+    "search_publication_files": KEEP,
     "users": KEEP,
     "auth_sessions": KEEP,
     "user_settings": KEEP,
     "conversations": KEEP,
     "messages": KEEP,
     "investigation_records": KEEP,
+    "ops_investigations": KEEP,
     "conversation_shares": KEEP,
     "conversation_share_invites": KEEP,
     "message_feedback": KEEP,

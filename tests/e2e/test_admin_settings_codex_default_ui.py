@@ -1,7 +1,7 @@
 """管理画面「Codex 調査の既定の接続先」（自動／OpenAI／Ollama）の描画・保存・不正な保存値。"""
 from __future__ import annotations
 
-from test_admin_settings_ui import _admin, _last_put, _save_ok, _view, expect
+from _admin_settings import _admin, _last_put, _save_ok, _view, expect
 
 
 def _view_with(configured, effective):

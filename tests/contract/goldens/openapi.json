@@ -431,6 +431,37 @@
         "title": "AdminUsageStatsResponse",
         "type": "object"
       },
+      "AdminUserApplied": {
+        "properties": {
+          "audit_recorded": {
+            "default": true,
+            "title": "Audit Recorded",
+            "type": "boolean"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "uids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Uids",
+            "type": "array"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created",
+          "uids",
+          "updated"
+        ],
+        "title": "AdminUserApplied",
+        "type": "object"
+      },
       "AdminUserCreateResponse": {
         "properties": {
           "audit_recorded": {
@@ -500,6 +531,27 @@
           "uid"
         ],
         "title": "AdminUserPatchResponse",
+        "type": "object"
+      },
+      "AdminUserPreview": {
+        "properties": {
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/UserImportRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "revision"
+        ],
+        "title": "AdminUserPreview",
         "type": "object"
       },
       "AdminUsersListResponse": {
@@ -1024,6 +1076,30 @@
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "type": "string"
+          },
+          "mode": {
+            "default": "create",
+            "title": "Mode",
+            "type": "string"
+          },
+          "revision": {
+            "default": "",
+            "title": "Revision",
+            "type": "string"
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected"
           }
         },
         "required": [
@@ -1136,6 +1212,19 @@
       },
       "ChatReq": {
         "properties": {
+          "candidate": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate"
+          },
           "conversation_id": {
             "anyOf": [
               {
@@ -1195,10 +1284,39 @@
             "title": "Message",
             "type": "string"
           },
+          "method_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method Id"
+          },
           "personal": {
             "default": false,
             "title": "Personal",
             "type": "boolean"
+          },
+          "reasoning": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning"
           },
           "scope_all": {
             "default": false,
@@ -1385,6 +1503,155 @@
         "title": "ChatTurnsRunningResponse",
         "type": "object"
       },
+      "Checks": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "include_paid": {
+            "default": false,
+            "title": "Include Paid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "Checks",
+        "type": "object"
+      },
+      "Choice": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "default": false,
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "connection": {
+            "title": "Connection",
+            "type": "string"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Model"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "chat",
+              "embed",
+              "check"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "connection",
+          "model",
+          "purpose"
+        ],
+        "title": "Choice",
+        "type": "object"
+      },
+      "Command": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "build",
+              "refresh",
+              "switch",
+              "delete",
+              "update",
+              "mode",
+              "search"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "approved": {
+            "default": false,
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "important",
+                  "manual"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "overwrite": {
+            "default": false,
+            "title": "Overwrite",
+            "type": "boolean"
+          },
+          "query": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Query",
+            "type": "string"
+          },
+          "slot": {
+            "anyOf": [
+              {
+                "enum": [
+                  "A",
+                  "B"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot"
+          },
+          "token": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "token"
+        ],
+        "title": "Command",
+        "type": "object"
+      },
       "ConfigResponse": {
         "description": "現在の実行構成（GET /config）。",
         "properties": {
@@ -1407,6 +1674,31 @@
           "model"
         ],
         "title": "ConfigResponse",
+        "type": "object"
+      },
+      "Connection": {
+        "additionalProperties": false,
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/Model"
+            },
+            "maxItems": 500,
+            "title": "Models",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "models"
+        ],
+        "title": "Connection",
         "type": "object"
       },
       "ConnectivityCheckRequest": {
@@ -1667,6 +1959,30 @@
         "title": "DiffReq",
         "type": "object"
       },
+      "Discovery": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "connection": {
+            "title": "Connection",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "connection",
+          "approved"
+        ],
+        "title": "Discovery",
+        "type": "object"
+      },
       "DiskEstimateReq": {
         "properties": {
           "path": {
@@ -1703,6 +2019,9 @@
           "convert": {
             "$ref": "#/components/schemas/ExtCapability"
           },
+          "doc": {
+            "$ref": "#/components/schemas/ExtCapability"
+          },
           "embed": {
             "$ref": "#/components/schemas/ExtCapability"
           },
@@ -1713,6 +2032,7 @@
         "required": [
           "search",
           "codex_jobs",
+          "doc",
           "embed",
           "convert"
         ],
@@ -2649,6 +2969,21 @@
             "title": "Label",
             "type": "string"
           },
+          "permissions": {
+            "items": {
+              "enum": [
+                "convert",
+                "search",
+                "doc",
+                "codex"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Permissions",
+            "type": "array"
+          },
           "webhook_url": {
             "anyOf": [
               {
@@ -2663,6 +2998,7 @@
           }
         },
         "required": [
+          "permissions",
           "label"
         ],
         "title": "ExtKeyCreateReq",
@@ -2742,6 +3078,13 @@
             "title": "Ok",
             "type": "boolean"
           },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
           "webhook_secret": {
             "anyOf": [
               {
@@ -2768,6 +3111,7 @@
         "required": [
           "ok",
           "id",
+          "permissions",
           "key",
           "key_prefix",
           "label",
@@ -2803,6 +3147,10 @@
             "title": "Call Count",
             "type": "integer"
           },
+          "can_rotate": {
+            "title": "Can Rotate",
+            "type": "boolean"
+          },
           "client_op_id": {
             "anyOf": [
               {
@@ -2832,6 +3180,17 @@
               }
             ],
             "title": "Daily Quota"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
           },
           "expires_at": {
             "anyOf": [
@@ -2878,6 +3237,24 @@
             ],
             "title": "Owner Uid"
           },
+          "permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permissions"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "revoked_at": {
             "anyOf": [
               {
@@ -2920,6 +3297,10 @@
           "id",
           "key_prefix",
           "label",
+          "display_name",
+          "revision",
+          "can_rotate",
+          "permissions",
           "created_by",
           "revoked_by",
           "allowed_worlds",
@@ -2945,9 +3326,17 @@
             },
             "title": "Keys",
             "type": "array"
+          },
+          "user_api_keys_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "User Api Keys Permissions",
+            "type": "array"
           }
         },
         "required": [
+          "user_api_keys_permissions",
           "keys"
         ],
         "title": "ExtKeyListResponse",
@@ -3287,6 +3676,21 @@
             "title": "Label",
             "type": "string"
           },
+          "permissions": {
+            "items": {
+              "enum": [
+                "convert",
+                "search",
+                "doc",
+                "codex"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Permissions",
+            "type": "array"
+          },
           "webhook_url": {
             "anyOf": [
               {
@@ -3301,6 +3705,7 @@
           }
         },
         "required": [
+          "permissions",
           "label"
         ],
         "title": "ExtSelfKeyCreateReq",
@@ -3620,6 +4025,101 @@
         "title": "FileStateReq",
         "type": "object"
       },
+      "FolderCorrection": {
+        "additionalProperties": false,
+        "properties": {
+          "auto": {
+            "default": false,
+            "title": "Auto",
+            "type": "boolean"
+          },
+          "boundary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boundary"
+          },
+          "edge_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edge Key"
+          },
+          "exclude": {
+            "default": false,
+            "title": "Exclude",
+            "type": "boolean"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "period_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Path"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "skip": {
+            "default": false,
+            "title": "Skip",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "FolderCorrection",
+        "type": "object"
+      },
       "FsEntry": {
         "properties": {
           "name": {
@@ -3796,6 +4296,68 @@
         "title": "IngestNotice",
         "type": "object"
       },
+      "KeyImpactReq": {
+        "properties": {
+          "user_api_keys_allowed": {
+            "title": "User Api Keys Allowed",
+            "type": "boolean"
+          },
+          "user_api_keys_permissions": {
+            "items": {
+              "enum": [
+                "convert",
+                "search",
+                "doc",
+                "codex"
+              ],
+              "type": "string"
+            },
+            "title": "User Api Keys Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "user_api_keys_allowed",
+          "user_api_keys_permissions"
+        ],
+        "title": "KeyImpactReq",
+        "type": "object"
+      },
+      "KeyMigrationReq": {
+        "properties": {
+          "permissions": {
+            "items": {
+              "enum": [
+                "convert",
+                "search",
+                "doc",
+                "codex"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Permissions",
+            "type": "array"
+          },
+          "revision": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "webhook_only": {
+            "default": false,
+            "title": "Webhook Only",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "permissions"
+        ],
+        "title": "KeyMigrationReq",
+        "type": "object"
+      },
       "LoginReq": {
         "properties": {
           "password": {
@@ -3812,6 +4374,59 @@
           "password"
         ],
         "title": "LoginReq",
+        "type": "object"
+      },
+      "Model": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "default": "",
+            "enum": [
+              "",
+              "all",
+              "admin"
+            ],
+            "title": "Audience",
+            "type": "string"
+          },
+          "chat": {
+            "default": false,
+            "title": "Chat",
+            "type": "boolean"
+          },
+          "description": {
+            "default": "",
+            "maxLength": 240,
+            "title": "Description",
+            "type": "string"
+          },
+          "embed": {
+            "default": false,
+            "title": "Embed",
+            "type": "boolean"
+          },
+          "image": {
+            "default": false,
+            "title": "Image",
+            "type": "boolean"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Model",
         "type": "object"
       },
       "OcrRemaining": {
@@ -3944,42 +4559,8 @@
         "title": "OllamaTestReq",
         "type": "object"
       },
-      "OllamaUrlChoiceInfo": {
-        "description": "個人の Ollama 接続先の選択肢。`allowed` は許可ポリシーを満たす完全 URL のみ。`legacy` は現在の保存値が許可されていない場合だけ非 null。",
-        "properties": {
-          "allowed": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Allowed",
-            "type": "array"
-          },
-          "default": {
-            "title": "Default",
-            "type": "string"
-          },
-          "legacy": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Legacy"
-          }
-        },
-        "required": [
-          "allowed",
-          "default",
-          "legacy"
-        ],
-        "title": "OllamaUrlChoiceInfo",
-        "type": "object"
-      },
       "OpenaiEndpointTestReq": {
-        "description": "管理画面「接続先」欄の接続テスト（admin 専用・`POST /admin/settings/openai-endpoint-test`）。\nタイムアウトは接続テスト専用に短い（10 秒で「到達できません」を返す）。保存前の入力中の値でその場だけ試し、DB は書かず、秘密は保存も監査もしない。個人設定用の `POST /settings/test` とは別ルートで、一般ユーザーには接続先 override を与えない。",
+        "description": "管理画面「接続先」欄の接続テスト（admin 専用・`POST /admin/settings/openai-endpoint-test`）。\nタイムアウトは接続テスト専用に短い（10 秒で「到達できません」を返す）。保存前の入力中の値でその場だけ試し、DB は書かず、秘密は保存も監査もしない。一般ユーザーには接続先 override を与えない。",
         "properties": {
           "openai_api_key": {
             "anyOf": [
@@ -4366,6 +4947,77 @@
         "title": "ReconvertReq",
         "type": "object"
       },
+      "Registry": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "default": false,
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "chat_default": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Default"
+          },
+          "connections": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Connection"
+            },
+            "maxProperties": 100,
+            "title": "Connections",
+            "type": "object"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "connections"
+        ],
+        "title": "Registry",
+        "type": "object"
+      },
+      "Rename": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "revision"
+        ],
+        "title": "Rename",
+        "type": "object"
+      },
       "RenameReq": {
         "properties": {
           "title": {
@@ -4408,6 +5060,16 @@
             "title": "Copy Paths",
             "type": "array"
           },
+          "correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderCorrection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name_rules": {
             "default": [],
             "items": {
@@ -4429,6 +5091,27 @@
           }
         },
         "title": "ResolveSettingsReq",
+        "type": "object"
+      },
+      "RotateReq": {
+        "properties": {
+          "client_op_id": {
+            "format": "uuid",
+            "title": "Client Op Id",
+            "type": "string"
+          },
+          "revision": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "client_op_id"
+        ],
+        "title": "RotateReq",
         "type": "object"
       },
       "RunProgress": {
@@ -4709,9 +5392,6 @@
             ],
             "title": "Ollama Url"
           },
-          "ollama_url_choice": {
-            "$ref": "#/components/schemas/OllamaUrlChoiceInfo"
-          },
           "openai_base_url_host": {
             "title": "Openai Base Url Host",
             "type": "string"
@@ -4755,14 +5435,13 @@
           "personal_api_keys_allowed",
           "user_api_keys_allowed",
           "user_api_keys_daily_quota_default",
-          "ollama_url_choice",
           "chat_examples"
         ],
         "title": "SettingsResponse",
         "type": "object"
       },
       "SettingsTestResponse": {
-        "description": "接続テスト結果（POST /settings/test）。全分岐で同じ4キー。",
+        "description": "接続テスト結果（POST /admin/settings/openai-endpoint-test）。全分岐で同じ4キー。",
         "properties": {
           "detail": {
             "anyOf": [
@@ -5195,6 +5874,17 @@
             ],
             "title": "Embed Request Timeout S"
           },
+          "impact_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impact Token"
+          },
           "legacy_backend": {
             "anyOf": [
               {
@@ -5360,6 +6050,19 @@
             ],
             "title": "Rag Llm Render"
           },
+          "search_embed_timeout_s": {
+            "anyOf": [
+              {
+                "maximum": 120.0,
+                "minimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Embed Timeout S"
+          },
           "user_api_keys_allowed": {
             "anyOf": [
               {
@@ -5383,6 +6086,26 @@
               }
             ],
             "title": "User Api Keys Daily Quota Default"
+          },
+          "user_api_keys_permissions": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "convert",
+                    "search",
+                    "doc",
+                    "codex"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Api Keys Permissions"
           },
           "vlm": {
             "anyOf": [
@@ -5451,39 +6174,58 @@
         "title": "SystemSettingsReq",
         "type": "object"
       },
-      "TestReq": {
+      "Turn": {
+        "additionalProperties": false,
         "properties": {
-          "ollama_url": {
+          "checks": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 24,
+            "title": "Checks",
+            "type": "array"
+          },
+          "confirm_charge": {
+            "default": false,
+            "title": "Confirm Charge",
+            "type": "boolean"
+          },
+          "investigation": {
             "anyOf": [
               {
-                "type": "string"
+                "minimum": 1.0,
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Ollama Url"
+            "title": "Investigation"
           },
-          "openai_api_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Openai Api Key"
+          "question": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
           },
-          "provider": {
-            "title": "Provider",
+          "revision": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "target": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Target",
             "type": "string"
           }
         },
         "required": [
-          "provider"
+          "question",
+          "target"
         ],
-        "title": "TestReq",
+        "title": "Turn",
         "type": "object"
       },
       "UsageCompletionRow": {
@@ -7752,6 +8494,78 @@
         "title": "UserCreateRow",
         "type": "object"
       },
+      "UserImportRow": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "changes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Changes",
+            "type": "object"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "ignored_password": {
+            "title": "Ignored Password",
+            "type": "boolean"
+          },
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          },
+          "uid": {
+            "title": "Uid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "uid",
+          "before",
+          "changes",
+          "ignored_password",
+          "error"
+        ],
+        "title": "UserImportRow",
+        "type": "object"
+      },
       "UserPatchReq": {
         "properties": {
           "display_name": {
@@ -7999,6 +8813,17 @@
             "title": "Id",
             "type": "integer"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
           "rel_path": {
             "title": "Rel Path",
             "type": "string"
@@ -8065,85 +8890,6 @@
           "files"
         ],
         "title": "WorkspaceFilesListResponse",
-        "type": "object"
-      },
-      "WorkspaceSearchHit": {
-        "properties": {
-          "line": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Line"
-          },
-          "match": {
-            "title": "Match",
-            "type": "string"
-          },
-          "rel_path": {
-            "title": "Rel Path",
-            "type": "string"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          },
-          "where": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Where"
-          }
-        },
-        "required": [
-          "rel_path",
-          "text",
-          "match"
-        ],
-        "title": "WorkspaceSearchHit",
-        "type": "object"
-      },
-      "WorkspaceSearchResponse": {
-        "properties": {
-          "hits": {
-            "items": {
-              "$ref": "#/components/schemas/WorkspaceSearchHit"
-            },
-            "title": "Hits",
-            "type": "array"
-          },
-          "query": {
-            "title": "Query",
-            "type": "string"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "unsearched": {
-            "default": [],
-            "items": {
-              "type": "string"
-            },
-            "title": "Unsearched",
-            "type": "array"
-          }
-        },
-        "required": [
-          "query",
-          "source",
-          "hits"
-        ],
-        "title": "WorkspaceSearchResponse",
         "type": "object"
       },
       "WorldDiffResponse": {
@@ -9251,6 +9997,128 @@
         ]
       }
     },
+    "/admin/ai": {
+      "get": {
+        "operationId": "get_ai_admin_ai_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Ai"
+      },
+      "put": {
+        "operationId": "register_admin_ai_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register"
+      }
+    },
+    "/admin/ai/models": {
+      "post": {
+        "operationId": "discover_admin_ai_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Discovery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discover"
+      }
+    },
+    "/admin/ai/use": {
+      "post": {
+        "operationId": "use_model_admin_ai_use_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Choice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Use Model"
+      }
+    },
     "/admin/announcements": {
       "post": {
         "description": "お知らせを新規作成する（管理者のみ）。監査は fail-closed: 書けなければ作成を取り消して 500 を返す。",
@@ -9383,6 +10251,191 @@
         "tags": [
           "運営掲示板"
         ]
+      }
+    },
+    "/admin/answers": {
+      "get": {
+        "operationId": "answers_admin_answers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 150,
+              "title": "User",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Model",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 60,
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rating",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "up",
+                "down",
+                "none",
+                "rated"
+              ],
+              "title": "Rating",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Tag",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "date",
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direction",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fmt",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "csv",
+                "jsonl"
+              ],
+              "title": "Fmt",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answers"
       }
     },
     "/admin/audit": {
@@ -10264,6 +11317,278 @@
         ]
       }
     },
+    "/admin/investigations": {
+      "get": {
+        "operationId": "index_admin_investigations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 150,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "participant",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 150,
+              "title": "Participant",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Index"
+      },
+      "post": {
+        "operationId": "send_admin_investigations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Turn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send"
+      }
+    },
+    "/admin/investigations/{investigation}": {
+      "get": {
+        "operationId": "detail_admin_investigations__investigation__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "investigation",
+            "required": true,
+            "schema": {
+              "title": "Investigation",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detail"
+      },
+      "patch": {
+        "operationId": "rename_admin_investigations__investigation__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "investigation",
+            "required": true,
+            "schema": {
+              "title": "Investigation",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rename"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename"
+      }
+    },
+    "/admin/ops/checks": {
+      "get": {
+        "operationId": "checks_admin_ops_checks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Checks",
+        "tags": [
+          "管理者:システム"
+        ]
+      },
+      "post": {
+        "operationId": "execute_admin_ops_checks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Checks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Execute",
+        "tags": [
+          "管理者:システム"
+        ]
+      }
+    },
+    "/admin/ops/disk": {
+      "get": {
+        "operationId": "disk_admin_ops_disk_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Disk",
+        "tags": [
+          "管理者:システム"
+        ]
+      }
+    },
+    "/admin/ops/resources": {
+      "get": {
+        "operationId": "resources_admin_ops_resources_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Resources",
+        "tags": [
+          "管理者:システム"
+        ]
+      }
+    },
     "/admin/path-rules": {
       "get": {
         "description": "資料フォルダの優先・除外の設定とフォルダの木を返す（管理者のみ）。\n開いたときに、もう存在しない場所の設定を取り除いて保存し、取り除いた件数を `removed_missing` で返す（定期の走査はしない）。",
@@ -10436,6 +11761,94 @@
         "summary": "Admin Path Rules Files",
         "tags": [
           "管理者:資料の優先と除外"
+        ]
+      }
+    },
+    "/admin/publication/{world}": {
+      "get": {
+        "operationId": "status_admin_publication__world__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "world",
+            "required": true,
+            "schema": {
+              "title": "World",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "管理者:検索データの公開"
+        ]
+      },
+      "post": {
+        "operationId": "operate_admin_publication__world__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "world",
+            "required": true,
+            "schema": {
+              "title": "World",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Command"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Operate",
+        "tags": [
+          "管理者:検索データの公開"
         ]
       }
     },
@@ -10841,7 +12254,7 @@
     },
     "/admin/users/import": {
       "post": {
-        "description": "CSV（uid,display_name,email,role,password）からユーザーを一括追加する（管理者のみ）。\n① 全行を検査し、誤りが 1 行でもあれば 1 人も追加せず 422 `{\"errors\": [{line, uid, reason}]}` を返す\n② 誤りが無ければ 1 トランザクションで全員を作成（全員 must_change_password=True）\n③ 監査は 1 人ずつ `user.created`（detail.created_via=csv_import）。パスワードの値は応答・ログ・監査に出さない。",
+        "description": "CSV を新規追加（create）、差分確認（preview）、または選択したユーザーを追加・更新（apply）する。",
         "operationId": "admin_users_import_admin_users_import_post",
         "requestBody": {
           "content": {
@@ -10858,7 +12271,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminUserImportResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AdminUserApplied"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdminUserImportResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdminUserPreview"
+                    }
+                  ],
+                  "title": "Response Admin Users Import Admin Users Import Post"
                 }
               }
             },
@@ -11124,6 +12548,25 @@
         "summary": "Auth Me",
         "tags": [
           "認証"
+        ]
+      }
+    },
+    "/chat/methods": {
+      "get": {
+        "operationId": "chat_method_options_chat_methods_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Method Options",
+        "tags": [
+          "チャット"
         ]
       }
     },
@@ -12357,6 +13800,45 @@
         ]
       }
     },
+    "/ext/v1/admin/keys/impact": {
+      "post": {
+        "operationId": "key_impact_ext_v1_admin_keys_impact_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyImpactReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Key Impact",
+        "tags": [
+          "管理者:外部APIキー"
+        ]
+      }
+    },
     "/ext/v1/admin/keys/recover": {
       "post": {
         "description": "`POST /ext/v1/admin/keys` の応答が届かなかった（タイムアウト・通信断・不正な形の応答等）場合の回復専用エンドポイント。\nこの admin 自身が発行操作を試みた `client_op_id` に一致する未失効キーだけを、単一の原子的な操作で照合・失効する（他人のキーには触れない）。\n`found: false` は「POST がサーバーに届かなかった」か「まだコミットされていない」のいずれか（呼び出し側で有界に再試行する）。",
@@ -12567,9 +14049,109 @@
         ]
       }
     },
+    "/ext/v1/admin/keys/{key_id}/migrate": {
+      "post": {
+        "operationId": "migrate_key_ext_v1_admin_keys__key_id__migrate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "title": "Key Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyMigrationReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Migrate Key",
+        "tags": [
+          "管理者:外部APIキー"
+        ]
+      }
+    },
+    "/ext/v1/admin/keys/{key_id}/rotate": {
+      "post": {
+        "operationId": "admin_rotate_ext_v1_admin_keys__key_id__rotate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "title": "Key Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Rotate",
+        "tags": [
+          "管理者:外部APIキー"
+        ]
+      }
+    },
     "/ext/v1/capabilities": {
       "get": {
-        "description": "discovery: 資料フォルダごとに `{world, document_count, last_updated, capabilities}` を返す（機能は search/codex_jobs/embed/convert の4つ固定・各 `{configured, available, reason?}`）。\n\n`key[\"allowed_worlds\"]` が非 None ならそのスコープ内の world だけを返す（スコープ外 world の存在を漏らさない）。\n`document_count` は取り込み成功確定時に記録された事前集計値、`last_updated` も取り込み成功確定の時刻で、未確定（一度も成功同期していない）なら `null`（0 に潰さない）。\nファイルツリーは走査しない。",
+        "description": "discovery: 資料フォルダごとに `{world, document_count, last_updated, capabilities}` を返す（機能は search/doc/codex_jobs/embed/convert・各 `{configured, available, reason?}`）。\n\n`key[\"allowed_worlds\"]` が非 None ならそのスコープ内の world だけを返す（スコープ外 world の存在を漏らさない）。\n`document_count` は取り込み成功確定時に記録された事前集計値、`last_updated` も取り込み成功確定の時刻で、未確定（一度も成功同期していない）なら `null`（0 に潰さない）。\nファイルツリーは走査しない。",
         "operationId": "ext_capabilities_ext_v1_capabilities_get",
         "parameters": [
           {
@@ -13936,6 +15518,56 @@
         ]
       }
     },
+    "/ext/v1/keys/{key_id}/rotate": {
+      "post": {
+        "operationId": "self_rotate_ext_v1_keys__key_id__rotate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "title": "Key Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Self Rotate",
+        "tags": [
+          "外部連携API"
+        ]
+      }
+    },
     "/ext/v1/search": {
       "post": {
         "description": "RAG検索（エンジン分離＋RRF融合）。共有 KB のみ・個人 workspace は対象外。",
@@ -14525,7 +16157,7 @@
         ]
       },
       "put": {
-        "description": "現在ユーザーの設定を更新する（未指定フィールドは変更しない）。\n`agent` は許可された頭脳のみ（閉じた頭脳は 422）。`ollama_url` は宛先ポリシー（loopback／中央の既定接続先／admin allowlist）に合わないと 422（到達可否の詳細は返さない）。管理画面で個人キーが許可されていない（`personal_api_keys_allowed` が偽）ときは、クラウド AI のキーを保存できず 422。",
+        "description": "現在ユーザーの設定を更新する（未指定フィールドは変更しない）。\n`agent` は許可された頭脳のみ。個人キーと個人の Ollama 接続先は 422。",
         "operationId": "settings_put_settings_put",
         "requestBody": {
           "content": {
@@ -14560,48 +16192,6 @@
           }
         },
         "summary": "Settings Put",
-        "tags": [
-          "設定"
-        ]
-      }
-    },
-    "/settings/test": {
-      "post": {
-        "description": "API キー/モデルの接続テスト（1 回だけ最小リクエスト）。保存はしない。入力中のキーで試せる。\n返値 `{ok, provider, model, detail}`。ok=False の detail に実エラー（401=認証/429=クォータ/モデル不明 等）を載せる。\nprovider=ollama は宛先ポリシー（loopback／中央の既定接続先／admin allowlist）に合わないと接続せず 422 を返す。接続後の失敗は、到達可否の区別を出さず丸める（401 相当の認証失敗だけ区別を残す）。",
-        "operationId": "settings_test_settings_test_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TestReq"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SettingsTestResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Settings Test",
         "tags": [
           "設定"
         ]
@@ -14833,50 +16423,6 @@
           }
         },
         "summary": "Workspace File Download",
-        "tags": [
-          "個人ワークスペース"
-        ]
-      }
-    },
-    "/workspace/search": {
-      "get": {
-        "description": "個人 workspace の全文検索（current user のみ）。検索範囲は current user の workspace/files/ 配下だけで、共有 KB は混ぜない。返り値は「個人ファイル内ヒット」として明示ラベルを付ける（RAG citation ではない）。\n探し方は個人ファイルの道具（`personal_search`）と同じ部品で、テキストは行を、Office・PDF は中の文字を見る。台帳上 status='uploaded' で、秘匿名でなく読める形式のファイルだけを対象にし、鍵らしい値は伏せる。\n設計: docs/design/users.md「個人の作業領域（workspace）」",
-        "operationId": "workspace_search_workspace_search_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "q",
-            "required": true,
-            "schema": {
-              "minLength": 1,
-              "title": "Q",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceSearchResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Workspace Search",
         "tags": [
           "個人ワークスペース"
         ]

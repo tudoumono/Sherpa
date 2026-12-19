@@ -1,0 +1,279 @@
+'use strict';
+// 発行モーダルの状態機械: 'idle'（入力中）→ 'issuing'（応答待ち・閉鎖不可）→ 'revealed'（キー本体を表示中）。issuing の間は閉じる手段を全て無効化する。
+// 操作トークン（_ekActiveOp）: open/close のたびに新しい値を発行し、非同期処理は自分のトークンと一致する時だけ画面状態を変える。
+// 一覧の再取得（loadExtKeys()）は発行の成否判定から切り離す（await しない）。
+let _ekModalState = 'idle';
+let _ekOpSeq = 0;
+let _ekActiveOp = 0;
+
+function _ekClearRevealedKey() {
+  // 平文はモーダルを開く/閉じるたびに DOM から消す。
+  const el = $('ek-reveal-key');
+  if (el) el.textContent = '';
+  const wh = $('ek-reveal-webhook-secret');
+  if (wh) wh.textContent = '';
+  const whWrap = $('ek-reveal-webhook');
+  if (whWrap) whWrap.hidden = true;
+}
+
+function _genOpId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  // crypto.randomUUID が無い環境向けの UUID v4 フォールバック（サーバーは client_op_id を UUID 形式のみ受理）。
+  const hex = () => Math.floor(Math.random() * 16).toString(16);
+  const h = (n) => Array.from({ length: n }, hex).join('');
+  const variant = (8 + Math.floor(Math.random() * 4)).toString(16);
+  return `${h(8)}-${h(4)}-4${h(3)}-${variant}${h(3)}-${h(12)}`;
+}
+
+function _todayLocalDateStr() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function _ekSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// モーダルが開いている間、背後を inert にする。#toast は対象外。
+function _ekSetBackgroundInert(on) {
+  document.querySelectorAll('body > *').forEach((el) => {
+    if (el.id === 'ek-overlay' || el.id === 'toast' || el.tagName === 'SCRIPT') return;
+    if (on) el.setAttribute('inert', ''); else el.removeAttribute('inert');
+  });
+}
+
+let _ekOpenerEl = null;   // モーダルを開く直前にフォーカスがあった要素（閉じる時に復帰させる）。
+
+function openExtKeyModal() {
+  if (_ekModalState === 'issuing') return;   // 応答待ち中の再入は拒否（open 側の入口でも防ぐ）
+  _ekOpenerEl = document.activeElement;
+  _ekActiveOp = ++_ekOpSeq;   // 新しいモーダルセッション＝それ以前の遅延処理の結果を無効化する
+  _ekModalState = 'idle';
+  $('ek-modal-title').textContent = 'API キーを発行';
+  $('ek-issue-form').hidden = false;
+  $('ek-reveal').hidden = true;
+  _ekClearRevealedKey();
+  $('ek-copy-res').textContent = '';
+  $('ek-issue-err').textContent = '';
+  $('ek-label').value = '';
+  if (isKeyAdmin) keyWorlds.value = '';
+  drawFeatures('key-select', keyLimit);
+  $('ek-webhook-url').closest('details').open = false;
+  $('ek-expires').value = '';
+  $('ek-expires').min = _todayLocalDateStr();   // 過去日を選ばせない（サーバ側422と二重防御）
+  $('ek-quota').value = '';
+  $('ek-webhook-url').value = '';
+  $('ek-modal-submit').hidden = false;
+  $('ek-modal-submit').disabled = false;
+  $('ek-overlay').classList.add('open');
+  _ekSetBackgroundInert(true);
+  $('ek-label').focus();
+}
+
+function closeExtKeyModal() {
+  if (_ekModalState === 'issuing') return;   // 応答待ちの間は閉じない
+  _ekModalState = 'idle';
+  _ekActiveOp = ++_ekOpSeq;   // 閉じたら、以後に届く遅延結果（timeout回復等）も無効化する
+  $('ek-overlay').classList.remove('open');
+  _ekSetBackgroundInert(false);
+  _ekClearRevealedKey();
+  // 開く前にフォーカスがあった要素へ復帰する。
+  if (_ekOpenerEl && typeof _ekOpenerEl.focus === 'function') _ekOpenerEl.focus();
+  _ekOpenerEl = null;
+}
+
+// POST の結果が不明なときの回復導線。POST /ext/v1/admin/keys/recover へ client_op_id を渡し、サーバー側で該当キーを単一の原子的操作で照合・失効する。
+// 有界に再試行する（3回×2秒間隔）。found: true を確認できた場合のみ「失効しました」と表示する。
+async function _ekRecoverFromAmbiguousIssue(myOp, clientOpId) {
+  if (_ekActiveOp !== myOp) return;
+  $('ek-issue-err').textContent = '発行が完了したか確認しています…';
+  const attempts = 3;
+  const gapMs = 2000;
+  let outcome = 'not_found';
+  for (let i = 0; i < attempts; i++) {
+    if (_ekActiveOp !== myOp) return;
+    try {
+      const res = await Sherpa.api('POST', keyBase + '/recover',
+        { client_op_id: clientOpId }, { timeoutMs: 10000 });
+      if (res && res.found === true) { outcome = 'revoked'; break; }
+      else if (res && res.found === false) { outcome = 'not_found'; }
+      else { outcome = 'error'; }   // found が true/false のどちらでもない不正な応答＝再試行対象
+    } catch (e) {
+      outcome = 'error';
+    }
+    if (i < attempts - 1) await _ekSleep(gapMs);
+  }
+  if (_ekActiveOp !== myOp) return;
+  if (outcome === 'revoked') {
+    $('ek-issue-err').textContent = '発行は完了していましたが、キーを表示できなかったため'
+      + '失効しました。もう一度発行してください。';
+    loadExtKeys();
+  } else if (outcome === 'error') {
+    $('ek-issue-err').textContent = '発行が完了したかどうか確認できませんでした。'
+      + '一覧を確認するか、しばらくしてからもう一度お試しください。';
+  } else {
+    $('ek-issue-err').textContent = '発行に失敗した可能性があります。もう一度お試しください。';
+  }
+  if (_ekActiveOp !== myOp) return;
+  _ekModalState = 'idle';
+  $('ek-modal-submit').disabled = false;
+}
+
+async function submitExtKeyIssue() {
+  if (_ekModalState === 'issuing') return;   // 応答待ち中の再入は拒否（submit 側の入口でも防ぐ）
+  const label = ($('ek-label').value || '').trim();
+  $('ek-issue-err').textContent = '';
+  if (!label) { $('ek-issue-err').textContent = 'ラベルを入力してください'; return; }
+  const worldsRaw = (keyWorlds?.value || '').split('\n').map((s) => s.trim()).filter(Boolean);
+  const permissions = selectedFeatures('key-select');
+  if (!permissions.length) {
+    $('ek-issue-err').textContent = '利用できる機能を1つ以上選択してください';
+    return;
+  }
+  const body = { label, permissions };
+  if (worldsRaw.length) body.allowed_worlds = Array.from(new Set(worldsRaw));
+  const expiresRaw = ($('ek-expires').value || '').trim();
+  // min 属性は手入力・貼り付けを防げないため、送信前にも文字列比較（YYYY-MM-DD は辞書順=時系列順）で過去日を弾く。
+  if (expiresRaw && expiresRaw < _todayLocalDateStr()) {
+    $('ek-issue-err').textContent = '有効期限は今日以降の日付を指定してください';
+    return;
+  }
+  if (expiresRaw) {
+    // 選択日を包含＝翌日 00:00（ローカル）に失効させる（「この日まで有効」の実装）。
+    const d = new Date(`${expiresRaw}T00:00:00`);
+    d.setDate(d.getDate() + 1);
+    body.expires_at = d.toISOString();
+  }
+  const quotaRaw = ($('ek-quota').value || '').trim();
+  if (quotaRaw) body.daily_quota = Number(quotaRaw);
+  const webhookUrlRaw = ($('ek-webhook-url').value || '').trim();
+  if (webhookUrlRaw) body.webhook_url = webhookUrlRaw;
+  const clientOpId = _genOpId();
+  body.client_op_id = clientOpId;
+
+  const myOp = ++_ekOpSeq;
+  _ekActiveOp = myOp;
+  _ekModalState = 'issuing';
+  $('ek-modal-submit').disabled = true;
+  let d;
+  try {
+    d = await Sherpa.api('POST', keyBase, body, { timeoutMs: 30000 });
+  } catch (e) {
+    if (_ekActiveOp !== myOp) return;   // このモーダルは既に閉じられた/次の操作が始まっている
+    if (e.ambiguous) {
+      await _ekRecoverFromAmbiguousIssue(myOp, clientOpId);
+    } else {
+      _ekModalState = 'idle';
+      $('ek-issue-err').textContent = e.message;
+      $('ek-modal-submit').disabled = false;
+    }
+    return;
+  }
+  if (_ekActiveOp !== myOp) return;   // 応答が届く前に閉じられた等＝この結果はもう表示しない
+  if (!d || typeof d.key !== 'string' || !d.key) {
+    // 2xx だが期待する形でない＝書込みの成否が不明。
+    await _ekRecoverFromAmbiguousIssue(myOp, clientOpId);
+    return;
+  }
+  revealIssuedKey(d);
+}
+
+function revealIssuedKey(d) {
+  $('ek-issue-form').hidden = true;
+  $('ek-reveal').hidden = false;
+  $('ek-reveal-key').textContent = d.key;
+  // webhook_url を指定して発行した場合のみ、secret も同じレスポンスに1度だけ含まれる。
+  if (d.webhook_secret) {
+    $('ek-reveal-webhook-secret').textContent = d.webhook_secret;
+    $('ek-reveal-webhook').hidden = false;
+  }
+  $('ek-modal-submit').hidden = true;
+  _ekModalState = 'revealed';   // ここで初めて閉鎖可能に戻す（見せる前に閉じられない）
+  $('ek-copy').focus();   // 表示直後にコピー操作へ導く（フォーム欄にフォーカスが残らない）
+  loadExtKeys();   // 発行のライフサイクルから切り離す（await しない・一覧取得の遅延/失敗と無関係）
+}
+
+const _ekIssueOpen = $('ext-key-issue-open');
+if (_ekIssueOpen) _ekIssueOpen.addEventListener('click', openExtKeyModal);
+const _ekOverlay = $('ek-overlay');
+if (_ekOverlay) {
+  _ekOverlay.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.target === _ekOverlay) closeExtKeyModal(); });
+  $('ek-modal-close').addEventListener('click', closeExtKeyModal);
+  $('ek-modal-cancel').addEventListener('click', closeExtKeyModal);
+  $('ek-modal-submit').addEventListener('click', submitExtKeyIssue);
+}
+// クリップボードへコピー（navigator.clipboard 不可なら execCommand('copy')）。キー本体・Webhook secret の「今だけ表示」欄で共通。
+async function _ekCopyTextTo(text, resEl) {
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch (_e) { ok = false; }
+    ta.remove();
+  }
+  if (!resEl) return;
+  if (ok) { resEl.className = 'tres ok'; resEl.textContent = '✓ コピーしました'; }
+  else { resEl.className = 'tres danger'; resEl.textContent = '✗ コピーできませんでした（選択してコピーしてください）'; }
+}
+const _ekCopy = $('ek-copy');
+if (_ekCopy) _ekCopy.addEventListener('click', () => {
+  _ekCopyTextTo($('ek-reveal-key').textContent || '', $('ek-copy-res'));
+});
+const _ekCopyWebhookSecret = $('ek-copy-webhook-secret');
+if (_ekCopyWebhookSecret) _ekCopyWebhookSecret.addEventListener('click', () => {
+  _ekCopyTextTo($('ek-reveal-webhook-secret').textContent || '', $('ek-copy-webhook-secret-res'));
+});
+// #ext-keys-list は loadExtKeys() が丸ごと innerHTML を入れ替えるため、常に存在するコンテナへの委譲リスナー1本にする。
+const _extKeysList = $('ext-keys-list');
+if (_extKeysList) _extKeysList.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-ek-revoke]');
+  if (!btn) return;
+  const id = btn.dataset.ekRevoke;
+  const row = _extKeys.find((r) => String(r.id) === String(id));
+  if (!window.confirm(`このキー「${row ? row.label : id}」を失効しますか？`
+    + '以後このキーでの呼び出しはできなくなります（元に戻せません）。')) return;
+  btn.disabled = true;
+  try {
+    await Sherpa.api('DELETE', `${keyBase}/${id}`);
+    await loadExtKeys();
+  } catch (err) {
+    window.alert('失効に失敗しました: ' + err.message);
+    btn.disabled = false;
+  }
+});
+
+async function rotateKey(row) {
+  if (_ekModalState !== 'idle' || !row.can_rotate) return;
+  if (!window.confirm(keySummary(row) + '\n\nこの設定と通知の署名を引き継ぎます。今のキーはすぐに使えなくなります。新しいキーは一度だけ表示されます。再発行しますか？')) return;
+  openExtKeyModal();
+  $('ek-modal-title').textContent = 'API キーを再発行';
+  $('ek-issue-form').hidden = true;
+  $('ek-modal-submit').hidden = true;
+  $('ek-issue-err').textContent = '再発行中…';
+  _ekModalState = 'issuing';
+  const operation = _ekActiveOp;
+  try {
+    const result = await Sherpa.api('POST', keyBase + '/' + row.id + '/rotate',
+      { revision: row.revision, client_op_id: _genOpId() }, { timeoutMs: 30000 });
+    if (operation !== _ekActiveOp) return;
+    if (!result?.key) throw new Error('キーを取得できませんでした。');
+    $('ek-issue-err').textContent = '';
+    revealIssuedKey(result);
+  } catch (error) {
+    if (operation !== _ekActiveOp) return;
+    _ekModalState = 'idle';
+    $('ek-issue-err').textContent = error.message +
+      ' すでに交換された可能性があります。一覧を再確認し、有効な場合は再発行してください。';
+    loadExtKeys();
+  }
+}
+
+window.addEventListener('pagehide', () => {
+  _ekActiveOp = ++_ekOpSeq;
+  _ekModalState = 'idle';
+  if (_ekOverlay.classList.contains('open')) closeExtKeyModal();
+});

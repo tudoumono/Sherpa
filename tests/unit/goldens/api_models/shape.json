@@ -21,7 +21,7 @@
  },
  "AdminSettingsView": {
   "mro": ["AdminSettingsView", "BaseModel", "object"],
-  "fields": {"cloud": {"required": true, "alias": null, "factory": false}, "ext_keys": {"required": true, "alias": null, "factory": false}, "openai_endpoint": {"required": true, "alias": null, "factory": false}, "model_catalog": {"required": true, "alias": null, "factory": false}, "arms": {"required": true, "alias": null, "factory": false}, "legacy_backend": {"required": true, "alias": null, "factory": false}, "required_tools": {"required": true, "alias": null, "factory": false}, "rag_llm_render": {"required": true, "alias": null, "factory": false}, "ocr": {"required": true, "alias": null, "factory": false}, "vlm": {"required": true, "alias": null, "factory": false}, "ollama_allowlist": {"required": true, "alias": null, "factory": false}, "webhook_allowlist": {"required": true, "alias": null, "factory": false}, "codex_session_retention_days": {"required": true, "alias": null, "factory": false}, "depth_profile": {"required": true, "alias": null, "factory": false}, "chat_max_turns": {"required": true, "alias": null, "factory": false}, "agentic_budget": {"required": true, "alias": null, "factory": false}, "workspace": {"required": true, "alias": null, "factory": false}, "embed_parallel": {"required": true, "alias": null, "factory": false}, "embed_dim": {"required": true, "alias": null, "factory": false}, "embed_provider": {"required": true, "alias": null, "factory": false}, "embed_request_timeout_s": {"required": true, "alias": null, "factory": false}, "embed_batch_size": {"required": true, "alias": null, "factory": false}, "codex_mode": {"required": true, "alias": null, "factory": false}, "chat_examples": {"required": true, "alias": null, "factory": false}},
+  "fields": {"cloud": {"required": true, "alias": null, "factory": false}, "ext_keys": {"required": true, "alias": null, "factory": false}, "openai_endpoint": {"required": true, "alias": null, "factory": false}, "model_catalog": {"required": true, "alias": null, "factory": false}, "arms": {"required": true, "alias": null, "factory": false}, "legacy_backend": {"required": true, "alias": null, "factory": false}, "required_tools": {"required": true, "alias": null, "factory": false}, "rag_llm_render": {"required": true, "alias": null, "factory": false}, "ocr": {"required": true, "alias": null, "factory": false}, "vlm": {"required": true, "alias": null, "factory": false}, "ollama_allowlist": {"required": true, "alias": null, "factory": false}, "webhook_allowlist": {"required": true, "alias": null, "factory": false}, "codex_session_retention_days": {"required": true, "alias": null, "factory": false}, "depth_profile": {"required": true, "alias": null, "factory": false}, "chat_max_turns": {"required": true, "alias": null, "factory": false}, "agentic_budget": {"required": true, "alias": null, "factory": false}, "workspace": {"required": true, "alias": null, "factory": false}, "embed_parallel": {"required": true, "alias": null, "factory": false}, "embed_dim": {"required": true, "alias": null, "factory": false}, "embed_provider": {"required": true, "alias": null, "factory": false}, "search_embed_timeout_s": {"required": true, "alias": null, "factory": false}, "embed_request_timeout_s": {"required": true, "alias": null, "factory": false}, "embed_batch_size": {"required": true, "alias": null, "factory": false}, "codex_mode": {"required": true, "alias": null, "factory": false}, "chat_examples": {"required": true, "alias": null, "factory": false}},
   "config": {}
  },
  "AdminUsageQualityRunAck": {
@@ -211,17 +211,17 @@
  },
  "ExtKeyCreatedResponse": {
   "mro": ["ExtKeyCreatedResponse", "BaseModel", "object"],
-  "fields": {"ok": {"required": true, "alias": null, "factory": false}, "id": {"required": true, "alias": null, "factory": false}, "key": {"required": true, "alias": null, "factory": false}, "key_prefix": {"required": true, "alias": null, "factory": false}, "label": {"required": true, "alias": null, "factory": false}, "created_at": {"required": true, "alias": null, "factory": false}, "allowed_worlds": {"required": true, "alias": null, "factory": false}, "expires_at": {"required": true, "alias": null, "factory": false}, "daily_quota": {"required": true, "alias": null, "factory": false}, "client_op_id": {"required": true, "alias": null, "factory": false}, "webhook_url": {"required": true, "alias": null, "factory": false}, "webhook_secret": {"required": true, "alias": null, "factory": false}},
+  "fields": {"ok": {"required": true, "alias": null, "factory": false}, "id": {"required": true, "alias": null, "factory": false}, "permissions": {"required": true, "alias": null, "factory": false}, "key": {"required": true, "alias": null, "factory": false}, "key_prefix": {"required": true, "alias": null, "factory": false}, "label": {"required": true, "alias": null, "factory": false}, "created_at": {"required": true, "alias": null, "factory": false}, "allowed_worlds": {"required": true, "alias": null, "factory": false}, "expires_at": {"required": true, "alias": null, "factory": false}, "daily_quota": {"required": true, "alias": null, "factory": false}, "client_op_id": {"required": true, "alias": null, "factory": false}, "webhook_url": {"required": true, "alias": null, "factory": false}, "webhook_secret": {"required": true, "alias": null, "factory": false}},
   "config": {}
  },
  "ExtKeyListItem": {
   "mro": ["ExtKeyListItem", "BaseModel", "object"],
-  "fields": {"id": {"required": true, "alias": null, "factory": false}, "key_prefix": {"required": true, "alias": null, "factory": false}, "label": {"required": true, "alias": null, "factory": false}, "created_by": {"required": true, "alias": null, "factory": false}, "revoked_by": {"required": true, "alias": null, "factory": false}, "allowed_worlds": {"required": true, "alias": null, "factory": false}, "daily_quota": {"required": true, "alias": null, "factory": false}, "owner_uid": {"required": true, "alias": null, "factory": false}, "client_op_id": {"required": true, "alias": null, "factory": false}, "created_at": {"required": true, "alias": null, "factory": false}, "revoked_at": {"required": true, "alias": null, "factory": false}, "last_used_at": {"required": true, "alias": null, "factory": false}, "expires_at": {"required": true, "alias": null, "factory": false}, "call_count": {"required": true, "alias": null, "factory": false}, "webhook": {"required": true, "alias": null, "factory": false}, "webhook_host": {"required": true, "alias": null, "factory": false}},
+  "fields": {"id": {"required": true, "alias": null, "factory": false}, "key_prefix": {"required": true, "alias": null, "factory": false}, "label": {"required": true, "alias": null, "factory": false}, "display_name": {"required": true, "alias": null, "factory": false}, "revision": {"required": true, "alias": null, "factory": false}, "can_rotate": {"required": true, "alias": null, "factory": false}, "permissions": {"required": true, "alias": null, "factory": false}, "created_by": {"required": true, "alias": null, "factory": false}, "revoked_by": {"required": true, "alias": null, "factory": false}, "allowed_worlds": {"required": true, "alias": null, "factory": false}, "daily_quota": {"required": true, "alias": null, "factory": false}, "owner_uid": {"required": true, "alias": null, "factory": false}, "client_op_id": {"required": true, "alias": null, "factory": false}, "created_at": {"required": true, "alias": null, "factory": false}, "revoked_at": {"required": true, "alias": null, "factory": false}, "last_used_at": {"required": true, "alias": null, "factory": false}, "expires_at": {"required": true, "alias": null, "factory": false}, "call_count": {"required": true, "alias": null, "factory": false}, "webhook": {"required": true, "alias": null, "factory": false}, "webhook_host": {"required": true, "alias": null, "factory": false}},
   "config": {}
  },
  "ExtKeyListResponse": {
   "mro": ["ExtKeyListResponse", "BaseModel", "object"],
-  "fields": {"keys": {"required": true, "alias": null, "factory": false}},
+  "fields": {"user_api_keys_permissions": {"required": true, "alias": null, "factory": false}, "keys": {"required": true, "alias": null, "factory": false}},
   "config": {}
  },
  "ExtKeyRecoverResponse": {
@@ -236,7 +236,7 @@
  },
  "ExtKeysAdminInfo": {
   "mro": ["ExtKeysAdminInfo", "BaseModel", "object"],
-  "fields": {"user_api_keys_allowed": {"required": true, "alias": null, "factory": false}, "self_issued_active_count": {"required": true, "alias": null, "factory": false}, "daily_quota_default": {"required": true, "alias": null, "factory": false}, "codex_default_model_provider": {"required": true, "alias": null, "factory": false}},
+  "fields": {"user_api_keys_allowed": {"required": true, "alias": null, "factory": false}, "user_api_keys_permissions": {"required": true, "alias": null, "factory": false}, "self_issued_active_count": {"required": true, "alias": null, "factory": false}, "daily_quota_default": {"required": true, "alias": null, "factory": false}, "codex_default_model_provider": {"required": true, "alias": null, "factory": false}},
   "config": {}
  },
  "ExtKeysDailyQuotaDefaultInfo": {
@@ -399,11 +399,6 @@
   "fields": {"configured": {"required": true, "alias": null, "factory": false}, "effective": {"required": true, "alias": null, "factory": false}},
   "config": {}
  },
- "OllamaUrlChoiceInfo": {
-  "mro": ["OllamaUrlChoiceInfo", "ModelChoiceInfo", "BaseModel", "object"],
-  "fields": {"allowed": {"required": true, "alias": null, "factory": false}, "default": {"required": true, "alias": null, "factory": false}, "legacy": {"required": true, "alias": null, "factory": false}},
-  "config": {}
- },
  "OpenaiEndpointConfigured": {
   "mro": ["OpenaiEndpointConfigured", "BaseModel", "object"],
   "fields": {"kind": {"required": true, "alias": null, "factory": false}, "base_url": {"required": true, "alias": null, "factory": false}, "auth_header": {"required": true, "alias": null, "factory": false}, "api_version": {"required": true, "alias": null, "factory": false}},
@@ -451,7 +446,7 @@
  },
  "SettingsResponse": {
   "mro": ["SettingsResponse", "BaseModel", "object"],
-  "fields": {"agent": {"required": true, "alias": null, "factory": false}, "web_search_available": {"required": true, "alias": null, "factory": false}, "openai_key_set": {"required": true, "alias": null, "factory": false}, "openai_endpoint_kind": {"required": true, "alias": null, "factory": false}, "openai_base_url_host": {"required": true, "alias": null, "factory": false}, "ollama_url": {"required": true, "alias": null, "factory": false}, "codex_model_provider": {"required": true, "alias": null, "factory": false}, "construct_id": {"required": true, "alias": null, "factory": false}, "constructs_available": {"required": true, "alias": null, "factory": false}, "cloud_provider": {"required": true, "alias": null, "factory": false}, "personal_api_keys_allowed": {"required": true, "alias": null, "factory": false}, "user_api_keys_allowed": {"required": true, "alias": null, "factory": false}, "user_api_keys_daily_quota_default": {"required": true, "alias": null, "factory": false}, "ollama_url_choice": {"required": true, "alias": null, "factory": false}, "chat_examples": {"required": true, "alias": null, "factory": false}},
+  "fields": {"agent": {"required": true, "alias": null, "factory": false}, "web_search_available": {"required": true, "alias": null, "factory": false}, "openai_key_set": {"required": true, "alias": null, "factory": false}, "openai_endpoint_kind": {"required": true, "alias": null, "factory": false}, "openai_base_url_host": {"required": true, "alias": null, "factory": false}, "ollama_url": {"required": true, "alias": null, "factory": false}, "codex_model_provider": {"required": true, "alias": null, "factory": false}, "construct_id": {"required": true, "alias": null, "factory": false}, "constructs_available": {"required": true, "alias": null, "factory": false}, "cloud_provider": {"required": true, "alias": null, "factory": false}, "personal_api_keys_allowed": {"required": true, "alias": null, "factory": false}, "user_api_keys_allowed": {"required": true, "alias": null, "factory": false}, "user_api_keys_daily_quota_default": {"required": true, "alias": null, "factory": false}, "chat_examples": {"required": true, "alias": null, "factory": false}},
   "config": {}
  },
  "SettingsTestResponse": {
@@ -716,7 +711,7 @@
  },
  "WorkspaceFileRow": {
   "mro": ["WorkspaceFileRow", "BaseModel", "object"],
-  "fields": {"id": {"required": true, "alias": null, "factory": false}, "rel_path": {"required": true, "alias": null, "factory": false}, "size_bytes": {"required": true, "alias": null, "factory": false}, "created_at": {"required": true, "alias": null, "factory": false}, "expires_at": {"required": true, "alias": null, "factory": false}},
+  "fields": {"id": {"required": true, "alias": null, "factory": false}, "rel_path": {"required": true, "alias": null, "factory": false}, "size_bytes": {"required": true, "alias": null, "factory": false}, "origin": {"required": false, "alias": null, "factory": false, "default": "None"}, "created_at": {"required": true, "alias": null, "factory": false}, "expires_at": {"required": true, "alias": null, "factory": false}},
   "config": {}
  },
  "WorkspaceFileUploadResponse": {
@@ -727,11 +722,6 @@
  "WorkspaceFilesListResponse": {
   "mro": ["WorkspaceFilesListResponse", "BaseModel", "object"],
   "fields": {"files": {"required": true, "alias": null, "factory": false}},
-  "config": {}
- },
- "WorkspaceSearchResponse": {
-  "mro": ["WorkspaceSearchResponse", "BaseModel", "object"],
-  "fields": {"query": {"required": true, "alias": null, "factory": false}, "source": {"required": true, "alias": null, "factory": false}, "hits": {"required": true, "alias": null, "factory": false}, "unsearched": {"required": false, "alias": null, "factory": false, "default": "[]"}},
   "config": {}
  },
  "WorldDiffResponse": {

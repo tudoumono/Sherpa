@@ -88,6 +88,8 @@ def test_accept_vs_decline_classification_agrees_across_grep_agentic_es(monkeypa
     captured: dict = {}
 
     def fake_req(method, path, body=None, **kw):
+        if path.startswith("/_cat/indices/"):
+            return []
         if isinstance(path, str) and "_bulk" in path:
             captured["bulk"] = body
         return {}

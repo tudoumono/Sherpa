@@ -1,0 +1,274 @@
+"""管理画面の調査・CSV・回答履歴を実際の DB で確認する。"""
+import csv
+import io
+import json
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from sherpa import ops_assistant, store
+from sherpa.api import app
+from sherpa.routers import ops_investigations as inv
+
+
+def login(factory, role):
+    uid = factory("secure"+uuid4().hex[:12], "Fiction!2040", role=role)
+    client = TestClient(app)
+    assert client.post("/auth/login", json={"username":uid,"password":"Fiction!2040"}).status_code == 200
+    return client, uid
+
+
+def test_no_access(user_factory):
+    c, _ = login(user_factory, "user")
+    for path in ["answers", "investigations", "investigations/1", "ops/resources", "ops/checks", "ai"]:
+        assert c.get("/admin/"+path).status_code == 403, path
+    assert c.post("/admin/investigations",json={"question":"test","target":"x"*64}).status_code == 403
+
+
+def test_sharing_and_scope(user_factory,monkeypatch):
+    c, uid = login(user_factory,"admin")
+    peer, other = login(user_factory,"admin")
+    target = {"target":"d"*64,"host":"example.invalid","kind":"ollama","model":"demo"}
+    monkeypatch.setattr(inv,"_config",lambda: ({},target))
+    calls = []
+    def fake(_settings,_target,payload):
+        calls.append(payload)
+        return {"answer":"結果","checks":["worker.ocr","not.allowed"]}
+    monkeypatch.setattr(ops_assistant,"ask",fake)
+    base="/admin/investigations"
+    request={"question":"調査"+uid,"target":target["target"]}
+    r=c.post(base,json=request)
+    assert r.status_code==200,r.text
+    path=base+"/"+str(r.json()["id"])
+    first=peer.get(path).json()
+    assert first["creator"]==uid and first["turns"][1]["checks"]==["worker.ocr"]
+    assert peer.get(base,params={"q":uid,"participant":uid}).json()["items"][0]["id"]==first["id"]
+    assert peer.get(base,params={"q":uid.upper()}).json()["items"][0]["excerpt"]=="調査"+uid
+    assert peer.patch(path,json={"title":"変更","revision":1}).status_code==200
+    body={**request,"investigation":first["id"],"revision":1}
+    assert c.post(base,json=body).status_code==409
+    body["revision"]=2
+    assert c.post(base,json={**body,"target":"y"*64}).status_code==409
+    assert c.post(base,json={**body,"checks":["api.unknown"]}).status_code==422
+    assert len(calls)==1
+    monkeypatch.setattr(inv.ops_checks,"run_checks",lambda *args:{"run_id":"op1","results":[{"id":"worker.ocr","status":"ok"}]})
+    r=c.post(base,json={**body,"checks":["worker.ocr"]})
+    assert r.status_code==200,r.text
+    assert calls[-1]["check_result"]["run_id"]=="op1"
+    assert set(peer.get(path).json()["participants"])=={uid,other}
+
+
+def test_answers_excludes_personal(user_factory):
+    c, uid=login(user_factory,"admin")
+    for personal in (True,False):
+        conv=store.create_conversation(user_id=uid,world="v1")
+        store.add_message(conv["id"],"user","private" if personal else "public",personal=personal)
+        store.add_message(conv["id"],"assistant","結果",lens="qa",personal=personal,
+                          answer={"lens":"qa","headline":"結果","sources":[],"usage":{"provider":"openai"}})
+    url="/admin/answers?user="+uid
+    result=c.get(url)
+    assert result.status_code==200,result.text
+    assert [r["question"] for r in result.json()["items"]]==["public"]
+    for kind in ("csv","jsonl"):
+        r=c.get(url+"&fmt="+kind)
+        assert r.status_code==200 and "public" in r.text and "private" not in r.text
+    assert c.get(url+"&query=private").json()["items"]==[]
+    assert c.get(url+"&sort=bad").status_code==422
+    assert inv._usage({"user":uid})["amount"] is None
+
+
+def test_csv_changes_only_selected(user_factory):
+    c,_=login(user_factory,"admin")
+    one=user_factory("user"+uuid4().hex[:12],"Fiction!2040")
+    two=user_factory("user"+uuid4().hex[:12],"Fiction!2040")
+    data=f"uid,display_name,email,role,password\n{one},First,,user,\n{two},Second,,user,\n"
+    files={"file":("users.csv",data.encode(),"text/csv")}
+    url="/admin/users/import"
+    res=c.post(url,files=files,data={"mode":"preview"})
+    assert res.status_code==200,res.text
+    form={"revision":res.json()["revision"],"mode":"apply","selected":one}
+    r=c.post(url,files=files,data=form)
+    assert r.status_code==200,r.text
+    assert store.get_user_by_uid(one)["display_name"]=="First"
+    assert store.get_user_by_uid(two)["display_name"]==two
+    assert c.post(url,files=files,data=form).status_code==422
+
+
+def test_answer_incidents_exclude_stops_private_and_deleted_and_show_only_tool_counts(user_factory):
+    c, uid = login(user_factory, "admin")
+    ids = {}
+    for case in ("error", "stop", "stopped_old", "private", "deleted", "recovered"):
+        conv = store.create_conversation(user_id=uid, world="v1")
+        store.add_message(conv["id"], "user", case, personal=case == "private")
+        answer = {
+            "stop_kind": {"stop": "stopped_by_user", "recovered": "completed"}.get(case, "timeout"),
+            "completion": {"stopped_old": "stopped", "recovered": "complete"}.get(case, "failed"),
+            "usage": {"provider": "openai", "model": "sample"},
+            "call_stats": {"v": 1, "opened": 1, "tools": [
+                {"tool": "es_search", "calls": 1, "found": 3, "errors": 0, "arguments": "hidden-query"},
+                {"tool": "read_doc", "calls": 1, "errors": 1}]},
+            "activity": {"v": 1, "agents": [{"role": "parent", "tools": {
+                "view_image": {"calls": 2}, "hidden-tool-name": {"calls": 1}}}]},
+        }
+        ids[case] = store.add_message(conv["id"], "assistant", "回答", lens="qa", answer=answer)["id"]
+        if case == "deleted":
+            assert store.delete_conversation(conv["id"], user_id=uid)
+    conv = store.create_conversation(user_id=uid, world="v1")
+    question = store.add_message(conv["id"], "user", "停止した質問")
+    store.audit(uid, "chat.turn", "conversation", f"conv:{conv['id']}",
+                detail={"message_id_user": question["id"], "message_id_assistant": None, "stopped": True, "personal": False})
+    stop_url = "/admin/answers?state=stopped_by_user&user=" + uid
+    stopped = c.get(stop_url).json()
+    assert {r["message_id"] for r in stopped["items"]} == {ids["stop"], ids["stopped_old"]}
+    assert [r["question"] for r in stopped["unsaved"]] == ["停止した質問"]
+    csv_rows = csv.DictReader(io.StringIO(c.get(stop_url + "&fmt=csv").content.decode("utf-8-sig")))
+    jsonl_rows = [json.loads(line) for line in c.get(stop_url + "&fmt=jsonl").text.splitlines()]
+    for exported in (stopped["items"], csv_rows, jsonl_rows):
+        assert {int(r["message_id"]): r["stop_kind"] for r in exported} == {
+            ids["stop"]: "stopped_by_user", ids["stopped_old"]: "stopped_by_user"}
+    url = "/admin/answers?state=errors&user=" + uid
+    result = c.get(url)
+    assert result.status_code == 200, result.text
+    rows = result.json()["items"]
+    assert [row["message_id"] for row in rows] == [ids["error"]]
+    assert "answer" not in rows[0] and "question" not in rows[0]
+    detail = c.get(url + "&query=A-" + str(ids["error"]))
+    assert detail.status_code == 200, detail.text
+    assert "hidden-query" not in detail.text and "hidden-tool-name" not in detail.text
+    item = detail.json()["items"][0]
+    tools = {t["tool"]: t for t in item["tools"]}
+    assert item["opened_docs_count"] == 1 and tools["es_search"]["found"] == 3
+    assert tools["read_doc"]["errors"] == 1
+    assert tools["view_image"]["calls"] == 2 and tools["view_image"]["errors"] is None
+    assert c.get(url + "&query=A-" + str(ids["private"])).json()["items"] == []
+
+
+def test_usage_retains_unknown_inputs(user_factory):
+    _, uid = login(user_factory, "admin")
+    conv = store.create_conversation(user_id=uid, world="v1")
+    for count in (7, None):
+        store.add_message(conv["id"], "user", "確認")
+        store.add_message(conv["id"], "assistant", "結果", lens="qa",
+                          answer={"lens": "qa", "headline": "結果", "sources": [],
+                                  "usage": None if count is None else {"provider": "openai", "model": "sample",
+                                            "input_tokens": count, "output_tokens": 2}})
+    rows = [r for r in inv._usage({"user": uid})["rows"] if r["kind"] == "chat"]
+    assert sum(r["calls"] for r in rows) == 2
+    assert sum(r["incomplete_rows"] for r in rows) == 1
+    assert sum(r["inputs"] for r in rows if r["inputs"] is not None) == 7
+
+
+def test_notification_stale_allowlist_does_not_restore_revoked_host(user_factory):
+    import json
+    client, _ = login(user_factory, "admin")
+    peer, _ = login(user_factory, "admin")
+    api = "/admin/settings"
+    original = client.get(api).json()["webhook_allowlist"]["configured"]
+    before = ["notify.example.test:443"]
+    try:
+        assert client.put(api, json={"webhook_allowlist": before}).status_code == 200
+        headers = {"X-Slouch-Webhook-Before": json.dumps(before)}
+        assert peer.put(api, json={"webhook_allowlist": None}, headers=headers).status_code == 200
+        stale = client.put(api, json={"webhook_allowlist": before+["new.example.test:443"]}, headers=headers)
+        assert stale.status_code == 409
+        assert not client.get(api).json()["webhook_allowlist"]["effective"]
+    finally:
+        client.put(api, json={"webhook_allowlist": original})
+
+
+def test_embedding_lookup_counts_failed_attempts_without_inventing_usage(user_factory):
+    from sherpa import metering
+    _, uid = login(user_factory, "admin")
+    run = int(uuid4().hex[:12], 16)
+    first = uuid4().hex
+    for token, measured in [(first, {"input_tokens": 19}), (uuid4().hex, None)]:
+        metering.record("embed", "openai", "sample", measured, user_id=uid, calls=2,
+                        meta={"ingest_run_id": run, "embedding_id": token, "completed": False})
+    subset = inv._read({"read": "embedding", "embedding_id": first})
+    assert subset["totals"] == {"matched": 1, "measured_input": 19, "unmeasured": 0}
+    assert subset["events"][0]["completed"] is False
+    assert subset["events"][0]["attempts"] == 2
+    combined = inv._read({"read": "embedding", "id": run})
+    assert combined["totals"] == {"matched": 2, "measured_input": 19, "unmeasured": 1}
+    assert inv._read({"read": "embedding", "embedding_id": uuid4().hex})["totals"] is None
+
+
+def test_published_method_visibility_and_worker_recheck(user_factory):
+    import pytest
+    from fastapi import HTTPException
+
+    from sherpa import chat_methods
+    admin, _ = login(user_factory, "admin")
+    member, uid = login(user_factory, "user")
+    previous = store.get_system_settings().get("ai_registry")
+    addr = "http://localhost:11439"
+    profiles = [{"name": "sample", "chat": True, "label": "標準", "audience": "all"},
+                {"name": "restricted", "chat": True, "label": "管理用", "audience": "admin"}]
+    try:
+        store.set_system_settings("admin", {"ai_registry": {addr: {"name": "検証用", "models": profiles}}})
+        assert len(admin.get("/chat/methods").json()) == 2
+        response = member.get("/chat/methods")
+        assert response.status_code == 200 and "restricted" not in response.text and addr not in response.text
+        option, = response.json()
+        selected, current = chat_methods.for_worker(uid, option["id"], False)
+        assert selected["ollama_url"] == addr
+        assert current["model_catalog"]["ollama"]["codex"]["default"] == "sample"
+        profiles[0]["audience"] = "admin"
+        store.set_system_settings("admin", {"ai_registry": {addr: {"name": "検証用", "models": profiles}}})
+        with pytest.raises(HTTPException) as exc:
+            chat_methods.for_worker(uid, option["id"], False)
+        assert exc.value.status_code in (403, 409)
+        assert member.get("/chat/methods").json() == []
+    finally:
+        store.set_system_settings("admin", {"ai_registry": previous})
+
+
+def test_chat_assignment_swap_is_atomic_and_scoped_to_interactive_chat(user_factory):
+    from sherpa import ai_targets, chat_methods
+    from sherpa.routers.extras import ai_registry, method_assignments
+
+    admin, uid = login(user_factory, "admin")
+    member, _ = login(user_factory, "user")
+    original = store.get_system_settings()
+    external = ai_targets.codex_target(store.get_system_run_settings(), original)
+    saved = {key: original.get(key) for key in ("ai_registry", chat_methods.DEFAULT_KEY)}
+    a, b = "http://localhost:11437", "http://localhost:11438"
+    try:
+        state = admin.get("/admin/ai").json()
+        connections = state["connections"]
+        for addr, label in ((a, "標準"), (b, "任意の名前")):
+            connections[addr] = {"name": label, "models": [
+                {"name": "sample", "label": label, "description": label+"の説明", "chat": True, "audience": "all"}]}
+        payload = {"connections": connections, "revision": state["revision"], "chat_default": [a, "sample"]}
+        assert admin.put("/admin/ai", json=payload).status_code == 422
+        payload["approved"] = True
+        assert member.put("/admin/ai", json=payload).status_code == 403
+        assert admin.put("/admin/ai", json=payload).status_code == 200
+        assert admin.put("/admin/ai", json=payload).status_code == 409
+        old = chat_methods.default_token(store.get_system_settings(), {})
+        method_assignments.record(store.get_system_settings(), a, ai_registry.Model(name="sample", chat=True),
+                                  ["codex.codex"], {"results": [{"id":"codex.codex","status":"ok"}], "run_id":"example"}, uid)
+        state = admin.get("/admin/ai").json()
+        assert state["chat_default"] == [a, "sample"] and state["checks"][a]["sample"] == "ok"
+        payload.update(revision=state["revision"], chat_default=[b, "sample"])
+        left, right = (connections[k]["models"][0] for k in (a, b))
+        for key in ("label", "description"):
+            left[key], right[key] = right[key], left[key]
+        right["audience"] = "admin"
+        assert admin.put("/admin/ai", json=payload).status_code == 409
+        right["audience"] = "all"
+        assert admin.put("/admin/ai", json=payload).status_code == 200
+        system = store.get_system_settings()
+        new = chat_methods.default_token(system, {})
+        assert new and old and old != new
+        assert chat_methods.resolve(system, {}, "user", new, False)[0]["ollama_url"] == b
+        assert chat_methods.default_token(system, {"codex_model_provider": "openai"}) is None
+        assert chat_methods.default_token(system, {"ollama_url": a}) is None
+        assert ai_targets.codex_target(store.get_system_run_settings(), system) == external
+        assert admin.get("/admin/ai").json()["embed"] == state["embed"]
+        assert all(system.get(k) == original.get(k) for k in ("model_catalog", "ollama_url", "ollama_embed_url"))
+        public = member.get("/chat/methods").json()
+        assert [(m["label"], m["description"]) for m in public if m["default"]] == [("標準", "標準の説明")]
+        assert old not in str(public)
+    finally:
+        store.set_system_settings(uid, saved)

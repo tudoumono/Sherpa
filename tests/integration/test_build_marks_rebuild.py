@@ -14,6 +14,7 @@ from _world_setup import driver
 
 from sherpa import build_marks, store, worlds
 from sherpa.ingest import background
+from sherpa.publication import state as publication_state
 from sherpa.store import db, name_ledger, replace_rows
 
 W = "test_build_marks_rebuild"
@@ -78,6 +79,7 @@ def world():
             worlds.delete(W)
         except Exception:
             pass
+        publication_state.clear(W)
         store.delete_world_row(W)
         build_marks.save_world("test", W, {})
         drv = driver()

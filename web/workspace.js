@@ -1,7 +1,6 @@
 // 個人ワークスペース（マイワークスペース）画面。
 // 設計: docs/design/users.md「個人の作業領域（workspace）」
 // セキュリティ: サーバから受け取った全ての文字列は esc() を通す。インラインハンドラなし。
-// 不変条件: このページの検索ヒットは「個人ファイル内ヒット」。共有 KB の引用ではない。
 'use strict';
 
 const $ = Sherpa.$, esc = Sherpa.esc, api = Sherpa.api, getJSON = Sherpa.getJSON, fmtDateTime = Sherpa.fmtDateTime;
@@ -28,32 +27,20 @@ function fmtDate(s) {
 
 async function loadFiles() {
   const el = $('file-list');
-  const cnt = $('file-count');
+  entries = [];
+  $("file-count").textContent = "";
   if (!el) return;
   el.setAttribute('aria-busy', 'true');
   el.innerHTML = '<div class="loading" role="status" style="padding:16px 20px"><span class="spinner spinner-sm"></span><span>個人ワークスペースを読み込んでいます...</span></div>';
   try {
     const data = await getJSON('/workspace/files');
-    const files = data.files || [];
-    if (cnt) cnt.textContent = `(${files.length} 件)`;
-    if (!files.length) {
-      el.innerHTML = '<div class="muted" style="padding:16px 20px;text-align:center">ファイルがありません</div>';
-      return;
-    }
-    // data-* 属性に ID を持たせて委譲クリックで削除（インラインハンドラなし）。
-    const rows = files.map((f) =>
-      `<tr>
-        <td style="font-family:var(--font-code,monospace);font-size:var(--text-small)">${esc(f.rel_path)}</td>
-        <td style="text-align:right;white-space:nowrap;color:var(--ink-3)">${esc(fmtSize(f.size_bytes))}</td>
-        <td style="color:var(--ink-3);white-space:nowrap">${esc(fmtDate(f.created_at))}</td>
-        <td style="color:var(--ink-3);white-space:nowrap">${esc(fmtDate(f.expires_at) || '—')}</td>
-        <td><button class="del-btn" data-fileid="${esc(String(f.id))}" data-name="${esc(f.rel_path)}">削除</button></td>
-      </tr>`
-    ).join('');
-    el.innerHTML = `<table class="file-table"><thead><tr>
-      <th>ファイル名</th><th style="text-align:right">サイズ</th>
-      <th>アップロード日時</th><th>有効期限</th><th></th>
-    </tr></thead><tbody>${rows}</tbody></table>`;
+    entries = (data.files || []).map(f => ({
+      id: Number(f.id), name: f.rel_path, size: f.size_bytes,
+      origin: f.origin === 'ai' ? 'AIが作成' : f.origin === 'upload' ? 'アップロード' : '不明',
+      created: Date.parse(f.created_at), expires: f.expires_at ? Date.parse(f.expires_at) : Infinity,
+      url: '/workspace/files/' + Number(f.id) + '/download',
+    }));
+    renderFiles();
   } catch (e) {
     el.innerHTML = `<div class="muted" style="color:var(--danger);padding:12px 20px">読み込みエラー: ${esc(e.message)}。ページを再読み込みするか、ログイン状態を確認してください。</div>`;
   } finally {
@@ -120,6 +107,7 @@ async function handleFiles(fileList) {
     const r = await uploadFile(f);
     if (r) ok++; else ng++;
   }
+  if (ok) $('filter').value = '';
   toast(`${ok} 件アップロード${ng ? ` / ${ng} 件エラー` : ''}`);
   loadFiles();
 }
@@ -140,55 +128,46 @@ function initUpload() {
   });
 }
 
-// ===== 個人 grep 検索 =====
-// 不変条件: /workspace/search の結果は個人ファイル内ヒットのみ。共有 KB とは無関係。
-
-async function doSearch() {
-  const q = ($('search-q') || { value: '' }).value.trim();
-  const res = $('search-results');
-  if (!q || !res) return;
-  res.setAttribute('aria-busy', 'true');
-  res.innerHTML = '<div class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>個人ファイルを検索しています...</span></div>';
-  try {
-    const params = new URLSearchParams({ q });
-    const data = await getJSON(`/workspace/search?${params}`);
-    const hits = data.hits || [];
-    const unsearched = data.unsearched || [];
-    const gap = unsearched.length
-      ? `<div style="color:var(--danger);font-size:var(--text-small);padding:8px 0">読み取れなかったファイルが ${esc(String(unsearched.length))} 件あり、検索できていません: ${esc(unsearched.join('、'))}</div>`
-      : '';
-    if (!hits.length) {
-      res.innerHTML = unsearched.length
-        ? `<div class="muted" style="padding:8px 0">検索できたファイルに一致はありません</div>${gap}`
-        : '<div class="muted" style="padding:8px 0">一致なし</div>';
-      return;
-    }
-    // 個人ファイル内ヒットバッジ付きで表示。
-    const badge = '<span class="personal-badge" style="margin-right:6px">個人ファイル内ヒット</span>';
-    res.innerHTML = `<div style="font-size:var(--text-small);color:var(--ink-3);margin-bottom:8px">${badge}${esc(String(hits.length))} 件</div>${gap}`
-      + hits.map((h) =>
-        `<div class="hit-card">
-          <div class="hit-meta">${esc(h.rel_path)} — ${h.where ? esc(h.where) : esc(String(h.line)) + ' 行目'}</div>
-          <pre>${esc(h.text)}</pre>
-        </div>`
-      ).join('');
-  } catch (e) {
-    res.innerHTML = `<div class="muted" style="color:var(--danger)">検索エラー: ${esc(e.message)}。検索語とログイン状態を確認してください。</div>`;
-  } finally {
-    res.setAttribute('aria-busy', 'false');
-  }
+let entries = [];
+const columns = {name:'ファイル名', origin:'作成元', size:'サイズ', created:'登録日時', expires:'有効期限'};
+const collator = new Intl.Collator('ja', {numeric:true, sensitivity:'accent'});
+const normalize = value => value.normalize('NFKC').toLowerCase();
+let order = 'created', direction = -1;
+function renderFiles() {
+  const query = normalize($('filter').value.trim());
+  const rows = entries.filter(f => normalize(f.name).includes(query));
+  rows.sort((a,b) => {
+    const cmp = typeof a[order] === 'number' ? a[order]-b[order] : collator.compare(a[order],b[order]);
+    return direction*cmp || b.created-a.created || b.id-a.id;
+  });
+  $('file-count').textContent = query ? rows.length + ' / ' + entries.length + ' 件' : entries.length + ' 件';
+  const headers = Object.entries(columns).map(([key,label]) => {
+    const active = order === key;
+    const attr = active ? ' aria-sort="' + (direction===1?'ascending':'descending') + '"' : '';
+    const icon = active ? (direction===1?'↑':'↓') : '↕';
+    return '<th scope="col"'+attr+'><button data-sort="'+key+'">'+label+' <span aria-hidden="true">'+icon+'</span></button></th>';
+  }).join('');
+  const cells = rows.map(f => {
+    const name = esc(f.name);
+    return '<tr><td>'+name+'</td><td><span class="origin'+(f.origin==='AIが作成'?' ai':'')+'">'+f.origin+'</span></td>'+
+      '<td>'+fmtSize(f.size)+'</td><td>'+fmtDate(new Date(f.created).toISOString())+'</td><td>'+(f.expires === Infinity ? '—' : fmtDate(new Date(f.expires).toISOString()))+'</td>'+
+      '<td><a href="'+f.url+'" download="'+name+'" aria-label="'+name+' をダウンロード">ダウンロード</a>'+
+      '<button class="del-btn" data-fileid="'+f.id+'" data-name="'+name+'" aria-label="'+name+' を削除">削除</button></td></tr>';
+  }).join('');
+  $('file-list').innerHTML = '<table class="file-table"><thead><tr>'+headers+'<th scope="col">操作</th></tr></thead><tbody>'+cells+'</tbody></table>'+
+    (rows.length ? '' : '<div class="empty-files">'+(query?'一致するファイルがありません。':'ファイルがありません。')+'</div>');
 }
-
-function initSearch() {
-  const btn = $('search-btn');
-  const inp = $('search-q');
-  if (btn) btn.addEventListener('click', doSearch);
-  if (inp) inp.addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') doSearch(); });
-}
-
-// ===== 初期化 =====
-document.addEventListener('DOMContentLoaded', () => {
-  initUpload();
-  initSearch();
-  loadFiles();
+$('filter').addEventListener('input',renderFiles);
+$('file-list').addEventListener('click', event => {
+  const button = event.target.closest('[data-sort]');
+  if (!button) return;
+  const key = button.dataset.sort;
+  direction = key===order ? -direction : 1;
+  order = key;
+  renderFiles();
+  $('file-list').querySelector('[aria-sort] button').focus({preventScroll:true});
 });
+
+$('refresh-files').addEventListener('click', loadFiles);
+initUpload();
+loadFiles();

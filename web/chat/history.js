@@ -5,7 +5,7 @@
 
 import { S } from './state.js';
 import {
-  welcome, appendUser, appendAssistantRaw, appendAnswer, attachTraceButton, renderTurnStack,
+  welcome, appendUser, appendAssistantRaw, appendAnswer, renderTurnStack,
 } from './render.js';
 import {
   setSendButtonStopping, startFlow, subscribeTurn, resetFlow, _questionAnswerState, appendRestoredQuestion,
@@ -82,6 +82,7 @@ function _ownConvHTML(c) {
 // 失敗時は今の一覧を残し、まだ何も描いていないときだけ読み込み失敗の案内を出す。
 let _convListGen = 0, _convListShown = 0;
 export async function loadConversations() {
+  if (new URLSearchParams(location.search).has('candidate')) return;
   const myGen = ++_convListGen;
   let list = null;
   try { list = await getJSON('/conversations'); } catch (e) { /* 下で扱う */ }
@@ -173,7 +174,9 @@ export function syncConvParam(cid) {
     if (url.href !== location.href) history.replaceState(history.state, '', url);
   } catch (_) { /* アドレス欄の更新は補助 */ }
 }
+let openGeneration = 0;
 export function newConversation() {
+  openGeneration++;
   unsubscribeTurn();
   S.cid = null; $('conv-title').textContent = '新しい会話';
   syncConvParam(null);
@@ -215,7 +218,15 @@ export async function forkConversation(wid) {
 }
 export async function openConversation(cid) {
   // 取得が成功してから購読を解除する（失敗時は今の画面に留まる）
-  const data = await getJSON(`/conversations/${cid}`);
+  const generation = ++openGeneration;
+  let data;
+  try {
+    data = await getJSON(`/conversations/${cid}`);
+  } catch (err) {
+    if (generation !== openGeneration) return false;
+    throw err;
+  }
+  if (generation !== openGeneration) return false;
   unsubscribeTurn();
   S.cid = cid; $('conv-title').textContent = data.conversation.title || '会話';
   syncConvParam(cid);
@@ -230,6 +241,7 @@ export async function openConversation(cid) {
   data.messages.forEach((m, mi) => {
     if (m.role === 'user') {
       appendUser(m.content);
+      if (m.id != null) $('messages').lastElementChild.dataset.questionId = m.id;
       turns.push({ question: m.content, time: m.created_at, trace: null });
       return;
     }
@@ -250,7 +262,7 @@ export async function openConversation(cid) {
     turn.traceVersion = (m.answer && m.answer.trace_version === 2) ? 2 : 1;
     // 終了理由の導出に answer.data.evidence_packet が要るため answer も渡す
     turn.answer = m.answer;
-    if (el && turn.trace) attachTraceButton(el, `fturn-${turns.length - 1}`);
+
   });
   applyConversationScope(data.messages);   // 最後の回答の範囲/調べ方/資料中心をヘッダ/選択に反映
   applyInquiryOpenDefault(data.messages.length === 0);
@@ -261,6 +273,7 @@ export async function openConversation(cid) {
   if (!isReceivedShare && turns.length) renderTurnStack(turns);
   loadConversations();
   if (!isReceivedShare) resumeRunningTurn(cid, turns);   // 実行中ターンがあれば再購読
+  return true;
 }
 
 // 会話を開いたとき実行中ターンがあれば、末尾の質問をライブ状態にして cursor=0 から再購読する。

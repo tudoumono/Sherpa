@@ -30,10 +30,10 @@ def _no_env(monkeypatch):
 
 def test_openai_wins_when_key_resolves(monkeypatch):
     _no_env(monkeypatch)
-    monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {"personal_api_keys_allowed": True})
+    monkeypatch.setattr("sherpa.store.get_system_settings", lambda: {"openai_api_key": "sk-x"})
     calls = []
     openai, ollama = _factories(calls)
-    cfg = llm.select_provider({"openai_api_key": "sk-x", "ollama_url": "http://x"}, openai=openai, ollama=ollama)
+    cfg = llm.select_provider({ "ollama_url": "http://x"}, openai=openai, ollama=ollama)
     assert cfg == {"provider": "openai", "key": "sk-x"} and calls == [("openai", "sk-x")]
 
 

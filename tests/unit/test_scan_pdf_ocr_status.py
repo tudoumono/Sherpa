@@ -14,6 +14,7 @@ import pytest
 from sherpa import corpus_docs, store, text_encoding, worlds; from sherpa.es import freshness
 from sherpa.ingest import evidence_ir, ocr_engine, ocr_text, scan_pdf_ocr_status, world_neo4j; from sherpa.ingest.runs import full_run, change_sync, failed_list
 from sherpa.store import ocr_documents, ocr_jobs
+from tests._ingest_stubs import sync_offline as _sync
 from tests._replace_row import use_offline_rows
 
 
@@ -242,6 +243,6 @@ def test_unchanged_sync_settles_the_world(monkeypatch, tmp_path):
     monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: False)
     monkeypatch.setattr(full_run, "run", lambda *a, **kw: pytest.fail("全件 run は走らない"))
     monkeypatch.setattr(scan_pdf_ocr_status, "settle", lambda world: calls.append(world))
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert res["status"] == "unchanged" and calls == ["w"]
 

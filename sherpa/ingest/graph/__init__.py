@@ -16,6 +16,6 @@ from .mention import (
 )
 from .mention_index import doc_mentions, mention_capture
 from .paths import resolve_path, valid_rel_parts
-from .periods_select import PeriodSelect, distance_of, scoped, stamp_with
+from .periods_select import PeriodSelect, distance_of, project_boundaries, scoped, stamp_with
 from .select import resolve_nearest, resolve_path_suffix, top_folder, tree_distance, type_candidates
 from .state import document_cid, make_cid, make_node

@@ -30,7 +30,6 @@ function _syncWebSearchEligibility() {
 function setBrainBadge(c) {
   if (!c) return;
   _agent = c.agent || _agent;
-  _syncWebSearchEligibility();
   $('brain-label').textContent = c.label || '…';
   $('brain-model').textContent = (c.model && c.model !== '—') ? '· ' + c.model : '';
 }
@@ -65,11 +64,10 @@ function renderBrainMenu() {
     ? `<div class="bm-model">${note}</div>`
     : '';
   $('brainmenu').innerHTML = '<div class="bm-h">利用するAI・実行環境</div>'
-    + '<div class="bm-note">ここでの変更は個人設定（既定）として保存され、以後の会話にも適用されます</div>'
+    + '<div class="bm-note">ここでの変更は以後の会話にも適用されます</div>'
     + PROVIDERS.map((p) => `<button class="brainitem${p.id === _constructId ? ' on' : ''}" data-exec="${esc(p.id)}">`
       + `<b>${esc(p.label)}</b><small>${esc(p.hint)}</small></button>`).join('')
-    + modelBlock
-    + '<button class="brainitem cfg" data-cfg="1">⚙ APIキー等の詳細設定</button>';
+    + modelBlock;
 }
 async function setConstruct(id) {
   const c = PROVIDERS.find((p) => p.id === id);
@@ -97,7 +95,6 @@ $('brainbadge').addEventListener('click', async (e) => {
 });
 $('brainmenu').addEventListener('click', (e) => {
   e.stopPropagation();   // 外側クリックの閉じる判定を発火させない
-  const cfg = e.target.closest('[data-cfg]'); if (cfg) { window.location.href = 'settings.html'; return; }
   const it = e.target.closest('[data-exec]'); if (!it) return;
   setConstruct(it.dataset.exec); renderBrainMenu();
 });
@@ -197,7 +194,9 @@ function _answerLines(ans, md, shared) {
     (md ? '_範囲: ' : '範囲: ') + _scopeText(ans) + (md ? '_' : '')];
   // 注記・完了状態は本文の前に書き出す（画面と同じ並び）。旧形式の行は headline が本文になり、注記は無い。
   const how = howText(ans);
-  if (how) L.push((md ? '**調べ方:** ' : '調べ方: ') + how);
+  if (how) L.push((md ? '**やりたいこと:** ' : 'やりたいこと: ') + how);
+  if (ans.method?.model) L.push((md ? '**調べ方:** ' : '調べ方: ') +
+    [ans.method.label, ans.method.provider, ans.method.model].filter(Boolean).join(' ・ '));
   const state = COMPLETION_TEXT[ans.completion];
   if (state) L.push((md ? '**状態:** ' : '状態: ') + state);
   const notices = answerNotices(ans);
@@ -300,10 +299,10 @@ function _download(name, content, mime) {
   Sherpa.downloadBlob(new Blob([content], { type: mime }), name);
 }
 // 回答単位の書き出し（chat.js の data-export 委譲リスナーが呼ぶ）。
-export function exportMessages(title, messages, format, shared = false) {
-  if (format === 'json') _download(_exportName(title, 'json'), JSON.stringify({ title, exported_at: _stamp().human, messages }, null, 2), 'application/json');
-  else if (format === 'txt') _download(_exportName(title, 'txt'), _buildText(title, messages, false, shared), 'text/plain;charset=utf-8');
-  else _download(_exportName(title, 'md'), _buildText(title, messages, true, shared), 'text/markdown;charset=utf-8');
+export function exportMessages(title, messages, format, shared = false, filename = null) {
+  if (format === 'json') _download(filename || _exportName(title, 'json'), JSON.stringify({ title, exported_at: _stamp().human, messages }, null, 2), 'application/json');
+  else if (format === 'txt') _download(filename || _exportName(title, 'txt'), _buildText(title, messages, false, shared), 'text/plain;charset=utf-8');
+  else _download(filename || _exportName(title, 'md'), _buildText(title, messages, true, shared), 'text/markdown;charset=utf-8');
   toast('エクスポートしました');
 }
 // 会話全体の PDF（印刷で保存）。画面に描かれた質問と回答カードを #print-root へ複製して印刷する。
@@ -337,7 +336,7 @@ function _printAnswer(msg, running) {
   return wrap;
 }
 let _printRoot = null;   // 書き出し中の #print-root（次の書き出しで前のものを消す）
-function printConversation(title) {
+function printConversation(title, filename) {
   if (_printRoot) _printRoot.remove();
   const root = document.createElement('div'); root.id = 'print-root';
   const h = document.createElement('h1'); h.className = 'pr-title'; h.textContent = title;
@@ -363,11 +362,17 @@ function printConversation(title) {
   _printRoot = root;
   document.documentElement.classList.add('printing');
   window.addEventListener('afterprint', () => { root.remove(); document.documentElement.classList.remove('printing'); }, { once: true });
-  window.print();
+  const oldTitle = document.title;
+  try {
+    if (filename) document.title = filename;
+    window.print();
+  } finally {
+    document.title = oldTitle;
+  }
 }
-async function exportChat(format) {
+async function exportChat(format, filename) {
   const title = $('conv-title').textContent || 'chat';
-  if (format === 'pdf') { printConversation(title); return; }
+  if (format === 'pdf') { printConversation(title, filename); return; }
   let messages = [], shared = false;
   if (S.cid) {
     try {
@@ -377,12 +382,7 @@ async function exportChat(format) {
     } catch (e) { }
   }
   if (!messages.length) { toast('書き出す内容がありません'); return; }
-  exportMessages(title, messages, format, shared);
+  exportMessages(title, messages, format, shared, filename);
 }
-function renderExportMenu() {
-  $('exportmenu').innerHTML = '<div class="bm-h">この会話を書き出し</div>'
-    + [['md', 'Markdown'], ['txt', 'テキスト'], ['json', 'JSON'], ['pdf', 'PDF（印刷で保存）']].map(([f, l]) => `<button class="fontitem" data-exp="${f}">${l}</button>`).join('');
-}
-$('exportbtn').addEventListener('click', (e) => { e.stopPropagation(); renderExportMenu(); $('exportmenu').hidden = !$('exportmenu').hidden; });
-$('exportmenu').addEventListener('click', (e) => { const it = e.target.closest('[data-exp]'); if (!it) return; $('exportmenu').hidden = true; exportChat(it.dataset.exp); });
-document.addEventListener('click', (e) => { if (!e.target.closest('.exportsel')) $('exportmenu').hidden = true; });
+import { setupExport } from './save-chat.js';
+export const showExport = setupExport(exportChat, exportMessages);

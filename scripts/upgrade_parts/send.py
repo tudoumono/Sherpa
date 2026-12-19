@@ -39,9 +39,16 @@ def admin_row(conn) -> dict | None:
                         "FROM user_settings WHERE user_id='admin'").fetchone()
 
 
-def active_api_keys(conn) -> int:
-    return conn.execute("SELECT count(*) AS n FROM api_keys WHERE revoked_at IS NULL "
-                        "AND (expires_at IS NULL OR expires_at > now())").fetchone()["n"]
+def active_api_keys(conn) -> tuple[int, int]:
+    """有効なキーの総数と権限未設定数。旧スキーマでも読み取りだけで確認する。"""
+    has_column = conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='api_keys'::regclass "
+        "AND attname='permissions' AND NOT attisdropped) AS present").fetchone()["present"]
+    pending = "permissions IS NULL" if has_column else "TRUE"
+    row = conn.execute(
+        f"SELECT count(*) AS n, count(*) FILTER (WHERE {pending}) AS pending "
+        "FROM api_keys WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())").fetchone()
+    return row["n"], row["pending"]
 
 
 def retired_api_calls(conn) -> int:
@@ -182,10 +189,12 @@ def report_items(rep: common.Report, facts: dict, sys_s: dict, users: list[dict]
     rep.put("3-8", common.ASK if x["applies"] else common.OK, "個人ファイルだけの質問",
             f"{'中身が外部へ送られる形に変わる' if x['applies'] else '変わらない'}（個人ファイルを持つ人 {files}・当たる人 {x['users']}）"
             + (HELD if x["applies"] else ""))
-    x, keys = evaluated[es.ROUTE_JOBS], active_api_keys(conn)
+    x = evaluated[es.ROUTE_JOBS]
+    keys, pending = active_api_keys(conn)
     adm = "行なし" if admin is None else (_effective(routes.norm(admin.get("codex_model_provider"))) or "未設定")
-    rep.put("3-9", common.ASK if x["applies"] else common.INFO, "外部連携の AI",
-            f"admin の個人の接続先 {adm}・{'外部へ変わる' if x['applies'] else '変わらない'}・有効なキー {keys}"
+    rep.put("3-9", common.ASK if pending or x["applies"] else common.INFO, "外部連携の AI",
+            f"admin の個人の接続先 {adm}・{'外部へ変わる' if x['applies'] else '変わらない'}・有効なキー {keys}・権限未設定 {pending}"
+            + ("。API公開設定でキーごとに権限を指定してください" if pending else "")
             + (HELD if x["applies"] else ""))
     vlm = sys_s.get("vlm") if isinstance(sys_s.get("vlm"), dict) else {}
     rep.put("3-10", common.INFO, "画像の読み取り / Web 検索",
@@ -196,7 +205,7 @@ def report_items(rep: common.Report, facts: dict, sys_s: dict, users: list[dict]
     rep.put("3-12", common.OK if n == 0 else common.NG, "撤去した外部 API の利用（90 日）", f"{n} 回")
     _report_ollama(rep, sys_s, old)
     n, d = personal_ollama(conn)
-    rep.put("3-14", common.INFO, "個人の Ollama の宛先", f"{n} 人・宛先 {d}（その人の回答だけがそこへ行く。モデルの有無は見ていない）")
+    rep.put("3-14", common.INFO, "個人の Ollama の宛先", f"{n} 人・宛先 {d}（個人指定のある利用者は移行先を確認してください）")
 
 
 def _catalog_default(sys_s: dict, provider: str, usage: str, fallback: str) -> str:

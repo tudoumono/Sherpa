@@ -127,7 +127,7 @@ def _visible_conversations_rows(c, user_id, limit) -> list:
         "   FROM conversation_shares s WHERE s.id=c.share_id) ELSE NULL END AS share_expires_at "
         "FROM conversations c LEFT JOIN users u ON u.uid=c.shared_by_user_id "
         "LEFT JOIN users fu ON fu.uid=c.forked_from_user_id "
-        "WHERE c.user_id=%s AND c.deleted_at IS NULL AND c.origin<>'sanitized_snapshot' "
+        "WHERE c.user_id=%s AND c.deleted_at IS NULL AND c.origin NOT IN ('sanitized_snapshot','publication') "
         "ORDER BY c.origin, c.pinned DESC, c.updated_at DESC LIMIT %s",
         (user_id, limit),
     ).fetchall()
@@ -418,7 +418,7 @@ def list_export_messages(*, time_from, cursor_id: int | None, limit: int) -> lis
             ") au ON true "
             "JOIN messages u ON u.id = au.uid "
             f"WHERE m.role = 'assistant' AND m.created_at >= %s {cursor_clause} "
-            "  AND c.origin <> 'sanitized_snapshot' AND c.deleted_at IS NULL "
+            "  AND c.origin NOT IN ('sanitized_snapshot','publication') AND c.deleted_at IS NULL "
             "ORDER BY m.id DESC LIMIT %s",
             params,
         ).fetchall()

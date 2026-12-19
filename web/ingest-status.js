@@ -1,4 +1,4 @@
-// 資料画面の「取り込み状況」タブ（文書一覧・状態・フォルダツリー・全文検索・原本DL）と、画面全体の再同期・初期化（admin ガード）。
+// 資料画面の「取り込み状況」タブ（文書一覧・状態・フォルダツリー・全文検索・原本DL）。
 // 共通の短縮名と資料フォルダの側は ingest.js（先に読む）。
 // 設計: docs/design/rag.md「更新と削除」
 // 専門用語は出さず状態3つに集約。XSS: 全データ esc()・インラインハンドラ無し（委譲）。API は相対パス。
@@ -8,15 +8,44 @@
 // 下: 取り込み状況（文書一覧・全文検索・原本DL）。「どの資料が使えるか確認・失敗をやり直す」。専門用語は出さず状態3つに集約。
 // =====================================================================
 
-const STATE = {  // state → 表示（記号・クラス）。enum のみ。
-  ready: { mark: '✓ 使えます', cls: 'done' },
-  processing: { mark: '⏳ 処理中…', cls: 'wait' },
-  failed: { mark: '⚠ 失敗', cls: 'fail' },
-  unreadable: { mark: '⚠ 読み取り不可', cls: 'fail' },   // 内容判定に必要なヘッダが読み取れない（`STATE.ready` へ倒さない）
-  partial: { mark: '一部使えます', cls: 'wait' },   // 増えたファイル。名前で見つかり開ける・意味の索引には入っていない
-  unknown: { mark: '❓ 状態を確認できませんでした', cls: 'fail' },  // 直近取り込みの状況が確認できない（`STATE.ready` へ倒さない）
-};
 const ABBR = { Module: 'Mod', Copybook: 'Cpy', DataItem: '項目', Document: '文書', Batch: 'ジョブ', Table: '表', Config: '設定', Dataset: 'データ', Executable: '実行' };
+
+const embeddedFolders = document.documentElement.classList.contains('embedded');
+let _page = 0, _matches = null, _worker = null, _deadline = null;
+const _pageSize = 20;
+
+function searchNames() {
+  if (_worker) _worker.terminate();
+  _worker = null;
+  clearTimeout(_deadline);
+  _page = 0;
+  _matches = null;
+  $('name-error').textContent = '';
+  if (!_q || !_pv) { render(); return; }
+  _matches = new Set();
+  let worker;
+  try {
+    worker = new Worker('ingest-filename-worker.js');
+  } catch (_) {
+    $('name-error').textContent = 'ファイル名検索を起動できませんでした。';
+    render();
+    return;
+  }
+  _worker = worker;
+  const finish = ({ found, error }) => {
+    if (worker !== _worker) return;
+    clearTimeout(_deadline);
+    worker.terminate();
+    _worker = null;
+    $('name-error').textContent = error || '';
+    _matches = new Set(found || []);
+    render();
+  };
+  worker.onmessage = (e) => finish(e.data);
+  worker.onerror = () => finish({ error: 'ファイル名検索を実行できませんでした。' });
+  worker.postMessage({ names: _pv.documents.map((d) => d.name), query: _q, regex: $('name-regex').checked });
+  _deadline = setTimeout(() => finish({ error: '検索を中断しました。条件を絞ってください。' }), 2000);
+}
 
 let _pv = null, _q = '', _type = '', _state = 'all', _folder = '';
 const _openFolders = new Set();              // ツリーで開いているフォルダ（既定はすべて閉じる）
@@ -35,6 +64,7 @@ function ruleMark(path) {
   return null;
 }
 function ruleBadge(path) {
+  if (embeddedFolders) return '';
   const m = ruleMark(path);
   if (!m) return '';
   const tips = [];
@@ -46,107 +76,6 @@ function ruleBadge(path) {
 function ruleGoto(path, isDir) {
   const nm = path.split('/').pop();
   return `<button class="mini" data-rule-goto="${esc(path)}"${isDir ? ' data-rule-dir="1"' : ''} aria-label="${esc(nm)}の優先と除外を設定">設定</button>`;
-}
-
-// unreadable/unknown は「⚠ 失敗」フィルタ・理由・やり直すの対象にも含める（バッジ表示は個別）。失敗フィルタで消えたり、理由/再実行の導線を失ったりしないようにする。
-function isFailureState(state) {
-  return state === 'failed' || state === 'unreadable' || state === 'unknown';
-}
-
-// 内部コード（`reason`）を平文に写像する（専門用語ゼロ）。未知の値は raw のまま表示する（黙って消さない）。
-const REASON_JA = {
-  read_failed: 'ファイルを読み取れませんでした',
-  unreadable_code_file: 'コードを読み取れなかったため取り込みを止めました',
-  encoding_undetermined: '文字コードを判別できないため読み取れません（UTF-8/CP932どちらも文字化けします）',
-  plugin_failed: 'ソース資料の読み取りに失敗した部分があります（資料どうしの関係が一部欠けています）',
-};
-// Office 読み取り失敗の内側の理由（`office_md_blocked:{doc}\t{innerReason}` の innerReason 部）→ 平文。例外クラス名（`:` 以降）はそのまま出さない。
-const OFFICE_INNER_REASON_JA = { manifest_write_failed: '記録の書き込みに失敗しました' };
-function officeBlockedReasonText(reason) {
-  const rest = reason.slice('office_md_blocked:'.length);
-  const tab = rest.indexOf('\t');
-  const inner = tab >= 0 ? rest.slice(tab + 1) : '';
-  if (inner.startsWith('unhandled_os_error:') || inner.startsWith('unhandled_exception:')) {
-    return 'Office 文書を読み取れませんでした（想定外のエラー）';
-  }
-  const innerJa = OFFICE_INNER_REASON_JA[inner];
-  return innerJa ? `Office 文書を読み取れませんでした（${innerJa}）` : 'Office 文書を読み取れませんでした';
-}
-function reasonText(reason) {
-  if (typeof reason === 'string' && reason.startsWith('office_md_blocked:')) return officeBlockedReasonText(reason);
-  return REASON_JA[reason] || reason;
-}
-
-// 取り込みで黙って落とした・粗くしたものの平文（`ingest_notices[].code` → 件数を受ける文）。
-const INGEST_NOTICE_JA = {
-  walk_symlink: (n) => `${n} 件のシンボリックリンクは辿らず、取り込んでいません`,
-  walk_unreadable_dir: (n) => `${n} 件のフォルダを開けず、中のファイルを取り込めていません（権限などを確認してください）`,
-  walk_unreadable_file: (n) => `${n} 件のファイルは情報を取得できず、取り込めていません`,
-  walk_outside_root: (n) => `${n} 件は登録したフォルダの外を指しているため、取り込んでいません`,
-  graph_source_unparsed: (n) => `${n} 件のソース資料は読み切れず、資料どうしの関係が一部欠けています（関連が無いとは言えません）`,
-  graph_source_oversize: (n) => `${n} 件のソース資料は大きすぎるため、資料どうしの関係に含めていません（検索はできます）`,
-  graph_mention_doc_unreadable: (n) => `${n} 件の文書は読めず、文書からコードへの言及を拾えていません`,
-  es_rag_degraded: (n) => `${n} 件の資料は細かく分けられず、粗い区切りで本文検索に登録しています`,
-  es_empty_text: (n) => `${n} 件の資料は本文が空のため、本文検索に入っていません`,
-  md_docs_failed_many: (n) => `${n} 件の資料を読み取れませんでした（本文検索と意味で探すための登録は続けています。失敗の一覧で原因を確認してください）`,
-  es_text_read_failed: (n) => `${n} 件の資料は本文を読めず、本文検索に入っていません`,
-  es_embed_failed_bm25_only: () => '意味で探すための登録に失敗したため、キーワードだけで検索します',
-  es_vectors_missing: (n) => `${n} 件の資料は意味で探すための登録が済んでいません（キーワードでは見つかります。次の「今すぐ更新」で続けます）`,
-};
-
-// 「どう読み取ったか」の平文バッジ。データ源は取り込み時の来歴（provenance）で、表示のみ。method 1個＋（該当時のみ）旧形式変換／照合差分の最大2〜3個に抑える。
-const PROV_METHOD = {                       // 主たる読み取り方法 → 平文
-  ooxml: 'Office から直接読み取り',
-  pdf_text: 'PDF の文字を抽出',
-  pdf_scan_ocr: '画像の文字を読み取って検索（OCR）',
-  markitdown: '文書を広く読み取り（MarkitDown）',
-  markitdown_ocr: 'AI が画像を見て読み取り（数値は要確認）',   // 視覚読み取り（VLM）
-  // 後方互換のみ: 既存の派生 meta.json に method="ocr" の来歴が残っている間は表示だけ維持する。
-  ocr: '画像から文字を読み取り（旧方式）',
-};
-const PROV_LEGACY = {                       // 旧形式（.doc/.xls/.ppt）の前段変換バックエンド → 平文
-  libreoffice: '旧形式を変換してから読み取り（LibreOffice）',
-  office_com: '旧形式を変換してから読み取り（Office 連携）',
-};
-const CONFLICT_TIP = '別の方法で読むと追加の内容が見つかりました。原本を確認してください';
-
-// 画像で読んだ PDF のうち読めていないページがあるときだけ出す注意（全部読めていれば出さない）。
-function pdfPagesBadge(pp) {
-  if (!pp || !(pp.over_limit || pp.budget_cut || pp.unread)) return '';
-  const parts = [];
-  if (pp.over_limit) parts.push(`上限のため ${pp.over_limit} ページは読んでいません`);
-  if (pp.budget_cut) parts.push(`時間切れで ${pp.budget_cut} ページは読んでいません`);
-  if (pp.unread) parts.push(`${pp.unread} ページは読み取れませんでした`);
-  return `<span class="provbadge warn" title="${esc(parts.join('。'))}">全 ${esc(pp.total)} ページのうち一部は未読</span>`;
-}
-
-function provBadges(p) {                     // 文書一覧の来歴バッジ（無ければ空文字＝後方互換）
-  if (!p) return '';
-  const out = [];
-  const m = PROV_METHOD[p.method];
-  if (m) out.push(`<span class="provbadge">${esc(m)}</span>`);
-  const lb = PROV_LEGACY[p.legacy_backend];
-  if (lb) out.push(`<span class="provbadge">${esc(lb)}</span>`);
-  if (p.has_conflicts) out.push(`<span class="provbadge warn" title="${esc(CONFLICT_TIP)}">照合で差分あり</span>`);
-  const pg = pdfPagesBadge(p.pdf_pages);
-  if (pg) out.push(pg);  out.push(...provGapBadges(p));
-  if (p.metafile_truncated && Object.keys(p.metafile_truncated).length) {
-    out.push('<span class="provbadge warn" title="図の中の文字や画像のうち、上限を超えた分は検索の対象に入れていません">図の中の文字・画像を一部省略</span>');
-  }
-  return out.length ? `<div class="provrow">${out.join('')}</div>` : '';
-}
-
-// 文書一覧: 担当アナライザの来歴（コード文書のみ）。`d.analyzer`（`Analyzer.name`）を表示ラベルへ写像する（`d.doctype` は種別表示用の別項目で、取り違えない）。
-function analyzerBadgeRow(d) {
-  if (d.branch !== 'source' || !d.analyzer) return '';
-  return `<div class="provrow"><span class="provbadge">解析: ${esc(analyzerLabel(d.analyzer))}</span></div>`;
-}
-
-// 対象外にしないが符号化の読み取りが不確実な資料への注意バッジ（`state` は変えない＝検索/精読は可能・要確認のみ）。
-const ENCODING_PARTIAL_TIP = '文字コードの判別が不確実で、一部の文字が正しく読み取れていない可能性があります（要確認）';
-function encodingPartialBadge(d) {
-  if (!d.encoding_partial) return '';
-  return `<div class="provrow"><span class="provbadge warn" title="${esc(ENCODING_PARTIAL_TIP)}">一部が化けている（要確認）</span></div>`;
 }
 
 // `/ingest/preview` は world 未指定/空文字を 422 で拒否するため、worlds 0件（未登録）のときは fetch 自体を行わず平文の空状態へ倒す。
@@ -171,7 +100,8 @@ async function load() {
     const types = [...new Set(_pv.documents.map((d) => d.doctype))].sort();
     $('type').innerHTML = '<option value="">すべて</option>' + types.map((t) => `<option>${esc(t)}</option>`).join('');
     renderTree();
-    render();
+    searchNames();
+    renderBuilds();
   } catch (e) {
     _pv = null;
     $('tree').innerHTML = `<div class="danger">取り込み状況を取得できません: ${esc(e.message)}</div>`;
@@ -182,7 +112,7 @@ async function load() {
 
 function setState(btn) {
   btn.parentNode.querySelectorAll('.filterchip').forEach((c) => c.classList.remove('on'));
-  btn.classList.add('on'); _state = btn.dataset.state; render();
+  _page = 0; btn.classList.add('on'); _state = btn.dataset.state; render();
 }
 
 function inFolder(d) {                       // 範囲（フォルダ）絞り込み: 選択フォルダ配下か
@@ -192,7 +122,7 @@ function inFolder(d) {                       // 範囲（フォルダ）絞り�
 // フォルダごとの資料の件数（配下すべて）。資料の無いフォルダ（`_pv.folders`）も 0 件で入れる。
 function folderCounts() {
   const docs = _pv ? _pv.documents : [];
-  const counts = {};
+  const counts = Object.create(null);
   for (const f of (_pv && Array.isArray(_pv.folders) ? _pv.folders : [])) {
     let path = '';
     for (const p of f.split('/').filter(Boolean)) { path = path ? path + '/' + p : p; if (!(path in counts)) counts[path] = 0; }
@@ -240,9 +170,11 @@ function renderTree() {                       // フォルダツリー（範囲�
 }
 
 function render() {
-  const docs = (_pv ? _pv.documents : []).filter((d) =>
+  const kind = $('rule-filter').value;
+  const matchesKind = (path) => !kind || (embeddedFolders ? window.RulesTab.kind(path) : ruleMark(path)?.kind || 'none') === kind;
+  const docs = (_pv ? _pv.documents : []).filter((d, i) =>
     inFolder(d)
-    && (!_q || d.name.toLowerCase().includes(_q.toLowerCase()))
+    && (!_matches || _matches.has(i)) && matchesKind(d.name)
     && (!_type || d.doctype === _type)
     && (_state === 'all' || (_state === 'failed' ? isFailureState(d.state) : d.state === _state)));
   const scoped = (_pv ? _pv.documents : []).filter(inFolder);
@@ -252,11 +184,20 @@ function render() {
   $('count').textContent = (_folder ? `範囲: ${_folder} ・ ` : '') + `使えます ${n.ready | 0} ・ 一部使えます ${n.partial | 0} ・ 処理中 ${n.processing | 0} ・ 失敗 ${n.failed | 0}`;
   // 絞り込み（名前・種類・状態）が無いときは、エクスプローラーと同じく選んだフォルダの直下（フォルダ→資料）だけを出す。
   // 絞り込みがあるときは、選んだフォルダより下の全部から探す。
-  const browsing = !_q && !_type && _state === 'all';
+  const browsing = !_q && !_type && _state === 'all' && !kind && !$('recursive').checked;
   const shown = (browsing ? docs.filter((d) => (d.folder || '') === _folder) : docs)
     .sort((a, b) => Sherpa.comparePath({ path: a.name, dir: false }, { path: b.name, dir: false }));
-  const subRows = browsing ? childFolders().map(folderRow).join('') : '';
-  $('rows').innerHTML = (subRows + shown.map(row).join(''))
+  const dirs = browsing ? childFolders() : [];
+  const total = dirs.length + shown.length;
+  const pages = Math.max(1, Math.ceil(total / _pageSize));
+  _page = Math.min(_page, pages - 1);
+  const start = _page * _pageSize;
+  const subRows = dirs.slice(start, start + _pageSize).map(folderRow).join('');
+  const first = Math.max(0, start - dirs.length);
+  const last = Math.max(0, start + _pageSize - dirs.length);
+  $('file-pages').innerHTML = '<button class="mini" data-page="-1" ' + (!_page ? 'disabled' : '') + '>前へ</button>'
+    + (_page + 1) + ' / ' + pages + ' ページ（' + total + ' 件）<button class="mini" data-page="1" ' + (_page + 1 >= pages ? 'disabled' : '') + '>次へ</button>';
+  $('rows').innerHTML = (subRows + shown.slice(first, last).map(row).join(''))
     || `<tr><td colspan="5"><div class="empty">${esc((_pv && _pv.documents_note) || (browsing ? 'このフォルダは空です' : '該当する資料がありません'))}</div></td></tr>`;
   updateEsScope();
 }
@@ -269,13 +210,26 @@ function childFolders() {
     .filter((p) => p.split('/').length === depth + 1 && (!_folder || p.startsWith(_folder + '/')))
     .map((p) => [p, counts[p]]);
 }
+window.IngestTabs.affected = (paths) => {
+  if (!_pv || _pv.documents_note) return null;
+  const changed = new Set(paths);
+  return _pv.documents.filter((doc) => {
+    for (let path = doc.name; path; path = parentFolder(path)) if (changed.has(path)) return true;
+    return false;
+  }).length;
+};
+
+function fileRule(path) {
+  return window.RulesTab.cell(path, $('version').value) || '設定を確認できません';
+}
+
 function folderRow([path, n]) {
   return `<tr class="folderrow" data-open-folder="${esc(path)}" style="cursor:pointer">
     <td><span class="fname" title="${esc(path)}">📁 ${esc(shownName(path))}${ruleBadge(path)}</span></td>
     <td><span class="dtype">フォルダ</span></td>
     <td class="muted">資料 ${n} 件</td>
-    <td class="muted">${esc(_folder)}</td>
-    <td><div class="rowact"><button class="mini" data-open-folder="${esc(path)}">開く</button>${n > 0 ? ruleGoto(path, true) : ''}</div></td>
+    <td class="muted">${embeddedFolders && n ? fileRule(path) : esc(_folder)}</td>
+    <td><div class="rowact"><button class="mini" data-open-folder="${esc(path)}">開く</button>${n > 0 && !embeddedFolders ? ruleGoto(path, true) : ''}</div></td>
   </tr>`;
 }
 // 一覧の名前は、ツリーで選んだフォルダより下の部分だけを出す（全体のパスは title に残す）。
@@ -288,7 +242,7 @@ function isLegacyOffice(name) {
   return !!m && _LEGACY_OFFICE_EXT.includes(m[0]);
 }
 function row(d) {
-  const st = STATE[d.state] || STATE.ready;
+  const st = STATE[d.state] || STATE.unknown;
   const icon = d.branch === 'source' ? '📜' : '📄';
   const place = d.folder || (d.branch === 'source' ? 'プログラム' : '設計書・仕様書');
   const reason = isFailureState(d.state) && d.reason
@@ -304,88 +258,13 @@ function row(d) {
     <td><span class="fname" title="${esc(d.name)}">${icon} ${esc(shownName(d.name))}${ruleBadge(d.name)}</span>${reason}${fixHint}${partialHint}${provBadges(d.provenance)}${analyzerBadgeRow(d)}${encodingPartialBadge(d)}</td>
     <td><span class="dtype">${esc(d.doctype)}</span></td>
     <td><span class="status ${st.cls}"><span class="d"></span>${esc(st.mark)}</span></td>
-    <td class="muted">${esc(place)}</td>
-    <td><div class="rowact"><button class="mini" data-dl="${esc(d.name)}">原本をひらく</button>${ruleGoto(d.name, false)}</div></td>
+    <td class="muted">${embeddedFolders ? fileRule(d.name) : esc(place)}</td>
+    <td><div class="rowact"><button class="mini" data-dl="${esc(d.name)}">原本をひらく</button><button class="mini" data-relation="${esc(d.name)}">関係を確認</button>${embeddedFolders ? '' : ruleGoto(d.name, false)}</div></td>
   </tr>`;
 }
 
 // 「優先と除外」タブが設定を読み込んだ・保存したときに呼ばれ、表の印を差し替える。
 window.RulesTab.onRules((rules) => { _rules = rulesMap(rules); if (_pv) render(); });
-
-// ===== 全文検索（共有KB・read-only） =====
-function updateEsScope() {
-  const world = $('version').selectedOptions[0] ? $('version').selectedOptions[0].textContent : $('version').value;
-  $('es-scope').textContent = (_folder ? `範囲: ${_folder}` : `${world || '資料フォルダ'} 全体`);
-}
-
-// ヒットの由来（小さく・専門用語ゼロ）。ヒットカードはスペースが狭いため一覧側（PROV_METHOD）より短い平文にする。ocr は後方互換のみ。
-const ES_METHOD = { ooxml: 'Office から抽出', pdf_text: 'PDF から抽出',
-                    markitdown: '広く読み取り', markitdown_ocr: 'AI が画像から読み取り',
-                    ocr: '画像から読み取り（旧）' };
-function esProvBadges(h) {                   // ヒットカードの由来バッジ（無ければ空文字）
-  const out = [];
-  const m = ES_METHOD[h.extraction_method];
-  if (m) out.push(`<span class="provbadge">${esc(m)}</span>`);
-  if (h.has_conflicts) out.push(`<span class="provbadge warn" title="${esc(CONFLICT_TIP)}">照合で差分あり</span>`);
-  return out.join('');
-}
-
-function renderEsHits(hits) {
-  if (!hits.length) {
-    $('eshits').innerHTML = '<div class="empty">該当するヒットはありません</div>';
-    return;
-  }
-  $('eshits').innerHTML = hits.map((h) => {
-    const nscore = Number(h.score);
-    const score = Number.isFinite(nscore) ? `score ${nscore.toFixed(2)}` : '';
-    const line = h.line == null ? '' : `行 ${esc(h.line)}`;
-    const ext = h.ext ? esc(h.ext) : '';
-    return `<div class="eshit"><div class="meta"><span class="doc">${esc(h.doc_id)}</span>`
-      + [line, score, ext].filter(Boolean).map((x) => `<span>${x}</span>`).join('')
-      + esProvBadges(h)
-      + `</div><pre>${esc(h.snippet || '')}</pre></div>`;
-  }).join('');
-}
-
-async function searchEs() {
-  const q = $('esq').value.trim();
-  if (!q) { $('eshits').innerHTML = '<div class="muted">検索語を入力してください</div>'; return; }
-  const ps = new URLSearchParams({ world: $('version').value, query: q });
-  if (_folder) ps.append('scope_paths', _folder);
-  $('eshits').setAttribute('aria-busy', 'true');
-  $('eshits').innerHTML = '<div class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>社内資料を検索しています...</span></div>';
-  try {
-    const d = await api('GET', `/admin/es/search?${ps.toString()}`);
-    renderEsHits(d.hits || []);
-  } catch (e) {
-    $('eshits').innerHTML = `<div class="danger">検索できません: ${esc(e.message)}</div>`;
-  } finally {
-    $('eshits').setAttribute('aria-busy', 'false');
-  }
-}
-
-// ===== admin ガード =====
-// 資料フォルダ登録/更新/削除・取り込み状況（/ingest/preview）・全文検索（/admin/es/search）は全て admin 限定 API。
-// この画面は丸ごと admin 専用＝admin-settings.js / audit.js と同じ自前 checkAdmin() パターン。判定失敗時は非表示のまま。
-let _adminErr = '';
-// 戻り値は 'admin'／'denied'（401・403・管理者でない）／'unreachable'（判定できなかった。理由は _adminErr）。
-async function checkAdmin() {
-  try {
-    const u = await getJSON('/auth/me');
-    return u && u.role === 'admin' ? 'admin' : 'denied';
-  } catch (e) {
-    if (e && (e.status === 401 || e.status === 403)) return 'denied';
-    _adminErr = (e && e.message) || '';
-    return 'unreachable';
-  }
-}
-
-function showUnreachable(denied) {
-  const d = denied && denied.querySelectorAll('div');
-  if (!d || d.length < 3) return;
-  d[1].textContent = '権限を確認できませんでした: ' + _adminErr;
-  d[2].textContent = '時間をおいて画面を開き直してください。';
-}
 
 const statusTag = (s) => (s && s !== 'active')
   ? `<span class="statustag ${s === 'deprecated' ? 'deprecated' : 'hidden_candidate'}">${s === 'deprecated' ? '廃止' : '未使用の疑い'}</span>` : '';
@@ -431,28 +310,83 @@ async function download(name) {
   Sherpa.downloadBlob(blob, name.split('/').pop());   // revoke のタイミング問題は共通ヘルパで回避
 }
 
+function renderBuilds() {
+  if (!embeddedFolders) return;
+  const auto = new Set(_pv?.auto_builds || []);
+  const names = [...new Set([...auto, ...window.RulesTab.marked()])];
+  $('build-list').innerHTML = '<h3>自動検出と指定済みの場所</h3><p>指定は保存後、次の「資料を取り込む」で反映します。追加する場所は下の一覧から選んでください。</p>'
+    + (names.length ? names.map((p) => '<div style="display:flex;gap:10px;overflow-wrap:anywhere;margin:6px 0"><span style="flex:1">' + esc(p) + '（' + (auto.has(p) ? '自動検出' : '個別指定') + '）</span>' + window.RulesTab.build(p) + '</div>').join('') : '<p>検出・指定された場所はありません。</p>');
+}
+
+document.addEventListener('ingest-rules-render', () => { if (_pv) { render(); renderBuilds(); } });
+$('name-regex').onchange = searchNames;
+$('recursive').onchange = $('rule-filter').onchange = () => { _page = 0; render(); };
+$('file-pages').onclick = (e) => {
+  if (e.target.dataset.page) { _page += Number(e.target.dataset.page); render(); }
+};
+
+async function saveCorrection(btn, change) {
+  if (!_pv || !confirm('指定を保存しますか？ 次の「資料を取り込む」で反映されます。')) return false;
+  const world = $('version').value;
+  btn.disabled = true;
+  try {
+    await api('PUT', '/worlds/' + encodeURIComponent(world) + '/resolve-settings',
+      { correction: { ...change, revision: _pv.correction_revision } });
+    await load();
+    loadStat(world);
+    if (!_pv) { alert('保存しました。一覧を更新し直してください。'); return false; }
+    return true;
+  } catch (e) {
+    alert('保存できませんでした: ' + e.message);
+    return false;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+const showRelations = bindIngestRelations({ getPreview: () => _pv, saveCorrection, download });
+const { searchEs, updateEsScope } = bindIngestSearch(() => _folder);
+
 // 委譲（検索・フィルタ・行操作）
-$('q').addEventListener('input', (e) => { _q = e.target.value; render(); });
-$('type').addEventListener('change', (e) => { _type = e.target.value; render(); });
+$('q').addEventListener('input', (e) => { _q = e.target.value; searchNames(); });
+$('type').addEventListener('change', (e) => { _page = 0; _type = e.target.value; render(); });
 $('tree').addEventListener('click', (e) => {                 // 行: 範囲で絞って開く（選択中の行はもう一度で閉じる）。▸: 開閉だけ
   const tog = e.target.closest('[data-tree-toggle]');
   if (tog) { toggleFolder(tog.dataset.treeToggle); renderTree(); return; }
   const t = e.target.closest('[data-folder]'); if (!t) return;
   if (t.dataset.folder === _folder) { if (_folder) toggleFolder(_folder); renderTree(); return; }
-  _folder = t.dataset.folder; openFolderPath(_folder); renderTree(); render();
+  _page = 0; _folder = t.dataset.folder; openFolderPath(_folder); renderTree(); render();
   // 全文検索結果は範囲依存＝範囲変更で古い結果を残さない（検索語があれば新範囲で再検索）。
   if ($('esq').value.trim()) searchEs();
   else $('eshits').innerHTML = '<div class="muted">検索語を入力してください</div>';
 });
 $('detailbtn').addEventListener('click', openPrev);
-$('esbtn').addEventListener('click', searchEs);
-$('esq').addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') searchEs(); });
 $('rows').addEventListener('click', (e) => {
+  const parent = e.target.closest('[data-rule-parent]');
+  if (parent) {
+    const path = parent.dataset.ruleParent;
+    _folder = parentFolder(path);
+    _q = _type = $('q').value = $('type').value = $('rule-filter').value = '';
+    _state = 'all';
+    $('recursive').checked = false;
+    document.querySelectorAll('[data-state]').forEach((btn) => btn.classList.toggle('on', btn.dataset.state === 'all'));
+    openFolderPath(_folder);
+    renderTree();
+    searchNames();
+    _page = Math.max(0, Math.floor(childFolders().findIndex(([p]) => p === path) / _pageSize));
+    render();
+    [...$('rows').querySelectorAll('[data-set]')].find((el) => el.dataset.set === path)?.focus();
+    $('eshits').replaceChildren();
+    return;
+  }
+  if (e.target.closest('.tset')) return;
+  const rel = e.target.closest('[data-relation]');
+  if (rel) { showRelations(rel.dataset.relation); return; }
   const rg = e.target.closest('[data-rule-goto]');
   if (rg) { window.RulesTab.reveal(rg.dataset.ruleGoto, !!rg.dataset.ruleDir); return; }   // tr 全体が data-open-folder のため先に見る
   const of = e.target.closest('[data-open-folder]');
   if (of) {                                                  // フォルダの行: そのフォルダを開く（ツリーで選ぶのと同じ）
-    _folder = of.dataset.openFolder; openFolderPath(_folder); renderTree(); render();
+    _page = 0; _folder = of.dataset.openFolder; openFolderPath(_folder); renderTree(); render();
     if ($('esq').value.trim()) searchEs();
     else $('eshits').innerHTML = '<div class="muted">検索語を入力してください</div>';
     return;
@@ -460,70 +394,3 @@ $('rows').addEventListener('click', (e) => {
   const dl = e.target.closest('[data-dl]'); if (dl) return download(dl.dataset.dl);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePrev(); });
-
-// 選択中フォルダの参照先パスを表示（どのフォルダを見ているか明示）。
-let _roots = {};   // world_id → root_path（登録済みのみ）
-function showCurPath() {
-  const p = _roots[$('version').value];
-  $('curpath').textContent = p ? `参照中のフォルダ: ${p}` : '';
-}
-$('version').addEventListener('change', () => { showCurPath(); $('eshits').innerHTML = '<div class="muted">検索語を入力してください</div>'; load(); });
-
-// ---- 下段（取り込み状況）の再同期（登録/削除/更新後に呼び直す） ----
-// 資料フォルダは全体で1本のため選択の余地が無い。`#version` は下段の各処理（load()/searchEs()/scope ツリー）が読む値として残し、UI としては常に隠す。
-async function reloadStatusSection(_preferredWorldId) {
-  let ws = [];
-  try {
-    ws = await fetchWorldsShared();
-  } catch (e) {
-    ws = [];
-  }
-  _roots = Object.fromEntries(ws.map((x) => [x.world_id, x.root_path]));
-  $('version').innerHTML = ws.length
-    ? ws.map((x) => `<option value="${esc(x.world_id)}">${esc(x.label || x.world_id)}</option>`).join('')
-    : '<option value="">（資料フォルダ未登録）</option>';
-  const f = $('version').closest('.field');
-  if (f) f.style.display = 'none';
-  $('version').value = ws[0] ? ws[0].world_id : '';
-  showCurPath();
-  await load();
-}
-
-// ---- 上段一覧＋下段セレクタの同時再同期（fetchWorldsShared() を共有＝/worlds 取得は1回） ----
-// 取り込みに関する注意は、状態ごとの結果と合わせて画面上部の1か所へまとめる。
-async function loadWorkerBanner() {
-  try {
-    const w = await api('GET', '/ingest/workers');
-    _workerAlerts = [w.message, w.ocr_message].filter(Boolean);
-  } catch (e) {
-    _workerAlerts = [];
-  }
-  renderNoticeCenter();
-}
-
-function reloadAll(preferredWorldId) {
-  loadWorkerBanner();
-  loadList();
-  reloadStatusSection(preferredWorldId);
-}
-
-// =====================================================================
-// 共通: テーマ切替（単一ハンドラ・両セクション共通）
-// =====================================================================
-
-// =====================================================================
-// 初期化（admin ガード）: 非 admin には access-denied だけを見せ、資料フォルダ一覧・取り込み状況・全文検索のいずれも取得しない（admin-settings.js と同じ「本体を読まずに弾く」パターン）。
-// admin 判明後に上＝一覧／下＝セレクタを読む（取込ディレクトリ確定後に状況を読む。/worlds 取得は1回に共有）。
-(async () => {
-  const isAdmin = await checkAdmin();
-  if (isAdmin !== 'admin') {
-    const main = $('main-content'), denied = $('access-denied');
-    if (main) main.style.display = 'none';
-    if (denied) denied.style.display = 'block';
-    if (isAdmin === 'unreachable') showUnreachable(denied);
-    return;
-  }
-  $('detailbtn').hidden = false;
-  reloadAll();
-  if (location.hash === '#rules') window.IngestTabs.select('rules');
-})();

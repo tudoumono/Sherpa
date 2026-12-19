@@ -17,7 +17,7 @@ _log = logging.getLogger("sherpa.ingest.convert")
 _FAILED_FILES_LIMIT = 200   # `ingest_runs.extraction_snapshot` へ保存する件数の上限（超過分は total/truncated で示す）
 
 
-def _failed_files_summary(drep: dict) -> dict:
+def _failed_files_summary(drep: dict, manifest: dict | None = None) -> dict:
     """`derived.publish.build_derived()` の各段 `*_failures` を1つの一覧（rel＋stage＋理由コード）にまとめる。
 
     `reason` は `failure_reasons.classify()` の語彙（`detail` は分類前の生文字列）。`by_reason` は打ち切り前の全件の理由コード別件数。
@@ -34,6 +34,9 @@ def _failed_files_summary(drep: dict) -> dict:
             desc = failure_reasons.describe(raw_reason)
             by_reason[desc["code"]] = by_reason.get(desc["code"], 0) + 1
             item = {"doc": doc, "stage": stage, "reason": desc["code"], "detail": desc["detail"]}
+            stamp = (manifest or {}).get(doc)
+            if isinstance(stamp, (list, tuple)) and len(stamp) == 3:
+                item["size_bytes"] = stamp[2]
             if isinstance(entry.get("pdf_pages"), dict):
                 item["pdf_pages"] = entry["pdf_pages"]       # 画像で読んだ PDF の読めなかったページ数
             items.append(item)
@@ -109,12 +112,19 @@ def failed_files_from_table(world: str, snapshot_failed_files: dict | None = Non
     summ = store.summarize_failed_docs(world, _FAILED_FILES_LIMIT)
     if not summ["total"]:
         return None
+    details = {(it.get("doc"), it.get("detail")): it for it in ((snapshot_failed_files or {}).get("items") or [])
+               if isinstance(it, dict) and isinstance(it.get("detail"), str)}
     pages = {it["doc"]: it["pdf_pages"] for it in ((snapshot_failed_files or {}).get("items") or [])
              if isinstance(it, dict) and isinstance(it.get("pdf_pages"), dict)}
     items = []
     for r in summ["head"]:
         desc = failure_reasons.describe(r["reason"])
         item = {"doc": r["rel"], "stage": "failed", "reason": desc["code"], "detail": desc["detail"]}
+        detail = details.get((r["rel"], desc["detail"]))
+        if detail:
+            item["stage"] = detail.get("stage") or "failed"
+            if "size_bytes" in detail:
+                item["size_bytes"] = detail["size_bytes"]
         if r["rel"] in pages:
             item["pdf_pages"] = pages[r["rel"]]
         items.append(item)

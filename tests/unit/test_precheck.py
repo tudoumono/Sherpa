@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from _fake_bin import write_fake
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "precheck.sh"
 SUMMARY = re.compile(r"=== 結果: 自分で用意するもの (\d+) 件・注意 (\d+) 件 ===")
@@ -40,22 +42,28 @@ def _assert_summary_and_exit_code(r: subprocess.CompletedProcess) -> None:
     assert r.returncode == (1 if int(m.group(1)) else 0), r.stdout + r.stderr
 
 
-def test_precheck_prints_summary_and_exit_code_without_writing_anything(tmp_path: Path):
-    r = _run("bash", tmp_path)
-    _assert_summary_and_exit_code(r)
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_precheck_never_calls_sudo(tmp_path: Path):
-    fake = tmp_path / "fakebin"
+@pytest.fixture(scope="module")
+def bash_run(tmp_path_factory) -> tuple[Path, Path, subprocess.CompletedProcess]:
+    """空の作業フォルダで、sudo を呼ばれたら控える偽物を PATH の先頭に置いて bash で 1 回だけ流した結果（作業フォルダ・控え・結果）。"""
+    base = tmp_path_factory.mktemp("precheck")
+    fake = base / "fakebin"
     fake.mkdir()
-    mark = tmp_path / "sudo-called"
+    mark = base / "sudo-called"
     sudo = fake / "sudo"
-    sudo.write_text(f'#!/bin/sh\necho "$@" >> "{mark}"\nexit 1\n', encoding="utf-8")
-    sudo.chmod(0o755)
-    work = tmp_path / "work"
+    write_fake(sudo, f'#!/bin/sh\necho "$@" >> "{mark}"\nexit 1\n')
+    work = base / "work"
     work.mkdir()
-    r = _run("bash", work, path_prefix=fake)
+    return work, mark, _run("bash", work, path_prefix=fake)
+
+
+def test_precheck_prints_summary_and_exit_code_without_writing_anything(bash_run):
+    work, _, r = bash_run
+    _assert_summary_and_exit_code(r)
+    assert list(work.iterdir()) == []
+
+
+def test_precheck_never_calls_sudo(bash_run):
+    _, mark, r = bash_run
     _assert_summary_and_exit_code(r)
     assert not mark.exists()
 

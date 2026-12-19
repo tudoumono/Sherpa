@@ -166,7 +166,8 @@ class ClaimedRun:
 def open_claim_connection() -> psycopg.Connection:
     """回の lock を持つ専用の接続（プールは使わない）。"""
     _ensure()
-    return psycopg.connect(_dsn(), autocommit=True, row_factory=dict_row)
+    from ..publication.binding import connection_options
+    return psycopg.connect(_dsn(), autocommit=True, row_factory=dict_row, **connection_options({}))
 
 
 def fix_sources(row: ReplaceRow, sig: str, manifest: dict, settings: dict | None = None, *,
@@ -314,7 +315,7 @@ def _held(lock_ns: int, lock_id: int | None = None):
     try:
         if lock_id is None:
             lock_id = conn.execute(
-                "SELECT nextval(pg_get_serial_sequence('ingest_replacements', 'id')) AS n").fetchone()["n"]
+                "SELECT nextval(pg_get_serial_sequence('public.ingest_replacements', 'id')) AS n").fetchone()["n"]
         conn.execute("SELECT pg_advisory_lock(%s, %s)", (lock_ns, lock_id))
         yield conn, lock_id
     finally:

@@ -26,6 +26,24 @@ class AdminUserImportResponse(BaseModel):
     audit_recorded: bool = True
 
 
+class AdminUserApplied(AdminUserImportResponse):
+    updated: int
+
+
+class UserImportRow(BaseModel):
+    line: int
+    uid: str
+    before: dict[str, str | None] | None
+    changes: dict[str, str | None]
+    ignored_password: bool
+    error: str | None
+
+
+class AdminUserPreview(BaseModel):
+    rows: list[UserImportRow]
+    revision: str
+
+
 class AdminUserPatchResponse(BaseModel):
     ok: bool
     uid: str

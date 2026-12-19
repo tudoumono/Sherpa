@@ -508,6 +508,6 @@ def test_blob_download_helper_delays_revoke_and_is_used_by_dl_handlers():
             continue
         assert "URL.revokeObjectURL" not in p.read_text(encoding="utf-8"), \
             f"{p.name} が自前で revokeObjectURL している（Sherpa.downloadBlob に一本化されていない）"
-    for name in ("chat.js", "ingest-status.js", "audit.js"):
+    for name in ("chat/message-actions.js", "ingest-status.js", "audit.js"):
         assert "Sherpa.downloadBlob(" in (web / name).read_text(encoding="utf-8"), \
             f"{name} が共通ヘルパ Sherpa.downloadBlob を使っていない"

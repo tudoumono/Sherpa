@@ -365,3 +365,15 @@ def test_conversation_shares_list_http_owner_only():
     assert len(rows) == 1 and rows[0]["sanitized"] is False
     assert rows[0]["invitees"][0]["uid"] == invitee
     assert _login(invitee, _PW).get(f"/conversations/{cid}/shares").status_code == 403
+
+
+def test_fork_remaps_the_answer_to_the_copied_question():
+    owner, invitee = _mk_users(_sfx(), "paira", "pairb")
+    cid = _conv(owner, "引き継ぎ")
+    question = store.add_message(cid, "user", "元の質問")
+    store.add_message(cid, "assistant", "回答", answer={"headline":"回答","user_message_id":question["id"]})
+    wid = store.accept_share(_mk_share(cid, owner, invitee), invitee)
+    fork = store.fork_received_share(invitee, wid)
+    q, a = store.get_conversation_for_read(invitee, fork)["messages"]
+    assert q["id"] != question["id"]
+    assert a["answer"]["user_message_id"] == q["id"]

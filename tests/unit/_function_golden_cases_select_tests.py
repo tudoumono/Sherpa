@@ -32,22 +32,15 @@ def _record(result) -> dict:
     return {f.name: getattr(result, f.name) for f in dataclasses.fields(result)}
 
 
-def _select(tmp: Path, files, changed, *, deleted=(), msg="通常のコミット", tests_root=None, **kw) -> dict:
+def _select(tmp: Path, files, changed, *, deleted=(), msg="通常のコミット", **kw) -> dict:
     _make(tmp, files)
     result = _gate_slice().select_tests(list(changed), deleted_test_files=list(deleted), head_commit_message=msg,
-                                        repo_root=tmp, tests_root=tests_root, **kw)
+                                        repo_root=tmp, **kw)
     return _record(result)
 
 
 def _case(files, changed, **kw):
     return lambda tmp: _select(tmp, files, changed, **kw)
-
-
-def _outside_tests_root(tmp: Path) -> dict:
-    repo, outside = tmp / "repo", tmp / "outside_tests"
-    repo.mkdir()
-    _make(outside, ["unit/test_worlds.py", ("unit/test_uses.py", "from sherpa import worlds\n")])
-    return _select(repo, [], ["sherpa/worlds.py"], tests_root=outside)
 
 
 _TABLE_TESTS = ["tests/unit/test_worlds.py", "tests/api/test_worlds_api.py", "tests/unit/test_world_graph.py",
@@ -152,5 +145,4 @@ CASES = {
          ("tests/e2e/test_ui_only.py", "")],
         ["sherpa/store/name_ledger.py", "sherpa/parts/read/kb_tools/dispatch.py", "tests/e2e/test_ui_only.py"]),
     "no_tests_root": _case([], ["sherpa/x.py", "web/x.js"]),
-    "tests_root_outside_repo": _outside_tests_root,
 }

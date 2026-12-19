@@ -53,15 +53,16 @@ def recorded_containers(tree: FolderTree, period_names: set) -> set:
     return {parent_of(d) for d in tree.dirs if d.rsplit("/", 1)[-1] in period_names}
 
 
-def layout_containers(tree: FolderTree, recorded: set) -> dict:
+def layout_containers(tree: FolderTree, recorded: set, boundaries=frozenset()) -> dict:
     """置き方と名前から見分けた置き場（パス → 子の名前）。子が 2 つ以上・子の名前の全部から重ならない番号が取れ、
     子どうしで期を除いた相対パスが同じファイルが 1 組以上あるフォルダを、浅い方から探す。期のフォルダの下は探さない。"""
     accepted, found = set(recorded), {}
     for d in sorted(tree.dirs, key=lambda x: (x.count("/"), x)):
         parts = d.split("/")
-        if any("/".join(parts[:k - 1]) in accepted for k in range(1, len(parts) + 1)):
+        start = max((k for k in range(1, len(parts) + 1) if "/".join(parts[:k]) in boundaries), default=0)
+        if any("/".join(parts[:k]) in accepted for k in range(start, len(parts))):
             continue
-        kids = tree.children(d)
+        kids = [n for n in tree.children(d) if f"{d}/{n}" not in boundaries]
         if ordering(kids) is None:
             continue
         if any(len(v) >= 2 for v in tree.tails_by_child(d, kids).values()):
@@ -73,20 +74,35 @@ def layout_containers(tree: FolderTree, recorded: set) -> dict:
 class Placement:
     """どのフォルダが期の置き場かを決めたあとの、パスの読み方（期のフォルダの位置・期を除いたパス）。"""
 
-    def __init__(self, containers):
+    def __init__(self, containers, boundaries=frozenset(), skipped=frozenset()):
+        self.boundaries = boundaries
+        self.skipped = skipped
         self.containers = frozenset(containers)
         self._cache: dict = {}
+
+    def project(self, path):
+        while self.boundaries and "/" in path:
+            if path in self.boundaries:
+                return path
+            path = parent_of(path)
+        return path.partition("/")[0] or None
+
+    def _outer(self, parts):
+        start = 0
+        if self.boundaries and parts:
+            root = self.project("/".join(parts))
+            if root in self.boundaries:
+                start = root.count("/") + 1
+        for i in range(start, len(parts)):
+            if "/".join(parts[:i]) in self.containers and "/".join(parts[:i + 1]) not in self.skipped:
+                return parts[i], i
+        return None, -1
 
     def period_of(self, rel: str):
         """パスの中の期のフォルダ名と、その位置。期のフォルダが無ければ (None, -1)。最も外側の置き場の子だけが期になる。"""
         if rel not in self._cache:
             parts = rel.split("/")[:-1]
-            out = (None, -1)
-            for i, comp in enumerate(parts):
-                if "/".join(parts[:i]) in self.containers:
-                    out = (comp, i)
-                    break
-            self._cache[rel] = out
+            self._cache[rel] = self._outer(parts)
         return self._cache[rel]
 
     def rel_path(self, rel: str) -> str:
@@ -98,10 +114,8 @@ class Placement:
     def outer_of(self, path: str):
         """置き場 path が、別の置き場の期のフォルダの下にあるなら (外側の置き場, その期のフォルダ名)。"""
         parts = path.split("/")
-        for k in range(len(parts)):
-            if "/".join(parts[:k]) in self.containers:
-                return "/".join(parts[:k]), parts[k]
-        return None
+        name, i = self._outer(parts)
+        return ("/".join(parts[:i]), name) if name is not None else None
 
     def split_files(self, files):
         """期のあるファイルを 置き場 → 期 → ファイル名 → [期を除いた相対パス] に、期の無いファイルを別に集める。"""

@@ -4,7 +4,7 @@
 """
 from __future__ import annotations
 
-from . import send_target
+from . import ollama_transition, send_target
 from .store import external_send as es
 
 PASS, HOLD, LOCAL = "pass", "hold", "local"
@@ -64,6 +64,8 @@ def _apply(settings: dict | None, system_settings: dict | None, routes: set[str]
 
 def review_turn(settings: dict | None, system_settings: dict | None, *, personal_only: bool) -> tuple[dict, str]:
     """チャットの質問の判定。返り値は（その質問に使う設定の写し, 判定）。LOCAL のときだけ写しの接続先を Ollama にする。"""
+    if not ollama_transition.permits(settings, system_settings):
+        return dict(settings), HOLD
     return _apply(settings, system_settings, turn_routes(settings, personal_only=personal_only))
 
 

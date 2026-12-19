@@ -45,7 +45,7 @@ def _read(path: Path) -> dict | None:
     return d if isinstance(d, dict) else None
 
 
-def write_request(include_paid: bool) -> str | None:
+def write_request(include_paid: bool, *, ids: list[str] | None = None) -> str | None:
     """頼みを書いて識別子を返す。置き場が無い・書けないときは None。"""
     from .. import json_io
     paths = _paths()
@@ -53,8 +53,9 @@ def write_request(include_paid: bool) -> str | None:
         return None
     rid = uuid.uuid4().hex
     try:
-        json_io.write_text_atomic(paths[0], json.dumps(
-            {"id": rid, "include_paid": bool(include_paid), "at": _now()}))
+        request = paths[0] if ids is None else paths[0].with_name("connectivity_selected.json")
+        json_io.write_text_atomic(request, json.dumps(
+            {"id": rid, "include_paid": bool(include_paid), "at": _now(), "ids": ids}))
     except OSError:
         return None
     return rid
@@ -69,7 +70,7 @@ def read_result(rid: str) -> list[dict] | None:
     return None
 
 
-def request_and_wait(include_paid: bool, *, wait_s: float | None = None, sleep=time.sleep) -> list[dict]:
+def request_and_wait(include_paid: bool, *, ids: list[str] | None = None, wait_s: float | None = None, sleep=time.sleep) -> list[dict]:
     """取り込みワーカーへ確認を頼み、結果を待って返す。ワーカーが動いていなければすぐ、返事が無ければ時間切れで「確かめきれなかった」。"""
     from .. import connectivity
     from . import worker_status
@@ -83,7 +84,7 @@ def request_and_wait(include_paid: bool, *, wait_s: float | None = None, sleep=t
         return _incomplete("取り込みの係の状態を読めない")
     if not alive:
         return _incomplete("取り込みの係が動いていない")
-    rid = write_request(include_paid)
+    rid = write_request(include_paid, ids=ids) if ids is not None else write_request(include_paid)
     if rid is None:
         return _incomplete("取り込みの係と連絡する場所に書けない")
     limit = wait_limit_s() if wait_s is None else wait_s
@@ -126,15 +127,19 @@ class Relay:
         if self._thread is not None and self._thread.is_alive():
             return  # 前の確認が終わるまで取らない（次の心拍でもう一度見る）
         paths = _paths()
-        if paths is None or not paths[0].exists():
+        if paths is None:
             return
-        req = _claim(paths[0])
+        selected = paths[0].with_name("connectivity_selected.json")
+        request = selected if selected.exists() else paths[0]
+        if not request.exists():
+            return
+        req = _claim(request)
         if not req:
             return
         rid, at = req.get("id"), req.get("at")
         if not isinstance(rid, str) or not isinstance(at, (int, float)) or _now() - at > REQUEST_TTL_S:
             return
-        self._thread = threading.Thread(target=self._run, args=(rid, bool(req.get("include_paid"))),
+        self._thread = threading.Thread(target=self._run, args=(rid, bool(req.get("include_paid")), req.get("ids")),
                                         daemon=True, name="sherpa-ingest-connectivity")
         self._thread.start()
 
@@ -143,11 +148,12 @@ class Relay:
         if self._thread is not None and self._thread.is_alive():
             self._thread.join(timeout)
 
-    def _run(self, rid: str, include_paid: bool) -> None:
+    def _run(self, rid: str, include_paid: bool, ids: list[str] | None = None) -> None:
         from .. import connectivity, json_io, proxy_bypass
         try:
             proxy_bypass.apply()
-            rows = connectivity.run_checks(include_paid, path="ingest")
+            kwargs = {"ids": ids} if ids is not None else {}
+            rows = connectivity.run_checks(include_paid, path="ingest", **kwargs)
         except Exception:
             _log.warning("つながりの確認（取り込みの係）に失敗しました", exc_info=True)
             rows = connectivity.incomplete_rows("ingest", "確かめきれなかった（取り込みの係で確認が失敗した）")

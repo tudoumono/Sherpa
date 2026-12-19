@@ -2,7 +2,7 @@
 （`derived.publish.build_derived` → `runs.change_sync.sync()`）で結合検証する。
 
 `runs.change_sync.sync()`（公開エントリポイント）を通して駆動し、分岐選択そのものも検証対象に含める。
-DB/Neo4j には接続しない（`store.get_world`/`store.world_lock`/`runs.full_run.world_state`/
+公開状態は試験用 DB を使う。取り込みの外部処理は差し替える（`store.get_world`/`store.world_lock`/
 `runs.change_sync._derived_stale`/`runs.full_run.run`/`runs.full_run._run_locked`／`world_neo4j.check_graph_counts`/
 `world_neo4j.load_world` を monkeypatch——rag/evidence/document_ir いずれの drift も
 `_reflect_graph_after_rag_rewrite` 経由で `load_world` へ実 Neo4j 接続するため）。ES は
@@ -26,6 +26,7 @@ from sherpa import build_marks, corpus_docs, json_io, store, text_encoding, worl
 from sherpa.ingest import evidence_ir as IR
 from sherpa.ingest.rag_render import base
 from sherpa.ingest import world_graph, world_neo4j; from sherpa.ingest.runs import full_run, change_sync, rag_rewrite; from sherpa.ingest.derived import refresh, publish, sigs
+from sherpa.publication import state
 from tests._replace_row import offline_row
 
 
@@ -101,6 +102,19 @@ def _fake_es_meta_req(calls: list):
     return _req
 
 
+@pytest.fixture(autouse=True)
+def _clear_test_publication():
+    yield
+    state.clear("w")
+
+
+def _set_synced_world(monkeypatch):
+    sig, manifest = full_run.world_state("w")
+    monkeypatch.setattr(store, "get_world",
+                         lambda world: {"last_sig": sig, "last_manifest": manifest, "last_doc_count": len(manifest),
+                                        "last_scan_report": text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())})
+
+
 def _apply_world_monkeypatches(monkeypatch, wd, dmd) -> list:
     monkeypatch.setattr(worlds, "world_dir", lambda world: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda world: dmd)
@@ -118,10 +132,9 @@ def _apply_world_monkeypatches(monkeypatch, wd, dmd) -> list:
     req_calls: list = []
     monkeypatch.setattr(es_base, "_req", _fake_es_meta_req(req_calls))
 
-    monkeypatch.setattr(full_run, "world_state", lambda world, **kw: ("sig", {}))
-    monkeypatch.setattr(store, "get_world",
-                         lambda world: {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0,
-                                        "last_scan_report": text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())})
+    _set_synced_world(monkeypatch)
+    state.ensure("w")
+    req_calls.clear()
     monkeypatch.setattr(change_sync, "_derived_stale", lambda world: False)
     # グラフ修復（`check_graph_counts`）も実 Neo4j に触れる——world_id "w" は実 Neo4j に無いため
     # モックしなければ「スタンプ無し」と判定され、このファイルの docstring が明言する「実 Neo4j に
@@ -230,7 +243,7 @@ def test_rag_refresh_indexes_es_once_with_content_sig(_world, monkeypatch):
 
     res = change_sync.sync("w")
     assert res["status"] == "unchanged"
-    assert calls == ["sig"]                              # content_sig明示・1回だけ
+    assert calls == [store.get_world("w")["last_sig"]]   # content_sig明示・1回だけ
     assert sigs.rag_sig_drift(dmd) is False          # ES成功→workerがwrite_rag_sig_markerで確定
 
 
@@ -339,6 +352,8 @@ def test_sidecar_missing_falls_back_to_full_run_via_sync(_world, monkeypatch):
                          {"status": "auto_published", "ledger": 0, "flags": []})
     res = change_sync.sync("w")
     # `op`（PART-6・Webhook 通知の情報用途のみ）: `sync()` の既定 "sync" がそのまま転送される。
+    scan = run_calls[0].pop("scan")
+    assert scan.walk.root == _world["wd"] and scan.parts == full_run.world_state("w").scan.parts
     assert run_calls == [{"reflect": True, "created_by": "admin",
                           "run_id": None, "on_run_id": None, "op": "sync"}]
     assert res["changed"] is True
@@ -422,10 +437,7 @@ def test_legitimate_partial_sidecar_case_does_not_trigger_full_rebuild_loop(
 
     monkeypatch.setattr(worlds, "world_dir", lambda world: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda world: dmd)
-    monkeypatch.setattr(full_run, "world_state", lambda world, **kw: ("sig", {}))
-    monkeypatch.setattr(store, "get_world",
-                         lambda world: {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0,
-                                        "last_scan_report": text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())})
+    _set_synced_world(monkeypatch)
     monkeypatch.setattr(change_sync, "_derived_stale", lambda world: False)
     # グラフ修復（`check_graph_counts`）も実 Neo4j に触れる——world_id "w" は実 Neo4j に無いため
     # モックしなければ「スタンプ無し」と判定され実際に投入してしまう（本関数のテスト対象外）。
@@ -469,10 +481,7 @@ def test_empty_ooxml_evidence_survives_refresh_evidence_ir_across_two_syncs(tmp_
 
     monkeypatch.setattr(worlds, "world_dir", lambda world: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda world: dmd)
-    monkeypatch.setattr(full_run, "world_state", lambda world, **kw: ("sig", {}))
-    monkeypatch.setattr(store, "get_world",
-                         lambda world: {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0,
-                                        "last_scan_report": text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())})
+    _set_synced_world(monkeypatch)
     monkeypatch.setattr(change_sync, "_derived_stale", lambda world: False)
     # グラフ修復（`check_graph_counts`）も実 Neo4j に触れる——world_id "w" は実 Neo4j に無いため
     # モックしなければ「スタンプ無し」と判定され実際に投入してしまう（本関数のテスト対象外）。
@@ -495,6 +504,8 @@ def test_empty_ooxml_evidence_survives_refresh_evidence_ir_across_two_syncs(tmp_
     # `_fake_es_meta_req` docstring 参照）。
     req_calls: list = []
     monkeypatch.setattr(es_base, "_req", _fake_es_meta_req(req_calls))
+    state.ensure("w")
+    req_calls.clear()
     monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: False)
     monkeypatch.setattr(full_run, "run", _no_full_run)
     monkeypatch.setattr(full_run, "_run_locked", _no_full_run)

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import time
 
+from .audit import _audit_insert
 from .db import _connect, _ensure
 
 # last_seen_at の更新を token_hash ごとに一定時間間引く（プロセス内キャッシュ・単一 worker 前提）。
@@ -80,6 +81,11 @@ def create_users_bulk(rows: list) -> list:
     rows は {uid, email, display_name, password_hash, role} の列。全員 must_change_password=TRUE・status=active。
     既存 uid があれば例外（呼び出し側で事前検査する）。作成した行を返す。
     """
+    return apply_user_import(rows, [], actor=None, request_id=None)
+
+
+def apply_user_import(rows: list, updates: list, *, actor, request_id) -> list:
+    """新規追加と選択した既存ユーザーの更新をまとめて反映する。照合時と値が違えば全件取り消す。"""
     _ensure()
     out = []
     with _connect() as c:
@@ -89,6 +95,23 @@ def create_users_bulk(rows: list) -> list:
                 "VALUES (%s,%s,%s,%s,%s,'active',TRUE) "
                 "RETURNING uid, email, display_name, role, status, must_change_password",
                 (r["uid"], r.get("email"), r.get("display_name"), r["password_hash"], r["role"])).fetchone())
+        for row in sorted(updates, key=lambda r: r["uid"]):
+            uid, before, changes = row["uid"], row["before"], row["changes"]
+            if not changes or not changes.keys() <= {"display_name", "email"}:
+                raise ValueError("CSV で変更できるのは表示名とメールのみです")
+            updated = c.execute(
+                "UPDATE users SET display_name=%s, email=%s, updated_at=now() "
+                "WHERE uid=%s AND display_name IS NOT DISTINCT FROM %s AND email IS NOT DISTINCT FROM %s "
+                "AND role=%s AND status=%s RETURNING uid",
+                (changes.get("display_name", before["display_name"]), changes.get("email", before["email"]),
+                 uid, before["display_name"], before["email"], before["role"], before["status"])).fetchone()
+            if updated is None:
+                raise ValueError("確認後にユーザーの登録内容が変わりました")
+        for row in updates:
+            for key, value in row["changes"].items():
+                _audit_insert(c, actor, f"user.{key}_changed", "user", f"user:{row['uid']}",
+                              detail={"updated_via": "csv_import"}, request_id=request_id,
+                              before_state={key: row["before"][key]}, after_state={key: value})
     return out
 
 

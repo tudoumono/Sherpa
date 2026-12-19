@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from _fake_bin import write_fake
+
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -82,15 +84,12 @@ def test_source_dotenv_keeps_explicit_env_for_every_variable(tmp_path: Path):
 def _fake_codex(bin_dir: Path, log: Path) -> None:
     """偽 codex: `login --with-api-key` で stdin のキーを CODEX_HOME/auth.json に書く（本物と同じ形）。"""
     p = bin_dir / "codex"
-    p.write_text(
+    write_fake(p,
         "#!/usr/bin/env bash\n"
         f"echo \"$*\" >> {str(log)!r}\n"
         'if [ "$1 $2" = "login --with-api-key" ]; then read -r k; mkdir -p "$CODEX_HOME"; '
         'printf \'{"auth_mode":"apikey","OPENAI_API_KEY":"%s"}\' "$k" > "$CODEX_HOME/auth.json"; exit 0; fi\n'
-        "exit 0\n",
-        encoding="utf-8",
-    )
-    p.chmod(0o755)
+        "exit 0\n")
 
 
 def _ensure_auth(tmp_path: Path, env_key: str, home: Path, log: Path) -> tuple[int, str]:

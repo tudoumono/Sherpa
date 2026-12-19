@@ -22,6 +22,7 @@ class ExtCapability(BaseModel):
 class ExtCapabilities(BaseModel):
     search: ExtCapability
     codex_jobs: ExtCapability
+    doc: ExtCapability
     embed: ExtCapability
     convert: ExtCapability
 
@@ -45,10 +46,13 @@ def _cap(configured: bool, available: bool, reason: str | None = None) -> dict:
     return out
 
 
-def _capability_set(codex: dict) -> dict:
-    """資料フォルダごとの機能一覧（4つ固定）。`available` は管理者の構成（`configured`）と接続の可否で決まる。検索は常に実行可能、変換は管理者設定を持たず、埋め込みは未設定として返す。"""
-    return {"search": _cap(True, True), "codex_jobs": dict(codex),
-            "embed": _cap(False, False, "not_configured"), "convert": _cap(True, True)}
+def _capability_set(permissions: list[str]) -> dict:
+    denied = _cap(False, False, "permission_denied")
+    caps = {name: _cap(True, True) if name in permissions else denied
+            for name in ("search", "doc", "convert")}
+    caps["codex_jobs"] = _cap(*codex_jobs_worker.capability()) if "codex" in permissions else denied
+    caps["embed"] = _cap(False, False, "not_configured")
+    return caps
 
 
 _CAPABILITIES_RESPONSES = {
@@ -66,7 +70,7 @@ _CAPABILITIES_RESPONSES = {
             responses=_CAPABILITIES_RESPONSES)
 def ext_capabilities(request: Request, key: dict = Depends(require_api_key),
                      x_request_id: str | None = _XRequestIdIn):
-    """discovery: 資料フォルダごとに `{world, document_count, last_updated, capabilities}` を返す（機能は search/codex_jobs/embed/convert の4つ固定・各 `{configured, available, reason?}`）。
+    """discovery: 資料フォルダごとに `{world, document_count, last_updated, capabilities}` を返す（機能は search/doc/codex_jobs/embed/convert・各 `{configured, available, reason?}`）。
 
     `key["allowed_worlds"]` が非 None ならそのスコープ内の world だけを返す（スコープ外 world の存在を漏らさない）。
     `document_count` は取り込み成功確定時に記録された事前集計値、`last_updated` も取り込み成功確定の時刻で、未確定（一度も成功同期していない）なら `null`（0 に潰さない）。
@@ -109,8 +113,8 @@ def ext_capabilities(request: Request, key: dict = Depends(require_api_key),
                 last_updated = str(row["last_synced_at"])
                 doc_count = row.get("last_doc_count")
             if caps is None:
-                caps = (_cap(*codex_jobs_worker.capability()),)
+                caps = _capability_set(key["permissions"])
             out.append({"world": wid, "document_count": doc_count, "last_updated": last_updated,
-                        "capabilities": _capability_set(*caps)})
+                        "capabilities": caps})
         audit.detail["result_count"] = len(out)
         return {"worlds": out}

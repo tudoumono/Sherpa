@@ -155,7 +155,7 @@ def test_key_state_does_not_need_the_value():
 
 def test_send_report_shows_no_names_or_urls(monkeypatch):
     secret_url, secret_user, secret_model = "http://inner-host.example:11434", "user-name-x", "deploy-name-y"
-    monkeypatch.setattr(send, "active_api_keys", lambda c: 2)
+    monkeypatch.setattr(send, "active_api_keys", lambda c: (2, 1))
     monkeypatch.setattr(send, "personal_key_holders", lambda c: 1)
     monkeypatch.setattr(send, "retired_api_calls", lambda c: 0)
     monkeypatch.setattr(send, "personal_ollama", lambda c: (1, 1))
@@ -169,6 +169,7 @@ def test_send_report_shows_no_names_or_urls(monkeypatch):
     rep = common.Report()
     send.report_items(rep, f, sys_s, users, None, object(), ev)
     text = rep.render()
+    assert "権限未設定 1" in text
     for s in (secret_url, "inner", secret_user, secret_model, "k" * 10):
         assert s not in text
     assert len([ln for ln in rep.lines if ln[0].startswith("3-")]) == 14
@@ -255,7 +256,7 @@ def test_ocr_worker_container_is_named_with_a_stop_command(monkeypatch, tmp_path
 
 
 def test_route_changes_alone_do_not_fail_before(monkeypatch):
-    monkeypatch.setattr(send, "active_api_keys", lambda c: 1)
+    monkeypatch.setattr(send, "active_api_keys", lambda c: (1, 0))
     monkeypatch.setattr(send, "personal_key_holders", lambda c: 0)
     monkeypatch.setattr(send, "retired_api_calls", lambda c: 0)
     monkeypatch.setattr(send, "personal_ollama", lambda c: (0, 0))
@@ -267,6 +268,7 @@ def test_route_changes_alone_do_not_fail_before(monkeypatch):
     ev = send.evaluate(f, inp, send.new_facts(f), inp)
     rep = common.Report()
     send.report_items(rep, f, {}, users, {"codex_model_provider": "ollama"}, object(), ev)
+    assert "キーごとに権限を指定" not in rep.render()
     routes_lines = [ln for ln in rep.lines if ln[0] in ("3-6", "3-7", "3-8", "3-9")]
     held = [ln for ln in routes_lines if "管理者が決めるまで送らずに止まります" in ln[3]]
     assert len(held) >= 2 and all(ln[1] == common.ASK for ln in held)

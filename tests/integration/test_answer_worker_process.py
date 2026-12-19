@@ -10,7 +10,6 @@ import json
 import os
 import signal
 import socket
-import stat
 import subprocess
 import sys
 import threading
@@ -21,6 +20,8 @@ from pathlib import Path
 import pytest
 
 import _answer_loop as AL
+
+from _fake_bin import write_fake
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
@@ -67,8 +68,7 @@ class FakeCodex:
         self.bindir = tmp_path / "bin"
         self.bindir.mkdir()
         exe = self.bindir / "codex"
-        exe.write_text(_HOLDING_CODEX.replace("__SIG__", str(self.sig)), encoding="utf-8")
-        exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+        write_fake(exe, _HOLDING_CODEX.replace("__SIG__", str(self.sig)))
         self.received = _Reached(self.sig / "reached")
 
     def hold(self) -> None:

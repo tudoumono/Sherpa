@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from _fake_bin import write_fake
+
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("pkg_tool_fp", ROOT / "scripts" / "lib" / "pkg_tool.py")
 pkg_tool = importlib.util.module_from_spec(_spec)
@@ -122,8 +124,7 @@ def _tar(path: Path, config: bytes, member: str, tag: str = "img:1") -> str:
 @pytest.fixture
 def docker(tmp_path, monkeypatch):
     script = tmp_path / "docker"
-    script.write_text(FAKE_DOCKER, encoding="utf-8")
-    script.chmod(0o755)
+    write_fake(script, FAKE_DOCKER)
     monkeypatch.setenv("SHERPA_DOCKER", str(script))
     monkeypatch.setenv("FAKE_ID", "")
     monkeypatch.delenv("FAKE_TAR", raising=False)
@@ -184,10 +185,9 @@ def test_config_larger_than_a_layer_chunk_is_still_hashed(docker, monkeypatch):
 
 def test_save_that_never_ends_stops_at_the_deadline(docker, monkeypatch):
     """子が出力を握ったまま止まっても、期限で照合を打ち切る（親だけ止めても子が残る sudo 経由の形）。"""
-    script = docker / "docker"
-    script.write_text('#!/bin/sh\ncase "$1" in image) echo sha256:other ;; save) sleep 8 & wait ;; esac\n', encoding="utf-8")
-    monkeypatch.setattr(pkg_tool, "DOCKER_SAVE_TIMEOUT", 1)
-    monkeypatch.setattr(pkg_tool, "CHILD_STOP_WAIT", 1)
+    write_fake(docker / "docker", '#!/bin/sh\ncase "$1" in image) echo sha256:other ;; save) sleep 8 & wait ;; esac\n')
+    monkeypatch.setattr(pkg_tool, "DOCKER_SAVE_TIMEOUT", 0.3)
+    monkeypatch.setattr(pkg_tool, "CHILD_STOP_WAIT", 0.3)
     started = time.monotonic()
     assert pkg_tool._measure_docker_image("img:1", "sha256:want") is None
     assert time.monotonic() - started < 6

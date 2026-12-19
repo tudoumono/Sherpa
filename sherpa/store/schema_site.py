@@ -4,6 +4,17 @@
 from __future__ import annotations
 
 SITE_SCHEMA = [
+    """CREATE TABLE IF NOT EXISTS public.search_publications (
+        world TEXT PRIMARY KEY,
+        state JSONB NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS public.search_publication_files (
+        world TEXT NOT NULL REFERENCES public.search_publications(world) ON DELETE CASCADE,
+        slot TEXT NOT NULL CHECK (slot IN ('A','B')),
+        generation UUID NOT NULL,
+        files JSONB NOT NULL,
+        PRIMARY KEY (world,slot)
+    )""",
     # 個人 workspace 台帳。grep 専用で、ES/Neo4j の共有インデックス取り込み対象に含めない（ES の部品 `sherpa/es/` や world_graph.py はこのテーブルを参照しない）。
     """CREATE TABLE IF NOT EXISTS personal_workspace_files (
         id BIGSERIAL PRIMARY KEY,
@@ -19,6 +30,7 @@ SITE_SCHEMA = [
         deleted_at TIMESTAMPTZ,
         UNIQUE (user_id, rel_path)
     )""",
+    "ALTER TABLE personal_workspace_files ADD COLUMN IF NOT EXISTS origin TEXT CHECK (origin IN ('upload','ai'))",
     "CREATE INDEX IF NOT EXISTS pwf_user ON personal_workspace_files(user_id, status)",
     # 運営掲示板（トップ画面のお知らせ）。
     """CREATE TABLE IF NOT EXISTS announcements (
@@ -65,6 +77,9 @@ SITE_SCHEMA = [
         CONSTRAINT api_keys_daily_quota_range
             CHECK (daily_quota IS NULL OR (daily_quota > 0 AND daily_quota <= 1000000))
     )""",
+    "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS permissions TEXT[]",
+    "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 0",
+    "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS rotation_id TEXT",
     "CREATE INDEX IF NOT EXISTS api_keys_active ON api_keys(revoked_at) WHERE revoked_at IS NULL",
     # `client_op_id` は非NULLに限り一意（衝突は二重発行として 409 に変換する・`api_keys.insert_api_key` が制約名で判定する）。大小文字違いは同一 UUID として `lower()` の関数インデックスで一意性を強制する。
     "CREATE UNIQUE INDEX IF NOT EXISTS api_keys_client_op_id_unique "

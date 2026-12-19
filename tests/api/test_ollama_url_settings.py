@@ -4,7 +4,7 @@ RV是正:
   - item 1: 管理者の中央既定（`system_settings.ollama_url`）が個人未設定の利用者へ実際に効くこと。
     以前は `user_settings.ollama_url` の既定値がハードコード（`http://localhost:11434`）だったため、
     行が無い利用者でも常に個人値が優先扱いとなり、中央既定へ絶対に到達しなかった。
-  - item 4: 「管理者の既定を使う」への明示クリア（空文字送信）で既存の個人保存値を消せること。
+  - 既存値は保持し、個人による新規指定やクリアを拒否する。
 
 要 Postgres。DB 不可は SKIP（他の tests/api/test_*settings*.py と同じ流儀）。
 """
@@ -101,7 +101,6 @@ def test_fresh_user_follows_admin_central_default_not_hardcoded_localhost():
     r2 = c.get("/settings")
     assert r2.status_code == 200, r2.text
     assert r2.json()["ollama_url"] == ""   # 個人は未設定のまま
-    assert r2.json()["ollama_url_choice"]["default"] == "http://10.7.7.7:11434"
     assert keys.resolve_ollama_url(store.get_settings(uid)) == "http://10.7.7.7:11434"
 
 
@@ -129,128 +128,50 @@ def test_saving_unrelated_field_does_not_pin_ollama_url_to_a_stale_value():
     assert keys.resolve_ollama_url(store.get_settings(uid)) == "http://10.7.7.9:11434"
 
 
-def test_ollama_url_explicit_empty_string_clears_personal_override():
-    """item 4: 空文字を明示送信すると個人保存値をクリアできる（null に変換すると PUT が
-    「未指定＝変更しない」と解釈してしまい、一覧外の既存値を選び直しても保存できない不具合の
-    往復確認）。"""
-    if not _try_init():
-        pytest.skip("DB down")
-    sfx = _sfx()
-    uid, pw = f"ourlclear{sfx}", f"pw-{sfx}"
-    _mk_user(uid, pw)
-    c = _login(uid, pw)
-
-    r1 = c.put("/settings", json={"ollama_url": "http://127.0.0.1:11434"})
-    assert r1.status_code == 200, r1.text
-    assert c.get("/settings").json()["ollama_url"] == "http://127.0.0.1:11434"
-
-    r2 = c.put("/settings", json={"ollama_url": ""})
-    assert r2.status_code == 200, r2.text
-    assert r2.json()["ollama_url"] == ""
-    assert c.get("/settings").json()["ollama_url"] == ""
+@pytest.mark.parametrize("url", ["", None, "http://localhost:11434", "https://ollama.lan:8443",
+                                 "http://[2001:db8::1]:11434"])
+def test_personal_override_is_rejected_and_existing_setting_is_preserved(url):
+    _try_init()
+    uid = f"ourllegacy{_sfx()}"
+    _mk_user(uid, uid)
+    existing = "https://ollama.lan:9443"
+    store.update_settings(uid, ollama_url=existing)
+    c = _login(uid, uid)
+    assert c.put("/settings", json={"ollama_url": url}).status_code == 422
+    assert "ollama_url_choice" not in c.get("/settings").json()
+    assert store.get_settings(uid)["ollama_url"] == existing
 
 
-def test_ollama_url_choice_prefers_https_current_over_synthesized_http_allowlist_entry():
-    """重大バグ是正（RV 2巡目）: 個人の保存値が `https://` で、同じ host:port が admin allowlist
-    にも host:port のみで登録されている場合、合成された `http://` エントリが先に採用されて
-    https を上書きしない（scheme が分かっている実 URL を allowlist からの合成より先に追加する）。"""
-    if not _try_init():
-        pytest.skip("DB down")
-    admin = _admin_client()
-    assert admin.put("/admin/settings", json={"ollama_allowlist": ["ollama.lan:8443"]}).status_code == 200
+def test_legacy_target_requires_admin_confirmation_and_preserves_local_provider():
+    from sherpa import ollama_transition
 
-    sfx = _sfx()
-    uid, pw = f"ourlhttps{sfx}", f"pw-{sfx}"
-    _mk_user(uid, pw)
-    c = _login(uid, pw)
-    r = c.put("/settings", json={"ollama_url": "https://ollama.lan:8443"})
-    assert r.status_code == 200, r.text
-
-    choice = c.get("/settings").json()["ollama_url_choice"]
-    assert "https://ollama.lan:8443" in choice["allowed"]
-    assert "http://ollama.lan:8443" not in choice["allowed"]   # 合成 http が https を上書きしない
-
-
-def test_ollama_url_choice_personal_https_replaces_central_http_at_same_host_port():
-    """重大バグ是正（RV 3巡目 #8）: 中央既定が `http://host:port`、個人の現在値が同じ host:port の
-    `https://` の場合、以前は先勝ち（中央）で個人の https が allowed からも legacy からも消えて
-    しまい、実際には有効な現在値が UI で「一覧外」と誤表示されていた。https が同一 host:port の
-    http を置換することを固定する。"""
-    if not _try_init():
-        pytest.skip("DB down")
-    admin = _admin_client()
-    assert admin.put("/admin/settings", json={
-        "ollama_allowlist": ["ollama.lan:9443"], "ollama_url": "http://ollama.lan:9443"}).status_code == 200
-
-    sfx = _sfx()
-    uid, pw = f"ourlhttps2{sfx}", f"pw-{sfx}"
-    _mk_user(uid, pw)
-    c = _login(uid, pw)
-    r = c.put("/settings", json={"ollama_url": "https://ollama.lan:9443"})
-    assert r.status_code == 200, r.text
-
-    choice = c.get("/settings").json()["ollama_url_choice"]
-    assert "https://ollama.lan:9443" in choice["allowed"]
-    assert "http://ollama.lan:9443" not in choice["allowed"]
-    assert choice["legacy"] is None   # 有効な現在値なので legacy 扱いにもならない
-
-
-def test_ollama_url_choice_reports_unauthorized_current_as_legacy_not_allowed():
-    """重大バグ是正（RV 2巡目）: 許可されなくなった（admin allowlist から削除された）現在の個人
-    保存値は `allowed`（選んでも保存できる値の一覧）へ混ぜず、`legacy` として別枠で返す。"""
-    if not _try_init():
-        pytest.skip("DB down")
-    admin = _admin_client()
-    assert admin.put("/admin/settings", json={"ollama_allowlist": ["10.9.9.9:11434"]}).status_code == 200
-
-    sfx = _sfx()
-    uid, pw = f"ourllegacy{sfx}", f"pw-{sfx}"
-    _mk_user(uid, pw)
-    c = _login(uid, pw)
-    assert c.put("/settings", json={"ollama_url": "http://10.9.9.9:11434"}).status_code == 200
-
-    # admin が後から allowlist からそのホストを削除する（中央既定は別ホストのまま）。
-    assert admin.put("/admin/settings", json={"ollama_allowlist": []}).status_code == 200
-
-    choice = c.get("/settings").json()["ollama_url_choice"]
-    assert "http://10.9.9.9:11434" not in choice["allowed"]
-    assert choice["legacy"] == "http://10.9.9.9:11434"
-
-
-def test_ollama_url_choice_handles_ipv6_current_value():
-    """IPv6 の現在値（角括弧付き）が allowed の完全 URL として round-trip すること。"""
-    if not _try_init():
-        pytest.skip("DB down")
-    admin = _admin_client()
-    assert admin.put("/admin/settings", json={"ollama_allowlist": ["[2001:db8::1]:11434"]}).status_code == 200
-
-    sfx = _sfx()
-    uid, pw = f"ourlipv6{sfx}", f"pw-{sfx}"
-    _mk_user(uid, pw)
-    c = _login(uid, pw)
-    r = c.put("/settings", json={"ollama_url": "http://[2001:db8::1]:11434"})
-    assert r.status_code == 200, r.text
-
-    choice = c.get("/settings").json()["ollama_url_choice"]
-    assert "http://[2001:db8::1]:11434" in choice["allowed"]
-    assert choice["legacy"] is None
-
-
-def test_user_can_save_and_check_central_ollama_on_another_pc_without_allowlist():
-    """既定の接続先が別のパソコンの Ollama のとき、利用者は選択肢に出るその接続先を保存でき、
-    「利用者が選べる接続先」に無い宛先は今までどおり保存できない。"""
-    if not _try_init():
-        pytest.skip("DB down")
-    admin = _admin_client()
-    assert admin.put("/admin/settings", json={"ollama_url": "http://10.9.9.7:11434"}).status_code == 200
-
-    sfx = _sfx()
-    uid, pw = f"ourlcentral{sfx}", f"pw-{sfx}"
-    _mk_user(uid, pw)
-    c = _login(uid, pw)
-    assert "http://10.9.9.7:11434" in c.get("/settings").json()["ollama_url_choice"]["allowed"]
-    r = c.put("/settings", json={"ollama_url": "http://10.9.9.7:11434"})
-    assert r.status_code == 200, r.text
-    r2 = c.put("/settings", json={"ollama_url": "http://10.9.9.6:11434"})
-    assert r2.status_code == 422, r2.text
-    assert "allowlist" not in r2.json()["detail"]
+    _try_init()
+    uid, admin = "local" + _sfx(), "admin" + _sfx()
+    _mk_user(uid, "test-local")
+    _mk_user(admin, "test-admin", role="admin")
+    original = "http://localhost:11439"
+    store.update_settings(uid, agent="codex", ollama_url=original)
+    with pytest.raises(ValueError, match="管理者"):
+        ollama_transition.transition(uid, uid)
+    with pytest.raises(ValueError, match="管理者"):
+        ollama_transition.transition(admin, uid)
+    addr = "http://localhost:11435"
+    store.set_system_settings(admin, {
+        "ollama_url": addr,
+        "codex_default_model_provider": "openai",
+        "model_catalog": {"ollama": {"codex": {"default": "sample", "allowed": ["sample"]}}},
+        "ai_registry": {addr: {"models": [{"name": "sample", "chat": True, "audience": "all"}]}},
+    })
+    plan = ollama_transition.transition(admin, uid)
+    assert plan["destination"] == addr
+    assert store.get_settings(uid)["ollama_url"] == original
+    store.update_settings(uid, codex_model_provider="ollama")
+    with pytest.raises(ValueError, match="再確認"):
+        ollama_transition.transition(admin, uid, plan["confirm"])
+    assert store.get_settings(uid)["ollama_url"] == original
+    plan = ollama_transition.transition(admin, uid)
+    assert ollama_transition.transition(admin, uid, plan["confirm"]) == {"migrated": True}
+    assert ollama_transition.transition(admin, uid) is None
+    current = store.get_settings(uid)
+    assert current["ollama_url"] == "" and current["codex_model_provider"] == "ollama"
+    assert keys.resolve_ollama_url(current) == addr

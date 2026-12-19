@@ -217,7 +217,7 @@ _CRED_V = {api._CREDENTIAL_SEED_MARKER_KEY: api._CREDENTIAL_SEED_VERSION}
      {"openai_api_key": "sk-seed-openai", keys.KEY_TARGET_FIELD: keys.openai_key_target({}), **_CRED_V}),
     ({}, _CRED_V),                                                 # 何も無くてもマーカーだけ立てる
     ({"OPENAI_API_KEY": "sk-REPLACE_ME"}, _CRED_V),                # .env.example のプレースホルダはシードしない
-    ({"SHERPA_PERSONAL_API_KEYS": "TRUE"}, {"personal_api_keys_allowed": True, **_CRED_V}),
+    ({"SHERPA_PERSONAL_API_KEYS": "TRUE"}, _CRED_V),
     ({"SHERPA_ALLOW_WEB_SEARCH": "TRUE"}, {"web_search_allowed": True, **_CRED_V}),
     ({"SHERPA_ALLOW_WEB_SEARCH": "0"}, {"web_search_allowed": False, **_CRED_V}),   # 未設定のときだけ候補外
 ])
@@ -630,27 +630,23 @@ def test_healthz_seed_reevaluates_after_env_is_fixed(
         assert db.data[k] == v
 
 
-# ===== 起動時の個人キー削除（A6 が false のとき）=====
-# 実 DB での「false のときだけ削除・true なら残す」は test_system_settings.py が確かめる。
-
-def test_purge_personal_keys_on_startup_logs_only_when_count_positive_and_runs_as_system(monkeypatch, caplog):
-    monkeypatch.setattr("sherpa.keys.personal_keys_allowed", lambda: False)
+def test_startup_reports_legacy_keys_without_purging(monkeypatch, caplog):
     actors = []
+    monkeypatch.setattr(store, "purge_personal_api_keys", lambda actor="system": actors.append(actor))
     for count in (5, 0):
-        monkeypatch.setattr(store, "purge_personal_api_keys", lambda actor="system", c=count: (actors.append(actor), c)[1])
+        monkeypatch.setattr(store, "count_users_with_personal_keys", lambda c=count: c)
         caplog.clear()
         with caplog.at_level(logging.INFO, logger="sherpa"):
             api._purge_personal_keys_if_disabled_on_startup()
-        logged = any("削除" in r.getMessage() and "5" in r.getMessage() for r in caplog.records)
-        assert logged is (count == 5)   # 0 件ならノイズにしない
-    assert actors == ["system", "system"]
+        assert any("保持" in r.getMessage() and "5" in r.getMessage() for r in caplog.records) is (count == 5)
+    assert actors == []
 
 
 def test_purge_personal_keys_on_startup_survives_db_unreachable(monkeypatch):
     def _boom():
         raise RuntimeError("db down")
 
-    monkeypatch.setattr("sherpa.keys.personal_keys_allowed", _boom)
+    monkeypatch.setattr(store, "count_users_with_personal_keys", _boom)
     api._purge_personal_keys_if_disabled_on_startup()   # 例外を投げなければ OK
 
 

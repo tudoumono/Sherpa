@@ -7,7 +7,6 @@ Codex CLI が実行の直前に見つからなくなったときも、旧い事�
 from __future__ import annotations
 
 import os
-import stat
 from pathlib import Path
 
 import pytest
@@ -15,6 +14,8 @@ import pytest
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 from sherpa import agents as A  # noqa: E402
+
+from _fake_bin import write_fake
 
 _FAKE_CODEX_PY = r'''#!/usr/bin/env python3
 import json
@@ -31,8 +32,7 @@ def test_codex_presearch_skipped_for_every_lens(tmp_path, monkeypatch, lens):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake = bin_dir / "codex"
-    fake.write_text(_FAKE_CODEX_PY)
-    fake.chmod(fake.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    write_fake(fake, _FAKE_CODEX_PY)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setenv("SHERPA_USERS_DIR", str(tmp_path / "users"))
     monkeypatch.setenv("SHERPA_CODEX_OUTPUT_SCHEMA", "0")

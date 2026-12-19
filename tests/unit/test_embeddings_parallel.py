@@ -58,8 +58,8 @@ def test_cfg_carries_effective_parallel_into_provider_dicts(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)
     monkeypatch.setattr(store, "get_system_settings", lambda: {
-        "personal_api_keys_allowed": True, "embed_parallel": 6})
-    c = embeddings.cfg({"extract_provider": "openai", "openai_api_key": "sk-test"})
+        "openai_api_key": "sk-test", "embed_parallel": 6})
+    c = embeddings.cfg({"extract_provider": "openai"})
     assert c is not None and c["parallel"] == 6
 
 

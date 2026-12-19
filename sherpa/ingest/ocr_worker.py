@@ -27,6 +27,7 @@ from .ocr_errors import (  # noqa: F401
     OCRUnsupportedImageError, OCRWorkerError, OUT_OF_MEMORY_ERROR_CODE, TIMEOUT_ERROR_CODE, UNEXPECTED_ERROR_CODE,
 )
 from .ocr_memgate import IdleUnload, _idle_unload_seconds
+from .ocr_runtime import _runtime_callbacks, _safe_world_file  # noqa: F401
 from .ocr_settings import DEFAULT_OCR_MODEL, OCR_MODEL_SETS  # noqa: F401
 from ..canonical_json import canonical_json
 from ..store import ocr_documents, ocr_jobs, ocr_refresh_runs, ocr_rush
@@ -497,92 +498,6 @@ def run_refresh_once(
         return done("failed", "refresh_failed")
 
 
-def _safe_world_file(root: Path, relative: str) -> Path:
-    resolved_root = root.resolve()
-    relative_path = Path(relative)
-    if relative_path.is_absolute() or any(part in {"", ".", ".."} for part in relative_path.parts):
-        raise OCRBindingError("world source path must be relative")
-    candidate = resolved_root.joinpath(*relative_path.parts)
-    resolved = ocr_input._resolve_inside_root(resolved_root, candidate, "world source")
-    if not resolved.is_file():
-        raise OCRBindingError("world source path is not a regular non-symlink file")
-    return resolved
-
-
-def _runtime_callbacks():
-    """製品 worker CLI 用の、資料フォルダと公開中の派生の場所を解決する関数の組。絶対 path を job payload へ保存しない。"""
-    from . import derived_generation
-    from .. import worlds
-
-    # Direct CLI 起動でも start.sh の mount 検査に依存しない。次のいずれかのときは起動を拒否する（DB 障害を空 registry に縮退しない）:
-    # writable observation root が Canonical または全登録 World source と重なる／明示した read-only source root が全登録 World を包含しない
-    worlds.observation_dir("ocr-worker-validation", validate_registered=True)
-    allowed_ocr_root = worlds.validate_ocr_registered_sources()
-
-    def generation_is_current(world: str, generation_id: str) -> bool:
-        return derived_generation.active_generation_id(worlds.derived_dir(world)) == generation_id
-
-    def generation_root(world: str, generation_id: str) -> Path:
-        # `.ocr_route.json`/`.evidence.json` はいずれも ir 層に置く
-        derived_root = worlds.derived_dir(world)
-        if derived_generation.active_generation_id(derived_root) != generation_id:
-            raise OCRBindingError("Canonical generation is no longer active")
-        return derived_generation.active_ir_dir(derived_root)
-
-    def load_ir(job: dict[str, Any]) -> evidence_ir.EvidenceIR:
-        root = derived_generation.active_ir_dir(worlds.derived_dir(job["world"]))
-        return ocr_input.read_evidence_cached(root.joinpath(*Path(job["source_rel_path"] + ".evidence.json").parts))
-
-    def tree_settled(job: dict[str, Any]) -> bool:
-        # 公開中の派生の木がそろい（世代の印・ir 層がある）、層の差し替え（退避の `.retired`）も 1 文書の差し替え（控え）も途中でなく、証跡がまだ無い
-        from . import derived_swap
-        from .derived import publish as derived_publish
-        derived_root = worlds.derived_dir(job["world"])
-        ir_dir = derived_generation.active_ir_dir(derived_root)
-        evidence = ir_dir.joinpath(*Path(job["source_rel_path"] + ".evidence.json").parts)
-        return (derived_generation.active_generation_id(derived_root) is not None and ir_dir.is_dir()
-                and not ir_dir.with_name(ir_dir.name + derived_swap._RETIRED_SUFFIX).exists()
-                and not evidence.with_name(evidence.name + derived_publish._RECONVERT_BACKUP_SUFFIX).exists()
-                and not evidence.exists())
-
-    def job_is_current(job: dict[str, Any]) -> bool:
-        # 公開中の証跡が壊れている・公開中の木がそろっているのに証跡が無い（文書が消えた）ときは古い扱い。
-        # それ以外で読めない（OSError）ときは再試行できる失敗（`OCRWorkerError`）
-        try:
-            return load_ir(job).source.content_hash == job["source_content_hash"]
-        except FileNotFoundError as exc:
-            if tree_settled(job):
-                return False
-            raise OCRWorkerError("公開中の証跡を読めません") from exc
-        except OSError as exc:
-            raise OCRWorkerError("公開中の証跡を読めません") from exc
-        except ValueError:
-            return False
-
-    def resolve_source(job: dict[str, Any]) -> Path:
-        root = worlds.world_dir(job["world"])
-        if root is None:
-            raise OCRBindingError("World source is unavailable")
-        # 起動後の register/rebind や DB job 改変に備え、job の実読込の直前に再検証する
-        try:
-            worlds.validate_ocr_source_root(root, allowed_root=allowed_ocr_root)
-        except ValueError as exc:
-            raise OCRBindingError("World source is outside the configured OCR root") from exc
-        return _safe_world_file(Path(root), job["source_rel_path"])
-
-    def resolve_assets(job: dict[str, Any]) -> Path:
-        rag_root = derived_generation.active_rag_dir(worlds.derived_dir(job["world"]))
-        return rag_root.joinpath(*Path(job["source_rel_path"] + ".assets").parts)
-
-    def publish(document: dict[str, Any]) -> None:
-        # ocr_worker は ES・グラフ・rag.md・human_md マーカーにも更新の予約にも触れない（grep 用の平文と公開の記録だけ）
-        ocr_publish.publish_document(
-            document, observation_root=Path(worlds.observation_dir(document["world"])), load_ir=load_ir,
-        )
-
-    return generation_is_current, job_is_current, load_ir, resolve_source, resolve_assets, generation_root, publish
-
-
 def _heartbeat_metadata(availability: ocr_engine.OCRAvailability, *, idle_unloaded: bool, gate: ocr_memgate.MemGate) -> dict[str, Any]:
     """生存の記録（heartbeat）の metadata。空きメモリ待ちとそのときの空きを含む。"""
     return {
@@ -668,66 +583,75 @@ def _worker_loop(args: Any, engine: Any, callbacks: tuple, heartbeat: Callable[[
     def rush_waiting() -> bool:
         return ocr_rush.rush_pending(engine_profile_hash=engine.engine_profile_hash)
 
-    # 現行でない profile の未着手の仕事を、最初の lease の前に終端する
-    ocr_jobs.retire_other_profile_work(engine.engine_profile_hash)
+    from ..publication import binding, updates
+    retired = set()
     # 空きを見るときは、同時に起動したワーカーの生存の記録がそろうまで待ってから順位を読み直し、最初の仕事を取る
     if gate.min_free_mb > 0 and not stopping.wait(args.heartbeat_seconds):
         heartbeat("starting")
     while not stopping.is_set():
-        decision = gate.check(getattr(engine, "loaded", False))
-        if decision == ocr_memgate.RELEASE:
-            idle_unload.released(engine)
-        result = WorkerResult(status="memory_wait") if decision != ocr_memgate.GO else run_once(
-            args.worker_id, engine=engine, job_is_current=job_is_current, load_ir=load_ir,
-            resolve_source=resolve_source, resolve_asset_root=resolve_assets, publish_document=publisher,
-            lease_seconds=args.lease_seconds, lease_renew_interval_seconds=args.heartbeat_seconds,
-            inference_timeout_seconds=args.inference_timeout_seconds, heartbeat=heartbeat,
-            should_stop=stopping.is_set,
-        )
-        waiting = result.status in {"idle", "memory_wait"}
-        if not waiting:
-            idle_unload.worked()
-        if not stopping.is_set():
-            heartbeat("idle")
-        # 待機（idle・空きメモリ待ち）は続く間に 1 回だけ出す
-        if not waiting or last_printed != result.status:
-            print(canonical_json(asdict(result)), flush=True)
-            last_printed = result.status
-        if not waiting and args.once:
-            return 0 if result.status not in {"failed", "publish_failed"} else 1
-        if waiting:
-            # 急ぎに譲るのは仕事が無かったときだけ（空きメモリ待ちの間は譲らない）
-            yield_to_rush = rush_waiting if result.status == "idle" else None
-            refresh_result = run_refresh_once(
-                args.worker_id,
-                engine_profile_hash=engine.engine_profile_hash,
-                canonical_is_current=generation_is_current,
-                resolve_generation_root=generation_root,
-                publish_document=publisher,
-                lease_seconds=args.lease_seconds,
-                lease_renew_interval_seconds=args.heartbeat_seconds,
-                heartbeat=heartbeat,
-                should_stop=stopping.is_set,
-                tidy=True,
-                yield_to_rush=yield_to_rush,
-            )
-            if refresh_result.status != "idle":
-                idle_unload.worked()
-                if not stopping.is_set():
-                    heartbeat("idle")
-                print(canonical_json(asdict(refresh_result)), flush=True)
-                last_printed = refresh_result.status
-                if args.once:
-                    return 0 if refresh_result.status != "failed" else 1
+        with updates.ocr_live() as available:
+            if not available:
+                stopping.wait(args.poll_seconds)
                 continue
-            if args.once:
-                return 0
-            # OCR 成功後に文書の公開だけ失敗した場合や worker 再起動後も自己修復する
-            _publish_unpublished(publisher, engine.engine_profile_hash, yield_to_rush)
-            if idle_unload.idle(engine):
-                print(canonical_json({"status": "idle_unloaded"}), flush=True)
-                if not stopping.is_set():
-                    heartbeat("idle")
+            publication = (binding.current() or {}).get("id")
+            if publication not in retired:
+                ocr_jobs.retire_other_profile_work(engine.engine_profile_hash)
+                retired.add(publication)
+            decision = gate.check(getattr(engine, "loaded", False))
+            if decision == ocr_memgate.RELEASE:
+                idle_unload.released(engine)
+            result = WorkerResult(status="memory_wait") if decision != ocr_memgate.GO else run_once(
+                args.worker_id, engine=engine, job_is_current=job_is_current, load_ir=load_ir,
+                resolve_source=resolve_source, resolve_asset_root=resolve_assets, publish_document=publisher,
+                lease_seconds=args.lease_seconds, lease_renew_interval_seconds=args.heartbeat_seconds,
+                inference_timeout_seconds=args.inference_timeout_seconds, heartbeat=heartbeat,
+                should_stop=stopping.is_set,
+            )
+            waiting = result.status in {"idle", "memory_wait"}
+            if not waiting:
+                idle_unload.worked()
+            if not stopping.is_set():
+                heartbeat("idle")
+            # 待機（idle・空きメモリ待ち）は続く間に 1 回だけ出す
+            if not waiting or last_printed != result.status:
+                print(canonical_json(asdict(result)), flush=True)
+                last_printed = result.status
+            if not waiting and args.once:
+                return 0 if result.status not in {"failed", "publish_failed"} else 1
+            if waiting:
+                # 急ぎに譲るのは仕事が無かったときだけ（空きメモリ待ちの間は譲らない）
+                yield_to_rush = rush_waiting if result.status == "idle" else None
+                refresh_result = run_refresh_once(
+                    args.worker_id,
+                    engine_profile_hash=engine.engine_profile_hash,
+                    canonical_is_current=generation_is_current,
+                    resolve_generation_root=generation_root,
+                    publish_document=publisher,
+                    lease_seconds=args.lease_seconds,
+                    lease_renew_interval_seconds=args.heartbeat_seconds,
+                    heartbeat=heartbeat,
+                    should_stop=stopping.is_set,
+                    tidy=True,
+                    yield_to_rush=yield_to_rush,
+                )
+                if refresh_result.status != "idle":
+                    idle_unload.worked()
+                    if not stopping.is_set():
+                        heartbeat("idle")
+                    print(canonical_json(asdict(refresh_result)), flush=True)
+                    last_printed = refresh_result.status
+                    if args.once:
+                        return 0 if refresh_result.status != "failed" else 1
+                    continue
+                if args.once:
+                    return 0
+                # OCR 成功後に文書の公開だけ失敗した場合や worker 再起動後も自己修復する
+                _publish_unpublished(publisher, engine.engine_profile_hash, yield_to_rush)
+                if idle_unload.idle(engine):
+                    print(canonical_json({"status": "idle_unloaded"}), flush=True)
+                    if not stopping.is_set():
+                        heartbeat("idle")
+        if waiting:
             stopping.wait(args.poll_seconds)
     return 0
 

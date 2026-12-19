@@ -12,6 +12,8 @@ import pytest
 
 from tests.contract.test_start_mcp_window import listener
 
+from _fake_bin import write_fake
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -19,15 +21,15 @@ def _display_width(text: str) -> int:
     return sum(2 if unicodedata.east_asian_width(char) in ("W", "F") else 1 for char in text)
 
 
-def _fake_status_commands(tmp_path: Path) -> tuple[Path, Path]:
+def _fake_status_commands(tmp_path: Path, docker_info: str = "17179869184") -> tuple[Path, Path]:
     bindir = tmp_path / "bin"
     bindir.mkdir()
     docker = bindir / "docker"
-    docker.write_text(
+    write_fake(docker,
         "#!/bin/sh\n"
         "case \"$*\" in\n"
         "  *\"compose version\"*) exit 0 ;;\n"
-        "  *\"info --format\"*) echo 17179869184; exit 0 ;;\n"
+        f"  *\"info --format\"*) echo {docker_info}; exit 0 ;;\n"
         "esac\n"
         "if [ \"$1\" = info ]; then exit 0; fi\n"
         "if [ \"$1\" = compose ]; then\n"
@@ -39,15 +41,11 @@ def _fake_status_commands(tmp_path: Path) -> tuple[Path, Path]:
         "  case \"$*\" in *Health*) echo healthy ;; *) echo running ;; esac\n"
         "  exit 0\n"
         "fi\n"
-        "exit 1\n",
-        encoding="utf-8",
-    )
-    docker.chmod(0o755)
+        "exit 1\n")
     venv = tmp_path / "venv" / "bin"
     venv.mkdir(parents=True)
     python = venv / "python"
-    python.write_text("#!/bin/sh\necho NONE\n", encoding="utf-8")
-    python.chmod(0o755)
+    write_fake(python, "#!/bin/sh\necho NONE\n")
     env_file = tmp_path / "empty.env"
     env_file.write_text("", encoding="utf-8")
     return bindir, env_file
@@ -190,12 +188,8 @@ def test_status_counts_the_tool_server_as_stopped_when_it_does_not_answer(tmp_pa
 
 
 def test_status_shows_the_cpu_split_under_the_memory_table(tmp_path):
-    bindir, env_file = _fake_status_commands(tmp_path)
-    docker = bindir / "docker"
-    docker.write_text(docker.read_text(encoding="utf-8").replace("echo 17179869184", "echo 17179869184 4"), encoding="utf-8")
-    nproc = bindir / "nproc"
-    nproc.write_text("#!/bin/sh\necho 4\n", encoding="utf-8")
-    nproc.chmod(0o755)
+    bindir, env_file = _fake_status_commands(tmp_path, docker_info="17179869184 4")
+    write_fake(bindir / "nproc", "#!/bin/sh\necho 8\n")     # Docker の 4 の方が小さい＝表に出るのは Docker の値
     env = {
         **os.environ,
         "PATH": f"{bindir}:{os.environ['PATH']}",
@@ -422,7 +416,7 @@ def _fake_systemctl(bindir: Path, sd: Path, state: str) -> None:
         (sd / unit).write_text(f"WorkingDirectory={ROOT}\nActiveState={state}\n"
                                f"MainPID={pid if state == 'active' else 0}\n", encoding="utf-8")
     systemctl = bindir / "systemctl"
-    systemctl.write_text(
+    write_fake(systemctl,
         "#!/bin/sh\n"
         f"sd='{sd}'\n"
         "case \"$1\" in\n"
@@ -436,9 +430,7 @@ def _fake_systemctl(bindir: Path, sd: Path, state: str) -> None:
         "for p in $props; do\n"
         "  line=$(grep \"^$p=\" \"$sd/$unit\")\n"
         "  if [ $value = 1 ]; then echo \"${line#*=}\"; else echo \"$line\"; fi\n"
-        "done\n",
-        encoding="utf-8")
-    systemctl.chmod(0o755)
+        "done\n")
 
 
 def _run_status_with_systemd(tmp_path: Path, listener, state: str | None):

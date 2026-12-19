@@ -1,0 +1,201 @@
+(() => {
+  'use strict';
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const option = (v, text, current) => `<option value="${esc(v)}" ${v === current ? 'selected' : ''}>${esc(text)}</option>`;
+  const box = (name, label, checked, disabled = false) =>
+    `<label class="ai-check"><input type="checkbox" name="${name}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>${label}</label>`;
+  const panel = (title, body, help = '') => `<section><h3>${title}${help ?
+    `<details><summary aria-label="説明">？</summary><p>${help}</p></details>` : ''}</h3>${body}</section>`;
+  const submit = label => `<button type="submit" class="ai-save">${label}</button>`;
+  const input = (name, text, value, props = '') =>
+    `<label>${text}<input name="${name}" value="${esc(value)}" ${props}></label>`;
+  const number = (key, label, info, max) => input(key,
+    `${label} <small>既定 ${esc(info.default)} ・ 現在 ${esc(info.effective)}</small>`, info.configured,
+    `type="number" step="${key === 'search_embed_timeout_s' ? 'any' : 1}" min="${info.min || 1}" max="${info.max || max}" placeholder="${esc(info.default)}"`);
+  const { choices, indices, assignments } = createAdminAIAssignments({ esc, option, panel, submit });
+  const submitForm = createAdminAIActions({ api, option });
+
+  async function api(path, data, method = 'POST') {
+    const res = await fetch(path, data ? { method, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data) } : { cache: 'no-store' });
+    const body = await res.json();
+    if (!res.ok) throw new Error(typeof body.detail === 'string' ? body.detail : '設定を確認してください（' + res.status + '）');
+    if (body.ok === false) throw new Error(body.detail || '確認できませんでした。');
+    return body;
+  }
+
+  function tuning(s, vector) {
+    const reason = s.depth_profile.codex_reasoning;
+    const examples = s.chat_examples;
+    const body = vector ?
+      panel('ベクトルの作成', (s.embed_dim.applies ? number('embed_dim', '次元数', s.embed_dim) + '<output data-impact></output>' :
+        '<p>Ollama の次元数は選択したモデルで決まります。</p>') +
+        number('embed_parallel', '同時送信数', s.embed_parallel, 16) +
+        number('embed_batch_size', '1回に送る件数', s.embed_batch_size),
+      '次元数やモデルを変えた後は索引を照合してください。不一致の間はキーワード検索で続けます。') +
+      panel('待ち時間', number('search_embed_timeout_s', '検索時の総待ち時間（秒）', s.search_embed_timeout_s) +
+        number('embed_request_timeout_s', '取り込み時の1回の待ち時間（秒）', s.embed_request_timeout_s) +
+        '<p>一時的な通信障害は最大5回まで再送します。条件が同じ埋め込みは再利用します。</p>',
+      '検索時の既定は起動環境の設定に従います。時間を超えた場合はキーワード検索を使います。') :
+      panel('回答', `<label>思考の強さ <small>現在 ${esc(reason.effective)}</small>
+        <select name="depth_base_codex_reasoning">${option('', '既定（' + reason.default + '）', reason.configured)}
+        ${reason.options.map(x => option(x, x, reason.configured)).join('')}</select></label>` +
+        number('chat_max_turns_per_user', '1人あたりの同時実行数', s.chat_max_turns.per_user, 16) +
+        number('chat_max_turns_global', '全体の同時実行数', s.chat_max_turns.global, 64),
+      '全体の上限には外部連携からの回答も含みます。') +
+      panel('質問例', box('enabled', 'チャットの開始時に表示', examples.configured?.enabled ?? true) +
+        `<label>1行に1件（最大${examples.max_items}件、各${examples.max_item_length}文字）
+        <textarea rows="6" name="items">${esc((examples.configured?.items ?? examples.default).join('\n'))}</textarea></label>`);
+    return `<form data-action="tuning">${body}<div class="ai-bar">数値の空欄は既定値を使います。
+      <button type="button" data-reset>この画面を既定に戻す</button>${submit('変更を保存')}</div></form>`;
+  }
+
+  function connections(s, a) {
+    const e = { ...s.openai_endpoint.effective, ...a.cloud_endpoint };
+    const cloud = e.kind === 'custom' ? '<p>旧接続先を使用中です。移行までは保存値を維持します。</p>' :
+      `<form data-action="cloud"><label>種類<select name="kind">${option('openai', 'OpenAI', e.kind)}
+      ${option('azure', 'Azure OpenAI', e.kind)}</select></label>
+      <div data-azure ${e.kind === 'azure' ? '' : 'hidden'}>
+      ${input('url', '接続先 URL', e.kind === 'azure' ? e.base_url : '')}
+      ${input('version', 'API バージョン', e.api_version)}
+      <label>認証<select name="auth">${['api-key', 'bearer'].map(v => option(v, v, e.auth_header)).join('')}</select></label></div>
+      ${input('secret', '中央 API キー（' + (s.cloud.openai_key_set ? '登録済み・空欄で維持' : '未登録') + '）', '', 'type="password" autocomplete="new-password"')}
+      ${s.cloud.openai_key_set ? box('clear', '保存したキーを削除する', false) : ''}
+      <button name="preview">保存前に接続確認</button>
+      ${submit('クラウドの接続先を保存')}<output></output></form>`;
+    return panel('クラウド', cloud, '中央の接続先は1件です。接続先を変更するときは、新しいキーを入力してください。') +
+      panel('登録済みの接続先', Object.entries(a.connections).map(([addr, c]) =>
+        `<form data-action="edit" data-addr="${esc(addr)}" class="ai-row">
+        ${input('name', '表示名', c.name, 'required maxlength="80"')}
+        <span>${esc(addr === 'cloud' ? e.base_url : addr)}<br>${c.models.length}モデル</span>
+        ${submit('名前を保存')}<button name="probe">接続確認</button>
+        ${addr !== 'cloud' && addr !== a.local && addr !== s.embed_provider.ollama_embed_url_effective && !c.models.length ?
+          '<button name="remove">削除</button>' : ''}</form>`).join(''),
+      '登録モデルと使用先のない Ollama は削除できます。モデルの一覧はモデル登録で取得します。') +
+      panel('Ollama を追加', `<form data-action="add" class="ai-row">${input('name', '表示名', '', 'required maxlength="80"')}
+        ${input('url', '接続先 URL', '', 'required type="url" placeholder="http://localhost:11434"')}<button name="preview" formnovalidate>保存前に接続確認</button>${submit('登録')}<output></output></form>`);
+  }
+
+  function profiles(s, a) {
+    return '<a href="/ui/chat.html" target="_blank" rel="noopener">保存済みの調べ方をチャットで試す</a>' +
+      Object.entries(a.connections).map(([addr, c]) => {
+      const image = a.image[addr === 'cloud' ? 'openai' : 'ollama'];
+      const row = m => {
+        const refs = a.uses.filter(([id, name]) => id === addr && name === m?.name);
+        const locked = use => refs.some(r => r[2] === use);
+        return `<form data-action="model" class="ai-row" data-addr="${esc(addr)}" data-model="${esc(m?.name)}">
+          <div>${input('model', m ? 'モデル名' : '手入力または取得した候補', m?.name,
+            'required maxlength="128" ' + (refs.length ? 'readonly' : ''))}
+          <small>${esc(refs.map(r => r[3]).join(' ・ '))}</small></div>
+          ${box('chat', 'チャット', m?.chat, locked('chat'))}
+          ${box('embed', '埋め込み', m?.embed, locked('embed'))}
+          ${box('image', '画像送信', m?.image, !image || locked('image'))}
+          <details class="ai-method"><summary>調べ方の公開設定（${m?.audience === 'all' ? '全員' : m?.audience === 'admin' ? '管理者のみ' : '未設定'}）</summary>
+            <label>公開範囲<select name="audience">${option('', '候補に表示しない', m?.audience)}
+              ${option('admin', '管理者のみ', m?.audience)}${option('all', '全員', m?.audience)}</select></label>
+            ${input('label', '調べ方の表示名', m?.label, 'maxlength="40"')}
+            ${input('description', '利用者向けの説明', m?.description, 'maxlength="240"')}
+            <small>表示名と説明はチャットの「調べ方」に表示されます。選んだ人の質問と資料をこのモデルに送ります。詳細にモデル名を表示します。</small>
+          </details>
+          ${submit(m ? '保存' : '登録')}
+          <button name="check">動作確認</button>
+          ${m ? '' : '<button name="fetch" formnovalidate>一覧を取得</button>'}
+          ${m && !refs.length ? '<button name="remove" formnovalidate>登録解除</button>' : ''}
+          <output></output></form>`;
+      };
+      return panel(esc(c.name), `<p>${esc(addr === 'cloud' ? a.cloud_endpoint.kind : addr)}
+        ${image ? '' : ' ・ この接続方式の画像送信は無効です。'}</p>${c.models.map(row).join('')}${row(null)}`,
+      'Azure はデプロイ名を入力します。動作確認は入力中の値を保存せずに試します。画像は許可を保存してから試してください。チャットは Codex、埋め込みは API を使用します。');
+    }).join('');
+  }
+
+  function bindInputs(view, s, a) {
+    const status = view.firstChild;
+    const form = view.querySelector('[data-action="tuning"]');
+    const initial = form && Object.fromEntries(new FormData(form));
+    const impact = () => {
+      const dim = form?.elements.embed_dim;
+      if (!dim || !dim.validity.valid) return '';
+      const info = s.embed_dim;
+      const next = Math.min(Number(dim.value) || info.default, info.model_max);
+      if (next === info.effective) return '';
+      const affected = a.indices.filter(i => i.dim && i.dim !== next).map(i => i.world);
+      return '実効次元数 ' + info.effective + ' → ' + next + '。' +
+        (affected.length ? '次元が異なる索引は再取り込みが必要です。完了までキーワード検索になります。対象 ' +
+          affected.length + '件（' + affected.join('、') + '）' : '確認できた索引に次元の差はありません。');
+    };
+    view.oninput = event => {
+      const result = event.target.form?.querySelector('output:not([data-impact])');
+      if (result && !result.querySelector('select')) result.textContent = '';
+      if (event.target.name === 'embed_dim') form.querySelector('[data-impact]').textContent = impact();
+      view.dataset.unsaved='1';
+      status.textContent = '変更中 ・ まだ保存されていません';
+      if (['kind', 'url'].includes(event.target.name) && event.target.form?.elements.secret?.value) {
+        event.target.form.elements.secret.value = '';
+        status.textContent = '接続先を変更したため、入力中のキーを消去しました。新しいキーを入力してください。';
+      }
+      if (event.target.name === 'kind') view.querySelector('[data-azure]').hidden = event.target.value !== 'azure';
+    };
+    view.onclick = event => {
+      if (!event.target.hasAttribute('data-reset')) return;
+      for (const el of form.querySelectorAll('input[type="number"],select')) el.value = '';
+      if (form.elements.items) {
+        form.elements.items.value = s.chat_examples.default.join('\n');
+        form.elements.enabled.checked = true;
+      }
+      if (form.elements.embed_dim) form.querySelector('[data-impact]').textContent = impact();
+      view.dataset.unsaved = '1';
+      status.textContent = '既定値に変更しました。保存すると反映されます。';
+    };
+    return { initial, impact };
+  }
+
+  function bindSubmit(view, context, reload) {
+    const status = view.firstChild;
+    let busy = false;
+    view.onsubmit = async event => {
+      event.preventDefault();
+      if (busy) return;
+      const f = event.target;
+      const output = f.querySelector('output:not([data-impact])') || status;
+      busy = true;
+      view.setAttribute('aria-busy', 'true');
+      f.inert = true;
+      try {
+        const saved = await submitForm(context, f, event.submitter?.name, output);
+        if (saved) await reload();
+      } catch (error) {
+        output.textContent = error.message;
+      } finally {
+        f.inert = false;
+        busy = false;
+        view.removeAttribute('aria-busy');
+      }
+    };
+  }
+
+  async function open(root, page, saved = false) {
+    const view = document.createElement('div');
+    view.className = 'admin-ai';
+    root.replaceChildren(view);
+    view.textContent = '設定を読み込んでいます…';
+    try {
+      const [s, a] = await Promise.all([api('/admin/settings'), page === 'chat-options' ? null : api('/admin/ai')]);
+      const body = page === 'connections' ? connections(s, a) : page === 'profiles' ? profiles(s, a) :
+        page === 'model-settings' ? choices(s, a) + indices(a) :
+        tuning(s, page === 'vector-settings') + (a ? indices(a) : '');
+      view.innerHTML = `<div role="status">${saved ? '保存しました。' : ''}</div>${body}`;
+      delete view.dataset.unsaved;
+      const methods = page === 'model-settings' && assignments(view, a);
+      const { initial, impact } = bindInputs(view, s, a);
+      bindSubmit(view, { view, a, methods, initial, impact }, () => {
+        if (root.contains(view)) return open(root, page, true);
+      });
+    } catch (error) {
+      view.textContent = '設定を取得できません。' + error.message;
+    }
+  }
+  window.AdminAI = Object.fromEntries(['connections', 'profiles', 'model-settings', 'chat-options', 'vector-settings']
+    .map(page => [page, root => open(root, page)]));
+})();

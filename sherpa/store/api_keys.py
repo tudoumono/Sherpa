@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import psycopg
 
+from . import key_policy
 from .db import _connect, _ensure
 
 # `user_api_keys_allowed` の判定と自己発行キーの書込みを直列化する固定 advisory lock key（"KEYU"）。
@@ -37,7 +38,7 @@ def insert_api_key(key_hash: str, key_prefix: str, label: str, created_by: str,
                     allowed_worlds: list | None = None, expires_at=None,
                     daily_quota: int | None = None, owner_uid: str | None = None,
                     client_op_id: str | None = None, webhook_url: str | None = None,
-                    webhook_secret: str | None = None) -> dict:
+                    webhook_secret: str | None = None, *, permissions: list[str] | None = None) -> dict:
     """発行済みキーのハッシュを台帳登録する。返値 {id, key_prefix, label, created_by, created_at, allowed_worlds, expires_at, daily_quota, owner_uid, client_op_id, webhook_url, webhook_secret}。
     `allowed_worlds`: None＝全 world 許可、空リスト＝どの world にも不可。
     `webhook_url`/`webhook_secret`: 両方 None＝Webhook 無効。宛先検証・secret 生成は呼び出し側の責務で、ここでは保存のみ。
@@ -59,6 +60,8 @@ def insert_api_key(key_hash: str, key_prefix: str, label: str, created_by: str,
             if not bool(row["value"] if row else False):
                 raise UserApiKeysDisallowedError(
                     "利用者による API キー発行は許可されていません（管理者が許可するまで発行できません）")
+            if permissions and not set(permissions) <= set(key_policy.policy(c).get(key_policy.PERMISSIONS) or []):
+                raise UserApiKeysDisallowedError("管理者が許可していない機能です")
             cap_row = c.execute(
                 "SELECT value FROM system_settings WHERE key='user_api_keys_daily_quota_default'"
             ).fetchone()
@@ -71,12 +74,12 @@ def insert_api_key(key_hash: str, key_prefix: str, label: str, created_by: str,
         try:
             return c.execute(
                 "INSERT INTO api_keys (key_hash, key_prefix, label, created_by, allowed_worlds, "
-                "  expires_at, daily_quota, owner_uid, client_op_id, webhook_url, webhook_secret) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "  expires_at, daily_quota, owner_uid, client_op_id, webhook_url, webhook_secret, permissions) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                 "RETURNING id, key_prefix, label, created_by, created_at, allowed_worlds, "
-                "  expires_at, daily_quota, owner_uid, client_op_id, webhook_url, webhook_secret",
+                "  expires_at, daily_quota, owner_uid, client_op_id, webhook_url, webhook_secret, permissions",
                 (key_hash, key_prefix, label, created_by, allowed_worlds, expires_at,
-                 daily_quota, owner_uid, client_op_id, webhook_url, webhook_secret),
+                 daily_quota, owner_uid, client_op_id, webhook_url, webhook_secret, permissions),
             ).fetchone()
         except psycopg.errors.UniqueViolation as e:
             # `key_hash` にも UNIQUE があるため、衝突が client_op_id 由来かを制約名で見分ける。
@@ -94,7 +97,7 @@ def api_key_by_hash(key_hash: str) -> dict | None:
     _ensure()
     with _connect() as c:
         return c.execute(
-            "SELECT k.id, k.key_hash, k.key_prefix, k.label, k.revoked_at, k.allowed_worlds, "
+            "SELECT k.id, k.permissions, k.created_by, k.key_hash, k.key_prefix, k.label, k.revoked_at, k.allowed_worlds, "
             "  k.expires_at, k.daily_quota, k.owner_uid, u.status AS owner_status "
             "FROM api_keys k LEFT JOIN users u ON u.uid = k.owner_uid "
             "WHERE k.key_hash=%s",
@@ -113,7 +116,8 @@ def list_api_keys(owner_uid: str | None = None) -> list:
         return c.execute(
             "SELECT id, key_prefix, label, created_by, created_at, revoked_at, revoked_by, "
             "  last_used_at, allowed_worlds, expires_at, daily_quota, owner_uid, client_op_id, "
-            "  webhook_url "
+            "  webhook_url, permissions, revision, "
+            "  (SELECT display_name FROM users WHERE uid=api_keys.created_by) AS display_name "
             f"FROM api_keys {where}"
             "ORDER BY id DESC",
             params,
@@ -139,13 +143,13 @@ def list_webhook_keys_for_world(world: str) -> list:
 
 
 def get_api_key_webhook(key_id: int) -> dict | None:
-    """鍵の通知先 `{webhook_url, webhook_secret}`。失効・期限切れ・未登録・所有者が active でない鍵は None。
+    """鍵の通知先・署名情報・機能権限。失効・期限切れ・未登録・所有者が active でない鍵は None。
     Codex ジョブの受付可否判定と送信の各試行直前の宛先解決が使う。`webhook_secret` はログ・応答に出さない。
     """
     _ensure()
     with _connect() as c:
         return c.execute(
-            "SELECT k.webhook_url, k.webhook_secret FROM api_keys k "
+            "SELECT k.webhook_url, k.webhook_secret, k.permissions FROM api_keys k "
             "LEFT JOIN users u ON u.uid = k.owner_uid "
             "WHERE k.id=%s AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > now()) "
             "  AND (k.owner_uid IS NULL OR u.status = 'active') "
@@ -184,7 +188,7 @@ def revoke_unconfirmed_key_by_client_op_id(client_op_id: str, revoked_by: str, *
         return None
     assert (created_by is None) != (owner_uid is None), "created_by と owner_uid は排他"
     _ensure()
-    cond = "lower(client_op_id)=lower(%s) AND revoked_at IS NULL"
+    cond = "lower(client_op_id)=lower(%s) AND revoked_at IS NULL AND rotation_id IS NULL"
     params: list = [client_op_id]
     if created_by is not None:
         cond += " AND created_by=%s AND owner_uid IS NULL"
@@ -268,7 +272,7 @@ def count_ext_api_calls_by_key(key_ids, *, days: int = _CALL_COUNT_WINDOW_DAYS, 
 
 
 def apply_system_settings_and_revoke_if_disabled(uid, updates: dict,
-                                                 secret_keys: frozenset | None = None) -> dict:
+                                                 secret_keys: frozenset | None = None, *, expected=None, impact_token=None) -> dict:
     """全体設定の部分更新（`settings.set_system_settings` に委譲）を行い、更新後に `user_api_keys_allowed` が実効 OFF になる場合は、設定の適用・利用者発行キーの一括失効・両方の監査を同一トランザクションで行う（`in_txn` フック）。
     `user_api_keys_allowed`/`user_api_keys_daily_quota_default` を含む更新は、値に関わらず `_USER_KEY_LOCK` を取ってから適用する（`insert_api_key` の再確認と同じロックで排他する）。
     """
@@ -276,16 +280,19 @@ def apply_system_settings_and_revoke_if_disabled(uid, updates: dict,
 
     turning_off = "user_api_keys_allowed" in updates and not updates["user_api_keys_allowed"]
     touches_user_key_settings = ("user_api_keys_allowed" in updates
+                                  or key_policy.PERMISSIONS in updates
                                   or "user_api_keys_daily_quota_default" in updates)
 
     def _hook(conn, hook_uid, _updates):
         if touches_user_key_settings:
             # `insert_api_key` と同じロックを取ってから適用する。
             conn.execute("SELECT pg_advisory_xact_lock(%s)", (_USER_KEY_LOCK,))
+        if key_policy.ALLOWED in updates or key_policy.PERMISSIONS in updates:
+            key_policy.enforce(conn, hook_uid, impact_token)
         if turning_off:
             _revoke_self_issued_api_keys_in_tx(conn, hook_uid)
 
-    return _settings_mod.set_system_settings(uid, updates, secret_keys=secret_keys, in_txn=_hook)
+    return _settings_mod.set_system_settings(uid, updates, secret_keys=secret_keys, in_txn=_hook, **({'expected': expected} if expected is not None else {}))
 
 
 def touch_api_key(key_id: int) -> None:

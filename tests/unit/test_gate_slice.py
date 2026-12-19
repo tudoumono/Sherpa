@@ -10,6 +10,8 @@ import pytest
 import scripts.gate_slice as gate_slice
 from scripts.gate_slice import plan_pytest_commands, select_tests
 
+from _fake_bin import write_fake
+
 
 def _touch(path: Path, content: str = "") -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -90,7 +92,7 @@ def test_selection_rules(tmp_path, files, changed, expected):
     (["sherpa/store/settings.py"], "sherpa/store/settings.py"),
     ([".env.example"], None), (["pyproject.toml"], None), (["Makefile"], None), (["requirements-dev.txt"], None),
     (["tests/conftest.py"], "共通フィクスチャ"),
-    (["tests/_world_setup.py"], "共通フィクスチャ"),
+    (["tests/_world_setup.py"], None),   # 使っている試験が見つからないヘルパ
     (["sherpa/worlds.py"], None),   # 対応表に一致しても対応する実テストが無ければ昇格
 ])
 def test_escalation_conditions(tmp_path, changed, reason):
@@ -109,11 +111,10 @@ def test_escalation_keeps_selection_and_is_decided_per_file(tmp_path):
     # 別ファイルの選択成功が、実テストの無いファイルの昇格を隠さない
     result = _select(["sherpa/foo/bar.py", "sherpa/worlds.py"], tmp_path)
     assert result.escalated and any("sherpa/worlds.py" in r for r in result.escalation_reasons)
-    assert "tests/unit/test_bar.py" in result.selected
-    # router 固有のテストが無ければ、無条件で足す contract 候補があっても昇格する（selected には残す）
+    assert "tests/unit/test_bar.py" in result.related
+    # router 固有のテストが無ければ、API の試験の全件を流す（無条件で足す contract 候補だけでは終わらせない）
     result = _select(["sherpa/routers/documents.py"], tmp_path)
-    assert result.escalated and any("sherpa/routers/documents.py" in r for r in result.escalation_reasons)
-    assert "tests/contract" in result.selected
+    assert {"tests/api", "tests/contract"} <= set(result.selected)
 
 
 def test_areas_and_structural_candidates(tmp_path):
@@ -158,8 +159,8 @@ def test_change_inside_a_component_selects_tests_that_import_any_module_of_it(tm
                      ("tests/unit/test_near.py", "from sherpa import parts_extra\n"),
                      ("tests/unit/test_other.py", "")])
     result = _select(["sherpa/parts/build.py"], tmp_path)
-    assert result.selected == ["tests/contract", "tests/unit", "tests/unit/test_direct.py", "tests/unit/test_sub.py",
-                               "tests/unit/test_top.py"]
+    assert result.selected == ["tests/contract", "tests/unit"]
+    assert result.related == ["tests/unit/test_direct.py", "tests/unit/test_sub.py", "tests/unit/test_top.py"]
     assert result.escalated and result.file_reasons["sherpa/parts/build.py"] == ["e:部品の逆引き", "c:未知の場所"]
     result = _select(["sherpa/parts/search.py"], tmp_path)
     assert result.selected == ["tests/unit/test_direct.py", "tests/unit/test_sub.py", "tests/unit/test_top.py"]
@@ -197,7 +198,7 @@ def test_change_to_worlds_router_parts_selects_the_goldens_and_importing_tests(t
                      ("tests/unit/test_ingest_summary_x.py", "from sherpa.routers.world_admin import run_summary\n"),
                      ("tests/unit/test_other.py", "")])
     result = _select(["sherpa/routers/world_admin/run_summary.py"], tmp_path)
-    assert result.selected == sorted({*_WORLDS_ROUTER_TESTS, "tests/unit/test_ingest_summary_x.py"})
+    assert result.selected == sorted({"tests/contract", *_WORLDS_ROUTER_TESTS, "tests/unit/test_ingest_summary_x.py"})
     assert not result.escalated and "api" in result.areas
     assert _select(["scripts/worlds_router_golden.py"], tmp_path).selected == ["tests/unit/test_worlds_router_golden.py"]
 
@@ -325,16 +326,16 @@ def test_import_lookup_hit_on_shared_helper_expands_to_suite_not_bare_file(tmp_p
 _OLD = "tests/unit/test_old_thing.py"
 
 
-@pytest.mark.parametrize("kw,violation,escalated", [
-    (dict(deleted=[_OLD], msg="旧テストを削除"), True, True),
-    (dict(deleted=[_OLD], msg="旧テストを退役"), False, True),
-    (dict(deleted=[_OLD], msg="旧テストを撤去"), False, True),
-    (dict(deleted=["scripts/not_a_test.py"], msg="コミット本文に理由なし"), False, None),   # tests 外は対象外
-    (dict(deleted=[_OLD], msg="通常のコミット（退役語なし）", bodies={_OLD: "旧テストを撤去"}), False, None),
-    (dict(deleted=[_OLD], msg="旧テストを退役", bodies={_OLD: "整理のみ"}), True, None),   # HEAD 本文へ横流れさせない
-    (dict(uncommitted=["tests/unit/test_wip.py"], msg="退役 理由あり"), True, True),
+@pytest.mark.parametrize("kw,violation", [
+    (dict(deleted=[_OLD], msg="旧テストを削除"), True),
+    (dict(deleted=[_OLD], msg="旧テストを退役"), False),
+    (dict(deleted=[_OLD], msg="旧テストを撤去"), False),
+    (dict(deleted=["scripts/not_a_test.py"], msg="コミット本文に理由なし"), False),   # tests 外は対象外
+    (dict(deleted=[_OLD], msg="通常のコミット（退役語なし）", bodies={_OLD: "旧テストを撤去"}), False),
+    (dict(deleted=[_OLD], msg="旧テストを退役", bodies={_OLD: "整理のみ"}), True),   # HEAD 本文へ横流れさせない
+    (dict(uncommitted=["tests/unit/test_wip.py"], msg="退役 理由あり"), True),
 ])
-def test_deleted_tests_retirement_rule(tmp_path, kw, violation, escalated):
+def test_deleted_tests_retirement_rule(tmp_path, kw, violation):
     extra = {}
     if "bodies" in kw:
         extra["deleted_test_commit_bodies"] = kw["bodies"]
@@ -343,8 +344,6 @@ def test_deleted_tests_retirement_rule(tmp_path, kw, violation, escalated):
     result = _select(["sherpa/worlds.py"], tmp_path, deleted=kw.get("deleted"), msg=kw["msg"], **extra)
     assert result.retirement_violation == violation
     assert bool(result.retirement_reason) == violation
-    if escalated:
-        assert result.escalated and any("削除" in r for r in result.escalation_reasons)
     if kw.get("bodies") and violation:
         assert _OLD in result.retirement_reason
     if kw.get("uncommitted"):
@@ -397,8 +396,7 @@ def test_git_helper_passes_core_quote_path_false(monkeypatch, tmp_path):
 
 def test_gate_budget_shows_result_line_and_nonzero_exit_when_pytest_fails(tmp_path):
     fake_py = tmp_path / "fake_python"
-    fake_py.write_text("#!/usr/bin/env bash\nexit 2\n")
-    fake_py.chmod(0o755)
+    write_fake(fake_py, "#!/usr/bin/env bash\nexit 2\n")
     gate_budget_sh = Path(gate_slice.__file__).resolve().parent / "lib" / "gate_budget.sh"
     r = subprocess.run(["bash", "-c", f"set -euo pipefail\n. {gate_budget_sh}\ngate_run_unit_contract_budgeted '{fake_py}'\n"],
                        capture_output=True, text=True, timeout=30)

@@ -1,6 +1,6 @@
 """Codex の構成（Ollama／OpenAI 系）ごとの「モデルが画像を読めるか」の判定。
 設定 `codex_image_input`（システム設定）は `{"ollama": bool, "openai": bool}`。未設定・型違いの項目は既定（Ollama は読めない・OpenAI 系は読める）。
-モデル名では判定しない（画像を読める Ollama のモデルを使うときは管理者が `ollama` を真にする）。
+モデルを登録した場合は接続方式とモデルの両方で許可されたときだけ使う。
 設計: docs/design/codex.md「実行の構成」
 """
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 DEFAULTS = {"ollama": False, "openai": True}
 
 
-def codex_image_input(system_settings: dict | None, *, ollama: bool) -> bool:
+def codex_image_input(system_settings: dict | None, *, ollama: bool, ollama_url: str | None = None) -> bool:
     """この構成のモデルが画像を読めるか。`system_settings` が None なら保存済みの設定を読む（読めなければ既定）。"""
     if system_settings is None:
         try:
@@ -20,16 +20,23 @@ def codex_image_input(system_settings: dict | None, *, ollama: bool) -> bool:
     kind = "ollama" if ollama else "openai"
     configured = system_settings.get("codex_image_input") if isinstance(system_settings, dict) else None
     value = configured.get(kind) if isinstance(configured, dict) else None
-    return value if isinstance(value, bool) else DEFAULTS[kind]
+    allowed = value if isinstance(value, bool) else DEFAULTS[kind]
+    if not allowed or not isinstance(system_settings, dict) or "ai_registry" not in system_settings:
+        return allowed
+    from . import keys, model_catalog
+    addr = (ollama_url or keys.resolve_ollama_url(None, system_settings)) if ollama else "cloud"
+    model = model_catalog.codex_model(kind, system_settings)
+    models = system_settings["ai_registry"].get(addr, {}).get("models", [])
+    return any(m.get("name") == model and m.get("chat") is True and m.get("image") is True for m in models)
 
 
 # MCP の子（道具のサーバー）へ渡す env。Codex を起こす側が上の判定を 1 回だけ解決して渡す（子は DB を読めない）。
 MCP_ENV = "SHERPA_MCP_IMAGE_INPUT"
 
 
-def mcp_env(system_settings: dict | None, *, ollama: bool) -> dict:
+def mcp_env(system_settings: dict | None, *, ollama: bool, ollama_url: str | None = None) -> dict:
     """画像を読めない構成のときだけ子へ渡す env。読める構成は何も渡さない（従来どおり）。"""
-    return {} if codex_image_input(system_settings, ollama=ollama) else {MCP_ENV: "0"}
+    return {} if codex_image_input(system_settings, ollama=ollama, ollama_url=ollama_url) else {MCP_ENV: "0"}
 
 
 def mcp_image_input() -> bool:

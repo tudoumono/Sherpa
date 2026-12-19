@@ -111,8 +111,8 @@ def _calls_section(calls) -> list[str]:
         head += f"（記録の欠け {calls['missing']} 行）"
     lines = ["", "## 調べた経路", "", head, ""]
     if route:
-        lines += ["| 担当 | 道具 | 検索語 | 件数 | 結果 | 時間(ms) | 項目 | 資料と範囲 |", "|---|---|---|---|---|---|---|---|"]
-    for r in route:
+        lines += ["| 順番 | 担当 | 道具 | 検索語 | 件数 | 結果 | 時間(ms) | 項目 | 資料と範囲 |", "|---|---|---|---|---|---|---|---|---|"]
+    for index, r in enumerate(route, 1):
         docs = "; ".join(_esc_cell(d.get("doc")) + (f" {_esc_cell(d.get('range'))}" if d.get("range") else "")
                          + _hit_rank_note(d) for d in (r.get("docs") or []) if isinstance(d, dict))
         if r.get("docs_omitted"):
@@ -122,7 +122,14 @@ def _calls_section(calls) -> list[str]:
         if r.get("mode") in _MODE_LABELS:
             docs = f"検索の形: {_MODE_LABELS[r['mode']]}。 " + docs
         status = _label(_CALL_STATUS_LABELS, r.get("status")) + (f"・{_esc_cell(r['error'])}" if r.get("error") else "")
-        lines.append(f"| {_esc_cell(_label(_ROLE_LABELS, r.get('role')))} | {_esc_cell(r.get('tool'))} | "
+        for key in ("exception_code", "degrade_reason", "deadline"):
+            if r.get(key):
+                status += f"・{_esc_cell(r[key])}"
+        if r.get("detail_dropped"):
+            status += "・詳細を省略"
+        if r.get("outer_clipped"):
+            status += "・結果を一部省略"
+        lines.append(f"| {index} | {_esc_cell(_label(_ROLE_LABELS, r.get('role')))} | {_esc_cell(r.get('tool'))} | "
                      f"{_esc_cell(r.get('query') or r.get('range')) or '-'} | "
                      f"{r['count'] if isinstance(r.get('count'), int) else '-'} | {status} | "
                      f"{r['ms'] if isinstance(r.get('ms'), int) else '-'} | {_esc_cell(r.get('item')) or '-'} | {docs or '-'} |")

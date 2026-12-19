@@ -27,7 +27,7 @@
   - `sherpa.agent_constructs`: `effective_agent()`（現在有効な頭脳）・`codex_model_provider()`・
     `is_real_api_key()`
   - `sherpa.providers._codex_openai_compat_block_reason()`: Codex(Azure/custom) 構成の可否判定
-    （`POST /settings/test` の Codex 分岐と同じ判定部品）
+    （`POST /admin/settings/openai-endpoint-test` の Codex 分岐と同じ判定部品）
   - `sherpa.model_catalog.resolve_model()`: プロバイダ／用途ごとの実効モデル名
   - `sherpa.store.db._connect()`: Postgres 接続（DSN／`row_factory` の唯一の真実源。ただし
     `sherpa.store.get_system_settings()` 等の高水準 API は未初期化時に `_ensure()`→`init_schema()`

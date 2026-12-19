@@ -104,7 +104,7 @@ def _tool_calls_stats(rows, meta, tool_use=None) -> dict:
 _NOT_FORK_COPY = "(c.forked_at IS NULL OR u.created_at > c.forked_at)"
 
 
-def _token_turns_sql(where: str) -> str:
+def _token_turns_sql(where: str, *, include_unmetered=False) -> str:
     """トークンを持つターンを 1 行ずつ返す SELECT。質問ごとに最初の返答（`_build_usage_turns` と同じ選び方）・`origin='own'`・写しを除く。消した印の会話も含む。
     `where` は `u`（user 発言）・`c`（会話）に掛ける追加の条件。列は `user_id`・`day`（質問の日本時間の日）・`provider`・`model`・トークン 5 種。
     """
@@ -115,7 +115,9 @@ def _token_turns_sql(where: str) -> str:
         "FROM messages u JOIN conversations c ON c.id = u.conversation_id "
         "LEFT JOIN turn_metrics tm ON tm.user_message_id = u.id "
         "WHERE u.role = 'user' AND c.origin = 'own' AND " + _NOT_FORK_COPY + " AND " + where + " "
-        "ORDER BY u.id, tm.message_id) t WHERE t.input_tokens IS NOT NULL"
+        + ("AND tm.message_id IS NOT NULL " if include_unmetered else "")
+        + "ORDER BY u.id, tm.message_id) t"
+        + ("" if include_unmetered else " WHERE t.input_tokens IS NOT NULL")
     )
 
 
@@ -134,7 +136,7 @@ def _deleted_chat_usage_insert_sql() -> str:
     )
 
 
-def _build_usage_tokens(c, start_ts, end_exclusive_ts) -> None:
+def _build_usage_tokens(c, start_ts, end_exclusive_ts, *, include_unmetered=False) -> None:
     """トークンの集計の材料（残っている会話と消した印の会話のターン＋`chat-deleted` の行）を一時表 `usage_tokens` へ作る。期間は質問の時刻と `usage_events.ts`。
     ターンは `calls=1`。`cache_write_unknown` は不明の行の `calls`。経路の空文字（`chat-deleted` が NULL の代わりに書く）は NULL に戻す。
     """
@@ -145,7 +147,7 @@ def _build_usage_tokens(c, start_ts, end_exclusive_ts) -> None:
         "  cached_input_tokens AS cached_input, cache_write_tokens AS cache_write, "
         "  (cache_write_tokens IS NULL)::int AS cache_write_unknown, output_tokens AS output, "
         "  reasoning_output_tokens AS reasoning_output "
-        "FROM (" + _token_turns_sql("u.created_at >= %s AND u.created_at < %s") + ") t "
+        "FROM (" + _token_turns_sql("u.created_at >= %s AND u.created_at < %s", include_unmetered=include_unmetered) + ") t "
         "UNION ALL "
         "SELECT user_id, (ts AT TIME ZONE 'Asia/Tokyo')::date, NULLIF(provider, ''), model, calls, "
         "  input_tokens, cached_input_tokens, cache_write_tokens, "

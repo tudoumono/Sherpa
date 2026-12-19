@@ -174,28 +174,11 @@ def test_personal_search_stops_reading_sheets_after_the_deadline(personal_turn, 
     assert out["notice"] == personal.kb_tools_base.DEADLINE_PARTIAL_NOTICE
 
 
-def test_personal_search_reports_the_file_cut_by_the_deadline_as_unsearched(personal_turn, monkeypatch):
-    """期限で途中までしか見なかったファイルも、画面の検索の「探せなかった」に入れる。"""
-    from sherpa.original_read import xlsx
-    ctx = _many_sheets(personal_turn)
-    deadline = time.monotonic() + 60
-    real = xlsx.xlsx_range
-
-    def slow(*a, **kw):
-        monkeypatch.setattr(time, "monotonic", lambda: deadline + 1)
-        return real(*a, **kw)
-    monkeypatch.setattr(xlsx, "xlsx_range", slow)
-    skipped: list[str] = []
-    personal.search_files(ctx, ["架空の果物"], deadline=deadline, max_bytes=1 << 20, skipped=skipped)
-    assert skipped == ["多.xlsx"]
-
-
-def test_personal_search_reports_the_file_cut_by_the_sheet_limit_as_unsearched(personal_turn):
-    """シートの上限で途中までしか見なかった xlsx も、画面の検索の「探せなかった」に入れる。"""
+def test_personal_search_reports_the_file_cut_by_the_sheet_limit_as_partial(personal_turn):
+    """シートの上限で途中までしか見なかった xlsx も、部分検索として報告する。"""
     ctx = _many_sheets(personal_turn, n=21)
-    skipped: list[str] = []
-    out = personal.search_files(ctx, ["架空の果物"], deadline=time.monotonic() + 60, max_bytes=1 << 20, skipped=skipped)
-    assert out["partial_files"] == ["personal:多.xlsx"] and skipped == ["多.xlsx"]
+    out = personal.search_files(ctx, ["架空の果物"], deadline=time.monotonic() + 60, max_bytes=1 << 20)
+    assert out["partial_files"] == ["personal:多.xlsx"]
 
 
 def _personal_codex(log: Path, answer: str) -> str:
@@ -360,7 +343,8 @@ def _launch_recorder(log: Path, answer: str) -> str:
             + H._msg(answer))
 
 
-def test_codex_turn_with_personal_only_has_personal_tools_only_and_no_folder_reads(tmp_path, monkeypatch):
+@pytest.mark.parametrize("lens", [None, "investigate", "author"])
+def test_codex_turn_with_personal_only_has_personal_tools_only_and_no_folder_reads(tmp_path, monkeypatch, lens):
     """共有資料を見ない（範囲が未選択）で個人ワークスペースだけを使う Codex は個人ファイルの道具だけの形で起動し、シェルから資料フォルダを読めず、出典は個人の枠だけ。"""
     from sherpa.providers.codex import sandbox
     files = tmp_path / "users" / "po1" / "workspace" / "files"
@@ -370,9 +354,16 @@ def test_codex_turn_with_personal_only_has_personal_tools_only_and_no_folder_rea
     log = tmp_path / "seen.json"
     answer = f"メモにあります。\n\n参照した資料:\n- {H._DOC}\n- personal:メモ.txt\n"
     H._install_codex(tmp_path, monkeypatch, _launch_recorder(log, answer))
-    events = list(H.A.CodexProvider().run(_personal_only_ctx("po1", personal=True)))
+    ctx = _personal_only_ctx("po1", personal=True)
+    if lens:
+        ctx.scope_meta.update(lens_source="explicit", lens_block=lens)
+    events = list(H.A.CodexProvider().run(ctx))
     env = H._result_env(events)
     seen = json.loads(log.read_text())
+    assert env["lens"] == ("author" if lens == "author" else "qa")
+    for instruction in (seen["agents_md"], seen["prompt"]):
+        assert ("ファイルを作らない" in instruction) == (lens != "author")
+        assert ("authoring 直下" in instruction) == (lens == "author")
     cfg = tomllib.loads(seen["config"])
     mcp_env = seen["mcp_context"]
     assert mcp_env["SHERPA_MCP_TOOLSET"] == "personal" and mcp_env["SHERPA_MCP_PERSONAL_DIR"] == os.path.realpath(files)

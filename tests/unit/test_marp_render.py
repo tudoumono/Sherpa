@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import os
 import pathlib
-import stat
 import subprocess
 import tempfile
 
@@ -22,6 +21,8 @@ import pytest
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 from sherpa import marp_render as R      # noqa: E402
+
+from _fake_bin import write_fake
 
 
 def _mk(d: pathlib.Path) -> pathlib.Path:
@@ -40,7 +41,7 @@ def _write_md(p: pathlib.Path, *, marp: bool = True) -> pathlib.Path:
 def _fake_marp_bin(td: pathlib.Path, *, record: pathlib.Path) -> pathlib.Path:
     """引数を record に追記し、`-o <path>` のファイルを touch するフェイク marp。"""
     bin_path = td / "fake-marp.sh"
-    bin_path.write_text(
+    write_fake(bin_path,
         "#!/bin/sh\n"
         f'echo "$@" >> "{record}"\n'
         'out=""\n'
@@ -49,10 +50,7 @@ def _fake_marp_bin(td: pathlib.Path, *, record: pathlib.Path) -> pathlib.Path:
         '  if [ "$prev" = "-o" ]; then out="$a"; fi\n'
         '  prev="$a"\n'
         'done\n'
-        'if [ -n "$out" ]; then touch "$out"; fi\n',
-        encoding="utf-8",
-    )
-    bin_path.chmod(bin_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        'if [ -n "$out" ]; then touch "$out"; fi\n')
     return bin_path
 
 

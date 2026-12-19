@@ -13,14 +13,15 @@ import pytest
 
 from tests.contract.test_start_mcp_window import _app, listener  # noqa: F401
 
+from _fake_bin import write_fake
+
 BASH = "/bin/bash"
 
 
 def _fake_bash(tmp_path: Path, body: str) -> None:
     """launch_bg が呼ぶ bash の代わり。body の後に本物の bash を exec する（pid は変わらない）。"""
     fake = tmp_path / "fakebin" / "bash"
-    fake.write_text(f"#!/bin/sh\n{body}\nexec {BASH} \"$@\"\n", encoding="utf-8")
-    fake.chmod(0o755)
+    write_fake(fake, f"#!/bin/sh\n{body}\nexec {BASH} \"$@\"\n")
 
 
 def _alive(pid: int) -> bool:

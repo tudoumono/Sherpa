@@ -1,0 +1,75 @@
+"""公開確認に使う原本・設定の照合。"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import PurePosixPath
+
+from sherpa import path_rules, safe_open
+from sherpa.ingest import source_scan
+
+
+def _error(code, text):
+    from fastapi import HTTPException
+    return HTTPException(code, text)
+
+
+def digest(value):
+    result = hashlib.sha256()
+    encoder = json.JSONEncoder(ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    for chunk in encoder.iterencode(value):
+        result.update(chunk.encode())
+    return result.hexdigest()
+
+
+def _hash(root, rel, expected):
+    fd = safe_open.open_file_nofollow_walk(root, PurePosixPath(rel).parts)
+    with os.fdopen(fd, "rb") as stream:
+        result = hashlib.file_digest(stream, "sha256").hexdigest()
+        stat = os.fstat(stream.fileno())
+        if expected != [stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size]:
+            raise _error(409, "走査中に原本が変わりました。もう一度確認してください。")
+    return result
+
+
+def scan(world, cached=None):
+    snapshot = source_scan.world_state(world)
+    sig, files = snapshot
+    if not sig or files is None or not snapshot.scan.walk.complete or any(
+            None in item for item in files.values()):
+        raise _error(409, "原本を確認できません。読み取り権限と接続を確認してください。")
+    root = snapshot.scan.walk.root
+    try:
+        for rel, value in files.items():
+            previous = cached.get(rel) if cached else None
+            if previous and len(previous) == 4 and previous[:3] == value:
+                value.append(previous[3])
+            else:
+                value.append(_hash(root, rel, value))
+        st = root.stat()
+    except OSError as exc:
+        raise _error(409, "原本の読み取りに失敗しました。") from exc
+    access = digest([str(root.resolve()), st.st_dev, st.st_ino, path_rules.snapshot_env(world)])
+    return sig, files, access
+
+
+def changes(previous, current):
+    before = previous or {}
+    added, modified, deleted = [], [], []
+    for name, value in current.items():
+        if name not in before:
+            added.append(name)
+        elif before[name] != value[:len(before[name])]:
+            modified.append(name)
+    for name in before:
+        if name not in current:
+            deleted.append(name)
+    return {"added": added, "modified": modified, "deleted": deleted}
+
+
+def major(previous, current):
+    if not previous:
+        return False
+    removed = sum(name not in current for name in previous)
+    return removed >= 100 and removed * 10 >= len(previous)

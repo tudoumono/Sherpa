@@ -8,14 +8,15 @@
 from __future__ import annotations
 
 import argparse
+import shlex
 import sys
 
 _COAUTHOR = "Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 
 _BASELINE_CHECK = (
-    "作業開始前に基点を確認する。`git merge-base main HEAD` の出力が `git rev-parse main` の出力と"
+    "作業開始前に基点を確認する。`git merge-base {trunk} HEAD` の出力が `git rev-parse {trunk}` の出力と"
     "一致しない場合は、基点が古い（`.claude/worktrees/agent-*` の post-checkout フックが効いていない、"
-    "またはローカル main が push 前に更新された）。その場合は `git reset --hard main` してから"
+    "またはローカルの {trunk} が push 前に更新された）。その場合は `git reset --hard {trunk}` してから"
     "作業ブランチを作り直す。"
 )
 
@@ -25,6 +26,8 @@ _REPORT_FORMAT = (
     "- 実行した検証コマンドと pytest の要約行（例: `12 passed in 3.1s`）と終了コード。\n"
     "- スモークやサンプル実行の数値は「SMOKE」と明記し、テスト結果として書かない。\n"
     "- worktree のパスとコミット SHA。\n"
+    "- `make gate-slice` は、流すなら全部をコミットした後に最後まで流し、出力をログに残す。"
+    "比較の基点・ログの場所・「ゲートの結果」の行を書く（検収で流し直さずに済む）。\n"
     "- 迷った点。"
 )
 
@@ -51,6 +54,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--avoid", required=True, help="やらないこと")
     p.add_argument("--conventions", help="既存規約への参照（任意）")
     p.add_argument("--tests", help="回すべきテストの指示（任意）")
+    p.add_argument("--trunk", default="main", help="統合の枝（レーンの基点と合流先。既定 main）")
     return p.parse_args(argv)
 
 
@@ -63,7 +67,7 @@ def build_prompt(args: argparse.Namespace) -> str:
         "会話の文脈は見えないため、以下に書かれていない情報を推測で補わないでください。"
     )
 
-    sections.append("## 基点確認（着手前に必ず実行）\n" + _BASELINE_CHECK)
+    sections.append("## 基点確認（着手前に必ず実行）\n" + _BASELINE_CHECK.format(trunk=shlex.quote(f"refs/heads/{args.trunk}")))
 
     sections.append(f"## 作業ブランチ\n`{args.branch}` を作業ブランチとして使う。")
 

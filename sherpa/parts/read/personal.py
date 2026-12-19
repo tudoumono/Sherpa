@@ -342,20 +342,17 @@ def _search(args: dict, ctx: PersonalContext, deadline, max_bytes: int) -> dict:
 
 
 def search_files(ctx: PersonalContext, terms: list[str], *, deadline, max_bytes: int, hits_max: int = _HITS_MAX,
-                 targets: list[str] | None = None, skipped: list[str] | None = None) -> dict:
-    """一覧のファイル（`targets` を渡せばその中だけ）から、語のどれかを含む行・セルなどを探す。テキストは行を、Office・PDF は中の文字を見る。
-    `skipped` を渡すと、開けなかった・期限や上限で途中までしか見られなかったファイルの rel_path をそこへ足す。"""
+                 targets: list[str] | None = None) -> dict:
+    """一覧のファイル（`targets` を渡せばその中だけ）から、語のどれかを含む行・セルなどを探す。テキストは行を、Office・PDF は中の文字を見る。"""
     lowered = [t.lower() for t in terms]
     targets = sorted(ctx.allowed) if targets is None else targets
     hits: list[dict] = []
     out = {"hits": hits, "files_searched": 0, "truncated": False}
     partial_files: list[str] = []
     unreadable = 0
-    for n, rel in enumerate(targets):
+    for rel in targets:
         if deadline is not None and time.monotonic() > deadline:
             out.update(deadline_exceeded=True, truncated=True, notice=kb_tools_base.DEADLINE_PARTIAL_NOTICE)
-            if skipped is not None:
-                skipped.extend(targets[n:])
             break
         doc_id = ID_PREFIX + rel
 
@@ -383,19 +380,13 @@ def search_files(ctx: PersonalContext, terms: list[str], *, deadline, max_bytes:
             out["files_searched"] += 1
             partial_files.append(doc_id)
             out.update(deadline_exceeded=True, truncated=True, notice=kb_tools_base.DEADLINE_PARTIAL_NOTICE)
-            if skipped is not None:
-                skipped.extend(targets[n:])
             break
         except (OSError, grep_tool.GrepDeadlineExceeded):
             unreadable += 1
-            if skipped is not None:
-                skipped.append(rel)
             continue
         out["files_searched"] += 1
         if partial:
             partial_files.append(doc_id)
-            if skipped is not None:
-                skipped.append(rel)
         if out["truncated"]:
             break
     out["count"] = len(hits)

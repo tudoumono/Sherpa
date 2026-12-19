@@ -9,7 +9,7 @@ from collections import defaultdict
 
 from .. import resolve_settings
 from ..analyzers import TypeCandidate, TypeLookup, TypeRelations
-from .periods_select import UNDETERMINED, distance_of, scoped
+from .periods_select import UNDETERMINED, distance_of, scoped, top_of
 
 
 def tree_distance(a: str, b: str) -> int:
@@ -24,7 +24,7 @@ def tree_distance(a: str, b: str) -> int:
 
 
 def top_folder(rel: str):
-    return rel.split("/", 1)[0] if "/" in rel else None
+    return top_of(rel)
 
 
 def resolve_nearest(defs, kind, name, ref_rel, ps=None):
@@ -378,7 +378,7 @@ def resolve_by_copy_paths(defs, kind, name, ref_rel, copy_paths):
     cands = sorted(set(defs.get((kind, name), [])))
     top = top_folder(ref_rel)
     for prefix in copy_paths:
-        if prefix.split("/", 1)[0] != top:
+        if top_folder(prefix + "/") != top:
             continue
         hits = [r for r in cands if r.startswith(prefix + "/") and top_folder(r) == top]
         if len(hits) == 1:

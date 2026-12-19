@@ -30,6 +30,7 @@ def _world(monkeypatch, tmp_path):
     rels = _rels()
     monkeypatch.setenv("SHERPA_DERIVED_DIR", str(tmp_path / "derived"))
     monkeypatch.setattr(period_compare, "_CACHE", {})
+    monkeypatch.setattr(store, "get_world_status_row", lambda world: None)
     monkeypatch.setattr(store, "ledger_stamp", lambda world: (len(rels), "t0"))
     monkeypatch.setattr(doc_ledger, "ledger_rels", lambda world: list(rels))
     monkeypatch.setattr(worlds, "world_dir", lambda world: OV if world == W else None)

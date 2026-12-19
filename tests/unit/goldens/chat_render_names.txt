@@ -3,7 +3,6 @@ AGENT_STATUS_LABEL
 AGG_MIN_RUN
 BUDGET_EXHAUSTED_STOP_REASONS
 BUDGET_NOTE_TEXT
-DEPTH_CHIP_LABEL
 EVENT_TYPE_AGG_LABEL
 IMPACT_STATE_LABEL
 LAYER_CHIP_LABEL
@@ -32,7 +31,6 @@ _candidateHTML
 _cnt
 _computeProviderSummary
 _currentOpText
-_depthHeaderHTML
 _examplesHtml
 _flowCandidatesHTML
 _fmtDurationJa
@@ -44,6 +42,7 @@ _hasCacheBreakdown
 _humanizeProfile
 _impactRowHTML
 _isLine
+_methodHeader
 _normalizeLocality
 _providerSummaryHTML
 _reconLinkHTML
@@ -69,7 +68,6 @@ answerNoticesHTML
 appendAnswer
 appendAssistantRaw
 appendUser
-attachTraceButton
 budgetNoteHTML
 budgetNoteText
 clipPersonalQuote
@@ -96,6 +94,7 @@ reconciliationRows
 referencedDocRows
 refreshWelcomeExamples
 renderCreatedFiles
+renderEvidence
 renderFoundDocs
 renderImpact
 renderImpactList

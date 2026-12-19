@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from _fake_bin import write_fake
+
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,8 +51,7 @@ def test_check_production_max_map_count_threshold(tmp_path: Path, value, needles
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     fake_sysctl = fake_bin / "sysctl"
-    fake_sysctl.write_text(f"#!/usr/bin/env bash\necho {value}\n", encoding="utf-8")
-    fake_sysctl.chmod(0o755)
+    write_fake(fake_sysctl, f"#!/usr/bin/env bash\necho {value}\n")
     env = dict(os.environ, PATH=f"{fake_bin}:{os.environ.get('PATH', '')}",
                SHERPA_ENV_FILE=str(tmp_path / "does-not-exist.env"))   # `fail()` は非0終了しないので後続の検査まで進む
     r = subprocess.run([str(CHECK_PRODUCTION)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)

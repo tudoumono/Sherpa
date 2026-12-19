@@ -205,89 +205,10 @@ def _execute_job(job: dict, stop_event: threading.Event) -> None:
     `dispatch_cycle` が確保した外部実行枠は、全終了経路で outer `finally` が解放する。
     """
     job_id = job["id"]
-    t0 = time.monotonic()
     try:
-        current = store_jobs.get_job(job_id)
-        if not current or current.get("status") != "running":
-            # claim 後・停止の登録前に取り消された。Codex を起動しない。
-            return
-        if stop_event.is_set():
-            store_jobs.mark_failed(job_id, error_code="interrupted")
-            return
-        try:
-            res = worlds.resolve_external_world(job["world"])
-        except worlds.ExternalResolverError as e:
-            _log.warning("codex job: world resolver 到達不可 job_id=%s: %s", job_id, e)
-            store_jobs.mark_failed(job_id, error_code="codex_failed")
-            return
-        if res.status != "ok":
-            _log.warning("codex job: world が見つかりません job_id=%s world=%s", job_id, job["world"])
-            store_jobs.mark_failed(job_id, error_code="codex_failed")
-            return
-        root = res.path
-        with worlds.pin_world_root(job["world"], root):
-            job_scope = scope_sel.from_wire(job["scope_paths"], job.get("scope_all"))
-            try:
-                if scope_sel.is_none(job_scope) or not scope_mod.valid_scope_paths(
-                        job["world"], job_scope, root=root, strict=True):
-                    store_jobs.mark_failed(job_id, error_code="codex_failed")
-                    return
-            except (OSError, scope_infer.ScopeWalkDeadlineExceeded):
-                store_jobs.mark_failed(job_id, error_code="codex_failed")
-                return
-            scope_meta = chat_service._resolve_scope(
-                job["query"], job["world"], job_scope, depth_profile=job["depth"])
-            provider = _job_provider(job_id, store._read_system_settings_fresh())
-            if not isinstance(provider, CodexProvider):
-                # 受付〜実行の間に管理者が構成を変えた場合の多層防御。
-                _log.warning("codex job: 既定の構成が Codex ではありません job_id=%s", job_id)
-                store_jobs.mark_failed(job_id, error_code="codex_failed")
-                return
-            ctx = Ctx(message=job["query"], world=job["world"], route=_qa_route,
-                      scope_meta=scope_meta,
-                      make_sources=lambda docs: chat_service._sources(docs, job["world"], scope_sel.from_meta(scope_meta)),
-                      uid=_CODEX_JOB_UID, stop_event=stop_event,
-                      tools_availability=agentic_search.tool_availability())
-            result = None
-            try:
-                for ev in provider.run(ctx):
-                    if stop_event.is_set() and not chat_service._is_stopped_terminal(ev):
-                        continue
-                    if isinstance(ev, dict) and ev.get("type") == "_result":
-                        result = ev
-                        break
-            except Exception:
-                _log.exception("codex job: provider.run が例外を送出しました job_id=%s", job_id)
-                store_jobs.mark_failed(job_id, error_code="interrupted" if stop_event.is_set() else "codex_failed")
-                return
-            if stop_event.is_set():
-                # 停止の合図での終わりは、部分的な回答があっても結果を持たせない。取消は DB が先に `cancelled` なので書き換わらず、停止だけが `failed(interrupted)` になる。
-                store_jobs.mark_failed(job_id, error_code="interrupted")
-                return
-            env = _finalize_or_fail(job_id, result)
-            if env is None:
-                return
-            elapsed_ms = round((time.monotonic() - t0) * 1000)
-            sources = [{"doc_id": s["doc_id"], **({"note": s["note"]} if s.get("note") else {})}
-                       for s in (env.get("sources") or []) if s.get("doc_id")]
-            unconfirmed_items = list((env.get("investigation") or {}).get("unconfirmed_items") or [])
-            # ジョブの結果にも調査の記録を載せる（チャット経路と同じ切り詰めルール・ジョブと一緒に期限切れで消える）。
-            _investigation_record = result.get("investigation_record")
-            investigation = None
-            if _investigation_record is not None and (_investigation_record.get("extras") or {}).get("ledger") != "none":
-                _manifest, _items, _coverage, _reviews, _truncated = store_investigation.trim_to_budget(
-                    _investigation_record.get("manifest"),
-                    _investigation_record.get("items") or {},
-                    _investigation_record.get("coverage") or {},
-                    _investigation_record.get("reviews") or [])
-                investigation = {"complete": bool(_investigation_record.get("complete")),
-                                 "truncated": _truncated,
-                                 "manifest": _manifest,
-                                 "items": _items, "coverage": _coverage, "reviews": _reviews}
-            kept = path_rules.filter_output({"sources": sources, "unconfirmed_items": unconfirmed_items, "investigation": investigation}, job["world"])  # 保存の前の最後の網（管理者の除外の資料を落とす）
-            store_jobs.mark_completed(job_id, answer=env.get("headline") or "", sources=kept["sources"],
-                                      unconfirmed_items=kept["unconfirmed_items"], elapsed_ms=elapsed_ms,
-                                      investigation=kept["investigation"], completion=env.get("completion"), stop_kind=env.get("stop_kind"))
+        from .publication.answers import execution
+        with execution(job["world"]):
+            _execute_bound_job(job, stop_event)
     except Exception:
         _log.exception("codex job: 予期しない例外で終端化します job_id=%s", job_id)
         try:
@@ -297,6 +218,95 @@ def _execute_job(job: dict, stop_event: threading.Event) -> None:
     finally:
         _unregister_running(job_id)
         _release_slot(job_id)  # dispatch_cycle が確保した枠を返す（全終了経路共通）
+
+
+def _execute_bound_job(job: dict, stop_event: threading.Event) -> None:
+    job_id = job["id"]
+    t0 = time.monotonic()
+    current = store_jobs.get_job(job_id)
+    if not current or current.get("status") != "running":
+        # claim 後・停止の登録前に取り消された。Codex を起動しない。
+        return
+    if stop_event.is_set() or store_jobs.not_running([job_id]):
+        store_jobs.mark_failed(job_id, error_code="interrupted")
+        return
+    try:
+        res = worlds.resolve_external_world(job["world"])
+    except worlds.ExternalResolverError as e:
+        _log.warning("codex job: world resolver 到達不可 job_id=%s: %s", job_id, e)
+        store_jobs.mark_failed(job_id, error_code="codex_failed")
+        return
+    if res.status != "ok":
+        _log.warning("codex job: world が見つかりません job_id=%s world=%s", job_id, job["world"])
+        store_jobs.mark_failed(job_id, error_code="codex_failed")
+        return
+    root = res.path
+    with worlds.pin_world_root(job["world"], root):
+        job_scope = scope_sel.from_wire(job["scope_paths"], job.get("scope_all"))
+        try:
+            if scope_sel.is_none(job_scope) or not scope_mod.valid_scope_paths(
+                    job["world"], job_scope, root=root, strict=True):
+                store_jobs.mark_failed(job_id, error_code="codex_failed")
+                return
+        except (OSError, scope_infer.ScopeWalkDeadlineExceeded):
+            store_jobs.mark_failed(job_id, error_code="codex_failed")
+            return
+        scope_meta = chat_service._resolve_scope(
+            job["query"], job["world"], job_scope, depth_profile=job["depth"])
+        provider = _job_provider(job_id, store._read_system_settings_fresh())
+        if not isinstance(provider, CodexProvider):
+            # 受付〜実行の間に管理者が構成を変えた場合の多層防御。
+            _log.warning("codex job: 既定の構成が Codex ではありません job_id=%s", job_id)
+            store_jobs.mark_failed(job_id, error_code="codex_failed")
+            return
+        ctx = Ctx(message=job["query"], world=job["world"], route=_qa_route,
+                  scope_meta=scope_meta,
+                  make_sources=lambda docs: chat_service._sources(docs, job["world"], scope_sel.from_meta(scope_meta)),
+                  uid=_CODEX_JOB_UID, stop_event=stop_event,
+                  tools_availability=agentic_search.tool_availability())
+        result = None
+        try:
+            for ev in provider.run(ctx):
+                if stop_event.is_set() and not chat_service._is_stopped_terminal(ev):
+                    continue
+                if isinstance(ev, dict) and ev.get("type") == "_result":
+                    result = ev
+                    break
+        except Exception:
+            _log.exception("codex job: provider.run が例外を送出しました job_id=%s", job_id)
+            store_jobs.mark_failed(job_id, error_code="interrupted" if stop_event.is_set() else "codex_failed")
+            return
+        if stop_event.is_set():
+            # 停止の合図での終わりは、部分的な回答があっても結果を持たせない。取消は DB が先に `cancelled` なので書き換わらず、停止だけが `failed(interrupted)` になる。
+            store_jobs.mark_failed(job_id, error_code="interrupted")
+            return
+        env = _finalize_or_fail(job_id, result)
+        if env is None:
+            return
+        elapsed_ms = round((time.monotonic() - t0) * 1000)
+        sources = [{"doc_id": s["doc_id"], **({"note": s["note"]} if s.get("note") else {})}
+                   for s in (env.get("sources") or []) if s.get("doc_id")]
+        unconfirmed_items = list((env.get("investigation") or {}).get("unconfirmed_items") or [])
+        # ジョブの結果にも調査の記録を載せる（チャット経路と同じ切り詰めルール・ジョブと一緒に期限切れで消える）。
+        _investigation_record = result.get("investigation_record")
+        investigation = None
+        if _investigation_record is not None and (_investigation_record.get("extras") or {}).get("ledger") != "none":
+            _manifest, _items, _coverage, _reviews, _truncated = store_investigation.trim_to_budget(
+                _investigation_record.get("manifest"),
+                _investigation_record.get("items") or {},
+                _investigation_record.get("coverage") or {},
+                _investigation_record.get("reviews") or [])
+            investigation = {"complete": bool(_investigation_record.get("complete")),
+                             "truncated": _truncated,
+                             "manifest": _manifest,
+                             "items": _items, "coverage": _coverage, "reviews": _reviews}
+        kept = path_rules.filter_output({"sources": sources, "unconfirmed_items": unconfirmed_items, "investigation": investigation}, job["world"])  # 保存の前の最後の網（管理者の除外の資料を落とす）
+        if store_jobs.not_running([job_id]):
+            store_jobs.mark_failed(job_id, error_code="interrupted")
+            return
+        store_jobs.mark_completed(job_id, answer=env.get("headline") or "", sources=kept["sources"],
+                                  unconfirmed_items=kept["unconfirmed_items"], elapsed_ms=elapsed_ms,
+                                  investigation=kept["investigation"], completion=env.get("completion"), stop_kind=env.get("stop_kind"))
 
 
 def _release_slot(job_id: str) -> None:

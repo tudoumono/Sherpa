@@ -86,60 +86,52 @@ def _on_lens(page):
 def test_lens_buttons_values_labels_and_initial(page, web_base_url):
     _open(page, web_base_url)
     btns = _lens_buttons(page)
+    expect(page.locator("#docfocustoggle")).to_have_count(0)
     expect(btns).to_have_count(2)
     assert [b.get_attribute("data-lens") for b in btns.all()] == ["investigate", "author"]
     assert [b.get_attribute("type") for b in btns.all()] == ["button", "button"]
     assert btns.all_text_contents() == ["調べる", "作る"]
     expect(btns.nth(0)).to_have_class(ON)
     expect(btns.nth(1)).not_to_have_class(ON)
-    expect(page.locator("#docfocustoggle")).to_be_enabled()
-    expect(page.locator("#inquiry-sum")).to_have_text(re.compile(r"^調べる · 未選択 · 標準"))   # 範囲の既定は未選択
+    expect(page.locator("#inquiry-sum")).to_have_text(re.compile(r"^調べる · 未選択 · 既定の設定"))   # 範囲の既定は未選択
 
 
 def test_author_disables_doc_focus_and_sends_author(page, web_base_url):
     records = _open(page, web_base_url)
     _pick_all_scope(page)
-    page.locator("#docfocustoggle").click()
-    expect(page.locator("#docfocustoggle")).to_have_class(ON)
     _lens_buttons(page).nth(1).click()
     expect(_lens_buttons(page).nth(1)).to_have_class(ON)
     expect(_lens_buttons(page).nth(0)).not_to_have_class(ON)
-    expect(page.locator("#docfocustoggle")).to_be_disabled()
-    expect(page.locator("#docfocustoggle")).not_to_have_class(ON)
-    expect(page.locator("#inquiry-sum")).to_have_text(re.compile(r"^作る · 全体 · 標準"))
-    expect(page.locator("#inquiry-chip-label")).to_have_text(re.compile(r"^作る · 全体 · 標準"))
+    expect(page.locator("#inquiry-sum")).to_have_text(re.compile(r"^作る · 全体 · 既定の設定"))
+    expect(page.locator("#inquiry-sum")).to_have_text(re.compile(r"^作る · 全体 · 既定の設定"))
     _ask(page)
     body = records["turn_starts"][-1]
     assert body["lens"] == "author"
     assert "doc_focus" not in body
 
 
-def test_investigate_with_doc_focus_sends_doc_focus(page, web_base_url):
+def test_investigate_omits_doc_focus_on_next_turn(page, web_base_url):
     records = _open(page, web_base_url)
     _pick_all_scope(page)
     _ask(page, "一つ目")
     assert records["turn_starts"][-1]["lens"] == "investigate"
     assert "doc_focus" not in records["turn_starts"][-1]
     page.locator("#inquiry-head").click()
-    page.locator("#docfocustoggle").click()
-    expect(page.locator("#inquiry-sum")).to_have_text(re.compile(r"^調べる · 全体 · 資料中心 · 標準"))
+    expect(page.locator("#inquiry-sum")).to_have_text(re.compile(r"^調べる · 全体 · 既定の設定"))
     _ask(page, "二つ目")
     body = records["turn_starts"][-1]
     assert body["lens"] == "investigate"
-    assert body["doc_focus"] is True
+    assert "doc_focus" not in body
 
 
-def test_author_then_back_to_investigate_restores_doc_focus(page, web_base_url):
+def test_author_then_back_to_investigate_omits_doc_focus(page, web_base_url):
     records = _open(page, web_base_url)
     _pick_all_scope(page)
-    page.locator("#docfocustoggle").click()
     _lens_buttons(page).nth(1).click()
     _lens_buttons(page).nth(0).click()
-    expect(page.locator("#docfocustoggle")).to_be_enabled()
-    expect(page.locator("#docfocustoggle")).to_have_class(ON)
     _ask(page)
     assert records["turn_starts"][-1]["lens"] == "investigate"
-    assert records["turn_starts"][-1]["doc_focus"] is True
+    assert "doc_focus" not in records["turn_starts"][-1]
 
 
 # ===== 復元 =====
@@ -320,6 +312,6 @@ def test_export_first_lines_per_kind(page, web_base_url, tmp_path):
         "回答（通常チャット）", "回答（clarify）", "回答（xyz）", "回答（未判定）",
         "回答（調べる）", "回答（調べる）", "回答（調べる）", "回答（資料を作成）",
     ]
-    assert [ln for ln in lines if ln.startswith("調べ方: ")] == [
-        "調べ方: 作る", "調べ方: 調べる", "調べ方: 資料中心の指定で調べました", "調べ方: 作る",
+    assert [ln for ln in lines if ln.startswith("やりたいこと: ")] == [
+        "やりたいこと: 作る", "やりたいこと: 調べる", "やりたいこと: 資料中心の指定で調べました", "やりたいこと: 作る",
     ]

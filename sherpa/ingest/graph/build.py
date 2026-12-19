@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 
 from ... import scope_infer, worlds
-from .. import build_link, importance, periods, substage, text_kind
+from .. import build_link, folder_corrections, importance, substage, text_kind
 from ..period_text import read_text_via
 from . import overlay, overlay_edges
 from .aggregate import finalize
@@ -17,7 +17,7 @@ from .flow import add_dataflow
 from .mention import mention_pass
 from .mention_index import offer as offer_mention_index
 from .paths import resolve_path
-from .periods_select import PeriodSelect, mark_period_nodes
+from .periods_select import PeriodSelect, mark_period_nodes, project_boundaries
 from .refs import build_type_relations, resolve_references
 from .select import build_path_suffix_index
 from .state import WorldBuild
@@ -54,9 +54,9 @@ def _period_text(b: WorldBuild):
     return read_text_via(lambda rel: resolve_path(b.world_dir, rel) or resolve_path(archives, rel))
 
 
-def _read_periods(b: WorldBuild) -> None:
+def _read_periods(b: WorldBuild, overrides=None) -> None:
     """対象ファイルの相対パスと変更一覧から期を読み、見分けられたときだけ `b.period_select` を作る。"""
-    found = periods.read_periods([rel for _rp, rel in b.files], _period_text(b))
+    found = folder_corrections.recognize([rel for _rp, rel in b.files], _period_text(b), overrides or {})
     if PeriodSelect.active(found):
         b.period_select = PeriodSelect(found)
 
@@ -82,7 +82,15 @@ def build_world(world_dir, world_id: str, *, files=None, resolve_config=None, bu
     require_tree_sitter()   # Tree-sitter の本体と文法が読めなければ、ここで取り込みを失敗させる（ファイルごとの失敗に散らさない）
     b = _start(world_dir, world_id, files, resolve_config)
     b.build_marks = build_marks
-    _read_periods(b)
+    corrections = (resolve_config or {}).get("corrections", {})
+    _read_periods(b, corrections)
+    with project_boundaries(corrections.get("boundaries", ())):
+        mdict = _assemble(b)
+    offer_mention_index(mdict, b.files, b.period_select, b.effective_map)
+    return list(b.nodes.values()), folder_corrections.keep_edges(b.edges, resolve_config), b.flags
+
+
+def _assemble(b):
     read_vb_projects(b)
     # ① Pass 1: 定義収集＋ノード
     pass1 = substage.begin("graph_defs", "ソースを解析しています", total=len(b.files))
@@ -103,5 +111,4 @@ def build_world(world_dir, world_id: str, *, files=None, resolve_config=None, bu
     mark_period_nodes(b)
     overlay.apply(b, deleted=_period_deletions(b))
     overlay_edges.apply(b)
-    offer_mention_index(mdict, b.files, b.period_select, b.effective_map)   # `mention_capture` の中なら、文書単位の言及の差し替えに使う辞書の控えを渡す
-    return list(b.nodes.values()), b.edges, b.flags
+    return mdict

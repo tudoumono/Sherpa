@@ -15,6 +15,8 @@ from psycopg.types.json import Json
 from sherpa import store
 from sherpa.store import ocr_documents, ocr_jobs
 
+from _fake_bin import write_fake
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ocr_report.sh"
 
@@ -76,7 +78,7 @@ def seeded():
     if "sherpa_test" not in str(conninfo_to_dict(dsn).get("dbname", "")):
         pytest.skip("試験用 DB ではないため、仕事の表を空にする試験は流さない")
     if not shutil.which("psql") and not shutil.which("docker"):
-        pytest.skip("infra down: psql も docker も無い")
+        pytest.skip("psql も docker も無い")
     _clear()
     sha = {name: "sha256:" + name * 64 for name in "12345"}
     emb, mimg, mdraw, page = "evidence_raster_asset", "metafile_embedded_bitmap", "metafile_rendered", "scan_page_render_fallback"
@@ -241,10 +243,8 @@ def test_pruning_old_reports_does_not_print_the_saved_path_when_removal_fails(se
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     fake_rm = fake_bin / "rm"
-    fake_rm.write_text(
-        '#!/bin/sh\nfor a in "$@"; do case "$a" in -*) ;; *) echo "rm: $a: Permission denied" >&2 ;; esac; done\nexit 1\n'
-    )
-    fake_rm.chmod(0o755)
+    write_fake(fake_rm,
+        '#!/bin/sh\nfor a in "$@"; do case "$a" in -*) ;; *) echo "rm: $a: Permission denied" >&2 ;; esac; done\nexit 1\n')
     done = subprocess.run(
         ["/bin/bash", str(SCRIPT), "--out", str(out)],
         capture_output=True, text=True, cwd=tmp_path, timeout=300,
@@ -265,7 +265,7 @@ def _fake_docker_two_stores(tmp_path: Path, mine_label: str) -> tuple[Path, Path
         if real:
             (bindir / name).symlink_to(real)
     docker = bindir / "docker"
-    docker.write_text(
+    write_fake(docker,
         "#!/bin/sh\n"
         "case \"$1\" in\n"
         "  info) exit 0 ;;\n"
@@ -275,9 +275,7 @@ def _fake_docker_two_stores(tmp_path: Path, mine_label: str) -> tuple[Path, Path
         "      *) echo POSTGRES_DB=sherpa ;; esac; exit 0 ;;\n"
         f"  exec) shift; [ \"$1\" = -i ] && shift; echo \"$1\" >> '{log}'\n"
         "    case \"$*\" in *'select 1'*) echo 1; exit 0 ;; esac; exit 1 ;;\n"
-        "esac\nexit 1\n",
-        encoding="utf-8")
-    docker.chmod(0o755)
+        "esac\nexit 1\n")
     return bindir, log
 
 

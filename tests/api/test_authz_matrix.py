@@ -29,8 +29,6 @@ POLICY: 各ルートの認可区分を機械的に列挙した表（`(METHOD, PA
 `_current_user`/`_require_admin`/`require_api_key` が handler の先頭で必ず先に評価されるため、
 DENY_ONLY 対象でも安全に実行できる）。DENY_ONLY の内訳（実 TestClient で確認済み・2026-07-14）:
   - LLM/Codex を実起動しうる重い実行系: `/chat/turns`（バックグラウンドスレッドで実行が続く）。
-  - 外部 API へ実接続する系（コスト/レイテンシ・キーが env にあれば実課金systemもあり得る）:
-    `/settings/test`。
   - 共有 fixtures world を実際に再構築してしまう: `POST /ingest/rerun`（world 未指定時は既定 "v1"＝
     他テストが使う共有 world をフルリビルドする・404 での保護が無い）。
   - プレースホルダで守れない実書き込み: `POST /admin/announcements`（実在チェックが無く必ず行を
@@ -115,6 +113,19 @@ POLICY: dict[tuple[str, str], str] = {
     ("GET", "/admin/usage/export"): "admin",
     ("POST", "/admin/usage/quality-runs"): "admin",
     ("GET", "/admin/improvement-log/export"): "admin",
+    ("GET", "/admin/answers"): "admin",
+    ("GET", "/admin/investigations"): "admin",
+    ("GET", "/admin/investigations/{investigation}"): "admin",
+    ("PATCH", "/admin/investigations/{investigation}"): "admin",
+    ("POST", "/admin/investigations"): "admin",
+    ("GET", "/admin/ops/resources"): "admin",
+    ("GET", "/admin/ops/disk"): "admin",
+    ("GET", "/admin/ops/checks"): "admin",
+    ("POST", "/admin/ops/checks"): "admin",
+    ("GET", "/admin/ai"): "admin",
+    ("PUT", "/admin/ai"): "admin",
+    ("POST", "/admin/ai/use"): "admin",
+    ("POST", "/admin/ai/models"): "admin",
     ("GET", "/admin/feedback/summary"): "admin",
     ("GET", "/admin/feedback/items"): "admin",
     ("GET", "/admin/settings"): "admin",
@@ -129,6 +140,8 @@ POLICY: dict[tuple[str, str], str] = {
     ("POST", "/admin/announcements"): "admin",
     ("PATCH", "/admin/announcements/{id}"): "admin",
     ("DELETE", "/admin/announcements/{id}"): "admin",
+    ("GET", "/admin/publication/{world}"): "admin",
+    ("POST", "/admin/publication/{world}"): "admin",
     ("GET", "/admin/es/search"): "admin",
     ("GET", "/admin/health"): "admin",
     ("GET", "/fs/list"): "admin",
@@ -199,8 +212,8 @@ POLICY: dict[tuple[str, str], str] = {
     ("GET", "/workspace/files"): "login",
     ("DELETE", "/workspace/files/{file_id}"): "login",
     ("GET", "/workspace/files/{file_id}/download"): "login",
-    ("GET", "/workspace/search"): "login",
     ("GET", "/scopes"): "login",
+    ("GET", "/chat/methods"): "login",
     ("GET", "/chat/tools-availability"): "login",   # SC-6e: 検索経路の実接続可用性
     ("POST", "/chat/turns"): "login",
     ("GET", "/chat/turns/{turn_id}/stream"): "login",
@@ -210,7 +223,6 @@ POLICY: dict[tuple[str, str], str] = {
     ("GET", "/config"): "login",
     ("GET", "/settings"): "login",
     ("PUT", "/settings"): "login",
-    ("POST", "/settings/test"): "login",
     ("GET", "/conversations"): "login",
     ("GET", "/conversations/{cid}"): "login",
     ("DELETE", "/conversations/{cid}"): "login",
@@ -227,11 +239,24 @@ POLICY: dict[tuple[str, str], str] = {
     ("POST", "/ext/v1/keys"): "login",
     ("GET", "/ext/v1/keys"): "login",
     ("DELETE", "/ext/v1/keys/{key_id}"): "login",
+    ("POST", "/ext/v1/admin/keys/{key_id}/migrate"): "admin",
+    ("POST", "/ext/v1/admin/keys/impact"): "admin",
+    ("POST", "/ext/v1/admin/keys/{key_id}/rotate"): "admin",
+    ("POST", "/ext/v1/keys/{key_id}/rotate"): "login",
+    ("GET", "/ext/v1/keys/openapi.json"): "login",
+    ("GET", "/ext/v1/keys/docs"): "login",
     ("POST", "/ext/v1/keys/recover"): "login",
 }
 
 # 「許可側」probe をスキップするルート（理由はモジュール docstring 参照）。
 DENY_ONLY: set[tuple[str, str]] = {
+    ("PATCH", "/admin/investigations/{investigation}"),
+    ("POST", "/admin/investigations"),
+    ("GET", "/admin/ops/disk"),
+    ("POST", "/admin/ops/checks"),
+    ("PUT", "/admin/ai"),
+    ("POST", "/admin/ai/use"),
+    ("POST", "/admin/ai/models"),
     # SC-6e: ES/Neo4j への実接続を試みる（`agentic_search.tool_availability()`）ため、
     # 許可側 probe の所要時間・結果がテスト環境の外部到達性に左右される（本テストは認可判定の
     # 固定が目的で、可用性判定の実測は tests/api/test_scope_mc.py 側が担う）。
@@ -257,20 +282,21 @@ DENY_ONLY: set[tuple[str, str]] = {
     ("POST", "/ext/v1/keys"),
     ("GET", "/ext/v1/keys"),
     ("DELETE", "/ext/v1/keys/{key_id}"),
+    ("POST", "/ext/v1/keys/{key_id}/rotate"),
+    ("GET", "/ext/v1/keys/openapi.json"),
+    ("GET", "/ext/v1/keys/docs"),
     ("POST", "/ext/v1/keys/recover"),
 }
 
 # RV MED（2026-07-14 フェーズ7 1巡目）: DENY_ONLY を4本減らし、専用 body で「外部接続・実行・
 # DB 変異の**前に**決定的に返る分岐」を突いて許可側 probe を成立させる（実装読解＋実 TestClient で
 # 確認済み・2026-07-14）:
-#   - settings/test: 未知 provider → graph_extract._probe 到達前に 422
 #   - chat / chat/turns: 存在しない conversation_id → handler 先頭の _check_chat_write が 404
 #     （provider 実行・会話作成の前）
 ALLOW_PROBE_BODY: dict[tuple[str, str], dict] = {
-    ("POST", "/settings/test"): {"provider": "__authz_probe__"},
     # 未指定なら OpenaiEndpointTestReq.provider の既定値 "openai" になり、
     # DB に中央 OpenAI キーが残っていれば（他テストの副作用等）実 API へ到達しうる（このルートは
-    # 422 検証を通過すると `graph_extract._probe` を呼ぶ）。/settings/test と同じ「未知 provider→
+    # 422 検証を通過すると `graph_extract._probe` を呼ぶ）。「未知 provider→
     # 通信前 422」の安全な body を明示する（admin 認可の ALLOW 確認自体は 200/404/422 いずれでも
     # 401/403 でなければ成立するため、実通信を避けつつ認可判定だけを固定できる）。
     ("POST", "/admin/settings/openai-endpoint-test"): {"provider": "__authz_probe__"},
@@ -369,7 +395,7 @@ def test_policy_covers_all_routes():
     # admin=システム状態の「実際に送って確かめる」（POST /admin/connectivity/check）1件追加で47。
     # admin=資料の優先と除外（GET/PUT /admin/path-rules・GET /admin/path-rules/files）3件追加で50。
     # admin=ファイルの状態を更新（POST /worlds/{wid}/file-state）1件・ビルドの定義の印（GET/PUT /admin/build-marks）2件・取り込み run の確認（GET /ingest/runs/mark）1件追加で54。
-    assert len(ADMIN_ROUTES) == 54
+    assert len(ADMIN_ROUTES) == 72
     # ext_key=旧6＋Codex ジョブ API 4本（受付・状態・結果・取消・`C-EXT-CODEXJOB-*`）で10。
     # 簡易チャットの POST /ext/v1/answer の撤去（回答は Codex のジョブへ統一）で9。
     assert len(EXT_KEY_ROUTES) == 9
@@ -378,7 +404,7 @@ def test_policy_covers_all_routes():
     # login=Gemini・Bedrock のモデル取得・検証の撤去で48。
     # login=共有の期限延長（POST /conversation-shares/{id}/extend）1件追加で49。
     # login=画面が使わない直 API（/chat・/chat/stream・/chat/stream/stop・/qa/run・/troubleshoot/run・/impact/run・/impact/{aid}・/impact/{aid}/export.xlsx）8 ルートの撤去で41。
-    assert len(LOGIN_ROUTES) == 41
+    assert len(LOGIN_ROUTES) == 43
 
 
 def test_admin_routes_deny_for_anon_and_nonadmin_user():

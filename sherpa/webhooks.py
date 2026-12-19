@@ -134,10 +134,12 @@ def _audit_detail(row: dict) -> dict:
     return detail
 
 
-def _destination(key_id: int) -> tuple[str, str] | None:
+def _destination(key_id: int, *, codex: bool = False) -> tuple[str, str] | None:
     from . import store  # 遅延 import（循環回避）
     dest = store.get_api_key_webhook(key_id)
     if not dest or not dest.get("webhook_url") or not dest.get("webhook_secret"):
+        return None
+    if codex and "codex" not in (dest.get("permissions") or []):
         return None
     return dest["webhook_url"], dest["webhook_secret"]
 
@@ -149,7 +151,7 @@ def _deliver_row(row: dict) -> None:
     """
     from . import store  # 遅延 import（循環回避）
     payload = row["payload"]
-    dest = _destination(row["key_id"])
+    dest = _destination(row["key_id"], codex=payload.get("event", "").startswith("codex_job.") or "job_id" in payload)
     if dest is None:
         raise outbox_sender.GiveUp("destination_removed")
     url, secret = dest

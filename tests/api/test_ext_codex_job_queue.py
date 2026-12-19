@@ -15,6 +15,8 @@ from sherpa.api import app
 from sherpa.store import codex_jobs as store_jobs
 from test_ext_codex_jobs import _new_keys, _result, _status, fake_codex  # noqa: F401  (fixture)
 
+pytestmark = pytest.mark.usefixtures("fake_codex")
+
 client = TestClient(app, raise_server_exceptions=True)
 
 
@@ -55,7 +57,7 @@ def _queued_total() -> int:
         return c.execute("SELECT count(*) AS n FROM codex_jobs WHERE status='queued'").fetchone()["n"]
 
 
-def test_per_key_limit_returns_429_with_retry_after_and_other_key_is_unaffected(fake_codex, made_ids):
+def test_per_key_limit_returns_429_with_retry_after_and_other_key_is_unaffected(made_ids):
     a, b = _new_keys("cjq-a", "cjq-b")
     _insert(a["id"], made_ids, store_jobs.QUEUE_LIMIT_PER_KEY)
     r = _post(a["key"])
@@ -66,7 +68,7 @@ def test_per_key_limit_returns_429_with_retry_after_and_other_key_is_unaffected(
     made_ids.append(r2.json()["job_id"])
 
 
-def test_total_limit_returns_429_for_a_key_with_no_queued_jobs(fake_codex, made_ids):
+def test_total_limit_returns_429_for_a_key_with_no_queued_jobs(made_ids):
     per = store_jobs.QUEUE_LIMIT_PER_KEY
     need = store_jobs.QUEUE_LIMIT_TOTAL - _queued_total()
     if need < 0:
@@ -80,7 +82,7 @@ def test_total_limit_returns_429_for_a_key_with_no_queued_jobs(fake_codex, made_
     assert "Retry-After" in r.headers
 
 
-def test_overdue_queued_job_ends_with_reason_is_not_claimed_and_is_swept(fake_codex, made_ids):
+def test_overdue_queued_job_ends_with_reason_is_not_claimed_and_is_swept(made_ids):
     k = _new_keys("cjq-od")[0]
     jid = _insert(k["id"], made_ids)[0]
     with store._connect() as c:
@@ -121,7 +123,7 @@ def _notices(jid: str) -> list[dict]:
                          "AND payload->>'job_id'=%s", (jid,)).fetchall()
 
 
-def test_terminal_state_and_its_notice_commit_together(fake_codex, made_ids, monkeypatch):
+def test_terminal_state_and_its_notice_commit_together(made_ids, monkeypatch):
     k = _new_keys("cjq-atomic")[0]
     jid = _running_webhook_job(k["id"], made_ids)
     from sherpa import webhooks
@@ -138,7 +140,7 @@ def test_terminal_state_and_its_notice_commit_together(fake_codex, made_ids, mon
     assert store_jobs.get_job(jid)["status"] == "failed" and len(_notices(jid)) == 1
 
 
-def test_cancel_just_after_the_wait_deadline_ends_as_queue_timeout(fake_codex, made_ids):
+def test_cancel_just_after_the_wait_deadline_ends_as_queue_timeout(made_ids):
     k = _new_keys("cjq-late")[0]
     jid = _insert(k["id"], made_ids)[0]
     with store._connect() as c:
@@ -149,7 +151,7 @@ def test_cancel_just_after_the_wait_deadline_ends_as_queue_timeout(fake_codex, m
     assert store_jobs.get_job(jid)["error_code"] == "queue_timeout"
 
 
-def test_stale_queued_read_is_refreshed_when_the_sweeper_won_first(fake_codex, made_ids):
+def test_stale_queued_read_is_refreshed_when_the_sweeper_won_first(made_ids):
     k = _new_keys("cjq-sweep")[0]
     jid = _insert(k["id"], made_ids)[0]
     stale = store_jobs.get_job(jid)                        # 照会が queued を読んだ
@@ -159,3 +161,13 @@ def test_stale_queued_read_is_refreshed_when_the_sweeper_won_first(fake_codex, m
     store_jobs.fail_overdue_queued()                       # 掃除が先に期限切れを確定した
     fresh = store_jobs.fail_if_overdue(stale)
     assert fresh["status"] == "failed" and fresh["error_code"] == "queue_timeout"
+
+
+@pytest.mark.parametrize("update", ["permissions='{}'", "revoked_at=now()", "expires_at=now()"])
+def test_job_watcher_stops_when_access_is_lost(made_ids, update):
+    key = _new_keys("cjq-access")[0]
+    jid = _running_webhook_job(key["id"], made_ids)
+    assert store_jobs.not_running([jid]) == []
+    with store._connect() as c:
+        c.execute(f"UPDATE api_keys SET {update} WHERE id=%s", (key["id"],))
+    assert store_jobs.not_running([jid]) == [jid]

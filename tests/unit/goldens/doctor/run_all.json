@@ -1382,9 +1382,9 @@
    ["system_settings_read", "system_settings 読み取り（読み取り専用 SELECT・DDL なし）", "ok", "読み取れました"],
    ["user_settings_read", "user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）", "ok", "読み取れました（2 件）"],
    ["openai_endpoint", "接続先設定（openai_endpoint_kind／openai_base_url）の妥当性", "ok", "妥当です（接続先種別: openai）"],
-   ["selected_provider_key", "選択中クラウドプロバイダの認証情報", "ok", "中央キーは未設定ですが個人キーの利用が許可されており、有効な利用者のうち 1 人が個人キーを保存済みです（値は確認しません。中央キーが無い他の利用者は動きません）"],
+   ["selected_provider_key", "選択中クラウドプロバイダの認証情報", "ng", "中央キーは未設定です。旧個人キーは使えません。接続先の移行を確認してください。"],
    ["disabled_agent_configs", "無効化された頭脳構成（チャットで閉じた頭脳）", "ok", "該当する構成はありません"],
-   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "skip", "個人キー利用中の利用者が 1 人います（値は確認しないためdoctor からは実接続できません）・中央検査は対象外です"],
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "skip", "旧個人キーは使用できません。中央キーの登録後に確認してください。"],
    ["llm_ollama", "ローカルLLM（Ollama） 最小プローブ", "skip", "現在の構成では使われていません（任意構成のため問題ありません）"],
    ["codex_cli", "Codex CLI 導入", "ng", "codex コマンドが見つかりません（PATH を確認してください）"],
    ["codex_version", "Codex CLI バージョン", "skip", "CLI が無いため確認できません"],
@@ -1393,7 +1393,7 @@
    ["mcp_http", "道具のサーバー（Codex の調べもの）", "ok", "応答しています（127.0.0.1:8765）"],
    ["answer_worker", "回答のワーカー（チャットの回答）", "ok", "動いています（同じ版の心拍があります）"]
   ],
-  "report": "[OK  ] PostgreSQL 疎通: 接続できました\n[OK  ] Neo4j 疎通: 接続できました\n[OK  ] Elasticsearch 疎通・バージョン: 接続できました（バージョン 8.19.20）\n[OK  ] Elasticsearch 日本語検索プラグイン（analysis-kuromoji）: 導入されています\n[OK  ] system_settings 読み取り（読み取り専用 SELECT・DDL なし）: 読み取れました\n[OK  ] user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）: 読み取れました（2 件）\n[OK  ] 接続先設定（openai_endpoint_kind／openai_base_url）の妥当性: 妥当です（接続先種別: openai）\n[OK  ] 選択中クラウドプロバイダの認証情報: 中央キーは未設定ですが個人キーの利用が許可されており、有効な利用者のうち 1 人が個人キーを保存済みです（値は確認しません。中央キーが無い他の利用者は動きません）\n[OK  ] 無効化された頭脳構成（チャットで閉じた頭脳）: 該当する構成はありません\n[SKIP] OpenAI / Azure OpenAI 最小プローブ: 個人キー利用中の利用者が 1 人います（値は確認しないためdoctor からは実接続できません）・中央検査は対象外です\n[SKIP] ローカルLLM（Ollama） 最小プローブ: 現在の構成では使われていません（任意構成のため問題ありません）\n[NG  ] Codex CLI 導入: codex コマンドが見つかりません（PATH を確認してください）\n[SKIP] Codex CLI バージョン: CLI が無いため確認できません\n[SKIP] Codex 認証・設定の整合: CLI が無いため確認できません\n[SKIP] Codex のサンドボックス: codex コマンドが見つからないため確認できません（「Codex CLI 導入」の項目を確認してください）\n[OK  ] 道具のサーバー（Codex の調べもの）: 応答しています（127.0.0.1:8765）\n[OK  ] 回答のワーカー（チャットの回答）: 動いています（同じ版の心拍があります）\n\n合計: OK=11 NG=1 SKIP=5\nNG の項目を確認してください（閉域LAN等で意図的に到達できない項目は SKIP と区別されます）。",
+  "report": "[OK  ] PostgreSQL 疎通: 接続できました\n[OK  ] Neo4j 疎通: 接続できました\n[OK  ] Elasticsearch 疎通・バージョン: 接続できました（バージョン 8.19.20）\n[OK  ] Elasticsearch 日本語検索プラグイン（analysis-kuromoji）: 導入されています\n[OK  ] system_settings 読み取り（読み取り専用 SELECT・DDL なし）: 読み取れました\n[OK  ] user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）: 読み取れました（2 件）\n[OK  ] 接続先設定（openai_endpoint_kind／openai_base_url）の妥当性: 妥当です（接続先種別: openai）\n[NG  ] 選択中クラウドプロバイダの認証情報: 中央キーは未設定です。旧個人キーは使えません。接続先の移行を確認してください。\n[OK  ] 無効化された頭脳構成（チャットで閉じた頭脳）: 該当する構成はありません\n[SKIP] OpenAI / Azure OpenAI 最小プローブ: 旧個人キーは使用できません。中央キーの登録後に確認してください。\n[SKIP] ローカルLLM（Ollama） 最小プローブ: 現在の構成では使われていません（任意構成のため問題ありません）\n[NG  ] Codex CLI 導入: codex コマンドが見つかりません（PATH を確認してください）\n[SKIP] Codex CLI バージョン: CLI が無いため確認できません\n[SKIP] Codex 認証・設定の整合: CLI が無いため確認できません\n[SKIP] Codex のサンドボックス: codex コマンドが見つからないため確認できません（「Codex CLI 導入」の項目を確認してください）\n[OK  ] 道具のサーバー（Codex の調べもの）: 応答しています（127.0.0.1:8765）\n[OK  ] 回答のワーカー（チャットの回答）: 動いています（同じ版の心拍があります）\n\n合計: OK=10 NG=2 SKIP=5\nNG の項目を確認してください（閉域LAN等で意図的に到達できない項目は SKIP と区別されます）。",
   "exit": 1,
   "main_stdout_is_report": true,
   "events": [
@@ -1750,9 +1750,9 @@
    ["system_settings_read", "system_settings 読み取り（読み取り専用 SELECT・DDL なし）", "ok", "読み取れました"],
    ["user_settings_read", "user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）", "ok", "読み取れました（1 件）"],
    ["openai_endpoint", "接続先設定（openai_endpoint_kind／openai_base_url）の妥当性", "ok", "妥当です（接続先種別: azure）"],
-   ["selected_provider_key", "選択中クラウドプロバイダの認証情報", "ng", "選択中のクラウドプロバイダ（openai）のキーが未設定です（管理画面で設定してください）"],
+   ["selected_provider_key", "選択中クラウドプロバイダの認証情報", "ng", "中央キーは未設定です。旧個人キーは使えません。接続先の移行を確認してください。"],
    ["disabled_agent_configs", "無効化された頭脳構成（チャットで閉じた頭脳）", "ok", "該当する構成はありません"],
-   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "ok", "この用途は Codex 経由でのみ間接的に消費されています（実接続の確認は「Codex 認証・設定の整合」の項目を参照してください）"],
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "skip", "旧個人キーは使用できません。中央キーの登録後に確認してください。"],
    ["llm_ollama", "ローカルLLM（Ollama） 最小プローブ", "skip", "現在の構成では使われていません（任意構成のため問題ありません）"],
    ["codex_cli", "Codex CLI 導入", "ok", "codex コマンドが見つかりました"],
    ["codex_version", "Codex CLI バージョン", "ok", "codex-cli 0.0.0-fake"],
@@ -1761,7 +1761,7 @@
    ["mcp_http", "道具のサーバー（Codex の調べもの）", "ok", "応答しています（127.0.0.1:8765）"],
    ["answer_worker", "回答のワーカー（チャットの回答）", "ok", "動いています（同じ版の心拍があります）"]
   ],
-  "report": "[OK  ] PostgreSQL 疎通: 接続できました\n[OK  ] Neo4j 疎通: 接続できました\n[OK  ] Elasticsearch 疎通・バージョン: 接続できました（バージョン 8.19.20）\n[OK  ] Elasticsearch 日本語検索プラグイン（analysis-kuromoji）: 導入されています\n[OK  ] system_settings 読み取り（読み取り専用 SELECT・DDL なし）: 読み取れました\n[OK  ] user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）: 読み取れました（1 件）\n[OK  ] 接続先設定（openai_endpoint_kind／openai_base_url）の妥当性: 妥当です（接続先種別: azure）\n[NG  ] 選択中クラウドプロバイダの認証情報: 選択中のクラウドプロバイダ（openai）のキーが未設定です（管理画面で設定してください）\n[OK  ] 無効化された頭脳構成（チャットで閉じた頭脳）: 該当する構成はありません\n[OK  ] OpenAI / Azure OpenAI 最小プローブ: この用途は Codex 経由でのみ間接的に消費されています（実接続の確認は「Codex 認証・設定の整合」の項目を参照してください）\n[SKIP] ローカルLLM（Ollama） 最小プローブ: 現在の構成では使われていません（任意構成のため問題ありません）\n[OK  ] Codex CLI 導入: codex コマンドが見つかりました\n[OK  ] Codex CLI バージョン: codex-cli 0.0.0-fake\n[NG  ] Codex 認証・設定の整合: 管理者が AI プロバイダのキーを設定してください（Azure 等の接続先の認証にも使います）\n[OK  ] Codex のサンドボックス: サンドボックスでコマンドを実行できました（rg あり）\n[OK  ] 道具のサーバー（Codex の調べもの）: 応答しています（127.0.0.1:8765）\n[OK  ] 回答のワーカー（チャットの回答）: 動いています（同じ版の心拍があります）\n\n合計: OK=14 NG=2 SKIP=1\nNG の項目を確認してください（閉域LAN等で意図的に到達できない項目は SKIP と区別されます）。",
+  "report": "[OK  ] PostgreSQL 疎通: 接続できました\n[OK  ] Neo4j 疎通: 接続できました\n[OK  ] Elasticsearch 疎通・バージョン: 接続できました（バージョン 8.19.20）\n[OK  ] Elasticsearch 日本語検索プラグイン（analysis-kuromoji）: 導入されています\n[OK  ] system_settings 読み取り（読み取り専用 SELECT・DDL なし）: 読み取れました\n[OK  ] user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）: 読み取れました（1 件）\n[OK  ] 接続先設定（openai_endpoint_kind／openai_base_url）の妥当性: 妥当です（接続先種別: azure）\n[NG  ] 選択中クラウドプロバイダの認証情報: 中央キーは未設定です。旧個人キーは使えません。接続先の移行を確認してください。\n[OK  ] 無効化された頭脳構成（チャットで閉じた頭脳）: 該当する構成はありません\n[SKIP] OpenAI / Azure OpenAI 最小プローブ: 旧個人キーは使用できません。中央キーの登録後に確認してください。\n[SKIP] ローカルLLM（Ollama） 最小プローブ: 現在の構成では使われていません（任意構成のため問題ありません）\n[OK  ] Codex CLI 導入: codex コマンドが見つかりました\n[OK  ] Codex CLI バージョン: codex-cli 0.0.0-fake\n[NG  ] Codex 認証・設定の整合: 管理者が AI プロバイダのキーを設定してください（Azure 等の接続先の認証にも使います）\n[OK  ] Codex のサンドボックス: サンドボックスでコマンドを実行できました（rg あり）\n[OK  ] 道具のサーバー（Codex の調べもの）: 応答しています（127.0.0.1:8765）\n[OK  ] 回答のワーカー（チャットの回答）: 動いています（同じ版の心拍があります）\n\n合計: OK=13 NG=2 SKIP=2\nNG の項目を確認してください（閉域LAN等で意図的に到達できない項目は SKIP と区別されます）。",
   "exit": 1,
   "main_stdout_is_report": true,
   "events": [

@@ -320,7 +320,9 @@ AGENTS_MD_PLAIN = """\
 
 
 # 社内資料オフで個人ファイルの道具だけを持つターン専用の最小形。資料フォルダを読まない・個人ファイルは道具だけで読む・出典は Sherpa が個人の枠に出す。
-AGENTS_MD_PERSONAL = """\
+_PERSONAL_NO_FILES = "- この依頼ではファイルを作らない（作業用のファイルは `.tmp/` の下に作る・終われば消える）。"
+_PERSONAL_AUTHOR = "- 成果物はこのディレクトリ（authoring 直下）だけに置く。作業用のファイルは `.tmp/` の下に作る。"
+AGENTS_MD_PERSONAL = f"""\
 # Sherpa 共通ルール（Codex 実行時・個人ファイルだけ）
 
 - このターンは社内資料（資料フォルダ）を参照しない。資料フォルダ・派生フォルダ・このディレクトリの外・
@@ -329,7 +331,7 @@ AGENTS_MD_PERSONAL = """\
   道具だけで読む（シェルでは開かない）。id は `personal:` で始まる。
 - 個人ファイルで確かめたことと、一般的な知識で答えたことは分けて書き、個人ファイルは回答の中で名前で示す。
   確かめられなかったことはそう書く。
-- この依頼ではファイルを作らない（作業用のファイルは `.tmp/` の下に作る・終われば消える）。
+{_PERSONAL_NO_FILES}
 - 『参照した資料:』の行は書かない（読んだ個人ファイルは Sherpa が個人ファイルの欄に出す）。
 """
 
@@ -340,7 +342,7 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
                     image_input: bool = True, personal_tools: bool = False, personal_only: bool = False,
                     ollama: bool = False, late_schema: bool = False, authoring_request: bool = False) -> None:
     """authoring 直下へ AGENTS.md を書く（リクエストごと・冪等・上書き）。呼び出し側で try/except すること（書込失敗でも Codex 実行は継続できる＝fail-open）。
-    - `plain`: 真なら他の引数を見ず `AGENTS_MD_PLAIN` だけを書く（`personal_only` も真なら `AGENTS_MD_PERSONAL`）。
+    - `plain`: 真なら `AGENTS_MD_PLAIN` だけを書く（`personal_only` も真なら `AGENTS_MD_PERSONAL`）。
     - `direct_read`／`layer`: ソース確認要件（`_source_verification_paragraph`）の文言を切り替える。
       `direct_read` が偽のときは調査スキルへの誘導段落も落とす。
     - `output_schema`: 真のときだけ構造化最終応答の段落を足す。`output_schema_v2` が真ならその 4 項目版を使う（`output_schema` が偽なら足さない）。
@@ -355,6 +357,8 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
     """
     if plain:
         content = AGENTS_MD_PERSONAL if personal_only else AGENTS_MD_PLAIN
+        if personal_only and authoring_request:
+            content = content.replace(_PERSONAL_NO_FILES, _PERSONAL_AUTHOR)
     else:
         structured_paragraph = ""
         if output_schema:

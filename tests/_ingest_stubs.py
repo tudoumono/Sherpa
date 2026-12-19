@@ -38,3 +38,15 @@ def stub_es_index(monkeypatch, index) -> None:
     monkeypatch.setattr(build, "build_index",
                         lambda world, settings=None, content_sig=None, progress=None, *, row:
                         (index(world, content_sig=content_sig, progress=progress, row=row), None))
+
+
+def sync_offline(world, **kwargs):
+    """架空の署名を公開台帳に記録せず、同期本体の分岐を確かめる。"""
+    from sherpa.ingest.runs import change_sync
+
+    mark = change_sync.stage_progress._stage_writer_mark()
+    try:
+        return change_sync._sync_impl(world, **kwargs)
+    finally:
+        change_sync.substage.unbind()
+        change_sync.stage_progress._close_stage_writers(mark)

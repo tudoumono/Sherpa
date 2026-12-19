@@ -1,0 +1,240 @@
+(() => {
+  'use strict';
+
+  const { $, api, esc, fmtDateTime } = Sherpa;
+  const settings = $('publication-mode');
+  const panel = settings || $('tab-publication');
+  const modes = {auto:'自動公開', important:'重要な変更のみ確認', manual:'手動公開'};
+  const actions = {build:'別の検索データを構築', update:'公開中の資料を差分更新',
+    refresh:'待機中の差分を再取り込み', switch:'こちらに切り替える', delete:'削除'};
+  const summary = document.createElement('div');
+  summary.className = 'publication';
+  let current, request = 0, timer, saving = false;
+  const url = world => '/admin/publication/' + encodeURIComponent(world);
+  const text = v => esc(String(v ?? '—'));
+  const count = v => v == null ? '—' : text(Number(v).toLocaleString('ja-JP'));
+  const label = item => item ? [item.provider, item.model, item.dimensions && item.dimensions + ' 次元'].filter(Boolean).join(' / ') || '埋め込みなし' : '—';
+  const date = v => v ? text(fmtDateTime(v)) : '—';
+  const link = (id, title) => `<a target="_top" href="admin.html#${id}">${title}</a>`;
+  const note = msg => `<p class="pub-warning" role="alert">${text(msg)}</p>`;
+  const btn = (action, disabled, style='btn-ghost') =>
+    `<button type="button" class="${style} mini" data-pub="${action}" ${disabled?'disabled':''}>${actions[action]}</button>`;
+
+  function size(n) {
+    if (!Number.isFinite(n)) return '—';
+    const i = Math.min(4, Math.floor(Math.log(Math.max(n, 1)) / Math.log(1024)));
+    return (n / 1024 ** i).toLocaleString('ja-JP', {maximumFractionDigits:2}) + ' ' + ['B','KB','MB','GB','TB'][i];
+  }
+
+  function delta(s) {
+    const keys = {added:'追加', modified:'変更', deleted:'削除'};
+    return Object.entries(keys).map(([key, name]) => {
+      const list = s.changes?.[key] || [];
+      return {name, list, length:s.changes?.counts?.[key] ?? (Array.isArray(list) ? list.length : Number(list))};
+    });
+  }
+
+  const deltaText = s => delta(s).map(d => d.name + ' ' + d.length + ' 件').join('、');
+
+  function compare(s) {
+    const cells = ['A','B'].map(slot => [s.live,s.standby].find(row => row?.slot === slot));
+    const row = (title, render) => '<tr><th scope="row">' + title + '</th>' +
+      cells.map(item => '<td>' + (item ? render(item) : '—') + '</td>').join('') + '</tr>';
+    const diff = delta(s).some(d => d.length);
+    const reason = s.blocked?.length ? '切り替え不可' : diff ? '差分の再取り込みが必要' : '切り替え可能';
+    return '<div class="pub-scroll"><table><thead><tr><th>項目</th><th>データA</th><th>データB</th></tr></thead><tbody>' +
+      row('状態', x => x === s.live ? '<span class="pub-live">公開中</span>' :
+        (x.status === 'failed' ? '要再構築' : s.busy ? '処理中' : x.published_at ? '待機中' : '公開待ち')) +
+      row('接続先', x => text(x.provider)) + row('モデル', x => text(x.model || '埋め込みなし')) +
+      row('次元数', x => count(x.dimensions)) +
+      row('切り替え', x => x === s.live ? '利用者が参照中' : s.busy ? '処理中' : reason) +
+      row('最終更新', x => date(x.updated_at)) + row('最終公開', x => date(x.published_at)) +
+      row('資料数', x => count(x.documents)) + row('読み取り失敗', x => count(x.errors)) +
+      row('ベクトル未作成', x => count(x.missing)) + row('検索データ容量', x => size(x.bytes)) +
+      row('埋め込みキャッシュ', x => size(x.cache_bytes)) +
+      row('操作', x => x === s.live ? '—' : btn('switch', s.busy || diff || s.blocked?.length, 'btn-primary') +
+        ' ' + btn('delete', s.busy, 'btn-ghost danger')) + '</tbody></table></div>';
+  }
+
+  function details(s) {
+    const files = delta(s).filter(d => Array.isArray(d.list) && d.length).map(d =>
+      `<h3>${d.name}${d.list.length < d.length ? "（先頭 " + d.list.length + " 件）" : ""}</h3><pre>${text(d.list.join('\n'))}</pre>`).join('');
+    const info = [s.live,s.standby].filter(Boolean).map(x => {
+      const lines = typeof x.details === 'object' && x.details ? Object.entries(x.details).map(([k,v]) =>
+        k + '　' + (typeof v === 'object' ? JSON.stringify(v, null, 2) : v)).join('\n') : x.details;
+      return `<h3>データ${text(x.slot)}</h3><p>埋め込みの再利用 ${count(x.reused)} 件　新規 ${count(x.embedded)} 件</p>
+        ${lines ? '<pre>'+text(lines)+'</pre>' : ''}`;
+    }).join('');
+    return `<details><summary>差分と処理の詳細　${text(deltaText(s))}</summary>${files}${info}</details>`;
+  }
+
+  function trial(s) {
+    if (!s.standby || s.busy || s.blocked?.length || s.standby.status === 'failed') return '';
+    const params = new URLSearchParams({candidate:s.standby.id, world:s.world});
+    return `<section><h3>公開前の検証</h3>
+      <form class="pub-row"><input type="search" required maxlength="1000" aria-label="検索語" placeholder="検索語">
+      <button class="btn-ghost">検索を試す</button>
+      <button class="btn-ghost" value="both">公開中と比較</button></form>
+      <div class="pub-comparison" role="status"></div>
+      <p>検証チャットは管理者専用です。AI 利用料金が発生する場合があります。</p>
+      ${s.blocked?.length ? '' : '<a target="_top" href="chat.html?' + text(params.toString()) + '">チャットで試す</a>'}
+      </section>`;
+  }
+
+  async function search(event) {
+    event.preventDefault();
+    const form = event.target, s = current;
+    const query = form.querySelector('input').value.trim();
+    if (!query || !s || saving) return;
+    const results = form.nextElementSibling;
+    results.replaceChildren();
+    const targets = event.submitter?.value === 'both' ? [s.live, s.standby] : [s.standby];
+    form.inert = true;
+    for (const item of targets) {
+      const box = document.createElement('article');
+      box.textContent = 'データ' + item.slot + ' を検索中…';
+      results.append(box);
+      try {
+        const res = await api('POST',url(s.world),{action:'search', slot:item.slot, query, token:s.token});
+        const hits = res.results || [];
+        box.innerHTML = `<h3>データ${text(item.slot)}　${count(res.elapsed_ms)} ms</h3>` +
+          (hits.map(r => `<div class="pub-hit"><strong>${text(r.path)}</strong><br>${text(r.text)}</div>`).join('') || '該当なし');
+      } catch (e) {
+        box.innerHTML = note('データ' + item.slot + '　' + e.message);
+      }
+    }
+    form.inert = false;
+  }
+
+  function render(s, message='') {
+    current = s;
+    if (settings) {
+      panel.innerHTML = '<h2>検索データの公開方法</h2><div class="pub-row"><select aria-label="公開方法">' +
+        Object.entries(modes).map(([id,title]) => `<option value="${id}" ${id===s.mode?'selected':''}>${title}</option>`).join('') +
+        '</select><button type="button" data-pub="mode" class="btn-ghost">公開方法を保存</button></div>' +
+        '<p>自動公開では正常終了後に公開します。重要な変更のみ確認では通常の差分を自動反映し、手動公開では毎回確認します。重大な障害がある場合は公開できません。</p>' +
+        '<div role="status">' + text(message) + '</div>';
+      return;
+    }
+    const short = s.free_bytes != null && s.required_bytes > s.free_bytes;
+    summary.innerHTML = `<div class="pub-row">${text(modes[s.mode])}　公開中　データ${text(s.live.slot)}　${text(label(s.live))}
+      <button type="button" class="btn-ghost mini">検索データの公開</button></div>`;
+    summary.querySelector('button').onclick = () => $('tabbtn-publication').click();
+    panel.innerHTML = `<div class="pub-row"><h2>検索データの公開</h2>${text(modes[s.mode])}
+      <button type="button" data-pub="reload" class="btn-ghost mini">再読み込み</button></div>
+      <div role="status">${text(message)} ${s.busy?'処理中です。':''} ${link('jobs','処理状況の詳細確認')}</div>
+      ${s.failure?note(s.failure):''}
+      ${compare(s)}${(s.blocked || []).map(note).join('')}
+      <p>共有キャッシュ ${size(s.shared_bytes)}　空き ${size(s.free_bytes)}</p>
+      ${details(s)}${s.standby?btn('refresh',s.busy || short):''}${trial(s)}
+      <section><h2>資料の更新と再構築</h2>
+      <div class="pub-row">${btn('update',s.busy || short)} 公開中のデータだけを更新します。</div>
+      <p>次回の構築　${text(label(s.next))}　必要な空き容量の見込み ${size(s.required_bytes)}</p>
+      ${short?note('構築に必要な空き容量が足りません。'):''}
+      <div class="pub-row">${btn('build',s.busy || short,'btn-primary')}
+      ${link('model-settings','使用モデル設定')} ${link('vector-settings','ベクトル設定')}
+      ${link('ingest-settings','公開方法を変更')}</div></section>`;
+    clearTimeout(timer);
+    if (s.busy) timer = setTimeout(() => load(s.world), 5000);
+  }
+
+  function explain(action, s) {
+    const x = s.standby;
+    const old = '現在の公開先　データ' + s.live.slot + '　' + label(s.live);
+    const target = x && 'データ' + x.slot + '　' + label(x);
+    if (action === 'mode') return '公開方法を「' + modes[panel.querySelector('select').value] + '」に変更しますか？';
+    if (action === 'delete') return [target+' を削除しますか？', old,
+      '検索データ '+size(x.bytes)+' と専用キャッシュを削除します。共有分 '+size(s.shared_bytes)+' と原本は残ります。',
+      '解放見込み '+size(x.bytes + Math.max(0,x.cache_bytes - s.shared_bytes)),
+      'すぐには切り戻せなくなります。再構築には計算や料金が発生する場合があります。'].join('\n');
+    if (action === 'switch') return [old,'埋め込み接続の確認で料金が発生する場合があります。','切り替え先　'+target, deltaText(s),
+      '読み取り失敗 '+count(x.errors)+' 件、ベクトル未作成 '+count(x.missing)+' 件',
+      '切り替え後の検索は新しいデータを使います。現在の公開先は待機中として残ります。切り替えますか？'].join('\n');
+    if (action === 'refresh') return [target,deltaText(s),'待機中の設定を維持して再取り込みします。公開先は変わりません。続けますか？'].join('\n');
+    if (action === 'update') return [old,deltaText({changes:s.live_changes ?? s.changes}),'公開中だけを差分更新します。待機中は変更しません。続けますか？'].join('\n');
+    return [old,'次回の設定　'+label(s.next),'公開方法　'+modes[s.mode],
+      x ? target+' を上書きし、今の待機データには戻せなくなります。' : '',
+      '埋め込み料金が発生する場合があります。構築しますか？'].filter(Boolean).join('\n');
+  }
+
+  async function save(action) {
+    const s = current;
+    if (!s || saving || !confirm(explain(action,s))) return;
+    clearTimeout(timer);
+    saving = true;
+    panel.querySelectorAll('button, select').forEach(el => { el.disabled = true; });
+    panel.querySelector('[role="status"]').innerHTML = '処理中です。' + link('jobs','処理状況の詳細確認');
+    const data = {action, token:s.token};
+    if (action === 'mode') data.mode = panel.querySelector('select').value;
+    if (action === 'build' && s.standby) data.overwrite = true;
+    if (action === 'update') data.approved = true;
+    const id = ++request;
+    try {
+      const result = await api('POST',url(s.world),data);
+      if (id === request) render(result,action === 'mode'?'公開方法を保存しました。':'操作を受け付けました。');
+    } catch (e) {
+      if (id === request) await load(s.world,e.message + ' 最新の状態を確認してください。');
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function load(world, message='') {
+    const id = ++request;
+    clearTimeout(timer);
+    try {
+      if (settings) world = (await api('GET','/worlds')).worlds[0]?.world_id;
+      if (!world) {
+        if (id === request) panel.textContent = '登録フォルダを設定すると公開方法を選択できます。';
+        return;
+      }
+      const data = await api('GET',url(world));
+      if (!settings && !message && !data.busy && current &&
+          JSON.stringify(current) === JSON.stringify(data)) return;
+      if (id === request) render(data,message);
+    } catch (e) {
+      if (id !== request) return;
+      current = null;
+      summary.textContent = '';
+      panel.innerHTML = note(message + ' 公開状態を確認できません。' + e.message) +
+        '<button class="btn-ghost" type="button" data-pub="reload">再読み込み</button>';
+    }
+  }
+
+  panel.addEventListener('click', event => {
+    const action = event.target.closest('[data-pub]')?.dataset.pub;
+    if (action === 'reload') load(current?.world || $('version')?.value);
+    else if (action) save(action);
+  });
+  if (settings) {
+    const tab = $('tabpanel-ingest');
+    new MutationObserver(() => { if (!tab.hidden) load(); }).observe(tab,{attributes:true,attributeFilter:['hidden']});
+    return;
+  }
+  panel.addEventListener('submit', search);
+  $('currentcard').append(summary);
+  document.addEventListener('publication-folder', event => {
+    if (!event.detail) {
+      request++;
+      current = null;
+      panel.textContent = summary.textContent = '';
+      clearTimeout(timer);
+      return;
+    }
+    if (current?.world !== event.detail) {
+      current = null;
+      panel.textContent = summary.textContent = '公開状態を確認中…';
+    }
+    if (location.hash === '#publication') window.IngestTabs.select('publication');
+    load(event.detail);
+  });
+  $('tabbtn-publication').addEventListener('click', () => { if (!saving && current) load(current.world); });
+  $('list').addEventListener('click', event => {
+    const button = event.target.closest('[data-refresh]');
+    if (!button || button.dataset.refresh !== current?.world) return;
+    if (current.mode !== 'manual' && !(current.mode === 'important' && current.live_changes?.major)) return;
+    event.stopImmediatePropagation();
+    window.IngestTabs.select('publication');
+    if (!current.busy) save('update');
+  },true);
+})();

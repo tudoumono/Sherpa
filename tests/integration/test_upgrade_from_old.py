@@ -54,10 +54,18 @@ def scratch(monkeypatch):
     made: list[str] = []
     monkeypatch.setattr(db, "_PG_POOL", None)
 
-    def make(sql_file: str | None = None) -> str:
+    def make(sql_file: str | None = None, *, copy_from=None) -> str:
         name = f"sherpa_upgrade_{uuid.uuid4().hex[:8]}"
         made.append(name)
-        dsn = _create_db(base, name)
+        if copy_from is None:
+            dsn = _create_db(base, name)
+        else:
+            template = psycopg.conninfo.conninfo_to_dict(copy_from)["dbname"]
+            assert template in made[:-1]
+            with psycopg.connect(base, autocommit=True) as admin:
+                admin.execute(psycopg.sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(
+                    psycopg.sql.Identifier(name), psycopg.sql.Identifier(template)))
+            dsn = psycopg.conninfo.make_conninfo(base, dbname=name)
         if sql_file is not None:
             with psycopg.connect(dsn, autocommit=True) as c:
                 c.execute((SCHEMA_DIR / sql_file).read_text(encoding="utf-8"))
@@ -294,3 +302,43 @@ def test_three_startups_at_once_all_pass_and_write_review_once(scratch, monkeypa
     assert errors == []
     with psycopg.connect(dsn) as c:
         assert c.execute("SELECT count(*) FROM system_settings WHERE key=%s", (external_send.KEY,)).fetchone()[0] == 1
+
+@pytest.mark.parametrize("shape", OLD_SHAPES)
+def test_admin_upgrade_and_return_to_original(scratch, monkeypatch, shape):
+    from sherpa import keys
+    from sherpa.store import settings
+
+    source = scratch(shape)
+    _seed(source)
+    with psycopg.connect(source, autocommit=True) as c:
+        c.execute("UPDATE user_settings SET openai_api_key='fixture-only' WHERE user_id='alice'")
+        c.execute("INSERT INTO system_settings(key,value,updated_by) VALUES "
+                  "('personal_api_keys_allowed','true','alice'),"
+                  "('ollama_embed_url',%s,'alice'),('webhook_allowlist',%s,'alice')",
+                  (Json("http://localhost:11438"), Json(["hooks.example.test:443"])))
+    before = _snapshot_keep(source)
+    copy = scratch(copy_from=source)
+    assert _snapshot_keep(copy) == before
+    settings._invalidate_system_settings_cache()
+    try:
+        _init(monkeypatch)
+        user = store.get_settings("alice")
+        sys = store.get_system_settings()
+        assert user["legacy_openai_key"] and not user.get("openai_api_key")
+        assert keys.legacy_key_blocked(user, sys)
+        assert sys["ollama_embed_url"] == "http://localhost:11438"
+        assert sys["webhook_allowlist"] == ["hooks.example.test:443"]
+        store.set_system_settings("alice", {"webhook_allowlist": ["another.example.test:443"]})
+        _init(monkeypatch)
+        with psycopg.connect(copy) as c:
+            assert c.execute("SELECT count(*) FROM ops_investigations").fetchone() == (0,)
+            assert c.execute("SELECT openai_api_key='fixture-only' FROM user_settings WHERE user_id='alice'").fetchone()[0]
+        assert store.get_system_settings()["webhook_allowlist"] == ["another.example.test:443"]
+        db.close_pg_pool()
+        monkeypatch.setenv("SHERPA_PG_DSN", source)
+        assert _snapshot_keep(db._dsn()) == before
+        with psycopg.connect(source) as c:
+            assert c.execute("SELECT to_regclass('ops_investigations')").fetchone() == (None,)
+            assert c.execute("SELECT count(*) FROM users WHERE role='admin' AND status='active'").fetchone() == (1,)
+    finally:
+        settings._invalidate_system_settings_cache()

@@ -1,210 +1,131 @@
-// 右ペイン下部「次の質問の調べ方」ブロック。調べ方（調べる／作る）・資料を中心に見る・調べる深さ・検索経路・Web 検索の選択と、要約チップ・開閉を扱う。
-// 設計: docs/design/chat.md「文脈と構成」
-// 範囲・個人ファイル参照トグルは scope.js が担当する。
+// 次の質問の設定。範囲・個人ファイル参照は scope.js が扱う。
 'use strict';
 
 import { S } from './state.js';
 import { scopeChipLabel } from './scope.js';
 import { setRight } from '../chat.js';
-import { LENS_BUTTONS, DEFAULT_LENS, normalizeLens, hasDocFocus, lensLabel } from './kinds.js';
+import { DEFAULT_LENS, normalizeLens, lensLabel } from './kinds.js';
 
 const $ = Sherpa.$;
+let methods = [];
+let selected = null;
+let defaultWebSearch = null;
+let loaded = false;
+let reselect = false;
 
-// 画面に出す表示名
-const LENS_LABEL = Object.fromEntries(LENS_BUTTONS.map((k) => [k, lensLabel(k)]));
-const DEPTH_LABEL = { quick: 'クイック', standard: '標準', deep: '深く', max: '最大' };
-// 検索経路トグル。キー順は要約ラベルの表示順にもなる。
-const TOOL_KEYS = ['grep', 'fulltext', 'graph'];
-const TOOL_LABEL = { grep: '語句そのまま検索', fulltext: '意味・表記ゆれも探す', graph: 'グラフ' };
-
-// Web 検索トグルの表示条件（管理者許可 かつ 現在の頭脳が Codex＝OpenAI直結）。menus.js が setWebSearchEligible() で通知する。
-let _webSearchEligible = false;
-
-
-// 検索経路の実接続可用性。chat.js が `GET /chat/tools-availability` を読んで setToolsAvailability() を呼ぶまでは全ON扱い。
-let _toolsAvailability = { grep: true, fulltext: true, graph: true };
-export function setToolsAvailability(avail) {
-  _toolsAvailability = { grep: true, fulltext: true, graph: true, ...avail };
-  renderInquiry();
-}
-
-// 送信 body 用の検索経路トグルを組み立てる。
-// - 全軸が未操作なら既定値のまま＝丸ごと省略する。
-// - 1軸でも操作済みなら「今の完全な状態」を送る。ただし未操作かつ不達の軸は落とす（不達チップは触れないため）。
-// - 操作済みの軸は不達でも含める（不達判定はサーバ側の実接続チェックに委ねる）。
-// explicit・availability の既定は S.toolsExplicit・_toolsAvailability。確認カード再送等の override 経路は全軸 true を渡す。
-export function toolsForSend(tools, explicit = S.toolsExplicit, availability = _toolsAvailability) {
-  if (!TOOL_KEYS.some((k) => explicit[k])) return {};   // 全軸未操作＝完全な既定値のまま
-  const out = {};
-  for (const k of TOOL_KEYS) {
-    if (!explicit[k] && !availability[k]) continue;   // 未操作かつ不達の軸だけ落とす
-    out[k] = !!tools[k];
-  }
-  return out;
-}
-
-function _setSeg(sel, dataAttr, value) {
-  $(sel).querySelectorAll('.segbtn').forEach((b) => b.classList.toggle('on', b.dataset[dataAttr] === value));
-}
-
-// チップ/折りたたみ見出しの要約文（調べ方・範囲・資料中心・深さ）。
-// 検索経路は全ONのとき付けず、非既定のときだけ「使う検索: グラフのみ」のように付記する。
-// Web 検索は S.webSearch が ON の間は常に付記し、非 eligible のときは「現在の構成では利用不可」と明示する。
-function _toolsSummary() {
-  const on = TOOL_KEYS.filter((k) => S.tools[k]);
-  if (on.length === TOOL_KEYS.length) return '';
-  const label = on.length === 1 ? `${TOOL_LABEL[on[0]]}のみ` : on.map((k) => TOOL_LABEL[k]).join('・');
-  return ` · 使う検索: ${label}`;
-}
-
-function _summary() {
-  let ws = '';
-  if (S.webSearch && (S.scopeAll || S.scope.length)) ws = _webSearchEligible ? ' · Web検索' : ' · Web検索（現在の構成では利用不可）';
-  const focus = (hasDocFocus(S.lens) && S.docFocus) ? ' · 資料中心' : '';
-  return `${(Object.hasOwn(LENS_LABEL, S.lens) && LENS_LABEL[S.lens]) || LENS_LABEL[DEFAULT_LENS]} · ${scopeChipLabel()}${focus}`
-    + ` · ${DEPTH_LABEL[S.depthProfile] || '標準'}${_toolsSummary()}${ws}`;
-}
-
-// 検索経路チップを描く。不達のチップは隠し、利用可能で ON の最後の1つは OFF にできない。
-function _renderToolsSeg() {
-  const onAndAvailable = TOOL_KEYS.filter((k) => _toolsAvailability[k] && S.tools[k]);
-  $('tools-seg').querySelectorAll('[data-tool]').forEach((b) => {
-    const key = b.dataset.tool;
-    const available = !!_toolsAvailability[key];
-    b.hidden = !available;
-    if (!available) { b.disabled = true; b.classList.remove('on'); b.title = ''; return; }
-    const on = !!S.tools[key];
-    b.classList.toggle('on', on);
-    const isLastOn = on && onAndAvailable.length <= 1;
-    b.disabled = isLastOn;
-    b.title = isLastOn ? '最後の1つはOFFにできません（検索経路が0個になってしまいます）' : '';
-  });
-}
-
-function renderInquiry() {
-  // Sherpa.$ は getElementById なので id は # 無しで渡す
-  _setSeg('lens-seg', 'lens', S.lens);
-  _setSeg('depth-seg', 'depth', S.depthProfile);
-  _renderToolsSeg();
-  // 資料を中心に見る: 効く種類（調べる）のときだけ有効
-  const dfBtn = $('docfocustoggle');
-  const dfOn = !!S.docFocus && hasDocFocus(S.lens);
-  dfBtn.disabled = !hasDocFocus(S.lens);
-  dfBtn.setAttribute('aria-pressed', dfOn ? 'true' : 'false');
-  dfBtn.classList.toggle('on', dfOn);
-  dfBtn.querySelector('b').textContent = dfOn ? 'オン' : 'オフ';
-  // 表示条件を満たさないときは行ごと非表示
-  const wsBtn = $('websearchtoggle');
-  wsBtn.hidden = !_webSearchEligible;
-  wsBtn.setAttribute('aria-pressed', S.webSearch ? 'true' : 'false');
-  wsBtn.classList.toggle('on', S.webSearch);
-  wsBtn.querySelector('b').textContent = S.webSearch ? 'オン' : 'オフ';
-  if (!S.scopeAll && !S.scope.length) wsBtn.hidden = true;   // 共有資料の範囲が未選択（個人ワークスペースだけ）では Web 検索も使わない
-  const sum = _summary();
-  $('inquiry-sum').textContent = sum;
-  $('inquiry-chip-label').textContent = sum;
-}
-
-export function setLens(lens) {
-  S.lens = normalizeLens(lens);
-  renderInquiry();
-}
-
-export function setDocFocus(on) {
-  S.docFocus = !!on;
-  renderInquiry();
-}
-
-export function setDepthProfile(depthProfile) {
-  S.depthProfile = depthProfile;
-  renderInquiry();
-}
-
-// 検索経路を1つ切り替える。ON が残り1つになる操作は無視する。
-export function setTool(key, on) {
-  if (!TOOL_KEYS.includes(key)) return;
-  const next = { ...S.tools, [key]: !!on };
-  if (!TOOL_KEYS.some((k) => next[k])) return;   // 3つとも false は不可
-  S.tools = next;
-  S.toolsExplicit = { ...S.toolsExplicit, [key]: true };   // 操作した軸は送信で省略しない
-  renderInquiry();
-}
-
-// 検索経路を3つまとめて置き換える（出典0件案内の「OFF にした検索を戻す」用）。
-export function setTools(tools) {
-  const next = { grep: true, fulltext: true, graph: true, ...tools };
-  if (!TOOL_KEYS.some((k) => next[k])) return;   // 3つとも false は不可
-  S.tools = next;
-  // 3軸まとめての操作＝全軸を明示扱いにする
-  S.toolsExplicit = { grep: true, fulltext: true, graph: true };
-  renderInquiry();
-}
-
-// 送信に添える「利用者が実際に切り替えた軸」。サーバは会話メタへ保存するだけで、会話を開き直したときの復元にだけ使う。
-export function toolsExplicitForSend(explicit = S.toolsExplicit) {
-  return TOOL_KEYS.filter((k) => explicit[k]);
-}
-
-// 会話復元時の検索経路の明示状態を求める（scope.js の applyConversationScope と chat.js の後追い復元が使う）。
-// 保存された明示状態 saved があればそれを使い、無い回答は「全ONなら全軸未操作・1軸でもOFFなら全軸明示」とする。
-export function toolsExplicitForRestore(tools, saved) {
-  if (Array.isArray(saved)) {
-    return { grep: saved.includes('grep'), fulltext: saved.includes('fulltext'), graph: saved.includes('graph') };
-  }
-  const isDefault = TOOL_KEYS.every((k) => tools[k]);
-  return { grep: !isDefault, fulltext: !isDefault, graph: !isDefault };
-}
-
-// menus.js が判定した Web 検索の表示条件（管理者許可・接続先種別）を受け取る。
 export function setWebSearchEligible(on) {
-  _webSearchEligible = !!on;
-  renderInquiry();
+  defaultWebSearch = !!on;
+  refreshInquirySummary();
 }
 
-function setWebSearch(on) {
-  S.webSearch = !!on;
-  renderInquiry();
+export function refreshInquirySummary() {
+  $('lens-seg').querySelectorAll('[data-lens]').forEach((button) => {
+    const active = button.dataset.lens === S.lens;
+    button.classList.toggle('on', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  const shared = S.scopeAll || S.scope.length > 0;
+  $('scope-note').hidden = shared;
+  const web = selected?.id ? selected.web_search === true : defaultWebSearch;
+  if (!shared || (loaded && web === false)) S.webSearch = false;
+  const ws = $('websearchtoggle');
+  ws.hidden = !shared || !selected || !web;
+  ws.setAttribute('aria-pressed', String(S.webSearch));
+  ws.classList.toggle('on', S.webSearch);
+  ws.querySelector('b').textContent = S.webSearch ? 'オン' : 'オフ';
+  $('inquiry-sum').textContent = [lensLabel(S.lens), scopeChipLabel(), selected?.label,
+    !ws.hidden && S.webSearch && 'Web検索'].filter(Boolean).join(' · ');
 }
 
-// scope.js が範囲・kb トグルの変更のたびに要約を更新するために使う。
-export { renderInquiry as refreshInquirySummary };
+function selectMethod(method) {
+  selected = method;
+  for (const input of $('turn-method').querySelectorAll('input')) input.checked = input.value === method?.id;
+  $('method-details').hidden = !method?.id;
+  $('method-row').querySelector('.brainwrap').hidden = method?.id !== '';
+  const provider = { openai: 'OpenAI', azure: 'Azure OpenAI', ollama: 'Ollama' };
+  $('method-model').textContent = method?.id
+    ? (provider[method.provider] || method.provider) + ' / ' + method.model + '。別の調べ方での会話は引き継ぎません。' : '';
+  refreshInquirySummary();
+}
 
+function selectDefault() {
+  selectMethod(methods.find((m) => m.default));
+}
+
+async function loadMethods() {
+  const previous = selected;
+  loaded = false;
+  $('method-reload').disabled = true;
+  $('method-description').textContent = '取得中…';
+  methods = [];
+  $('turn-method').replaceChildren();
+  selectMethod(null);
+  try {
+    const rows = await Sherpa.api('GET', '/chat/methods', undefined, { timeoutMs: 15000 });
+    if (!Array.isArray(rows) || rows.some((m) => !m.id || !m.label || !m.model)) throw new Error();
+    methods = rows;
+    if (!methods.some((m) => m.default)) methods.unshift({ id: '', label: '既定の設定', default: true });
+    for (const m of methods) {
+      const label = document.createElement('label');
+      label.innerHTML = '<input type="radio" name="method"><b></b><span></span>';
+      const input = label.querySelector('input');
+      input.value = m.id;
+      label.querySelector('b').textContent = m.label;
+      label.querySelector('span').textContent = m.description || '';
+      input.addEventListener('change', () => {
+        reselect = false;
+        $('method-description').textContent = '';
+        selectMethod(m);
+      });
+      $('turn-method').append(label);
+    }
+    loaded = true;
+    if (previous) selectMethod(methods.find((m) => m.id === previous.id && m.label === previous.label));
+    else if (!reselect) selectDefault();
+    reselect = !selected;
+    $('method-description').textContent = selected ? '' : '調べ方が変わりました。選び直してください。';
+  } catch {
+    if (previous) reselect = true;
+    $('method-description').textContent = '調べ方を取得できません。再取得してください。';
+  } finally {
+    $('method-reload').disabled = false;
+  }
+}
+
+export function methodForSend() {
+  if (!selected) {
+    setRight(true, { preferRight: true });
+    setInquiryOpen(true);
+    $('method-row').scrollIntoView({ block: 'nearest' });
+  }
+  return selected;
+}
+
+export function rejectMethod() {
+  reselect = true;
+  methods = [];
+  $('turn-method').replaceChildren();
+  selectMethod(null);
+  $('method-description').textContent = '調べ方を再取得し、設定を確認してください。';
+  methodForSend();
+}
+
+$('method-reload').addEventListener('click', loadMethods);
 $('lens-seg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-lens]'); if (!b) return;
-  setLens(b.dataset.lens);
-});
-$('docfocustoggle').addEventListener('click', () => {
-  if ($('docfocustoggle').disabled) return;
-  setDocFocus(!S.docFocus);
-});
-$('depth-seg').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-depth]'); if (!b) return;
-  setDepthProfile(b.dataset.depth);
+  S.lens = normalizeLens(b.dataset.lens);
+  refreshInquirySummary();
 });
 $('websearchtoggle').addEventListener('click', () => {
   if ($('websearchtoggle').hidden) return;
-  setWebSearch(!S.webSearch);
-});
-$('tools-seg').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-tool]'); if (!b || b.disabled) return;
-  setTool(b.dataset.tool, !S.tools[b.dataset.tool]);
+  S.webSearch = !S.webSearch;
+  refreshInquirySummary();
 });
 
-// ===== 「詳細」折りたたみ（既定閉・会話ごとの永続はしない）=====
-export function setToolsDetailsOpen(open) {
-  $('tools-details-body').hidden = !open;
-  $('tools-details-head').setAttribute('aria-expanded', open ? 'true' : 'false');
-}
-$('tools-details-head').addEventListener('click', () => {
-  setToolsDetailsOpen($('tools-details-body').hidden);
-});
-
-// ===== 開閉（常に既定オープン・送信で畳む・ヘッダ/チップで再び開ける）=====
 export function setInquiryOpen(open) {
   $('inquiry-body').hidden = !open;
   $('inquiry-head').setAttribute('aria-expanded', open ? 'true' : 'false');
 }
-// 会話が空なら右ペインも開く。ブロックは常に開いた状態にする（畳むのはメッセージ送信時のみ）。
 export function applyInquiryOpenDefault(messagesEmpty) {
   if (messagesEmpty) setRight(true);
   setInquiryOpen(true);
@@ -213,23 +134,11 @@ $('inquiry-head').addEventListener('click', () => {
   setInquiryOpen($('inquiry-body').hidden);
 });
 
-// ===== 入力欄の要約チップ（右ペインが閉じている/狭幅でもブロックへ到達できる）=====
-$('inquiry-chip').addEventListener('click', () => {
-  // 狭幅でも右ペインを左ペインより優先して開く
-  setRight(true, { preferRight: true });
-  setInquiryOpen(true);
-  $('inquiry').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-});
-
-// ===== 新規会話（history.js から呼ぶ。会話復元時の調べ方・資料中心は scope.js の applyConversationScope が担う）=====
 export function resetInquiryForNewConversation() {
-  // 新規会話は調べる・資料中心オフ・標準・Web検索オフ・検索経路は全ON・詳細は閉じる
-  S.lens = DEFAULT_LENS; S.docFocus = false; S.depthProfile = 'standard'; S.webSearch = false;
-  S.tools = { grep: true, fulltext: true, graph: true };
-  S.toolsExplicit = { grep: false, fulltext: false, graph: false };
-  setToolsDetailsOpen(false);
+  S.lens = DEFAULT_LENS;
+  S.webSearch = false;
+  if (!reselect) selectDefault();
   applyInquiryOpenDefault(true);
-  renderInquiry();
 }
 
-renderInquiry();
+loadMethods();

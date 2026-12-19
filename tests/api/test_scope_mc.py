@@ -302,7 +302,9 @@ def test_single_provider_snapshot_is_shared_with_execution(monkeypatch, endpoint
     assert calls["get_provider"] == 1
     assert order == ["target_check", "tool_availability"]
     assert captured["provider"] is None
-    assert captured["settings"] == calls["settings"]
+    assert calls["settings"].get("openai_api_key") is None
+    assert "openai_api_key" not in captured["settings"]
+    assert captured["settings"] == {k:v for k,v in calls["settings"].items() if k != "openai_api_key"}
     assert captured["sys_settings"] == calls["sys_settings"]
 
 

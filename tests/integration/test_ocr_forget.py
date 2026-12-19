@@ -110,8 +110,8 @@ def test_expansion_left_from_before_ocr_was_off_does_not_forget_documents_rebuil
     _workbook(ocr_world / "added.xlsx", "展開を残すために足した資料")
     _update()                                                                    # 展開の回が積まれる（まだ流さない）
     monkeypatch.setenv("SHERPA_OCR_ENABLED", "0")
-    background.submit(W, "rerun", "{}")
-    assert ingest_worker.process_one("forget-test", app_version.current())
+    from sherpa.ingest.runs import full_run
+    assert full_run.rerun(W)["status"] in {"auto_published", "auto_published_with_flags"}
     assert not list(_ir_root().rglob("*.ocr_route.json"))                       # 切の作り直しは一覧を書かない
     monkeypatch.delenv("SHERPA_OCR_ENABLED")
     assert _expand() == "refresh_completed"

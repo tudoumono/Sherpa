@@ -49,6 +49,7 @@ OCR_BOUND_FULL_FILES = (
     "sherpa/ingest/mem_free.py",
     "sherpa/ingest/ocr_settings.py",
     "sherpa/ingest/ocr_worker.py",
+    "sherpa/ingest/ocr_runtime.py",
     "sherpa/ingest/ocr_engine.py",
     "sherpa/ingest/ocr_input.py",
     "sherpa/ingest/ocr_workdir.py",

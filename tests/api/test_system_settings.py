@@ -2,7 +2,7 @@
 
 - 認可（非 admin 403・未ログイン 401）・検証（範囲外/不正値は 422 で保存されない）・実効反映（system_settings > env > 既定）。
 - 監査（system_settings.updated・severity=warning）・fail-closed（監査失敗で変更を取り消し 500）。
-- 個人 API キーの一括削除・シード（store.seed_system_settings_once ほか）の意味論。
+- 旧個人 API キーの保護・シード（store.seed_system_settings_once ほか）の意味論。
 
 要 Postgres。DB 不可は SKIP。system_settings は全体（1 世界共有）なので各テスト前後で全消去する。
 """
@@ -712,126 +712,72 @@ def test_compat_mode_admin(auth_disabled):
     assert r.json()["legacy_backend"]["configured"] == "libreoffice"
 
 
-# ===== A6: personal_api_keys_allowed=false → 個人キーの一括削除 =====
+# ===== 旧個人キーの保護 =====
 
-def _user_with_key(prefix, key, **extra):
+def _user_with_key(prefix, key):
     uid = f"{prefix}{_sfx()}"
     _mk_user(uid, f"pw-{uid}")
     store.set_system_settings("admin-uid", {"personal_api_keys_allowed": True})
-    store.update_settings(uid, openai_api_key=key, **extra)
+    store.update_settings(uid, agent="codex")
+    with store._connect() as c:
+        c.execute("UPDATE user_settings SET openai_api_key=%s WHERE user_id=%s", (key, uid))
     return uid
 
 
-def test_put_personal_keys_off_purges_all_users_and_audits_count(admin):
-    """false 保存で全ユーザーの個人の OpenAI キーが NULL になり、監査に削除件数が残る。"""
+def _key_matches(uid, expected):
+    with store._connect() as c:
+        return c.execute("SELECT openai_api_key=%s AS matches FROM user_settings WHERE user_id=%s",
+                         (expected, uid)).fetchone()["matches"]
+
+
+def test_put_personal_keys_off_keeps_all_keys_without_deletion_audit(admin):
     u1 = _user_with_key("pkoff1", "sk-u1")
     u2 = _user_with_key("pkoff2", "sk-u2")
-    assert store.get_settings(u1)["openai_api_key"] == "sk-u1"
-
-    assert _put(admin, {"personal_api_keys_allowed": False}).status_code == 200
-
-    assert store.get_settings(u1)["openai_api_key"] is None
-    assert store.get_settings(u2)["openai_api_key"] is None
-    rows = store.list_audit(action="user_settings.personal_keys_purged", limit=5)
-    assert rows, "監査行が記録されていない"
-    assert rows[0]["detail"]["count"] >= 2
+    before = store.list_audit(action="user_settings.personal_keys_purged")
+    assert _put(admin, {"personal_api_keys_allowed": False}).status_code == 422
+    assert _key_matches(u1, "sk-u1") and _key_matches(u2, "sk-u2")
+    assert store.list_audit(action="user_settings.personal_keys_purged") == before
 
 
 def test_put_personal_keys_stays_true_does_not_purge_and_count_is_exposed(admin):
-    u1 = _user_with_key("pkon1", "sk-keep")
-    assert admin.get(_ADMIN).json()["cloud"]["personal_keys_in_use_count"] >= 1   # 保存前の確認ダイアログ用
-    assert _put(admin, {"personal_api_keys_allowed": True}).status_code == 200
-    assert store.get_settings(u1)["openai_api_key"] == "sk-keep"
+    uid = _user_with_key("pkon", "sk-keep")
+    cloud = admin.get(_ADMIN).json()["cloud"]
+    assert not cloud["personal_api_keys_allowed"] and cloud["personal_keys_in_use_count"] >= 1
+    assert _put(admin, {"personal_api_keys_allowed": True}).status_code == 422
+    assert _key_matches(uid, "sk-keep")
 
 
 def test_put_personal_keys_off_is_idempotent_no_audit_on_repeat_with_nothing_to_purge(admin):
-    assert _put(admin, {"personal_api_keys_allowed": False}).status_code == 200
-    after1 = len(store.list_audit(action="user_settings.personal_keys_purged", limit=1000))
-    assert _put(admin, {"personal_api_keys_allowed": False}).status_code == 200
-    assert len(store.list_audit(action="user_settings.personal_keys_purged", limit=1000)) == after1
+    before = store.list_audit(action="user_settings.personal_keys_purged")
+    for _ in range(2):
+        assert _put(admin, {"personal_api_keys_allowed": False}).status_code == 422
+    assert store.list_audit(action="user_settings.personal_keys_purged") == before
 
 
 def test_purge_personal_api_keys_idempotent():
-    _user_with_key("pkidem1", "sk-idem")
-    assert store.purge_personal_api_keys(actor="test") >= 1
-    assert store.purge_personal_api_keys(actor="test") == 0
+    uid = _user_with_key("pk", "sk-retain")
+    for _ in range(2):
+        assert store.purge_personal_api_keys(actor="test") == 0
+        assert _key_matches(uid, "sk-retain")
 
 
-def test_startup_purge_deletes_when_flag_false_and_skips_when_true():
-    """起動時の後方互換パス: 実際に false のときだけ個人キーを削除し、true なら残す。"""
+def test_startup_preserves_old_keys_regardless_of_flag():
     from sherpa import api
-    u1 = _user_with_key("pkstart1", "sk-start-false")
-    store.set_system_settings("test", {"personal_api_keys_allowed": False})
-    api._purge_personal_keys_if_disabled_on_startup()
-    assert store.get_settings(u1)["openai_api_key"] is None
-
-    u2 = _user_with_key("pkstart2", "sk-start-true")
-    api._purge_personal_keys_if_disabled_on_startup()
-    assert store.get_settings(u2)["openai_api_key"] == "sk-start-true"
+    uid = _user_with_key("pkboot", "sk-start")
+    for flag in (False, True):
+        store.set_system_settings("test", {"personal_api_keys_allowed": flag})
+        api._purge_personal_keys_if_disabled_on_startup()
+        assert _key_matches(uid, "sk-start")
 
 
-def test_update_settings_personal_key_write_serializes_with_purge_via_shared_lock():
-    """個人キーの書込みと A6 無効化に伴う purge は同じ advisory lock を共有する。purge 側がロック保持中は
-    書込みが実際にロック待ちに入り（`pg_blocking_pids` で観測）、解放後に A6 を読み直して
-    `PersonalKeysDisallowedError` で拒否される（古い true を掴んだ書込みの競合の再現）。"""
-    u1 = f"pklockrace{_sfx()}"
-    _mk_user(u1, f"pw-{u1}")
-    store.set_system_settings("admin-uid", {"personal_api_keys_allowed": True})
-
-    holder_conn = store._connect()
-    monitor_conn = store._connect()
-    try:
-        holder_pid = holder_conn.execute("SELECT pg_backend_pid() AS pid").fetchone()["pid"]
-        holder_conn.execute("SELECT pg_advisory_xact_lock(%s)", (store.settings._PERSONAL_KEY_LOCK,))
-        store.set_system_settings("admin-uid", {"personal_api_keys_allowed": False})
-
-        thread_done = threading.Event()
-        errors: list[Exception] = []
-        raised: list[Exception] = []
-
-        def worker():
-            try:
-                store.update_settings(u1, openai_api_key="sk-stale-race")
-            except store.PersonalKeysDisallowedError as e:
-                raised.append(e)
-            except Exception as e:   # pragma: no cover - 診断用
-                errors.append(e)
-            finally:
-                thread_done.set()
-
-        t = threading.Thread(target=worker)
-        t.start()
-
-        deadline = time.monotonic() + 5.0
-        worker_pid = None
-        while time.monotonic() < deadline:
-            rows = monitor_conn.execute(
-                "SELECT pid FROM pg_stat_activity "
-                "WHERE wait_event_type='Lock' AND datname = current_database() "
-                "  AND %s = ANY(pg_blocking_pids(pid))",
-                (holder_pid,)).fetchall()
-            monitor_conn.rollback()
-            if len(rows) == 1:
-                worker_pid = rows[0]["pid"]
-                break
-            if len(rows) > 1:
-                raise AssertionError(f"holder をブロック中のバックエンドが複数: {[r['pid'] for r in rows]}")
-            time.sleep(0.05)
-
-        assert worker_pid is not None, "worker が advisory lock 待ちへ入ったことを観測できなかった"
-        assert not thread_done.is_set()
-
-        holder_conn.commit()   # ロック解放＋A6=false 確定＝worker が進める
-
-        assert thread_done.wait(timeout=5), "commit 後もスレッドが完了しなかった"
-        t.join(timeout=5)
-        assert not t.is_alive()
-        assert not errors, f"スレッドで例外: {errors}"
-        assert len(raised) == 1, f"PersonalKeysDisallowedError が発生しなかった: raised={raised}"
-        assert store.get_settings(u1)["openai_api_key"] is None
-    finally:
-        holder_conn.close()
-        monitor_conn.close()
+def test_update_settings_personal_key_write_rejected_regardless_of_permission():
+    uid = _user_with_key("pklock", "sk-keep")
+    for flag in (True, False):
+        store.set_system_settings("admin-uid", {"personal_api_keys_allowed": flag})
+        for value in ("sk-stale-race", ""):
+            with pytest.raises(store.PersonalKeysDisallowedError):
+                store.update_settings(uid, openai_api_key=value)
+            assert _key_matches(uid, "sk-keep")
 
 
 def test_put_settings_personal_key_race_returns_422_with_detail_via_real_http(monkeypatch):
@@ -846,7 +792,7 @@ def test_put_settings_personal_key_race_returns_422_with_detail_via_real_http(mo
     r = c1.put("/settings", json={"openai_api_key": "sk-http-race"})
 
     assert r.status_code == 422, r.text
-    assert r.json()["detail"] == "個人 API キーは無効化されています（管理者が中央設定でキーを管理します）"
+    assert "廃止" in r.json()["detail"]
     assert store.get_settings(u1)["openai_api_key"] is None
 
 
@@ -856,7 +802,7 @@ def test_keyless_update_settings_does_not_resurrect_key_after_real_purge(monkeyp
     from sherpa.store import settings as settings_mod
 
     u1 = _user_with_key("pkkeyless", "sk-will-be-purged")
-    assert store.get_settings(u1)["openai_api_key"] == "sk-will-be-purged"
+    assert _key_matches(u1, "sk-will-be-purged")
 
     real_get_settings = settings_mod.get_settings
     reader_entered = threading.Event()
@@ -881,14 +827,15 @@ def test_keyless_update_settings_does_not_resurrect_key_after_real_purge(monkeyp
     t = threading.Thread(target=worker)
     t.start()
     assert reader_entered.wait(timeout=5), "update_settings が cur の読取へ入らなかった"
-    assert store.purge_personal_api_keys(actor="test") >= 1
+    with store._connect() as c:
+        c.execute("UPDATE user_settings SET openai_api_key=NULL WHERE user_id=%s", (u1,))
     proceed.set()
     t.join(timeout=5)
     assert not t.is_alive()
     assert not errors, f"worker で例外: {errors}"
 
     fetched = store.get_settings(u1)
-    assert fetched["openai_api_key"] is None, "キー無し保存が purge 後に古いキーを書き戻した"
+    assert not fetched["legacy_openai_key"], "キー無し保存が purge 後に古いキーを書き戻した"
     assert fetched["agent"] == "codex"
 
 
@@ -917,44 +864,12 @@ def test_seed_catalog_once_inserts_when_absent_skips_on_second_call_and_reads_em
     assert "my-embed-deployment" in cell["allowed"]
 
 
-def test_settings_put_shares_one_system_settings_snapshot(monkeypatch):
-    """`settings_put` は入口で取得した system_settings を A6 判定と ollama_url の allowlist 検証の両方へ
-    同一オブジェクトで渡す。呼ばれるたびに別オブジェクトを返すよう仕込み、各ヘルパーの**最初の**呼び出し
-    （保存前の検証フェーズ。None＝未伝播の回帰も記録する）だけを比較する。"""
-    from sherpa import keys, llm
-
+def test_settings_put_rejects_personal_endpoint_before_applying_agent():
     c, _ = _new_client("user", "snapput")
-    real_get_system_settings = store.get_system_settings
-    call_id = {"n": 0}
-
-    def _tagged_each_call():
-        call_id["n"] += 1
-        d = dict(real_get_system_settings())
-        d["_call_id"] = call_id["n"]
-        d["cloud_provider"] = "openai"   # cloud_provider を openai に揃える
-        return d
-
-    monkeypatch.setattr(store, "get_system_settings", _tagged_each_call)
-    first_call_value: dict[str, dict | None] = {}
-
-    def _spy(name, real):
-        def _wrapped(*args, **kwargs):
-            if name not in first_call_value:
-                first_call_value[name] = kwargs.get("system_settings", args[0] if args else None)
-            return real(*args, **kwargs)
-        return _wrapped
-
-    monkeypatch.setattr(keys, "personal_keys_allowed", _spy("personal_keys_allowed", keys.personal_keys_allowed))
-    monkeypatch.setattr(llm, "_allowlisted_hosts", _spy("_allowlisted_hosts", llm._allowlisted_hosts))
-
+    before = c.get("/settings").json()
     r = c.put("/settings", json={"agent": "codex", "ollama_url": "http://localhost:11434"})
-    assert r.status_code == 200, r.text
-
-    missing = {"personal_keys_allowed", "_allowlisted_hosts"} - set(first_call_value)
-    assert not missing, f"呼ばれなかったヘルパー: {missing}"
-    for name, v in first_call_value.items():
-        assert v is not None, f"{name} の最初の呼び出しが system_settings=None だった（未伝播の回帰）"
-    assert len({v["_call_id"] for v in first_call_value.values()}) == 1, first_call_value
+    assert r.status_code == 422, r.text
+    assert c.get("/settings").json() == before
 
 
 # ===== チャットの質問例 =====

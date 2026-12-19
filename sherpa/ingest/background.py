@@ -84,6 +84,10 @@ def raise_if_stop_requested() -> None:
         raise StopRequested()
 
 
+def active_run_id() -> int | None:
+    return getattr(_tls, "run_id", None)
+
+
 def in_run() -> bool:
     """呼び出し元が取り込みの run を実行しているスレッドか。"""
     return getattr(_tls, "run_id", None) is not None
@@ -160,6 +164,8 @@ def submit(world_id: str, op: str, fingerprint: str, payload: dict | None = None
     with _ACCEPT_LOCK:
         if not _accepting:
             raise ShuttingDownError("終了処理中のため新規の取り込みは受け付けられません")
+    from ..publication import updates
+    updates.check(world_id, op)
     verdict, row = store.enqueue_ingest_run(
         world_id, op, payload or {}, fingerprint, app_version.current(),
         keys=extra_keys, created_by=created_by, progress=progress)

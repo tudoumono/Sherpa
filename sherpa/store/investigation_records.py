@@ -142,3 +142,20 @@ def get_investigation_record(message_id: int) -> dict | None:
             "  manifest, items, coverage, reviews, detail FROM investigation_records WHERE message_id=%s",
             (message_id,),
         ).fetchone()
+
+
+def get_investigation_turn(uid: str, conversation_id: int, message_id: int) -> dict | None:
+    """所有会話の回答と対応する質問を取得する。質問 ID が無い旧回答は利用統計と同じ直近の質問を使う。"""
+    _ensure()
+    with _connect() as c:
+        return c.execute(
+            "SELECT m.id, m.conversation_id, c.title, c.version AS world, m.content, m.answer, m.trace, "
+            "m.created_at, m.lens, m.personal, q.content AS question, q.created_at AS question_at "
+            "FROM messages m JOIN conversations c ON c.id=m.conversation_id "
+            "LEFT JOIN LATERAL (SELECT content, created_at FROM messages u "
+            "WHERE u.conversation_id=m.conversation_id AND u.role='user' AND u.id<m.id "
+            "AND (m.answer->>'user_message_id' IS NULL OR u.id::text=m.answer->>'user_message_id') "
+            "ORDER BY u.id DESC LIMIT 1) q ON TRUE "
+            "WHERE m.id=%s AND m.conversation_id=%s AND m.role='assistant' "
+            "AND c.user_id=%s AND c.origin='own' AND c.deleted_at IS NULL",
+            (message_id, conversation_id, uid)).fetchone()

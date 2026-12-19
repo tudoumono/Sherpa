@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import re
 import socket
 import ssl
 import urllib.error
@@ -44,6 +45,24 @@ def host_of(value) -> str | None:
         return urllib.parse.urlsplit(v if "://" in v else "//" + v).hostname or None
     except ValueError:
         return None
+
+
+def endpoint_of(value) -> str | None:
+    """監査用の接続先。ホストとポート以外を記録しない。"""
+    v = str(value or "").strip()
+    try:
+        url = urllib.parse.urlsplit(v if "://" in v else "//" + v)
+        host = url.hostname
+        port = url.port
+    except ValueError:
+        return None
+    if not host or not re.fullmatch(r"[a-zA-Z0-9_.:-]+", host):
+        return None
+    if ":" in host:
+        host = f"[{host}]"
+    if port is None:
+        port = {"https": 443, "http": 80, "bolt": 7687, "neo4j": 7687}.get(url.scheme)
+    return f"{host}:{port}" if port is not None else host
 
 
 def route_for(url_or_host, scheme: str = "https") -> str:

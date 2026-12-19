@@ -9,6 +9,8 @@ APIRoute [GET] /ext/v1/codex/jobs/{job_id}/result ext_codex_job_result
 APIRoute [POST] /ext/v1/codex/jobs/{job_id}/cancel ext_codex_job_cancel
 APIRoute [GET] /ext/v1/capabilities ext_capabilities
 APIRoute [GET] /ext/v1/doc ext_doc
+APIRoute [GET] /ext/v1/keys/openapi.json session_schema
+APIRoute [GET] /ext/v1/keys/docs session_docs
 APIRoute [GET] /ext/v1/openapi.json ext_openapi
 APIRoute [GET] /admin/audit admin_audit_list
 APIRoute [GET] /admin/audit/verify admin_audit_verify
@@ -17,8 +19,17 @@ APIRoute [GET] /admin/usage/stats admin_usage_stats
 APIRoute [GET] /admin/usage/export admin_usage_export
 APIRoute [POST] /admin/usage/quality-runs admin_usage_quality_run_create
 APIRoute [GET] /admin/improvement-log/export admin_improvement_log_export
+APIRoute [GET] /admin/answers answers
 APIRoute [GET] /admin/feedback/summary admin_feedback_summary
 APIRoute [GET] /admin/feedback/items admin_feedback_items
+APIRoute [GET] /admin/investigations index
+APIRoute [GET] /admin/investigations/{investigation} detail
+APIRoute [PATCH] /admin/investigations/{investigation} rename
+APIRoute [POST] /admin/investigations send
+APIRoute [GET] /admin/ops/resources resources
+APIRoute [GET] /admin/ops/disk disk
+APIRoute [GET] /admin/ops/checks checks
+APIRoute [POST] /admin/ops/checks execute
 APIRoute [POST] /admin/connectivity/check admin_connectivity_check
 APIRoute [GET] /admin/path-rules admin_path_rules_get
 APIRoute [GET] /admin/path-rules/files admin_path_rules_files
@@ -29,8 +40,8 @@ APIRoute [POST] /workspace/files workspace_file_upload
 APIRoute [GET] /workspace/files workspace_file_list
 APIRoute [DELETE] /workspace/files/{file_id} workspace_file_delete
 APIRoute [GET] /workspace/files/{file_id}/download workspace_file_download
-APIRoute [GET] /workspace/search workspace_search
 APIRoute [GET] /scopes scopes
+APIRoute [GET] /chat/methods chat_method_options
 APIRoute [GET] /chat/tools-availability chat_tools_availability
 APIRoute [POST] /chat/turns chat_turns_start
 APIRoute [GET] /chat/turns/{turn_id}/stream chat_turns_stream
@@ -40,7 +51,6 @@ APIRoute [POST] /chat/{conversation_id}/messages/{message_id}/feedback chat_mess
 APIRoute [GET] /config config_get
 APIRoute [GET] /settings settings_get
 APIRoute [PUT] /settings settings_put
-APIRoute [POST] /settings/test settings_test
 APIRoute [GET] /conversations conversations_list
 APIRoute [GET] /conversations/{cid} conversation_get
 APIRoute [DELETE] /conversations/{cid} conversation_delete
@@ -93,6 +103,16 @@ APIRoute [POST] /ext/v1/keys ext_self_key_create
 APIRoute [GET] /ext/v1/keys ext_self_key_list
 APIRoute [DELETE] /ext/v1/keys/{key_id} ext_self_key_revoke
 APIRoute [POST] /ext/v1/keys/recover ext_self_key_recover
+APIRoute [POST] /ext/v1/admin/keys/impact key_impact
+APIRoute [POST] /ext/v1/admin/keys/{key_id}/rotate admin_rotate
+APIRoute [POST] /ext/v1/keys/{key_id}/rotate self_rotate
+APIRoute [POST] /ext/v1/admin/keys/{key_id}/migrate migrate_key
+APIRoute [GET] /admin/ai get_ai
+APIRoute [PUT] /admin/ai register
+APIRoute [POST] /admin/ai/use use_model
+APIRoute [POST] /admin/ai/models discover
+APIRoute [GET] /admin/publication/{world} status
+APIRoute [POST] /admin/publication/{world} operate
 APIRoute [GET] / _root
 Mount [] /ui/manual-images manual-images
 Mount [] /ui/manual-src manual-src
@@ -112,8 +132,14 @@ openapi /admin/usage/stats
 openapi /admin/usage/export
 openapi /admin/usage/quality-runs
 openapi /admin/improvement-log/export
+openapi /admin/answers
 openapi /admin/feedback/summary
 openapi /admin/feedback/items
+openapi /admin/investigations
+openapi /admin/investigations/{investigation}
+openapi /admin/ops/resources
+openapi /admin/ops/disk
+openapi /admin/ops/checks
 openapi /admin/connectivity/check
 openapi /admin/path-rules
 openapi /admin/path-rules/files
@@ -121,8 +147,8 @@ openapi /admin/build-marks
 openapi /workspace/files
 openapi /workspace/files/{file_id}
 openapi /workspace/files/{file_id}/download
-openapi /workspace/search
 openapi /scopes
+openapi /chat/methods
 openapi /chat/tools-availability
 openapi /chat/turns
 openapi /chat/turns/{turn_id}/stream
@@ -131,7 +157,6 @@ openapi /chat/turns/{turn_id}/stop
 openapi /chat/{conversation_id}/messages/{message_id}/feedback
 openapi /config
 openapi /settings
-openapi /settings/test
 openapi /conversations
 openapi /conversations/{cid}
 openapi /conversations/{cid}/pin
@@ -176,4 +201,12 @@ openapi /ext/v1/admin/keys/recover
 openapi /ext/v1/keys
 openapi /ext/v1/keys/{key_id}
 openapi /ext/v1/keys/recover
+openapi /ext/v1/admin/keys/impact
+openapi /ext/v1/admin/keys/{key_id}/rotate
+openapi /ext/v1/keys/{key_id}/rotate
+openapi /ext/v1/admin/keys/{key_id}/migrate
+openapi /admin/ai
+openapi /admin/ai/use
+openapi /admin/ai/models
+openapi /admin/publication/{world}
 openapi /

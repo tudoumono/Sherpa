@@ -47,6 +47,11 @@ def _url() -> str:
 
 def _index(world: str) -> str:
     """ES index 名（小文字）。資料フォルダ ID の大小文字違いで衝突しないよう厳密ハッシュを付す。"""
+    from ..publication.binding import storage
+    return physical_index(storage(world))
+
+
+def physical_index(world: str) -> str:
     slug = re.sub(r"[^a-z0-9._-]", "-", world.lower())[:40].strip("-._") or "w"
     return f"sherpa-kb-{slug}-{hashlib.sha1(world.encode('utf-8')).hexdigest()[:10]}"
 

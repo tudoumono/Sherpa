@@ -121,7 +121,10 @@ class _Patches:
         self._undo: list[Callable[[], None]] = []
 
     def set(self, obj: Any, name: str, value: Any) -> None:
-        raw = vars(obj).get(name, _MISSING) if hasattr(obj, "__dict__") else getattr(obj, name)
+        if isinstance(obj, types.ModuleType) or not hasattr(obj, "__dict__"):
+            raw = getattr(obj, name, _MISSING)
+        else:
+            raw = vars(obj).get(name, _MISSING)
         setattr(obj, name, value)
         if raw is _MISSING:
             self._undo.append(lambda: delattr(obj, name))

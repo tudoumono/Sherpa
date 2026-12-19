@@ -52,7 +52,8 @@ def _marks_value(world: str) -> str:
 
 def _fresh_settings(world: str) -> dict:
     """固定を外し、保存済みの今の設定で `current_settings` を計算する。"""
-    with resolve_settings.unpinned(), store_settings.pinned_system_settings(store_settings._read_system_settings_fresh()):
+    from ..publication.models import build_settings
+    with resolve_settings.unpinned(), store_settings.pinned_system_settings(build_settings(store_settings._read_system_settings_fresh())):
         return current_settings(world)
 
 

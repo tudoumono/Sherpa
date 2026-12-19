@@ -44,6 +44,8 @@ def registered_world():
             worlds.delete(W)
         except Exception:
             pass
+        with store._connect() as c:
+            c.execute("DELETE FROM public.search_publications WHERE world=%s", (W,))
         store.delete_world_row(W)
         with drv.session() as s:
             s.run("MATCH (n:Entity {world_id:$w}) DETACH DELETE n", w=W)

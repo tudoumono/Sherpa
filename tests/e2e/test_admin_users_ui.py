@@ -273,3 +273,30 @@ def test_create_user_tells_admin_when_audit_was_not_recorded(page, web_base_url)
         if route.request.method == "POST" else route.fallback())
     _add_user(page, "newu", "新規", "Zq7!xW2mK9pA")
     expect(page.locator("#toast")).to_contain_text("操作記録を保存できませんでした")
+
+
+def test_csv_preview_only_applies_selected_user(page, web_base_url):
+    _open(page, web_base_url)
+    received = []
+
+    def respond(route):
+        received.append(route.request.post_data_buffer)
+        if len(received) == 1:
+            rows = [{"line": i, "uid": uid, "before": {"display_name": "旧名", "status": "active"},
+                     "changes": {"display_name": "新名"}} for i, uid in enumerate(("first", "second"), 2)]
+            route.fulfill(json={"rows": rows, "revision": "preview-1"})
+        else:
+            route.fulfill(json={"created": 0, "updated": 1})
+
+    page.route("**/admin/users/import", respond)
+    page.locator("#csv-open").click()
+    page.locator("#csv-file").set_input_files({"name": "users.csv", "mimeType": "text/csv",
+                                              "buffer": b"uid,display_name\nfirst,A\nsecond,B"})
+    page.locator("#csv-submit").click()
+    expect(page.locator("#csv-apply")).to_be_disabled()
+    page.locator('#csv-preview input[value="second"]').check()
+    page.locator("#csv-apply").click()
+    expect(page.locator("#csv-dialog")).not_to_be_visible()
+    assert received[1].count(b'name="selected"') == 1
+    assert b'name="selected"\r\n\r\nsecond' in received[1]
+    assert b'name="revision"\r\n\r\npreview-1' in received[1]

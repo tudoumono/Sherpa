@@ -188,7 +188,13 @@ def not_running(job_ids: list[str]) -> list[str]:
     _ensure()
     with _connect() as c:
         return [r["id"] for r in c.execute(
-            "SELECT id FROM codex_jobs WHERE id = ANY(%s) AND status <> 'running'", (list(job_ids),)).fetchall()]
+            """SELECT j.id FROM codex_jobs j JOIN api_keys k ON k.id=j.key_id
+               LEFT JOIN users u ON u.uid=k.owner_uid
+               WHERE j.id = ANY(%s) AND (j.status <> 'running' OR k.revoked_at IS NOT NULL
+                 OR k.expires_at <= now() OR NOT COALESCE('codex'=ANY(k.permissions), false)
+                 OR (k.allowed_worlds IS NOT NULL AND NOT j.world=ANY(k.allowed_worlds))
+                 OR (k.owner_uid IS NOT NULL AND u.status IS DISTINCT FROM 'active'))""",
+            (list(job_ids),)).fetchall()]
 
 
 def mark_completed(job_id: str, *, answer: str, sources: list, unconfirmed_items: list,

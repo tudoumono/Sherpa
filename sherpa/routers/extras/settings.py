@@ -2,13 +2,18 @@
 設計: docs/design/settings.md「管理画面（システム管理）の設定」"""
 from __future__ import annotations
 
+import json
+
 from fastapi import HTTPException, Request
-from pydantic import BaseModel, Field, StrictBool, StrictInt
+from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt
 
 from sherpa import mcp_view_record, store, workspace_limits
 from sherpa.routers import embed_tuning, provider_defaults
+from sherpa.store.key_policy import ImpactChanged, Permission
+from sherpa.publication import references
+from sherpa.store.settings import SettingsChangedError
 
-from . import base, settings_view, settings_check
+from . import base, settings_check, settings_view
 
 
 class _ModelCatalogCellReq(BaseModel):
@@ -32,12 +37,14 @@ class SystemSettingsReq(BaseModel):
     # 会話ごとの Codex resume セッション（workspace/.codex-sessions/{cid}）の保持日数。未設定(None)は `CODEX_SESSION_RETENTION_DAYS_DEFAULT`（30日）、明示的な 0 は「無制限」。null は未設定へ戻す。
     # `StrictInt` で bool/文字列からの暗黙変換を拒否する（`codex_web_search` に `StrictBool` を使うのと同じ理由）。
     codex_session_retention_days: StrictInt | None = None
-    # クラウド AI プロバイダの中央設定。`cloud_provider` は openai だけ選べる（既定 openai・gemini/bedrock は 422）。`openai_api_key` は中央で保管する資格情報（`sherpa.keys.resolve_api_key` が唯一の真実源）で、個人設定（`user_settings`）とは別物。`ollama_url` は中央の既定値（個人設定の ollama_url が優先）。`personal_api_keys_allowed` は個人キーを許すかの唯一のスイッチ（既定 false）。
+    # クラウド AI プロバイダの中央設定。`cloud_provider` は openai だけ選べる（既定 openai・gemini/bedrock は 422）。`openai_api_key` は中央で保管する資格情報（`sherpa.keys.resolve_api_key` が唯一の真実源）で、個人設定（`user_settings`）とは別物。`ollama_url` は中央の既定値（個人設定の ollama_url が優先）。
     cloud_provider: str | None = None
     personal_api_keys_allowed: StrictBool | None = None
     # Codex の Web 検索を許可するか（既定 false）。ON の間だけ調べ方ブロックの「Web 検索」行を表示し、チャットごとの希望（`ChatReq.web_search`）を尊重する（`sherpa/providers/codex/sandbox.py::_web_search_admin_allowed` が唯一の読み手）。
     web_search_allowed: StrictBool | None = None
     # 利用者本人による外部連携 API キーの自己発行を許可するか（既定 false）。OFF に戻すたび（冪等）に利用者発行キーを一括失効する（設定変更と同一トランザクション・`store.apply_system_settings_and_revoke_if_disabled`）。
+    impact_token: str | None = None
+    user_api_keys_permissions: list[Permission] | None = None
     user_api_keys_allowed: StrictBool | None = None
     # 自己発行キーの 1 日あたりの呼び出し上限（既定/上限を兼ねる）。未指定は組み込みの既定値（`store.SELF_ISSUED_DAILY_QUOTA_DEFAULT_FALLBACK`）。利用者は発行時にこれ以下の値だけ指定できる。admin 発行キーは対象外。
     user_api_keys_daily_quota_default: StrictInt | None = Field(default=None, ge=1, le=1_000_000)
@@ -65,6 +72,7 @@ class SystemSettingsReq(BaseModel):
     # 埋め込みの接続先。"auto"（回答用に選んだクラウドに従う・既定）／"ollama"（常に中央 Ollama）。null は未設定（既定 auto）へ戻す。回答側の cloud_provider とは独立。
     embed_provider: str | None = None
     # 埋め込みの 1 回の要求の待ち時間（秒・10〜600）と 1 回に送る件数の上限（1〜200）。未指定(None)・null は既定（60 秒・50 件）。型は StrictInt、範囲は `embed_tuning` が検証する。
+    search_embed_timeout_s: StrictFloat | None = Field(default=None, ge=1, le=120)
     embed_request_timeout_s: StrictInt | None = None
     embed_batch_size: StrictInt | None = None
     # 素の Codex モード。"standard"（既定・Sherpa の検索ツールと調査台帳を使う）／"plain"（Codex が自分で資料を読む・試験用）。未指定(None)は既定 "standard"。
@@ -119,9 +127,13 @@ def _validated_ingest_and_access_updates(provided: dict) -> dict:
     # クラウド AI プロバイダの中央設定。
     if "cloud_provider" in provided:
         updates["cloud_provider"] = settings_check._validate_cloud_provider(provided["cloud_provider"])
-    for key in ("personal_api_keys_allowed", "web_search_allowed", "user_api_keys_allowed", "ocr_enabled"):
+    if "personal_api_keys_allowed" in provided:
+        raise HTTPException(422, "個人 API キーの設定は廃止されました。保存済みの値は変更されません。")
+    for key in ("web_search_allowed", "user_api_keys_allowed", "ocr_enabled"):
         if key in provided:
             updates[key] = provided[key]  # StrictBool が型検証済み（非 bool は pydantic が 422 にする）。
+    if "user_api_keys_permissions" in provided:
+        updates["user_api_keys_permissions"] = sorted(set(provided["user_api_keys_permissions"] or []))
     if "user_api_keys_daily_quota_default" in provided:
         # StrictInt・範囲（1〜1,000,000）は pydantic Field が型検証済み。
         updates["user_api_keys_daily_quota_default"] = provided["user_api_keys_daily_quota_default"]
@@ -140,6 +152,8 @@ def _validated_tuning_updates(provided: dict) -> dict:
         updates["depth_base_codex_reasoning"] = settings_check._validate_depth_base_codex_reasoning(
             provided["depth_base_codex_reasoning"])
     updates.update(embed_tuning.validated_updates(provided))
+    if "search_embed_timeout_s" in provided:
+        updates["search_embed_timeout_s"] = provided["search_embed_timeout_s"]
     if "codex_mode" in provided:
         updates["codex_mode"] = settings_check._validate_codex_mode(provided["codex_mode"])
     # チャット同時実行の上限（2 項目とも StrictInt+Field(ge,le) で範囲検証済み）。
@@ -217,24 +231,23 @@ def _refuse_silent_embed_switch(u: dict, updates: dict) -> None:
         _reject_settings_conflict(u, updates, _EmbedSwitchRefused(ai_targets.EMBED_SWITCH_BLOCKED_MESSAGE))
 
 
-def _save_settings_updates(u: dict, updates: dict) -> None:
-    """検証済みの `updates` を保存・監査し、個人キーを許さない保存のときは個人秘密キーを一括削除する。"""
+def _save_settings_updates(u: dict, updates: dict, expected=None, impact_token=None) -> None:
+    """検証済みの `updates` を保存・監査する。"""
     try:
         # `user_api_keys_allowed` を実効 OFF（false または明示 null）にする更新は、設定の適用・利用者発行キーの一括失効・監査を同一トランザクションで行う（失効の失敗も設定変更ごと rollback する）。それ以外の更新は `store.set_system_settings` と同じ結果。
         store.apply_system_settings_and_revoke_if_disabled(
-            u["uid"], updates, secret_keys=_CLOUD_SECRET_KEYS & set(updates))
+            u["uid"], updates, secret_keys=_CLOUD_SECRET_KEYS & set(updates),
+            **({"impact_token": impact_token} if impact_token else {}),
+            **({"expected": expected} if expected is not None else {}))
+    except ImpactChanged:
+        raise HTTPException(409, "対象が変わりました。影響を再確認してください。")
+    except SettingsChangedError:
+        raise HTTPException(409, "通知の許可先が更新されています。再読み込みしてください。")
     except store.OpenAIEndpointSettingsConflict as e:
         _reject_settings_conflict(u, updates, e)
     except Exception:
         base._log.critical("system_settings.updated failed (fail-closed) – keys=%s", list(updates))
         raise HTTPException(500, "全体設定の保存中にエラーが発生しました")
-    # personal_api_keys_allowed を false で保存するたび（冪等）、全ユーザーの個人秘密キーを一括削除する。設定本体の保存は成功済みのため、失敗しても 500 にはしない（起動時の `api._purge_personal_keys_if_disabled_on_startup` が backstop）。
-    if updates.get("personal_api_keys_allowed") is False:
-        try:
-            store.purge_personal_api_keys(actor=u["uid"])
-        except Exception:
-            base._log.critical("personal_api_keys_allowed=false の個人キー一括削除に失敗しました"
-                         "（次回起動時に再試行されます）")
 
 
 @base.extras_router.put("/admin/settings", tags=["管理者:全体設定"])
@@ -262,8 +275,20 @@ def admin_settings_put(req: SystemSettingsReq, request: Request):
     updates.update(_validated_ingest_and_access_updates(provided))
     updates.update(_validated_tuning_updates(provided))
     updates.update(_validated_connection_updates(provided))
-    # ② 埋め込みの接続先が黙って替わる保存を断る ③ 保存・監査・個人キーの削除
+    # ② 埋め込みの接続先が黙って替わる保存を断る ③ 保存・監査
     if updates:
         _refuse_silent_embed_switch(u, updates)
-        _save_settings_updates(u, updates)
+        expected = None
+        if "webhook_allowlist" in updates:
+            previous = request.headers.get("x-slouch-webhook-before")
+            if previous is not None:
+                try:
+                    hosts = json.loads(previous)
+                except ValueError:
+                    raise HTTPException(422, "変更前の許可先を確認してください。")
+                if hosts is not None and (not isinstance(hosts, list) or not all(isinstance(h, str) for h in hosts)):
+                    raise HTTPException(422, "変更前の許可先を確認してください。")
+                expected = {"webhook_allowlist": hosts}
+        with references.protect(updates):
+            _save_settings_updates(u, updates, expected, req.impact_token)
     return settings_view._admin_settings_view()

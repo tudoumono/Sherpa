@@ -166,7 +166,7 @@ def test_stop_requested_while_queued_starts_stopped_and_ends_stopped(db, other, 
     AL._install()
     with AL._LOCK:
         AL._FACTORIES[token] = lambda c: run
-    tid = _published(uid, cid, version, {AL._MARK: token, "uid": uid})
+    tid = _published(uid, cid, version, {AL._MARK: token, "uid": uid, "world": "v1"})
     monkeypatch.setattr(CT, "STOP_ACK_WAIT_SECONDS", 0.0)
     assert CT.stop_turn(tid, uid) is True
     rows = chat_runs.claim_turns("w-stop", version)
@@ -413,7 +413,7 @@ def test_turns_whose_claim_reply_was_lost_after_commit_are_still_run(db, other, 
     try:
         t.start()
         assert AL.wait_live(worker_id=worker_id)
-        tid = _published(uid, _conv(uid), version, {AL._MARK: token, "uid": uid})
+        tid = _published(uid, _conv(uid), version, {AL._MARK: token, "uid": uid, "world": "v1"})
         assert AL._until(lambda: bool(lost)), "応答の喪失を注入できていない"
         assert lost == [tid]
         assert AL.wait_done(tid), f"取り出した行が起動されないまま残った: {AL.status(tid)}"
@@ -452,7 +452,7 @@ def test_run_that_loses_its_liveness_connection_stops_its_turn_and_reports_the_l
     try:
         t.start()
         assert AL.wait_live(worker_id=worker_id)
-        tid = _published(uid, _conv(uid), version, {AL._MARK: token, "uid": uid})
+        tid = _published(uid, _conv(uid), version, {AL._MARK: token, "uid": uid, "world": "v1"})
         assert started.wait(10), "取り出されなかった"
         assert AL.drop_liveness_connection(worker_id) == 1
         t.join(15)
@@ -491,3 +491,17 @@ def test_worker_side_save_after_another_process_interrupted_the_turn_adds_nothin
     assert len(msgs) == 1 and J.INTERRUPTED_NOTICE in msgs[0]["content"]
     run_row = chat_runs.get_run(t.turn_id)
     assert (run_row["status"], run_row["end_reason"]) == ("interrupted", "process_exit")
+
+
+def test_personal_only_does_not_scan_unavailable_shared_root(monkeypatch):
+    from sherpa.publication import state
+
+    calls = []
+    monkeypatch.setattr(state, "read", lambda world: None)
+    monkeypatch.setattr(store, "get_world_status_row", lambda world: {"last_sig": "signed"})
+    monkeypatch.setattr(state, "ensure", lambda world: pytest.fail("共有資料の照合"))
+    monkeypatch.setattr(answer_worker.chat_run, "run_fn_factory_from_request",
+                        lambda request: lambda cid: lambda stop, emit: calls.append(cid))
+    request = {"world": "test", "personal": True, "scope_all": False, "scope_paths": []}
+    answer_worker._run_turn({"request": request, "conversation_ref": 5, "user_id": 1})(None, None)
+    assert calls == [5]

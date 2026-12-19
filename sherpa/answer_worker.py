@@ -54,7 +54,14 @@ def _run_turn(row: dict):
     """取り出した行 1 件の実行の本体（スレッドの中で、プロキシを通さない宛先を今の全体設定で作り直してから、依頼の中身から組み立てる）。"""
     def run(stop_event, emit) -> None:
         proxy_bypass.apply()
-        chat_run.run_fn_factory_from_request(row["request"])(row["conversation_ref"])(stop_event, emit)
+        from contextlib import nullcontext
+
+        from .publication.answers import execution
+        request = row["request"]
+        personal_only = (request.get("candidate") is None and request.get("personal")
+                         and request.get("scope_all") is False and request.get("scope_paths") == [])
+        with nullcontext() if personal_only else execution(request["world"], request.get("candidate"), row["user_id"]):
+            chat_run.run_fn_factory_from_request(request)(row["conversation_ref"])(stop_event, emit)
     return run
 
 

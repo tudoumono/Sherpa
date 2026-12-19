@@ -118,7 +118,37 @@ def _switch_target(conn: _EmbedConn) -> str | None:
     return row[0] if row else None
 
 
+def _read_vectors(conn, keys, dim, out):
+    for chunk in _sql_chunks(keys):
+        placeholders = ",".join("?" * len(chunk))
+        rows = conn.execute(f"SELECT key, vec FROM {conn.table} WHERE key IN ({placeholders})", chunk).fetchall()
+        for k, raw in rows:
+            if conn.kind == "i8":
+                v = embeddings.quantized_from_bytes(raw, dim)  # 長さが次元でない BLOB は miss
+            elif conn.kind == "f32":
+                v = embeddings.vector_from_bytes(raw, dim)  # 長さが次元×4 でない BLOB は miss
+                v = embeddings.quantize_vector(v) if v is not None else None
+            else:
+                try:
+                    v = json.loads(raw)
+                except (TypeError, ValueError):
+                    continue
+                v = embeddings.quantize_vector(v) if isinstance(v, list) and len(v) == dim else None
+            if v is not None:
+                out[k] = v
+
+
 def _embed_cache_lookup_batch(world: str, keys: list, dim: int, *, in_use: bool = False) -> dict:
+    from ..publication import cache
+
+    out = _lookup_local(world, keys, dim, in_use=in_use)
+    if len(out) < len(keys):
+        missing = [key for key in keys if key not in out]
+        out.update(cache.copy_missing(world, missing, dim))
+    return out
+
+
+def _lookup_local(world: str, keys: list, dim: int, *, in_use: bool) -> dict:
     """`keys` のうちキャッシュ済み・形状検証 OK（次元一致）のものだけ、1 次元 1 バイトに縮めた `array('b')` で返す（壊れ／型ズレは miss）。`_EMBED_CACHE_SQL_CHUNK` 件ずつ `SELECT ... WHERE key IN (...)` で引く。DB 接続・クエリの失敗も miss 扱い（呼び出し元は再 embed へ）。
     `in_use`（公開中の索引へ入れる分＝部分更新・足し直し）なら、残す一覧（`kept`・`kept_next`）に当たったキーを、引いたのと同じトランザクションで
     一覧から外す（使っている分を手放しで消さない）。全体の作り直しでは外さない（公開に成功した後に直す）。
@@ -135,23 +165,7 @@ def _embed_cache_lookup_batch(world: str, keys: list, dim: int, *, in_use: bool 
         if kept:
             conn.execute("BEGIN IMMEDIATE")
             conn.execute(_KEPT_DDL)
-        for chunk in _sql_chunks(keys):
-            placeholders = ",".join("?" * len(chunk))
-            rows = conn.execute(f"SELECT key, vec FROM {conn.table} WHERE key IN ({placeholders})", chunk).fetchall()
-            for k, raw in rows:
-                if conn.kind == "i8":
-                    v = embeddings.quantized_from_bytes(raw, dim)  # 長さが次元でない BLOB は miss
-                elif conn.kind == "f32":
-                    v = embeddings.vector_from_bytes(raw, dim)  # 長さが次元×4 でない BLOB は miss
-                    v = embeddings.quantize_vector(v) if v is not None else None
-                else:
-                    try:
-                        v = json.loads(raw)
-                    except (TypeError, ValueError):
-                        continue
-                    v = embeddings.quantize_vector(v) if isinstance(v, list) and len(v) == dim else None
-                if v is not None:
-                    out[k] = v
+        _read_vectors(conn, keys, dim, out)
         if kept:
             for chunk in _sql_chunks(list(out)):
                 for table in ("kept", "kept_next") if _switch_target(conn) is not None else ("kept",):
@@ -388,7 +402,9 @@ def _vacuum_if_worth(world: str, conn: _EmbedConn) -> None:
 
 def _chunk_key(ec: dict, text: str) -> str:
     """埋め込みキャッシュのキー＝(プロバイダ|モデル|次元|前処理アルゴリズム版|本文) の SHA1。素性が変われば別キーになり自動で再 embed される。"""
-    return hashlib.sha1(
+    from ..publication import binding, cache
+
+    return cache.prefix(binding.current()) + hashlib.sha1(
         f"{ec['provider']}|{ec['model']}|{ec['dim']}|{embeddings.EMBEDDING_INPUT_ALGORITHM_ID}|{text}"
         .encode("utf-8")
     ).hexdigest()

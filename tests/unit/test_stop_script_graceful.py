@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from _fake_bin import write_fake
+
 _REPO = Path(__file__).resolve().parents[2]
 
 _FAKE_APP = r'''
@@ -27,6 +29,14 @@ while not os.path.exists(release):
     time.sleep(0.1)
 os.unlink(state)
 '''
+
+
+def _wait_until(cond, timeout=10.0):
+    """条件が満たされるまで短い間隔で確かめる。期限までに満たされなければ失敗。"""
+    deadline = time.monotonic() + timeout
+    while not cond():
+        assert time.monotonic() < deadline, "条件が期限までに満たされない"
+        time.sleep(0.05)
 
 
 def _setup(tmp_path: Path):
@@ -96,6 +106,7 @@ def on_term(*a):
     open(marker, "w").write("term")
     sys.exit(0)
 signal.signal(signal.SIGTERM, on_term)
+open(marker + ".ready", "w").write("ready")
 while True:
     time.sleep(0.1)
 '''
@@ -115,7 +126,7 @@ def _old_app(tmp_path: Path):
     proc = subprocess.Popen([sys.executable, str(fake), str(term)], start_new_session=True)
     threading.Thread(target=proc.wait, daemon=True).start()
     (run / "api.pid").write_text(str(proc.pid), encoding="utf-8")
-    time.sleep(0.5)
+    _wait_until((tmp_path / "termed.ready").exists)   # 終了の合図を受け取る用意ができた
     (tmp_path / "e.env").write_text("", encoding="utf-8")
     env = {**os.environ, "RUN_DIR": str(run), "KEEP_STORES": "1", "APP_PROC_NEEDLE": "fake_uvicorn_old",
            "SHERPA_ENV_FILE": str(tmp_path / "e.env"), "SHERPA_SYSTEMD_RUN_DIR": str(tmp_path / "no-systemd"),
@@ -133,17 +144,20 @@ def test_old_app_stop_waits_until_a_file_has_just_started(tmp_path):
     root, proc, log, term, env = _old_app(tmp_path)
     try:
         log.write_text(_log_line("MD化を開始します: sub/big.xls", 60), encoding="utf-8")
-        stop = subprocess.Popen(["bash", "scripts/stop.sh"], cwd=root, env=env,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        time.sleep(4)
+        out_file = tmp_path / "stop.out"
+        with out_file.open("w", encoding="utf-8") as out_fh:
+            stop = subprocess.Popen(["bash", "scripts/stop.sh"], cwd=root, env=env,
+                                    stdout=out_fh, stderr=subprocess.PIPE, text=True)
+        _wait_until(lambda: "古い版のため" in out_file.read_text(encoding="utf-8"))   # 1 件の途中として待ちに入った
+        time.sleep(1.5)
         assert stop.poll() is None and not term.exists()          # 1 件の途中＝合図をまだ送らない
         with log.open("a", encoding="utf-8") as f:                # 前の 1 件が終わり、次の 1 件が始まった
             f.write(_log_line("MD化が完了しました: sub/big.xls", 0))
             f.write(_log_line("MD化を開始します: sub/next.xls", 0))
-        out, err = stop.communicate(timeout=30)
+        _, err = stop.communicate(timeout=30)
         assert stop.returncode == 0, err
         assert term.exists()
-        assert "古い版のため、処理中の 1 件が終わるのを待っています（sub/big.xls・経過" in out
+        assert "古い版のため、処理中の 1 件が終わるのを待っています（sub/big.xls・経過" in out_file.read_text(encoding="utf-8")
     finally:
         proc.kill() if proc.poll() is None else None
 
@@ -201,7 +215,7 @@ def test_stop_reports_leftover_child_processes(tmp_path):
     proc = subprocess.Popen([sys.executable, str(parent), str(term)], start_new_session=True)
     threading.Thread(target=proc.wait, daemon=True).start()
     (root / "data" / "run" / "api.pid").write_text(str(proc.pid), encoding="utf-8")
-    time.sleep(1.5)
+    _wait_until(lambda: subprocess.run(["pgrep", "-P", str(proc.pid)], capture_output=True).returncode == 0)   # 子が起きた
     try:
         r = subprocess.run(["bash", "scripts/stop.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, r.stderr
@@ -321,8 +335,7 @@ def test_watcher_stops_relaunching_when_files_are_replaced_by_another_version(tm
     fake.write_text(_FAKE_VERSION_SWAP_WORKER, encoding="utf-8")
     # `python -m sherpa.ingest.ingest_worker` の代わりに、1 件処理して終わる擬似ワーカーを PYTHON_BIN として動かす
     shim = tmp_path / "pyshim"
-    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "{root}"\n', encoding="utf-8")
-    shim.chmod(0o755)
+    write_fake(shim, f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "{root}"\n')
     env = {**os.environ, "RUN_DIR": str(root / "data" / "run"), "PYTHON_BIN": str(shim),
            "SHERPA_ENV_FILE": str(tmp_path / "e.env"), "SHERPA_INGEST_NICE": "0"}
     (tmp_path / "e.env").write_text("", encoding="utf-8")
@@ -345,8 +358,7 @@ def _stores_sandbox(tmp_path: Path):
     fake = tmp_path / "bin"
     fake.mkdir()
     calls = tmp_path / "docker_calls"
-    (fake / "docker").write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\nexit 0\n', encoding="utf-8")
-    (fake / "docker").chmod(0o755)
+    write_fake(fake / "docker", f'#!/bin/sh\necho "$*" >> "{calls}"\nexit 0\n')
     (tmp_path / "e.env").write_text("", encoding="utf-8")
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "RUN_DIR": str(root / "data" / "run"),
            "SHERPA_ENV_FILE": str(tmp_path / "e.env"), "SHERPA_SYSTEMD_RUN_DIR": str(tmp_path / "no-systemd")}

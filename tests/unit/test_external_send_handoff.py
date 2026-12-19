@@ -79,6 +79,7 @@ def world(monkeypatch):
         return state["conv"]
 
     monkeypatch.setattr(store, "add_message", lambda cid, role, content="", **kw: conv().add(role, content, **kw))
+    monkeypatch.setattr(CS.store_investigation, "save_investigation_record", lambda *a, **kw: None)
     monkeypatch.setattr(store, "recent_messages", lambda cid, limit: conv().recent(limit))
     monkeypatch.setattr(store, "get_session", lambda cid: conv().session)
     monkeypatch.setattr(store, "question_targets", lambda cid: conv().question_targets())

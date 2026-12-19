@@ -200,7 +200,8 @@ def _run_followups(version: str | None, beat: _Beat) -> None:
         started_at = datetime.now(timezone.utc)
         try:
             with background.followup_scope():
-                rag_rewrite.llm_render_pass(world, should_stop=_should_stop)
+                from ..publication import updates
+                updates.run(world, "followup", lambda: rag_rewrite.llm_render_pass(world, should_stop=_should_stop))
         except background.LowDiskStop as e:
             _log.warning("LLM 成形の後追いをディスクの空き不足で止めました（自動では繰り返しません。空きを作って「更新」を押してください）: world=%s %s", world, e)
         except (ReplaceAborted, Exception) as e:

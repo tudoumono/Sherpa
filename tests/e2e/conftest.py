@@ -19,6 +19,11 @@ ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
 
 
+class _StaticServer(ThreadingHTTPServer):
+    # 分割した画面スクリプトの並行取得が既定の待ち行列を超える。
+    request_queue_size = 128
+
+
 class _QuietStaticHandler(SimpleHTTPRequestHandler):
     def log_message(self, *_args):
         pass
@@ -27,7 +32,7 @@ class _QuietStaticHandler(SimpleHTTPRequestHandler):
 @pytest.fixture(scope="session")
 def web_base_url():
     handler = functools.partial(_QuietStaticHandler, directory=str(WEB))
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server = _StaticServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

@@ -3,8 +3,7 @@
 
 `keys.resolve_api_key`・`keys.selected_cloud_provider`・
 `agent_constructs.construct_id`・`agent_constructs.available_constructs`・
-`_ollama_url_choice`（中央既定 URL）・`llm._allowlisted_hosts()`（Ollama 許可
-リスト）・`effective_agent()`（agent 未設定時の `default_agent()` 解決チェーン）は、呼び出し側が既に読んだスナップショットを渡せばそれを使い、省略時
+`effective_agent()`（agent 未設定時の `default_agent()` 解決チェーン）は、呼び出し側が既に読んだスナップショットを渡せばそれを使い、省略時
 だけ自分で読む契約になっている。各経路の入口が1回だけ `store.get_system_settings()` を読み、
 以後の全ヘルパーへ同じオブジェクトを渡すことをここで固定する（個別に読み直すと、応答を
 組み立てている途中で admin 更新が挟まった場合に新旧の値が混ざった1レスポンスになりうる・
@@ -57,9 +56,7 @@ def test_public_settings_shares_one_system_settings_snapshot(monkeypatch):
     monkeypatch.setattr("sherpa.store.get_system_settings", _spy_get_system_settings)
 
     # スコープ外のヘルパー（system_settings を扱わない箇所）は無い——`available_constructs`／
-    # `_ollama_url_choice`／
     # `construct_id`(→`effective_agent`)／
-    # `llm._allowlisted_hosts`／
     # `_openai_endpoint_kind`／`_openai_base_url_host`／`_web_search_admin_allowed` は
     # stub せず実経路を通す（これらこそが「同じスナップショットを受け取るか」の検証対象）。
 
@@ -106,7 +103,6 @@ def test_public_settings_shares_one_system_settings_snapshot(monkeypatch):
     # `resolve_auto_provider` は Ollama へ倒す前に打ち切るため、intent_model の auto 解決は
     # `resolve_ollama_url` まで到達しない（呼ばれてもスナップショット一致は下の全件ループで確認する）。
     required = {"resolve_api_key", "selected_cloud_provider", "personal_keys_allowed",
-               "_allowlisted_hosts",
                "_openai_endpoint_kind", "_openai_base_url_host", "_web_search_admin_allowed"}
     missing = required - set(seen_by_name)
     assert not missing, f"呼ばれなかったヘルパー: {missing}"

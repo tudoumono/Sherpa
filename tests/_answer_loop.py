@@ -63,7 +63,7 @@ def start_turn(*, uid: str, conversation_factory, run_fn_factory, known_conversa
         _FACTORIES[token] = run_fn_factory
     try:
         return chat_turns.start_turn(uid=uid, conversation_factory=conversation_factory,
-                                     request={_MARK: token, "uid": uid},
+                                     request={_MARK: token, "uid": uid, "world": "v1"},
                                      known_conversation_id=known_conversation_id, scope_paths=scope_paths)
     except BaseException:
         with _LOCK:

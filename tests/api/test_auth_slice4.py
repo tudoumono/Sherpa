@@ -23,8 +23,7 @@ def _db():
 
 @pytest.fixture
 def _personal_keys_allowed(monkeypatch):
-    """個人 API キーの保存には personal_api_keys_allowed が要る。store.update_settings は実 DB を
-    直接再確認するため、実 DB にも True を書き、終了時に元へ戻す。"""
+    """旧設定の許可が残る場合にも個人キーを拒否することを確認する。"""
     store.init_schema()
     with store._connect() as c:
         prev_row = c.execute("SELECT value FROM system_settings WHERE key='personal_api_keys_allowed'").fetchone()
@@ -345,7 +344,8 @@ def test_settings_isolation_and_api_keys_not_returned(_personal_keys_allowed):
     _mk_user(u1, p1)
     _mk_user(u2, p2)
     c1, c2 = _login(u1, p1), _login(u2, p2)
-    r1 = c1.put("/settings", json={"agent": "codex", "openai_api_key": openai_key,
+    assert c1.put("/settings", json={"openai_api_key": openai_key}).status_code == 422
+    r1 = c1.put("/settings", json={"agent": "codex",
                                    "gemini_api_key": gemini_key, "codex_model_provider": "ollama"})
     assert r1.status_code == 200, r1.text
     r2 = c2.put("/settings", json={"agent": "codex", "codex_model_provider": "openai"})
@@ -354,7 +354,7 @@ def test_settings_isolation_and_api_keys_not_returned(_personal_keys_allowed):
     s1, s2 = c1.get("/settings"), c2.get("/settings")
     assert s1.status_code == 200 and s2.status_code == 200
     d1, d2 = s1.json(), s2.json()
-    assert d1["openai_key_set"] is True
+    assert d1["openai_key_set"] is False
     assert d2["openai_key_set"] is False
     assert d1["codex_model_provider"] == "ollama"
     assert d2["codex_model_provider"] == "openai"
@@ -367,29 +367,25 @@ def test_settings_isolation_and_api_keys_not_returned(_personal_keys_allowed):
 
 
 def test_settings_openai_key_set_is_false_for_placeholder_value(_personal_keys_allowed):
-    """openai_key_set はプレースホルダ（sk-REPLACE_ME）を未設定として返し、実キーは設定済みとして返す。"""
+    """プレースホルダ・実キー相当のどちらも拒否する。"""
     sfx = _sfx()
     uid, pw = f"s4setph{sfx}", f"set-ph-pw-{sfx}"
     _mk_user(uid, pw)
     c = _login(uid, pw)
-    assert c.put("/settings", json={"openai_api_key": "sk-REPLACE_ME"}).status_code == 200
+    assert c.put("/settings", json={"openai_api_key": "sk-REPLACE_ME"}).status_code == 422
     assert c.get("/settings").json()["openai_key_set"] is False
-    assert c.put("/settings", json={"openai_api_key": f"sk-real-{sfx}"}).status_code == 200
-    assert c.get("/settings").json()["openai_key_set"] is True
+    assert c.put("/settings", json={"openai_api_key": f"sk-real-{sfx}"}).status_code == 422
+    assert c.get("/settings").json()["openai_key_set"] is False
 
 
 def test_settings_test_openai_rejects_env_placeholder_without_probing(monkeypatch):
-    """POST /settings/test（openai）は env キーがプレースホルダのままなら実 API へ probe せず早期に弾く。"""
+    """プレースホルダは利用できるキーとして表示しない。"""
     sfx = _sfx()
     uid, pw = f"s4settp{sfx}", f"set-tp-pw-{sfx}"
     _mk_user(uid, pw)
     c = _login(uid, pw)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-REPLACE_ME")
-    r = c.post("/settings/test", json={"provider": "openai"})
-    assert r.status_code == 200, r.text
-    d = r.json()
-    assert d["ok"] is False
-    assert d["detail"] == keys.NO_CENTRAL_KEY_MESSAGE
+    assert c.get("/settings").json()["openai_key_set"] is False
 
 
 # ===== 監査 =====
@@ -415,7 +411,8 @@ def test_audit_rows_for_security_ops_and_secret_redaction(_personal_keys_allowed
     owner_final_pw = f"audit-owner-final-{sfx}"
     owner = _login(owner_uid, owner_pw)
     _change_pw(owner, owner_pw, owner_final_pw)
-    settings = owner.put("/settings", json={"openai_api_key": openai_key, "gemini_api_key": gemini_key,
+    assert owner.put("/settings", json={"openai_api_key": openai_key}).status_code == 422
+    settings = owner.put("/settings", json={"gemini_api_key": gemini_key,
                                             "agent": "codex"})
     assert settings.status_code == 200, settings.text
 

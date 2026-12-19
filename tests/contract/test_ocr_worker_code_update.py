@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from _fake_bin import write_fake
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -63,7 +65,7 @@ def _run_overlay_with_fake_docker(tmp_path: Path, base_platform: str, extra_env:
     log = tmp_path / "docker.log"
     fake = tmp_path / "bin" / "docker"
     fake.parent.mkdir()
-    fake.write_text(
+    write_fake(fake,
         "#!/bin/sh\n"
         'echo "ARGS $* COMPOSE_FILE=${COMPOSE_FILE:-}" >> "$FAKE_DOCKER_LOG"\n'
         '[ "$1" = info ] && [ -n "${FAKE_DOCKER_MEM:-}" ] && echo "$FAKE_DOCKER_MEM"\n'
@@ -74,10 +76,7 @@ def _run_overlay_with_fake_docker(tmp_path: Path, base_platform: str, extra_env:
         "    *) exit 0 ;;\n"
         "  esac\n"
         "fi\n"
-        "exit 0\n",
-        encoding="utf-8",
-    )
-    fake.chmod(0o755)
+        "exit 0\n")
     (tmp_path / "models" / "official_models").mkdir(parents=True)
     (tmp_path / "world").mkdir()
     env = {
@@ -151,7 +150,7 @@ def _run_stale_arch(tmp_path: Path, *, pull_ok: bool, build_ok: bool):
     (state / "id").write_text("sha256:" + "a" * 64, encoding="utf-8")
     fake = tmp_path / "bin" / "docker"
     fake.parent.mkdir()
-    fake.write_text(
+    write_fake(fake,
         "#!/bin/sh\n"
         'echo "ARGS $*" >> "$FAKE_DOCKER_LOG"\n'
         'S="$FAKE_STATE"\n'
@@ -171,10 +170,7 @@ def _run_stale_arch(tmp_path: Path, *, pull_ok: bool, build_ok: bool):
         '      *Architecture*) tr -d "\\n" < "$S/plat"; echo; exit 0 ;;\n'
         "    esac; exit 0 ;;\n"
         "esac\n"
-        "exit 0\n",
-        encoding="utf-8",
-    )
-    fake.chmod(0o755)
+        "exit 0\n")
     (tmp_path / "models" / "official_models").mkdir(parents=True)
     (tmp_path / "world").mkdir()
     env = {

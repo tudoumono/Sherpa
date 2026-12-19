@@ -5,15 +5,15 @@ from __future__ import annotations
 
 import concurrent.futures
 import logging
-import threading
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from sherpa import connectivity, connectivity_tools, store
+from sherpa import connectivity, connectivity_tools, ops_checks, store
 from sherpa.deps import _current_user, _require_admin
 from sherpa.ingest import connectivity_relay
+from sherpa.routers import ops_admin
 
 _log = logging.getLogger("sherpa")
 
@@ -46,7 +46,9 @@ class ConnectivityCheckResponse(BaseModel):
 
 connectivity_admin_router = APIRouter()
 
-_running = threading.Lock()
+connectivity_admin_router.include_router(ops_admin.router)
+
+_running = ops_checks.running
 
 
 @connectivity_admin_router.post("/admin/connectivity/check", tags=["管理者:つながりの確認"],

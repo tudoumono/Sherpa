@@ -4,6 +4,7 @@ PDF・テキストは試験の中で作る架空のもの。
 """
 from __future__ import annotations
 
+import errno
 import gc
 import json
 import os
@@ -65,8 +66,19 @@ def _live(*classes) -> int:
     return sum(1 for o in gc.get_objects() if isinstance(o, classes))
 
 
-def _open_fds() -> int:
-    return len(os.listdir("/dev/fd"))
+def _open_fds() -> set[tuple[int, int, int]]:
+    # 他の試験で開いたものが閉じても、検索で残ったファイルを見逃さない。
+    opened = set()
+    for name in os.listdir("/dev/fd"):
+        fd = int(name)
+        try:
+            st = os.fstat(fd)
+        except OSError as exc:
+            if exc.errno == errno.EBADF:
+                continue
+            raise
+        opened.add((fd, st.st_dev, st.st_ino))
+    return opened
 
 
 @pytest.fixture()
@@ -83,7 +95,7 @@ def test_pdf_search_leaves_no_parsed_pages_or_open_file_behind(tmp_path, fresh_c
     out = _search(ctx, [term], hits_max=hits_max)
     assert out["files_searched"] == 1 and len(out["hits"]) == (0 if term == "nomatchword" else 1)
     assert _live(pdfplumber.pdf.PDF, pdfplumber.page.Page, TextMap) == before
-    assert _open_fds() == fds
+    assert not (_open_fds() - fds)
 
 
 def test_pdf_search_does_not_close_the_pdf_another_read_is_using(tmp_path, fresh_cache):
@@ -113,11 +125,9 @@ def test_pdf_search_reports_a_file_with_image_only_pages_as_not_fully_read(tmp_p
     files = _files(tmp_path)
     _scan_pdf.book_pdf(files / "scan.pdf", 3, image=(40, 30))
     _lines_pdf(files / "text.pdf", [["fictional text page"], []])
-    skipped: list[str] = []
-    out = _search(_ctx(tmp_path, ["scan.pdf", "text.pdf"]), ["nomatchword"], skipped=skipped)
+    out = _search(_ctx(tmp_path, ["scan.pdf", "text.pdf"]), ["nomatchword"])
     assert out["files_searched"] == 2 and out["hits"] == []
     assert out["partial_files"] == ["personal:scan.pdf"]
-    assert skipped == ["scan.pdf"]
 
 
 class _Clock:

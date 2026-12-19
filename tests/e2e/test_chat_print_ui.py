@@ -54,7 +54,8 @@ def _open_with_conv(page, base):
 def _press_pdf(page):
     page.evaluate("window.__printed = 0; window.print = () => { window.__printed += 1; }; 0")
     page.locator("#exportbtn").click()
-    page.locator("#exportmenu [data-exp='pdf']").click()
+    page.locator('.save-chat select').select_option('pdf')
+    page.locator('.save-chat .btn-primary').click()
     assert page.evaluate("window.__printed") == 1
 
 
@@ -68,8 +69,10 @@ def test_pdf_builds_print_root_with_question_and_answer_card_only(page, web_base
     expect(root).to_contain_text("請求バッチの税計算が影響を受けます")
     expect(root.locator("table.md-table")).to_contain_text("10%")
     expect(root.locator(".reconcile")).to_contain_text("食い違い")
-    expect(root).to_contain_text("参照した資料")
-    expect(root).to_contain_text("税計算仕様書.md")
+    refs = root.locator(".ref-list details[open]")
+    expect(refs.locator("summary")).to_contain_text("その他の参考資料")
+    expect(refs.locator(".ref-path")).to_have_text(DOC)
+    expect(refs.locator(".ref-location")).to_have_text("行3-5")
     for sel in ("button", "input", "textarea", ".msg-feedback", ".usage-meta", "[data-showtrace]", ".welcome-msg", ".fturn"):
         expect(root.locator(sel)).to_have_count(0)
     assert page.evaluate("document.getElementById('print-root').parentElement === document.body")
@@ -115,7 +118,8 @@ def test_pdf_without_conversation_shows_toast_and_does_not_print(page, web_base_
     page.goto(f"{web_base_url}/chat.html")
     page.evaluate("window.__printed = 0; window.print = () => { window.__printed += 1; }; 0")
     page.locator("#exportbtn").click()
-    page.locator("#exportmenu [data-exp='pdf']").click()
+    page.locator('.save-chat select').select_option('pdf')
+    page.locator('.save-chat .btn-primary').click()
     expect(page.locator("#toast")).to_contain_text("書き出す内容がありません")
     assert page.evaluate("window.__printed") == 0
     expect(page.locator("#print-root")).to_have_count(0)

@@ -11,10 +11,12 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from sherpa import improvement_log, store
 from sherpa.deps import _current_user, _require_admin
 from sherpa.api_models import feedback
+from sherpa.routers import admin_answers, ops_investigations
 
 _log = logging.getLogger("sherpa")
 
 feedback_admin_router = APIRouter()
+feedback_admin_router.include_router(admin_answers.router)
 
 
 @feedback_admin_router.get("/admin/feedback/summary", tags=["管理者:回答への評価"],
@@ -52,3 +54,5 @@ def admin_feedback_items(
         _log.critical("audit write failed for admin.feedback_viewed – fail-closed")
         raise HTTPException(500, "監査ログの記録に失敗しました（fail-closed）")
     return {"items": items, "next_before": next_before}
+
+feedback_admin_router.include_router(ops_investigations.router)

@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import gc
 import hashlib
 import os
 import pathlib
@@ -319,6 +320,19 @@ def _setup_ephemeral_test_db(orig_dsn: str) -> None:
     os.environ["SHERPA_ORIG_PG_DSN"] = orig_dsn
     _EPHEMERAL_DB_NAME = eph_name
     _EPHEMERAL_ORIG_DSN = orig_dsn
+
+
+def pytest_collection(session):   # noqa: ARG001 (pytest hook シグネチャ固定)
+    """収集の間は、ごみ集めを止める（収集で作る試験・モジュールは最後まで使うので、調べても回収できない）。"""
+    gc.disable()
+
+
+def pytest_collection_finish(session):   # noqa: ARG001 (pytest hook シグネチャ固定)
+    """収集で作った分を、以後のごみ集めの対象から外す（全件では数十万個あり、ごみ集めのたびに調べ直すと遅い）。
+    試験の間に作られた分は、これまでどおり回収される。"""
+    gc.collect()
+    gc.freeze()
+    gc.enable()
 
 
 def pytest_sessionfinish(session, exitstatus):   # noqa: ARG001 (pytest hook シグネチャ固定)

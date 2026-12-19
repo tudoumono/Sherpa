@@ -8,10 +8,11 @@
 """
 from __future__ import annotations
 
+from ..publication.binding import storage
+
 import hashlib
 import json
 import logging
-import os
 import re
 
 from .. import graph_coverage                         # 未完了の申告
@@ -177,7 +178,7 @@ def check_schema_era(session, world: str, *, lens: str | None = None) -> None:
             "OPTIONAL MATCH (n:Entity {world_id:$w}) "
             f"WHERE m IS NULL OR {_generation_pred('n', 'm')} "
             "WITH m, n LIMIT 1 RETURN count(n) AS c, m.schema_era AS era",
-            w=world,
+            w=storage(world),
         ).data()
     except Neo4jError:
         _log.warning("check_schema_era: 世代プローブが失敗しました（world=%s lens=%s）",
@@ -228,9 +229,16 @@ def _run_read_capped(session, cypher: str, *, world: str, **params) -> list[dict
     """
     from neo4j import Query
     from neo4j.exceptions import Neo4jError
+    from ..publication.sources import excluded
+    from .world_neo4j_sources import filter_read
+    cypher = filter_read(cypher, params, excluded(world))
+    if cypher is None:
+        return []
     query = Query(cypher, timeout=neo4j_deadline.timeout_s(_NEO4J_QUERY_TIMEOUT_S))
     try:
-        result = session.run(query, world=world, **params)
+        if "w" in params:
+            params["w"] = storage(params["w"])
+        result = session.run(query, world=storage(world), **params)
         rows: list[dict] = []
         for i, record in enumerate(result):
             if i >= _NEO4J_MAX_ROWS:
@@ -380,10 +388,10 @@ def delete_world(world_id, uri, user, password, *, row: ReplaceRow) -> int:
     driver = GraphDatabase.driver(uri, auth=(user, password))
     try:
         with driver.session() as s:
-            meta = s.run("MATCH (m:SherpaMeta {world_id:$w}) RETURN m.active_generation AS g", w=world_id).single()
+            meta = s.run("MATCH (m:SherpaMeta {world_id:$w}) RETURN m.active_generation AS g", w=storage(world_id)).single()
             replace_rows.before_swap(row, world_id, "graph", old=[meta["g"]] if meta and meta["g"] else [])
             deleted = _delete_world_entities(s, world_id)
-            r = s.run("MATCH (m:SherpaMeta {world_id:$w}) DELETE m RETURN count(m) AS c", w=world_id)
+            r = s.run("MATCH (m:SherpaMeta {world_id:$w}) DELETE m RETURN count(m) AS c", w=storage(world_id))
             replace_rows.after_old_removed(row, world_id, "graph")
             return deleted + r.single()["c"]
     finally:
@@ -392,7 +400,7 @@ def delete_world(world_id, uri, user, password, *, row: ReplaceRow) -> int:
 
 def orphan_worlds(valid_worlds, uri, user, password) -> list:
     """孤児グラフの一覧: グラフに残る world_id のうち、登録された資料フォルダに無いもの。Neo4j に届かなければ例外にする。消すのは `delete_world`。"""
-    keep = set(valid_worlds or [])
+    keep = {name for w in valid_worlds or [] for name in (w, "publication:B:" + w)}
     from neo4j import GraphDatabase
     driver = GraphDatabase.driver(uri, auth=(user, password))
     try:
@@ -422,7 +430,7 @@ def resolve_world_entity(session, term, world_id, scope_prefixes=None,
         f"  AND {scope_sql} AND {x_node(world_id, 'n')} "
         "RETURN n.canonical_id AS cid, [l IN labels(n) WHERE l<>'Entity'][0] AS label, "
         f"  n.name AS name, {path_sql} AS path",
-        world=world_id, w=world_id, name=term, incl=include_deprecated, prefixes=prefixes, **x_params,
+        world=world_id, w=storage(world_id), name=term, incl=include_deprecated, prefixes=prefixes, **x_params,
     )
     # `path`: 同名の起点候補を呼び出し側が区別できるようにする
     return [{"canonical_id": r["cid"], "label": r["label"], "name": r["name"], "path": r["path"]}
@@ -797,7 +805,7 @@ def read_unresolved(session, world_id, names, scope_prefixes=None, *, fold_case=
         "RETURN m.unresolved_stored AS stored, size(ns) AS node_total, "
         "  reduce(o=0, x IN ns | o + coalesce(x.unresolved_overflow_count,0)) AS ov_total, "
         "  [x IN ns[0..$cap] | {path:x.path, u:x.unresolved}] AS head",
-        world=world_id, w=world_id, names=names, prefixes=prefix_param(scope_prefixes), cap=UNRESOLVED_RETURN_MAX, **exclude_node_params(world_id))
+        world=world_id, w=storage(world_id), names=names, prefixes=prefix_param(scope_prefixes), cap=UNRESOLVED_RETURN_MAX, **exclude_node_params(world_id))
     if not (rows and rows[0].get("stored")):
         return {"available": False, "items": [], "omitted": 0}
     row = rows[0]
@@ -857,7 +865,7 @@ def list_world_candidates(session, name, world_id, scope_prefixes=None, *, kind=
         "  CASE WHEN n.latest = false THEN 1 ELSE 0 END, "
         "  toLower(n.name), coalesce(vpath,''), n.canonical_id"
         + (" LIMIT $lim" if limit is not None else ""),
-        world=world_id, w=world_id, name=term, kind=kind or "", pp=(path_part or "").strip(),
+        world=world_id, w=storage(world_id), name=term, kind=kind or "", pp=(path_part or "").strip(),
         incl=include_deprecated, prefixes=prefix_param(scope_prefixes), docs_ok=not exclude_documents,
         **_sensitive_name_params(), lim=limit, **exclude_node_params(world_id),
     )
@@ -885,7 +893,7 @@ def get_world_entities(session, cids, world_id, scope_prefixes=None, include_dep
         f"  AND {member_scope_visible(world_id, 'n')} AND {x_node(world_id, 'n')} "
         "RETURN n.canonical_id AS cid, [l IN labels(n) WHERE l<>'Entity'][0] AS label, "
         f"  n.name AS name, {_member_visible_path('n', world_id)} AS path, n.qualified_name AS qname, n.period AS period, n.period_place AS period_place",
-        world=world_id, w=world_id, cids=list(cids), incl=include_deprecated,
+        world=world_id, w=storage(world_id), cids=list(cids), incl=include_deprecated,
         prefixes=prefix_param(scope_prefixes), **_sensitive_name_params(), **exclude_node_params(world_id),
     )
     check_schema_era(session, world_id)
@@ -911,7 +919,7 @@ def world_related_documents(session, cids, world_id, scope_prefixes=None, includ
         "  t.canonical_id AS tcid, t.name AS tname, t.path AS tpath, r.via AS via, r.line AS line "
         "ORDER BY coalesce(d.path,''), t.canonical_id"
         + (" LIMIT $lim" if limit is not None else ""),
-        world=world_id, w=world_id, cids=list(cids), incl=include_deprecated,
+        world=world_id, w=storage(world_id), cids=list(cids), incl=include_deprecated,
         prefixes=prefix_param(scope_prefixes), lim=limit,
         **_sensitive_name_params(), **exclude_node_params(world_id),
     )
@@ -971,22 +979,7 @@ def run_world_impact(session, term, world_id, scope_prefixes=None,
     return out
 
 
-def default_neo4j_uri() -> str:
-    """Neo4j 接続 URI。`NEO4J_URI` の明示が最優先、無ければ compose の公開ポート変数 `SHERPA_NEO4J_BOLT_PORT` に追随する。"""
-    uri = os.environ.get("NEO4J_URI")
-    if uri:
-        return uri
-    return f"bolt://localhost:{os.environ.get('SHERPA_NEO4J_BOLT_PORT') or '7687'}"
-
-
-def _env():
-    return dict(
-        uri=default_neo4j_uri(),
-        user=os.environ.get("NEO4J_USER", "neo4j"),
-        pw=os.environ.get("NEO4J_PASSWORD", "sherpa_dev"),
-    )
-
-
+from .neo4j_connection import _env, default_neo4j_uri  # noqa: F401
 from .world_neo4j_meta import (  # noqa: F401  グラフの作成時に刻んだメタの読み取り
     check_graph_counts,
     read_build_marks_sig,

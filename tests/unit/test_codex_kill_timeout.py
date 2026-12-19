@@ -36,7 +36,6 @@ TIMEOUT-1（2026-09-11）: 調査全体を経過時間だけで打ち切らな�
 from __future__ import annotations
 
 import os
-import stat
 import threading
 import time
 from pathlib import Path
@@ -47,6 +46,8 @@ os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 from sherpa import agents as A  # noqa: E402
 import pytest
+
+from _fake_bin import write_fake
 
 # RV LOW（2026-07-14 フェーズ7 1巡目）: 偽 codex の自然終了は join(timeout=20) より十分長くする。
 # 20秒＝join と同値だと、kill 経路が壊れた時に自然終了と競合して判定が揺れる（false-pass の温床）。
@@ -81,7 +82,7 @@ def _write_fake_codex(bin_dir: Path, sentinel_dir: Path, sleep_seconds: int = _S
     script = bin_dir / "codex"
     pid_file = sentinel_dir / "codex.pid"
     child_pid_file = sentinel_dir / "child.pid"
-    script.write_text(
+    write_fake(script,
         "#!/bin/bash\n"
         f'echo $$ > "{pid_file}"\n'
         f"sleep {sleep_seconds} &\n"
@@ -90,10 +91,7 @@ def _write_fake_codex(bin_dir: Path, sentinel_dir: Path, sleep_seconds: int = _S
         "\"command\":\"grep -r foo bar\",\"status\":\"completed\",\"exit_code\":0}}'\n"
         "echo '{\"type\":\"item.completed\",\"item\":{\"id\":\"1\",\"type\":\"agent_message\","
         "\"text\":\"処理を開始しました。\"}}'\n"
-        f"sleep {sleep_seconds}\n"
-    )
-    mode = script.stat().st_mode
-    script.chmod(mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+        f"sleep {sleep_seconds}\n")
 
 
 def _pid_alive(pid: int) -> bool:
@@ -313,17 +311,14 @@ def test_wall_clock_limit_kills_long_running_turn(tmp_path, monkeypatch):
 def _write_fake_codex_capture_stdin(bin_dir: Path, argv_log: Path, stdin_log: Path) -> None:
     """argv（repr）と標準入力の内容をそれぞれ別ファイルへ書き、即座に終了する偽 codex。"""
     script = bin_dir / "codex"
-    script.write_text(
+    write_fake(script,
         "#!/usr/bin/env python3\n"
         "import json, pathlib, sys\n"
         f"pathlib.Path(r'{argv_log}').write_text(repr(sys.argv[1:]), encoding='utf-8')\n"
         f"pathlib.Path(r'{stdin_log}').write_text(sys.stdin.read(), encoding='utf-8')\n"
         "print(json.dumps({'type': 'item.completed', 'item': {'id': '1', 'type': 'agent_message', "
         "'text': 'ok'}}))\n"
-        "sys.exit(0)\n"
-    )
-    mode = script.stat().st_mode
-    script.chmod(mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+        "sys.exit(0)\n")
 
 
 def test_prompt_delivered_via_stdin_not_argv(tmp_path, monkeypatch):

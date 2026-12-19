@@ -413,6 +413,9 @@ def _stage_es_publish(rs) -> None:
 
 def _stage_ocr_enqueue(rs) -> None:
     """窓の⑦ 公開した派生に対して OCR の作り直しを積む（ルートの版が変わっていれば先頭から）。"""
+    from ...publication import binding
+    if (binding.current(rs.world) or {}).get("status") == "building":
+        return
     drep = rs.drep
     if drep.get("error") or drep.get("ocr_routes_error"):
         return

@@ -65,7 +65,7 @@ const TAB_DIRTY = {
   models: () => mcCatalogChangedExcludingEmbed(),
   ingest: () => armsChanged() || legacyChanged() || vlmChanged() || ragLlmRenderChanged() || ocrSwitchChanged()
     || embedParallelChanged() || embedDimChanged() || embedTuningChanged() || nullPlanActive('ingest'),
-  extkeys: () => extKeysAllowedChanged() || extKeysQuotaChanged(),
+  extkeys: () => extKeysAllowedChanged() || keyLimitChanged() || extKeysQuotaChanged(),
 };
 function refreshTabDots() {
   TAB_KEYS.forEach((k) => {
@@ -96,7 +96,6 @@ function applyConfigChangedHighlights(view) {
   const cloud = view.cloud || {};
   const oe = (view.openai_endpoint || {}).configured || {};
   mark($('cloud-provider-radios'), (cloud.provider || 'openai') !== 'openai');
-  mark($('personal-keys-allowed'), !!cloud.personal_api_keys_allowed);
   mark($('web-search-allowed'), !!cloud.web_search_allowed);
   mark($('cloud-ollama-url'), !!(cloud.ollama_url && cloud.ollama_url !== 'http://localhost:11434'));
   mark($('cloud-ollama-allowlist'), !!(view.ollama_allowlist && (view.ollama_allowlist.configured || []).length));
@@ -190,3 +189,14 @@ document.addEventListener('sherpa-themechange', () => {
   load();
   loadExtKeys();   // 独立取得（GET /ext/v1/admin/keys は /admin/settings と別エンドポイント）
 })();
+
+if (document.documentElement.dataset.section === 'policies') {
+  const card=document.createElement('div');
+  card.className='card sec';
+  card.innerHTML='<div class="card-head"><span class="title">検索と接続先の許可</span></div><div class="body"></div>';
+  const body=card.lastElementChild;
+  const addresses=document.getElementById('cloud-ollama-allowlist').closest('label');
+  const hint=addresses.nextElementSibling;
+  body.append(document.getElementById('web-search-allowed').closest('label'),addresses,hint);
+  document.getElementById('workspace-card').before(card);
+}

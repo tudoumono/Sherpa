@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from . import answer_kinds, investigation_summary
+from . import answer_kinds, answer_sources, investigation_summary
 
 ANSWER_SCHEMA = 2
 COMPLETIONS = ("complete", "partial", "stopped", "failed")
@@ -153,11 +153,23 @@ INTERNAL_ANSWER_KEYS = ("citations",)  # 会話の持ち主だけの内部の欄
 
 
 def drop_internal_answer(m: dict) -> dict:
-    """読み手へ返すメッセージ（回答のイベント・履歴の応答）から回答の内部の欄を外す。外す欄が無ければ同じ物を返す。"""
+    """回答のイベントと履歴の応答に出典の分類を付けて内部の欄を外す。"""
     a = m.get("answer") if isinstance(m, dict) else None
-    if not isinstance(a, dict) or not any(k in a for k in INTERNAL_ANSWER_KEYS):
+    if not isinstance(a, dict):
         return m
-    return {**m, "answer": {k: v for k, v in a.items() if k not in INTERNAL_ANSWER_KEYS}}
+    rows = answer_sources.source_rows(a)
+    if not rows and not any(k in a for k in INTERNAL_ANSWER_KEYS):
+        return m
+    out = {k: v for k, v in a.items() if k not in INTERNAL_ANSWER_KEYS}
+    if rows:
+        out["source_rows"] = rows
+        cit = a.get("citations")
+        if isinstance(cit, dict):
+            if cit.get("docs_more") or cit.get("marks_more"):
+                out["source_rows_incomplete"] = True
+            if isinstance(cit.get("extra_sources"), list):
+                out["sources"] = [*(a.get("sources") or []), *cit["extra_sources"]]
+    return {**m, "answer": out}
 
 
 NEW_SHAPE_KEYS = ("referenced_docs", "referenced_docs_hidden", "referenced_docs_more", "impact_list", "found_docs",

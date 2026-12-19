@@ -343,7 +343,7 @@ _PERSONAL = {"cloud_provider": "openai", "personal_api_keys_allowed": True}
     ("codex", "openai", "azure", _KEYS_RAW, [], "ng"),
     ("ollama", "openai", "azure", {}, [], "skip"),   # 残存した codex 設定だけでは消費扱いにしない
     ("ollama", None, None, _KEYS_RAW, None, "ng"),   # rows 不明は fail-closed
-    ("openai", None, None, _PERSONAL, [{**_ROW_OLLAMA, "agent": "openai", "has_openai_key": True}], "ok"),
+    ("openai", None, None, _PERSONAL, [{**_ROW_OLLAMA, "agent": "openai", "has_openai_key": True}], "ng"),
     ("openai", None, None, {**_PERSONAL, "personal_api_keys_allowed": False},
      [{**_ROW_OLLAMA, "agent": "openai", "has_openai_key": True}], "ng"),
 ])
@@ -371,7 +371,7 @@ def test_central_auth_available_never_crashes_on_non_string(key, expected):
 @pytest.mark.parametrize("allowed,rows,expected", [
     (False, [{"has_openai_key": True}], 0),
     (True, None, 0),
-    (True, [{"has_openai_key": True}, {"has_openai_key": False}, {"has_openai_key": True}], 2),
+    (True, [{"has_openai_key": True}, {"has_openai_key": False}, {"has_openai_key": True}], 0),
 ])
 def test_personal_key_holder_count(allowed, rows, expected):
     assert consumption._personal_key_holder_count("openai", {"personal_api_keys_allowed": allowed}, rows) == expected
@@ -412,9 +412,9 @@ def test_consumed_llm_purposes(monkeypatch, agent, sys_s, expected):
 @pytest.mark.parametrize("sys_s,rows,expected", [
     ({"cloud_provider": "openai", "openai_api_key": _REAL}, [], True),
     ({"cloud_provider": "openai"}, [], False),
-    (_PERSONAL, [{"has_openai_key": False}, {"has_openai_key": True}], True),
+    (_PERSONAL, [{"has_openai_key": False}, {"has_openai_key": True}], False),
     ({**_PERSONAL, "personal_api_keys_allowed": False}, [{"has_openai_key": True}], False),
-    (_PERSONAL, None, True),   # rows 不明は消費している扱い
+    (_PERSONAL, None, False),
 ])
 def test_second_path_truthy(sys_s, rows, expected):
     assert consumption._second_path_truthy("openai", sys_s, rows) is expected
@@ -567,7 +567,7 @@ def test_cloud_probes_personal_key_unused_and_placeholder_never_send(monkeypatch
     _no_send(monkeypatch, calls)
     rows = [{"agent": "openai", "codex_model_provider": None, "search_helper": "", "has_openai_key": True}]
     res = _results(cloud_probe.check_cloud_llm_probes(_PERSONAL, rows, probe_cloud=True))
-    assert res["llm_openai"].status == "skip" and "個人キー" in res["llm_openai"].detail
+    assert res["llm_openai"].status == "skip" and "旧個人キー" in res["llm_openai"].detail
     # 中央キーも個人キーも実在しなければ送信前ガードで NG（送信しない）
     sys_s = {**_PERSONAL, "openai_api_key": "sk-REPLACE_ME"}
     rows = [{"agent": "codex", "codex_model_provider": "openai", "search_helper": "", "has_openai_key": False}]

@@ -11,7 +11,6 @@ import logging
 import os
 import pathlib
 import shutil
-import stat
 import subprocess
 import threading
 import time
@@ -21,6 +20,8 @@ import pytest
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 from sherpa import agents as A  # noqa: E402
 from sherpa.providers import base as BASE  # noqa: E402
+
+from _fake_bin import write_fake
 
 _ENV = {"lens": "qa", "headline": "h", "summary": {"total": 0}, "data": {}, "sources": []}
 
@@ -149,8 +150,7 @@ def _install_fake_codex(tmp_path, monkeypatch, script):
     bin_dir.mkdir()
     argv_log = tmp_path / "argv.log"
     exe = bin_dir / "codex"
-    exe.write_text(script.format(argv_log=str(argv_log)) if "{argv_log}" in script else script)
-    exe.chmod(exe.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    write_fake(exe, script.format(argv_log=str(argv_log)) if "{argv_log}" in script else script)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setenv("SHERPA_CODEX_OUTPUT_SCHEMA", "0")
     users_dir = tmp_path / "users"

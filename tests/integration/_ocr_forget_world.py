@@ -139,6 +139,8 @@ def ocr_world(monkeypatch, tmp_path):
             worlds.delete(W)
         except Exception:
             pass
+        from sherpa.publication import state
+        state.clear(W)
         store.delete_world_row(W)
         with db._connect() as c:
             for table in ("ocr_documents", "ocr_jobs", "ocr_result_cache", "ocr_refresh_runs"):

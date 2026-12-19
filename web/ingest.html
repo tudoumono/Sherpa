@@ -6,10 +6,35 @@
 <title>Slouch — 資料</title>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="publication.css">
 <script>document.documentElement.dataset.theme = localStorage.getItem('sherpa-theme') || 'light';</script>
 <script src="common.js"></script>
+<script>
+if (new URLSearchParams(location.search).get('embed') === '1') document.documentElement.classList.add('embedded');
+</script>
+<script src="nav-status.js"></script>
 <script src="nav.js"></script>
 <style>
+  .embedded sherpa-topbar,.embedded .topbar,.embedded .pagehead,.embedded #resolvecard{display:none}
+  .embedded .wrap{padding-top:0}
+  .embedded .folders{max-width:none}
+  .embedded .rowmain,.embedded .toolbar{flex-wrap:wrap}
+  .embedded #tab-status .grid{table-layout:fixed}
+  .embedded #tab-status .grid th{width:auto!important}
+  .embedded #tab-status .grid td,.embedded .ingest-failed li,#rel-dialog td{overflow-wrap:anywhere;white-space:normal}
+  .embedded #tab-status .fname{white-space:normal;overflow-wrap:anywhere}
+  .embedded #tab-status .rowact{display:flex;flex-wrap:wrap;gap:4px}
+  #file-pages,#file-options,#rule-actions,#rel-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;font-size:var(--text-small)}
+  #rel-dialog{width:min(1000px,92vw);color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)}
+  #rel-dialog::backdrop{background:rgba(0,0,0,.4)}
+  #rel-dialog .grid{table-layout:fixed}
+  #rel-dialog button,.embedded #rows button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .embedded #tab-rules .treehead,.embedded #tab-rules .trow{grid-template-columns:minmax(0,1fr) minmax(140px,230px)}
+  .embedded #tab-rules .treehead span:nth-child(2),.embedded #tab-rules .trow>.tset:nth-child(2){display:none}
+  .embedded #tab-rules .tasks,.embedded #tab-rules .rules-lead,.embedded #tab-rules [data-f="pri"],.embedded #tab-rules [data-f="exc"]{display:none}
+  #rule-actions[hidden],#tabbtn-overview[hidden]{display:none}
+  #rows .tset{display:grid;gap:4px;font-size:var(--text-small)}
+  #rows select,#file-options select,#build-list select{font:inherit;max-width:100%;padding:5px;border-radius:5px;background:var(--surface);color:var(--ink);border:1px solid var(--control-border)}
   /* セクション見出し（上=資料フォルダ／下=取り込み状況） */
   .section-title{font-size:var(--text-body);font-weight:700;color:var(--ink);margin:0}
   .section-head{display:flex;align-items:flex-end;gap:14px;margin:28px 0 12px}
@@ -102,12 +127,12 @@
   #tab-rules .acts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
   #tab-rules .banner{margin:8px 0;padding:8px 12px;border-radius:var(--radius-sm);background:var(--warn-bg);color:var(--warn);font-size:var(--text-label)}
   #tab-rules .banner[hidden]{display:none}
-  #tab-rules .rules-ovl{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50}
-  #tab-rules .rules-ovl[hidden]{display:none}
-  #tab-rules .dlg{background:var(--surface);color:var(--ink);border-radius:var(--radius);max-width:620px;width:92vw;max-height:80vh;display:flex;flex-direction:column;box-shadow:var(--shadow-lg)}
-  #tab-rules .dlg .dh{padding:14px 16px;font-weight:700;font-size:var(--text-section);border-bottom:1px solid var(--border)}
-  #tab-rules .dlg .db{padding:12px 16px;overflow:auto;font-size:var(--text-label)}
-  #tab-rules .dlg .df{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:10px;justify-content:flex-end}
+  #rules-ovl{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50}
+  #rules-ovl[hidden]{display:none}
+  #rules-ovl .dlg{background:var(--surface);color:var(--ink);border-radius:var(--radius);max-width:620px;width:92vw;max-height:80vh;display:flex;flex-direction:column;box-shadow:var(--shadow-lg)}
+  #rules-ovl .dlg .dh{padding:14px 16px;font-weight:700;font-size:var(--text-section);border-bottom:1px solid var(--border)}
+  #rules-ovl .dlg .db{padding:12px 16px;overflow:auto;font-size:var(--text-label)}
+  #rules-ovl .dlg .df{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:10px;justify-content:flex-end}
 </style>
 </head>
 <body>
@@ -139,17 +164,17 @@
       <div class="muted" style="font-size:var(--text-label);margin-bottom:8px">
         Windows のフォルダを指定すると、その中身をそのまま検索・分析できるようになります。
         <b>ファイルの追加・編集・削除は今までどおり Windows のエクスプローラーで</b>行ってください
-        （ここでフォルダを作ったりアップロードはしません。変更は「ファイルの状態を更新」か「今すぐ更新」で反映）。
+        （ここでフォルダを作ったりアップロードはしません。変更は「ファイル一覧を更新」か「資料を取り込む」で反映）。
         登録できるフォルダは<b>1つ</b>です。</div>
       <div class="formrow">
         <button class="btn-ghost" id="pickbtn">📁 フォルダを選ぶ…</button>
         <span class="field" style="flex:1;min-width:200px"><label>表示名（任意・画面での呼び名）</label>
           <input id="label" placeholder="未入力ならフォルダ名（例: 4期更改）"></span>
         <button class="btn-ghost" id="diffbtn" disabled>中身を確認</button>
-        <button class="btn-primary" id="regbtn" disabled>このフォルダを登録</button>
+        <button class="btn-primary" id="regbtn" disabled>登録して取り込みを開始</button>
       </div>
       <div class="muted" style="font-size:var(--text-small);margin-top:2px">
-        ※「中身を確認」は<b>登録せずに</b>何件取り込まれるかを見るだけです。表示名は画面での見た目だけで中身は変わりません。</div>
+        必要なディスク容量は推定値です。「中身を確認」は<b>登録せずに</b>何件取り込まれるかを見るだけです。表示名は画面での見た目だけで中身は変わりません。</div>
       <div class="chosen" id="chosen">選択中のフォルダ: <b>（未選択）</b></div>
       <div class="note" id="regmsg"></div>
       <div class="diskbox" id="regdisk" role="status" hidden></div>
@@ -166,7 +191,7 @@
       <div class="card-body">
       <div id="list"><div class="muted">読み込み中…</div></div>
       <div class="muted" style="font-size:var(--text-small);margin-top:8px">
-        ※「ファイルの状態を更新」はフォルダの中の増減を一覧に反映します。増えたファイルは AI が名前で見つけて開けますが、意味での検索と影響の分析は「今すぐ更新」の後です。「今すぐ更新」は変更があったファイルだけを取り込み直します。「削除」は Slouch の
+        ※「ファイル一覧を更新」はフォルダの中の増減を一覧に反映します。増えたファイルは AI が名前で見つけて開けますが、意味での検索と影響の分析は「資料を取り込む」の後です。「資料を取り込む」は変更分を取り込み、必要に応じて全体を作り直します。「登録解除」は Slouch の
         <b>検索用データと資料どうしの関係だけ</b>を消します。
         元の Windows フォルダ・ファイルは一切消えません。</div>
       <div class="note" id="listmsg"></div>
@@ -178,12 +203,16 @@
   </div>
 
   <div id="tabarea" hidden>
+  <div id="tab-overview" role="tabpanel" aria-labelledby="tabbtn-overview" hidden></div>
   <div class="tabs" role="tablist" aria-label="資料の画面の切り替え">
+    <button class="tab" role="tab" type="button" id="tabbtn-overview" aria-controls="tab-overview" data-tab="overview" hidden>概要・更新</button>
+    <button class="tab" role="tab" type="button" id="tabbtn-publication" aria-controls="tab-publication" aria-selected="false" data-tab="publication">検索データの公開</button>
     <button class="tab" role="tab" type="button" id="tabbtn-status" aria-controls="tab-status" aria-selected="true" data-tab="status">取り込み状況</button>
     <button class="tab" role="tab" type="button" id="tabbtn-rules" aria-controls="tab-rules" aria-selected="false" data-tab="rules">優先と除外<span class="dot" id="rules-dot" hidden aria-label="まだ保存していません">●</span></button>
     <button class="tab" role="tab" type="button" id="tabbtn-setup" aria-controls="tab-setup" aria-selected="false" data-tab="setup">設定と点検</button>
   </div>
 
+  <section class="publication" id="tab-publication" role="tabpanel" aria-labelledby="tabbtn-publication" hidden></section>
   <!-- ===== 取り込み状況（文書一覧・全文検索） ===== -->
   <div id="tab-status" role="tabpanel" aria-labelledby="tabbtn-status">
   <div class="section-head">
@@ -206,7 +235,7 @@
     <div class="ingestmain">
       <div class="toolbar">
         <span class="field" style="flex:1;max-width:320px"><span>🔎</span>
-          <input id="q" placeholder="資料名で検索" style="min-width:0;width:100%"></span>
+          <input id="q" placeholder="ファイル名・*.xlsx などで検索" maxlength="256" style="min-width:0;width:100%"></span>
         <span class="field"><label>種類</label><select id="type"><option value="">すべて</option></select></span>
         <span class="lbl">状態:</span>
         <button class="filterchip on" data-state="all" onclick="setState(this)">すべて</button>
@@ -217,6 +246,13 @@
         <span class="spacer"></span>
         <span class="lbl" id="count"></span>
       </div>
+      <div id="file-options">
+        <label><input type="checkbox" id="name-regex"> 正規表現</label>
+        <label><input type="checkbox" id="recursive"> 配下のファイルも表示</label>
+        <label>検索の扱い <select id="rule-filter"><option value="">すべて</option><option value="priority">優先</option><option value="exclude">除外</option><option value="none">標準</option></select></label>
+        <span id="name-error" class="danger" role="alert"></span>
+      </div>
+      <div id="rule-actions" hidden></div>
       <div class="card es-card">
         <div class="card-head"><span class="ico">🔎</span><div><div class="title">資料の本文を検索</div>
           <div class="sub" id="es-scope">現在の資料フォルダ全体</div></div></div>
@@ -234,7 +270,8 @@
           <tbody id="rows"></tbody>
         </table>
       </div>
-      <div class="note">✓ 使えます＝検索・影響分析の対象 ／ 一部使えます＝増えたばかりで、名前では見つかります（「今すぐ更新」の後に使えます） ／ ⏳ 処理中 ／ ⚠ 失敗＝理由を見て、元のファイルを直してから「今すぐ更新」を押してください。
+      <div id="file-pages"></div>
+      <div class="note">✓ 使えます＝検索・影響分析の対象 ／ 一部使えます＝増えたばかりで、名前では見つかります（「資料を取り込む」の後に使えます） ／ ⏳ 処理中 ／ ⚠ 失敗＝理由を見て、元のファイルを直してから「資料を取り込む」を押してください。
         1 件だけやり直すときは、資料フォルダの「詳細を表示」にある失敗の一覧から行います。
         <b>範囲</b>（フォルダの木）で絞れます（どの階層でも部分木を1範囲として検索）。共有資料は閲覧のみ。</div>
     </div>
@@ -256,8 +293,9 @@
         <div class="q">古い版や下書きを、回答に使わせたくない</div>
         <div class="a">利用者が何を選んでいても、検索に出しません。Windows のフォルダ・ファイルは消えません。いつでも「なし」に戻せます。</div></div></div>
     </div>
-    <div class="sub" style="margin-bottom:8px">「ビルドの定義」の列は検索の設定とは別です。ソースの組のフォルダ（src・source・sources・ソース・ソースコード）の下の Makefile・*.csproj などは、印を付けなくても読みます。違うときだけ印を付けます。次の「今すぐ更新」でグラフだけを作り直して効かせます。</div>
+    <div class="sub" style="margin-bottom:8px">「ビルドの定義」の列は検索の設定とは別です。ソースの組のフォルダ（src・source・sources・ソース・ソースコード）の下の Makefile・*.csproj などは、印を付けなくても読みます。違うときだけ印を付けます。次の「資料を取り込む」でグラフだけを作り直して効かせます。</div>
 
+    <div id="build-list"></div>
     <div class="layout">
       <div class="card" style="margin-bottom:0">
         <div class="card-head"><div><div class="title" id="world-title">資料フォルダ</div>
@@ -349,6 +387,15 @@
   </div>
 </div>
 
+<dialog id="rel-dialog" aria-label="関係を確認">
+  <div id="rel-controls">
+    <button class="btn-ghost" id="rel-back">戻る</button>
+    <button class="btn-ghost" id="rel-home">最初に戻る</button>
+    <input type="search" id="rel-search" placeholder="関係先を絞り込み">
+    <button class="btn-ghost" id="rel-close">閉じる</button>
+  </div>
+  <div id="rel-output"></div>
+</dialog>
 <!-- 詳細（管理） -->
 <div class="overlay" id="overlay">
   <div class="rv">
@@ -389,7 +436,14 @@
 <script src="ingest-tabs.js"></script>
 <script src="ingest-ocr.js"></script>
 <script src="ingest.js"></script>
+<script src="ingest-summary.js"></script>
+<script src="ingest-actions.js"></script>
+<script src="ingest-status-labels.js"></script>
+<script src="ingest-search.js"></script>
+<script src="ingest-relations.js"></script>
 <script src="ingest-status.js"></script>
+<script src="publication.js"></script>
+<script src="ingest-init.js"></script>
 <script src="ingest-check.js"></script>
 </body>
 </html>

@@ -1,0 +1,33 @@
+#ek-hook-options{padding:10px 12px;background:var(--surface-2);border-radius:8px;font-size:14px}
+#ek-hook-options summary{cursor:pointer}
+#ek-hook-options label{margin-top:10px}
+
+#key-features {border:1px solid var(--border);border-radius:8px;margin:14px 0;padding:10px 14px 14px}
+#key-features legend {font-size:14px;font-weight:600;padding:0 5px}
+#key-features>div {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#ek-issue-form #key-features label {flex-direction:row;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--ink);cursor:pointer}
+#key-features input[type=checkbox] {width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.key-grants {max-width:195px;white-space:normal}
+.key-grants span {display:inline-block;margin:2px 4px 2px 0;padding:2px 7px;background:var(--surface-2);border-radius:5px;font-size:13px;white-space:nowrap}
+#ek-issue-form #key-features label:has(:disabled) {color:var(--ink-3);cursor:not-allowed}
+#key-features label small {font-size:11px;line-height:1.35}
+#key-features label:has(:disabled) {display:grid;grid-template-columns:16px 1fr}
+#key-features label small {grid-column:2}
+#key-features input:disabled {flex-shrink:0}
+#ext-keys-list td:last-child {white-space:nowrap}
+#ext-keys-list .mini {margin:2px}
+
+#key-ceiling,.key-tools{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin:12px 0}
+#key-ceiling label{display:flex;align-items:center;gap:5px}
+#key-ceiling input{width:16px}
+.key-tools input,.key-tools select{font:inherit;background:var(--surface);color:var(--ink);padding:8px;border:1px solid var(--border);border-radius:6px}
+#key-results th button{color:inherit;font:inherit;background:none;border:0;padding:0;white-space:nowrap;cursor:pointer}
+#key-results td{max-width:210px;overflow-wrap:anywhere}
+#ek-reveal-webhook-secret{overflow-wrap:anywhere}
+#ek-overlay .modal-b{overflow:auto;max-height:68vh}
+.key-migration{max-width:min(32rem,90vw);overflow-wrap:anywhere;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:10px;padding:24px}
+.key-migration::backdrop{background:#0006}
+.key-migration p{white-space:pre-wrap}
+#migration-options{display:grid;gap:8px}
+#migration-options label{display:flex;align-items:center;gap:8px}
+#migration-options input,#migration-only{width:auto}

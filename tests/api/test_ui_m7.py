@@ -77,7 +77,7 @@ def test_ui_static_cache_control_no_cache():
     from fastapi.testclient import TestClient
     from sherpa.api import app
     c = TestClient(app)
-    for page in ("settings.html", "settings.js", "chat.js", "app.css", "fonts.css"):
+    for page in ("settings.html", "workspace.js", "chat.js", "app.css", "fonts.css"):
         r = c.get(f"/ui/{page}")
         assert r.status_code == 200 and r.headers.get("cache-control") == "no-cache", page
 

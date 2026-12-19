@@ -5,20 +5,30 @@
 from __future__ import annotations
 
 import csv
+import hmac
 import io
+import json
 import logging
 import re
+import secrets
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from sherpa import auth, store
-from sherpa.deps import _current_user, _require_admin, ensure_workspace
-from sherpa.deps import _validate_new_password
-from sherpa.schemas_admin_users import AdminUserCreateResponse, AdminUserImportResponse, AdminUserPatchResponse
 from sherpa.api_models import admin
+from sherpa.deps import _current_user, _require_admin, _validate_new_password, ensure_workspace
+from sherpa.schemas_admin_users import (
+    AdminUserApplied,
+    AdminUserCreateResponse,
+    AdminUserImportResponse,
+    AdminUserPatchResponse,
+    AdminUserPreview,
+)
+from sherpa.store import users as user_store
 
 _log = logging.getLogger("sherpa")
 
@@ -112,33 +122,26 @@ def admin_user_create(req: UserCreateReq, request: Request):
 _IMPORT_MAX_ROWS = 200
 _IMPORT_MAX_BYTES = 1024 * 1024
 _IMPORT_COLUMNS = ("uid", "display_name", "email", "role", "password")
+_PREVIEW_KEY = secrets.token_bytes(32)
 
 
-@router.post("/admin/users/import", tags=["管理者:ユーザー管理"], response_model=AdminUserImportResponse)
-def admin_users_import(request: Request, file: UploadFile = File(...)):
-    """CSV（uid,display_name,email,role,password）からユーザーを一括追加する（管理者のみ）。
-    ① 全行を検査し、誤りが 1 行でもあれば 1 人も追加せず 422 `{"errors": [{line, uid, reason}]}` を返す
-    ② 誤りが無ければ 1 トランザクションで全員を作成（全員 must_change_password=True）
-    ③ 監査は 1 人ずつ `user.created`（detail.created_via=csv_import）。パスワードの値は応答・ログ・監査に出さない。
-    """
-    actor = _current_user(request)
-    _require_admin(actor)
-    raw = file.file.read(_IMPORT_MAX_BYTES + 1)
+def _csv_rows(raw: bytes, review: bool):
     if len(raw) > _IMPORT_MAX_BYTES:
         raise HTTPException(422, "ファイルが大きすぎます（1 MiB まで）")
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise HTTPException(422, "文字コードは UTF-8 にしてください")
-    reader = csv.DictReader(io.StringIO(text), strict=True)
+    reader = csv.DictReader(io.StringIO(text, newline=""), strict=True)
     try:
         fieldnames = reader.fieldnames
     except csv.Error:
         raise HTTPException(422, "CSV の形式が正しくありません（引用符の閉じ忘れなど）")
-    # 見出しは 5 列ちょうど（重複・余分な列があると後ろの列の値が使われるため拒否する）
-    if sorted(fieldnames or []) != sorted(_IMPORT_COLUMNS):
-        return JSONResponse(status_code=422, content={"errors": [
-            {"line": 1, "uid": "", "reason": "見出しは " + ",".join(_IMPORT_COLUMNS) + " の 5 列にしてください（重複・余分な列は不可）"}]})
+    # 出力済み CSV の再照合時だけ password 列の省略可（重複・余分な列があると後ろの列の値が使われるため拒否する）
+    if sorted(fieldnames or []) != sorted(_IMPORT_COLUMNS) and not (review and fieldnames == list(_IMPORT_COLUMNS[:-1])):
+        reason = "見出しはテンプレートまたは出力 CSV と合わせてください" if review else (
+            "見出しは " + ",".join(_IMPORT_COLUMNS) + " の 5 列にしてください（重複・余分な列は不可）")
+        return JSONResponse(status_code=422, content={"errors": [{"line": 1, "uid": "", "reason": reason}]})
     rows = []
     try:
         for r in reader:
@@ -150,53 +153,106 @@ def admin_users_import(request: Request, file: UploadFile = File(...)):
     if not rows:
         raise HTTPException(422, "取り込む行がありません")
 
-    errors: list[dict] = []
-    seen: set[str] = set()
-    seen_email: set[str] = set()
-    todo: list[dict] = []
+    return rows
+
+
+def _csv_preview(rows, users, review=True):
+    existing = {u["uid"]: u for u in users}
+    owners = {u["email"]: u["uid"] for u in users if u["email"]}
+    seen, seen_email = set(), set()
+    preview = []
     for line, r in rows:
         uid = (r.get("uid") or "").strip()
-        email = (r.get("email") or "").strip() or None
         role = (r.get("role") or "").strip()
         password = r.get("password") or ""
-        reason = None
-        if r.get(None):
-            reason = "列の数が見出しと合いません"
-        elif not uid or not _UID_PATTERN.match(uid):
-            reason = "uid は英数字＋._- のみ（先頭は英数字）で入力してください"
+        old = existing.get(uid)
+        before = {k: old[k] for k in ("display_name", "email", "role", "status")} if old else None
+        changes = {}
+        for key in ("display_name", "email"):
+            value = r.get(key) or ""
+            if not old:
+                value = value.strip()
+            prior = (old or {}).get(key) or ""
+            if prior and value == "'" + prior and re.match(r"^\s*[=+@\-＝＋＠－]|^[\t\r\n]", prior):
+                value = prior
+            if not old or value != prior:
+                changes[key] = value or None
+        email = changes.get("email", (old or {}).get("email"))
+        error = None
+        if None in r or None in r.values():
+            error = "列の数が見出しと合いません"
+        elif not _UID_PATTERN.fullmatch(uid):
+            error = "uid は英数字＋._- のみ（先頭は英数字）で入力してください"
         elif uid in seen:
-            reason = "CSV の中で uid が重複しています"
-        elif store.get_user(uid) is not None:
-            reason = "このユーザーIDは既に存在します"
+            error = "CSV の中で uid が重複しています"
+        elif old and not review:
+            error = "このユーザーIDは既に存在します"
         elif email and email in seen_email:
-            reason = "CSV の中でメールアドレスが重複しています"
-        elif email and store.get_user_by_email(email) is not None:
-            reason = "このメールアドレスは既に使われています"
+            error = "CSV の中でメールアドレスが重複しています"
+        elif email and email in owners and owners[email] != uid:
+            error = "このメールアドレスは既に使われています"
         elif role not in ("user", "admin"):
-            reason = "role は user / admin のみ"
-        elif not password:
-            reason = "初期パスワードは必須です"
-        else:
-            reason = _validate_new_password(uid, "", password, password)
+            error = "role は user / admin のみ"
+        elif old and role != old["role"]:
+            error = "役割の変更はユーザーの編集画面で行ってください"
+        elif not old:
+            changes["role"] = role
+            error = _validate_new_password(uid, "", password, password) if password else "初期パスワードは必須です"
         seen.add(uid)
         if email:
             seen_email.add(email)
-        if reason:
-            errors.append({"line": line, "uid": uid, "reason": reason})
-            continue
-        todo.append({"uid": uid, "email": email,
-                     "display_name": (r.get("display_name") or "").strip() or None,
-                     "role": role, "password": password})
+        preview.append({"line": line, "uid": uid, "before": before, "changes": changes if not error else {},
+                        "ignored_password": bool(old and password), "error": error})
+    return preview
+
+
+def _revision(actor, raw, preview):
+    state = json.dumps([actor, preview], sort_keys=True).encode()
+    return hmac.digest(_PREVIEW_KEY, state + raw, "sha256").hex()
+
+
+def _selected_rows(actor, raw, preview, revision, selected):
+    chosen = set(selected or [])
+    if not chosen or not chosen <= {r["uid"] for r in preview if r["changes"] and not r["error"]}:
+        raise HTTPException(422, "反映対象を選び直してください")
+    if not hmac.compare_digest(revision.encode(), _revision(actor, raw, preview).encode()):
+        raise HTTPException(409, "登録内容または CSV が変わりました。差分を確認し直してください")
+    return chosen
+
+
+@router.post("/admin/users/import", tags=["管理者:ユーザー管理"],
+             response_model=AdminUserApplied | AdminUserImportResponse | AdminUserPreview)
+def admin_users_import(request: Request, file: Annotated[UploadFile, File()],
+                       mode: Annotated[str, Form()] = "create", revision: Annotated[str, Form()] = "",
+                       selected: Annotated[list[str] | None, Form()] = None):
+    """CSV を新規追加（create）、差分確認（preview）、または選択したユーザーを追加・更新（apply）する。"""
+    actor = _require_admin(_current_user(request))["uid"]
+    if mode not in ("create", "preview", "apply") or (mode == "create" and (revision or selected)):
+        raise HTTPException(422, "取り込み方法が不正です")
+    raw = file.file.read(_IMPORT_MAX_BYTES + 1)
+    rows = _csv_rows(raw, mode != "create")
+    if isinstance(rows, JSONResponse):
+        return rows
+    preview = _csv_preview(rows, store.list_users(), mode != "create")
+    if mode == "preview":
+        return {"rows": preview, "revision": _revision(actor, raw, preview)}
+    errors = [{"line": r["line"], "uid": r["uid"], "reason": r["error"]} for r in preview if r["error"]]
     if errors:
         return JSONResponse(status_code=422, content={"errors": errors})
-
-    for t in todo:
-        t["password_hash"] = auth.hash_password(t.pop("password"))
+    chosen = _selected_rows(actor, raw, preview, revision, selected) if mode == "apply" else set()
+    todo = []
+    for row, (_, src) in zip(preview, rows):
+        if row["before"] is None and (mode == "create" or row["uid"] in chosen):
+            todo.append({"uid": row["uid"], **row["changes"], "password_hash": auth.hash_password(src["password"])})
+    updates = [row for row in preview if row["before"] is not None and row["uid"] in chosen]
     try:
-        store.create_users_bulk(todo)
+        if updates:
+            user_store.apply_user_import(todo, updates, actor=actor, request_id=uuid.uuid4().hex)
+        else:
+            store.create_users_bulk(todo)
     except Exception as e:
         _log.warning("user csv import failed: %s", type(e).__name__)
-        raise HTTPException(409, "ユーザーの一括追加に失敗しました（1 人も追加されていません）。もう一度お試しください")
+        raise HTTPException(409, "登録内容の競合などにより反映できませんでした。変更はありません。差分を確認し直してください")
     audit_recorded = True
     for t in todo:
         try:
@@ -204,7 +260,7 @@ def admin_users_import(request: Request, file: UploadFile = File(...)):
         except Exception as ws_err:
             _log.warning("workspace provisioning failed for uid=%s: %s", t["uid"], ws_err)
         try:
-            store.audit(actor["uid"], "user.created", "user", f"user:{t['uid']}",
+            store.audit(actor, "user.created", "user", f"user:{t['uid']}",
                         detail={"password_set": True, "created_via": "csv_import"},
                         outcome="success", severity="critical",
                         after_state={"uid": t["uid"], "email": t["email"],
@@ -213,7 +269,10 @@ def admin_users_import(request: Request, file: UploadFile = File(...)):
         except Exception:
             _log.critical("audit write failed for user.created")
             audit_recorded = False
-    return {"created": len(todo), "uids": [t["uid"] for t in todo], "audit_recorded": audit_recorded}
+    result = {"created": len(todo), "uids": [t["uid"] for t in todo], "audit_recorded": audit_recorded}
+    if mode == "apply":
+        result["updated"] = len(updates)
+    return result
 
 
 @router.patch("/admin/users/{uid}", tags=["管理者:ユーザー管理"], response_model=AdminUserPatchResponse)

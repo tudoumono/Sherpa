@@ -591,6 +591,8 @@ def claim_queued_run(worker_id, app_version) -> ClaimedRun | None:
                     "  extraction_snapshot=COALESCE(extraction_snapshot, '{}'::jsonb) || jsonb_build_object('op', op) "
                     "WHERE id=%s RETURNING id, version, op, payload, created_by",
                     (worker_id, picked["id"])).fetchone()
+                from ..publication.storage import select_claim_registry
+                select_claim_registry(conn, run["version"])
                 claim_row(conn, run["version"], run["id"], run["op"],
                           doc=(run["payload"] or {}).get("rel", "") if run["op"] == "reconvert" else "")
     except BaseException:

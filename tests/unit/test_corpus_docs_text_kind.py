@@ -350,6 +350,8 @@ def test_layer_and_branch_agree_across_grep_and_es_index(monkeypatch, tmp_path):
     captured: dict = {}
 
     def fake_req(method, path, body=None, **kw):
+        if path.startswith("/_cat/indices/"):
+            return []
         if isinstance(path, str) and "_bulk" in path:
             captured["bulk"] = body
         return {}

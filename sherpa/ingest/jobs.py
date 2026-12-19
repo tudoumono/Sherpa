@@ -80,7 +80,8 @@ def _reconvert(wid: str, payload: dict, run_id: int) -> None:
     _audit_reconvert(uid, "world.reconvert_requested", wid, rel)
     outcome = "failure"
     try:
-        res = reconvert_one.reconvert(wid, rel, run_id=run_id)
+        from ..publication import updates
+        res = updates.run(wid, "reconvert", lambda: reconvert_one.reconvert(wid, rel, run_id=run_id))
         outcome = "failure" if res["status"] == "failed" else "success"
     finally:
         _audit_reconvert(uid, "world.reconverted", wid, rel, outcome=outcome)
@@ -161,4 +162,6 @@ def run_job(op: str | None, world: str, payload: dict | None, run_id: int) -> No
     fn = OPS.get(op or "")
     if fn is None:
         raise ValueError(f"未対応の取り込み操作です: {op}")
+    from ..publication import updates
+    updates.check(world, op)
     fn(world, payload or {}, run_id)

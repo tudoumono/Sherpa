@@ -9,6 +9,8 @@ import sys
 
 import pytest
 
+from _fake_bin import write_fake
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PY = sys.executable
 RV_PROMPT = ROOT / ".claude" / "skills" / "rv" / "scripts" / "rv_prompt.py"
@@ -109,8 +111,7 @@ def test_rv_codex_sh_does_not_leak_stale_last_txt_on_second_failure(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake_codex = bin_dir / "codex"
-    fake_codex.write_text(_FAKE_CODEX_TWO_RUN, encoding="utf-8")
-    fake_codex.chmod(0o755)
+    write_fake(fake_codex, _FAKE_CODEX_TWO_RUN)
 
     home = tmp_path / "home"
     home.mkdir()

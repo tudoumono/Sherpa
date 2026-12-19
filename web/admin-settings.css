@@ -1,0 +1,131 @@
+  .wrap2{max-width:none;margin:0}
+  #access-denied{display:none;text-align:center;padding:60px 20px;color:var(--ink-3)}
+  .sec{margin-top:18px}
+  .sec .body{padding:20px 24px}
+  .hint{font-size:var(--text-small);color:var(--ink-2);margin-top:4px}
+  .research-group{margin-top:28px;padding:20px;border:1px solid var(--border);
+    border-top:4px solid var(--ink-2);border-radius:var(--radius);background:var(--surface-2)}
+  .research-group + .research-group{margin-top:40px}
+  .research-group > h2{margin:0 0 20px;font-size:24px;font-weight:700;line-height:1.4;color:var(--ink)}
+  .research-group > .sec{margin-top:16px}
+  @media(max-width:640px){.research-group{padding:12px}.research-group > h2{font-size:21px}}
+  /* 取り込みアームのチェックボックス行 */
+  .armrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--border)}
+  .armrow:last-child{border-bottom:none}
+  .armrow input[type=checkbox],.armrow input[type=radio]{margin-top:3px;width:16px;height:16px;flex:none}
+  .armrow input:disabled{opacity:.5}
+  .arm-t{font-weight:600;font-size:var(--text-label);color:var(--ink)}
+  .arm-d{font-size:var(--text-small);color:var(--ink-3);margin-top:2px}
+  .armrow code{font-size:var(--text-caption);color:var(--ink-3)}
+  /* 旧形式変換バックエンド */
+  #legacy-block{margin-top:16px;border-top:1px solid var(--border);padding-top:14px}
+  #legacy-lo-missing{margin-top:8px}
+  /* 視覚読み取りの VLM 設定 */
+  #vlm-block{margin-top:16px;border-top:1px solid var(--border);padding-top:14px}
+  .vlm-field{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .vlm-field .vlm-l{font-size:var(--text-label);color:var(--ink);min-width:88px}
+  .vlm-field select,.vlm-field input[type=text],.vlm-field textarea{flex:1;max-width:360px;padding:6px 8px;
+    font-size:var(--text-label);font-family:inherit;border:1px solid var(--control-border);border-radius:var(--radius);
+    background:var(--surface);color:var(--ink)}
+  .vlm-cloud{display:flex;gap:10px;align-items:flex-start;padding:8px 0}
+  .vlm-cloud input[type=checkbox]{margin-top:3px;width:16px;height:16px;flex:none}
+  #vlm-key-missing{margin-top:8px}
+  .sec-actions{display:flex;gap:9px;align-items:center;margin-top:12px}
+  /* AIプロバイダ（クラウド）カード */
+  .testrow{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+  .cloud-provider-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0}
+  .cloud-provider-row input[type=radio]{margin-top:3px;width:16px;height:16px;flex:none}
+  /* ヘッダ・保存バーの実寸を除いた残り高さを、ナビとパネルへ割り当てる。 */
+  .admin-layout{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  .admin-layout > sherpa-topbar{flex:none}
+  .admin-layout > .wrap{width:100%;max-width:1440px;flex:1;min-height:0;padding:24px 28px 16px}
+  #main-content{height:100%;min-height:0;display:flex;flex-direction:column}
+  .pagehead{flex:none;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-bottom:24px}
+  .pagehead > div:first-child{flex:1;min-width:260px}
+  .pagehead .sub{margin-top:6px;max-width:56rem}
+  .pagehead .spacer{display:none}
+  .wrap2.frm{flex:1;min-height:0;display:grid;grid-template-columns:14rem minmax(0,1fr);gap:24px;padding:0}
+  .admin-panels{min-height:0;min-width:0;display:flex;flex-direction:column}
+  .action-bar{flex:none;display:flex;justify-content:center;padding:12px 28px;
+    border-top:1px solid var(--border);background:var(--surface)}
+  .action-bar-inner{max-width:1384px;width:100%;display:flex;gap:10px 20px;align-items:center;flex-wrap:wrap}
+  .save-scope{font-size:var(--text-small);color:var(--ink-2)}
+  #msg{margin:0;font-size:var(--text-small)}
+  #unsaved-note{font-size:var(--text-small);font-weight:600;color:var(--accent-ink)}
+  #save-bar:has(#unsaved-note:not([hidden])) #msg:not(:has(.danger,.loading-inline)){display:none}
+  #save{flex:none}
+  .tres{font-size:var(--text-small)} .ok{color:var(--ok)} .danger{color:var(--danger)} .muted{color:var(--ink-3)}
+  /* 使えるモデル（model_catalog）: 用途×プロバイダの1枚表 */
+  .mc-table{width:100%;border-collapse:collapse;font-size:var(--text-label);margin-top:8px}
+  .mc-table th,.mc-table td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle}
+  .mc-table th{color:var(--ink-3);font-weight:600;font-size:var(--text-small)}
+  .mc-table td.mc-na{color:var(--ink-3)}
+  .mc-table select.mc-default{max-width:200px;padding:5px 7px;font-size:var(--text-small);border:1px solid var(--control-border);
+    border-radius:var(--radius);background:var(--surface);color:var(--ink)}
+  .mc-table td.mc-changed select.mc-default{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+  #mc-modal-textarea{width:100%;min-height:160px}
+  .modal-close{background:none;border:none;font-size:var(--text-body);color:var(--ink-3);cursor:pointer;padding:2px 6px;border-radius:6px}
+  .modal-close:hover{background:var(--surface-2)}
+  /* 外部連携（API キー）カード */
+  .ek-table{width:100%;border-collapse:collapse;font-size:var(--text-label);margin-top:8px}
+  .ek-table th,.ek-table td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle}
+  .ek-table th{color:var(--ink-3);font-weight:600;font-size:var(--text-small)}
+  .ek-table td.ek-muted{color:var(--ink-3)}
+  .ek-badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:var(--text-caption)}
+  .ek-badge.ek-active{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+  .ek-badge.ek-revoked,.ek-badge.ek-expired{background:color-mix(in srgb,var(--ink-3) 16%,transparent);color:var(--ink-3)}
+  .mini.ek-danger{color:var(--danger);border-color:var(--danger)}
+  #ek-issue-form label{font-size:var(--text-small);color:var(--ink-3);display:flex;flex-direction:column;gap:3px;margin-bottom:10px}
+  #ek-issue-form input,#ek-issue-form textarea{padding:6px 8px;font-size:var(--text-label);font-family:inherit;
+    border:1px solid var(--control-border);border-radius:var(--radius);background:var(--surface);color:var(--ink)}
+  #ek-reveal-key{font-size:var(--text-label);word-break:break-all;padding:10px;border:1px solid var(--border);
+    border-radius:var(--radius);background:var(--surface-2);margin:10px 0}
+  .tabs{display:flex;flex-direction:column;gap:2px;overflow:auto;padding:0 8px 8px 0;
+    border-right:1px solid var(--border)}
+  .tab-group-title{padding:4px 12px;font-size:var(--text-small);font-weight:600;color:var(--ink-2)}
+  .tab-group-operations{margin-top:8px;border-top:1px solid var(--border);padding-top:8px}
+  .tab-btn{position:relative;flex:none;min-height:32px;padding:5px 12px;border:1px solid transparent;
+    border-radius:var(--radius-sm);background:transparent;font-size:var(--text-label);line-height:1.5;
+    font-weight:500;color:var(--ink-2);cursor:pointer;text-align:left;overflow-wrap:anywhere}
+  .tab-btn:hover{background:var(--surface-2);color:var(--ink)}
+  .tab-btn[aria-selected="true"]{color:var(--accent-ink);background:var(--accent-weak);font-weight:600;
+    border-color:var(--accent)}
+  .tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent-ink);
+    margin-left:6px;vertical-align:middle}
+  .tab-dot[hidden]{display:none}
+  .tabpanel:not([hidden]){flex:1;min-height:0;overflow:auto;padding:0 8px 20px 0;scrollbar-gutter:stable}
+  .tabpanel > .sec:first-child{margin-top:0}
+  .tabpanel-embed:not([hidden]){display:flex;overflow:hidden;padding:0;scrollbar-gutter:auto}
+  .embed-frame{flex:1;display:block;width:100%;height:100%;min-height:0;border:1px solid var(--border);
+    border-radius:var(--radius);background:var(--surface)}
+  @media(max-width:900px){
+    .admin-layout > .wrap{padding:16px 16px 12px}
+    .wrap2.frm{grid-template-columns:11rem minmax(0,1fr);gap:16px}
+    .pagehead{margin-bottom:16px}
+    .action-bar{padding:12px 16px}
+    .vlm-field{flex-wrap:wrap}
+    .vlm-field .vlm-l{width:100%}
+    .vlm-field select,.vlm-field input,.vlm-field textarea{min-width:0;max-width:100%;width:100%}
+  }
+  @media(max-width:600px){
+    .wrap2.frm{grid-template-columns:9rem minmax(0,1fr);gap:12px}
+    .tab-btn{padding:8px}
+  }
+  /* 拡大表示で縦方向が足りない場合はページをスクロールさせ、操作領域の高さを保つ。 */
+  @media(max-height:400px){
+    .admin-layout{height:auto;min-height:100dvh;overflow:auto}
+    .admin-layout > .wrap{flex:none}
+    #main-content{height:auto}
+    .wrap2.frm{flex:none;height:24rem}
+  }
+  /* 高度な設定は「詳細」折りたたみへ（タブあたり1箇所まで）。 */
+  details.adv{margin-top:16px;border-top:1px solid var(--border);padding-top:12px}
+  details.adv > summary{cursor:pointer;font-size:var(--text-small);font-weight:600;color:var(--ink-2);
+    list-style:none}
+  details.adv > summary::-webkit-details-marker{display:none}
+  details.adv > summary::before{content:'▸ ';color:var(--ink-3)}
+  details.adv[open] > summary::before{content:'▾ '}
+  details.adv > *:not(summary){margin-top:10px}
+  /* 既定から変えた項目だけ強調する（差分表示）。未変更は薄いまま。 */
+  .cfg-changed{border-color:var(--accent) !important;
+    background:color-mix(in srgb,var(--accent) 8%,var(--surface))}

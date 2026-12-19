@@ -26,6 +26,7 @@ class Slot:
     order: list | None
     recorded: bool
     layout: bool
+    parents: list = field(default_factory=list)
 
 
 @dataclass

@@ -16,6 +16,7 @@ import pytest
 from _world_setup import driver
 
 from sherpa import store, worlds
+from sherpa.publication import state, updates
 
 W1 = "test_multi_world_a"
 W2 = "test_multi_world_b"
@@ -62,7 +63,7 @@ def test_second_world_rejected_and_swap_after_delete():
         assert {d["name"] for d in store.list_documents(W1)} == {"サブシステムA/03_開発/01_ソース/FOOPROG.cbl"}
 
         # 削除すれば別フォルダへ入れ替えできる
-        worlds.delete(W1)
+        updates.run(W1, "delete", lambda: worlds.delete(W1))
         assert W1 not in set(worlds.list_worlds()) and _names(drv, W1) == []
         rb = worlds.register(W2, str(pathlib.Path(b).resolve()))
         assert rb["status"] in ("auto_published", "auto_published_with_flags")
@@ -78,6 +79,7 @@ def test_second_world_rejected_and_swap_after_delete():
         for w in (W1, W2):
             try:
                 worlds.delete(w)
+                state.clear(w)
             except Exception:
                 pass
         shutil.rmtree(a, ignore_errors=True)

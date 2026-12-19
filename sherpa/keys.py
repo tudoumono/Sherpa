@@ -1,8 +1,7 @@
 """クラウド AI プロバイダのキー／接続先の解決。
 
 運用ポリシーと資格情報は system_settings（DB・中央）が唯一の真実源。env は初回起動時のシード（`sherpa.api._seed_settings_from_env`）
-にのみ使い、本モジュールは env を読まない。個人キーは `personal_api_keys_allowed`（既定 false）が真で本人の保存キーがある
-ときだけ優先。クラウド側の選択肢は openai（Azure OpenAI を含む）だけで、Ollama は対象外（常時併用・`resolve_ollama_url`）。
+にのみ使い、本モジュールは env を読まない。旧個人キーは使用しない。クラウド側の選択肢は openai（Azure OpenAI を含む）だけで、Ollama は対象外（常時併用・`resolve_ollama_url`）。
 閉じたプロバイダ（gemini/bedrock）が `cloud_provider` に残っていても例外にせず「未選択」として扱う（`retired_cloud_provider`）。
 設計: docs/design/settings.md「プロバイダ＋接続先」
 """
@@ -97,9 +96,18 @@ def cloud_provider_explicitly_selected(system_settings: dict | None = None) -> b
 
 
 def personal_keys_allowed(system_settings: dict | None = None) -> bool:
-    """個人 API キーの利用を管理者が許可しているか（既定 false）。"""
-    s = system_settings if system_settings is not None else _system_settings()
-    return bool(s.get("personal_api_keys_allowed") or False)
+    """旧 API の互換表示。旧許可値が残っていても個人キーは無効。"""
+    return False
+
+
+def legacy_key_blocked(user_settings: dict | None, system_settings: dict) -> bool:
+    """旧個人キーの利用者を自動で別の資格情報や送信先に切り替えない。"""
+    user = user_settings or {}
+    return bool(system_settings.get("personal_api_keys_allowed") and
+                (user.get("legacy_openai_key") or user.get("openai_api_key")))
+
+
+LEGACY_KEY_MESSAGE = "個人の OpenAI API キーは廃止されました。接続先の移行について管理者に確認してください。"
 
 
 KEY_TARGET_FIELD = "openai_api_key_target"
@@ -142,9 +150,8 @@ def personal_key_target() -> str | None:
 
 
 def personal_keys_usable(system_settings: dict | None = None) -> bool:
-    """個人キーを今の接続先へ送ってよいか（個人キーの利用の許可があり、今の接続先が個人キーの向け先と同じ）。実行時と診断が共有する唯一の判定。"""
-    s = system_settings if system_settings is not None else _system_settings()
-    return personal_keys_allowed(s) and key_usable_for(personal_key_target(), s)
+    """診断用。個人キーを送信できる接続先はない。"""
+    return False
 
 
 def key_usable_for(bound_target: str | None, target_settings: dict) -> bool:
@@ -168,9 +175,7 @@ def resolve_api_key(provider: str, user_settings: dict | None,
                     system_settings: dict | None = None, *, strict: bool = False) -> str | None:
     """provider（openai）の実行時キーを解決する（env は読まない）。
 
-    順序: (1) `provider` が選択中のクラウドプロバイダでなければ常に None。(2) `personal_api_keys_allowed` が真で本人の保存キーが
-    あり、今の接続先が本家ならそれ。(3) それ以外は中央（system_settings）の同名キー（キーを向けた接続先が今の接続先と同じときだけ）。
-    (4) どちらも無ければ None（別プロバイダへ倒れない）。
+    旧個人キーを利用していた場合は送信を止める。中央キーは登録した接続先だけに使う。
     `strict` は `selected_cloud_provider(strict=...)` へ転送する（実際に送信する経路は `strict=True`）。
     `system_settings` は呼び出し側が読み済みのスナップショットを共有するための引数（省略時は自分で読む）。
     """
@@ -184,11 +189,10 @@ def resolve_api_key(provider: str, user_settings: dict | None,
     if retired_cloud_provider(sys_s) is not None:
         # 廃止済みプロバイダの保存値は送信に使える鍵を返さない（管理者が選び直すまで送信できない）
         return None
-    us = user_settings or {}
-    if personal_keys_usable(sys_s):
-        personal = us.get(field)
-        if personal:
-            return personal
+    if legacy_key_blocked(user_settings, sys_s):
+        if strict:
+            raise InvalidCloudProviderConfigError(LEGACY_KEY_MESSAGE)
+        return None
     central = sys_s.get(field)
     if central and key_usable_for(central_key_target(sys_s), sys_s):
         return central

@@ -42,15 +42,19 @@ def keys_set():
     from sherpa import store
     before = store.get_system_settings()
     prev = {k: before.get(k) for k in ("openai_api_key", "personal_api_keys_allowed")}
-    prev_user = store.get_settings("admin").get("openai_api_key")
+    store.update_settings("admin")
+    with store._connect() as c:
+        prev_user = c.execute("SELECT openai_api_key FROM user_settings WHERE user_id='admin'").fetchone()["openai_api_key"]
     user_key, central_key = f"fake-user-key-{uuid.uuid4().hex}", f"fake-central-key-{uuid.uuid4().hex}"
     store.set_system_settings("admin", {"personal_api_keys_allowed": True, "openai_api_key": central_key},
                               secret_keys=frozenset({"openai_api_key"}))
-    store.update_settings("admin", openai_api_key=user_key)
+    with store._connect() as c:
+        c.execute("UPDATE user_settings SET openai_api_key=%s WHERE user_id='admin'", (user_key,))
     try:
         yield user_key, central_key
     finally:
-        store.update_settings("admin", openai_api_key=prev_user or "")
+        with store._connect() as c:
+            c.execute("UPDATE user_settings SET openai_api_key=%s WHERE user_id='admin'", (prev_user,))
         store.set_system_settings("admin", prev, secret_keys=frozenset({"openai_api_key"}))
 
 
@@ -103,7 +107,7 @@ def test_turn_with_keys_reaches_brain_with_reread_keys(monkeypatch, keys_set):
     _wait_turn_done(r.json()["turn_id"])
     assert len(brains) == 1
     settings, sys_settings = brains[0]
-    assert settings["openai_api_key"] == user_key
+    assert settings["legacy_openai_key"] is True and user_key not in settings.values()
     assert sys_settings["openai_api_key"] == central_key
 
 

@@ -12,12 +12,16 @@ _HEADER_SCAN_LINES = 5
 _HEADER_MAX_CHARS = 500
 
 
+def is_change_list(rel: str) -> bool:
+    name = PurePosixPath(rel).name
+    return "変更一覧" in name and PurePosixPath(name).suffix.lower() in LIST_SUFFIXES
+
+
 def read_change_lists(rels, read_text):
     """変更一覧の候補（名前に「変更一覧」を含む csv・tsv・md・txt）を読む。(読めた一覧, 見出しが読めない一覧のパス, 読めなかったパス)。"""
     lists, unparsed, unreadable = [], [], []
     for rel in rels:
-        name = rel.rsplit("/", 1)[-1]
-        if "変更一覧" not in name or PurePosixPath(name).suffix.lower() not in LIST_SUFFIXES:
+        if not is_change_list(rel):
             continue
         text = read_text(rel)
         if text is None:

@@ -6,6 +6,6 @@
 from __future__ import annotations
 
 # ルートの登録（import の副作用）。順序はルート表と OpenAPI の並びを決める
-from . import base, status_routes, announcements, settings_view, settings_check, settings, probes, ext_keys  # noqa: F401,I001
+from . import base, status_routes, announcements, settings_view, settings_check, settings, probes, ext_keys, ext_key_changes, ai_registry  # noqa: F401,I001
 
-__all__ = ["announcements", "base", "ext_keys", "probes", "settings", "settings_check", "settings_view", "status_routes"]
+__all__ = ["announcements", "base", "ext_key_changes", "ext_keys", "probes", "settings", "settings_check", "settings_view", "status_routes"]

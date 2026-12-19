@@ -96,6 +96,11 @@ def _persist_turn_crash(conversation_id: int, message: str, uid: str, world: str
                 store.set_message_personal(user_msg_id)
             answer_shape.seal(env)
             headline = env["headline"]
+        if user_msg_id is not None:
+            env["user_message_id"] = user_msg_id
+            if record is None:
+                record = {"extras": {"ledger": "none"}}
+                env.setdefault("investigation", {})["recorded"] = True
         saved_assistant = store.add_message(conversation_id, "assistant", headline, lens=crash_lens,
                                             route=env.get("route"), trace=trace,
                                             answer=env, personal=user_msg_personal)
@@ -121,7 +126,7 @@ def _persist_turn_crash(conversation_id: int, message: str, uid: str, world: str
 def _turn_run_fn(message: str, world: str, uid: str,
                  scope_paths, personal: bool, layer: str = "both",
                  lens: str | None = None, web_search: bool = False, doc_focus: bool = False,
-                 depth_profile: str = "standard", tools: dict | None = None,
+                 depth_profile: str = "standard", tools: dict | None = None, reasoning: str | None = None,
                  tools_explicit: list | None = None,
                  tools_availability: dict | None = None,
                  provider=None, settings: dict | None = None, sys_settings: dict | None = None):
@@ -148,7 +153,7 @@ def _turn_run_fn(message: str, world: str, uid: str,
                                               users_dir=str(_USERS_DIR), stop_event=stop_event,
                                               on_user_saved=_on_user_saved, web_search=web_search,
                                               doc_focus=doc_focus,
-                                              depth_profile=depth_profile, tools=tools,
+                                              depth_profile=depth_profile, tools=tools, reasoning=reasoning,
                                               tools_explicit=tools_explicit,
                                               tools_availability=tools_availability,
                                               provider=provider, settings=settings, sys_settings=sys_settings,
@@ -179,7 +184,7 @@ def _without_keys(snapshot: dict | None) -> dict | None:
 def turn_request(message: str, world: str, uid: str,
                  scope_paths, personal: bool, *, layer: str = "both",
                  lens: str | None = None, web_search: bool = False, doc_focus: bool = False,
-                 depth_profile: str = "standard", tools: dict | None = None,
+                 depth_profile: str = "standard", tools: dict | None = None, reasoning: str | None = None,
                  tools_explicit: list | None = None, tools_availability: dict | None = None,
                  settings: dict | None = None, sys_settings: dict | None = None) -> dict:
     """受付の引数から依頼の中身を作る（JSON にして戻した辞書）。頭脳は入れず、設定の写しから鍵の欄を抜く。
@@ -192,6 +197,8 @@ def turn_request(message: str, world: str, uid: str,
                "web_search": web_search, "doc_focus": doc_focus, "depth_profile": depth_profile,
                "tools": tools, "tools_explicit": tools_explicit, "tools_availability": tools_availability,
                "settings": _without_keys(settings), "sys_settings": _without_keys(sys_settings)}
+    if reasoning is not None:
+        request["reasoning"] = reasoning
     return json.loads(json.dumps(request, ensure_ascii=False, allow_nan=False))
 
 
@@ -202,16 +209,33 @@ def run_fn_factory_from_request(request: dict):
     """
     def make_run(conversation_id: int):
         settings, sys_settings = request["settings"], request["sys_settings"]
-        if settings is not None or sys_settings is not None:
-            user_keys, system_keys = store.get_key_settings(request["uid"], _KEY_SETTING_FIELDS)
+        if settings and settings.get("method_id"):
+            from sherpa import chat_methods
+            settings, sys_settings = chat_methods.for_worker(
+                request["uid"], settings["method_id"], not (request["scope_all"] or request["scope_paths"]))
+        elif settings is not None or sys_settings is not None:
+            endpoint_fields = {"openai_endpoint_kind", "openai_base_url", "openai_auth_header"}
+            user_keys, system_keys = store.get_key_settings(
+                request["uid"], _KEY_SETTING_FIELDS | endpoint_fields | {keys.KEY_TARGET_FIELD, "ai_registry", "codex_image_input"})
+            if sys_settings is not None and system_keys.get("openai_api_key"):
+                target = keys.central_key_target(system_keys)
+                if not keys.key_usable_for(target, sys_settings):
+                    raise keys.InvalidCloudProviderConfigError("AI の接続先が変わりました。質問を送り直してください。")
+                system_keys[keys.KEY_TARGET_FIELD] = target
+            for field in endpoint_fields:
+                system_keys.pop(field, None)
             settings = None if settings is None else {**settings, **user_keys}
             sys_settings = None if sys_settings is None else {**sys_settings, **system_keys}
+            if (sys_settings or {}).get("ai_registry"):
+                from sherpa import chat_methods
+                chat_methods.check_queued_default(request["uid"], sys_settings, settings,
+                                                  not (request["scope_all"] or request["scope_paths"]))
         return _turn_run_fn(request["message"], request["world"], request["uid"],
                             scope_sel.from_wire(request["scope_paths"], request["scope_all"]),
                             request["personal"], layer=request["layer"],
                             lens=request["lens"], web_search=request["web_search"],
                             doc_focus=request["doc_focus"], depth_profile=request["depth_profile"],
-                            tools=request["tools"], tools_explicit=request["tools_explicit"],
+                            reasoning=request.get("reasoning"), tools=request["tools"], tools_explicit=request["tools_explicit"],
                             tools_availability=request["tools_availability"],
                             provider=None, settings=settings, sys_settings=sys_settings)(conversation_id)
     return make_run

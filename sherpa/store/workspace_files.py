@@ -9,21 +9,21 @@ from .db import _connect, _ensure
 
 def record_workspace_file(uid: str, rel_path: str, original_path: str,
                           size_bytes: int, sha256: str,
-                          expires_at=None) -> dict:
+                          expires_at=None, *, origin: str | None = None) -> dict:
     """個人 workspace ファイルを台帳に登録する（同一 rel_path は上書き）。`expires_at` は tz-aware の datetime または None（無期限）。"""
     _ensure()
     with _connect() as c:
         return c.execute(
             "INSERT INTO personal_workspace_files "
-            "  (user_id, rel_path, original_path, size_bytes, sha256, status, expires_at) "
-            "VALUES (%s,%s,%s,%s,%s,'uploaded',%s) "
+            "  (user_id, rel_path, original_path, size_bytes, sha256, status, expires_at, origin) "
+            "VALUES (%s,%s,%s,%s,%s,'uploaded',%s,%s) "
             "ON CONFLICT (user_id, rel_path) DO UPDATE SET "
             "  original_path=EXCLUDED.original_path, size_bytes=EXCLUDED.size_bytes, "
             "  sha256=EXCLUDED.sha256, status='uploaded', created_at=now(), "
-            "  expires_at=EXCLUDED.expires_at, deleted_at=NULL "
+            "  expires_at=EXCLUDED.expires_at, origin=EXCLUDED.origin, deleted_at=NULL "
             "RETURNING id, user_id, rel_path, original_path, size_bytes, sha256, "
             "  status, created_at, expires_at",
-            (uid, rel_path, original_path, size_bytes, sha256, expires_at),
+            (uid, rel_path, original_path, size_bytes, sha256, expires_at, origin),
         ).fetchone()
 
 
@@ -32,7 +32,7 @@ def list_workspace_files(uid: str) -> list:
     _ensure()
     with _connect() as c:
         return c.execute(
-            "SELECT id, rel_path, original_path, size_bytes, sha256, status, created_at, expires_at "
+            "SELECT id, rel_path, origin, original_path, size_bytes, sha256, status, created_at, expires_at "
             "FROM personal_workspace_files "
             "WHERE user_id=%s AND status='uploaded' AND deleted_at IS NULL "
             "  AND (expires_at IS NULL OR expires_at > now()) "

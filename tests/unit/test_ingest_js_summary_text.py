@@ -1,4 +1,4 @@
-"""`web/ingest.js` の `summaryText`（取り込み状況の要約行）を実ファイルから抽出して node で
+"""`web/ingest-summary.js` の `summaryText`（取り込み状況の要約行）を実ファイルから抽出して node で
 直接実行し固定する（`tests/unit/test_ingest_js_reason_text.py` と同じ「node 不在なら skip」流儀・
 DOM/`Sherpa` 名前空間には依存しない純粋関数のため `esc` だけ最小スタブを与える）。
 """
@@ -14,7 +14,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-INGEST_JS = ROOT / "web" / "ingest.js"
+INGEST_JS = ROOT / "web" / "ingest-summary.js"
 
 _BASE_S = {
     "indexed": 5, "office_md": 0, "skipped_office": 0, "office_failed": 0,

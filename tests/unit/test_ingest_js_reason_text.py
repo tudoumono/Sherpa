@@ -1,4 +1,4 @@
-"""`web/ingest-status.js` の `reasonText`/`officeBlockedReasonText`（内部コード→平文写像）の振る舞いを
+"""`web/ingest-status-labels.js` の `reasonText`/`officeBlockedReasonText`（内部コード→平文写像）の振る舞いを
 実ファイルから抽出して node で直接実行し固定する（専門用語ゼロ・例外クラス名を出さない契約）。
 
 この2関数は DOM/`Sherpa` 名前空間に依存しない純粋関数のため、ファイル全体を評価せず
@@ -18,7 +18,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-INGEST_JS = ROOT / "web" / "ingest-status.js"
+INGEST_JS = ROOT / "web" / "ingest-status-labels.js"
 
 
 def _extract_reason_functions() -> str:

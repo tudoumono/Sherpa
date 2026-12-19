@@ -299,7 +299,7 @@ def test_reopening_conversation_while_waiting_keeps_sent_scope(page, web_base_ur
         page.goto(f"{web_base_url}/chat.html?conv=101")
     _wait_until(lambda: len(subscribed) >= 2, page=page, message="開き直した後の再購読が届かなかった")
     expect(page.locator("#scopelabel")).to_have_text("02_設計・03_開発")
-    expect(page.locator("#inquiry-chip-label")).to_contain_text("02_設計・03_開発")
+    expect(page.locator("#inquiry-sum")).to_contain_text("02_設計・03_開発")
     page.locator("#scopebtn").click()
     for p in sent:
         expect(page.locator(f"#scopepanel [data-scope='{p}']")).to_have_class(re.compile(r"\bon\b"))

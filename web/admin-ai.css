@@ -1,0 +1,37 @@
+.admin-ai {display:grid; gap:16px; font-size:14px; color:#23344a; min-width:0}
+.admin-ai section {padding:20px; border:1px solid #dbe3ea; border-radius:12px; background:#fff; min-width:0}
+.admin-ai h3 {margin:0 0 14px; font-size:16px}
+.admin-ai p,.admin-ai small {color:#596b80; font-size:13px; font-weight:400}
+.admin-ai details {display:inline; margin-left:8px; font-size:13px}
+.admin-ai summary {display:inline-block; cursor:pointer; border-radius:50%; border:1px solid #a4b6c6; width:20px; text-align:center}
+.admin-ai label:not(.ai-check) {display:block; margin:8px 0}
+.admin-ai input:not([type=checkbox]),.admin-ai select,.admin-ai textarea {display:block; box-sizing:border-box; width:min(100%,480px); padding:8px 10px; margin-top:5px; border:1px solid #c7d4e0; border-radius:6px; font:inherit; color:inherit; background:white}
+.admin-ai textarea {width:100%; resize:vertical}
+.admin-ai button {padding:8px 12px; border:1px solid #c2d1df; border-radius:7px; font:inherit; background:#fff; color:#26435a; cursor:pointer}
+.admin-ai .ai-save {background:#155b65; color:white; border-color:#155b65}
+.admin-ai button:hover {filter:brightness(.94)}
+.admin-ai .ai-bar,.admin-ai .ai-row {display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 0; overflow-wrap:anywhere}
+.admin-ai .ai-row + .ai-row {border-top:1px solid #e1e8ee}
+.admin-ai .ai-row > :first-child {flex:1 1 205px; min-width:0}
+.admin-ai .ai-row span {flex:1 1 180px}
+.admin-ai .ai-row b,.admin-ai [role=status] {color:#155b65}
+.admin-ai output:not(:empty) {flex-basis:100%; white-space:pre-wrap; color:#394f69}
+.admin-ai [role=status]:empty,.admin-ai output:empty {display:none}
+.admin-ai[aria-busy] {cursor:progress}
+.admin-ai[aria-busy] button {pointer-events:none; opacity:.65}
+.admin-ai .ai-method {margin:0; max-width:100%}
+.admin-ai .ai-method summary {width:auto; border:0; color:#155b65; text-decoration:underline}
+.admin-ai .ai-method[open] {flex-basis:100%}
+.admin-ai .ai-matrix {overflow:auto}
+.admin-ai .ai-matrix table {width:100%; border-collapse:collapse; text-align:left}
+.admin-ai .ai-matrix th,.admin-ai .ai-matrix td {padding:12px 10px; border-bottom:1px solid #e1e8ee; overflow-wrap:anywhere}
+.admin-ai .ai-matrix th,.admin-ai .ai-matrix td:nth-child(n+3) {white-space:nowrap}
+.admin-ai .ai-matrix small {display:block; margin-top:4px}
+.admin-ai .ai-matrix .chosen {background:#edf8f5}
+.admin-ai .ai-matrix input[type=radio] {width:17px; height:17px; accent-color:#155b65}
+.admin-ai button:disabled {cursor:default; opacity:.55}
+.admin-ai .ai-swap {width:min(560px,80vw); border:0; border-radius:12px; padding:22px; color:inherit}
+.admin-ai .ai-swap::backdrop {background:#142c425c}
+.admin-ai .ai-swap select {width:100%}
+.admin-ai .ai-swap p {white-space:pre-line; overflow-wrap:anywhere; line-height:1.7}
+.admin-ai .ai-swap .ai-bar {justify-content:flex-end}

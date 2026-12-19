@@ -118,7 +118,7 @@ class _RunState:
         if drep is not None:
             # office_md 段の要約（失敗した run でも、derive まで進んでいれば失敗ファイル一覧を残す）
             snap["office_md"] = summaries._office_md_stage_summary(drep)
-            snap["failed_files"] = failed_list._failed_files_summary(drep)
+            snap["failed_files"] = failed_list._failed_files_summary(drep, self.manifest)
             snap["partial_extraction_suspected"] = summaries._partial_extraction_summary(drep)
         if es_summary is not None:
             snap["es"] = es_summary
@@ -191,7 +191,7 @@ class _RunState:
                                           "flags": list(self.flags), "degraded": True,
                                           "stage": "pg_replace", "error": e.__class__.__name__,
                                           "office_md": summaries._office_md_stage_summary(drep),
-                                          "failed_files": failed_list._failed_files_summary(drep),
+                                          "failed_files": failed_list._failed_files_summary(drep, self.manifest),
                                           "partial_extraction_suspected":
                                               summaries._partial_extraction_summary(drep),
                                           "neo4j": {"nodes": n, "edges": m,

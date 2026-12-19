@@ -10,7 +10,7 @@
 
     python3 scripts/bench/prepare_self_corpus.py \\
         --repo . --commit 9a539bb1 --design-fix-commit 64ca61cc \\
-        --out /Users/sanomsf/work/sherpa-eval/datasets/sherpa-self-20261016
+        --out $HOME/work/sherpa-eval/datasets/sherpa-self-20261016
 
 出力（`--out` の下。リポジトリには入れない・既存の出力があれば止まる）:
 

@@ -34,18 +34,6 @@
    "sql",
    "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
    [
-    "personal_api_keys_allowed",
-    {
-     "$json": true
-    },
-    "system",
-    "credential_seed_version"
-   ]
-  ],
-  [
-   "sql",
-   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
-   [
     "web_search_allowed",
     {
      "$json": true
@@ -97,7 +85,6 @@
     null,
     {
      "$json": {
-      "personal_api_keys_allowed": true,
       "web_search_allowed": true,
       "credential_seed_version": 1
      }
@@ -109,7 +96,7 @@
    "sql",
    "UPDATE audit_log SET entry_hash=%s WHERE id=%s",
    [
-    "f6acde1279c938131e98883f8034599e3a178266ea80dfa4ddb3eaf8596ac2b8",
+    "c366bdc4ccd39b1dffcce0b2dd7bd315009ef270ddd08ebd3695c58889918fe6",
     41
    ]
   ],
@@ -118,7 +105,7 @@
    "INSERT INTO audit_chain_head (singleton, last_id, last_hash, cnt, chain_start_id) VALUES (TRUE,%s,%s,%s,%s) ON CONFLICT (singleton) DO UPDATE SET last_id=EXCLUDED.last_id, last_hash=EXCLUDED.last_hash, cnt=EXCLUDED.cnt, chain_start_id=COALESCE(audit_chain_head.chain_start_id, EXCLUDED.chain_start_id)",
    [
     41,
-    "f6acde1279c938131e98883f8034599e3a178266ea80dfa4ddb3eaf8596ac2b8",
+    "c366bdc4ccd39b1dffcce0b2dd7bd315009ef270ddd08ebd3695c58889918fe6",
     1,
     41
    ]
@@ -134,7 +121,7 @@
  "logs": [
   [
    "INFO",
-   "起動時シード: env から system_settings へ取り込みました（personal_api_keys_allowed, web_search_allowed）"
+   "起動時シード: env から system_settings へ取り込みました（web_search_allowed）"
   ]
  ],
  "state": {

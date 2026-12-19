@@ -38,17 +38,20 @@ class Periods:
         return self.placement.rel_path(rel)
 
 
-def _make_slots(tree: FolderTree, recorded: set, layout: dict) -> dict:
+def _make_slots(tree: FolderTree, recorded: set, layout: dict, placement: Placement) -> dict:
     out = {}
     for path in recorded | set(layout):
-        kids = tree.children(path)
-        out[path] = Slot(path, path.split("/")[0] if path else None, kids, ordering(kids), path in recorded, path in layout)
+        kids = [n for n in tree.children(path) if f"{path}/{n}" not in placement.boundaries
+                and f"{path}/{n}" not in placement.skipped]
+        if not kids:
+            continue
+        out[path] = Slot(path, placement.project(path), kids, ordering(kids), path in recorded, path in layout)
     return out
 
 
 def _by_pj(tree: FolderTree, placement: Placement, slots: dict, lists: list, period_files: dict) -> dict:
     out = {}
-    for pj in tree.children(""):
+    for pj in sorted(set(tree.children("")) | placement.boundaries):
         mine = sorted((s for s in slots.values() if s.path and s.pj == pj), key=lambda s: s.path)
         outer = [s for s in mine if not placement.outer_of(s.path)]
         info = PjPeriods(pj, slots=outer)
@@ -62,16 +65,17 @@ def _by_pj(tree: FolderTree, placement: Placement, slots: dict, lists: list, per
     return out
 
 
-def read_periods(rels: Iterable[str], read_text: ReadText) -> Periods:
+def read_periods(rels: Iterable[str], read_text: ReadText, *, boundaries=(), skip=()) -> Periods:
     """① フォルダの木を作る ② 変更一覧を読み、期の名前を集める ③ 期の置き場を決める ④ 一覧を期のフォルダ・PJ・適用範囲に当てる
     ⑤ PJ ごとに置き場・親の期・隣どうしの比べ方を整理する。read_text は読めなければ None を返す。"""
     tree = FolderTree(rels)
     lists, unparsed, unreadable = read_change_lists(tree.files, read_text)
     names = {n for cl in lists for n in (cl.period, cl.basis)}
     recorded = recorded_containers(tree, names)
-    layout = layout_containers(tree, recorded)
-    slots = _make_slots(tree, recorded, layout)
-    placement = Placement(slots)
+    roots = frozenset(boundaries) & tree.dirs
+    layout = layout_containers(tree, recorded, roots)
+    placement = Placement(recorded | set(layout), roots, frozenset(skip))
+    slots = _make_slots(tree, recorded, layout, placement)
     lists, ignored = keep_matching(lists, placement)
     for cl in lists:
         p, i = placement.period_of(cl.path)
@@ -79,5 +83,6 @@ def read_periods(rels: Iterable[str], read_text: ReadText) -> Periods:
         cl.pj = slot.pj if slot else None
     assign_scopes(lists, placement)
     period_files, outside = placement.split_files(tree.files)
-    return Periods(tree, placement, list(tree.children("")), slots, _by_pj(tree, placement, slots, lists, period_files),
+    by_pj = _by_pj(tree, placement, slots, lists, period_files)
+    return Periods(tree, placement, list(by_pj), slots, by_pj,
                    lists, ignored, unparsed, unreadable, names, period_files, outside)

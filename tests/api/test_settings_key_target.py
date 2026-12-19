@@ -92,6 +92,16 @@ def test_put_changed_target_with_new_key_uses_new_key_there(admin):
     assert llm.openai_url("models", system_settings=sysset) == "https://other.example.com/v1/models"
 
 
+def test_queued_turn_rejects_new_key_for_changed_target(admin, admin_uid):
+    from sherpa import chat_run, keys, scope_sel
+    assert _put(admin, {"openai_api_key": _OLD_KEY}).status_code == 200
+    queued = chat_run.turn_request("質問", "v1", admin_uid, scope_sel.ALL, False,
+                                   settings={}, sys_settings=store.get_system_settings())
+    assert _put(admin, {**_OTHER, "openai_api_key": _NEW_KEY}).status_code == 200
+    with pytest.raises(keys.InvalidCloudProviderConfigError, match="接続先"):
+        chat_run.run_fn_factory_from_request(queued)(1)
+
+
 def test_put_other_fields_or_clearing_key_with_target_change_is_allowed(admin):
     from sherpa import keys
     assert _put(admin, {"openai_api_key": _OLD_KEY}).status_code == 200
@@ -391,7 +401,7 @@ def test_put_key_on_invalid_saved_endpoint_is_rejected(admin, admin_uid, endpoin
 
 @pytest.mark.parametrize("endpoint", _INVALID_SAVED_ENDPOINTS, ids=_INVALID_IDS)
 def test_saved_key_on_invalid_saved_endpoint_is_not_sent(admin, monkeypatch, endpoint):
-    """印の無いキーが保存済みで接続先が不正な保存値なら、キーを返さず、個人設定の接続テストは「接続先の設定が不正」を出して送らない。"""
+    """印の無いキーが保存済みで接続先が不正な保存値なら、キーを返さず、管理画面の接続テストは入力エラーを出して送らない。"""
     from sherpa import keys
     from sherpa.ingest import graph_extract
     for k, v in {"openai_api_key": _OLD_KEY, **endpoint}.items():
@@ -401,9 +411,8 @@ def test_saved_key_on_invalid_saved_endpoint_is_not_sent(admin, monkeypatch, end
     assert keys.resolve_api_key("openai", None, system_settings=sysset) is None
     probes = []
     monkeypatch.setattr(graph_extract, "_probe", lambda cfg, timeout=None: (probes.append(cfg["key"]), (True, "ok"))[1])
-    r = admin.post("/settings/test", json={"provider": "openai"})
-    assert r.status_code == 200, r.text
-    assert r.json()["ok"] is False and "接続先の設定が不正" in r.json()["detail"]
+    r = admin.post("/admin/settings/openai-endpoint-test", json={"provider": "openai"})
+    assert r.status_code == 422, r.text
     assert probes == []
 
 
@@ -459,16 +468,13 @@ def test_env_key_whose_explicit_endpoint_item_is_cancelled_is_not_seeded(admin, 
 def test_settings_test_codex_on_azure_without_url_reports_invalid_endpoint(admin, monkeypatch):
     """種別 azure・URL なし・中央キーあり・サンドボックス有効の Codex の接続テストは、キー未設定でなく接続先の不正を出して送らない。"""
     from sherpa.ingest import graph_extract
-    from test_openai_endpoint_settings import _stub_codex_cli
-    _stub_codex_cli(monkeypatch)
     for k, v in {"openai_api_key": _OLD_KEY, "openai_endpoint_kind": "azure"}.items():
         _insert_raw_setting(k, v)
     store._invalidate_system_settings_cache()
     probes = []
     monkeypatch.setattr(graph_extract, "_probe", lambda cfg, timeout=None: (probes.append(cfg["key"]), (True, "ok"))[1])
-    r = admin.post("/settings/test", json={"provider": "codex"})
-    assert r.status_code == 200, r.text
-    assert r.json()["ok"] is False and "接続先の設定が不正" in r.json()["detail"], r.json()
+    r = admin.post("/admin/settings/openai-endpoint-test", json={"provider": "codex"})
+    assert r.status_code == 422, r.text
     assert probes == []
 
 
@@ -553,7 +559,7 @@ def test_probe_save_and_resolve_refuse_unsendable_saved_endpoint(admin, admin_ui
     assert _last_settings_audit(admin_uid)["reason"] == "key_target_undetermined"
 
 
-# ===== 接続先の判定（keys.openai_key_target）を個人設定の接続テスト・Codex・保存でもそろえる =====
+# ===== 接続先の判定（keys.openai_key_target）を管理画面の接続テスト・Codex・保存でもそろえる =====
 
 _UNSENDABLE_OR_INCOMPLETE = [*_UNSENDABLE_SAVED_ENDPOINTS, {"openai_endpoint_kind": "azure"}]
 _UNSENDABLE_OR_INCOMPLETE_IDS = [*_UNSENDABLE_IDS, "azure-no-url"]
@@ -561,33 +567,29 @@ _UNSENDABLE_OR_INCOMPLETE_IDS = [*_UNSENDABLE_IDS, "azure-no-url"]
 
 @pytest.mark.parametrize("endpoint", _UNSENDABLE_OR_INCOMPLETE, ids=_UNSENDABLE_OR_INCOMPLETE_IDS)
 def test_settings_test_openai_with_typed_key_does_not_probe_invalid_saved_endpoint(admin, monkeypatch, endpoint):
-    """保存済みの接続先が不正なら、個人設定の接続テストは入力中のキーを縮退先へ送らず「接続先の設定が不正」を返す。"""
+    """保存済みの接続先が不正なら、管理画面の接続テストは入力中のキーを縮退先へ送らず入力エラーを返す。"""
     from sherpa.ingest import graph_extract
     for k, v in endpoint.items():
         _insert_raw_setting(k, v)
     store._invalidate_system_settings_cache()
     probes = []
     monkeypatch.setattr(graph_extract, "_probe", lambda cfg, timeout=None: (probes.append(cfg["key"]), (True, "ok"))[1])
-    r = admin.post("/settings/test", json={"provider": "openai", "openai_api_key": _NEW_KEY})
-    assert r.status_code == 200, r.text
-    assert r.json()["ok"] is False and "接続先の設定が不正" in r.json()["detail"], r.json()
+    r = admin.post("/admin/settings/openai-endpoint-test", json={"provider": "openai"})
+    assert r.status_code == 422, r.text
     assert probes == []
 
 
 @pytest.mark.parametrize("endpoint", _UNSENDABLE_SAVED_ENDPOINTS, ids=_UNSENDABLE_IDS)
 def test_settings_test_codex_on_invalid_endpoint_inferred_as_default_reports_invalid(admin, monkeypatch, endpoint):
-    """種別が本家に倒れる不正な接続先でも、Codex の接続テストは本家として login status を見ず「接続先の設定が不正」を返す。"""
+    """種別が本家に倒れる不正な接続先でも、Codex の接続テストは本家として login status を見ず入力エラーを返す。"""
     from sherpa.ingest import graph_extract
-    from test_openai_endpoint_settings import _stub_codex_cli
-    _stub_codex_cli(monkeypatch)
     for k, v in endpoint.items():
         _insert_raw_setting(k, v)
     store._invalidate_system_settings_cache()
     probes = []
     monkeypatch.setattr(graph_extract, "_probe", lambda cfg, timeout=None: (probes.append(cfg["key"]), (True, "ok"))[1])
-    r = admin.post("/settings/test", json={"provider": "codex", "openai_api_key": _NEW_KEY})
-    assert r.status_code == 200, r.text
-    assert r.json()["ok"] is False and "接続先の設定が不正" in r.json()["detail"], r.json()
+    r = admin.post("/admin/settings/openai-endpoint-test", json={"provider": "codex"})
+    assert r.status_code == 422, r.text
     assert probes == []
 
 
@@ -626,7 +628,7 @@ def test_put_endpoint_change_to_invalid_target_without_central_key_is_rejected(a
     ({"openai_endpoint_kind": "openai", "openai_base_url": "/"}, {"openai_base_url": None}),
 ], ids=["default", "azure", "custom", "unset-kind-on-custom-url", "clear-leftover-url-on-default"])
 def test_put_and_probe_valid_endpoint_without_central_key_still_pass(admin, monkeypatch, saved, change):
-    """正しい接続先（本家・Azure・custom・種別の明示の解除）の保存と、個人設定の接続テストは今までどおり通る。"""
+    """正しい接続先（本家・Azure・custom・種別の明示の解除）の保存と、管理画面の接続テストは今までどおり通る。"""
     from sherpa import keys
     from sherpa.ingest import graph_extract
     for k, v in saved.items():
@@ -638,6 +640,8 @@ def test_put_and_probe_valid_endpoint_without_central_key_still_pass(admin, monk
     assert keys.openai_key_target(store.get_system_settings()) is not None
     probes = []
     monkeypatch.setattr(graph_extract, "_probe", lambda cfg, timeout=None: (probes.append(cfg["key"]), (True, "ok"))[1])
-    probe = admin.post("/settings/test", json={"provider": "openai", "openai_api_key": _NEW_KEY})
+    rejected = admin.put("/settings", json={"openai_api_key": _NEW_KEY})
+    assert rejected.status_code == 422 and probes == []
+    probe = admin.post("/admin/settings/openai-endpoint-test", json={"provider": "openai", "openai_api_key": _NEW_KEY})
     assert probe.status_code == 200, probe.text
     assert probe.json()["ok"] is True and probes == [_NEW_KEY], probe.json()

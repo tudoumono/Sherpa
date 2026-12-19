@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import threading
 import time
 import uuid
@@ -24,6 +23,8 @@ from psycopg.types.json import Json
 
 from sherpa.api import app
 from sherpa.store.db import _connect
+
+from _fake_bin import write_fake
 
 V = TEST_WORLD_ID
 QUESTION = "税計算の仕様を教えて"
@@ -79,9 +80,8 @@ class FakeCodex:
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()
         exe = bin_dir / "codex"
-        exe.write_text(_FAKE_CODEX.replace("__SIG__", str(self.sig))
+        write_fake(exe, _FAKE_CODEX.replace("__SIG__", str(self.sig))
                        .replace("__THREAD__", THREAD_ID).replace("__ANSWER__", ANSWER))
-        exe.chmod(exe.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
         monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
         monkeypatch.setenv("SHERPA_CODEX_OUTPUT_SCHEMA", "0")
 

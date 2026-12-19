@@ -80,10 +80,12 @@ def _build_world(tmp_path, world):
 
 
 @pytest.fixture
-def env(monkeypatch, tmp_path):
+def env(monkeypatch, tmp_path, request):
     use_offline_rows(monkeypatch)
     monkeypatch.setattr("sherpa.store.get_system_settings", lambda **kw: {})
     world = f"esc{uuid.uuid4().hex[:10]}"
+    from sherpa.publication import state
+    request.addfinalizer(lambda: state.clear(world))
     wd, dmd = _build_world(tmp_path, world)
     monkeypatch.setattr(worlds, "world_dir", lambda w: wd)
     monkeypatch.setattr(worlds, "derived_md_dir", lambda w: dmd)

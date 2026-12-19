@@ -217,7 +217,11 @@ def get_turn(turn_id: str) -> dict | None:
     """ターン 1 件（購読・停止の権限の確かめに使う欄）。無ければ None。"""
     _ensure_table()
     with _connect() as c:
-        return c.execute(f"SELECT {_TURN_COLS} FROM chat_turn_runs WHERE turn_id=%s", (turn_id,)).fetchone()
+        return c.execute(f"SELECT {_TURN_COLS} FROM chat_turn_runs WHERE turn_id=%s "
+                         "AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.id=conversation_ref "
+                         "AND c.origin='publication' AND NOT EXISTS (SELECT 1 FROM users u "
+                         "WHERE u.uid=c.user_id AND u.role='admin' AND u.status='active'))",
+                         (turn_id,)).fetchone()
 
 
 def list_unfinished(user_id: str | None) -> list[dict]:
@@ -227,6 +231,7 @@ def list_unfinished(user_id: str | None) -> list[dict]:
         return c.execute(
             f"SELECT {_TURN_COLS} FROM chat_turn_runs "
             f"WHERE {UNFINISHED_SQL} AND conversation_ref IS NOT NULL AND (%s::text IS NULL OR user_id=%s) "
+            "AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.id=conversation_ref AND c.origin='publication') "
             "ORDER BY started_at, turn_id", (user_id, user_id)).fetchall()
 
 

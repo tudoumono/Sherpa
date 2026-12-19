@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .. import build_marks, json_io, worlds
 from ..store.replace_rows import ReplaceRow
-from . import build_link, graph, resolve_settings, world_neo4j, world_neo4j_mention
+from . import build_link, folder_corrections, graph, resolve_settings, world_neo4j, world_neo4j_mention
 
 _log = logging.getLogger("sherpa.ingest.convert")
 
@@ -132,8 +132,12 @@ def reflect(world: str, docs: list, *, row: ReplaceRow) -> tuple[int, int]:
     reason = check(world, active)
     if reason is not None:
         raise IndexUnusable(reason)
-    nodes, edges = graph.doc_mentions(worlds.world_dir(world), world, [(rp, rel) for rel, rp in docs],
+    from .graph import project_boundaries
+    settings = resolve_settings.load(world)
+    with project_boundaries(settings.get("corrections", {}).get("boundaries", ())):
+        nodes, edges = graph.doc_mentions(worlds.world_dir(world), world, [(rp, rel) for rel, rp in docs],
                                             lambda top: load_top(world, active, top))
+    edges = folder_corrections.keep_edges(edges, settings)
     try:
         return world_neo4j_mention.swap_doc_mentions(world, active, [rel for rel, _rp in docs], nodes, edges, row=row)
     except world_neo4j_mention.MentionGraphStale as e:

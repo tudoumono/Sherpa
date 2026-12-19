@@ -180,6 +180,15 @@ def test_list_and_revoke_api_keys_owner_scoped():
         assert revoked["id"] == mine["id"]
 
 
+def _disable_user_keys(value):
+    from sherpa.store import key_policy
+    with store._connect() as conn:
+        allowed = key_policy.policy(conn).get(key_policy.PERMISSIONS) or []
+    plan = key_policy.preview(False, allowed)
+    store.apply_system_settings_and_revoke_if_disabled(
+        "admin", {"user_api_keys_allowed": value}, impact_token=plan["impact_token"])
+
+
 def test_turning_off_purges_only_owned_active_keys():
     """トグル OFF 時の一括失効は owner_uid 非 NULL の未失効キーだけが対象（admin 発行は対象外）。"""
     _try_init()
@@ -189,7 +198,7 @@ def test_turning_off_purges_only_owned_active_keys():
         self_issued = _ins(sfx, "pg", uid, owner_uid=uid)
         admin_key = _ins(sfx, "pg2")
 
-        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": False})
+        _disable_user_keys(False)
 
         assert _listed(self_issued["id"])["revoked_at"] is not None
         assert _listed(admin_key["id"])["revoked_at"] is None
@@ -204,9 +213,9 @@ def test_turning_off_again_with_nothing_to_purge_writes_no_audit_row():
     with _user_keys_allowed():
         _ins(sfx, "pg3", uid, owner_uid=uid)
         before = purged()
-        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": False})
+        _disable_user_keys(False)
         assert purged() == before + 1
-        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": False})
+        _disable_user_keys(False)
         assert purged() == before + 1
 
 
@@ -333,7 +342,7 @@ def test_apply_system_settings_and_revoke_if_disabled_is_atomic_and_covers_expli
         key_false = _ins(sfx, "atmf", uid_false, owner_uid=uid_false)
         key_null = _ins(sfx, "atmn", uid_null, owner_uid=uid_null)
 
-        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": False})
+        _disable_user_keys(False)
         assert _listed(key_false["id"])["revoked_at"] is not None
 
         store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": True})
@@ -342,7 +351,7 @@ def test_apply_system_settings_and_revoke_if_disabled_is_atomic_and_covers_expli
         # 明示 null（未設定＝実効 false）も一括失効の対象。ON であることは insert の成功で確認する
         # （get_system_settings は unit conftest で固定 dict に差し替わっている）。
         key_null_2 = _ins(sfx, "atmn2", uid_null, owner_uid=uid_null)
-        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": None})
+        _disable_user_keys(None)
         with pytest.raises(store.UserApiKeysDisallowedError):
             _ins(sfx, "atmn3", uid_null, owner_uid=uid_null)
         assert _listed(key_null["id"])["revoked_at"] is not None
@@ -364,8 +373,7 @@ def test_apply_system_settings_and_revoke_if_disabled_rolls_back_on_audit_failur
 
         monkeypatch.setattr(store, "_audit_insert", _boom)
         with pytest.raises(RuntimeError):
-            store.apply_system_settings_and_revoke_if_disabled(
-                "admin", {"user_api_keys_allowed": False})
+            _disable_user_keys(False)
         monkeypatch.undo()
 
         # 設定は OFF になっておらず（次の insert が成功する）、キーも失効していない。
@@ -375,7 +383,7 @@ def test_apply_system_settings_and_revoke_if_disabled_rolls_back_on_audit_failur
             "監査失敗時は一括失効もロールバックされるはず")
         assert key["id"]
     finally:
-        store.apply_system_settings_and_revoke_if_disabled("admin", {"user_api_keys_allowed": None})
+        _disable_user_keys(None)
 
 
 # ===== 日次クォータ =====
@@ -540,7 +548,10 @@ def test_admin_settings_update_forces_lock_conflict_with_user_key_lock(updates):
                           f"（全サンプル: {samples}）")
         assert holder_pid["pid"] in matching[0][1]
     finally:
-        store.apply_system_settings_and_revoke_if_disabled("admin", {k: None for k in updates})
+        if "user_api_keys_allowed" in updates:
+            _disable_user_keys(None)
+        else:
+            store.apply_system_settings_and_revoke_if_disabled("admin", {k: None for k in updates})
 
 
 # ===== client_op_id =====

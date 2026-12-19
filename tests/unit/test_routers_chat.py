@@ -178,3 +178,18 @@ def test_prepare_agentic_snapshot_for_personal_only_stops_web_search_and_skips_a
     provider, settings, sys_settings, tools_availability = RC._prepare_agentic_snapshot("u1", True, True)
 
     assert settings["codex_web_search"] is False and tools_availability is None
+
+
+def test_per_question_reasoning_survives_worker_request_and_overrides_quick():
+    from types import SimpleNamespace
+
+    from sherpa.providers.codex import codex_cli
+
+    req = RC.ChatReq(message="質問", reasoning="high", depth_profile="quick")
+    wire = RC.chat_run.turn_request(req.message, "w", "u", RC.scope_sel.ALL, False,
+                                    depth_profile=req.depth_profile, reasoning=req.reasoning)
+    ctx = SimpleNamespace(scope_meta=wire)
+    state = SimpleNamespace(_plain=False)
+    provider = SimpleNamespace(_reason="medium", _system_settings={})
+    codex_cli.resolve_reasoning(provider, ctx, state, {"lens": "investigate"})
+    assert state._reason == "high"

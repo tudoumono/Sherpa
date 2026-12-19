@@ -1,5 +1,5 @@
 // 全ページ共通の上部ナビ（タブ）＝再利用コンポーネント。各ページは <sherpa-topbar></sherpa-topbar>
-// を置き、このファイルを <head> で読み込むだけ。現在の画面は URL から判定してタブを強調する。
+// を置き、nav-status.js とこのファイルを順に <head> で読み込む。現在の画面は URL から判定してタブを強調する。
 // テーマ切替ボタン(#themebtn)の印と切り替え（dataset.theme・localStorage）もここが担い、切り替えたら
 // document へ 'sherpa-themechange' を出す（別ドキュメントの埋め込み枠を持つ画面だけが受ける）。
 // リンク/ラベルはすべて固定値＝XSS 非該当。
@@ -10,7 +10,6 @@
     ['home.html', 'ホーム'],
     ['chat.html', 'チャット'],
     ['manual.html', '使い方'],
-    ['settings.html', '個人設定'],
   ];
   // ログイン済みユーザー全員に表示するリンク（互換モードも含む）。
   const USER_LINKS = [
@@ -20,17 +19,9 @@
   // 「資料」は画面の全データ取得が admin 限定 API のため、一般ユーザーにはナビ表示しない。
   const ADMIN_LINKS = [
     ['ingest.html', '資料'],
-    ['admin-settings.html', 'システム管理'],
+    ['admin.html', 'システム管理'],
   ];
 
-  // バックエンド健全性の状態ドット用ポーリング間隔（ms）。非表示タブは Sherpa.visibilityInterval が自動で止めるため、ここは長めでよい。
-  const HEALTH_POLL_MS = 45000;
-  // 背景実行チャットターンの「実行中」表示のポーリング間隔（ms）。非表示タブは止まるため 45〜60秒でも十分。
-  const TURNS_POLL_MS = 45000;
-  // connectedCallback が複数回走っても visibilityInterval（内部の setInterval・
-  // visibilitychange リスナー）が重複しないよう、モジュールスコープで保持。
-  let _healthTimer = null;
-  let _turnsTimer = null;
   // admin かどうか（/auth/me 成功時のみ判明）。ポーリング開始自体は認証結果と独立させるため、
   // ここに保持して applyHealth から参照する（クリックで詳細リンク・title の出し分け用）。
   let _isAdminUser = false;
@@ -90,6 +81,18 @@
   class SherpaTopbar extends HTMLElement {
     connectedCallback() {
       const here = location.pathname.split('/').pop() || 'chat.html';
+      this.renderBar(here);
+      this.bindTheme();
+      const closeUserMenu = this.bindMenus();
+      this.bindDismissal(closeUserMenu);
+      this.observeWidth();
+      this.bindAccountActions();
+      const pollHealth = topbarStatus.watchHealth(() => _isAdminUser);
+      topbarStatus.watchTurns();
+      this.loadAccount(here, pollHealth);
+    }
+
+    renderBar(here) {
       this.className = 'topbar';
       this.innerHTML =
         '<div class="brand"><img class="brand-mark" src="slouch-mark.svg" alt="" height="24"><img class="brand-mark brand-mark-dark" src="slouch-mark-dark.svg" alt="" height="24"><span class="brand-name">Slouch</span> <small>業務AI基盤</small></div>'
@@ -112,10 +115,13 @@
         + '<div class="usermenu" id="usermenu" hidden role="menu">'
         + '<div class="um-h"><b id="um-name">…</b><small id="um-role"></small></div>'
         + '<a class="umitem" id="um-changepw" href="change-password.html" role="menuitem">パスワード変更</a>'
+        + '<a class="umitem" id="um-integrations" href="integrations.html" role="menuitem" hidden>外部連携（APIキー）</a>'
         + '<button class="umitem" id="um-logout" type="button" role="menuitem">ログアウト</button>'
         + '<div class="um-note" id="um-note" hidden>認証は無効です（開発モード）</div>'
         + '</div></div>';
+    }
 
+    bindTheme() {
       const themeBtn = document.getElementById('themebtn');
       const themeIcon = () => {
         themeBtn.textContent = document.documentElement.dataset.theme === 'dark' ? '☀️' : '🌙';
@@ -129,7 +135,9 @@
         themeIcon();
         document.dispatchEvent(new CustomEvent('sherpa-themechange'));
       });
+    }
 
+    bindMenus() {
       // ユーザードロップダウン（全ページ共通）。開閉は #topbar-user クリックでトグル、外側クリック／Escape で閉じる（.brainmenu と同じ流儀＋a11y追加）。
       const userBtn = document.getElementById('topbar-user');
       const userMenu = document.getElementById('usermenu');
@@ -145,6 +153,13 @@
           closeNavMenu();
           const willOpen = userMenu.hidden;
           userMenu.hidden = !willOpen;
+          if (willOpen) {
+            const link = document.getElementById('um-integrations');
+            link.hidden = true;
+            Sherpa.getJSON('/settings').then(s => {
+              link.hidden = s.user_api_keys_allowed !== true;
+            }).catch(() => { link.hidden = true; });
+          }
           userBtn.setAttribute('aria-expanded', String(willOpen));
         });
         userMenu.addEventListener('click', (e) => e.stopPropagation());   // メニュー内クリックで外側判定を発火させない
@@ -160,6 +175,10 @@
         });
         navMenu.addEventListener('click', (e) => e.stopPropagation());
       }
+      return closeUserMenu;
+    }
+
+    bindDismissal(closeUserMenu) {
       // document への委譲リスナーは要素の生死と無関係に残るため、connectedCallback が複数回走っても重複しないよう、ハンドラをインスタンスに保持して使い回す（remove→add で必ず1本にする）。
       // ハンドラ本体は呼び出し時に都度 document.getElementById する（古い DOM 参照を握らない）。
       if (!this._onDocClick) {
@@ -189,6 +208,9 @@
       document.removeEventListener('keydown', this._onDocKeydown);
       document.addEventListener('click', this._onDocClick);
       document.addEventListener('keydown', this._onDocKeydown);
+    }
+
+    observeWidth() {
       // 幅が変わったら畳み直す（ウィンドウ幅・右側の「実行中」バッジや状態ドットの出入り・狭幅でのブランド副題非表示）。
       // .nav は topbar の余白を独占する flex:1 なので、タブの出し入れ自体では .nav の幅は変わらない＝自己再発火しない。
       const navEl = document.getElementById('sherpa-nav');
@@ -203,6 +225,9 @@
         fitNav();
       }
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNav, () => {});   // フォント確定で幅が変わる
+    }
+
+    bindAccountActions() {
       const logoutBtn = document.getElementById('um-logout');
       if (logoutBtn) logoutBtn.addEventListener('click', async () => {
         if (!confirm('ログアウトしますか？')) return;
@@ -222,68 +247,9 @@
           changePwLink.href = 'change-password.html?next=' + encodeURIComponent(location.pathname + location.search);
         } catch (_) { /* 既定の change-password.html のまま */ }
       }
+    }
 
-      // バックエンド健全性の状態ドット（即時＋定期ポーリング）。/auth/me の成否とは独立に開始する（Postgres 停止時は /auth/me 自体が失敗しうるため）。
-      // 401（未ログイン）だけ無視する（ドットは hidden のまま）。それ以外の非 2xx・fetch 失敗は down として表示する。
-      const dot = document.getElementById('healthdot');
-      let pollHealth = null;
-      if (dot) {
-        const applyHealth = (h) => {
-          if (!h || !h.status) return;
-          dot.hidden = false;
-          dot.classList.remove('ok', 'degraded', 'down');
-          dot.classList.add(h.status);
-          let title = h.status === 'ok'
-            ? 'サービスは正常に動作しています'
-            : h.status === 'degraded'
-              ? '一部の機能が制限されています（検索・影響分析など）'
-              : 'サービスに問題が発生しています。管理者にご連絡ください';
-          if (_isAdminUser) {
-            dot.href = 'status.html';
-            title += '（クリックで詳細）';
-          } else {
-            dot.removeAttribute('href');
-          }
-          dot.title = title;
-        };
-        pollHealth = () => {
-          fetch('/health/summary')
-            .then((r) => {
-              if (r.status === 401) return null;   // 未ログインは無視
-              if (r.ok) return r.json();
-              return { status: 'down' };            // 非 2xx（認証DB到達不可等）
-            })
-            .then(applyHealth)
-            .catch(() => applyHealth({ status: 'down' }));   // fetch 失敗（バックエンド到達不可）
-        };
-        pollHealth();
-        if (_healthTimer) _healthTimer.stop();
-        _healthTimer = Sherpa.visibilityInterval(pollHealth, HEALTH_POLL_MS);
-      }
-
-      // 背景実行チャットターンの「実行中」表示（即時＋定期ポーリング・全ページ共通）。GET /chat/turns/running はログイン必須のため、未ログイン（401）・fetch 失敗はどちらも「実行中なし」として無視する。
-      // クリックで該当会話（先頭のターン）を開く。
-      const notice = document.getElementById('turnnotice');
-      if (notice) {
-        const applyTurns = (d) => {
-          const turns = (d && d.turns) || [];
-          if (!turns.length) { notice.hidden = true; return; }
-          notice.hidden = false;
-          notice.textContent = turns.length > 1 ? `⏳ 回答作成中（${turns.length}件）` : '⏳ 回答作成中';
-          notice.href = `chat.html?conv=${encodeURIComponent(turns[0].conversation_id)}`;
-          notice.title = 'クリックで該当の会話を開く';
-        };
-        const pollTurns = () => {
-          fetch('/chat/turns/running')
-            .then((r) => (r.ok ? r.json() : null))
-            .then(applyTurns)
-            .catch(() => applyTurns(null));
-        };
-        pollTurns();
-        if (_turnsTimer) _turnsTimer.stop();
-        _turnsTimer = Sherpa.visibilityInterval(pollTurns, TURNS_POLL_MS);
-      }
-
+    loadAccount(here, pollHealth) {
       // /auth/me で現在ユーザーを取得し、ユーザーアバター・各種リンクを更新。
       // 互換モード（auth 無効）では admin 合成が返るので admin リンクは表示する。
       // 401 時（auth 有効かつ未ログイン）: ログイン画面へリダイレクト（ループ防止のため login.html は除外）。
@@ -321,25 +287,7 @@
             return;
           }
         }
-        const av = document.getElementById('topbar-user');
-        if (av) {
-          const label = (u.display_name || u.uid || '?').slice(0, 1).toUpperCase();
-          av.textContent = label;
-          av.title = u.display_name || u.uid;
-        }
-        // ドロップダウンの中身（氏名/ロール）＋互換モード（認証OFF）での出し分け。
-        const umName = document.getElementById('um-name');
-        const umRole = document.getElementById('um-role');
-        if (umName) umName.textContent = u.display_name || u.uid || '?';
-        if (umRole) umRole.textContent = u.role === 'admin' ? '管理者' : 'ユーザー';
-        const umChangePw = document.getElementById('um-changepw');
-        const umLogout = document.getElementById('um-logout');
-        const umNote = document.getElementById('um-note');
-        const authOff = !!u.auth_disabled;
-        if (umChangePw) umChangePw.hidden = authOff;
-        if (umLogout) umLogout.hidden = authOff;
-        if (umNote) umNote.hidden = !authOff;
-        // ログイン済み全員にマイワークスペースリンクを追加。
+        this.renderAccount(u);
         USER_LINKS.forEach(([href, label]) => addNavLink(href, label, here));
         // admin ロールなら管理リンクをナビに追加。
         if (u.role === 'admin') ADMIN_LINKS.forEach(([href, label]) => addNavLink(href, label, here));
@@ -350,7 +298,29 @@
         if (pollHealth) pollHealth();
       }).catch(() => { /* auth 無効・ネットワーク障害でも問題なし（ドットのポーリングは継続） */ });
     }
-    // 要素が DOM から外れたら document への委譲リスナーも解除する（残留防止）。
+
+    renderAccount(u) {
+      const av = document.getElementById('topbar-user');
+      if (av) {
+        const label = (u.display_name || u.uid || '?').slice(0, 1).toUpperCase();
+        av.textContent = label;
+        av.title = u.display_name || u.uid;
+      }
+      // ドロップダウンの中身（氏名/ロール）＋互換モード（認証OFF）での出し分け。
+      const umName = document.getElementById('um-name');
+      const umRole = document.getElementById('um-role');
+      if (umName) umName.textContent = u.display_name || u.uid || '?';
+      if (umRole) umRole.textContent = u.role === 'admin' ? '管理者' : 'ユーザー';
+      const umChangePw = document.getElementById('um-changepw');
+      const umLogout = document.getElementById('um-logout');
+      const umNote = document.getElementById('um-note');
+      const authOff = !!u.auth_disabled;
+      if (umChangePw) umChangePw.hidden = authOff;
+      if (umLogout) umLogout.hidden = authOff;
+      if (umNote) umNote.hidden = !authOff;
+      // ログイン済み全員にマイワークスペースリンクを追加。
+    }
+
     disconnectedCallback() {
       if (this._onDocClick) document.removeEventListener('click', this._onDocClick);
       if (this._onDocKeydown) document.removeEventListener('keydown', this._onDocKeydown);

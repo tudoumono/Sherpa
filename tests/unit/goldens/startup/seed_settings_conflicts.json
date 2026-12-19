@@ -75,25 +75,6 @@
    "sql",
    "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
    [
-    "personal_api_keys_allowed",
-    {
-     "$json": true
-    },
-    "system",
-    "credential_seed_version"
-   ]
-  ],
-  [
-   "sql",
-   "SELECT value FROM system_settings WHERE key=%s",
-   [
-    "personal_api_keys_allowed"
-   ]
-  ],
-  [
-   "sql",
-   "INSERT INTO system_settings (key, value, updated_by) SELECT %s, %s, %s WHERE NOT EXISTS ( SELECT 1 FROM system_settings WHERE key = %s) ON CONFLICT (key) DO NOTHING RETURNING key",
-   [
     "web_search_allowed",
     {
      "$json": true

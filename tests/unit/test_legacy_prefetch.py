@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import io
 import json
-import stat
 import tempfile
 import zipfile
 from pathlib import Path
@@ -18,6 +17,8 @@ from sherpa.ingest import mem_guard
 from sherpa.ingest.derived import publish
 from sherpa.ingest.arms import legacy_prefetch; from sherpa.ingest.arms.legacy_convert import soffice, cache as legacy_convert_cache
 from tests._replace_row import offline_row
+
+from _fake_bin import write_fake
 
 _DOCX_XML = ('<?xml version="1.0"?>'
              '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
@@ -80,8 +81,7 @@ sleep 30
 
 def _install(tmp_path, monkeypatch, *, workers="2", batch="4", **env):
     script = tmp_path / "fake_soffice.sh"
-    script.write_text(_FAKE_BATCH_SOFFICE, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    write_fake(script, _FAKE_BATCH_SOFFICE)
     template = tmp_path / "template.docx"
     if not template.exists():                                          # 2 回目以降も同じバイト列（zip の時刻が変わると比較できない）
         with zipfile.ZipFile(template, "w") as z:
@@ -176,8 +176,7 @@ def test_multi_file_convert_to_batch_stopped_by_limit_is_not_confirmed_and_goes_
 
 def _xls_prefetcher(tmp_path, monkeypatch, **env):
     script = tmp_path / "fake_xls_soffice.sh"
-    script.write_text(_FAKE_XLS_SOFFICE, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    write_fake(script, _FAKE_XLS_SOFFICE)
     monkeypatch.setenv("SHERPA_SOFFICE_BIN", str(script))
     monkeypatch.setenv("SHERPA_MCP_LEGACY_BACKEND", "libreoffice")
     for k, v in env.items():

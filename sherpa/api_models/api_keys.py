@@ -13,6 +13,7 @@ class ExtKeyCreatedResponse(BaseModel):
     """
     ok: bool
     id: int
+    permissions: list[str]
     key: str
     key_prefix: str
     label: str
@@ -30,6 +31,10 @@ class ExtKeyListItem(BaseModel):
     id: int
     key_prefix: str
     label: str
+    display_name: str | None
+    revision: int
+    can_rotate: bool
+    permissions: list[str] | None
     created_by: str
     revoked_by: str | None
     allowed_worlds: list[str] | None
@@ -46,6 +51,7 @@ class ExtKeyListItem(BaseModel):
 
 
 class ExtKeyListResponse(BaseModel):
+    user_api_keys_permissions: list[str]
     keys: list[ExtKeyListItem]
 
 

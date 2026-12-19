@@ -108,6 +108,8 @@ name lifespan function
 name logging module
 name os module
 name path_rules_admin module
+name publication_api module
+name publication_middleware module
 name scope_mod module
 name shares module
 name store module
@@ -118,7 +120,6 @@ name system module
 name time module
 name workspace module
 name workspace_file_download function
-name workspace_search function
 name world_admin_base module
 name worlds module
 route Route /openapi.json [GET,HEAD] openapi deps=-
@@ -148,8 +149,10 @@ route _IncludedRouter  []  deps=-
 route _IncludedRouter  []  deps=-
 route _IncludedRouter  []  deps=-
 route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
 route Mount /ui/manual-images [] manual-images deps=-
 route Mount /ui/manual-src [] manual-src deps=-
 route Mount /ui [] ui deps=-
+middleware PublicationMiddleware
 middleware ExtRequestMiddleware
-openapi sha256=d714c43afeb4f77deaeb8203614d0e16aa6497f569e981d987321d8ef7ab707a
+openapi sha256=f50f2b6df1c9c0eaaf9cd8a031120dde5d80fa808a693ca2b2445576bd9a8a3a

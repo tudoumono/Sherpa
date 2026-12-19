@@ -5,7 +5,22 @@
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from .. import periods
+
+_boundaries = ContextVar("project_boundaries", default=frozenset())
+
+
+@contextmanager
+def project_boundaries(paths):
+    token = _boundaries.set(frozenset(paths))
+    try:
+        yield
+    finally:
+        _boundaries.reset(token)
+
 
 UNDETERMINED = "parent_period_undetermined"   # 親の期が決まらずつながないときの記録（flags）の理由
 ASSUME_ORDER = "parent_by_order"              # 連鎖に名前の順で決めた親が入る
@@ -13,6 +28,13 @@ ASSUME_VARIANCE = "variance"                  # 表記の揺れで同じ部品�
 
 
 def top_of(rel: str):
+    roots = _boundaries.get()
+    if roots:
+        path = rel.rpartition("/")[0]
+        while "/" in path:
+            if path in roots:
+                return path
+            path = path.rpartition("/")[0]
     return rel.split("/", 1)[0] if "/" in rel else None
 
 
@@ -35,6 +57,10 @@ class PeriodSelect:
         for pj, info in found.by_pj.items():
             for row in info.parents:
                 self._rows.setdefault((pj, row.period), []).append(row)
+            for slot in info.slots:
+                if slot.parents:
+                    for period in slot.children:
+                        self._rows[(("place", slot.path), period)] = [r for r in slot.parents if r.period == period]
         self._variants = {pj: {frozenset(pair) for c in info.comparisons.values() for pair in c.variants}
                           for pj, info in found.by_pj.items()}
         self._chains: dict = {}
@@ -42,6 +68,13 @@ class PeriodSelect:
     @property
     def found(self) -> "periods.Periods":
         return self._p
+
+    def chain_key(self, place):
+        slot = self._p.slots[place]
+        return ("place", place) if slot.parents else slot.pj
+
+    def project_of(self, rel):
+        return self._p.placement.project(rel.rpartition("/")[0])
 
     def variants(self, pj) -> set:
         """PJ の表記の揺れの組（`frozenset` の集合）。"""
@@ -108,8 +141,8 @@ class PeriodSelect:
     def narrow(self, items, ref_rel: str, key=lambda x: x):
         """参照元と同じトップフォルダの候補 items を、期の規則で絞る。戻りは `(絞った候補, status)`。
         status は '' か `UNDETERMINED`。連鎖のどの期にも・期の外にも無ければ絞った候補は空（呼び出し側は cross_scope と同じに扱う）。"""
-        top = top_of(ref_rel)
-        same = [x for x in items if top_of(key(x)) == top]
+        top = self.project_of(ref_rel)
+        same = [x for x in items if self.project_of(key(x)) == top]
         period = self.period_of(ref_rel)
         if not same or period is None:
             return same, ""
@@ -118,7 +151,7 @@ class PeriodSelect:
             by.setdefault(self.period_of(key(x)), []).append(x)
         if period in by:
             return by[period], ""
-        steps, end = self._chain(top, period, self._comps(ref_rel))
+        steps, end = self._chain(self.chain_key(self.place_of(ref_rel)), period, self._comps(ref_rel))
         for parent, _flag in steps:
             if parent in by:
                 return by[parent], ""
@@ -131,8 +164,8 @@ class PeriodSelect:
         period, target = self.period_of(ref_rel), self.period_of(rel)
         if period is None or target is None or target == period:
             return "confirmed", []
-        top = top_of(ref_rel)
-        steps, _end = self._chain(top, period, self._comps(ref_rel))
+        top = self.project_of(ref_rel)
+        steps, _end = self._chain(self.chain_key(self.place_of(ref_rel)), period, self._comps(ref_rel))
         out = []
         if any(p == target and by_order for p, by_order in steps):
             out.append(ASSUME_ORDER)
@@ -152,8 +185,8 @@ class PeriodSelect:
         return False
 
     def candidate_paths(self, rels, ref_rel: str) -> list:
-        top = top_of(ref_rel)
-        return sorted({r for r in rels if top_of(r) == top})[:5]
+        top = self.project_of(ref_rel)
+        return sorted({r for r in rels if self.project_of(r) == top})[:5]
 
 
 def scoped(ps, items, ref_rel: str, key=lambda x: x):

@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from . import connectivity, scope_sel
-from .connectivity_base import _Incomplete, _Ng, _Skip, classify, host_of, resolve_embed
+from .connectivity_base import _Incomplete, _Ng, _Skip, classify, endpoint_of, host_of, resolve_embed
 
 TOTAL_TIMEOUT_S = 90.0
 CALL_TIMEOUT_S = 20.0
@@ -141,6 +141,7 @@ class _Session:
 
     def __init__(self, server: _HttpServer, deadline: float):
         self.server, self.deadline = server, deadline
+        self.host = host_of
         self.tools: set[str] = set()
         self.docs: list[dict] = []
 
@@ -239,7 +240,10 @@ def _row_embed(s: _Session, paid: bool) -> dict:
         raise _Incomplete("設定を読めなかった（DB に届かない）")
     ec = resolve_embed(sys_s).cfg
     provider = ec.get("provider")
-    host = host_of(ec.get("url")) if provider == "ollama" else None
+    host = s.host(ec.get("url")) if provider == "ollama" else None
+    if provider == "openai" and s.host is endpoint_of:
+        from . import llm
+        host = endpoint_of(llm.openai_base_url(sys_s))
     note = f"{provider} / {ec.get('model')}"
     if provider == "openai" and not paid:
         raise _Skip("有料のため流していない", paid=True, host=host)
@@ -362,11 +366,15 @@ def _run_row(cid: str, label: str, s: _Session, paid: bool) -> dict:
 
 
 def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TOTAL_TIMEOUT_S,
-                      uid: str = "connectivity") -> list[dict]:
+                      uid: str = "connectivity", ids: list[str] | None = None) -> list[dict]:
     """道具のサーバーにつないで行ごとに確認する。つなげない・途中で使えなくなった・上限時間を過ぎたときは、残りの行を「確かめきれなかった」にする。
     `include_paid` が偽なら、有料の送信（OpenAI の埋め込み）をする行は流さない。
     ① 窓口へ鍵をつけてつなぐ・`initialize` ② 行を上から順に流す ③ 鍵を閉じる。
     """
+    wanted = {cid for cid, _ in ROWS} if ids is None else set(ids)
+    steps = wanted | {"tools_list"}
+    if wanted.intersection({"tools_graph", "tools_office", "tools_read"}):
+        steps.add("tools_docs")
     deadline = time.monotonic() + total_timeout_s
     out: list[dict] = []
     server = None
@@ -379,14 +387,21 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
             raise _Down("初期化に失敗した")
         server.notify("notifications/initialized")
         s = _Session(server, deadline)
+        if ids is not None:
+            s.host = endpoint_of
         for cid, label in ROWS:
-            out.append(_run_row(cid, label, s, include_paid))
+            if cid in steps:
+                row = _run_row(cid, label, s, include_paid)
+                if cid in wanted:
+                    out.append(row)
+                elif row["status"] != "ok":
+                    raise _Down(row["reason"])
     except _Down as e:
         done = {r["id"] for r in out}
-        out += rows_incomplete(f"確かめきれなかった（{e.reason}）", {c for c, _l in ROWS} - done)
+        out += rows_incomplete(f"確かめきれなかった（{e.reason}）", wanted - done)
     except Exception:
         done = {r["id"] for r in out}
-        out += rows_incomplete("確かめきれなかった（道具のサーバーを起こせない）", {c for c, _l in ROWS} - done)
+        out += rows_incomplete("確かめきれなかった（道具のサーバーを起こせない）", wanted - done)
     finally:
         if server is not None:
             server.close()

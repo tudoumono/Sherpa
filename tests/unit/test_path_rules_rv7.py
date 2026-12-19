@@ -52,7 +52,7 @@ def test_resolve_world_entity_uses_membership_scope_and_visible_path_only_with_r
 
 # ---- 接尾の契約: 書く側の接尾の文字列が、正本（derived_suffixes.ALL）に全部入っている ----
 
-_WRITER_FILES = ["sherpa/ingest/ocr_text.py", "sherpa/ingest/ocr_text_sync.py", "sherpa/ingest/ocr_worker.py",
+_WRITER_FILES = ["sherpa/ingest/ocr_text.py", "sherpa/ingest/ocr_text_sync.py", "sherpa/ingest/ocr_runtime.py",
                  "sherpa/ingest/metafile_render.py", "sherpa/pdf_page_image.py",
                  "sherpa/excerpts.py", "sherpa/worlds.py",
                  *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "sherpa" / "es").glob("*.py")),
@@ -82,7 +82,7 @@ def test_writers_derived_suffix_literals_are_all_in_the_canonical_list():
     assert {".rag.md", ".evidence.json", ".rag_chunks.jsonl"} <= seen   # 検査が空振りしていない
     assert not missing, f"derived_suffixes.ALL に無い接尾が書く側にある（正本に足すこと）: {missing}"
     # フォルダの接尾（.assets／.pages）は、書く側が使っているものが正本に入っている
-    for rel in ("sherpa/ingest/ocr_worker.py", "sherpa/ingest/metafile_render.py"):
+    for rel in ("sherpa/ingest/ocr_runtime.py", "sherpa/ingest/metafile_render.py"):
         assert DS.ASSETS in set(_literals(ROOT / rel))
     assert {DS.ASSETS, DS.PAGES} <= set(DS.ALL)
 

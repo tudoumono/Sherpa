@@ -21,6 +21,7 @@ import tempfile
 import pytest
 from _world_registry import register_test_world
 
+from sherpa.publication import state as publication_state
 from sherpa import corpus_docs, store, text_encoding, worlds; from sherpa.es import freshness, build, base, indices
 from sherpa.ingest import source_scan, world_neo4j; from sherpa.ingest.runs import full_run, change_sync
 from tests._replace_row import offline_row
@@ -50,6 +51,7 @@ def _cleanup_world(wid):
     except Exception:
         pass
     shutil.rmtree(worlds.derived_dir(wid), ignore_errors=True)
+    publication_state.clear(wid)
     store.delete_world_row(wid)
 
 

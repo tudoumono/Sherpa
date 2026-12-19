@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import stat
 import time
 from pathlib import Path
 
@@ -20,6 +19,8 @@ os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 from sherpa import agents as A  # noqa: E402
 from sherpa.providers.codex import continuation as CONT  # noqa: E402
+
+from _fake_bin import write_fake
 
 _FAKE_CODEX_MULTI_PY = r'''#!/usr/bin/env python3
 import json
@@ -107,9 +108,8 @@ def _setup(tmp_path: Path, monkeypatch, steps: list, users_dirname: str) -> Path
     plan_path = tmp_path / "plan.json"
     plan_path.write_text(json.dumps({"steps": steps}), encoding="utf-8")
     script = bin_dir / "codex"
-    script.write_text(_FAKE_CODEX_MULTI_PY.replace("__ARGV_LOG__", str(argv_log))
+    write_fake(script, _FAKE_CODEX_MULTI_PY.replace("__ARGV_LOG__", str(argv_log))
                       .replace("__PLAN_PATH__", str(plan_path)))
-    script.chmod(script.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setenv("SHERPA_USERS_DIR", str(tmp_path / users_dirname))
     monkeypatch.setenv("SHERPA_CODEX_OUTPUT_SCHEMA", "0")   # 平文の偽 codex＝構造化応答は使わない

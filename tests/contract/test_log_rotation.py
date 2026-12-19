@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from _fake_bin import write_fake
+
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,13 +52,12 @@ def test_keep_count_prunes_oldest_first_and_families_are_independent(tmp_path: P
     fake_bin.mkdir()
     counter_file = tmp_path / "date_counter"
     fake_date = fake_bin / "date"
-    fake_date.write_text(
+    write_fake(fake_date,
         "#!/usr/bin/env bash\n"
         f'n=0; [ -f "{counter_file}" ] && n=$(cat "{counter_file}")\n'
         "n=$((n + 1))\n"
         f'echo "$n" > "{counter_file}"\n'
-        'printf "20260101-%06d\\n" "$n"\n', encoding="utf-8")
-    fake_date.chmod(0o755)
+        'printf "20260101-%06d\\n" "$n"\n')
     for i in range(4):
         log.write_text(f"run {i}\n", encoding="utf-8")
         assert _run_rotate(log, keep="2", extra_bin=fake_bin).returncode == 0

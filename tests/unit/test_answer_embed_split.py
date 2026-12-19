@@ -156,13 +156,12 @@ def _use(monkeypatch, sys_s: dict, user: dict) -> None:
     monkeypatch.setattr(store, "get_system_settings", lambda **kw: dict(sys_s))
     monkeypatch.setattr(store, "get_settings", lambda uid: dict(user))
     monkeypatch.setattr(store, "audit", lambda *a, **k: None)
-    monkeypatch.setattr(system_router, "_current_user", lambda request: {"uid": "u1", "role": "admin"})
     monkeypatch.setattr(extras_base, "_current_user", lambda request: {"uid": "admin", "role": "admin"})
     monkeypatch.setattr(extras_base, "_require_admin", lambda u: None)
 
 
 def _answer_views(monkeypatch, sys_s: dict, provider: str) -> dict:
-    """同じ設定で、実際の回答・画面の接続テスト・管理画面の確かめ・診断が答える（モデル, Ollama の宛先）。"""
+    """同じ設定で、実際の回答・管理画面の確かめ・診断が答える（モデル, Ollama の宛先）。"""
     user = {"agent": "codex", "codex_model_provider": provider}
     _use(monkeypatch, sys_s, user)
     views: dict = {}
@@ -171,8 +170,6 @@ def _answer_views(monkeypatch, sys_s: dict, provider: str) -> dict:
     views["実際の回答"] = (p.model, p._ollama_base_url)
     t = ai_targets.codex_target(user, sys_s)
     views["システムの確かめ"] = (t.model, t.base)
-    got = system_router.settings_test(system_router.TestReq(provider="codex"), _request())
-    views["画面の接続テスト"] = (got["model"], p._ollama_base_url if got["ok"] else "NG")
     if provider == "openai":
         admin = probes.admin_openai_endpoint_test(probes.OpenaiEndpointTestReq(provider="codex"), _request())
         assert admin["ok"], admin
@@ -194,7 +191,7 @@ def test_answer_model_and_target_agree_everywhere(combo, servers, azure_calls, m
         azure_calls.clear()
         views = _answer_views(monkeypatch, sys_s, provider)
         if provider == "openai":
-            assert [m for _k, m in azure_calls] == [model, model, model]   # 画面の接続テスト・管理画面・診断
+            assert [m for _k, m in azure_calls] == [model, model]   # 管理画面・診断
             views["診断"] = (azure_calls[-1][1], None)
         else:
             assert azure_calls == []
@@ -305,8 +302,6 @@ def test_ollama_down_sends_nothing_to_azure(azure_calls, monkeypatch):
     assert vecs is None and failure is not None
     p = _select_provider(user, sys_s)
     assert p._ollama_base_url == dead and p._openai_api_key is None and p.model == OL_CODEX
-    got = system_router.settings_test(system_router.TestReq(provider="codex"), _request())
-    assert got["ok"] is False
     assert azure_calls == []
 
 

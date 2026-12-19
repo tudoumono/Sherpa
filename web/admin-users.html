@@ -8,11 +8,12 @@
 <link rel="stylesheet" href="fonts.css">
 <script>document.documentElement.dataset.theme = localStorage.getItem('sherpa-theme') || 'light';</script>
 <script src="common.js"></script>
+<script src="nav-status.js"></script>
 <script src="nav.js"></script>
 <style>
   .wrap2{max-width:none;margin:0}
   /* システム管理のタブから iframe（?embed=1）で開かれた時だけ、共通トップバー/ナビを隠す（admin-users.js 冒頭が判定）。 */
-  .embedded .topbar,.embedded nav{display:none}
+  .embedded .topbar,.embedded nav,.embedded .pagehead h1[hidden],.embedded .pagehead .crumb{display:none}
   .embedded .wrap{padding-top:8px}
   /* フィルターバー（audit.html と同じ流儀） */
   .filter-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:12px 14px 4px}
@@ -47,6 +48,13 @@
   .cform input,.cform select{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--control-border);
     border-radius:var(--radius-sm);font-family:inherit;font-size:var(--text-label);background:var(--surface);color:var(--ink)}
   .cform-err{font-size:var(--text-small);color:var(--danger);margin-top:8px;min-height:16px}
+  #csv-dialog{width:min(860px,90vw);border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--ink);font-size:var(--text-label)}
+  #csv-dialog::backdrop{background:rgba(0,0,0,.35)}
+  #csv-input{border:0;min-width:0;padding:0}
+  #csv-paste{width:220px;padding:8px}
+  #csv-err,#csv-preview td{white-space:pre-wrap;overflow-wrap:anywhere}
+  #csv-apply[hidden]{display:none}
+  #table-wrap{overflow:auto}
   /* ダイアログ */
   .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;
     justify-content:center;z-index:200}
@@ -117,20 +125,25 @@
         <div class="cform-err" id="nu-err"></div>
       </div>
 
-      <!-- CSV で一括追加 -->
-      <div class="create-card">
-        <h2>CSV で一括追加</h2>
-        <p class="muted" style="font-size:var(--text-small);margin:0 0 10px">
-          1 行目は見出しです（<code>uid,display_name,email,role,password</code>）。文字コードは UTF-8、200 行まで。
-          誤りが 1 行でもあると、誰も追加されません。追加した人は初回ログインでパスワードを変更します。
-          CSV にはパスワードが書かれているので、取り込んだらファイルを消してください。
-        </p>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-          <input id="csv-file" type="file" accept=".csv,text/csv">
-          <button class="btn-primary" id="csv-submit" style="height:38px;white-space:nowrap">取り込む</button>
-        </div>
-        <div class="cform-err" id="csv-err"></div>
-      </div>
+      <dialog id="csv-dialog" aria-labelledby="csv-title">
+        <h2 id="csv-title">CSVインポート</h2>
+        <fieldset id="csv-input">
+          <button class="act-btn" id="csv-template">CSVテンプレートをダウンロード</button>
+          <p>UTF-8、200人・1 MiB まで。更新する人と新規の管理者は個別に選択してください。登録済みの人は表示名・メールだけを更新し、空欄にした項目は消去します。役割・パスワード・状態は変更しません。</p>
+          <details><summary>CSV の形式と取り扱い</summary>
+            <p><code>uid,display_name,email,role,password</code> の順で記入します。役割は user（利用者）か admin（管理者）です。
+            新規は半角8文字以上の初期パスワードが必要です。初回ログインで変更します。取り込み後はファイルを削除してください。
+            出力した4列の CSV も差分の確認に使えます。200人を超える場合は分割してください。</p>
+          </details>
+          <p><input id="csv-file" type="file" accept=".csv,text/csv" aria-label="CSV ファイル">
+            <input id="csv-paste" autocomplete="off" spellcheck="false" aria-label="CSV の内容を貼り付け" placeholder="またはここに貼り付け">
+            <button class="act-btn" id="csv-submit">差分を確認</button></p>
+          <div class="cform-err" id="csv-err" role="alert"></div>
+          <div id="csv-preview" aria-live="polite"></div>
+          <button class="act-btn" id="csv-close">閉じる</button>
+          <button class="btn-primary" id="csv-apply" hidden disabled>選択した人に反映</button>
+        </fieldset>
+      </dialog>
 
       <!-- ユーザー一覧 -->
       <div class="card">
@@ -151,6 +164,8 @@
               <option value="disabled">無効のみ</option>
             </select>
           </div>
+          <button id="csv-export" class="act-btn" disabled>CSV出力</button>
+          <button id="csv-open" class="act-btn">CSVインポート</button>
         </div>
         <div id="table-wrap">
           <table>
@@ -158,6 +173,7 @@
               <tr>
                 <th>ユーザー名</th>
                 <th>表示名</th>
+                <th>メール</th>
                 <th>役割</th>
                 <th>状態</th>
                 <th>最終ログイン</th>
@@ -203,6 +219,7 @@
 </div>
 
 <div class="toast" id="toast"></div>
+<script src="admin-users-csv.js"></script>
 <script src="admin-users.js"></script>
 </body>
 </html>

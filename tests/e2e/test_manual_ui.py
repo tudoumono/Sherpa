@@ -74,10 +74,10 @@ def test_manual_anchor_deep_link_opens_matching_chapter(page, web_base_url):
     _install_manual_mocks(page)
     page.goto(f"{web_base_url}/manual.html#settings")
 
-    expect(page.locator("#doc-title")).to_have_text("個人設定（AIと表示）")
+    expect(page.locator("#doc-title")).to_have_text("表示・パスワードと外部連携")
     expect(page.locator(".manual-nav a.on")).to_have_attribute("data-doc", "settings")
-    # MD 本文（docs/manual/12-個人設定.md）由来の実文字列が表示されている＝ハードコード本文でない。
-    expect(page.locator("#manual-doc")).to_contain_text("接続テスト")
+    # MD 本文（docs/manual/13-個人設定.md）由来の実文字列が表示されている＝ハードコード本文でない。
+    expect(page.locator("#manual-doc")).to_contain_text("以前の「個人設定」のブックマークを開くとホームに移ります")
 
 
 def test_manual_sysadmin_anchor_still_resolves(page, web_base_url):

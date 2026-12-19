@@ -179,6 +179,8 @@ def _es_env(monkeypatch, tmp_path, docs, read):
     puts = []
 
     def req(method, path, body=None, **kw):
+        if path.startswith("/_cat/indices/"):
+            return []
         if method == "PUT":
             puts.append(body["mappings"]["properties"]["text"]["analyzer"])
             if puts[-1] == "kuromoji":

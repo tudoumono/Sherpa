@@ -118,8 +118,8 @@ def test_healthdot_polling_pauses_when_hidden_and_resumes_once_visible(page, web
 def test_topbar_nav_collapses_overflow_into_more_menu(page, web_base_url):
     """横幅に収まらないタブは右端の「その他 ▾」に畳む。<a> は移動するだけ（複製しない）＝href／現在ページの強調はそのまま。
     広げれば元のリストへ戻る。畳まれたタブはメニューから普通のリンクとして辿れる。"""
-    install_api_mocks(page)                       # 既定=admin＝タブ 7 本（一般 5＋管理 2）
-    page.set_viewport_size({"width": 800, "height": 720})
+    install_api_mocks(page)                       # 既定=admin＝タブ 6 本（一般 4＋管理 2）
+    page.set_viewport_size({"width": 640, "height": 720})
     page.goto(f"{web_base_url}/ingest.html")
 
     more = page.locator("#navmore")
@@ -127,10 +127,10 @@ def test_topbar_nav_collapses_overflow_into_more_menu(page, web_base_url):
     expect(more).to_be_visible()
     expect(more).to_have_attribute("aria-expanded", "false")
     expect(menu).to_be_hidden()
-    expect(page.locator('#navmenu a[href="admin-settings.html"]')).to_have_count(1)
-    expect(page.locator('#navlist a[href="admin-settings.html"]')).to_have_count(0)
-    expect(page.locator('.nav a[href="admin-settings.html"]')).to_have_count(1)
-    expect(page.locator('#navlist a[href="home.html"]')).to_be_visible()   # 800px なら先頭は残る
+    expect(page.locator('#navmenu a[href="admin.html"]')).to_have_count(1)
+    expect(page.locator('#navlist a[href="admin.html"]')).to_have_count(0)
+    expect(page.locator('.nav a[href="admin.html"]')).to_have_count(1)
+    expect(page.locator('#navlist a[href="home.html"]')).to_be_visible()   # 640px なら先頭は残る
     expect(page.locator('#navmenu a[href="ingest.html"]')).to_have_count(1)
     expect(more).to_have_class(re.compile(r"\bon\b"))   # 現在ページが畳まれている間はボタン側を強調
     assert page.evaluate(
@@ -144,7 +144,7 @@ def test_topbar_nav_collapses_overflow_into_more_menu(page, web_base_url):
     expect(current_item).to_be_visible()
     expect(current_item).to_have_class(re.compile(r"\bon\b"))
     box = menu.bounding_box()
-    assert box["x"] >= 0 and box["x"] + box["width"] <= 800   # 画面内に収まる
+    assert box["x"] >= 0 and box["x"] + box["width"] <= 640   # 画面内に収まる
 
     page.keyboard.press("Escape")                 # Esc で閉じてボタンへフォーカスを戻す
     expect(menu).to_be_hidden()
@@ -159,7 +159,7 @@ def test_topbar_nav_collapses_overflow_into_more_menu(page, web_base_url):
     # 極端に狭くても「その他 ▾」自体は切れず、全タブがメニュー側へ移る
     page.set_viewport_size({"width": 320, "height": 720})
     expect(page.locator("#navlist a")).to_have_count(0)
-    expect(page.locator("#navmenu a")).to_have_count(7)
+    expect(page.locator("#navmenu a")).to_have_count(6)
     assert page.evaluate(
         "() => { const l = document.getElementById('navlist').getBoundingClientRect();"
         " const b = document.getElementById('navmore').getBoundingClientRect();"
@@ -172,14 +172,14 @@ def test_topbar_nav_collapses_overflow_into_more_menu(page, web_base_url):
     current_tab = page.locator('#navlist a[href="ingest.html"]')
     expect(current_tab).to_be_visible()
     expect(current_tab).to_have_class(re.compile(r"\bon\b"))
-    expect(page.locator('#navlist a[href="admin-settings.html"]')).to_be_visible()
+    expect(page.locator('#navlist a[href="admin.html"]')).to_be_visible()
 
-    page.set_viewport_size({"width": 800, "height": 720})   # 畳まれたタブはメニューから普通のリンクとして辿れる
+    page.set_viewport_size({"width": 640, "height": 720})   # 畳まれたタブはメニューから普通のリンクとして辿れる
     more.click()
-    item = page.locator('#navmenu a[href="admin-settings.html"]')
+    item = page.locator('#navmenu a[href="admin.html"]')
     expect(item).to_be_visible()
     item.click()
-    page.wait_for_url("**/admin-settings.html**", timeout=5000)
+    page.wait_for_url("**/admin.html**", timeout=5000)
 
 
 def test_topbar_late_links_keep_order_when_already_folded(page, web_base_url):
@@ -188,20 +188,20 @@ def test_topbar_late_links_keep_order_when_already_folded(page, web_base_url):
     install_api_mocks(page)
     held: list = []
     page.route("**/auth/me", lambda route: held.append(route))   # 後掛けの route が優先＝応答を保留
-    page.set_viewport_size({"width": 480, "height": 720})
+    page.set_viewport_size({"width": 350, "height": 720})
     page.goto(f"{web_base_url}/home.html")
-    expect(page.locator('#navmenu a[href="settings.html"]')).to_have_count(1)   # 初期タブが先に畳まれた
+    expect(page.locator('#navmenu a[href="manual.html"]')).to_have_count(1)   # 初期タブが先に畳まれた
     expect(page.locator('.nav a[href="workspace.html"]')).to_have_count(0)      # 認証後のタブはまだ無い
     assert held
     for r in held:
         r.fulfill(status=200, content_type="application/json", body=json.dumps(auth_me_response(USER_ADMIN)))
-    expect(page.locator('#navmenu a[href="admin-settings.html"]')).to_have_count(1)
+    expect(page.locator('#navmenu a[href="admin.html"]')).to_have_count(1)
     hrefs = page.evaluate(
         "() => Array.from(document.querySelectorAll('#navlist a, #navmenu a')).map(a => a.getAttribute('href'))"
     )
     assert hrefs == [
-        "home.html", "chat.html", "manual.html", "settings.html",
-        "workspace.html", "ingest.html", "admin-settings.html",
+        "home.html", "chat.html", "manual.html",
+        "workspace.html", "ingest.html", "admin.html",
     ]
 
 

@@ -152,8 +152,8 @@
   "return": [
    "selected_provider_key",
    "選択中クラウドプロバイダの認証情報",
-   "ok",
-   "中央キーは未設定ですが個人キーの利用が許可されており、有効な利用者のうち 2 人が個人キーを保存済みです（値は確認しません。中央キーが無い他の利用者は動きません）"
+   "ng",
+   "中央キーは未設定です。旧個人キーは使えません。接続先の移行を確認してください。"
   ],
   "events": [],
   "logs": []
@@ -318,8 +318,8 @@
    {"return": ["chat", "render", "embed"]},
    {"return": ["render", "embed"]},
    {"return": []},
-   {"return": ["chat", "render", "embed"]},
-   {"return": ["render", "embed"]},
+   {"return": ["chat"]},
+   {"return": []},
    {"return": ["chat"]},
    {"return": ["chat"]}
   ],
@@ -344,8 +344,8 @@
   "calls": [
    {"return": 0},
    {"return": 0},
-   {"return": 1},
-   {"return": 2}
+   {"return": 0},
+   {"return": 0}
   ],
   "events": [],
   "logs": []
@@ -523,7 +523,7 @@
  },
  "cloud_probes_personal_holders": {
   "return": [
-   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "skip", "個人キー利用中の利用者が 1 人います（値は確認しないためdoctor からは実接続できません）・中央検査は対象外です"]
+   ["llm_openai", "OpenAI / Azure OpenAI 最小プローブ", "skip", "旧個人キーは使用できません。中央キーの登録後に確認してください。"]
   ],
   "events": [],
   "logs": []

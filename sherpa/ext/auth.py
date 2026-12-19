@@ -10,7 +10,7 @@ import secrets
 from fastapi import HTTPException, Request, Security
 from fastapi.security import APIKeyHeader
 
-from sherpa import ratelimit, store
+from sherpa import ratelimit, store, worlds
 from sherpa.ext.audit import _ACTION_BY_PATH, _OUTCOME_DENY, _SEVERITY_WARNING, _init_audit_pending
 from sherpa.ext.request_id import _REQUEST_ID_HEADER, _resolve_request_id
 
@@ -18,6 +18,20 @@ _KEY_PREFIX = "sk-ext-"
 
 
 # ==== APIキー検証（`require_api_key` と ExtRequestMiddleware のフォールバックが共用する単一の実装）====
+
+def require_user_api_keys_allowed() -> None:
+    """利用者によるキー管理が許可されているかを確認する。"""
+    if not store.get_system_settings().get("user_api_keys_allowed"):
+        raise HTTPException(403, "利用者による API キー発行は許可されていません（管理者に確認してください）")
+
+
+def require_integration_session(request: Request) -> None:
+    """外部連携画面と仕様書はログインと自己発行の許可を必要とする。"""
+    from sherpa.deps import _current_user
+
+    _current_user(request)
+    require_user_api_keys_allowed()
+
 
 def _generate_key() -> str:
     return _KEY_PREFIX + secrets.token_urlsafe(32)
@@ -95,6 +109,39 @@ def _current_request_id(request: Request) -> str:
     return rid if rid else _resolve_request_id(request.headers.get(_REQUEST_ID_HEADER))
 
 
+PERMISSIONS = {
+    "/ext/v1/convert": "convert",
+    "/ext/v1/search": "search",
+    "/ext/v1/doc": "doc",
+    "/ext/v1/codex/jobs": "codex",
+    "/ext/v1/codex/jobs/{job_id}": "codex",
+    "/ext/v1/codex/jobs/{job_id}/result": "codex",
+    "/ext/v1/codex/jobs/{job_id}/cancel": "codex",
+    "/ext/v1/capabilities": None,
+    "/ext/v1/openapi.json": None,
+}
+
+
+def _access(row: dict, path: str, pending: dict) -> dict:
+    permissions = set(row.get("permissions") or ())
+    if row.get("owner_uid") is not None:
+        permissions.intersection_update(store.get_system_settings().get("user_api_keys_permissions") or ())
+    required = PERMISSIONS.get(path, "unknown")
+    if required and required not in permissions:
+        pending.update(action="ext_api.auth_failed", resource_type="api_key",
+                       resource_id=row["id"], reason="permission_denied",
+                       severity=_SEVERITY_WARNING, outcome=_OUTCOME_DENY)
+        pending["detail"]["required_permission"] = required
+        raise HTTPException(403, "このAPIキーには必要な機能権限がありません")
+    allowed = row.get("allowed_worlds")
+    accessible = worlds.accessible_world_ids(row.get("owner_uid") or row["created_by"])
+    if accessible is not None:
+        allowed = accessible if allowed is None else sorted(set(allowed).intersection(accessible))
+    if not permissions.intersection({"search", "doc", "codex"}):
+        allowed = []
+    return {"permissions": sorted(permissions), "allowed_worlds": allowed}
+
+
 def require_api_key(request: Request, key: str | None = Security(_api_key_header)) -> dict:
     """X-API-Key 検証（`_verify_key_sync` へ委譲）。失敗は一律 401（キー不存在/失効の区別を出さない）、rate limit は 429。
 
@@ -132,7 +179,8 @@ def require_api_key(request: Request, key: str | None = Security(_api_key_header
     pending["actor"] = f"ext:{row['id']}"
     if row.get("owner_uid") is not None:
         pending["detail"]["owner_uid"] = row["owner_uid"]
-    key_info = {"key_id": row["id"], "label": row["label"], "allowed_worlds": row.get("allowed_worlds"),
+    key_info = {"key_id": row["id"], "label": row["label"],
+                **_access(row, request.scope["route"].path, pending),
                "request_id": _current_request_id(request)}
     request.state.ext_key = key_info
     return key_info

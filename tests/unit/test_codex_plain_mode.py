@@ -12,13 +12,14 @@ grep/読取ツール一式）が実際に効かないこと、資料の場所（
 from __future__ import annotations
 
 import os
-import stat
 from pathlib import Path
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 import _mcp_window_fake  # noqa: E402
 from sherpa import agents as A  # noqa: E402
+
+from _fake_bin import write_fake
 
 _FAKE_CODEX_PLAIN_PY = r'''#!/usr/bin/env python3
 import json
@@ -55,13 +56,11 @@ print(json.dumps({"type": "turn.completed", "usage": {
 
 def _write_fake_codex(bin_dir: Path, argv_log: Path, agents_md_log: Path, toolset_log: Path) -> None:
     script = bin_dir / "codex"
-    script.write_text(
+    write_fake(script,
         _FAKE_CODEX_PLAIN_PY.replace("__READ_CONTEXT__", _mcp_window_fake.READ_CONTEXT)
                             .replace("__ARGV_LOG__", str(argv_log))
                             .replace("__AGENTS_MD_LOG__", str(agents_md_log))
                             .replace("__TOOLSET_LOG__", str(toolset_log)))
-    mode = script.stat().st_mode
-    script.chmod(mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
 
 def _result_env(events: list) -> dict:

@@ -205,7 +205,7 @@ if (_mcTable) {
 }
 const _mcOverlay = $('mc-overlay');
 if (_mcOverlay) {
-  _mcOverlay.addEventListener('click', (e) => { if (e.target === _mcOverlay) closeMcModal(); });
+  _mcOverlay.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.target === _mcOverlay) closeMcModal(); });
   $('mc-modal-close').addEventListener('click', closeMcModal);
   $('mc-modal-cancel').addEventListener('click', closeMcModal);
   $('mc-modal-save').addEventListener('click', saveMcModal);

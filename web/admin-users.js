@@ -98,6 +98,7 @@ function renderUsers(users, total) {
     return `<tr>
       <td style="font-weight:600;font-family:var(--font-code,monospace)">${esc(u.uid)}</td>
       <td>${esc(u.display_name || '—')}</td>
+      <td>${esc(u.email || '—')}</td>
       <td>${roleLabel(u.role)}</td>
       <td>${statusLabel(u.status)}</td>
       <td>${last}</td>
@@ -110,6 +111,7 @@ function renderUsers(users, total) {
 
 // ===== 検索・状態フィルター（クライアント側） =====
 let _allUsers = [];
+let visibleUsers = [];
 
 function applyFilters() {
   const q = ($('f-q').value || '').trim().toLowerCase();
@@ -124,6 +126,9 @@ function applyFilters() {
       (u.display_name || '').toLowerCase().includes(q) ||
       (u.email || '').toLowerCase().includes(q));
   }
+  visibleUsers = list;
+  $('csv-export').disabled = !list.length;
+  $('csv-export').textContent = `表示中の ${list.length} 人をCSV出力`;
   renderUsers(list, _allUsers.length);
 }
 
@@ -139,10 +144,11 @@ function setUsersLoading(message) {
   const empty = $('table-empty');
   const count = $('user-count');
   setFiltersEnabled(false);
+  $('csv-export').disabled = true;
   if (empty) empty.style.display = 'none';
   if (count) count.textContent = '';
   tbody.setAttribute('aria-busy', 'true');
-  tbody.innerHTML = `<tr><td colspan="6" style="padding:18px">
+  tbody.innerHTML = `<tr><td colspan="7" style="padding:18px">
     <span class="loading-inline" role="status">
       <span class="spinner spinner-sm"></span><span>${esc(message)}</span>
     </span>
@@ -158,7 +164,7 @@ async function loadUsers() {
     setFiltersEnabled(true);
   } catch (e) {
     $('user-tbody').setAttribute('aria-busy', 'false');
-    $('user-tbody').innerHTML = `<tr><td colspan="6" style="color:var(--danger);padding:16px">読み込みに失敗しました: ${esc(String(e))}</td></tr>`;
+    $('user-tbody').innerHTML = `<tr><td colspan="7" style="color:var(--danger);padding:16px">読み込みに失敗しました: ${esc(String(e))}</td></tr>`;
     // フィルターは無効のまま（setUsersLoading で無効化済み）＝失敗表示中の操作で誤描画させない。
   }
 }
@@ -191,35 +197,7 @@ $('nu-submit').addEventListener('click', async () => {
   }
 });
 
-// ===== CSV で一括追加 =====
-$('csv-submit').addEventListener('click', async () => {
-  const errEl = $('csv-err');
-  errEl.textContent = '';
-  const f = $('csv-file').files[0];
-  if (!f) { errEl.textContent = 'CSV ファイルを選んでください'; return; }
-  const fd = new FormData();
-  fd.append('file', f, f.name);
-  setButtonLoading($('csv-submit'), true, '取り込む', '取り込み中...');
-  try {
-    const r = await fetch('/admin/users/import', { method: 'POST', body: fd });
-    let d = null;
-    try { d = await r.json(); } catch (_) {}
-    if (r.ok) {
-      $('csv-file').value = '';
-      toastDone(`${d.created} 人を追加しました`, d);
-      await loadUsers();
-    } else if (d && Array.isArray(d.errors)) {
-      errEl.innerHTML = '<div>次の行を直してください（誰も追加されていません）</div><ul>' +
-        d.errors.map((e) => `<li>${esc(String(e.line))} 行目${e.uid ? `（${esc(e.uid)}）` : ''}: ${esc(e.reason)}</li>`).join('') + '</ul>';
-    } else {
-      errEl.textContent = (d && (d.detail || d.message)) || `エラー (${r.status})`;
-    }
-  } catch (e) {
-    errEl.textContent = '通信に失敗しました: ' + String(e);
-  } finally {
-    setButtonLoading($('csv-submit'), false, '取り込む', '取り込み中...');
-  }
-});
+bindUserCsv({ getVisibleUsers: () => visibleUsers, loadUsers, roleLabel, statusLabel, toastDone, setButtonLoading });
 
 // ===== 編集ダイアログ =====
 function closeEditDialog() {
@@ -305,8 +283,8 @@ $('f-q').addEventListener('input', applyFilters);
 $('f-status').addEventListener('change', applyFilters);
 
 // overlay 外クリックで閉じる
-$('edit-overlay').addEventListener('click', (e) => {
-  if (e.target === $('edit-overlay')) closeEditDialog();
+$('edit-overlay').addEventListener('pointerdown', (e) => {
+  if (e.button === 0 && e.target === $('edit-overlay')) closeEditDialog();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('edit-overlay').hidden) closeEditDialog();

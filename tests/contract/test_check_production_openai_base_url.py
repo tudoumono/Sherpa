@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from _fake_bin import write_fake
+
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,8 +34,7 @@ def _run_check_production(tmp_path: Path, *, openai_base_url: str | None,
     fake_bin.mkdir()
     if fake_getent is not None:
         fake = fake_bin / "getent"
-        fake.write_text(fake_getent, encoding="utf-8")
-        fake.chmod(0o755)
+        write_fake(fake, fake_getent)
     env = dict(os.environ)
     env["PATH"] = f"{fake_bin}:{env.get('PATH', '')}"
     env["SHERPA_ENV_FILE"] = str(tmp_path / "does-not-exist.env")
@@ -97,12 +98,10 @@ def _run_with_fake_probe(tmp_path: Path, probe_lines: list[str], getent_log: Pat
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     fake_python = fake_bin / "python3"
-    fake_python.write_text("#!/usr/bin/env bash\n" + "".join(f"echo {ln}\n" for ln in probe_lines), encoding="utf-8")
-    fake_python.chmod(0o755)
+    write_fake(fake_python, "#!/usr/bin/env bash\n" + "".join(f"echo {ln}\n" for ln in probe_lines))
     if getent_log is not None:
         fake_getent = fake_bin / "getent"
-        fake_getent.write_text(f"#!/usr/bin/env bash\necho \"$@\" >> {getent_log}\necho ok\nexit 0\n", encoding="utf-8")
-        fake_getent.chmod(0o755)
+        write_fake(fake_getent, f"#!/usr/bin/env bash\necho \"$@\" >> {getent_log}\necho ok\nexit 0\n")
     env = dict(os.environ, PATH=f"{fake_bin}:{os.environ.get('PATH', '')}", PYTHON_BIN=str(fake_python),
                SHERPA_ENV_FILE=str(tmp_path / "does-not-exist.env"))
     env.pop("OPENAI_BASE_URL", None)

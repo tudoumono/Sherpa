@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from _fake_bin import write_fake
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -21,8 +23,7 @@ def _app(tmp_path: Path) -> tuple[Path, dict]:
     (root / ".env").write_text("", encoding="utf-8")
     bindir = tmp_path / "fakebin"
     bindir.mkdir()
-    (bindir / "docker").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    (bindir / "docker").chmod(0o755)
+    write_fake(bindir / "docker", "#!/bin/sh\nexit 0\n")
     run = tmp_path / "run"
     run.mkdir()
     env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "SHERPA_ENV_FILE": str(root / ".env"),
@@ -95,14 +96,13 @@ def test_stop_only_app_keeps_answer_and_tool_server_units_running(tmp_path):
     root, env = _app(tmp_path)
     log = tmp_path / "systemctl.log"
     bindir = tmp_path / "fakebin"
-    (bindir / "systemctl").write_text(
+    write_fake(bindir / "systemctl",
         '#!/bin/sh\ncase "$1" in\n'
         '  list-units) printf "%s\\n" "sherpa-api.service loaded active running a" "sherpa-mcp.service loaded active running m" '
         '"sherpa-answer.service loaded active running w" ;;\n'
         '  show) echo "$FAKE_WD" ;;\n'
         f'  stop) echo "stop $2" >> {log} ;;\n'
-        'esac\n', encoding="utf-8")
-    (bindir / "systemctl").chmod(0o755)
+        'esac\n')
     env = {**env, "FAKE_WD": str(root), "SHERPA_SYSTEMD_RUN_DIR": str(tmp_path)}
     r = subprocess.run(["bash", "scripts/stop.sh"], cwd=root, env={**env, "STOP_ONLY": "app"},
                        capture_output=True, text=True, timeout=60)

@@ -57,10 +57,6 @@ def _seed_settings_from_env():
                 continue  # .env.example のプレースホルダはシードしない
             candidate[sys_key] = value
             env_name_of[sys_key] = env_name
-        raw_personal = os.environ.get("SHERPA_PERSONAL_API_KEYS")
-        if raw_personal is not None:
-            candidate["personal_api_keys_allowed"] = raw_personal.strip().lower() in ("1", "true", "yes", "on")
-            env_name_of["personal_api_keys_allowed"] = "SHERPA_PERSONAL_API_KEYS"
         # Codex の web_search 管理者許可フラグ（env は初回シードのみ）
         raw_web_search = os.environ.get("SHERPA_ALLOW_WEB_SEARCH")
         if raw_web_search is not None:

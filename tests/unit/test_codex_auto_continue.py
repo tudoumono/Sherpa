@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import threading
 import time
 
@@ -21,6 +20,8 @@ import _call_facts_fake  # noqa: E402
 from sherpa import agents as A  # noqa: E402
 from sherpa.providers.codex import continuation as CONT  # noqa: E402
 from sherpa import chat_finalize as CF  # noqa: E402
+
+from _fake_bin import write_fake
 
 _FAKE_CODEX_MULTI_PY = r'''#!/usr/bin/env python3
 import json
@@ -98,11 +99,10 @@ sys.exit(step.get("exit_code", 0))
 
 def _write_fake_codex(bin_dir: Path, argv_log: Path, plan_path: Path) -> None:
     script = bin_dir / "codex"
-    script.write_text(
+    write_fake(script,
         _FAKE_CODEX_MULTI_PY.replace("__CALL_FACTS__", _call_facts_fake.DEFINE)
                             .replace("__ARGV_LOG__", str(argv_log))
                             .replace("__PLAN_PATH__", str(plan_path)))
-    script.chmod(script.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
 
 def _setup(tmp_path: Path, monkeypatch, steps: list, users_dirname: str) -> Path:

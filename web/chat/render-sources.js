@@ -3,6 +3,7 @@
 'use strict';
 
 import { verificationBadgeHTML, _verificationMethodByDoc } from './render-trace.js';
+import { evidenceHTML } from './evidence.js';
 import { LENS_BUTTONS, hasDocFocus, lensLabel } from './kinds.js';
 
 const $ = Sherpa.$, esc = Sherpa.esc, fmtDateTime = Sherpa.fmtDateTime, mdLite = Sherpa.mdLite, analyzerLabel = Sherpa.analyzerLabel;
@@ -135,6 +136,26 @@ const provenanceHTML = (item) => {
   const t = provenanceText(item), note = item && item.note;
   return (t ? `<span class="muted cite-prov" title="資料フォルダ直下のフォルダと、原本の更新時刻">${esc(t)}</span>` : '') + (typeof note === 'string' && note ? `<span class="muted cite-prov">（${esc(note)}）</span>` : '');
 };
+export function renderEvidence(answer, evidencePacket) {
+  const vmap = _verificationMethodByDoc(evidencePacket);
+  return evidenceHTML(answer, (s) => provenanceHTML(s) + verificationBadgeHTML(vmap.get(s.doc_id)), () => {
+    const rows = new Map();
+    const add = (path, group, reason = '', positions = []) => {
+      if (typeof path === 'string' && path) rows.set(path, { path, group, reason, positions: [...new Set([...(rows.get(path)?.positions || []), ...positions])] });
+    };
+    for (const s of Array.isArray(answer.sources) ? answer.sources : []) add(s?.doc_id, '記録不足');
+    foundDocRows(answer).rows.forEach((path) => add(path, '記録不足', '検索で見つかりました。追加の読み取りは未確認です'));
+    unverifiedSourceRows(answer).rows.forEach((r) => add(r.path, '読み取れなかった資料', r.reason));
+    referencedDocRows(answer).rows.forEach((r) => {
+      if (r.ranges.length) add(r.path, 'その他の参考資料', '', [rangeText(r)]);
+      else if (!rows.has(r.path)) add(r.path, '記録不足');
+    });
+    for (const c of Array.isArray(answer.data?.citations) ? answer.data.citations : []) {
+      if (c?.quote) add(c.doc_id, '回答の根拠', '', Array.isArray(c.span) ? [rangeText({ ranges: [c.span] })] : []);
+    }
+    return [...rows.values()];
+  });
+}
 // 引用（該当箇所）カード。既定は折りたたみで、件数だけ見える見出しボタン＋hidden な本体にする。
 export function renderQa(a) {
   const cites = (a.data && a.data.citations) || [];
@@ -383,6 +404,6 @@ export function renderSourcesUnverified(answer) {
 export function renderInvestigationRecord(investigation) {
   if (!investigation || !investigation.recorded) return '';
   return '<div class="sources investigation-record"><div class="h">調査の記録</div>'
-    + '<a href="#" data-investigation-dl>📋 Markdown でダウンロード</a></div>';
+    + '<a href="#" data-investigation-dl>調査の記録を保存</a></div>';
 }
 

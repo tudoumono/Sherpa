@@ -157,7 +157,7 @@ def write_run_files(self, ctx, st, decision):
     _sensitive_deny = st._sensitive_deny
     try:
         if _plain:
-            codex_agents_md.write_agents_md(run_dir, plain=True, personal_only=st._personal.only,
+            codex_agents_md.write_agents_md(run_dir, plain=True, personal_only=st._personal.only, authoring_request=_authoring,
                                             ollama=self._ollama_base_url is not None)
         else:
             codex_agents_md.write_agents_md(run_dir, output_schema=_schema_on,
@@ -167,7 +167,7 @@ def write_run_files(self, ctx, st, decision):
                                             ledger_style=st._ledger_style,
                                             personal_tools=st._personal.offered,
                                             image_input=image_input.codex_image_input(
-                                                self._system_settings, ollama=self._ollama_base_url is not None),
+                                                self._system_settings, ollama=self._ollama_base_url is not None, ollama_url=self._ollama_base_url),
                                             ollama=self._ollama_base_url is not None,
                                             late_schema=st._late_schema, authoring_request=_authoring)
     except Exception as e:
@@ -268,6 +268,9 @@ def resolve_reasoning(self, ctx, st, decision):
     # 決まった強さはクイックの1段下げも通さない。素の Codex（plain）は「調べる深さ」を効かせない（基準値のまま）。
     _reason_raw = _base_reason if (_fixed is not None or _plain) else depth_profile_mod.codex_reasoning_for(
         _base_reason, (ctx.scope_meta or {}).get("depth_profile"))
+    requested = (ctx.scope_meta or {}).get("reasoning")
+    if _fixed is None and requested in depth_profile_mod.CODEX_REASONING_LEVELS:
+        _reason_raw = requested
     _reason = "low" if str(_reason_raw).lower() == "minimal" else _reason_raw
     # usage メタへ足す「実際に codex exec へ渡した model_reasoning_effort」（`_reason`）と基準値（minimal→low の丸め前）（`_base_reason`）。一致なら `reasoning_base` は省略する（`usage_reasoning_extras` の契約）。
     _usage_depth_extra = depth_profile_mod.usage_reasoning_extras(
@@ -298,7 +301,7 @@ def _launch_mcp_env(self, ctx, st) -> dict:
     _mcp_budget_env = {**_resolve_mcp_budget(
         self._system_settings, None if _plain else (ctx.scope_meta or {}).get("depth_profile"),
         ollama=self._ollama_base_url is not None),
-        **image_input.mcp_env(self._system_settings, ollama=self._ollama_base_url is not None),
+        **image_input.mcp_env(self._system_settings, ollama=self._ollama_base_url is not None, ollama_url=self._ollama_base_url),
         **tool_names.mcp_env(self._ollama_base_url is not None),
         **mcp_view_record.mcp_env(self._system_settings)}
     # 評価用の計画書方式。標準モードの構造化出力（v2）のときだけ有効（それ以外は常に json＝従来の動作）。

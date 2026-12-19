@@ -134,6 +134,8 @@ def test_sensitive_named_office_file_is_never_indexed_with_structure_fields(monk
     sent: list = []
 
     def fake_req(method, path, body=None, **kw):
+        if path.startswith("/_cat/indices/"):
+            return []
         if isinstance(path, str) and "_bulk" in path:
             sent.append(body)
         return {}

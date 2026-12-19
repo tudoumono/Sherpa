@@ -35,7 +35,12 @@ def dim_view(sysset: dict) -> dict:
 def view(sysset: dict) -> dict:
     """設定画面の埋め込み 5 項目（`embed_provider`・`embed_parallel`・`embed_dim`・`embed_request_timeout_s`・`embed_batch_size`）。"""
     from sherpa import embeddings, keys, model_catalog
+    from sherpa.es import search
     out = {
+        "search_embed_timeout_s": {
+            "configured": sysset.get("search_embed_timeout_s"), "effective": search._search_embed_timeout_s(sysset),
+            "default": search._search_embed_timeout_s(), "min": 1, "max": 120,
+        },
         "embed_provider": {
             "configured": sysset.get("embed_provider"), "invalid": embeddings.invalid_embed_provider(sysset) is not None,
             "effective": embeddings.effective_embed_provider(sysset),
@@ -100,3 +105,23 @@ def validated_updates(provided: dict) -> dict:
                 raise HTTPException(422, f"{key} は {getattr(embeddings, low)}〜{getattr(embeddings, high)} の整数で指定してください")
             out[key] = v
     return out
+
+
+def indices(s):
+    from sherpa import embeddings, store
+    from sherpa.es import reading
+    rows = []
+    for world in store.list_worlds_db():
+        wid = world["world_id"]
+        meta, failed = reading.index_meta_read(wid)
+        row = {"world": wid, "status": "確認できません" if failed else "索引なし"}
+        if meta:
+            ec = embeddings.cfg(None, system_settings=s, probe=False, index_dim=meta.get("dim"))
+            same = ec and all(meta.get(k) == v for k, v in {
+                "embed_provider": ec["provider"], "embed_model": ec["model"], "dim": ec["dim"],
+                "embed_algo": embeddings.EMBEDDING_INPUT_ALGORITHM_ID, "quant": embeddings.ES_VECTOR_QUANT,
+            }.items())
+            row.update(model=meta.get("embed_model"), provider=meta.get("embed_provider"), dim=meta.get("dim"),
+                       status="一致" if same else "不一致・再取り込みが必要" if ec else "設定を確認してください")
+        rows.append(row)
+    return rows

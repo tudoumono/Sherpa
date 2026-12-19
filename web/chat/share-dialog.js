@@ -141,7 +141,7 @@ export function openShareDialog(cid, title) {
   if (!overlay) return;
 
   // 閉じる操作と Tab のフォーカス循環
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) closeShareDialog(); });
+  overlay.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.target === overlay) closeShareDialog(); });
   const closeBtn = document.getElementById('share-close');
   if (closeBtn) closeBtn.addEventListener('click', closeShareDialog);
   overlay.addEventListener('keydown', (e) => {

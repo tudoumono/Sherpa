@@ -138,7 +138,7 @@ def _make_docx_bytes() -> bytes:
 
 
 def _issue_key(label: str) -> dict:
-    r = client.post("/ext/v1/admin/keys", json={"label": label})
+    r = client.post("/ext/v1/admin/keys", json={"permissions": ["convert", "search", "doc", "codex"], "label": label})
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -251,7 +251,7 @@ def test_ext_api_key_expired_returns_401():
     r = client.post("/auth/login", json={"username": adm_uid, "password": adm_pw})
     assert r.status_code == 200, r.text
     r = client.post("/ext/v1/admin/keys",
-                    json={"label": f"exp-{sfx}", "expires_at": "2099-01-01T00:00:00+00:00"})
+                    json={"permissions": ["convert", "search", "doc", "codex"], "label": f"exp-{sfx}", "expires_at": "2099-01-01T00:00:00+00:00"})
     assert r.status_code == 200, r.text
     key = r.json()["key"]
     key_id = r.json()["id"]
@@ -279,7 +279,7 @@ def test_ext_api_key_daily_quota_exceeded_returns_429():
     _mk_admin(adm_uid, adm_pw)
     r = client.post("/auth/login", json={"username": adm_uid, "password": adm_pw})
     assert r.status_code == 200, r.text
-    r = client.post("/ext/v1/admin/keys", json={"label": f"quota-{sfx}", "daily_quota": 1})
+    r = client.post("/ext/v1/admin/keys", json={"permissions": ["convert", "search", "doc", "codex"], "label": f"quota-{sfx}", "daily_quota": 1})
     assert r.status_code == 200, r.text
     key = r.json()["key"]
     key_id = r.json()["id"]

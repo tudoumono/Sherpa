@@ -381,3 +381,24 @@ def test_drain_returns_at_once_when_nothing_is_due_now(monkeypatch, key_id):
     t0 = time.monotonic()
     webhooks.drain(timeout=5)
     assert time.monotonic() - t0 < 2
+
+
+@pytest.mark.parametrize("loss", ["permissions", "revoked", "expired"])
+def test_pending_notifications_follow_key_at_delivery(monkeypatch, allowed, key_id, loss):
+    tag = _tag()
+    sent = []
+
+    def send(url, secret, body, rid, event):
+        if json.loads(body).get("tag") == tag:
+            sent.append(event)
+
+    monkeypatch.setattr(webhooks, "_send_once", send)
+    for event in ("ingest.completed", "ingest.failed", "codex_job.completed"):
+        webhooks._enqueue(key_id, {**_notice(tag), "event": event})
+    update = {"permissions": "permissions='{}'", "revoked": "revoked_at=now()", "expired": "expires_at=now()"}
+    with store._connect() as c:
+        c.execute(f"UPDATE api_keys SET {update[loss]} WHERE id=%s", (key_id,))
+    outbox_sender.run_due({"webhook": webhooks.KIND})
+    expected = ["ingest.completed", "ingest.failed"] if loss == "permissions" else []
+    assert sorted(sent) == expected
+    assert sum(r["status"] == "gave_up" for r in _rows(tag)) == 3 - len(expected)

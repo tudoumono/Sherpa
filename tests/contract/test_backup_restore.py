@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import os
-import stat
 import subprocess
 import tarfile
 from pathlib import Path
 
 import pytest
+
+from _fake_bin import write_fake
 
 pytestmark = pytest.mark.contract
 
@@ -113,8 +114,7 @@ def _fake_docker(
 ) -> dict[str, str]:
     bin_dir.mkdir(parents=True, exist_ok=True)
     d = bin_dir / "docker"
-    d.write_text(FAKE_DOCKER, encoding="utf-8")
-    d.chmod(d.stat().st_mode | stat.S_IEXEC)
+    write_fake(d, FAKE_DOCKER)
     env = dict(os.environ)
     env["PATH"] = f"{bin_dir}:{env['PATH']}"
     env["ARGLOG"] = str(arglog)

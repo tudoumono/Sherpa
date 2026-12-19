@@ -30,7 +30,7 @@ from sherpa.ingest import source_scan, world_neo4j; from sherpa.ingest.runs impo
 from sherpa.routers import ingest_messages
 from sherpa.routers.world_admin import run_summary
 from tests._replace_row import use_offline_rows
-from tests._ingest_stubs import stub_es_index, stub_graph_load
+from tests._ingest_stubs import stub_es_index, stub_graph_load, sync_offline as _sync
 
 
 @pytest.fixture(autouse=True)
@@ -367,7 +367,7 @@ def test_build_derived_error_then_next_sync_retries(monkeypatch, _stub_pipeline)
         return {"error": "derived_incomplete:unhandled_failed=1", "unhandled_failed": 1, "unhandled_failures": []}
     monkeypatch.setattr(full_run, "_build_derived", _failing_build_derived)
 
-    res1 = change_sync.sync("w")
+    res1 = _sync("w")
     assert res1["status"] == "failed" and res1["changed"] is True
     assert db_row["last_sig"] == "sig-A"                      # 公開の窓に入っていない＝前回の署名のまま（Bへ確定していない）
     assert len(build_derived_calls) == 1
@@ -378,7 +378,7 @@ def test_build_derived_error_then_next_sync_retries(monkeypatch, _stub_pipeline)
         return {"converted": 1, "failed": 0, "unsupported": 0, "by_ext": {}}
     monkeypatch.setattr(full_run, "_build_derived", _succeeding_build_derived)
 
-    res2 = change_sync.sync("w")
+    res2 = _sync("w")
     assert len(build_derived_calls) == 2                      # 再試行された
     assert res2["status"] in ("auto_published", "auto_published_with_flags")
     assert db_row["last_sig"] == "sig-B"                      # 今度は正しく確定する
@@ -416,7 +416,7 @@ def test_build_derived_publish_rename_failure_leaves_sig_unconfirmed_and_retries
         return {"error": "derived_publish_failed:OSError", "unhandled_failures": []}
     monkeypatch.setattr(full_run, "_build_derived", _failing_build_derived)
 
-    res1 = change_sync.sync("w")
+    res1 = _sync("w")
     assert res1["status"] == "failed" and res1["changed"] is True
     assert db_row["last_sig"] == "sig-A"                      # 公開の窓に入っていない＝前回の署名のまま（Bへ確定しない）
     assert len(build_derived_calls) == 1
@@ -426,7 +426,7 @@ def test_build_derived_publish_rename_failure_leaves_sig_unconfirmed_and_retries
         return {"converted": 1, "failed": 0, "unsupported": 0, "by_ext": {}}
     monkeypatch.setattr(full_run, "_build_derived", _succeeding_build_derived)
 
-    res2 = change_sync.sync("w")
+    res2 = _sync("w")
     assert len(build_derived_calls) == 2                      # 必ず再試行される
     assert res2["status"] in ("auto_published", "auto_published_with_flags")
     assert db_row["last_sig"] == "sig-B"

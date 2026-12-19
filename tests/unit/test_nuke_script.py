@@ -11,6 +11,8 @@ import time
 
 import pytest
 
+from _fake_bin import write_fake
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TOKEN = "I-UNDERSTAND-ALL-DATA-WILL-BE-DELETED"
 
@@ -21,14 +23,11 @@ def sandbox(tmp_path):
     (app / "scripts" / "lib").mkdir(parents=True)
     for name in ("nuke.sh", "run-common.sh", "lib/mem_budget.sh"):
         shutil.copy(ROOT / "scripts" / name, app / "scripts" / name)
-    (app / "scripts" / "stop.sh").write_text("#!/bin/sh\nexit 0\n")
-    (app / "scripts" / "stop.sh").chmod(0o755)
+    write_fake(app / "scripts" / "stop.sh", "#!/bin/sh\nexit 0\n")
     fake = tmp_path / "bin"
     fake.mkdir()
-    (fake / "docker").write_text("#!/bin/sh\nexit 0\n")
-    (fake / "docker").chmod(0o755)
-    (fake / "sleep").write_text("#!/bin/sh\necho x >> \"$SLEEP_LOG\"\n")   # 猶予の待ちを外側で潰す
-    (fake / "sleep").chmod(0o755)
+    write_fake(fake / "docker", "#!/bin/sh\nexit 0\n")
+    write_fake(fake / "sleep", "#!/bin/sh\necho x >> \"$SLEEP_LOG\"\n")   # 猶予の待ちを外側で潰す
     data = {}
     for key in ("derived", "users", "observations", "kb"):
         d = tmp_path / "store" / key

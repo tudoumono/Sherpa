@@ -113,9 +113,9 @@ def test_personal_keys_allowed_defaults_false(monkeypatch):
     assert keys.personal_keys_allowed() is False
 
 
-def test_personal_keys_allowed_true_when_set(monkeypatch):
+def test_personal_keys_disabled_even_when_legacy_setting_is_true(monkeypatch):
     _sys(monkeypatch, {"personal_api_keys_allowed": True})
-    assert keys.personal_keys_allowed() is True
+    assert keys.personal_keys_allowed() is False
 
 
 # ---- resolve_api_key: 基本の解決順序 ----
@@ -138,10 +138,10 @@ def test_resolve_api_key_ignores_personal_when_disabled_and_no_central(monkeypat
     assert keys.resolve_api_key("openai", {"openai_api_key": "personal-key"}) is None
 
 
-def test_resolve_api_key_prefers_personal_over_central_when_allowed(monkeypatch):
-    """A6 ON: 個人キーがあれば中央より優先する。"""
+def test_resolve_api_key_blocks_legacy_personal_key(monkeypatch):
+    """旧個人キーがあれば中央キーへの自動切り替えを拒否する。"""
     _sys(monkeypatch, {"personal_api_keys_allowed": True, "openai_api_key": "central-key"})
-    assert keys.resolve_api_key("openai", {"openai_api_key": "personal-key"}) == "personal-key"
+    assert keys.resolve_api_key("openai", {"openai_api_key": "personal-key"}) is None
 
 
 def test_resolve_api_key_falls_back_to_central_when_allowed_but_no_personal_value(monkeypatch):
@@ -236,12 +236,12 @@ def test_invalid_endpoint_has_no_key_target_and_central_key_is_withheld(endpoint
 
 @pytest.mark.parametrize("leftover", ["/", "http://old.example.com/v1"])
 def test_explicit_default_kind_ignores_leftover_base_url(leftover):
-    """種別を本家と明示したときは使わない URL の残りを見ず、本家向けの中央キー・個人キーを使える。"""
+    """種別を本家と明示したときは使わない URL の残りを見ず、本家向けの中央キーを使える。"""
     sys_s = {"openai_endpoint_kind": "openai", "openai_base_url": leftover, "openai_api_key": "central-key",
              "personal_api_keys_allowed": True}
     assert keys.openai_key_target(sys_s) == keys.personal_key_target()
     assert keys.resolve_api_key("openai", None, system_settings=sys_s) == "central-key"
-    assert keys.personal_keys_usable(sys_s) is True
+    assert keys.personal_keys_usable(sys_s) is False
 
 
 def test_key_target_updates_refuse_key_with_undetermined_target():
@@ -264,9 +264,9 @@ def test_key_target_updates_give_the_effective_settings_the_saved_key():
 
 
 def test_resolve_api_key_personal_key_is_not_sent_to_non_default_target(monkeypatch):
-    """個人キーは本家に向けたもの。中央の接続先が本家以外なら個人キーを返さず中央のキーを使う。"""
+    """旧個人キーがあれば中央の接続先が本家以外でも自動で切り替えない。"""
     _sys(monkeypatch, {"personal_api_keys_allowed": True, "openai_api_key": "central-key", **_CUSTOM})
-    assert keys.resolve_api_key("openai", {"openai_api_key": "personal-key"}) == "central-key"
+    assert keys.resolve_api_key("openai", {"openai_api_key": "personal-key"}) is None
     _sys(monkeypatch, {"personal_api_keys_allowed": True, **_CUSTOM})
     assert keys.resolve_api_key("openai", {"openai_api_key": "personal-key"}) is None
 
@@ -315,3 +315,12 @@ def test_resolve_ollama_url_not_gated_by_a7_cloud_provider_selection(monkeypatch
 def test_no_central_key_message_is_non_empty_and_does_not_mention_env():
     assert keys.NO_CENTRAL_KEY_MESSAGE
     assert "env" not in keys.NO_CENTRAL_KEY_MESSAGE.lower()
+
+
+def test_retired_personal_key_never_switches_to_central_or_ollama():
+    from sherpa import llm
+    system = {"personal_api_keys_allowed": True, "openai_api_key": "central-key"}
+    user = {"openai_api_key": "personal-key"}
+    assert keys.resolve_api_key("openai", user, system) is None
+    assert llm.resolve_auto_provider(user, system_settings=system) is None
+    assert llm.resolve_auto_provider(user, system_settings={**system, "openai_api_key": None}) is None

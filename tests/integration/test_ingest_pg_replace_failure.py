@@ -30,6 +30,7 @@ from _world_setup import driver
 
 from sherpa import store, worlds
 from sherpa.ingest import source_scan; from sherpa.ingest.runs import change_sync, full_run
+from sherpa.publication import state as publication_state
 from sherpa.store import documents as store_documents
 from sherpa.store import ledger_stage
 from sherpa.store import ingest as store_ingest
@@ -45,6 +46,7 @@ def _cleanup(root, drv):
         worlds.delete(W)
     except Exception:
         pass
+    publication_state.clear(W)
     store.delete_world_row(W)
     with drv.session() as s:
         s.run("MATCH (n:Entity {world_id:$w}) DETACH DELETE n", w=W)
@@ -207,6 +209,7 @@ def test_neo4j_write_failure_keeps_last_sig_and_self_heals():
             worlds.delete(wid)
         except Exception:
             pass
+        publication_state.clear(wid)
         store.delete_world_row(wid)
         with drv.session() as s:
             s.run("MATCH (n:Entity {world_id:$w}) DETACH DELETE n", w=wid)
@@ -264,6 +267,7 @@ def test_unchanged_source_with_arm_drift_and_failed_run_forces_rebuild_next_sync
             worlds.delete(wid)
         except Exception:
             pass
+        publication_state.clear(wid)
         store.delete_world_row(wid)
         with drv.session() as s:
             s.run("MATCH (n:Entity {world_id:$w}) DETACH DELETE n", w=wid)
@@ -325,6 +329,7 @@ def test_run_locked_pre_invalidate_failure_is_fail_closed_before_build_derived()
             worlds.delete(wid)
         except Exception:
             pass
+        publication_state.clear(wid)
         store.delete_world_row(wid)
         with drv.session() as s:
             s.run("MATCH (n:Entity {world_id:$w}) DETACH DELETE n", w=wid)

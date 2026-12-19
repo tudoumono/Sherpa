@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import io
 import logging
-import stat
 import struct
 import zlib
 from pathlib import Path
@@ -19,6 +18,8 @@ from sherpa.ingest import encryption, evidence, failure_reasons, legacy_provenan
 from sherpa.ingest.evidence import api as evidence_api, pdf_xobject as evidence_pdf_xobject
 from sherpa.ingest.arms.legacy_convert import soffice
 from tests._replace_row import offline_row
+
+from _fake_bin import write_fake
 
 _BODY = "BODYTEXT_ALPHA_9137"
 
@@ -226,8 +227,7 @@ exit 1
 
 def _fake_soffice(tmp_path, monkeypatch) -> Path:
     script = tmp_path / "fake_soffice.sh"
-    script.write_text(_FAKE_SOFFICE, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    write_fake(script, _FAKE_SOFFICE)
     launches = tmp_path / "launches.txt"
     monkeypatch.setenv("SHERPA_SOFFICE_BIN", str(script))
     monkeypatch.setenv("SHERPA_MCP_LEGACY_BACKEND", "libreoffice")

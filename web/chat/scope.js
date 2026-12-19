@@ -5,7 +5,7 @@
 
 import { S } from './state.js';
 import { toast } from '../chat.js';
-import { refreshInquirySummary, setToolsDetailsOpen, toolsExplicitForRestore } from './inquiry.js';
+import { refreshInquirySummary } from './inquiry.js';
 import { DEFAULT_LENS, normalizeLens } from './kinds.js';
 
 const $ = Sherpa.$, esc = Sherpa.esc, getJSON = Sherpa.getJSON;
@@ -47,8 +47,7 @@ export function applyConversationScope(messages) {
   const ans = last ? last.answer : null;
   const rawSc = ans ? ans.scope : null;
   // 復元する調べ方を sc のコピーへ埋め込む（後追い復元も S.currentScopeMeta 経由で同じ値を使う）
-  const sc = rawSc ? { ...rawSc, lens_restore: _lensToRestore(ans, rawSc),
-    doc_focus_restore: !!(ans.how && ans.how.doc_focus) } : null;
+  const sc = rawSc ? { ...rawSc, lens_restore: _lensToRestore(ans, rawSc) } : null;
   // セレクタを会話の資料フォルダへ合わせる（別フォルダの範囲を送らない）
   const sel = $('version');
   if (sc && sc.world && sel) {
@@ -63,13 +62,7 @@ export function applyConversationScope(messages) {
   S.scopeAll = !!(sameDir && sc && sc.source === 'all');   // 範囲は source で復元する（空の scope_paths を全体と読まない）
   S.scope = (sameDir && sc && sc.source === 'explicit') ? (sc.scope_paths || []).slice() : [];   // 同じ資料フォルダの明示選択だけ復元
   S.lens = (sameDir && sc) ? sc.lens_restore : DEFAULT_LENS;
-  S.docFocus = !!(sameDir && sc && sc.doc_focus_restore);
-  S.depthProfile = (sameDir && sc && sc.depth_profile) ? sc.depth_profile : 'standard';
   S.webSearch = !!(sameDir && sc && sc.web_search);
-  // 検索経路トグルの復元（欠落は全ON）。詳細の折りたたみは開き直すたびに閉じる
-  S.tools = (sameDir && sc && sc.tools) ? { ...sc.tools } : { grep: true, fulltext: true, graph: true };
-  S.toolsExplicit = toolsExplicitForRestore(S.tools, (sameDir && sc) ? sc.tools_explicit : undefined);
-  setToolsDetailsOpen(false);
   if (S.scopeTree) renderScopePanel(S.scopeTree);
   updateScopeHeader(sc);
 }
@@ -146,24 +139,30 @@ export function renderScopePanel(tree) {
 function updateScopeVisibility() {   // 範囲セレクタは常に出す（全体も明示の選択肢）
   $('scopesel').style.display = '';
   $('scope-row').hidden = false;
-  $('depth-row').hidden = false;
   refreshInquirySummary();
 }
 // 個人ファイル参照トグル
 function setPersonal(on) {
   S.personal = on;
+  $('scope-note').textContent = on ? '個人ファイルだけを使います。成果物は自分のワークスペースに保存されます。' :
+    '未選択のまま送ると共有資料を調べません。';
   const b = $('personaltoggle'); if (!b) return;
   b.setAttribute('aria-pressed', on ? 'true' : 'false');
   b.classList.toggle('on', on); b.querySelector('b').textContent = on ? 'オン' : 'オフ';
 }
 $('personaltoggle').addEventListener('click', () => setPersonal(!S.personal));
 
+let scopeGeneration = 0;
 // 選択中の資料フォルダの範囲ツリーを取得してパネルを描く。
 export async function loadScopes() {
   _scopeOpen.clear(); _scopeFilter = '';
-  let tree = null;
-  _scopeError = false;
-  try { tree = await getJSON('/scopes?world=' + encodeURIComponent($('version').value)); } catch (e) { _scopeError = true; }
+  const generation = ++scopeGeneration;
+  const world = $('version').value;
+  let tree;
+  try { tree = await getJSON('/scopes?world=' + encodeURIComponent(world)); }
+  catch { tree = null; }
+  if (generation !== scopeGeneration || world !== $('version').value) return;
+  _scopeError = !tree;
   if (_scopeError) {
     S.scopeTree = null;
     const kept = (S.scopeAll || S.scope.length) ? `前に選んだ範囲（${esc(scopeChipLabel())}）のまま調べます。` : '「全体」は選べます。';   // 送る範囲と言葉をそろえる
@@ -221,4 +220,11 @@ $('scopepanel').addEventListener('input', (e) => {   // 絞り込み入力（入
 });
 document.addEventListener('click', (e) => {                 // パネル外クリックで閉じる
   if (!$('scopesel').contains(e.target)) $('scopepanel').hidden = true;
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('scopepanel').hidden) {
+    $('scopepanel').hidden = true;
+    $('scopebtn').focus();
+  }
 });

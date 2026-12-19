@@ -11,6 +11,7 @@ import urllib.error
 from unittest import mock
 
 from _worker_golden import FIXED_MTIME_NS, Ctx, touch_text
+from tests._ingest_stubs import sync_offline
 
 CASES: dict = {}
 DOCX = "設計/受注手順書.docx"
@@ -58,8 +59,7 @@ def _edit_source(ctx: Ctx) -> None:
 
 
 def _sync(ctx: Ctx, **kw):
-    from sherpa.ingest.runs import change_sync
-    return lambda: change_sync.sync(ctx.world, **kw)
+    return lambda: sync_offline(ctx.world, **kw)
 
 
 def _dmd(ctx: Ctx):
@@ -327,9 +327,11 @@ def i2_stop_in_es_index(ctx):
 @case
 def i3_stop_in_unchanged_es_repair(ctx):
     from sherpa.ingest import background
-    _prep(ctx)
-    ctx.es.reset_state()
     from sherpa.ingest.runs import change_sync
+    from sherpa.publication import state
+    _prep(ctx)
+    state.ensure(ctx.world)
+    ctx.es.reset_state()
     return _stop_run(ctx, lambda: change_sync.sync(ctx.world, run_id=_start_run(ctx)),
                      hook=(lambda m, p: m == "PUT", background.request_stop))
 
@@ -426,9 +428,8 @@ def l_small_public_functions(ctx):
 # ---- k: 受付で確保した run を渡した更新 ----------------------------------------------------------------
 
 def _sync_accepted(ctx: Ctx, **kw):
-    """受付のときと同じく run の行を先に確保してから `sync` へ渡す（全体の取り込みを経由しない終わり方でも、この行が締められる）。"""
-    from sherpa.ingest.runs import change_sync
-    return lambda: change_sync.sync(ctx.world, run_id=_start_run(ctx), op="refresh",
+    """受付のときと同じく run の行を先に確保してから同期本体へ渡す（全体の取り込みを経由しない終わり方でも、この行が締められる）。"""
+    return lambda: sync_offline(ctx.world, run_id=_start_run(ctx), op="refresh",
                                on_run_id=lambda r: ctx.rec.add("on_run_id", run_id=r), **kw)
 
 

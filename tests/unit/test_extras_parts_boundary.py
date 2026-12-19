@@ -31,13 +31,26 @@ _ROUTES = [
     ("POST", "/ext/v1/admin/keys"), ("GET", "/ext/v1/admin/keys"), ("DELETE", "/ext/v1/admin/keys/{key_id}"),
     ("POST", "/ext/v1/admin/keys/recover"),
     ("POST", "/ext/v1/keys"), ("GET", "/ext/v1/keys"), ("DELETE", "/ext/v1/keys/{key_id}"), ("POST", "/ext/v1/keys/recover"),
+    ("POST", "/ext/v1/admin/keys/impact"),
+    ("POST", "/ext/v1/admin/keys/{key_id}/rotate"),
+    ("POST", "/ext/v1/keys/{key_id}/rotate"),
+    ("POST", "/ext/v1/admin/keys/{key_id}/migrate"),
+    ("GET", "/admin/ai"), ("PUT", "/admin/ai"),
+    ("POST", "/admin/ai/use"), ("POST", "/admin/ai/models"),
 ]
 _UUID = "123e4567-e89b-12d3-a456-426614174000"
-_BODIES = {("POST", "/admin/announcements"): {"title": "t", "body": "b"}, ("PATCH", "/admin/announcements/{id}"): {},
+_BODIES = {("PUT", "/admin/ai"): {"revision": "x", "connections": {}},
+           ("POST", "/admin/ai/use"): {"revision":"x", "connection":"cloud", "model":"example", "purpose":"check"},
+           ("POST", "/admin/ai/models"): {"revision":"x", "connection":"cloud", "approved":False},
+           ("POST", "/admin/announcements"): {"title": "t", "body": "b"}, ("PATCH", "/admin/announcements/{id}"): {},
            ("PUT", "/admin/settings"): {}, ("POST", "/admin/settings/openai-endpoint-test"): {},
-           ("POST", "/admin/settings/ollama-test"): {}, ("POST", "/ext/v1/admin/keys"): {"label": "x"},
-           ("POST", "/ext/v1/admin/keys/recover"): {"client_op_id": _UUID}, ("POST", "/ext/v1/keys"): {"label": "x"},
-           ("POST", "/ext/v1/keys/recover"): {"client_op_id": _UUID}}
+           ("POST", "/admin/settings/ollama-test"): {}, ("POST", "/ext/v1/admin/keys"): {"permissions": ["search"], "label": "x"},
+           ("POST", "/ext/v1/admin/keys/recover"): {"client_op_id": _UUID}, ("POST", "/ext/v1/keys"): {"permissions": ["search"], "label": "x"},
+           ("POST", "/ext/v1/admin/keys/impact"): {"user_api_keys_allowed": False, "user_api_keys_permissions": []},
+    ("POST", "/ext/v1/admin/keys/{key_id}/rotate"): {"revision": 0, "client_op_id": "00000000-0000-4000-8000-000000000000"},
+    ("POST", "/ext/v1/admin/keys/{key_id}/migrate"): {"revision": 0, "permissions": ["search"]},
+    ("POST", "/ext/v1/keys/{key_id}/rotate"): {"revision": 0, "client_op_id": "00000000-0000-4000-8000-000000000000"},
+    ("POST", "/ext/v1/keys/recover"): {"client_op_id": _UUID}}
 
 
 def _part(name: str):
@@ -80,7 +93,7 @@ def test_top_level_names_have_exactly_one_home():
                 continue
             for name in names:
                 assert homes.setdefault(name, m) == m, f"{name} が {homes[name]} と {m} の両方で定義されている"
-    assert len(homes) == 90
+    assert len(homes) == 125
     loaded = {m: _part(m) for m in _MODULES}
     for name, owner in homes.items():
         others = [m for m, module in loaded.items() if m != owner and name in vars(module)]
@@ -148,9 +161,9 @@ def test_type_hints_of_the_parts_resolve_at_runtime():
                 except Exception as e:
                     pytest.fail(f"{m}.{label}: {e!r}")
                 checked += 1
-    assert checked == 79   # 関数 69・クラス 10
+    assert checked == 111
     models = _request_models()
-    assert len(models) == 9
+    assert len(models) == 17
     assert all(cls.__pydantic_complete__ for cls in models)
 
 

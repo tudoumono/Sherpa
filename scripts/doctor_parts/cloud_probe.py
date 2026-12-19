@@ -322,14 +322,7 @@ def _cloud_probe_verdict(provider: str, cid: str, label: str, sys_s: dict, rows:
     する（`check_selected_provider_key` と同じ判定・誰も使わない構成へ課金を伴う実送信をする
     実害を避ける）。
 
-    中央キーが無くても、個人キーの利用が許可されておりかつ有効な利用者の
-    誰かが個人キーを保存済みなら、中央の認証情報だけで実プローブすると誤って NG になる（個人キー
-    の値は一切読まないため、doctor 自身がそのキーで接続することはできない＝実プローブ不能）。
-    その場合は接続を試みず、`selected_provider_key` と同じ判定で SKIP に収束させる。
-
-    中央認証が使えない（`_central_auth_available` が偽）と判定できたのに個人キー保有者も
-    いない構成では、`_run_raw_llm_probe` は内部の送信前ガード（`is_real_api_key`）により実送信せず
-    NG を返す。
+    旧個人キーは認証に使わない。中央キーが未設定で移行が必要な場合は接続せず、認証情報の検査で案内する。
 
     失敗理由は自由文（例外メッセージ）を一切出力しない＝fail-closed（`_classify_llm_probe_failure`
     参照）。
@@ -348,11 +341,8 @@ def _cloud_probe_verdict(provider: str, cid: str, label: str, sys_s: dict, rows:
                                 f"選択中のクラウドプロバイダ（{provider}）は現在の構成では"
                                 "使われていません（既定値が残っているだけの可能性があります）")
     if not consumption._central_auth_available(provider, sys_s):
-        n = consumption._personal_key_holder_count(provider, sys_s, rows)
-        if n:
-            return base.CheckResult(cid, label, "skip",
-                                    f"個人キー利用中の利用者が {n} 人います（値は確認しないため"
-                                    "doctor からは実接続できません）・中央検査は対象外です")
+        if consumption._needs_key_migration(provider, sys_s, rows):
+            return base.CheckResult(cid, label, "skip", "旧個人キーは使用できません。中央キーの登録後に確認してください。")
     if not probe_purposes:
         # ここに到達する時点で purposes は非空（"not purposes" は上で弾き済み）だが、"chat" が
         # Codex 経由の間接消費だけで、この構成では実プローブ対象が無い（Codex 自身の接続確認は

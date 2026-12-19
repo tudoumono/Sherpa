@@ -9,6 +9,7 @@ class WorkspaceFileRow(BaseModel):
     id: int
     rel_path: str
     size_bytes: int
+    origin: str | None = None
     created_at: str
     expires_at: str | None
 
@@ -30,18 +31,3 @@ class WorkspaceFileDeleteResponse(BaseModel):
     id: int
     rel_path: str
     physical_deleted: bool = True
-
-
-class WorkspaceSearchHit(BaseModel):
-    rel_path: str
-    line: int | None = None
-    where: str | None = None
-    text: str
-    match: str
-
-
-class WorkspaceSearchResponse(BaseModel):
-    query: str
-    source: str
-    hits: list[WorkspaceSearchHit]
-    unsearched: list[str] = []

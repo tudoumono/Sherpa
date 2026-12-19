@@ -11,6 +11,7 @@ from _world_setup import driver
 
 from sherpa import store, worlds
 from sherpa.ingest import background
+from sherpa.publication import state as publication_state
 
 W = "test_embedded_sql_graph"
 PC = ('int load(void){\n  EXEC SQL SELECT NAME INTO :n FROM CUSTOMER WHERE ID = :i;\n'
@@ -31,6 +32,7 @@ def world():
             worlds.delete(W)
         except Exception:
             pass
+        publication_state.clear(W)
         store.delete_world_row(W)
         drv = driver()
         with drv.session() as s:

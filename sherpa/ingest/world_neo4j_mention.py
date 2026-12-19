@@ -3,6 +3,8 @@
 """
 from __future__ import annotations
 
+from ..publication.binding import storage
+
 import uuid
 
 from ..store import replace_rows
@@ -23,7 +25,7 @@ def read_active(world: str) -> str | None:
     try:
         with driver.session() as s:
             rec = s.run("MATCH (m:SherpaMeta {world_id:$w}) RETURN m.active_generation AS g, m.schema_era AS era",
-                        w=world).single()
+                        w=storage(world)).single()
     finally:
         driver.close()
     if rec is None or rec["era"] != world_neo4j.GRAPH_SCHEMA_ERA:
@@ -87,21 +89,21 @@ def chunks(rels: list, nodes: list, edges: list) -> list:
 def _swap(tx, world: str, generation: str, cids: list, nodes: list, edges: list, row: ReplaceRow) -> tuple[int, int]:
     """`swap_doc_mentions` の②（1 トランザクションの中身）。"""
     meta = tx.run("MATCH (m:SherpaMeta {world_id:$w}) RETURN m.active_generation AS g, m.schema_era AS era, "
-                  "m.node_count AS nc, m.edge_count AS ec", w=world).single()
+                  "m.node_count AS nc, m.edge_count AS ec", w=storage(world)).single()
     if (meta is None or meta["g"] != generation or meta["era"] != world_neo4j.GRAPH_SCHEMA_ERA
             or meta["nc"] is None or meta["ec"] is None):
         raise MentionGraphStale(f"公開中のグラフの世代が控えと違います: world={world}")
-    p = {"w": world, "g": generation, "cids": cids}
+    p = {"w": storage(world), "g": generation, "cids": cids}
     docs_q = "MATCH (d:Entity {world_id:$w, graph_generation:$g}) WHERE d.canonical_id IN $cids "
     before = tx.run(docs_q + "RETURN count(d) AS c", **p).single()["c"]
     dropped = tx.run("MATCH (d:Entity {world_id:$w, graph_generation:$g})-[r:DOCUMENTS]->() "
                      "WHERE d.canonical_id IN $cids AND r.via='mention' DELETE r RETURN count(r) AS c", **p).single()["c"]
     if nodes:
-        tx.run(world_neo4j_write.node_cypher_for("Document"), world=world,
+        tx.run(world_neo4j_write.node_cypher_for("Document"), world=storage(world),
                rows=[world_neo4j._node_row(n, generation, world) for n in nodes])
     made = 0
     if edges:
-        made = tx.run(world_neo4j_write.edge_cypher_for("DOCUMENTS") + " RETURN count(r) AS c", world=world,
+        made = tx.run(world_neo4j_write.edge_cypher_for("DOCUMENTS") + " RETURN count(r) AS c", world=storage(world),
                       rows=[world_neo4j._edge_row(e, generation) for e in edges]).single()["c"]
     if made != len(edges):
         raise MentionGraphStale(f"言及の先のノードが公開中の世代にありません: world={world} 書けた線={made}/{len(edges)}")
@@ -110,6 +112,6 @@ def _swap(tx, world: str, generation: str, cids: list, nodes: list, edges: list,
     nc, ec = meta["nc"] + after - before, meta["ec"] - dropped + made
     tx.run("MATCH (m:SherpaMeta {world_id:$w}) SET m.node_count=$nc, m.edge_count=$ec, m.generation=$rev, "
            "m.ingest_no=$no, m.settings_sig=$ssig",
-           w=world, nc=nc, ec=ec, rev=f"{generation}.{uuid.uuid4().hex[:8]}",
+           w=storage(world), nc=nc, ec=ec, rev=f"{generation}.{uuid.uuid4().hex[:8]}",
            no=row.ingest_no, ssig=replace_rows.settings_sig(row, "graph"))
     return nc, ec

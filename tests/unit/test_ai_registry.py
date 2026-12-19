@@ -1,0 +1,75 @@
+"""管理者が登録したモデルと実際の選択。"""
+import pytest
+from fastapi import HTTPException
+
+from sherpa import ai_targets
+from sherpa.routers.extras import ai_registry as ai
+
+
+def test_same_model_on_other_server_does_not_move_embedding(monkeypatch):
+    monkeypatch.delenv("SHERPA_DISABLE_EMBED", raising=False)
+    settings = {"ollama_url": "http://localhost:11434", "embed_provider": "ollama"}
+    other = "http://localhost:11435"
+    updates = ai.selection(settings, other, "bge-m3", "chat")
+    after = {**settings, **updates}
+    assert ai_targets.codex_target({}, after).base == other
+    assert ai_targets.embed_target(after).base == settings["ollama_url"]
+
+
+def test_cannot_drop_active_embedding():
+    settings = {"embed_provider": "ollama"}
+    registry = ai.registry(settings)
+    with pytest.raises(HTTPException) as exc:
+        ai.ensure_references(settings, registry, {}, [])
+    assert exc.value.status_code == 409
+
+
+def test_model_can_restrict_but_never_expand_image_permission():
+    settings = {"ai_registry": ai.registry({})}
+    settings["ai_registry"]["cloud"]["models"][0]["image"] = False
+    assert not ai.image_input.codex_image_input(settings, ollama=False)
+    settings["ai_registry"]["cloud"]["models"][0]["image"] = True
+    settings["codex_image_input"] = {"openai": False}
+    assert not ai.image_input.codex_image_input(settings, ollama=False)
+
+
+def test_ollama_image_permission_follows_actual_destination_for_mcp_and_codex():
+    first, other = "http://localhost:11434", "http://localhost:11435"
+    settings = {"codex_image_input": {"ollama": True}, "ollama_url": first}
+    settings.update(ai.selection(settings, first, "sample", "chat"))
+    settings["ai_registry"] = {url: {"models": [{"name": "sample", "chat": True, "image": url == first}]}
+                               for url in (first, other)}
+    for addr in (first, other):
+        assert ai.image_input.codex_image_input(settings, ollama=True, ollama_url=addr) == (addr == first)
+        env = ai.image_input.mcp_env(settings, ollama=True, ollama_url=addr)
+        assert (env.get(ai.image_input.MCP_ENV) == "0") == (addr == other)
+
+
+def test_unsaved_check_keeps_draft_out_of_registry_and_respects_image_denial():
+    settings = {"ai_registry": ai.registry({})}
+    before = ai._revision(settings)
+    candidate = ai.Model(name="sample", chat=True)
+    ids, pending = ai._check_plan(settings, "cloud", candidate)
+    assert ids == ["codex.codex", "codex.sample_tools"]
+    assert ai.model_catalog.codex_model("openai", pending) == "sample"
+    assert ai._revision(settings) == before
+    with pytest.raises(HTTPException):
+        ai._check_plan(settings, "cloud", ai.Model(name="sample", chat=True, image=True))
+
+
+def test_fractional_search_deadline_reaches_search():
+    from sherpa.es import search
+    req = ai.settings.SystemSettingsReq(search_embed_timeout_s=1.75)
+    assert search._search_embed_timeout_s(req.model_dump(exclude_unset=True)) == 1.75
+
+
+def test_registry_protects_saved_embedding_while_embedding_is_disabled(monkeypatch):
+    monkeypatch.setenv("SHERPA_DISABLE_EMBED", "1")
+    settings = {"embed_provider": "ollama", "ollama_url": "http://localhost:11434"}
+    before = ai.registry(settings)
+    after = ai.registry(settings)
+    models = after[settings["ollama_url"]]["models"]
+    models.remove(next(m for m in models if m["name"] == "bge-m3"))
+    with pytest.raises(HTTPException) as exc:
+        ai.ensure_references(settings, before, after, [])
+    assert exc.value.status_code == 409

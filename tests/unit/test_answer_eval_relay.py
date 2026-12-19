@@ -18,6 +18,8 @@ from types import SimpleNamespace
 import certifi
 import pytest
 
+from _fake_bin import write_fake
+
 ROOT = Path(__file__).resolve().parents[2]
 REAL_KEY = "sk-real-test-key-0123456789"
 
@@ -431,8 +433,7 @@ def test_key_is_taken_out_of_the_parent_env_before_any_child_starts(tmp_path, mo
     ae = _load("answer_eval")
     fake = tmp_path / "bin" / "codex"
     fake.parent.mkdir()
-    fake.write_text('#!/bin/sh\nif [ -n "$MEASURE_KEY" ]; then echo leaked; else echo clean; fi\n')
-    fake.chmod(0o755)
+    write_fake(fake, '#!/bin/sh\nif [ -n "$MEASURE_KEY" ]; then echo leaked; else echo clean; fi\n')
     monkeypatch.setenv("MEASURE_KEY", REAL_KEY)
     assert ae._take_key("MEASURE_KEY") == REAL_KEY
     assert "MEASURE_KEY" not in __import__("os").environ

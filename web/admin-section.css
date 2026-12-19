@@ -1,0 +1,11 @@
+.admin-section sherpa-topbar,.admin-section .pagehead,.admin-section #admin-tabs{display:none}
+.admin-section .wrap2.frm{grid-template-columns:minmax(0,1fr)}
+.admin-section .admin-layout>.wrap{padding:0}
+.admin-section[data-section="ingest-settings"] #embed-settings-card,
+.admin-section[data-section="policies"] #chat-max-turns-card,
+.admin-section[data-section="policies"] #chat-examples-card,
+.admin-section[data-section="policies"] [data-reset-tab],
+.admin-section[data-section="ingest-settings"] [data-reset-tab]{display:none}
+
+.admin-section[data-section="advanced"] :is(#codex-investigation-card,#codex-default-provider-card,[data-reset-tab]),
+.admin-section .save-scope{display:none}

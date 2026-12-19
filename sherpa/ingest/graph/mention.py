@@ -111,7 +111,7 @@ def _ensure_mention_document(nodes: dict, world_id: str, rel: str) -> str:
         return cid
     meta = scope_meta(rel)
     nodes[cid] = {"cid": cid, "label": "Document", "name": rel, "world_id": world_id,
-                 "top_scope": top_folder(rel), "phase": meta.get("phase"), "category": meta.get("category"),
+                 "top_scope": rel.partition("/")[0] if "/" in rel else None, "phase": meta.get("phase"), "category": meta.get("category"),
                  "path": rel, "scope_path": "/".join(rel.split("/")[:-1]),
                  "value": None, "status": "active"}
     return cid

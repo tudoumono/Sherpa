@@ -327,17 +327,14 @@ def _prepare_roots(world: str, roots, ocr: bool = False):
         return [(Path(r), False) for r in roots], None, None
     wd = worlds.world_dir(world)
     roots_spec = [(wd, False)] if wd else []
-    # アーカイブ展開先（`worlds.archives_dir`）も原本ツリーと同じ規律（`is_derived=False`）で grep 対象にする。
-    der_archives = worlds.archives_dir(world)
-    if der_archives.is_dir():
-        roots_spec.append((der_archives, False))
-    # rag と md は別ディレクトリのため、両方を is_derived ルートとして歩く。優先判定（`preferred_derived_name`）は `der_rag` を固定で参照する。
-    der_rag = worlds.derived_rag_dir(world)
-    if der_rag.is_dir():
-        roots_spec.append((der_rag, True))
-    der_md = worlds.derived_md_dir(world)
-    if der_md.is_dir():
-        roots_spec.append((der_md, True))
+    from .publication import sources
+    derived = sources.derived_roots(world)
+    if derived is None:
+        return roots_spec, wd, None
+    der_md, der_rag, der_archives = derived
+    for root in (der_archives, der_rag, der_md):
+        if root.is_dir():
+            roots_spec.append((root, root != der_archives))
     ocr_root = grep_ocr.text_root(world) if ocr else None
     if ocr_root is not None:
         roots_spec.append((ocr_root, grep_ocr.OCR_ROOT))

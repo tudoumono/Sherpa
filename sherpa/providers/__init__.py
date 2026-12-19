@@ -41,7 +41,7 @@ AGENT_PROVIDERS = frozenset({"heuristic", "codex", "openai", "ollama", "gemini",
 def _codex_openai_compat_block_reason(s: dict, *, explicit_openai_api_key: str | None = None,
                                       system_settings: dict | None = None) -> str | None:
     """Codex(OpenAI) 構成で、実際の接続先（`llm.openai_endpoint_kind()`）が既定以外（Azure OpenAI 等）のときに実行できない理由を返す（`None`＝実行できる）。
-    `_select_provider` と `routers/system.py::settings_test` が共有する。
+    管理画面の接続テストと `_select_provider` が共有する。
     `explicit_openai_api_key`（接続テスト専用）は未保存の入力キーで試すための override（保存も監査ログもしない）。モデル名は常に `model_catalog.resolve_model` の解決値を使う。
     判定順（早い者勝ち）: ① 接続先が不正（`keys.openai_key_target` が None）なら拒否 ② 接続先が既定なら対象外 ③ サンドボックス無効なら拒否（fallback 経路は接続先リダイレクト未対応）④ 実キーが無ければ拒否 ⑤ `codex_model` が組み込み既定のままなら拒否（デプロイ名でなく既定名を送って 404 になるため）。
     `system_settings`（省略可）: 渡したスナップショットでキー・モデル両方を解決する（省略時は1回だけ読む）。
@@ -102,7 +102,7 @@ def openai_direct_block_reason(key: str | None, system_settings: dict | None = N
 
 
 def _codex_ollama_sandbox_disabled_reason() -> str | None:
-    """Codex(Ollama) 構成の実行可否をサンドボックス側から判定する（`_select_provider` と `settings_test` が共有）。
+    """Codex(Ollama) 構成の実行可否をサンドボックス側から判定する。
     `SHERPA_CODEX_SANDBOX=0` では独自 model_provider を書けず、既定の `openai` へ黙って接続してしまうため honest failure にする。
     """
     from .codex.sandbox import _codex_sandbox_enabled
@@ -137,6 +137,8 @@ def _select_provider(s: dict, system_settings: dict | None = None) -> Provider:
             codex_provider_choice = agent_constructs.codex_model_provider(s, system_settings=sys_s)
         except agent_constructs.InvalidCodexModelProviderError as e:
             return _facade._UnwiredProvider("Codex", str(e))
+        if _keys.legacy_key_blocked(s, sys_s) and s.get("codex_model_provider") != "ollama":
+            return _facade._UnwiredProvider("Codex", _keys.LEGACY_KEY_MESSAGE)
         if codex_provider_choice == "ollama":
             reason = _codex_ollama_sandbox_disabled_reason()
             if reason is not None:

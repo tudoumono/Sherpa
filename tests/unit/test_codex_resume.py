@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import ast
 import os
-import stat
 import threading
 import time
 from pathlib import Path
@@ -28,6 +27,8 @@ from sherpa import chat_service as CS  # noqa: E402
 from sherpa import store  # noqa: E402
 from sherpa.agents import Ctx  # noqa: E402
 from sherpa.providers.prompts import _NO_PRESEARCH_HEADLINE  # noqa: E402
+
+from _fake_bin import write_fake
 
 
 def _try_init():
@@ -192,8 +193,7 @@ def _setup(tmp_path: Path, monkeypatch, users_dirname: str = "users") -> Path:
     bin_dir.mkdir()
     argv_log = tmp_path / "argv.log"
     script = bin_dir / "codex"
-    script.write_text(_FAKE_CODEX_PY.format(argv_log=str(argv_log)))
-    script.chmod(script.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    write_fake(script, _FAKE_CODEX_PY.format(argv_log=str(argv_log)))
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setenv("SHERPA_USERS_DIR", str(tmp_path / users_dirname))
     # 偽 codex は平文 agent_message を返す（出力スキーマは対象外）＝スキーマ無効。

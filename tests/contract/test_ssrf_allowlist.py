@@ -99,7 +99,7 @@ def test_no_ollama_url_evasion_patterns():
 
 
 _KNOWN_SINK_MODULES = {
-    "embeddings.py": "embeddings（ES kNN 用ベクトル埋め込み）",
+    "embed_request.py": "embeddings（ES kNN 用ベクトル埋め込み）",
     "ingest/graph_extract.py": "graph_extract.complete_json",
     "ai_targets.py": "ai_targets（状態の軽い確認・接続テストが共有する Ollama の読み取り）",
     "ingest/arms/vision_arm.py": "vision_arm（VLM 画像読取）",

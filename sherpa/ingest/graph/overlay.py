@@ -65,13 +65,15 @@ def _ancestors(parents: dict, period: str) -> set:
 
 def last_period(found, slot) -> str | None:
     """置き場の最後の期。名前の順で並べばその最後。並ばなければ、変更一覧の親子をたどって、ほかの期の先祖でない期が 1 つに決まるときだけ。"""
+    if slot.parents and len(slot.children) == 1:
+        return slot.children[0]
     if slot.order:
         return slot.order[-1]
     info = found.by_pj.get(slot.pj)
     if info is None or not info.parents:
         return None
     parents: dict = defaultdict(set)
-    for r in info.parents:
+    for r in slot.parents or info.parents:
         if r.parent:
             parents[r.period].add(r.parent)
     older = set().union(*(_ancestors(parents, c) for c in slot.children))
@@ -83,7 +85,7 @@ def _variant_canon(ps, place: str) -> dict:
     """置き場の隣どうしの期で見つかった表記の揺れの組を、つながった組ごとに名前の最小へそろえる写し（フォルダ名 → そろえた名前）。"""
     cache = ps.__dict__.setdefault("_overlay_canon", {})
     if place not in cache:
-        info = ps.found.by_pj.get(place.split("/", 1)[0])
+        info = ps.found.by_pj.get(ps.found.slots[place].pj)
         cmp = info.comparisons.get(place) if info else None
         link: dict = defaultdict(set)
         for x, y in (cmp.variants if cmp else {}):
@@ -227,7 +229,7 @@ def effective_map(ps, rels, at: dict | None = None, deleted: dict | None = None)
             undecided.append(key)
             continue
         by = {p: v[0] for p, v in multi.items()}
-        top = place.split("/", 1)[0]
+        top = ps.chain_key(place)
         comps = tuple(pl.rel_path(any_rel).split("/")[:-1])
         steps, _end = ps.chain(top, t, comps)
         chain = [p for p, _f in steps]

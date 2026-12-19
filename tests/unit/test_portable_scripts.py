@@ -13,6 +13,8 @@ import time
 
 import pytest
 
+from _fake_bin import write_fake
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PY = sys.executable
 TOOLS = ROOT / "scripts" / "lib" / "portable_tools.py"
@@ -100,8 +102,7 @@ def test_prod_check_endpoint_checks_without_getent_and_timeout(nognu_path, tmp_p
     (root / "scripts" / "lib").mkdir(parents=True)
     for rel in ("scripts/check-production.sh", "scripts/run-common.sh", "scripts/lib/portable_tools.py"):
         shutil.copy(ROOT / rel, root / rel)
-    (root / "scripts" / "check-ports.sh").write_text("#!/bin/sh\nexit 0\n")
-    (root / "scripts" / "check-ports.sh").chmod(0o755)
+    write_fake(root / "scripts" / "check-ports.sh", "#!/bin/sh\nexit 0\n")
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
     srv.listen(1)

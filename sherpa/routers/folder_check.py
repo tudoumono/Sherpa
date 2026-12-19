@@ -14,7 +14,7 @@ from fastapi.responses import Response
 from sherpa import build_marks, doc_ledger, documents, store, worlds
 from sherpa.deps import _WORLD_PATTERN, _current_user, _require_admin
 from sherpa.fd_response import content_disposition
-from sherpa.ingest import world_neo4j
+from sherpa.ingest import folder_corrections, resolve_settings, world_neo4j
 from sherpa.ingest.build_link import marks_signature
 from sherpa.ingest.check import inspect_folder, to_json, to_markdown
 from sherpa.ingest.world_neo4j_unresolved import read_unresolved_names
@@ -67,14 +67,38 @@ def folder_check(request: Request, wid: str = Path(..., pattern=_WORLD_PATTERN),
         raise HTTPException(409, NO_LEDGER_MESSAGE)
     name = worlds.world_label(wid)
     names = name_ledger.read_rows(wid) if name_ledger.is_built(wid) else None   # 未作成（None）と名前 0 件の作成済み（[]）を分ける
-    report = inspect_folder(rels, read_text_of(wid), names=names,
+    read = read_text_of(wid)
+    settings = resolve_settings.load(wid)
+    changes = settings.get("corrections", {})
+    found = folder_corrections.recognize(rels, read, changes, validate=False)
+    report = inspect_folder(rels, read, periods=found, names=names,
                             unresolved=read_unresolved_names(wid) if names is not None else None,
                             build=_build_state(wid))
     if format == "md":
         return Response(to_markdown(report, name), media_type="text/markdown; charset=utf-8",
                         headers={"Content-Disposition": content_disposition(f"{name}-点検.md")})
     out = to_json(report, name)
+    out["projects"] = [{"project": pj, "places": [s.path for s in info.slots],
+                        "periods": [{"period": r.period, "parent": r.parent, "kind": r.kind,
+                                     "scope": r.scope} for r in info.parents]}
+                       for pj, info in found.by_pj.items()]
+    out["directories"] = sorted(d for d in found.tree.dirs if "/" in d)
+    out["period_folders"] = period_folders(found)
+    out["correction_revision"] = resolve_settings.signature_material(settings)
     ledger_at = _ledger_at(wid)
     if ledger_at:
         out["ledger_at"] = ledger_at
     return out
+
+
+def period_folders(found):
+    rows = []
+    for project, info in found.by_pj.items():
+        for slot in info.slots:
+            order = slot.order or slot.children
+            for name in order:
+                parents = [r for r in slot.parents or info.parents if r.period == name]
+                rows.append({"project": project, "path": f"{slot.path}/{name}", "period": name,
+                             "candidates": folder_corrections.candidates(slot, name, slot.parents or info.parents),
+                             "parents": [{"parent": r.parent, "kind": r.kind, "scope": r.scope} for r in parents]})
+    return rows

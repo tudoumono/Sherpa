@@ -9,6 +9,8 @@ import subprocess
 
 import pytest
 
+from _fake_bin import write_fake
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LIB = ROOT / "scripts" / "lib" / "mem_budget.sh"
 GB = 1024
@@ -144,12 +146,10 @@ def _fake_docker(tmp_path: pathlib.Path) -> tuple[dict[str, str], pathlib.Path]:
     fake = tmp_path / "bin"
     fake.mkdir()
     out = tmp_path / "compose-env.txt"
-    (fake / "docker").write_text(
+    write_fake(fake / "docker",
         '#!/bin/sh\n'
         'if [ "$1" = info ]; then echo 1099511627776; exit 0; fi\n'
-        'echo "$SHERPA_NEO4J_HEAP_RESOLVED $SHERPA_NEO4J_PAGECACHE_RESOLVED $SHERPA_NEO4J_TX_MEMORY_RESOLVED" > "$OUT"\n',
-        encoding="utf-8")
-    (fake / "docker").chmod(0o755)
+        'echo "$SHERPA_NEO4J_HEAP_RESOLVED $SHERPA_NEO4J_PAGECACHE_RESOLVED $SHERPA_NEO4J_TX_MEMORY_RESOLVED" > "$OUT"\n')
     env = _env(tmp_path, OUT=str(out))
     env["PATH"] = f"{fake}:{env['PATH']}"
     return env, out
@@ -184,8 +184,7 @@ def test_no_fixed_values_keep_auto_caps_in_compose_env(tmp_path):
 def test_docker_vm_smaller_than_host_is_used(tmp_path):
     fake = tmp_path / "bin"
     fake.mkdir()
-    (fake / "docker").write_text("#!/bin/sh\necho 8264000000\n", encoding="utf-8")
-    (fake / "docker").chmod(0o755)
+    write_fake(fake / "docker", "#!/bin/sh\necho 8264000000\n")
     env = _env(tmp_path)
     env["PATH"] = f"{fake}:{env['PATH']}"
     r = subprocess.run(["bash", str(LIB), "--json"], env=env, capture_output=True, text=True, timeout=30)
@@ -287,8 +286,7 @@ def test_unreadable_workers_fall_back_to_one(tmp_path):
 def test_docker_vm_smaller_than_host_limits_the_worker_count(tmp_path):
     fake = tmp_path / "bin"
     fake.mkdir()
-    (fake / "docker").write_text("#!/bin/sh\necho 17179869184\n", encoding="utf-8")
-    (fake / "docker").chmod(0o755)
+    write_fake(fake / "docker", "#!/bin/sh\necho 17179869184\n")
     env = _env(tmp_path, SHERPA_OCR_WORKERS="4")
     env["PATH"] = f"{fake}:{env['PATH']}"
     b = json.loads(subprocess.run(["bash", str(LIB), "--json"], env=env, capture_output=True, text=True, timeout=30).stdout)
@@ -319,10 +317,8 @@ def test_compose_scales_workers_with_per_container_limit(tmp_path):
 def _fake_docker_and_nproc(tmp_path: pathlib.Path, docker_bytes: int, docker_cpus: int, host_cpus: int) -> dict[str, str]:
     fake = tmp_path / "bin"
     fake.mkdir(parents=True, exist_ok=True)
-    (fake / "docker").write_text(f"#!/bin/sh\necho {docker_bytes} {docker_cpus}\n", encoding="utf-8")
-    (fake / "nproc").write_text(f"#!/bin/sh\necho {host_cpus}\n", encoding="utf-8")
-    for name in ("docker", "nproc"):
-        (fake / name).chmod(0o755)
+    write_fake(fake / "docker", f"#!/bin/sh\necho {docker_bytes} {docker_cpus}\n")
+    write_fake(fake / "nproc", f"#!/bin/sh\necho {host_cpus}\n")
     env = _env(tmp_path)
     env["PATH"] = f"{fake}:{env['PATH']}"
     return env
@@ -361,8 +357,7 @@ def test_docker_unavailable_prints_no_warning(tmp_path):
     env = _env(tmp_path)
     fake = tmp_path / "bin"
     fake.mkdir()
-    (fake / "docker").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-    (fake / "docker").chmod(0o755)
+    write_fake(fake / "docker", "#!/bin/sh\nexit 1\n")
     env["PATH"] = f"{fake}:{env['PATH']}"
     out = _line_output(env)
     assert "取得できませんでした" in out and "注意" not in out

@@ -76,7 +76,8 @@ def registry(monkeypatch):
     def _lock(_uid, _rel):
         yield
 
-    def _record(uid, rel, path, size, sha, expires_at=None):
+    def _record(uid, rel, path, size, sha, expires_at=None, *, origin):
+        assert origin == "ai"
         row = {"id": 100 + len(rows), "rel_path": rel}
         rows.append((uid, rel, path))
         return row

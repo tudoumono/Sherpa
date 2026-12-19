@@ -1,6 +1,6 @@
-"""`runs.change_sync.sync()` の evidence/rag drift 軽量再生成分岐を pin する。
+"""`runs.change_sync._sync_impl()` の evidence/rag drift 軽量再生成分岐を pin する。
 
-実際の tmp world（本物の xlsx を `derived.publish.build_derived()` で派生生成）を `runs.change_sync.sync()` 経由で
+実際の tmp world（本物の xlsx を `derived.publish.build_derived()` で派生生成）を `runs.change_sync._sync_impl()` 経由で
 駆動する。monkeypatch するのは DB/Neo4j/ES（`store.*`／`sherpa.es` の下位モジュール）と全再構築本体
 （`runs.full_run.run`／`runs.full_run._run_locked`）だけ。
 
@@ -23,6 +23,7 @@ import pytest
 
 from sherpa import corpus_docs, json_io, scope_infer, store, text_encoding, worlds; from sherpa.es import build, base, freshness, missing_vectors
 from sherpa.ingest import world_neo4j; from sherpa.ingest.runs import graph_reflect, full_run, change_sync, es_step; from sherpa import webhooks; from sherpa.ingest.derived import ocr_routes, sigs, refresh, publish, human_refresh
+from tests._ingest_stubs import sync_offline as _sync
 from tests._replace_row import use_offline_rows, offline_row
 
 
@@ -84,7 +85,7 @@ def _flag_reasons(finished) -> list:
 
 @pytest.fixture
 def _stub(monkeypatch, tmp_path):
-    """`sync()` を DB/Neo4j/ES 無しで駆動する。部品 `derived`/派生ファイルは実物のまま。"""
+    """`_sync_impl()` を DB/Neo4j/ES 無しで駆動する。部品 `derived`/派生ファイルは実物のまま。"""
     wd, dmd = _build_world(tmp_path)
     calls: dict[str, list] = {"run": [], "world_state": [], "index_world": [], "needs_reindex": [], "reflect_graph": [],
                               "req": []}
@@ -149,7 +150,7 @@ def _rag_md(stub) -> str:
 def test_sync_always_runs_full(_stub, monkeypatch, kwargs, prev):
     monkeypatch.setattr(store, "get_world", lambda world: {"last_sig": prev, "last_manifest": {},
                                                            "last_doc_count": 0})
-    res = change_sync.sync("w", **kwargs)
+    res = _sync("w", **kwargs)
     assert _stub["calls"]["run"] == [{"reflect": True}]
     assert res["changed"] is True
 
@@ -157,7 +158,7 @@ def test_sync_always_runs_full(_stub, monkeypatch, kwargs, prev):
 def test_sync_arms_drift_runs_full_via_derived_stale(_stub, monkeypatch):
     monkeypatch.setattr(change_sync, "_derived_stale", lambda world: True)
     old_rag_md = _rag_md(_stub)
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert _stub["calls"]["run"] == [{"reflect": True}]
     assert _rag_md(_stub) == old_rag_md   # 軽量 refresh は実行されない
     assert res["changed"] is True
@@ -171,7 +172,7 @@ def test_sync_rag_drift_only_regenerates_via_real_refresh_rag_and_confirms_marke
     assert sigs.rag_sig_drift(dmd) is True
     finished = _capture_finish(monkeypatch)
 
-    res = change_sync.sync("w", run_id=999)
+    res = _sync("w", run_id=999)
 
     assert sigs.rag_sig_drift(dmd) is False                 # RAG_ES 有効＝ES 成功後に worker が確定する
     assert sigs.evidence_ir_sig_drift(dmd) is False         # evidence 側は無関係
@@ -206,7 +207,7 @@ def test_sync_evidence_drift_regenerates_via_real_refresh_evidence_ir_only(_stub
     dmd = _stub["dmd"]
     _bump_marker(dmd, ".evidence_ir_sig")
     _bump_marker(dmd, ".rag_sig")
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert sigs.evidence_ir_sig_drift(dmd) is False
     assert sigs.rag_sig_drift(dmd) is False
     assert _stub["calls"]["run"] == []
@@ -288,7 +289,7 @@ def test_sync_rewrites_old_route_and_the_next_expansion_removes_the_old_failed_j
         rag_before = (_stub["dmd"].parent / "rag" / "a.xlsx.rag.md").read_bytes()
         monkeypatch.setattr(ocr_refresh_runs, "enqueue_refresh_run", lambda *a, **kw: {"status": "queued", "cursor_rel_path": None})
 
-        change_sync.sync("w")
+        _sync("w")
 
         assert json.loads(route.read_text(encoding="utf-8"))["router_profile"] == ocr_router.OCR_ROUTER_PROFILE
         assert dict(_job_state()) == {"status": "failed", "error_code": "engine_failure"}
@@ -323,14 +324,14 @@ def test_route_generation_failure_in_build_leaves_marker_unwritten_and_next_sync
     assert ocr_router.ocr_route_sig_drift(dmd) is True
 
     monkeypatch.setattr(ocr_routes, "_write_ocr_routes", real)
-    change_sync.sync("w")
+    _sync("w")
     assert route.is_file()
     assert ocr_router.ocr_route_sig_drift(dmd) is False
 
 
 def test_sync_no_drift_keeps_existing_backfill_and_es_repair(_stub, monkeypatch):
     old_rag_md = _rag_md(_stub)
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert _rag_md(_stub) == old_rag_md
     assert _stub["calls"]["needs_reindex"] == ["sig"]        # 既存の ES 自己修復チェックは走る
     assert res["status"] == "unchanged" and res["changed"] is False
@@ -339,7 +340,7 @@ def test_sync_no_drift_keeps_existing_backfill_and_es_repair(_stub, monkeypatch)
     # `reflect=False` はグラフ照合（`check_graph_counts`）にも入らない
     graph_check_calls = []
     monkeypatch.setattr(world_neo4j, "check_graph_counts", lambda *a, **kw: graph_check_calls.append(1))
-    res2 = change_sync.sync("w", reflect=False)
+    res2 = _sync("w", reflect=False)
     assert res2["status"] == "unchanged" and res2["changed"] is False
     assert graph_check_calls == []
 
@@ -360,7 +361,7 @@ def test_sync_unchanged_scan_report_backfill(_stub, monkeypatch, legacy):
     calls = []
     monkeypatch.setattr(store, "set_scan_report", lambda world, rep: calls.append((world, rep)))
 
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert res["status"] == "unchanged"
     if legacy:
         assert len(calls) == 1
@@ -387,7 +388,7 @@ def test_sync_reruns_when_the_recorded_detect_version_is_old(_stub, monkeypatch,
     row = {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0, "last_scan_report": report}
     monkeypatch.setattr(store, "get_world", lambda world: row)
     monkeypatch.setattr(store, "set_scan_report", lambda world, rep: None)
-    change_sync.sync("w")
+    _sync("w")
     assert bool(_stub["calls"]["run"]) is runs
 
 
@@ -396,11 +397,11 @@ def test_sync_without_saved_scan_report_reruns_once_then_settles(_stub, monkeypa
     row = {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0, "last_scan_report": None}
     monkeypatch.setattr(store, "get_world", lambda world: row)
     monkeypatch.setattr(store, "set_scan_report", lambda world, rep: None)
-    change_sync.sync("w")
+    _sync("w")
     assert _stub["calls"]["run"]
     _stub["calls"]["run"].clear()
     row["last_scan_report"] = text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())
-    change_sync.sync("w")
+    _sync("w")
     assert not _stub["calls"]["run"]
 
 
@@ -410,11 +411,11 @@ def test_sync_reruns_old_detect_version_once_then_settles(_stub, monkeypatch):
     row = {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0, "last_scan_report": old}
     monkeypatch.setattr(store, "get_world", lambda world: row)
     monkeypatch.setattr(store, "set_scan_report", lambda world, rep: None)
-    change_sync.sync("w")
+    _sync("w")
     assert len(_stub["calls"]["run"]) == 1
     _stub["calls"]["run"].clear()
     row["last_scan_report"] = text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())
-    change_sync.sync("w")
+    _sync("w")
     assert not _stub["calls"]["run"]
 
 
@@ -434,7 +435,7 @@ def test_sync_failed_scan_retry_failing_again_saves_no_coarse_count(_stub, monke
     def _boom(*a, **kw):
         raise RuntimeError("scan failed")
     monkeypatch.setattr(corpus_docs, "scan_report", _boom)
-    change_sync.sync("w")
+    _sync("w")
     assert writes == [] and not _stub["calls"]["run"]
 
 
@@ -447,7 +448,7 @@ def test_sync_failed_scan_retry_succeeding_saves_only_the_scanned_count(_stub, m
     monkeypatch.setattr(corpus_docs, "manifest_doctype_count_from_root",
                         lambda *a, **kw: writes.append(("coarse", None)))
     monkeypatch.setattr(corpus_docs, "scan_report", lambda w, **kw: {**corpus_docs.empty_scan_report(), "document_count": 7})
-    change_sync.sync("w")
+    _sync("w")
     assert [w[0] for w in writes] == ["both"]
     assert writes[0][2:] == (7, "sig") and not _stub["calls"]["run"]
 
@@ -459,7 +460,7 @@ def test_sync_failed_scan_retry_overwrites_the_older_published_count(_stub, monk
     monkeypatch.setattr(store, "get_world", lambda world: row)
     monkeypatch.setattr(store, "set_scan_report_and_doc_count", lambda w, rep, n, sig: writes.append(("both", rep, n, sig)))
     monkeypatch.setattr(corpus_docs, "scan_report", lambda w, **kw: {**corpus_docs.empty_scan_report(), "document_count": 7})
-    change_sync.sync("w")
+    _sync("w")
     assert [w[2] for w in writes] == [7]
 
 
@@ -474,7 +475,7 @@ def test_sync_failed_scan_retry_checks_generation_and_skips_mixed_result(_stub, 
         seen.append(kw.get("expected_manifest"))
         return {**corpus_docs.empty_scan_report(), "document_count": None}
     monkeypatch.setattr(corpus_docs, "scan_report", _mixed)
-    change_sync.sync("w")
+    _sync("w")
     assert len(seen) == 1 and isinstance(seen[0], dict)
     assert writes == []
 
@@ -557,7 +558,7 @@ def test_sync_human_md_only_drift_still_reaches_es_repair_same_call(_stub, monke
     assert human_refresh.human_md_sig_drift(_stub["wd"], dmd) is True
     monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: True)
 
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert human_refresh.human_md_sig_drift(_stub["wd"], dmd) is False
     assert _stub["calls"]["index_world"] == ["sig"]
     assert res["status"] == "unchanged" and res["changed"] is False
@@ -578,7 +579,7 @@ def test_sync_unchanged_es_repair_progress_throttled_and_dedupes_same_value(_stu
     monkeypatch.setattr(store, "finish_ingest_run", lambda *a, **k: None)
     monkeypatch.setattr(webhooks, "notify_run_terminal", lambda *a, **k: None)
 
-    res = change_sync.sync("w", run_id=999)
+    res = _sync("w", run_id=999)
     assert res["status"] == "unchanged"
     # total == 300 で絞り、直前のステージ遷移記録（total=None）を除外する
     done_values = [r["done"] for r in recorded if r["stage"] == "es_index" and r["total"] == 300]
@@ -594,7 +595,7 @@ def test_sync_self_heal_success_confirms_human_md_markers_and_finalizes_run(_stu
     meta_calls: list[str] = []
     monkeypatch.setattr(freshness, "confirm_human_md_meta", lambda world: meta_calls.append(world) or True)
 
-    res = change_sync.sync("w", run_id=999)
+    res = _sync("w", run_id=999)
 
     assert res["status"] == "unchanged"
     marker = dmd / ".human_md_es_sig"
@@ -621,7 +622,7 @@ def test_sync_self_heal_bulk_errors_skips_marker_and_records_failure(_stub, monk
     monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: True)
     _index_world_returns(monkeypatch, error="bulk_errors")
 
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert res["status"] == "unchanged"
     marker = dmd / ".human_md_es_sig"
     assert not marker.is_file()
@@ -630,7 +631,7 @@ def test_sync_self_heal_bulk_errors_skips_marker_and_records_failure(_stub, monk
     assert recorded[0]["extraction_snapshot"]["error"] == "bulk_errors"
 
     _index_world_returns(monkeypatch)   # 次回 sync で直る
-    assert change_sync.sync("w")["status"] == "unchanged"
+    assert _sync("w")["status"] == "unchanged"
     assert marker.is_file()
     assert len(recorded) == 1           # 成功時は失敗記録を増やさない
 
@@ -643,7 +644,7 @@ def test_sync_self_heal_failure_with_run_id_folds_into_same_run_not_a_new_one(_s
     monkeypatch.setattr(build, "index_world",
                         lambda world, content_sig=None, **kw: {"available": True, "error": "bulk_errors"})
 
-    res = change_sync.sync("w", run_id=999)
+    res = _sync("w", run_id=999)
     assert res["status"] == "unchanged"
     assert new_runs == []                                  # 別 run は作られない
     assert len(finished) == 1 and finished[0]["run_id"] == 999
@@ -673,7 +674,7 @@ def test_index_world_holdback_drops_marker_before_reindex_prevents_stale_confirm
 def test_derived_dir_missing_skips_sidecar_and_drift_check(_stub, monkeypatch):
     empty_dir = _stub["dmd"].parent / "no-such-derived-dir"
     monkeypatch.setattr(worlds, "derived_md_dir", lambda world: empty_dir)
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert _stub["calls"]["run"] == []
     assert res["status"] == "unchanged"
 
@@ -692,14 +693,14 @@ def test_document_ir_partial_failure_still_cascades_to_evidence_and_rag(_stub, m
                 "document_ir_failures": [{"doc": "a.xlsx", "reason": "build_failed:RuntimeError"}]}
     monkeypatch.setattr(refresh, "refresh_document_ir", _failing)
 
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert sigs.document_ir_sig_drift(dmd) is True          # 失敗のまま＝次回 sync 再試行
     assert sigs.evidence_ir_sig_drift(dmd) is False         # evidence/rag の連鎖は実行され成功する
     assert sigs.rag_sig_drift(dmd) is False
     assert res["status"] == "unchanged" and res["changed"] is False
 
     monkeypatch.setattr(refresh, "refresh_document_ir", original_refresh_document_ir)
-    change_sync.sync("w")
+    _sync("w")
     assert sigs.document_ir_sig_drift(dmd) is False
 
 
@@ -711,7 +712,7 @@ def test_document_ir_marker_confirm_waits_for_downstream_holdback_success(_stub,
     original_drop = sigs.drop_rag_sig_marker
     monkeypatch.setattr(sigs, "drop_rag_sig_marker", lambda dr: False)
 
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert _stub["calls"]["index_world"] == []                    # evidence 側が着手前に打ち切り＝ES も呼ばない
     assert sigs.document_ir_sig_drift(dmd) is True
     assert sigs.evidence_ir_sig_drift(dmd) is False
@@ -719,7 +720,7 @@ def test_document_ir_marker_confirm_waits_for_downstream_holdback_success(_stub,
     assert res["status"] == "unchanged"
 
     monkeypatch.setattr(sigs, "drop_rag_sig_marker", original_drop)
-    change_sync.sync("w")
+    _sync("w")
     assert sigs.document_ir_sig_drift(dmd) is False
     assert sigs.rag_sig_drift(dmd) is False
 
@@ -733,13 +734,13 @@ def test_evidence_only_marker_missing_rag_marker_current_es_failure_retried(_stu
     assert sigs.rag_sig_drift(dmd) is False
     _index_world_returns(monkeypatch, indexed=0, chunks=0, error="bulk_failed")
 
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert sigs.evidence_ir_sig_drift(dmd) is False
     assert sigs.rag_sig_drift(dmd) is True
     assert res["status"] == "unchanged"
 
     _index_world_returns(monkeypatch)
-    change_sync.sync("w")
+    _sync("w")
     assert sigs.rag_sig_drift(dmd) is False
 
 
@@ -749,12 +750,12 @@ def test_sync_index_world_failure_leaves_marker_unconfirmed_then_retries(_stub, 
     dmd = _stub["dmd"]
     _bump_marker(dmd, ".rag_sig")
     _index_world_returns(monkeypatch, indexed=0, chunks=0, error="bulk_failed")
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert sigs.rag_sig_drift(dmd) is True                # マーカー保留・次回 sync 再試行
     assert res["status"] == "unchanged"
 
     _index_world_returns(monkeypatch)
-    change_sync.sync("w")
+    _sync("w")
     assert sigs.rag_sig_drift(dmd) is False
 
 
@@ -764,7 +765,7 @@ def test_sync_refresh_failure_skips_es_and_marker(_stub, monkeypatch):
     monkeypatch.setattr(refresh, "refresh_rag",
                         lambda wd_, dmd_, **kw: {"rag_generated": 0, "rag_failed": 1,
                                                   "rag_failures": [{"doc": "x", "reason": "write_failed"}]})
-    change_sync.sync("w")
+    _sync("w")
     assert _stub["calls"]["index_world"] == []
     assert sigs.rag_sig_drift(dmd) is True
 
@@ -778,7 +779,7 @@ def test_holdback_unlink_failure_aborts_before_generation_and_keeps_marker(_stub
     old_rag_md = _rag_md(_stub)
     dmd.chmod(0o555)
     try:
-        res = change_sync.sync("w")
+        res = _sync("w")
     finally:
         dmd.chmod(0o755)
     assert _stub["calls"]["index_world"] == []
@@ -817,7 +818,7 @@ def test_sidecar_missing_falls_back_to_full_run(_stub, suffix, mutate):
     assert sigs.rag_sig_drift(_stub["dmd"]) is False
     assert sigs.evidence_ir_sig_drift(_stub["dmd"]) is False
     mutate(_sidecar_path(_stub["dmd"], "a.xlsx", suffix))
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert _stub["calls"]["run"] == [{"reflect": True}]
     assert res["changed"] is True
 
@@ -863,11 +864,11 @@ def test_sidecar_missing_fallback_runs_inside_same_lock_as_detection(_stub, monk
         return orig_drop(dr)
     monkeypatch.setattr(sigs, "drop_rag_sig_marker", _drop)
 
-    res = change_sync.sync("w")
+    res = _sync("w")
     assert events == ["detect", "run", "drop"]
     assert run_seen_lock_active == [True]
     assert drop_seen_lock_active == [True]
-    assert lock_active["value"] is False                    # sync() 復帰後は lock を手放している
+    assert lock_active["value"] is False                    # _sync_impl() 復帰後は lock を手放している
     assert _stub["calls"]["run"] == [{"reflect": True}]
     assert res["changed"] is True
     assert not (_stub["dmd"] / ".rag_sig").is_file()        # RAG_ES 有効時は `.rag_sig` が実際に削除される
@@ -928,7 +929,7 @@ def test_sync_refresh_failure_with_run_id_finalizes_as_failed(
                             lambda wd, dmd, **kw: {"evidence_ir_failed": 0, "rag_failed": 0})
     monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: False)
 
-    res = change_sync.sync("w", run_id=999)
+    res = _sync("w", run_id=999)
     assert res["status"] == "unchanged"
     assert len(finished) == 1 and finished[0]["run_id"] == 999
     assert finished[0]["status"] == "failed"
@@ -944,7 +945,7 @@ def test_sync_with_failed_scan_stamp_retries_only_the_scan(_stub, monkeypatch):
     monkeypatch.setattr(full_run, "world_state", lambda world, **kw: ("sig", manifest))
     monkeypatch.setattr(store, "get_world", lambda world: row)
     monkeypatch.setattr(store, "set_scan_report_and_doc_count", lambda world, rep, n, sig: saved.append(rep))
-    change_sync.sync("w")
+    _sync("w")
     assert not _stub["calls"]["run"]
     assert len(saved) == 1 and saved[0]["encoding_detect_version"] == text_encoding.DETECT_VERSION
     assert not corpus_docs.scan_report_missing_fields(saved[0])
@@ -963,7 +964,7 @@ def test_scan_retry_save_is_one_atomic_call_and_failure_writes_nothing(_stub, mo
     monkeypatch.setattr(store, "set_scan_report_and_doc_count", _fail)
     monkeypatch.setattr(corpus_docs, "scan_report", lambda w, **kw: {**corpus_docs.empty_scan_report(), "document_count": 7})
     try:
-        change_sync.sync("w")
+        _sync("w")
     except RuntimeError:
         pass
     assert writes == []

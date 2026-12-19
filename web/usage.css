@@ -1,0 +1,112 @@
+  .wrap2{max-width:none;margin:0}
+  /* システム管理のタブから iframe（?embed=1）で開かれた時だけ、共通トップバー/ナビを隠す（usage.js 冒頭が判定）。 */
+  .embedded .topbar,.embedded nav,.embedded .pagehead h1[hidden],.embedded .pagehead .crumb{display:none}
+  .embedded .wrap{padding-top:8px}
+  /* 期間切替 */
+  .period-bar{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+  .period-bar .lbl{font-size:var(--text-small);color:var(--ink-3)}
+  /* ランキング テーブル */
+  table{width:100%;border-collapse:collapse;font-size:var(--text-label)}
+  th{text-align:left;font-size:var(--text-small);font-weight:600;color:var(--ink-3);padding:8px 10px;
+    border-bottom:2px solid var(--border);white-space:nowrap}
+  th.sortable{cursor:pointer;user-select:none}
+  th.sortable:hover{color:var(--ink)}
+  th.sortable .arrow{margin-left:3px;opacity:.5}
+  td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--ink);vertical-align:top}
+  tr.u-row:hover td{background:var(--surface-2)}
+  tr.u-row{cursor:pointer}
+  .rank{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;
+    border-radius:50%;background:var(--surface-2);color:var(--ink-3);font-size:var(--text-caption);font-weight:700}
+  .rank.top1{background:var(--accent-weak);color:var(--accent-ink)}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  td.nw{white-space:nowrap}
+  .user-name{font-weight:600}
+  .user-uid{font-size:var(--text-caption);color:var(--ink-3);font-family:var(--font-code,monospace)}
+  .u-detail{display:none}
+  tr.u-row.u-open + tr.u-detail{display:table-row}
+  .u-detail td{background:var(--surface-2);padding:14px 16px}
+  /* lens ミニバー（app.css の既存トーン＝teal/green/amber/gray。値ラベルは常設＝色のみに頼らない） */
+  .lensbar{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:var(--border);margin-bottom:8px}
+  .lensbar .seg{min-width:2px}
+  .lenslegend{display:flex;flex-wrap:wrap;gap:12px;font-size:var(--text-caption);color:var(--ink-2);margin-bottom:12px}
+  .lenslegend .item{display:inline-flex;align-items:center;gap:5px}
+  .lenslegend .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .u-meta{display:flex;flex-wrap:wrap;gap:18px;font-size:var(--text-small);color:var(--ink-2)}
+  .u-meta .g{display:flex;flex-direction:column;gap:2px}
+  .u-meta .g b{font-size:var(--text-small);color:var(--ink)}
+  .u-meta .g span{font-size:var(--text-caption);color:var(--ink-3)}
+  .worldtag{display:inline-block;font-size:var(--text-caption);background:var(--surface);border:1px solid var(--border);
+    border-radius:5px;padding:1px 6px;margin:1px 3px 1px 0;color:var(--ink-2)}
+  #access-denied{display:none;text-align:center;padding:60px 20px;color:var(--ink-3)}
+  .empty-row td{text-align:center;color:var(--ink-3);padding:24px}
+  /* トレンドグラフ（日別アクティブユーザー数・日別ターン数・インライン SVG 手描き） */
+  .chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+  @media(max-width:720px){.chart-grid{grid-template-columns:1fr}}
+  .chart-card{padding:14px 16px 8px}
+  .chart-title{font-size:var(--text-small);font-weight:700;color:var(--ink-2);margin-bottom:8px}
+  .chart-wrap{position:relative;height:160px}
+  .trendchart{width:100%;height:100%;display:block;overflow:visible}
+  .trendchart .hit{cursor:crosshair;outline:none}
+  .chart-empty{position:absolute;inset:0;align-items:center;justify-content:center;
+    color:var(--ink-3);font-size:var(--text-small);text-align:center}
+  .chart-empty:not([hidden]){display:flex}   /* [hidden] の既定 display:none を殺さない（重要） */
+  .chart-tooltip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--border);
+    border-radius:7px;box-shadow:var(--shadow);padding:6px 10px;font-size:var(--text-caption);color:var(--ink);
+    white-space:nowrap;transform:translate(-50%,-115%);z-index:5}
+  .chart-tooltip .v{font-weight:700;font-variant-numeric:tabular-nums}
+  .chart-tooltip .d{color:var(--ink-3);font-size:var(--text-caption);margin-top:1px}
+
+  /* 利用の傾向セクション（ヒートマップ・横棒・凡例・定着率）。専用のカテゴリランプが無いため、既存の semantic token（--accent/--ok/--warn/--danger/--ink-3）をカテゴリ色に転用し、常設の凡例＋直接ラベルで色だけに頼らない。 */
+  .info-dot{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;
+    border-radius:50%;background:var(--surface-2);color:var(--ink-3);font-size:var(--text-caption);cursor:help;
+    vertical-align:middle;margin-left:2px}
+  .heatmap-wrap{position:relative;min-height:150px}
+  .heatmapchart{width:100%;height:150px;display:block;overflow:visible}
+  .heatmapchart .cell{cursor:pointer}
+  .barchart-wrap{position:relative;min-height:80px}   /* SVG が display:none の空状態でも .chart-empty(inset:0) が潰れないよう最低高さを確保 */
+  .barchart{width:100%;display:block;overflow:visible}
+  .barchart .bar{cursor:pointer}
+  .chartlegend{display:flex;flex-wrap:wrap;gap:10px 14px;font-size:var(--text-caption);color:var(--ink-2);
+    padding:8px 2px 4px}
+  .chartlegend .item{display:inline-flex;align-items:center;gap:5px}
+  .chartlegend .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .retention-rate{font-size:var(--text-small);color:var(--ink-2);padding:6px 2px 2px}
+  .retention-rate b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .chart-total{font-size:var(--text-caption);font-weight:400;color:var(--ink-3);margin-left:4px;font-variant-numeric:tabular-nums}
+  .zhr-cell{cursor:help}
+
+  .card:not(.chart-card) > :is(.chart-title,.hint,h2,p,summary,#review-stats){padding-left:20px;padding-right:20px}
+  .card:not(.chart-card) > :is(.chart-title,h2,summary):first-child{padding-top:14px}
+  .card:not(.chart-card) > :is(.hint,p,#review-stats):last-child{padding-bottom:14px}
+  /* 会話別上位の「用途別」列＝用途ごとの回数・トークン・所要時間を1行ずつ積む小さな内訳リスト。 */
+  .convkinds{margin:0;padding:0;list-style:none;font-size:var(--text-caption)}
+  .convkinds li{white-space:nowrap}
+  .convkinds li + li{margin-top:2px}
+  .convkinds b{color:var(--ink-2)}
+
+
+  .usage-controls{display:grid;grid-template-columns:1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+  .usage-controls .period-bar{margin:0}
+  .period-range{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:8px}
+  .period-range input[type=date]{font-size:var(--text-small)}
+  .period-range-error{font-size:var(--text-small);color:var(--danger)}
+  .period-range-error:empty{display:none}
+  .usage-definitions{grid-column:1/-1}
+  .usage-condition,.usage-next{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  .usage-condition{font-size:var(--text-small);color:var(--ink-2)}
+  .usage-definitions{margin-top:0;font-size:var(--text-small)}
+  .usage-definitions summary,#session-details summary{cursor:pointer;font-weight:600}
+  .usage-definitions dt{font-weight:700;margin-top:12px}
+  .usage-definitions dd{margin:4px 0 12px;line-height:1.7;color:var(--ink-2)}
+  .usage-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--border);margin:12px 0 20px}
+  .usage-tabs button{border:0;border-bottom:3px solid transparent;background:transparent;color:var(--ink-2);font:inherit;cursor:pointer;padding:12px 18px;min-height:44px}
+  .usage-tabs button[aria-selected="true"]{border-bottom-color:var(--accent);color:var(--accent-ink);font-weight:700}
+  .usage-tabs button:focus-visible,.usage-next a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .usage-section-heading h2{font-size:var(--text-body);margin:0 0 6px}
+  .usage-section-heading{margin-bottom:16px}
+  .usage-section-heading .hint,#zero-hit-counts{font-size:var(--text-small);line-height:1.6;color:var(--ink-2)}
+  #zero-hit-counts{padding:0 16px}
+  .usage-next{justify-content:flex-start;margin-top:20px;font-size:var(--text-small)}
+  [data-usage-panel][hidden],#usage-stat-panels[hidden]{display:none}
+  #usage-load-status{font-size:var(--text-small);color:var(--ink-2)}
+  @media(max-width:720px){.usage-controls{grid-template-columns:1fr}.usage-tabs button{padding:10px}.usage-condition{align-items:flex-start}.period-bar{flex-wrap:wrap}}

@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import os
-import stat
 import threading
 import time
 
@@ -23,6 +22,8 @@ from _test_users import register_test_uid
 from sherpa import auth, codex_jobs_worker, store
 from sherpa.api import app
 from sherpa.store import codex_jobs as store_jobs
+
+from _fake_bin import write_fake
 
 client = TestClient(app, raise_server_exceptions=True)
 
@@ -58,7 +59,7 @@ def _logout() -> None:
 
 
 def _issue_key(label: str, allowed_worlds=None) -> dict:
-    payload = {"label": label}
+    payload = {"permissions": ["codex"], "label": label}
     if allowed_worlds is not None:
         payload["allowed_worlds"] = allowed_worlds
     r = client.post("/ext/v1/admin/keys", json=payload)
@@ -106,9 +107,7 @@ print(json.dumps({"type": "turn.completed", "usage": {
 
 def _write_fake_codex(bin_dir) -> None:
     script = bin_dir / "codex"
-    script.write_text(_FAKE_CODEX_PY)
-    mode = script.stat().st_mode
-    script.chmod(mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    write_fake(script, _FAKE_CODEX_PY)
 
 
 @pytest.fixture

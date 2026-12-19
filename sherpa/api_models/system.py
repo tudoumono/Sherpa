@@ -29,14 +29,9 @@ class ConstructChoice(BaseModel):
 
 
 class ModelChoiceInfo(BaseModel):
-    """GET・PUT /settings の `ollama_url_choice` や GET・PUT /admin/settings の `model_catalog` のセルで使う選択肢の共通形。`allowed` が空でも `default` が非空のことがある。"""
+    """GET・PUT /admin/settings の `model_catalog` のセルで使う選択肢の共通形。`allowed` が空でも `default` が非空のことがある。"""
     allowed: list[str]
     default: str
-
-
-class OllamaUrlChoiceInfo(ModelChoiceInfo):
-    """個人の Ollama 接続先の選択肢。`allowed` は許可ポリシーを満たす完全 URL のみ。`legacy` は現在の保存値が許可されていない場合だけ非 null。"""
-    legacy: str | None
 
 
 class SettingsResponse(BaseModel):
@@ -62,14 +57,12 @@ class SettingsResponse(BaseModel):
     user_api_keys_allowed: bool
     # 自己発行キーの1日あたり呼び出し上限（既定/上限・管理者統制）
     user_api_keys_daily_quota_default: int
-    # 個人の Ollama 接続先 `<select>` の選択肢（allowed は完全 URL）
-    ollama_url_choice: OllamaUrlChoiceInfo
     # チャット画面のクイック入力例。None＝未設定（フロントの組み込み既定を使う）、配列（空含む）＝管理者の明示設定（空＝非表示）
     chat_examples: list[str] | None
 
 
 class SettingsTestResponse(BaseModel):
-    """接続テスト結果（POST /settings/test）。全分岐で同じ4キー。"""
+    """接続テスト結果（POST /admin/settings/openai-endpoint-test）。全分岐で同じ4キー。"""
     ok: bool
     provider: str
     model: str

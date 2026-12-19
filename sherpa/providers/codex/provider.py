@@ -206,7 +206,7 @@ class CodexProvider(Provider):
                 + f"{self._history_block(with_history)}"
                 f"{_DOC_FOCUS_SENTENCE if doc_focus and _prompt.doc_focus else ''}{_prompt.heading}{message}")
 
-    def _prompt_personal(self, message, with_history: bool = True):
+    def _prompt_personal(self, message, with_history: bool = True, lens="qa"):
         """社内資料オフで個人ファイルの道具だけを持つターンのプロンプト。資料フォルダの場所・調べ方は渡さない（`message` に個人ファイルの名前の一覧が付く）。"""
         sysp = (self.system_prompt + "\n\n") if self.system_prompt else ""
         base = (
@@ -219,7 +219,9 @@ class CodexProvider(Provider):
             "依頼に「確認ID:」が含まれる場合は前の質問への回答なので ask_user は使わない）。"
             "利用者向けに整理して日本語で答えてください。"
         )
-        return sysp + self._tool_names(base) + " " + _NO_FILES_SENTENCE + f"\n\n{self._history_block(with_history)}【質問】{message}"
+        _prompt = answer_kinds.kind(lens).prompt
+        return (sysp + self._tool_names(base + _prompt.task)
+                + f"{self._history_block(with_history)}{_prompt.heading}{message}")
 
     def uses_personal_tools(self) -> bool:
         """素の Codex 以外は個人ファイルを道具で探して読ませる（素の Codex は道具を持たないため回答前のヒットを渡す）。"""

@@ -5,9 +5,11 @@ import os
 
 from .. import embeddings, es_priority, path_rules, scope_sel
 from .. import layer as layer_mod
+from ..scope_infer import ancestor_scopes
 from .. import es_publish
 from ..es_query import classify_exception as _classify_query_exception
 from ..es_query import run_search as _search_req
+from ..publication import sources
 from . import base, rag_chunks, reading
 
 
@@ -30,10 +32,26 @@ _BM25_TIE_BREAKER = 0.1
 _HYBRID_WEIGHT = 0.5
 
 
+def _exclude_stale(filters: list, excluded: frozenset[str]) -> None:
+    """上位 k 件に絞る前に、原本と展開された子孫をまとめて除く。"""
+    if not excluded:
+        return
+    paths = sorted(excluded)
+    # terms 一節あたりの既定の上限に合わせる。
+    clauses = []
+    for i in range(0, len(paths), 65536):
+        batch = paths[i:i + 65536]
+        clauses.extend([{"terms": {"doc_id": batch}}, {"terms": {"scopes": batch}}])
+    filters.append({"bool": {"must_not": clauses}})
+
+
 def chunk_ids_for_parent(world: str, doc_id: str, parent_ids: list, *, limit: int = 5000) -> list:
     """`doc_id` の rag チャンクのうち `parent_id` が `parent_ids` のいずれかに一致する `chunk_id` を ES から取得する（親返し用の領域内チャンク集合）。ES 不達・クエリ失敗は空リスト（best-effort）。"""
     ids = [p for p in parent_ids if isinstance(p, str) and p]
-    if not ids or not base.available():
+    excluded = sources.excluded(world)
+    if not ids or excluded is None or doc_id in excluded or not base.available():
+        return []
+    if excluded and not excluded.isdisjoint(ancestor_scopes(doc_id)):
         return []
     body = {"size": limit, "_source": ["chunk_id"],
             "query": {"bool": {"filter": [{"term": {"doc_id": doc_id}}, {"terms": {"parent_id": ids}}]}}}
@@ -49,8 +67,11 @@ def chunk_ids_for_parent(world: str, doc_id: str, parent_ids: list, *, limit: in
     return out
 
 
-def _search_embed_timeout_s() -> float:
+def _search_embed_timeout_s(system_settings: dict | None = None) -> float:
     """検索の質問の埋め込みの総期限（秒）。env `SHERPA_SEARCH_EMBED_TIMEOUT_SEC` が範囲外・数値でなければ既定。"""
+    saved = (system_settings or {}).get("search_embed_timeout_s")
+    if type(saved) in (int, float) and _SEARCH_EMBED_TIMEOUT_MIN <= saved <= _SEARCH_EMBED_TIMEOUT_MAX:
+        return saved
     raw = os.environ.get("SHERPA_SEARCH_EMBED_TIMEOUT_SEC", "").strip()
     try:
         v = float(raw)
@@ -61,7 +82,7 @@ def _search_embed_timeout_s() -> float:
 
 def _embed_query(q: str, ec: dict, world: str):
     """検索の質問 1 件の埋め込み。総期限（`_search_embed_timeout_s`）内に取れなければ None。`es_priority.prioritized` の中では同じ質問を 1 回しか埋め込まない。"""
-    return es_priority.embed_memo(q, ec, world, lambda: embeddings.embed([q], ec, world=world, deadline_s=_search_embed_timeout_s()))
+    return es_priority.embed_memo(q, ec, world, lambda: embeddings.embed([q], ec, world=world, deadline_s=ec.get("search_deadline_s", _search_embed_timeout_s())))
 
 
 def _keyword_clause(q: str) -> dict:
@@ -212,7 +233,8 @@ def search_exact(world: str, exact: list, scope_paths=None, k: int = 20, layer=N
     """
     if not exact or scope_sel.is_none(scope_paths):  # 未選択は共有資料を引かない
         return [], None
-    if not base.available():
+    excluded = sources.excluded(world)
+    if excluded is None or not base.available():
         return [], "es_unavailable"
     rules = path_rules.rules_for(world)
     k = max(1, min(k, k_ceiling if k_ceiling is not None else _ES_SEARCH_K_MAX))
@@ -220,6 +242,7 @@ def search_exact(world: str, exact: list, scope_paths=None, k: int = 20, layer=N
         return reading.one_index(world, lambda: es_priority.prioritized(
             rules, lambda only: search_exact(world, exact, scope_paths, k, layer, k_ceiling, only), k))
     flt = [_exact_filter(exact), *es_priority.scope_filters(rules, scope_paths, _prio_only)]
+    _exclude_stale(flt, excluded)
     lfilt = layer_mod.es_filter(layer)
     if lfilt:
         flt.append(lfilt)
@@ -246,7 +269,8 @@ def search(world: str, query: str, scope_paths=None, k: int = 20, settings: dict
     q = (query or "").strip()
     if not q or scope_sel.is_none(scope_paths):  # 未選択は共有資料を引かない
         return [], None
-    if not base.available():
+    excluded = sources.excluded(world)
+    if excluded is None or not base.available():
         return [], "es_unavailable"
     rules = path_rules.rules_for(world)
     k = max(1, min(k, k_ceiling if k_ceiling is not None else _ES_SEARCH_K_MAX))
@@ -254,6 +278,7 @@ def search(world: str, query: str, scope_paths=None, k: int = 20, settings: dict
         return reading.one_index(world, lambda: es_priority.prioritized(
             rules, lambda only: search(world, query, scope_paths, k, settings, vector, layer, k_ceiling, exact, only), k))
     flt = es_priority.scope_filters(rules, scope_paths, _prio_only)  # 選択 prefix のいずれかを含む doc に限定＋管理者の除外（＋優先の下だけ）
+    _exclude_stale(flt, excluded)
     lfilt = layer_mod.es_filter(layer)
     if lfilt:
         flt.append(lfilt)
@@ -284,7 +309,7 @@ def search(world: str, query: str, scope_paths=None, k: int = 20, settings: dict
         # 索引のベクトル素性が現在の埋め込み設定と合わない（再索引待ち）。kNN は打てないので BM25 のみへ縮退し、クエリ埋め込みも呼ばない。理由を返して静かな縮退にしない
         reason = "vector_feature_mismatch"
     if same:  # 索引のベクトル素性が一致する時だけ kNN
-        qv = _embed_query(q, ec, world)
+        qv = _embed_query(q, {**ec, "search_deadline_s": _search_embed_timeout_s(sys_s)}, world)
         qb = embeddings.vector_to_es_bytes(qv[0]) if qv else None
         if qb is not None:
             # ① BM25（ハイライト付き）を先に引く。失敗は kNN を打たず BM25 失敗の reason で返す
@@ -323,7 +348,8 @@ def search_knn_only(world: str, query: str, scope_paths=None, k: int = 20,
     q = (query or "").strip()
     if not q or scope_sel.is_none(scope_paths):  # 未選択は共有資料を引かない
         return [], None
-    if not base.available():
+    excluded = sources.excluded(world)
+    if excluded is None or not base.available():
         return [], "es_unavailable"
     rules = path_rules.rules_for(world)
     k = max(1, min(k, k_ceiling))
@@ -343,11 +369,12 @@ def search_knn_only(world: str, query: str, scope_paths=None, k: int = 20,
             and meta.get("embed_algo") == embeddings.EMBEDDING_INPUT_ALGORITHM_ID
             and meta.get("quant") == embeddings.ES_VECTOR_QUANT):
         return [], "vector_feature_mismatch"  # 索引素性ズレ
-    qv = _embed_query(q, ec, world)
+    qv = _embed_query(q, {**ec, "search_deadline_s": _search_embed_timeout_s(sys_s)}, world)
     qb = embeddings.vector_to_es_bytes(qv[0]) if qv else None
     if qb is None:
         return [], "query_embed_failed"
     flt = es_priority.scope_filters(rules, scope_paths, _prio_only)  # `search()` と同一の範囲フィルタ
+    _exclude_stale(flt, excluded)
     lfilt = layer_mod.es_filter(layer)
     if lfilt:
         flt.append(lfilt)

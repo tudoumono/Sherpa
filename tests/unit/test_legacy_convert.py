@@ -18,7 +18,6 @@ import json
 import os
 import pathlib
 import socket
-import stat
 import threading
 import time
 import zipfile
@@ -29,6 +28,8 @@ from sherpa import json_io
 from sherpa.ingest.derived import arms_state, convert, publish
 from sherpa.ingest.arms.legacy_convert import settings, libreoffice, office_probe, office_convert, convert as legacy_convert_convert, soffice, cache, base, office_extract
 from tests._replace_row import offline_row
+
+from _fake_bin import write_fake
 
 _DOCX_XML = ('<?xml version="1.0"?>'
              '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
@@ -103,8 +104,7 @@ def _make_template(dirpath: pathlib.Path) -> pathlib.Path:
 
 
 def _exec_script(path: pathlib.Path, body: str) -> pathlib.Path:
-    path.write_text(body, encoding="utf-8")
-    path.chmod(path.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+    write_fake(path, body)
     return path
 
 

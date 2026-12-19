@@ -55,7 +55,6 @@ from sherpa.routers.workspace import (  # noqa: F401
     _WORKSPACE_SEARCHABLE_EXT,
     _safe_workspace_filename,
     workspace_file_download,
-    workspace_search,
 )
 # 同上（`ChatReq`・`_persist_turn_crash` をテストが `sherpa.api` 経由で参照する）
 from sherpa.routers.chat import ChatReq  # noqa: F401
@@ -230,6 +229,16 @@ _WEB = Path(__file__).resolve().parents[1] / "web"
 
 class _CachedStaticFiles(StaticFiles):
     """`/ui` 配信に Cache-Control を付与する。html/css/js は毎回サーバへ再検証させ（`no-cache`）、フォント（woff2）は長期キャッシュ可。"""
+    async def get_response(self, path, scope):
+        if Path(path).name.casefold() == "integrations.html":
+            from starlette.concurrency import run_in_threadpool
+            from sherpa.ext import auth as ext_auth
+            await run_in_threadpool(ext_auth.require_integration_session, Request(scope))
+            response = await super().get_response(path, scope)
+            response.headers["Cache-Control"] = "private, no-store"
+            return response
+        return await super().get_response(path, scope)
+
     def file_response(self, full_path, stat_result, scope, status_code=200):
         resp = super().file_response(full_path, stat_result, scope, status_code)
         resp.headers["Cache-Control"] = ("public, max-age=31536000, immutable"
@@ -258,6 +267,10 @@ class _ManualSrcStaticFiles(_CachedStaticFiles):
         return await super().get_response(path, scope)
 
 
+from sherpa.publication import api as publication_api, middleware as publication_middleware
+
+app.include_router(publication_api.router)
+app.add_middleware(publication_middleware.PublicationMiddleware)
 app.include_router(system.root_router)
 
 

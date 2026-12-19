@@ -1,7 +1,7 @@
 """管理画面の取り込みタブの OCR スイッチ（`web/admin-settings-ocr.js`）。"""
 from __future__ import annotations
 
-from test_admin_settings_ui import _admin, _last_put, _save_ok, _view, expect
+from _admin_settings import _admin, _last_put, _save_ok, _view, expect
 
 
 def test_ocr_switch_defaults_to_off_and_saves_only_when_touched(page, web_base_url):

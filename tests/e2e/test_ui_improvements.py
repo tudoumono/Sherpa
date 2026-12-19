@@ -38,7 +38,7 @@ def test_action_surfaces_keep_readable_text_in_both_themes(page, web_base_url, t
     page.goto(f"{web_base_url}/chat.html")
     page.locator('#input').fill('根拠を確認したい')
     page.locator('#send').click()
-    expect(page.locator('#messages .sources')).to_be_visible()
+    expect(page.locator('#messages .ref-list')).to_be_visible()
     assert _text_contrast(page.locator('.bubble-user').last) >= 4.5
     goto_admin_settings(page, web_base_url)
     assert _text_contrast(page.locator('#save')) >= 4.5

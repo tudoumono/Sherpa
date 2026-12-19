@@ -1,0 +1,58 @@
+.app { --chatmax:900px }
+.app.rzero #rightopen {display:inline-flex;width:auto;padding:0 10px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--accent-ink);background:var(--accent-weak)}
+.composer {padding:12px 18px 18px;background:var(--bg);border:none}
+.composer .box {background:var(--surface);border-radius:16px;padding:13px 14px;box-shadow:0 3px 14px #152e5010;align-items:center}
+.composer textarea {min-width:0}
+.rhead {padding:0 10px;gap:6px}
+#inquiry-head {justify-content:space-between;padding:14px 16px;font-weight:650}
+#inquiry-body {gap:13px;padding:4px 16px 16px}
+.inquiry-label {width:76px;font-size:12px;font-weight:550;color:var(--ink-2)}
+#lens-seg {flex-wrap:wrap;max-width:100%}
+.scope-note {font-size:12px;margin-top:-8px}
+#scopebtn {max-width:100%}
+#scopesel {max-width:calc(100% - 84px)}
+#inquiry .scopepanel {right:0;left:auto;width:260px;max-height:40vh}
+#chat-upload-status:empty {display:none}
+.pane.right {container-type:inline-size}
+@container (max-width:355px) {
+  .inquiry-label {width:auto;min-width:54px}
+  #inquiry-body {padding-inline:12px}
+}
+#websearchtoggle {align-self:start}
+.methods {margin:0;padding:0;border:0;min-width:0}
+.methods legend {font-size:13px;font-weight:600;padding:0 0 6px}
+.methods>div {display:grid;gap:4px;max-height:28vh;overflow:auto}
+.methods label {display:grid;grid-template-columns:16px minmax(58px,auto) 1fr;align-items:center;gap:7px;border-radius:8px;padding:8px;border:1px solid var(--border);cursor:pointer;font-size:13px;overflow-wrap:anywhere}
+.methods label:has(:checked) {background:var(--accent-weak);border-color:var(--accent-ink);color:var(--accent-ink)}
+.methods input {accent-color:var(--accent-ink);margin:0}
+.methods span,.methods details {font-size:12px;color:var(--ink-2);line-height:1.45}
+.methods summary {cursor:pointer;margin-top:6px;width:fit-content}
+.methods small {font-size:12px;overflow-wrap:anywhere}
+#inquiry {max-height:76%;overflow:auto}
+#inquiry-head[aria-expanded=true] #inquiry-sum {display:none}
+#inquiry .scopepanel {position:static;max-width:100%;width:100%}
+#scopesel:has(#scopepanel:not([hidden])) {flex:1 0 100%;max-width:100%}
+#method-reload {font-size:12px;padding:3px 7px}
+#method-row .brainwrap {max-width:100%}
+#method-row .brainwrap[hidden] {display:none}
+#method-row .brainmenu {position:static;width:100%}
+#brainbadge {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#lens-seg .segbtn {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#chat-upload-status {overflow-wrap:anywhere}
+#exportbtn {white-space:nowrap}
+@media(max-height:780px) {
+  #inquiry-body {gap:7px}
+  .methods label {padding:5px}
+  .methods>div {max-height:21vh}
+}
+.app.drawer .right {position:fixed;inset:52px 0 0 auto;width:min(100vw,360px);z-index:35;box-shadow:var(--shadow-lg)}
+.app.drawer #rightopen {display:none}
+@media(max-width:740px) {
+  .headctl .btxt {display:none}
+  .app.rzero #rightopen {padding:0 5px;font-size:12px}
+}
+
+.validating :is(.left,#splitL,#sideopen,#sharebtn,#exportbtn,#lens-row,#scope-row,#scope-note,#websearchtoggle,.inquiry-row:has(#personaltoggle),#conv-title) {
+  display:none !important;
+}
+.validating #validation-notice a {float:right;color:inherit}
