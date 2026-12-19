@@ -65,7 +65,7 @@ jobs:
           CI_PART: ${{ matrix.part }}
         run: |
           source scripts/lib/gate_budget.sh
-          gate_run_unit_contract_budgeted python -p scripts.ci_partition --ci-part "$CI_PART"
+          gate_run_unit_contract_budgeted python -p scripts.ci_partition --ci-part "$CI_PART" --durations=20
 
       - name: Run slow tests
         if: matrix.part == 'slow'

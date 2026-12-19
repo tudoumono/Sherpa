@@ -398,9 +398,13 @@ def test_proxy_refuses_chunked_and_answers_expect_continue():
     try:
         with ae.cap.InputProxy(f"http://127.0.0.1:{up.server_address[1]}") as px:
             port = int(px.base_url.rsplit(":", 1)[1])
-            c = http.client.HTTPConnection("127.0.0.1", port)
-            c.request("POST", "/v1/chat", body=iter([b'{"messages":[]}']), headers={"Transfer-Encoding": "chunked"}, encode_chunked=True)
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            # ヘッダーだけで拒否される。拒否後の本文送信と切断を競合させない。
+            c.putrequest("POST", "/v1/chat")
+            c.putheader("Transfer-Encoding", "chunked")
+            c.endheaders()
             assert c.getresponse().status == 411
+            c.close()
             assert got == []
             sock = socket.create_connection(("127.0.0.1", port))
             body = b'{"messages":[]}'

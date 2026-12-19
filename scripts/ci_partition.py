@@ -14,7 +14,8 @@ def pytest_addoption(parser):
 
 
 def part(path: str) -> int:
-    return hashlib.sha256(path.encode()).digest()[-1] % PARTS
+    # 所要時間の長い MCP・メモリ・関数の試験を別の組に振り分ける。
+    return hashlib.sha256(path.encode()).digest()[-2] % PARTS
 
 
 @pytest.hookimpl(trylast=True)
