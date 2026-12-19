@@ -72,7 +72,7 @@ _STATIC_IMPORT_RE = re.compile(
     r"""^\s*(?:import|export)\s+(?:[^'"]*?from\s+)?["'](\.[^'"]+)["']""", re.M)
 _DYNAMIC_IMPORT_RE = re.compile(r"""\bimport\s*\(""")
 _NAV_SHERPA_MEMBER_RE = re.compile(r"^\s*([A-Za-z_$][\w$]*)\s*:", re.M)
-_WINDOW_ASSIGN_RE = re.compile(r"window\.([A-Za-z_$][\w$]*)\s*=")
+_WINDOW_ASSIGN_RE = re.compile(r"window\.([A-Za-z_$][\w$]*)\s*=(?!=)")
 
 NAV_SHERPA_MEMBERS = {"$", "esc", "api", "getJSON", "fmtDateTime", "downloadBlob", "analyzerLabel", "mdLite",
                       "visibilityInterval",  # POLL-1（性能台帳 QW4）: 非表示タブで止まる setInterval ラッパ
@@ -243,6 +243,11 @@ def test_nav_sherpa_members_match_fixed_set():
         f"window.Sherpa のメンバー構成が変わった: 追加={members - NAV_SHERPA_MEMBERS} "
         f"消失={NAV_SHERPA_MEMBERS - members}"
     )
+
+
+def test_window_assignment_excludes_equality_checks():
+    js = "window.scrollY === top; window.scrollY == 0; window.newName = 1; window.other=2;"
+    assert _WINDOW_ASSIGN_RE.findall(js) == ["newName", "other"]
 
 
 def test_window_assignments_are_allowlisted():
