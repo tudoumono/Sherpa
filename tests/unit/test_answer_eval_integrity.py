@@ -13,6 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from _internal_data import PUBLIC
+
 ROOT = Path(__file__).resolve().parents[2]
 T0 = 1_700_000_000.0
 
@@ -142,6 +144,7 @@ def test_ingest_checks_each_source_tree_before_merging_and_needs_an_allowlist(tm
     assert list(work.iterdir()) == []
 
 
+@pytest.mark.skipif(PUBLIC, reason="公開版には内部評価用の資料を含めません")
 def test_eval_sets_keep_the_same_corpus_count_and_hash_and_match_their_allowlists(tmp_path):
     """search-v1 は build_corpus.py で組み、biz-v1 は corpus/ だけ（根を渡しても同じ）。件数と全体のハッシュを固定する。"""
     want = {"search-v1": (70, "6f5f24fd782f1892873f6b15d2e14f7613268c51b7df35bccc3c658352368605"),

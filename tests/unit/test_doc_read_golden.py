@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import pytest
 
+from _internal_data import exported_cases
+
 import _doc_read_golden as dg
 
 pytestmark = pytest.mark.unit
@@ -25,7 +27,7 @@ def test_every_case_has_a_golden():
     for path, names in ((dg.FIXTURE_GOLDEN, dg.fixture_cases()), (dg.SYNTHETIC_GOLDEN, dg.synthetic_cases())):
         expected = dg.read_golden(path)
         missing = [n for n in names if n not in expected]
-        stale = sorted(n for n in expected if n not in names)
+        stale = sorted(n for n in exported_cases(expected) if n not in names)
         assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/doc_read_golden.py --write）"
 
 

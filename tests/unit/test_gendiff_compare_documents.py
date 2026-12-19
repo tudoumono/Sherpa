@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import tempfile
 from pathlib import Path
 from sherpa import scope_sel
 
@@ -49,9 +48,9 @@ def _make_wb(value: str) -> openpyxl.Workbook:
 
 
 @pytest.fixture(scope="module")
-def _world_dir():
+def _world_dir(tmp_path_factory, request):
     """4期/5期の2世代を持つ world を実際に build_derived() へ通し、`(wd, derived_root)` を返す。"""
-    d = Path(tempfile.mkdtemp())
+    d = tmp_path_factory.mktemp("gendiff")
     wd = d / "world"
     (wd / "4期").mkdir(parents=True)
     (wd / "5期").mkdir(parents=True)
@@ -74,7 +73,9 @@ def _world_dir():
     (wd / "5期" / _CBL_NAME).write_text(_CBL_TEXT, encoding="utf-8")
 
     derived_root = d / "derived"
-    os.environ["SHERPA_DERIVED_DIR"] = str(derived_root)
+    patch = pytest.MonkeyPatch()
+    request.addfinalizer(patch.undo)
+    patch.setenv("SHERPA_DERIVED_DIR", str(derived_root))
     rep = publish.build_derived(wd, worlds.derived_md_dir(_WORLD), row=offline_row("w"))
     assert rep["rag_failed"] == 0, rep
 

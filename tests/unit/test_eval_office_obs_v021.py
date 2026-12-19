@@ -19,6 +19,11 @@ import pytest
 from lxml import etree
 from tests._replace_row import offline_row
 
+from _internal_data import PUBLIC
+
+if PUBLIC:
+    pytest.skip("公開版には内部評価用の資料と実行スクリプトを含めません", allow_module_level=True)
+
 ROOT = Path(__file__).resolve().parents[2]
 EVAL_DIR = ROOT / "eval" / "office-obs-v021"
 FIXTURES = ROOT / "fixtures" / "eval_v021"

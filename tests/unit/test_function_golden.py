@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import pytest
 
+from _internal_data import exported_cases
+
 import _function_golden as fg
 
 pytestmark = pytest.mark.unit
@@ -26,7 +28,7 @@ def test_every_case_has_a_golden():
     have = {p.stem for p in fg.GOLDEN_DIR.glob("*.json")}
     assert have == set(fg.FUNCTIONS), "期待値と関数が合わない（scripts/function_golden.py --write）"
     for func in fg.FUNCTIONS:
-        assert list(fg.read_golden(func)) == fg.case_names(func), f"{func}: 期待値とケースが合わない"
+        assert exported_cases(fg.read_golden(func)) == fg.case_names(func), f"{func}: 期待値とケースが合わない"
 
 
 @pytest.mark.parametrize("func,case", _params())

@@ -9,13 +9,14 @@ set -o pipefail
 
 gate_run_unit_contract_budgeted() {
   local py="$1"
+  shift
   local budget="${SHERPA_UNIT_BUDGET_SEC:-300}"
   local start=$SECONDS
   # 呼び出し元は `set -euo pipefail` 前提（Makefile 側）。pytest を素の simple command のまま
   # 置くと errexit で赤の瞬間に関数ごと即終了し、下の所要秒数・終了コードの表示に到達しない。
   # if の条件式に置くことで errexit の対象から外し、赤でも必ず結果行を出してから非ゼロで返す。
   local rc
-  if SHERPA_USE_FIXTURES=1 "$py" -m pytest tests/unit tests/contract -m "not slow" -q -rs; then
+  if SHERPA_USE_FIXTURES=1 "$py" -m pytest tests/unit tests/contract -m "not slow" -q -rs "$@"; then
     rc=0
   else
     rc=$?

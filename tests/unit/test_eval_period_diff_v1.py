@@ -10,6 +10,13 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
+from _internal_data import PUBLIC
+
+if PUBLIC:
+    pytest.skip("公開版には内部評価用の資料と実行スクリプトを含めません", allow_module_level=True)
+
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("period_diff_v1_check", ROOT / "eval" / "period-diff-v1" / "check.py")
 chk = importlib.util.module_from_spec(_spec)

@@ -12,7 +12,11 @@ permissions:
   contents: read
 
 jobs:
-  gate-ci:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, slow]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -24,7 +28,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U sherpa -d sherpa"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -42,9 +46,31 @@ jobs:
       - name: Install dependencies
         run: pip install -c constraints.txt -r requirements.txt -r requirements-dev.txt   # 版は constraints.txt に固定（ruff の規則が CI だけ新しくならないように）
 
-      - name: Run gate-ci (ruff + unit + contract except slow, budget-checked)
-        run: make gate-ci
+      - name: Check source size and lint
+        if: matrix.part == 0
+        run: |
+          python scripts/check_sizes.py
+          ruff check .
 
-      - name: Run slow unit and contract tests (outside the budget)
-        if: ${{ !cancelled() }}
+      - name: Run fast tests (300 seconds per parallel job)
+        if: matrix.part != 'slow'
+        shell: bash
+        env:
+          CI_PART: ${{ matrix.part }}
+        run: |
+          source scripts/lib/gate_budget.sh
+          gate_run_unit_contract_budgeted python -p scripts.ci_partition --ci-part "$CI_PART"
+
+      - name: Run slow tests
+        if: matrix.part == 'slow'
         run: make test-slow
+
+  gate-ci:
+    runs-on: ubuntu-latest
+    needs: checks
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Require all jobs to pass
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: test "$RESULT" = success

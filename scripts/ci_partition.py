@@ -1,0 +1,25 @@
+"""公開CIの通常試験をファイル単位で分配する。"""
+from __future__ import annotations
+
+import hashlib
+
+import pytest
+
+
+def pytest_addoption(parser):
+    parser.addoption("--ci-part", type=int, choices=(0, 1), required=True)
+
+
+def part(path: str) -> int:
+    return hashlib.sha256(path.encode()).digest()[-1] % 2
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    target = config.getoption("--ci-part")
+    keep, other = [], []
+    for item in items:
+        rel = item.path.relative_to(config.rootpath).as_posix()
+        (keep if part(rel) == target else other).append(item)
+    items[:] = keep
+    config.hook.pytest_deselected(items=other)

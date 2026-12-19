@@ -342,7 +342,7 @@ def _named_env(tmp_path: Path, env_body: str, **fake) -> tuple[dict[str, str], P
     """名前の設定を設定ファイルにだけ書いた環境（シェルの環境変数には名前を置かない）。"""
     arglog = tmp_path / "args.log"
     env = _fake_docker(tmp_path / "bin", arglog, **fake)
-    for k in _NAME_KEYS:
+    for k in (*_NAME_KEYS, "BASE", "SHERPA_DERIVED_DIR"):
         env.pop(k, None)
     env = _env_for(tmp_path, env)
     for k in ("COMPOSE_PROJECT_NAME", "SHERPA_COMPOSE_PROJECT"):

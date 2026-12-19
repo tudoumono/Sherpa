@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import pytest
 
+from _internal_data import exported_cases
+
 import _evidence_golden as eg
 
 
@@ -14,7 +16,7 @@ def test_every_source_has_a_golden():
     expected = eg.read_golden()
     names = eg.sources()
     missing = [n for n in names if n not in expected]
-    stale = sorted(n for n in expected if n not in names)
+    stale = sorted(n for n in exported_cases(expected) if n not in names)
     assert not missing and not stale, f"期待値が無い: {missing} / 原本が無い: {stale}（scripts/evidence_golden.py --write）"
 
 
