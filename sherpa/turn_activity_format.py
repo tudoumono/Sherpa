@@ -1,6 +1,6 @@
 """1ターンの活動記録（`answer["activity"]`）を安全な文字列表現へ変換する共通ロジック。
 
-利用明細エクスポート（`usage_export.py`）と会話トレース（`scripts/conversation_trace.py`）が共有する。識別子の形の文字列だけを出し、
+利用明細エクスポート（`usage_export.py`）と会話トレース（`scripts/reports/conversation_trace.py`）が共有する。識別子の形の文字列だけを出し、
 それ以外は「（その他）」に畳み込む。`source` が `"codex_rollout"` のときだけ agents/tools/settings を持つ。
 """
 from __future__ import annotations

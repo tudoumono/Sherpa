@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""確かめ用の偽の Responses API（https・127.0.0.1）。scripts/answer_load_check.py の偽のモデルと同じ台本（道具を 1 回呼んでから文字の回答）を返す。
+"""確かめ用の偽の Responses API（https・127.0.0.1）。scripts/bench/answer_load_check.py の偽のモデルと同じ台本（道具を 1 回呼んでから文字の回答）を返す。
 1 回の応答の前に待つ秒数は DELAY_FILE の数字で変えられる（停止・起こし直しの確かめで回答を実行中のまま保つため）。
 
 使い方: python fake_model.py <port> <cert.pem> <key.pem> <delay_file>
@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 APP = Path("/opt/sherpa/Sherpa")
-sys.path[:0] = [str(APP), str(APP / "scripts")]
+sys.path[:0] = [str(APP), str(APP / "scripts/bench")]
 
 import answer_load_check as alc
 

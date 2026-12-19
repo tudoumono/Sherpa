@@ -1,4 +1,4 @@
-"""固定版 Codex CLI 導入（scripts/codex_install.sh・scripts/lib/codex_pin.sh）の契約テスト。"""
+"""固定版 Codex CLI 導入（scripts/install/codex_install.sh・scripts/lib/codex_pin.sh）の契約テスト。"""
 from __future__ import annotations
 
 import os
@@ -21,11 +21,12 @@ def _make_repo_skeleton(tmp_path: Path) -> Path:
     """codex_install.sh の実行に要る最小限のファイルだけを tmp_path/repo へコピーする。"""
     repo = tmp_path / "repo"
     (repo / "scripts" / "lib").mkdir(parents=True)
-    shutil.copy2(SCRIPTS / "codex_install.sh", repo / "scripts" / "codex_install.sh")
-    shutil.copy2(SCRIPTS / "run-common.sh", repo / "scripts" / "run-common.sh")
-    shutil.copy2(SCRIPTS / "codex-version.env", repo / "scripts" / "codex-version.env")
+    (repo / "scripts/install").mkdir(exist_ok=True)
+    shutil.copy2(SCRIPTS / "install/codex_install.sh", repo / "scripts" / "install/codex_install.sh")
+    shutil.copy2(SCRIPTS / "lib/run-common.sh", repo / "scripts" / "lib/run-common.sh")
+    shutil.copy2(SCRIPTS / "install/codex-version.env", repo / "scripts" / "install/codex-version.env")
     shutil.copy2(SCRIPTS / "lib" / "codex_pin.sh", repo / "scripts" / "lib" / "codex_pin.sh")
-    (repo / "scripts" / "codex_install.sh").chmod(0o755)
+    (repo / "scripts" / "install/codex_install.sh").chmod(0o755)
     return repo
 
 
@@ -61,9 +62,9 @@ def _run(repo: Path, extra_env: dict[str, str], *, wrap_or_true: bool = False,
     env["PATH"] = f"{_fake_path_codex(repo.parent, path_codex_version, path_codex_npm_like)}:{env['PATH']}"
     env.update(extra_env)
     if wrap_or_true:
-        cmd = ["bash", "-c", "./scripts/codex_install.sh || true"]
+        cmd = ["bash", "-c", "./scripts/install/codex_install.sh || true"]
     else:
-        cmd = ["bash", str(repo / "scripts" / "codex_install.sh")]
+        cmd = ["bash", str(repo / "scripts" / "install/codex_install.sh")]
     return subprocess.run(cmd, cwd=str(repo), env=env, capture_output=True, text=True, timeout=60)
 
 
@@ -83,7 +84,7 @@ def test_sha256_mismatch_and_unreachable_source_refuse_to_install(tmp_path):
     out = result.stdout + result.stderr
     assert result.returncode != 0 and ("ネットワーク不可" in out or "取得できませんでした" in out), out
     assert not (repo / "tools" / "codex" / "bin" / "codex").exists()
-    # make start の文脈（`./scripts/codex_install.sh || true`）では取得できなくても起動を止めない
+    # make start の文脈（`./scripts/install/codex_install.sh || true`）では取得できなくても起動を止めない
     assert _run(repo, gone, wrap_or_true=True).returncode == 0
 
 
@@ -100,7 +101,7 @@ def test_pinned_version_already_on_path_skips_fetch(tmp_path):
 
 
 def _pin_version() -> str:
-    env = (SCRIPTS / "codex-version.env").read_text(encoding="utf-8")
+    env = (SCRIPTS / "install/codex-version.env").read_text(encoding="utf-8")
     return env.split('CODEX_PIN_VERSION="', 1)[1].split('"', 1)[0]
 
 
@@ -117,7 +118,7 @@ def _host_key() -> str:
 def _host_asset() -> str:
     """この OS/CPU 向けの配布物のファイル名（`codex-package-<triple>.tar.gz`）。"""
     return subprocess.run(
-        ["bash", "-c", f". {SCRIPTS / 'codex-version.env'}; . {SCRIPTS / 'lib' / 'codex_pin.sh'}; codex_pin_asset_name {_host_key()}"],
+        ["bash", "-c", f". {SCRIPTS / 'install/codex-version.env'}; . {SCRIPTS / 'lib' / 'codex_pin.sh'}; codex_pin_asset_name {_host_key()}"],
         capture_output=True, text=True, check=True,
     ).stdout.strip()
 
@@ -155,7 +156,7 @@ def _setup_fixture(tmp_path: Path, extra=None) -> tuple[Path, dict[str, str]]:
     fixture_dir = tmp_path / "fixture" / f"rust-v{_pin_version()}"
     fixture_dir.mkdir(parents=True)
     sha = _build_package(fixture_dir / asset, key, extra=extra)
-    env_file = repo / "scripts" / "codex-version.env"
+    env_file = repo / "scripts" / "install/codex-version.env"
     env_file.write_text(
         env_file.read_text(encoding="utf-8")
         + f'\nCODEX_PIN_ASSET_{key}="{asset}"\nCODEX_PIN_SHA256_{key}="{sha}"\n',

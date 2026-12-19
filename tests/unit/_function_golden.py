@@ -1,6 +1,6 @@
 """外部のサービスに触れない関数の出力の固定の土台（関数を割る前後で、戻り値・例外・鍵の並びが変わらないことの網）。
 
-試験（test_function_golden.py）と期待値の作り直し・比べ（scripts/function_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_function_golden.py）と期待値の作り直し・比べ（scripts/golden/function_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - 関数ごとのケースは `_function_golden_cases_<名前>.py` の `CASES`（ケース名 → 一時フォルダを受け取って生の値を返す関数）と
   `targets()`（固定する本体のモジュール）に置く。関数を足すときは `FUNCTIONS` に 1 行足す。

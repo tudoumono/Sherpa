@@ -925,7 +925,7 @@ def _fake_codex(tmp_path, *, out=(), err=(), rc=0):
     (("SANDBOX_OK", "RG_OK", "KB_READONLY"), (), 0, "ok", "rg あり"),
     (("SANDBOX_OK", "RG_OK", "KB_WRITABLE"), (), 0, "ng", "書き込めてしまいます"),
     ((), ("bwrap: Failed RTM_NEWADDR: Operation not permitted",), 1, "ng",
-     "sudo bash scripts/setup-codex-sandbox.sh apply"),
+     "sudo bash scripts/install/setup-codex-sandbox.sh apply"),
     ((), ("bwrap: execvp /opt/codex/codex: No such file or directory",), 1, "ng", "導入先"),
 ], ids=["ok", "kb-writable", "rtm-newaddr", "execvp"])
 def test_check_codex_sandbox_classifies_fake_codex(tmp_path, monkeypatch, out, err, rc, status, substring):

@@ -429,7 +429,7 @@ mem_budget_json() {
 }
 
 # compose が受ける変数。OCR は設定値で絞っていないとき計算値（指定値ならその値）を入れる（古い .env の大きい値で残りを食わせない）。
-# SHERPA_OCR_WORKERS_RESOLVED は scripts/ocr-up.sh が `--scale ocr-worker=N` に使う。
+# SHERPA_OCR_WORKERS_RESOLVED は scripts/ocr/ocr-up.sh が `--scale ocr-worker=N` に使う。
 # SHERPA_OCR_CPUS_RESOLVED（compose の cpus）・SHERPA_OCR_THREADS_RESOLVED（ワーカーの SHERPA_OCR_THREADS）は CPU の数が取れたときだけ入れる。
 mem_budget_env() {
   echo "export SHERPA_ES_HEAP_RESOLVED=${MB_ES_HEAP}m"
@@ -498,8 +498,8 @@ if [ -z "${_MB_CLI:-}" ] && [ "${BASH_SOURCE[0]}" = "$0" ]; then
     esac
   done
   ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-  # shellcheck source=scripts/run-common.sh
-  . "$ROOT/scripts/run-common.sh"
+  # shellcheck source=scripts/lib/run-common.sh
+  . "$ROOT/scripts/lib/run-common.sh"
   mem_budget_load_env
   if [ -n "$total" ]; then
     MB_HOST=""; MB_DOCKER=""; MB_HOST_CPUS=""; MB_DOCKER_CPUS=""; MB_TOTAL_SOURCE=given

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "export-notes",
+  "name": "資料を整理",
+  "base": "author",
+  "action": "一覧を作成",
+  "message": "選んだ資料から要点と出典を整理して一覧を作成してください。",
+  "fields": [
+    {"id": "focus", "label": "着眼点", "options": []}
+  ],
+  "outputs": ["json", "csv", "md"]
+}

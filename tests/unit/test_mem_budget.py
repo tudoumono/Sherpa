@@ -161,7 +161,7 @@ def test_dotenv_fixed_values_reach_compose_through_sherpa_compose_and_start_path
     env, out = _fake_docker(tmp_path)
     (tmp_path / "empty.env").write_text(
         "SHERPA_NEO4J_HEAP_FIXED=5g\nSHERPA_NEO4J_PAGECACHE_FIXED=3g\nSHERPA_NEO4J_TX_MEMORY_MAX=4g\n", encoding="utf-8")
-    common = f'ROOT="{ROOT}"; . "{ROOT / "scripts" / "run-common.sh"}"; '
+    common = f'ROOT="{ROOT}"; . "{ROOT / "scripts" / "lib/run-common.sh"}"; '
     r = subprocess.run(["bash", "-c", common + "sherpa_compose up -d"], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     assert out.read_text().split() == ["5120m", "3072m", "4096m"]       # 自動の上限（ヒープ 4096・キャッシュ 2048）より大きい
@@ -174,7 +174,7 @@ def test_dotenv_fixed_values_reach_compose_through_sherpa_compose_and_start_path
 
 def test_no_fixed_values_keep_auto_caps_in_compose_env(tmp_path):
     env, out = _fake_docker(tmp_path)
-    common = f'ROOT="{ROOT}"; . "{ROOT / "scripts" / "run-common.sh"}"; '
+    common = f'ROOT="{ROOT}"; . "{ROOT / "scripts" / "lib/run-common.sh"}"; '
     r = subprocess.run(["bash", "-c", common + "sherpa_compose up -d"], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     heap, pc, tx = out.read_text().split()
@@ -396,7 +396,7 @@ def test_resolved_heap_without_write_limit_gets_the_limit_from_the_heap(tmp_path
     """割り振り済み（SHERPA_NEO4J_HEAP_RESOLVED を渡した）ときも、1 回の書き込みの上限を compose の小さい既定値に落とさない。"""
     env, out = _fake_docker(tmp_path)
     env.update({"SHERPA_NEO4J_HEAP_RESOLVED": "6g", "SHERPA_NEO4J_PAGECACHE_RESOLVED": "1g", **extra})
-    common = f'ROOT="{ROOT}"; . "{ROOT / "scripts" / "run-common.sh"}"; '
+    common = f'ROOT="{ROOT}"; . "{ROOT / "scripts" / "lib/run-common.sh"}"; '
     start_path = common + ". \"$ROOT/scripts/lib/mem_budget.sh\"; mem_budget_load_env; mem_budget_apply; sherpa_compose up -d"
     r = subprocess.run(["bash", "-c", start_path], env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
@@ -596,7 +596,9 @@ def test_line_marks_the_light_basis(tmp_path):
 
 def test_every_script_that_computes_the_budget_loads_the_settings_first():
     """割り振りを計算するスクリプトは、先に設定ファイルの値を読み込む（読まないと、重い設定でも 1 本 2GB と決めてしまう）。"""
-    for script in sorted((ROOT / "scripts").glob("*.sh")):
+    for script in sorted((ROOT / "scripts").rglob("*.sh")):
+        if script == LIB:  # 計算関数の定義元は呼び出し側の検査から除く。
+            continue
         lines = script.read_text(encoding="utf-8").splitlines()
         calls = [i for i, line in enumerate(lines)
                  if line.strip().split(" ")[0] in ("mem_budget_apply", "mem_budget_compute")]

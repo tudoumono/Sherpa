@@ -14,7 +14,8 @@ import { loadConversations, syncConvParam } from './history.js';
 import { updateScopeHeader } from './scope.js';
 import { setInquiryOpen, methodForSend, rejectMethod } from './inquiry.js';
 import { normalizeLens, hasDocFocus } from './kinds.js';
-import { updateShareButtonState } from '../chat.js';
+import { currentExtension, extensionValues } from './extensions.js';
+import { toast, updateShareButtonState } from '../chat.js';
 import {
   setRt, startFlow, startThinkingTicker, onNode, onTraceMeta, _finalizeLiveTraceTree, _stopThinkingTicker,
 } from './live-flow.js';
@@ -25,6 +26,12 @@ const $ = Sherpa.$, esc = Sherpa.esc, getJSON = Sherpa.getJSON;
 
 function appendQuestion(q) {
   const el = appendAssistantRaw(questionHTML(q));
+  if (q.extension_only) {
+    el.querySelectorAll('input,textarea,button').forEach(control => { control.disabled = true; });
+    const actions = el.querySelector('.askactions');
+    actions.textContent = '同じ追加機能と条件を選び、質問欄から補足してください。';
+    return el;
+  }
   el._question = q;
   return el;
 }
@@ -270,10 +277,19 @@ async function showDisconnectNote(thinking, ansEl, turnId) {
 }
 // 入力欄の質問を送信する（POST /chat/turns → SSE 購読）。
 // override（省略可）: {lens, scope_paths, depth_profile, tools, doc_focus} の指定キーだけ、この1回の送信でブロックの設定の代わりに使う（確認カードの回答再送用）。
-export async function send(override, resendText) {
+export async function send(override, resendText, defaultMessage = '') {
   // S.es（ストリーミング中）と S.sending（開始 POST 応答待ち）の両方で二重送信を防ぐ
   if (S.es || S.sending) return;
-  const message = (resendText ?? $('input').value).trim();
+  const extra = currentExtension();
+  if (extra && (validation || resendText != null || override)) {
+    toast('追加機能を選択中です。質問欄から送信してください。');
+    return;
+  }
+  if (extra && (S.personal || (!S.scopeAll && !S.scope.length))) {
+    toast('個人ファイルをオフにして、共有資料を選んでください。');
+    return;
+  }
+  const message = (resendText ?? $('input').value).trim() || (extra && defaultMessage);
   if (!message) return;
   if (validation && !validation.ready) return;
   const method = methodForSend();
@@ -314,6 +330,10 @@ export async function send(override, resendText) {
     Object.assign(body, { candidate: validation.id, world: validation.world,
       scope_all: true, personal: false, web_search: false, lens: 'investigate' });
   }
+  if (extra) {
+    body.lens = extra.base;
+    body.extension = extensionValues();
+  }
   if (method.id) body.method_id = method.id;
   // 開始 POST の前に世代を進めて捕捉する（await 後に世代が進んでいたら何もしない。ターンは続行し resumeRunningTurn が拾う）
   turnGen++;
@@ -326,7 +346,8 @@ export async function send(override, resendText) {
     // 世代照合は S.sending の解除より先に行う（世代不一致なら後続のターンの共有状態に触れない）
     if (turnGen !== myGen) return;
     S.sending = false;
-    if (method.id && [403, 409, 422].includes(e?.status)) {
+    if (extra && !$('input').value && currentExtension() === extra) $('input').value = message;
+    if (!extra && method.id && [403, 409, 422].includes(e?.status)) {
       rejectMethod();
       if (resendText == null && !$('input').value) $('input').value = message;
     }

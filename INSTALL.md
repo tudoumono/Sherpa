@@ -72,7 +72,7 @@
    cd <作業フォルダ>/Sherpa
    docker ps                                  # エラーにならないこと
    sysctl vm.max_map_count                    # 262144 以上なら何もしない（Linux のみ）
-   sudo bash scripts/setup-codex-sandbox.sh   # 「このままでは…起動できない」と出たら apply で直す（Linux のみ）
+   sudo bash scripts/install/setup-codex-sandbox.sh   # 「このままでは…起動できない」と出たら apply で直す（Linux のみ）
    make check-ports && make start
    ```
 

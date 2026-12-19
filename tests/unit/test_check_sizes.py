@@ -1,10 +1,10 @@
-"""`scripts/check_sizes.py`（ファイル・関数の大きさの上限と部品の依存の向き）の契約テスト。一時ディレクトリの実ファイルで確かめる。"""
+"""`scripts/ci/check_sizes.py`（ファイル・関数の大きさの上限と部品の依存の向き）の契約テスト。一時ディレクトリの実ファイルで確かめる。"""
 from __future__ import annotations
 
 import subprocess
 from pathlib import Path
 
-from scripts import check_sizes
+from scripts.ci import check_sizes
 
 
 def _write(root: Path, rel: str, text: str) -> None:
@@ -24,7 +24,7 @@ def _run(root: Path, *extra: str) -> int:
 def test_new_over_limit_file_and_function_fail(tmp_path, capsys):
     _write(tmp_path, "sherpa/big.py", "x = 1\n" * 1001)
     _write(tmp_path, "sherpa/fn.py", _func("long_one", 101) + _func("ok", 100))
-    _write(tmp_path, "scripts/size_baseline.txt", "")
+    _write(tmp_path, "scripts/ci/size_baseline.txt", "")
     assert _run(tmp_path) == 1
     out = capsys.readouterr().out
     assert "sherpa/big.py: 1001 行" in out
@@ -40,7 +40,7 @@ def test_baseline_is_a_ratchet(tmp_path, capsys):
     assert _run(tmp_path) == 1
     assert "基準 1100 より増えた" in capsys.readouterr().out
     assert _run(tmp_path, "--write-baseline") == 0
-    assert (tmp_path / "scripts/size_baseline.txt").read_text() == "sherpa/big.py\t1100\n"
+    assert (tmp_path / "scripts/ci/size_baseline.txt").read_text() == "sherpa/big.py\t1100\n"
     _write(tmp_path, "sherpa/big.py", "x = 1\n" * 1050)
     assert _run(tmp_path) == 1
     assert "減った（基準 1100）" in capsys.readouterr().out
@@ -51,7 +51,7 @@ def test_baseline_is_a_ratchet(tmp_path, capsys):
     assert _run(tmp_path) == 1
     assert "上限内に戻ったか消えた" in capsys.readouterr().out
     assert _run(tmp_path, "--write-baseline") == 0
-    assert (tmp_path / "scripts/size_baseline.txt").read_text() == ""
+    assert (tmp_path / "scripts/ci/size_baseline.txt").read_text() == ""
 
 
 def test_accept_new_only_admits_moves_within_the_old_value(tmp_path, capsys):
@@ -122,7 +122,7 @@ def test_excluded_paths_are_not_measured(tmp_path):
 
 
 def _arch_tree(root: Path, rules: str) -> None:
-    _write(root, "scripts/arch_rules.toml", rules)
+    _write(root, "scripts/ci/arch_rules.toml", rules)
     _write(root, "sherpa/graph/__init__.py", "from .api import build\n")
     _write(root, "sherpa/graph/api.py", "def build(): ...\n_secret = 1\n")
     _write(root, "sherpa/graph/hidden.py", "def h(): ...\n")
@@ -137,14 +137,14 @@ def test_arch_allows_public_use_and_declared_direction(tmp_path):
     _arch_tree(tmp_path, _RULES)
     _write(tmp_path, "sherpa/graph/user.py", "from sherpa.names import lookup\nfrom .hidden import h\n")
     _write(tmp_path, "sherpa/other.py", "from sherpa.graph import build\nimport sherpa.names\n")
-    assert check_sizes.check_arch(tmp_path, tmp_path / "scripts/arch_rules.toml") == []
+    assert check_sizes.check_arch(tmp_path, tmp_path / "scripts/ci/arch_rules.toml") == []
 
 
 def test_arch_detects_reverse_direction_and_private_access(tmp_path):
     _arch_tree(tmp_path, _RULES)
     _write(tmp_path, "sherpa/names/rev.py", "from sherpa.graph import build\n")
     _write(tmp_path, "sherpa/other.py", "from sherpa.graph.hidden import h\nfrom sherpa.graph.api import build\nfrom sherpa.graph import _secret\n")
-    got = "\n".join(check_sizes.check_arch(tmp_path, tmp_path / "scripts/arch_rules.toml"))
+    got = "\n".join(check_sizes.check_arch(tmp_path, tmp_path / "scripts/ci/arch_rules.toml"))
     assert "sherpa/names/rev.py:1: 部品 sherpa.names は sherpa.graph を import してよい一覧に無い" in got
     assert "sherpa/other.py:1:" in got and "sherpa.graph.hidden" in got
     assert "sherpa/other.py:2:" in got and "sherpa.graph.api" in got
@@ -155,7 +155,7 @@ def test_arch_shims_may_reexport_private_names_but_others_may_not(tmp_path):
     _arch_tree(tmp_path, 'shims = ["sherpa.old_graph"]\n' + _RULES)
     _write(tmp_path, "sherpa/old_graph.py", "from sherpa.graph.hidden import h\nfrom sherpa.graph.api import _secret\n")
     _write(tmp_path, "sherpa/other.py", "from sherpa.graph.api import _secret\n")
-    got = check_sizes.check_arch(tmp_path, tmp_path / "scripts/arch_rules.toml")
+    got = check_sizes.check_arch(tmp_path, tmp_path / "scripts/ci/arch_rules.toml")
     assert got and all(g.startswith("sherpa/other.py:") for g in got)
 
 
@@ -164,14 +164,14 @@ def test_arch_refuses_from_import_of_names_in_exported_submodules(tmp_path):
     _write(tmp_path, "sherpa/graph/__init__.py", '__all__ = ["api"]\n')
     _write(tmp_path, "sherpa/other.py", "from sherpa.graph import api\nimport sherpa.graph.api\n")
     _write(tmp_path, "sherpa/old_graph.py", "from sherpa.graph.api import build\n")
-    rules = tmp_path / "scripts/arch_rules.toml"
+    rules = tmp_path / "scripts/ci/arch_rules.toml"
     assert check_sizes.check_arch(tmp_path, rules) == []
     _write(tmp_path, "sherpa/added.py", "from sherpa.graph.api import build\n")
     got = check_sizes.check_arch(tmp_path, rules)
     assert got == ["sherpa/added.py:1: 部品 sherpa.graph の外から下位モジュール sherpa.graph.api の名前 build を from で取り込んでいる"
                    "（モジュールで import して属性で読む）"]
     allowed = 'from_submodule_allowed = ["sherpa/added.py:sherpa.graph.api:build"]\n'
-    _write(tmp_path, "scripts/arch_rules.toml", allowed + 'shims = ["sherpa.old_graph"]\n' + _RULES)
+    _write(tmp_path, "scripts/ci/arch_rules.toml", allowed + 'shims = ["sherpa.old_graph"]\n' + _RULES)
     assert check_sizes.check_arch(tmp_path, rules) == []
     (tmp_path / "sherpa/added.py").unlink()
     assert check_sizes.check_arch(tmp_path, rules) == [
@@ -179,7 +179,7 @@ def test_arch_refuses_from_import_of_names_in_exported_submodules(tmp_path):
 
 
 def test_empty_rules_are_green(tmp_path):
-    _write(tmp_path, "scripts/arch_rules.toml", "# 空\n")
+    _write(tmp_path, "scripts/ci/arch_rules.toml", "# 空\n")
     _write(tmp_path, "sherpa/a.py", "import os\n")
-    _write(tmp_path, "scripts/size_baseline.txt", "")
+    _write(tmp_path, "scripts/ci/size_baseline.txt", "")
     assert _run(tmp_path) == 0

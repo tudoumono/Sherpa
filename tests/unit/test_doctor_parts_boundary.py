@@ -181,13 +181,13 @@ def test_type_hints_of_the_parts_resolve_at_runtime():
 
 
 def test_running_the_script_calls_main_and_returns_its_exit_code():
-    """`scripts/doctor_checks.py` を `__main__` として実行すると、`runner.main` が呼ばれ、その終了コードで終わる（別プロセス・外部へは繋がない）。"""
+    """`scripts/checks/doctor_checks.py` を `__main__` として実行すると、`runner.main` が呼ばれ、その終了コードで終わる（別プロセス・外部へは繋がない）。"""
     out = run_script(
         "import runpy\n"
         "from scripts.doctor_parts import base, runner\n"
         "runner.run_all = lambda *, probe_cloud: [base.CheckResult('x', '項目', 'ng', 'd')]\n"
         "try:\n"
-        "    runpy.run_path('scripts/doctor_checks.py', run_name='__main__')\n"
+        "    runpy.run_path('scripts/checks/doctor_checks.py', run_name='__main__')\n"
         "except SystemExit as e:\n"
         "    print('exit', e.code)\n")
     assert out.splitlines()[-1] == "exit 1"
@@ -196,7 +196,7 @@ def test_running_the_script_calls_main_and_returns_its_exit_code():
 
 def test_owner_patch_reaches_the_reader_in_collect_diagnostics(monkeypatch):
     """置き場所（`runner`）の `run_all` の差し替えが、部品の外の読み手（診断の束の doctor の写し）に届く。"""
-    from scripts import collect_diagnostics
+    from scripts.checks import collect_diagnostics
 
     runner, base = _part("runner"), _part("base")
     monkeypatch.setattr(runner, "run_all", lambda *, probe_cloud: [base.CheckResult("x", "項目", "ng", "秘密を含む文")])
@@ -204,7 +204,7 @@ def test_owner_patch_reaches_the_reader_in_collect_diagnostics(monkeypatch):
 
 
 def test_running_the_script_prints_the_same_report_and_exit_code_as_main():
-    """`scripts/doctor_checks.py` をパスで実行した標準出力と終了コードは、引数があっても `runner.main()` と同じ（別プロセス・外部へは繋がない）。"""
+    """`scripts/checks/doctor_checks.py` をパスで実行した標準出力と終了コードは、引数があっても `runner.main()` と同じ（別プロセス・外部へは繋がない）。"""
     out = run_script(
         "import contextlib, io, runpy, sys\n"
         "from scripts.doctor_parts import base, runner\n"
@@ -213,11 +213,11 @@ def test_running_the_script_prints_the_same_report_and_exit_code_as_main():
         "direct = io.StringIO()\n"
         "with contextlib.redirect_stdout(direct):\n"
         "    code = runner.main()\n"
-        "sys.argv = ['scripts/doctor_checks.py', '--help']\n"
+        "sys.argv = ['scripts/checks/doctor_checks.py', '--help']\n"
         "script = io.StringIO()\n"
         "with contextlib.redirect_stdout(script):\n"
         "    try:\n"
-        "        runpy.run_path('scripts/doctor_checks.py', run_name='__main__')\n"
+        "        runpy.run_path('scripts/checks/doctor_checks.py', run_name='__main__')\n"
         "    except SystemExit as e:\n"
         "        script_code = e.code\n"
         "print(code, script_code, direct.getvalue() == script.getvalue(), 'OK=1' in direct.getvalue())\n")

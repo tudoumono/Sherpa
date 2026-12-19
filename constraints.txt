@@ -1,4 +1,4 @@
-# Sherpa — 再現用ピン止め（constraints）。
+# Slouch — 再現用ピン止め（constraints）。
 # .venv/bin/python -m pip freeze の出力。更新は venv 再構築時に pip freeze で。
 # 用法: pip install -r requirements-dev.txt -c constraints.txt
 PyJWT==2.13.0

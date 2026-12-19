@@ -1,4 +1,4 @@
-"""`scripts/upgrade_check.py` の命令の受け付けと振り分け。終了コードは 0＝合格・1＝不合格・2＝使い方や接続の誤り。
+"""`scripts/migration/upgrade_check.py` の命令の受け付けと振り分け。終了コードは 0＝合格・1＝不合格・2＝使い方や接続の誤り。
 手順: docs/manual/42-データを残して版を上げる.md
 """
 from __future__ import annotations
@@ -31,7 +31,7 @@ class _Parser(argparse.ArgumentParser):
 
 def parser() -> argparse.ArgumentParser:
     p = _Parser(prog="upgrade_check.py", description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--root", default=str(common.ROOT), help="Sherpa の置き場所（before は旧の置き場）")
+    p.add_argument("--root", default=str(common.ROOT), help="Slouch の置き場所（before は旧の置き場）")
     p.add_argument("--env", help="設定ファイル（既定は SHERPA_ENV_FILE ＞ <root>/.env。/etc/sherpa/sherpa.env がある機械では必ず指定）")
     p.add_argument("--service-home", help="サービスを動かす利用者のホーム（別の利用者のときは必ず指定）")
     sub = p.add_subparsers(dest="cmd", required=True)

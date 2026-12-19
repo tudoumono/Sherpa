@@ -1,4 +1,4 @@
-"""`scripts/gate_merge.py`（合流のゲート）の契約テスト。一時の git リポジトリで、どこからどこまでを対象にし、いつ検収済みと覚えるかを確かめる。"""
+"""`scripts/ci/gate_merge.py`（合流のゲート）の契約テスト。一時の git リポジトリで、どこからどこまでを対象にし、いつ検収済みと覚えるかを確かめる。"""
 from __future__ import annotations
 
 import shutil
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import gate_merge, gate_run
+from scripts.ci import gate_merge, gate_run
 
 
 def _git(root: Path, *args: str) -> str:

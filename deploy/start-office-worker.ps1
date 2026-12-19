@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Sherpa Office ワーカーの起動一本化ランチャー（OFFICE-WIN-001・
+  Slouch Office ワーカーの起動一本化ランチャー（OFFICE-WIN-001・
   2026-07-20-調査型RAG詳細修正計画.html §6.5「設定を簡単にする」）。
 
 .DESCRIPTION

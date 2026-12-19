@@ -73,3 +73,31 @@ def test_registry_protects_saved_embedding_while_embedding_is_disabled(monkeypat
     with pytest.raises(HTTPException) as exc:
         ai.ensure_references(settings, before, after, [])
     assert exc.value.status_code == 409
+
+
+def test_investigation_binding_is_independent_and_never_falls_back():
+    from sherpa import chat_methods, ops_assistant
+
+    addr = "http://localhost:11438"
+    s = {"ollama_url": "http://localhost:11434", "codex_default_model_provider": "ollama"}
+    before = ops_assistant.destination(s)
+    registry = ai.registry(s)
+    item = {"name": "admin-only", "chat": True, "audience": "admin", "label": "調査"}
+    registry[addr] = {"name": "調査用", "models": [item]}
+    bound = chat_methods.binding(s, addr, item["name"])
+    current = {**s, "ai_registry": registry, "ops_model": bound}
+    target = ops_assistant.destination(current)
+    assert target["model"] == "admin-only" and target["host"] == "localhost:11438"
+    assert target["target"] != before["target"]
+    assert ai_targets.codex_target({}, current) == ai_targets.codex_target({}, s)
+    assert ai_targets.embed_target(current) == ai_targets.embed_target(s)
+    assert chat_methods.options(current, "user") == []
+    with pytest.raises(HTTPException):
+        ops_assistant.ask(current, before["target"], {})
+    with pytest.raises(HTTPException):
+        ops_assistant.destination({**current, "ops_model": {**bound, "destination": "changed"}})
+    after = {**registry, addr: {"name": "調査用", "models": [{**item, "audience": ""}]}}
+    with pytest.raises(HTTPException):
+        ai.ensure_references(current, registry, after, [])
+    with pytest.raises(HTTPException):
+        ops_assistant.destination({**current, "ai_registry": after})

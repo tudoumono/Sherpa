@@ -1,9 +1,6 @@
 """環境の診断のうち、ストア（Postgres・Neo4j・Elasticsearch）の疎通と設定の読み取り専用の読み出し。"""
 from __future__ import annotations
 
-import json
-import urllib.request
-
 from . import base
 
 
@@ -35,9 +32,8 @@ def check_neo4j() -> base.CheckResult:
 
 
 def _es_get(path: str, timeout: float = base._ES_TIMEOUT):
-    from sherpa.es import base as es_base
-    with urllib.request.urlopen(es_base._url() + path, timeout=timeout) as r:
-        return json.loads(r.read())
+    from sherpa import diagnostic_checks
+    return diagnostic_checks.es_get(path, timeout)
 
 
 def check_es_connect() -> base.CheckResult:

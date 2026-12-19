@@ -38,7 +38,7 @@ def _openai_endpoint_status(sys_s: dict | None) -> dict:
                 "detail": "system_settings を読み取れないため確認できません"
                           "（「system_settings 読み取り」の項目を確認してください）",
                 "effective_sys_s": None}
-    import check_production_openai_probe as _probe_mod
+    from ..checks import check_production_openai_probe as _probe_mod
     lines = _probe_mod.probe(lambda: sys_s)
     status0 = lines[0]
     if status0 == "MARKER_FOUND":

@@ -2,7 +2,7 @@
 
 合成の設定と外の世界の応答のケースごとに、応答の状態コードと本文の生の文字列・外部境界の呼ばれた順と引数・ログ、
 それとルートの並びを期待値（`tests/unit/goldens/system_extras/`）と突き合わせる。
-期待値の作り直しは `scripts/system_extras_golden.py --write`、違いの中身は `scripts/system_extras_golden.py --diff <git-ref>` で見る。
+期待値の作り直しは `scripts/golden/system_extras_golden.py --write`、違いの中身は `scripts/golden/system_extras_golden.py --diff <git-ref>` で見る。
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def test_every_case_has_a_golden():
     names = dg.all_cases()
     missing = [n for n in names if n not in expected]
     stale = sorted(n for n in expected if n not in names)
-    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/system_extras_golden.py --write）"
+    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/golden/system_extras_golden.py --write）"
 
 
 @pytest.mark.parametrize("name", dg.all_cases())
@@ -34,7 +34,7 @@ def test_case_matches_golden(name):
     got = dg.case_payload(name)
     if got == expected:
         return
-    pytest.fail(f"{name}: 出力が期待値と違う（scripts/system_extras_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
+    pytest.fail(f"{name}: 出力が期待値と違う（scripts/golden/system_extras_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
                 + "\n".join(dg.diff_lines(expected, got, name)[:60]))
 
 

@@ -1,11 +1,15 @@
-"""GET /ext/v1/doc: 根拠の原本DL（symlink 差し替え耐性の open 1本で検証から配信まで行う）。
+"""GET /ext/v1/doc: 根拠の原本DL（検証した原本の写しから版と応答を作る）。
 設計: docs/design/external-api.md
 """
 from __future__ import annotations
 
+import errno
+import hashlib
 import os
 import stat
+import tempfile
 from pathlib import Path
+from typing import BinaryIO
 
 from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -48,6 +52,8 @@ _DOC_RESPONSES = {
         "headers": {
             **_REQUEST_ID_OPENAPI_HEADER,
             "Content-Disposition": {"schema": {"type": "string"}},
+            "X-Document-Version": {"description": "原本全体の SHA-256（部分取得時も同じ）",
+                                   "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
         },
     },
     401: {"description": "APIキーが無効/未指定です", "headers": dict(_REQUEST_ID_OPENAPI_HEADER)},
@@ -85,6 +91,118 @@ def _doc_path_segments(path: str) -> tuple | None:
     return valid_rel_parts(path)
 
 
+_NOT_FOUND = "文書が見つかりません（パス不一致／未実在）"
+_UNAVAILABLE = "原本を確認できませんでした。時間をおいて再度お試しください。"
+
+
+def _open_original(world: str, parts: tuple, root: Path | None, published: list | None) -> int:
+    root = root if root is not None else _resolve_world_or_error(world)
+    if published is not None:
+        return safe_open.open_file_nofollow_walk(root, parts)
+    try:
+        return safe_open.open_file_nofollow_walk(root, parts)
+    except OSError as exc:
+        if exc.errno not in (errno.ENOENT, errno.ENOTDIR):
+            raise
+    # アーカイブ内のファイルは原本ツリーに実在しない場合だけ展開先から読む。
+    return safe_open.open_file_nofollow_walk(worlds.archives_dir(world), parts)
+
+
+def _digest(fd: int, before: os.stat_result, snapshot: BinaryIO | None) -> str:
+    result = hashlib.sha256()
+    offset = 0
+    while offset < before.st_size:
+        block = os.pread(fd, min(262144, before.st_size - offset), offset)
+        if not block:
+            raise HTTPException(503, _UNAVAILABLE)
+        result.update(block)
+        if snapshot is not None:
+            snapshot.write(block)
+        offset += len(block)
+    after = os.fstat(fd)
+    if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+            after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+        raise HTTPException(503, _UNAVAILABLE)
+    return result.hexdigest()
+
+
+def _inspect(world: str, path: str, snapshot: BinaryIO | None, *,
+             published: list | None = None, root: Path | None = None) -> tuple[os.stat_result, str, str]:
+    parts = _doc_path_segments(path)
+    if not parts:
+        raise HTTPException(404, _NOT_FOUND)
+    deps.reject_excluded(world, path, _NOT_FOUND)
+    ext = Path(path).suffix.lower()
+    try:
+        fd = _open_original(world, parts, root, published)
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP, errno.ENAMETOOLONG,
+                         errno.EACCES, errno.EPERM, errno.ENXIO):
+            raise HTTPException(404, _NOT_FOUND) from None
+        raise
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise HTTPException(404, _NOT_FOUND)
+        if published is not None and published[:3] != [st.st_mtime_ns, st.st_ctime_ns, st.st_size]:
+            raise HTTPException(404, _NOT_FOUND)
+        reachable = corpus_docs.status_document_reachable(path, world, allow_content_sniff=True)
+        if reachable is not True:
+            if reachable is None and snapshot is None:
+                raise HTTPException(503, _UNAVAILABLE)
+            raise HTTPException(404, _NOT_FOUND)
+        if st.st_size > _DOC_MAX_BYTES:
+            raise HTTPException(413, f"ファイルサイズが上限（{_DOC_MAX_BYTES // 1024 // 1024}MiB）を超えています")
+        if not _doc_magic_ok(fd, ext, os.pread(fd, 16, 0), st.st_size):
+            raise HTTPException(415, "ファイルの内容が拡張子と一致しません")
+        if snapshot is None and published is not None:
+            if len(published) != 4 or not isinstance(published[3], str) or len(published[3]) != 64:
+                raise HTTPException(503, _UNAVAILABLE)
+            if os.fstat(fd).st_ctime_ns != st.st_ctime_ns:
+                raise HTTPException(503, _UNAVAILABLE)
+            return st, "", published[3]
+        return st, _content_type_for(ext, fd, st.st_size), _digest(fd, st, snapshot)
+    finally:
+        os.close(fd)
+
+
+def document_version(world: str, path: str, *,
+                     published: list | None = None, root: Path | None = None) -> str | None:
+    """資料の範囲を認可した後に呼ぶ。配信不可なら None、一時障害なら 503。"""
+    try:
+        return _inspect(world, path, None, published=published, root=root)[2]
+    except HTTPException as exc:
+        if exc.status_code in (404, 413, 415):
+            return None
+        raise
+    except OSError:
+        raise HTTPException(503, _UNAVAILABLE) from None
+
+
+def _download(world: str, path: str, audit: _AuditScope) -> FdFileResponse:
+    with tempfile.TemporaryFile() as snapshot:
+        from .inventory import download_entry
+        entry = download_entry(world, path)
+        st, media_type, version = _inspect(world, path, snapshot, published=entry)
+        if entry and version != entry[3]:
+            raise HTTPException(404, _NOT_FOUND)
+        snapshot.flush()
+        audit.detail["size_bytes"] = st.st_size
+        headers = {
+            "Content-Type": media_type,
+            "Content-Disposition": content_disposition(Path(path).name),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+            "X-Document-Version": version,
+        }
+        owner = FdOwner(os.dup(snapshot.fileno()))
+        try:
+            return FdFileResponse(owner, st.st_size, st.st_mtime, media_type=None, headers=headers)
+        except BaseException:
+            owner.close()
+            raise
+
+
 @router.get("/doc", response_class=StreamingResponse, responses=_DOC_RESPONSES)
 def ext_doc(request: Request, world: str = Query(..., min_length=1, max_length=100),
            path: str = Query(..., min_length=1, max_length=4096),
@@ -92,7 +210,7 @@ def ext_doc(request: Request, world: str = Query(..., min_length=1, max_length=1
     """根拠の原本DL。
 
     symlink を拒否し、world の root の外は開かない。対応する種別で、先頭バイトが拡張子と整合するファイルだけを返す。
-    検証から配信までは同じ開いたファイルから読み、途中でパスを解決し直さない。
+    検証した原本の写しを配信する。X-Document-Version は原本全体の SHA-256。
     取り込んだアーカイブ（zip/tar(.gz)/tgz）の中のファイルは、展開した写しを返す。
     既定で 50MiB を超えるファイルは 413。
     """
@@ -101,48 +219,7 @@ def ext_doc(request: Request, world: str = Query(..., min_length=1, max_length=1
         audit.resource_id = world
         audit.detail.update({"world": world, "path": path})
         _enforce_world_scope(request, key, world)  # scope 外は世界の存在有無を明かさず先に 403
-        ext = Path(path).suffix.lower()
-        deps.reject_excluded(world, path, "文書が見つかりません（パス不一致／未実在）")  # 管理者が検索から外している資料は配らない
-        # `allow_content_sniff=True`（単発の解決のため軽量テキスト枠の第2段も内容を読んで判定する）。`status_document_reachable` が `True` のときだけ配信し、
-        # 判定不能（`None`）は拒否する（fail-closed。配信側の open 経路は判定側と長さ制約が異なるため）
-        if corpus_docs.status_document_reachable(path, world, allow_content_sniff=True) is not True:
-            raise HTTPException(404, "対応していない種別、または文書が見つかりません")
-        parts = _doc_path_segments(path)
-        if parts is None:
-            raise HTTPException(404, "文書が見つかりません（パス不一致／未実在）")
-        root = _resolve_world_or_error(world)
         try:
-            fd = safe_open.open_file_nofollow_walk(root, parts)
+            return _download(world, path, audit)
         except OSError:
-            # アーカイブ取り込みの中のファイルは原本ツリーに実在しないため、`documents.resolve` と同じ優先順位（原本→展開先）で展開先（`worlds.archives_dir`）を anchor にした O_NOFOLLOW walk を再試行する
-            archives_root = worlds.archives_dir(world)
-            if not archives_root.is_dir():
-                raise HTTPException(404, "文書が見つかりません（パス不一致／未実在）")
-            try:
-                fd = safe_open.open_file_nofollow_walk(archives_root, parts)
-            except OSError:
-                raise HTTPException(404, "文書が見つかりません（パス不一致／未実在）")
-        try:
-            st = os.fstat(fd)
-            if not stat.S_ISREG(st.st_mode):
-                raise HTTPException(404, "文書が見つかりません（パス不一致／未実在）")
-            size_bytes = st.st_size
-            if size_bytes > _DOC_MAX_BYTES:
-                raise HTTPException(
-                    413, f"ファイルサイズが上限（{_DOC_MAX_BYTES // 1024 // 1024}MiB）を超えています")
-            header = os.pread(fd, 16, 0)
-            if not _doc_magic_ok(fd, ext, header, size_bytes):
-                raise HTTPException(415, "ファイルの内容が拡張子と一致しません")
-            media_type = _content_type_for(ext, fd, size_bytes)
-        except Exception:  # HTTPException も含め、検証失敗時は配信前なので fd をここで閉じる
-            os.close(fd)
-            raise
-        audit.detail["size_bytes"] = size_bytes
-        headers = {
-            # Content-Type はここで確定させ media_type=None で渡す（starlette が `text/` 始まりに自動で charset を足し、`_content_type_for` の「charset を宣言しない」判断を上書きするのを避ける）
-            "Content-Type": media_type,
-            "Content-Disposition": content_disposition(Path(path).name),
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, no-store",
-        }
-        return FdFileResponse(FdOwner(fd), size_bytes, st.st_mtime, media_type=None, headers=headers)
+            raise HTTPException(503, _UNAVAILABLE) from None

@@ -61,7 +61,7 @@ def test_prefetch_children_exit_when_parent_is_sigkilled(tmp_path):
 
 def _reap(run_dir: Path) -> str:
     out = subprocess.run(
-        ["bash", "-c", f'. "{_REPO}/scripts/run-common.sh"; sherpa_reap_ingest_children'],
+        ["bash", "-c", f'. "{_REPO}/scripts/lib/run-common.sh"; sherpa_reap_ingest_children'],
         env={**os.environ, "RUN_DIR": str(run_dir)}, capture_output=True, text=True, check=True).stdout
     return out.strip()
 

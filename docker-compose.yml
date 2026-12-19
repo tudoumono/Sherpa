@@ -1,4 +1,4 @@
-# Sherpa MVP — M0 足場のストア群（Neo4j / Elasticsearch / PostgreSQL）
+# Slouch MVP — M0 足場のストア群（Neo4j / Elasticsearch / PostgreSQL）
 # 起動: make up   停止: make down   状態: make ps
 # 本番は /srv/sherpa＋専用ユーザー（08-実行権限と隔離.md）。これは dev 用の最小構成。
 #
@@ -27,7 +27,7 @@ services:
     ports: ["127.0.0.1:${PGPORT:-5432}:5432"]   # localhost のみ（dev）。既存 PostgreSQL と衝突時は PGPORT で変更（store.py のクライアント側と共用の1変数）
     volumes:
       - pg:/var/lib/postgresql/data
-      - ./scripts/seed_admin.sql:/docker-entrypoint-initdb.d/10_seed_admin.sql:ro
+      - ./scripts/install/seed_admin.sql:/docker-entrypoint-initdb.d/10_seed_admin.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U sherpa"]
       interval: 5s

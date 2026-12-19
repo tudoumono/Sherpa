@@ -38,7 +38,7 @@ _SUBSYSTEM_OWNERS: dict[str, str] = {
     "libreoffice": "ingest", "convert": "ingest", "embed": "shared", "usage": "shared", "codex": "answer",
 }
 _MAX_BYTES = 50 * 1024 * 1024    # ログ 1 つが超えたら退避する大きさ
-_TOTAL_MAX_BYTES = 2 * 1024 * 1024 * 1024    # RUN_DIR のログ全体の上限（超えたら退避済みを古い順に消す。scripts/run-common.sh と揃える）
+_TOTAL_MAX_BYTES = 2 * 1024 * 1024 * 1024    # RUN_DIR のログ全体の上限（超えたら退避済みを古い順に消す。scripts/lib/run-common.sh と揃える）
 _CHECK_EVERY = 200               # 何件書くごとに大きさを確かめるか
 _WATCH_INTERVAL_SEC = 30         # run ログ（api.log・ingest-worker.log）の大きさを確かめる間隔
 
@@ -48,7 +48,7 @@ _RUN_LOG_FILES: dict[str, str] = {"web": "api.log", "ingest": "ingest-worker.log
 
 _SUBSYSTEM_LEVEL = logging.INFO  # 専用ファイルへ書く下限
 _RUN_LOG_LEVEL = logging.WARNING  # "sherpa" ロガー（run ログ）へ残す下限
-_LOG_KEEP = 10  # 退避ログの保持数。scripts/run-common.sh の既定と揃える
+_LOG_KEEP = 10  # 退避ログの保持数。scripts/lib/run-common.sh の既定と揃える
 
 # このモジュールが付けた handler の目印（二重登録ガード）
 _HANDLER_MARK = "_sherpa_log_setup"
@@ -57,7 +57,7 @@ _configured = False
 
 
 def run_dir() -> Path:
-    """ログ・pid の置き場（環境変数 RUN_DIR・既定 `<Sherpa のフォルダ>/data/run`）。相対パスは Sherpa のフォルダ基準（scripts/run-common.sh と同じ）。"""
+    """ログ・pid の置き場（環境変数 RUN_DIR・既定 `<Sherpa のフォルダ>/data/run`）。相対パスは Sherpa のフォルダ基準（scripts/lib/run-common.sh と同じ）。"""
     root = Path(__file__).resolve().parents[1]
     raw = os.environ.get("RUN_DIR", "").strip()
     if not raw:
@@ -71,7 +71,7 @@ def _warn_legacy_log_dir(base: Path) -> None:
         print(f"SHERPA_LOG_DIR はもう使いません。ログは {base} に書きます", file=sys.stderr)
 
 
-# <stem>-YYYYmmdd-HHMMSS[-N]<suffix>（scripts/run-common.sh の sherpa_rotate_log と同じ命名規約）
+# <stem>-YYYYmmdd-HHMMSS[-N]<suffix>（scripts/lib/run-common.sh の sherpa_rotate_log と同じ命名規約）
 _ARCHIVE_SUFFIX_RE_TEMPLATE = r"^{stem}-\d{{8}}-\d{{6}}(?:-\d+)?{suffix}$"
 
 

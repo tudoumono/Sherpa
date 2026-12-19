@@ -1,6 +1,6 @@
 """`rag_render.api.render` の出力（rag.md と chunk）を固定する補助（描画を部品へ分ける前後で出力が変わらないことの網）。
 
-試験（test_render_golden.py）と期待値の作り直し・比べ（scripts/render_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_render_golden.py）と期待値の作り直し・比べ（scripts/golden/render_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - 実物のケース: `_evidence_golden.sources()` の原本ごとに `render(evidence.extract(path), source_name=rel)`。
 - 合成のケース: 開発用データで通らない経路を、Evidence IR をコードで組んで通す（名前・文言は架空）。

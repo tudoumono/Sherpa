@@ -1,6 +1,6 @@
 """`evidence.extract` / `extract_assets` の出力を、開発用データの原本ごとに固定する補助（evidence の回帰試験の土台）。
 
-試験（test_evidence_golden.py）と期待値の作り直し（scripts/evidence_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_evidence_golden.py）と期待値の作り直し（scripts/golden/evidence_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - 対象は `fixtures/` 配下の PDF・PPTX・DOCX・XLSX（巨大な JPX-018 だけ除く）。
 - 各原本について Evidence IR の決定的 JSON（`evidence_ir.to_json_str`）の SHA-256・件数・取り出した素材ファイル名の SHA-256 を残す。

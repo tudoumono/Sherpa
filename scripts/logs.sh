@@ -8,8 +8,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-# shellcheck source=scripts/run-common.sh
-. "$ROOT/scripts/run-common.sh" 2>/dev/null || true
+# shellcheck source=scripts/lib/run-common.sh
+. "$ROOT/scripts/lib/run-common.sh" 2>/dev/null || true
 LOG_DIR="${RUN_DIR:-$ROOT/data/run}"
 sherpa_warn_legacy_log_dir 2>/dev/null || true
 
@@ -215,7 +215,7 @@ _print_help() {
   -m [N]        [mem] 行を出す（N 秒おき・N を省くと 10 秒）。既定は出さない
   -x 名前       表示対象から除外（複数回指定可・位置引数で選んだ後に除外を適用）
   -l, --list    追わずに一覧と各ログの末尾だけ表示して終了
-  -r, --report  追わずに集計レポートを表示して終了（scripts/log_report.py・アプリ側ログが対象）
+  -r, --report  追わずに集計レポートを表示して終了（scripts/reports/log_report.py・アプリ側ログが対象）
   -A, --all     -r と併用: 退避された過去世代（ローテーション）も連結して集計
   -h, --help    このヘルプを表示
 
@@ -306,7 +306,7 @@ if [ "$REPORT" = 1 ]; then
   for f in ${SEL_APP[@]+"${SEL_APP[@]}"}; do REPORT_NAMES+=("$(basename "$f" .log)"); done
   ARGS_R=(--log-dir "$LOG_DIR")
   [ "$REPORT_ALL" = 1 ] && ARGS_R+=(--all)
-  exec "$PYBIN" "$ROOT/scripts/log_report.py" "${ARGS_R[@]}" "${REPORT_NAMES[@]}"
+  exec "$PYBIN" "$ROOT/scripts/reports/log_report.py" "${ARGS_R[@]}" "${REPORT_NAMES[@]}"
 fi
 
 # ---- -l/--list: 追わずに一覧・末尾だけ表示して終了 ----

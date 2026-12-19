@@ -15,14 +15,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _tool():
-    spec = importlib.util.spec_from_file_location("gen_answer_kinds_web", ROOT / "scripts" / "gen_answer_kinds_web.py")
+    spec = importlib.util.spec_from_file_location("gen_answer_kinds_web", ROOT / "scripts" / "dev/gen_answer_kinds_web.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
 _JS = (
-    "// 回答の種類の一覧と表示名。scripts/gen_answer_kinds_web.py が書き出したもの。手で直さない（直すのは sherpa/answer_kinds.py）。\n"
+    "// 回答の種類の一覧と表示名。scripts/dev/gen_answer_kinds_web.py が書き出したもの。手で直さない（直すのは sherpa/answer_kinds.py）。\n"
     "'use strict';\n"
     "\n"
     "window.AnswerKinds = Object.freeze({\n"

@@ -129,7 +129,7 @@ git branch -d <branch>
 
 - 自動マージ（衝突検出なしでの `git merge` 連打）はしない。
 - 衝突の自動解決はしない（⑥のとおり人が解消する）。
-- テスト実行の自動並列化はしない——`scripts/gate-lane.sh` のスロット上限（同時実行数2本・
+- テスト実行の自動並列化はしない——`scripts/ci/gate-lane.sh` のスロット上限（同時実行数2本・
   `scripts/lib/gate_common.sh::GATE_LANE_SLOT_LOCKS`）をそのまま使い、これを迂回する仕組みを
   本スキルには足さない。
 

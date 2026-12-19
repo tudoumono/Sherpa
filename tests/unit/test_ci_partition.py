@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-from scripts.ci_partition import PARTS, pytest_collection_modifyitems
+from scripts.ci.ci_partition import PARTS, pytest_collection_modifyitems
 
 
 def test_parallel_parts_cover_each_file_once():

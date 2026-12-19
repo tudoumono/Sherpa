@@ -5,7 +5,7 @@ description: .pptx（PowerPoint）ファイルを新規作成・編集すると�
 
 # PowerPoint（.pptx）日本語業務文書 作成レシピ
 
-Sherpa 管理のベーススキル（自作）。ライブラリは `python-pptx`（導入済・追加インストール不要）。
+Slouch 管理のベーススキル（自作）。ライブラリは `python-pptx`（導入済・追加インストール不要）。
 
 ## 共通ルール（このスキル固有・AGENTS.md の全体ルールと併用）
 

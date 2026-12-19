@@ -1,7 +1,7 @@
 """取り込みの回（`ingest/runs/`）の取り込みの出力の回帰試験（部品の形を変えても出力が変わらないことの網）。
 
 偽の Neo4j・偽の ES・記録つきの Webhook の上で各ケースを流し、期待値（tests/integration/goldens/worker/<ケース名>.json）と突き合わせる。
-本物の Postgres は `tests/conftest.py` の使い捨て DB。期待値の作り直しとコミット間の比較は `scripts/worker_golden.py`。
+本物の Postgres は `tests/conftest.py` の使い捨て DB。期待値の作り直しとコミット間の比較は `scripts/golden/worker_golden.py`。
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def test_every_case_has_a_golden():
     names = wg.case_names()
     stale = sorted(p.stem for p in wg.GOLDEN_DIR.glob("*.json") if p.stem not in names)
     missing = [n for n in names if not wg.golden_path(n).is_file()]
-    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/worker_golden.py --write）"
+    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/golden/worker_golden.py --write）"
 
 
 @pytest.mark.parametrize("name", wg.case_names())
@@ -38,7 +38,7 @@ def test_worker_output_matches_golden(name, tmp_path):
     _assert_matches(name, snap)
 
 
-@pytest.mark.skipif(not os.environ.get("WORKER_GOLDEN_DUMP"), reason="scripts/worker_golden.py が子プロセスで使う")
+@pytest.mark.skipif(not os.environ.get("WORKER_GOLDEN_DUMP"), reason="scripts/golden/worker_golden.py が子プロセスで使う")
 def test_dump_for_tool(tmp_path):
     """道具用: 環境変数 `WORKER_GOLDEN_DUMP`（出力先の JSON）・`WORKER_GOLDEN_CASES`（カンマ区切り）で指定されたケースを流して書き出す。"""
     import sherpa

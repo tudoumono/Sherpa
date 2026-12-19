@@ -1,4 +1,4 @@
-"""ローカル LLM の調べ（`scripts/local_llm_report.py`）の判定が、数字どおりに立つか。"""
+"""ローカル LLM の調べ（`scripts/reports/local_llm_report.py`）の判定が、数字どおりに立つか。"""
 from __future__ import annotations
 
 import importlib.util
@@ -11,7 +11,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-_spec = importlib.util.spec_from_file_location("local_llm_report", ROOT / "scripts" / "local_llm_report.py")
+_spec = importlib.util.spec_from_file_location("local_llm_report", ROOT / "scripts" / "reports/local_llm_report.py")
 R = importlib.util.module_from_spec(_spec)
 sys.modules["local_llm_report"] = R
 _spec.loader.exec_module(R)

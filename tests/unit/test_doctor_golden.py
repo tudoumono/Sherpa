@@ -2,7 +2,7 @@
 
 合成の設定と外の世界の応答のケースごとに、`run_all` の戻り値の全体（並び順を含む）・`format_report` の文字列・`main` の終了コード、
 検査の関数ごとの戻り値、外部境界の呼ばれた順・ログの記録を期待値（`tests/unit/goldens/doctor/`）と突き合わせる。
-期待値の作り直しは `scripts/doctor_golden.py --write`、違いの中身は `scripts/doctor_golden.py --diff <git-ref>` で見る。
+期待値の作り直しは `scripts/golden/doctor_golden.py --write`、違いの中身は `scripts/golden/doctor_golden.py --diff <git-ref>` で見る。
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def _check(name: str) -> None:
     got = dg.case_payload(name)
     if got == expected:
         return
-    pytest.fail(f"{name}: 診断の出力が期待値と違う（scripts/doctor_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
+    pytest.fail(f"{name}: 診断の出力が期待値と違う（scripts/golden/doctor_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
                 + "\n".join(dg.diff_lines(expected, got, name)[:60]))
 
 
@@ -27,7 +27,7 @@ def test_every_case_has_a_golden():
         expected = dg.read_golden(path)
         missing = [n for n in names if n not in expected]
         stale = sorted(n for n in expected if n not in names)
-        assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/doctor_golden.py --write）"
+        assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/golden/doctor_golden.py --write）"
 
 
 @pytest.mark.parametrize("name", dg.run_all_cases())

@@ -14,6 +14,7 @@ import {
 // 副作用のみの import（#hist-search の配線・#convlist 再描画の監視は history-search.js 内で完結する）。
 import './chat/history-search.js';
 import { send, sendOrStop, currentTurnGen } from './chat/stream.js';
+import { clearExtension, loadExtensions } from './chat/extensions.js';
 import { loadScopes } from './chat/scope.js';
 import { resetInquiryForNewConversation, refreshInquirySummary } from './chat/inquiry.js';
 import { applyCachedBrain, loadConfig, showExport } from './chat/menus.js';
@@ -24,6 +25,7 @@ const $ = Sherpa.$, esc = Sherpa.esc;   // 共通ユーティリティ（nav.js�
 
 // ===== 委譲 =====
 bindMessageActions(toast, fitInput);
+if (!validation) loadExtensions(refreshInquirySummary, message => send(undefined, undefined, message));
 // 思考ステップの detail 履歴を開閉（<button> なので Enter/Space は click に変換される）。
 $('flow').addEventListener('click', (e) => {
   const h = e.target.closest('.fhist'); if (!h) return;
@@ -314,8 +316,10 @@ fetch('/world-options').then((r) => r.json()).then((d) => {
 // 取込ディレクトリを切替えたら範囲をクリアして読み直す（別ディレクトリに古い範囲を送らない）。選択は端末ローカルに記憶する。
 // 会話復元による自動切替（updateScopeHeader）は change を発火しないため、記憶されるのは利用者の明示選択だけ。
 $('version').addEventListener('change', () => {
+  clearExtension();
   try { localStorage.setItem('sherpa-world', $('version').value); } catch (_) { /* no-op */ }
   S.scope = []; S.scopeAll = false; S.scopeTree = null; S.scopeLabels = {}; S.currentScopeMeta = null;
+  refreshInquirySummary();
   loadScopes();
 });
 

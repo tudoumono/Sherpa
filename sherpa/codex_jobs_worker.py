@@ -20,7 +20,7 @@ import threading
 import time
 from dataclasses import dataclass
 
-from . import agentic_search, chat_finalize, chat_service, chat_turns, external_send_review, path_rules, store, turn_runner, worlds
+from . import agentic_search, chat_finalize, chat_service, chat_turns, external_send_review, job_methods, path_rules, store, turn_runner, worlds
 from . import scope as scope_mod
 from . import scope_infer, scope_sel
 from .agents import Ctx, CodexProvider, get_provider
@@ -132,7 +132,34 @@ def _answer_worker_alive() -> bool:
     return chat_run_journal.answer_worker_alive(app_version.current())
 
 
-def check_available() -> None:
+def _selected_provider(system, method_id, revision):
+    from . import chat_methods
+
+    settings, pending = job_methods.resolve(system, method_id, revision)
+    provider = get_provider(settings, system_settings=pending)
+    if not chat_methods.matches_provider(provider, settings, pending):
+        raise job_methods.MethodUnavailable
+    return provider, settings, pending
+
+
+def _authorized_provider(job):
+    system = store._read_system_settings_fresh()
+    if job.get("method_id") is None and job.get("method_revision") is None:
+        return _job_provider(job["id"], system)
+    principal = store_jobs.key_principal(job["id"])
+    if not principal:
+        raise job_methods.MethodUnavailable
+    owner = principal["owner_uid"]
+    if owner is not None and (not system.get("user_api_keys_allowed")
+                              or "codex" not in (system.get("user_api_keys_permissions") or ())):
+        raise job_methods.MethodUnavailable
+    allowed = worlds.accessible_world_ids(owner or principal["created_by"])
+    if allowed is not None and job["world"] not in allowed:
+        raise job_methods.MethodUnavailable
+    return _selected_provider(system, job.get("method_id"), job.get("method_revision"))[0]
+
+
+def check_available(method_id=None, revision=None) -> None:
     """Codex が今実行可能かを確認する（受付の 503 判定）。不可なら `CodexUnavailable`（詳細はログのみ）。
     ① 同じ版の生きている回答のワーカーが居ること（チャットの受付と同じ判定）。
     ② 管理者の既定の頭脳が Codex（`CodexProvider`）へ解決すること。
@@ -143,8 +170,11 @@ def check_available() -> None:
     if not _answer_worker_alive():
         raise CodexUnavailable("回答のワーカーが動いていません")
     sys_settings = store._read_system_settings_fresh()
-    settings = _codex_settings(sys_settings)
-    provider = get_provider(settings, system_settings=sys_settings)
+    if method_id is None:
+        settings = _codex_settings(sys_settings)
+        provider = get_provider(settings, system_settings=sys_settings)
+    else:
+        provider, settings, sys_settings = _selected_provider(sys_settings, method_id, revision)
     if not isinstance(provider, CodexProvider):
         raise CodexUnavailable("既定の構成が Codex ではありません")
     try:
@@ -253,7 +283,12 @@ def _execute_bound_job(job: dict, stop_event: threading.Event) -> None:
             return
         scope_meta = chat_service._resolve_scope(
             job["query"], job["world"], job_scope, depth_profile=job["depth"])
-        provider = _job_provider(job_id, store._read_system_settings_fresh())
+        availability = agentic_search.tool_availability()
+        try:
+            provider = _authorized_provider(job)
+        except job_methods.MethodUnavailable:
+            store_jobs.mark_failed(job_id, error_code="method_unavailable")
+            return
         if not isinstance(provider, CodexProvider):
             # 受付〜実行の間に管理者が構成を変えた場合の多層防御。
             _log.warning("codex job: 既定の構成が Codex ではありません job_id=%s", job_id)
@@ -263,8 +298,11 @@ def _execute_bound_job(job: dict, stop_event: threading.Event) -> None:
                   scope_meta=scope_meta,
                   make_sources=lambda docs: chat_service._sources(docs, job["world"], scope_sel.from_meta(scope_meta)),
                   uid=_CODEX_JOB_UID, stop_event=stop_event,
-                  tools_availability=agentic_search.tool_availability())
+                  tools_availability=availability)
         result = None
+        if job.get("method_id") and (stop_event.is_set() or store_jobs.not_running([job_id])):
+            store_jobs.mark_failed(job_id, error_code="method_unavailable")
+            return
         try:
             for ev in provider.run(ctx):
                 if stop_event.is_set() and not chat_service._is_stopped_terminal(ev):

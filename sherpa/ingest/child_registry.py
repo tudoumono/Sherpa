@@ -3,7 +3,7 @@
 ワーカーが SIGKILL・OOM・停電で突然消えると、子は親 pid=1 のまま残る。その対策は 2 段:
 ① 先読みの子は自分で親の生存を見張り、親が変わったら自分で終わる（`guard_parent`・Linux/macOS 共通）
 ② 子ごとに `RUN_DIR/ingest_children/<pid>` へ控え（持ち主の pid・起動時刻・種別）を置き、次のワーカー起動と `make stop` が
-   持ち主が居ない控えの子を片付ける（scripts/run-common.sh の `sherpa_reap_ingest_children`・同じ書式を読む）。
+   持ち主が居ない控えの子を片付ける（scripts/lib/run-common.sh の `sherpa_reap_ingest_children`・同じ書式を読む）。
 片付けは「持ち主が死んでいる」かつ「pid の起動時刻が控えと一致する」ときだけ（pid の再利用で無関係なプロセスを殺さない）。
 設計: docs/design/operations.md「取り込みワーカーと版の照合」
 """

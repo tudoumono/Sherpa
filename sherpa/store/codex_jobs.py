@@ -79,7 +79,8 @@ def new_job_id() -> str:
 
 
 def insert_job(*, job_id: str, key_id: int, world: str, query: str,
-               scope_paths: list[str], depth: str, webhook: bool = False, scope_all: bool = False) -> dict:
+               scope_paths: list[str], depth: str, webhook: bool = False, scope_all: bool = False,
+               method_id: str | None = None, method_revision: str | None = None) -> dict:
     """新規ジョブを `queued` で登録し、ジョブ行（`get_job` と同じ形）を返す。
     待ちの件数の確認と INSERT は同じトランザクション（advisory lock で直列化）で行い、上限を超える受付は `QueueFull`。
     """
@@ -96,12 +97,12 @@ def insert_job(*, job_id: str, key_id: int, world: str, query: str,
             raise QueueFull("key")
         return c.execute(
             "INSERT INTO codex_jobs (id, key_id, world, query, scope_paths, scope_all, depth, status, webhook, "
-            "  queue_deadline) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,'queued',%s, now() + make_interval(mins => %s)) "
-            "RETURNING id, key_id, world, query, scope_paths, scope_all, depth, status, error_code, "
+            "  queue_deadline, method_id, method_revision) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,'queued',%s, now() + make_interval(mins => %s),%s,%s) "
+            "RETURNING id, key_id, world, query, scope_paths, scope_all, depth, method_id, method_revision, status, error_code, "
             "  answer, sources, unconfirmed_items, investigation, elapsed_ms, created_at, "
             "  started_at, finished_at, expires_at, completion, stop_kind",
-            (job_id, key_id, world, query, scope_paths, scope_all, depth, webhook, QUEUE_WAIT_MINUTES),
+            (job_id, key_id, world, query, scope_paths, scope_all, depth, webhook, QUEUE_WAIT_MINUTES, method_id, method_revision),
         ).fetchone()
 
 
@@ -110,7 +111,7 @@ def get_job(job_id: str) -> dict | None:
     _ensure()
     with _connect() as c:
         return c.execute(
-            "SELECT id, key_id, world, query, scope_paths, scope_all, depth, status, error_code, "
+            "SELECT id, key_id, world, query, scope_paths, scope_all, depth, method_id, method_revision, status, error_code, "
             "  answer, sources, unconfirmed_items, investigation, elapsed_ms, created_at, "
             "  started_at, finished_at, expires_at, completion, stop_kind "
             "FROM codex_jobs WHERE id=%s", (job_id,),
@@ -122,7 +123,7 @@ _CLAIM_SQL = (
     "WHERE id IN (SELECT id FROM codex_jobs WHERE status='queued' "
     f"  AND {_DEADLINE} >= now() "
     "  ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT %s) "
-    "RETURNING id, key_id, world, query, scope_paths, scope_all, depth, status, created_at, "
+    "RETURNING id, key_id, world, query, scope_paths, scope_all, depth, method_id, method_revision, status, created_at, "
     "  started_at")
 
 
@@ -181,6 +182,14 @@ def fail_unlaunched(owner: str | None, launched: list[str]) -> list[str]:
     return [r["id"] for r in failed]
 
 
+def key_principal(job_id: str) -> dict | None:
+    """確保済みジョブの実行直前に鍵の所有者と発行者を読み直す。"""
+    with _connect() as c:
+        return c.execute(
+            "SELECT k.owner_uid, k.created_by FROM codex_jobs j JOIN api_keys k ON k.id=j.key_id "
+            "WHERE j.id=%s", (job_id,)).fetchone()
+
+
 def not_running(job_ids: list[str]) -> list[str]:
     """渡したジョブのうち、状態が `running` でなくなったもの（取消・回収で終わった）。"""
     if not job_ids:
@@ -219,7 +228,7 @@ def mark_completed(job_id: str, *, answer: str, sources: list, unconfirmed_items
 
 def mark_failed(job_id: str, *, error_code: str, from_status: str = "running",
                 completion: str | None = None, stop_kind: str | None = None) -> None:
-    """`error_code` は閉じた語彙（`interrupted`/`timeout`/`codex_failed`）。`from_status`（既定 `running`）を条件にし、終端化済みのジョブは書き換えない。
+    """`error_code` は閉じた語彙（`interrupted`/`timeout`/`codex_failed`/`method_unavailable`）。`from_status`（既定 `running`）を条件にし、終端化済みのジョブは書き換えない。
     `completion`/`stop_kind` は回答側が報告した完了状態と終了理由（省略可）。
     """
     _prepare()

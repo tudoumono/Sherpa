@@ -395,7 +395,7 @@ def test_wrong_token_and_unboundable_requests_are_refused(tmp_path, up):
         assert up.seen == [] and relay.summary()["spent_estimate_usd"] == 0
 
 
-# 固定版の Codex の `codex debug models` の slug。守ること: scripts/codex-version.env の版を上げるとき、同じ版で作り直す。
+# 固定版の Codex の `codex debug models` の slug。守ること: scripts/install/codex-version.env の版を上げるとき、同じ版で作り直す。
 CODEX_CATALOG_VERSION = "0.162.1"
 CODEX_CATALOG_MODELS = {
     "gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna",
@@ -405,7 +405,7 @@ CODEX_CATALOG_MODELS = {
 
 
 def test_price_table_covers_pinned_codex_catalog_and_aliases():
-    pin = (ROOT / "scripts" / "codex-version.env").read_text(encoding="utf-8")
+    pin = (ROOT / "scripts" / "install/codex-version.env").read_text(encoding="utf-8")
     assert f'CODEX_PIN_VERSION="{CODEX_CATALOG_VERSION}"' in pin
     assert TABLE["codex_catalog_version"] == CODEX_CATALOG_VERSION
     assert set(TABLE["models"]) | set(TABLE["unpriced"]) == CODEX_CATALOG_MODELS

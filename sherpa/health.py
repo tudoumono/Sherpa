@@ -9,17 +9,14 @@ from __future__ import annotations
 
 import concurrent.futures as cf
 import datetime
-import json
 import logging
 import os
 import shutil
-import socket
 import threading
 import time
 import urllib.error
-import urllib.request
 
-from . import agent_constructs, ai_targets, embeddings, keys, llm  # keys.py はモジュールレベルで sherpa 内を import しない
+from . import agent_constructs, ai_targets, diagnostic_checks, embeddings, keys, llm
 
 _TTL = 15.0
 # 既定は短めに固定する（不達時に lock 内で直列 ping する全コンポーネント分の待ち時間上限になるため）
@@ -58,10 +55,7 @@ def _ping_neo4j() -> None:
 
 
 def _ping_es() -> None:
-    # urllib の timeout は socket 単位。cluster health は小さい応答なので十分
-    from .es import base as es_base
-    with urllib.request.urlopen(es_base._url() + "/_cluster/health", timeout=_TIMEOUT) as r:
-        json.loads(r.read())
+    diagnostic_checks.ping_es(_TIMEOUT)
 
 
 class _PortTaken(RuntimeError):
@@ -133,12 +127,10 @@ def _classify(e: BaseException) -> str:
             return "そのポートを道具のサーバーでない別のものが使っている"
         if isinstance(c, _WorkerMissing):
             return "動いていない（同じ版の心拍が無い）"
-        if isinstance(c, (TimeoutError, socket.timeout)):
-            return "タイムアウト"
-        if isinstance(c, ConnectionRefusedError):
-            return "接続拒否（サービス停止の可能性）"
-        if isinstance(c, socket.gaierror):
-            return "名前解決に失敗"
+        failure = diagnostic_checks.network_error(c)
+        if failure:
+            return {"timeout": "タイムアウト", "connection_refused": "接続拒否（サービス停止の可能性）",
+                    "dns": "名前解決に失敗"}[failure]
     text = str(e).lower()
     if "auth" in text or "password" in text or "unauthorized" in text:
         return "認証失敗"

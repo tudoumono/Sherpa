@@ -18,4 +18,4 @@ def test_start_skips_compose_up_and_ocr_update_when_keeping_running_stores():
     keep = start.index('SHERPA_KEEP_RUNNING_STORES:-0')
     up = start.index("sherpa_compose up -d", keep)
     assert start.index("else", keep) < up                    # up はストアが動いていないときだけ
-    assert '[ "$keep_stores" = "1" ] || ./scripts/ocr-up.sh' in start
+    assert '[ "$keep_stores" = "1" ] || ./scripts/ocr/ocr-up.sh' in start

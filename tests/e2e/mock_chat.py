@@ -81,7 +81,7 @@ def preferences(state, route, request, method, path, query):
         return _json(route, {"worlds": [WORLD]})
     if method == "GET" and path == "/world-options":
         return _json(route, state.world_options_resp)
-    if method == "GET" and path == "/chat/methods":
+    if method == "GET" and path in ("/chat/methods", "/chat/extensions"):
         return _json(route, [])
     if method == "GET" and path == "/chat/tools-availability":
         return _json(route, state.tools_availability_resp)

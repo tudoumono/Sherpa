@@ -15,8 +15,10 @@ usage() {
           ./sherpactl logs [名前…] [-n 行数] [-m] [-r] [-h]
   trace   会話の流れを時刻順に書き出す（読み取りだけ・既定は JSONL（1 ターン 1 行＋会話ごとの合計の行）・--format text で人が読むテキスト）
           ./sherpactl trace <会話ID[,ID…]> | --since 日付 [--until 日付] [--format text] [--mask] [--mask-models] [-o 出力] [-h]
-  diag    解析用のログ回収バンドルを作る（dist/diag/・機密は含めない）
+  diag    解析用のログ回収バンドルを作る（OSの一時領域・機密は含めない）
           ./sherpactl diag [--days N] [--out ファイル] [--dry-run] [-h]
+  checks  管理画面と同じ動作確認（引数なしで一覧）
+          ./sherpactl checks --port PORT [--history | 確認ID… [--include-paid]]
   doctor  導入先の統合セットアップ検査（読み取り専用）
           ./sherpactl doctor [--probe-cloud] [-h]
 
@@ -94,6 +96,12 @@ case "$tool" in
     ;;
   diag)
     exec "$ROOT/scripts/diag.sh" "$@"
+    ;;
+  checks)
+    cd "$ROOT"
+    py="${PYTHON_BIN:-$ROOT/.venv/bin/python}"
+    if [ ! -x "$py" ] && [ -z "${PYTHON_BIN:-}" ]; then py=python3; fi
+    exec "$py" -m sherpa.ops_checks "$@"
     ;;
   doctor)
     for a in "$@"; do

@@ -1,4 +1,4 @@
-"""`scripts/ocr_cache_carry.py`（make ocr-cache-export／ocr-cache-import）: 書き出しと読み込みで同じ行が戻る・目録が合わなければ何も入れない・
+"""`scripts/ocr/ocr_cache_carry.py`（make ocr-cache-export／ocr-cache-import）: 書き出しと読み込みで同じ行が戻る・目録が合わなければ何も入れない・
 ほかのエンジンの設定の行は入れない・既にある行は上書きしない。本物の Postgres（試験の使い捨て DB）を使う。名前は架空。"""
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from sherpa.ingest import ocr_engine
 from sherpa.store import ocr_jobs
 
 _SPEC = importlib.util.spec_from_file_location(
-    "ocr_cache_carry_cli", Path(__file__).resolve().parents[2] / "scripts" / "ocr_cache_carry.py")
+    "ocr_cache_carry_cli", Path(__file__).resolve().parents[2] / "scripts" / "ocr/ocr_cache_carry.py")
 CARRY = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = CARRY
 _SPEC.loader.exec_module(CARRY)

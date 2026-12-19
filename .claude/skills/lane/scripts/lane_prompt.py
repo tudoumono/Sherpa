@@ -35,7 +35,7 @@ _TEST_DISCIPLINE = (
     "モックは外部境界だけに置く。テストを削除・スキップして緑にすることを禁止する"
     "（`docs/20-開発ハーネス.md` §6 テスト規範が正典）。pytest は Bash ツールの timeout を明示"
     "（例: 600000 ms）して同期で走らせ、背景化して完了前に報告しない。共有 DB を使うテストは"
-    "他セッションと競合するため、長い群は `scripts/gate-lane.sh <worktree> <lane> --only ...` で"
+    "他セッションと競合するため、長い群は `scripts/ci/gate-lane.sh <worktree> <lane> --only ...` で"
     "レーン別 DB に分離して走らせる。"
 )
 

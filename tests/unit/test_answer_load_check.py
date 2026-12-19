@@ -1,4 +1,4 @@
-"""回答の同時実行の測定（`scripts/answer_load_check.py`）の、ps の読み取り・区分・集計・SSE・表の組み立て。"""
+"""回答の同時実行の測定（`scripts/bench/answer_load_check.py`）の、ps の読み取り・区分・集計・SSE・表の組み立て。"""
 from __future__ import annotations
 
 import importlib.util
@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _load(name: str):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "bench" / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)

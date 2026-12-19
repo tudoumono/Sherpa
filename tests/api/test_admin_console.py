@@ -231,9 +231,10 @@ def test_chat_assignment_swap_is_atomic_and_scoped_to_interactive_chat(user_fact
     member, _ = login(user_factory, "user")
     original = store.get_system_settings()
     external = ai_targets.codex_target(store.get_system_run_settings(), original)
-    saved = {key: original.get(key) for key in ("ai_registry", chat_methods.DEFAULT_KEY)}
+    saved = {key: original.get(key) for key in ("ai_registry", chat_methods.DEFAULT_KEY, "chat_method_templates")}
     a, b = "http://localhost:11437", "http://localhost:11438"
     try:
+        store.set_system_settings(uid, {"chat_method_templates": None})
         state = admin.get("/admin/ai").json()
         connections = state["connections"]
         for addr, label in ((a, "標準"), (b, "任意の名前")):
@@ -270,5 +271,156 @@ def test_chat_assignment_swap_is_atomic_and_scoped_to_interactive_chat(user_fact
         public = member.get("/chat/methods").json()
         assert [(m["label"], m["description"]) for m in public if m["default"]] == [("標準", "標準の説明")]
         assert old not in str(public)
+    finally:
+        store.set_system_settings(uid, saved)
+
+
+def test_answer_route_is_numbered_and_paths_are_rechecked(user_factory, monkeypatch):
+    from psycopg.types.json import Json
+
+    from sherpa.routers import ops_trace
+    from sherpa.store.db import _connect
+
+    admin, uid = login(user_factory, "admin")
+    selected = {"target": "e"*64, "host": "example.invalid", "kind": "ollama", "model": "demo"}
+    monkeypatch.setattr(inv, "_config", lambda: ({}, selected))
+    seen = []
+    monkeypatch.setattr(ops_assistant, "ask", lambda s, t, p: seen.append(p) or {"answer": "D1を確認"})
+    monkeypatch.setattr(ops_trace.doc_reach, "doc_reachable", lambda path, world: True)
+    conv = store.create_conversation(user_id=uid, world="v1")
+    cid = conv["id"]
+    store.add_message(cid, "user", "質問")
+    mid = store.add_message(cid, "assistant", "回答", lens="qa", answer={
+        "referenced_docs": [{"path": "app/main.py", "ranges": [[2, 6]]}]})["id"]
+    calls = {"missing": 0, "route": [{"tool": "es_search", "status": "ok", "query": "internal term",
+                                      "docs": [{"doc": "app/main.py", "rank": 2},
+                                               {"doc": "app/other.py", "rank": 1}]}]}
+    with _connect() as c:
+        c.execute("INSERT INTO investigation_records(message_id,conversation_id,complete,detail) VALUES (%s,%s,true,%s)",
+                  (mid, cid, Json({"calls": calls})))
+    base = "/admin/investigations"
+    body = {"question": f"回答 A-{mid} を調べて", "target": selected["target"]}
+    first = admin.post(base, json=body)
+    assert first.status_code == 200, first.text
+    path = base + "/" + str(first.json()["id"])
+    assert seen[0]["answer_route"]["documents"][0]["opened"]
+    assert seen[0]["answer_route"]["documents"][1]["ranks"] == [1]
+    assert "app/" not in str(seen) and "internal term" not in str(seen)
+    assert "app/" not in str(inv._get(first.json()["id"]))
+    assert "app/other.py" in admin.get(path).text
+    monkeypatch.setattr(ops_trace.doc_reach, "doc_reachable", lambda path, world: False)
+    assert "app/" not in admin.get(path).text
+    bad = {**body, "question": "回答 A-999999991", "investigation": first.json()["id"], "revision": 1}
+    assert admin.post(base, json=bad).status_code == 200
+    assert "error" in seen[-1]["answer_route"]
+    follow = {**bad, "question": "D2は？", "revision": 2}
+    assert admin.post(base, json=follow).status_code == 200
+    assert seen[-1]["answer_route"]["answer_id"] == mid
+    assert "app/" not in str(seen) and "digest" not in str(seen)
+    with _connect() as c:
+        c.execute("UPDATE investigation_records SET truncated=true WHERE message_id=%s", (mid,))
+    assert admin.post(base, json={**follow, "revision": 3}).status_code == 200
+    assert "error" in seen[-1]["answer_route"]
+    store.set_message_personal(mid)
+    assert admin.post(base, json=body).status_code == 200
+    assert "error" in seen[-1]["answer_route"]
+
+
+def test_operations_model_save_and_reset(user_factory):
+    admin, uid = login(user_factory, "admin")
+    addr = "http://localhost:11439"
+    before = store.get_system_settings()
+    try:
+        model = {"name": "audit-demo", "chat": True, "audience": "admin", "label": "診断用"}
+        store.set_system_settings(uid, {"ai_registry": {addr: {"name": "ローカル", "models": [model]}}})
+        data = admin.get("/admin/ai").json()
+        choice = {"connection": addr, "model": model["name"], "purpose": "ops", "revision": data["revision"]}
+        assert admin.post("/admin/ai/use", json=choice).status_code == 422
+        result = admin.post("/admin/ai/use", json={**choice, "approved": True})
+        assert result.status_code == 200, result.text
+        saved = admin.get("/admin/ai").json()
+        assert saved["ops_active"]["model"] == model["name"]
+        assert saved["ops_model"] == [addr, model["name"]]
+        assert admin.post("/admin/ai/use", json={**choice, "approved": True}).status_code == 409
+        result = admin.post("/admin/ai/use", json={"connection": "", "model": "", "purpose": "ops_reset",
+                                                  "revision": saved["revision"], "approved": True})
+        assert result.status_code == 200 and "ops_model" not in store.get_system_settings()
+    finally:
+        store.set_system_settings(uid, {k: before.get(k) for k in ("ai_registry", "ops_model")})
+
+
+def test_method_templates_are_private_until_assigned(user_factory):
+    from sherpa.store.db import _METHOD_TEMPLATES
+
+    admin, uid = login(user_factory, "admin")
+    member, _ = login(user_factory, "user")
+    original = store.get_system_settings()
+    keys = ("chat_method_templates", "ai_registry", "chat_method_default")
+    try:
+        store.set_system_settings(uid, {k: None for k in keys})
+        assert admin.get("/admin/ai").json()["templates"] == []
+        store.set_system_settings(uid, {"chat_method_templates": _METHOD_TEMPLATES})
+        state = admin.get("/admin/ai").json()
+        assert len(state["templates"]) == 3 and not member.get("/chat/methods").json()
+        pending = state["templates"] + [{"label": "レビュー", "description": "変更内容を点検"}]
+        def save(rows):
+            return admin.put("/admin/ai", json=dict(revision=state["revision"], connections=state["connections"],
+                                                     templates=rows, approved=True))
+        assert save(pending + [pending[0]]).status_code == 422
+        assert save(pending).status_code == 200
+        assert save([]).status_code == 409
+        assert "ai_registry" not in store.get_system_settings()
+        assert member.get("/chat/methods").json() == []
+        state = admin.get("/admin/ai").json()
+        addr = "http://localhost:11437"
+        state["connections"][addr] = {"name": "試験用", "models": [
+            dict(name="demo-3", chat=True, audience="admin", label="レビュー")]}
+        conflict = admin.put("/admin/ai", json={"revision": state["revision"], "connections": state["connections"]})
+        assert conflict.status_code == 409 and "未割り当て" in conflict.text
+        assert admin.get("/admin/ai").json()["templates"] == pending
+        state["connections"][addr]["models"] = [
+            dict(name=f"demo-{i}", chat=True, audience="all", **row) for i, row in enumerate(pending)]
+        assert save([]).status_code == 200
+        public = member.get("/chat/methods").json()
+        assert {item["label"] for item in public} == {row["label"] for row in pending}
+        assert not admin.get("/admin/ai").json()["templates"]
+        assert "chat_method_default" not in store.get_system_settings()
+    finally:
+        store.set_system_settings(uid, {k: original.get(k) for k in keys})
+
+
+def test_external_method_requires_explicit_admin_grant_on_public_chat(user_factory):
+    from sherpa.routers.extras import ai_registry
+
+    admin, uid = login(user_factory, "admin")
+    member, _ = login(user_factory, "user")
+    original = store.get_system_settings()
+    saved = {k: original.get(k) for k in ("ai_registry", "chat_method_templates")}
+    try:
+        state = admin.get("/admin/ai").json()
+        models = state["connections"]["cloud"]["models"]
+        item = {"name": "sample-brief", "label": "要約用", "audience": "all", "chat": True}
+        models.append(item)
+        payload = {"connections": state["connections"], "revision": state["revision"]}
+        assert admin.put("/admin/ai", json=payload).status_code == 200
+        state = admin.get("/admin/ai").json()
+        assert not state["connections"]["cloud"]["models"][-1]["external"]
+        payload["revision"] = state["revision"]
+        item["external"] = "true"
+        assert admin.put("/admin/ai", json=payload).status_code == 422
+        item.update(external=True, audience="admin")
+        assert admin.put("/admin/ai", json=payload).status_code == 422
+        item["audience"] = "all"
+        assert member.put("/admin/ai", json=payload).status_code == 403
+        assert admin.put("/admin/ai", json=payload).status_code == 200
+        state = admin.get("/admin/ai").json()
+        assert state["connections"]["cloud"]["models"][-1]["external"]
+        assert "external_target" not in state["connections"]["cloud"]["models"][-1]
+        changed = {**store.get_system_settings(), "openai_endpoint_kind": "azure",
+                   "openai_base_url": "https://example.invalid/openai"}
+        assert not ai_registry.registry(changed)["cloud"]["models"][-1]["external"]
+        payload["revision"] = state["revision"]
+        item["name"] = "another"
+        assert admin.put("/admin/ai", json=payload).status_code == 409
     finally:
         store.set_system_settings(uid, saved)

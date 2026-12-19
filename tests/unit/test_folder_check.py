@@ -328,7 +328,7 @@ def test_reports_are_written_where_asked_and_the_input_is_not_touched(tmp_path):
     assert {"rule", "result", "path", "what", "treatment", "fix", "count", "examples"} <= set(body["items"][0])
     text = to_markdown(rep, "r")
     assert text.startswith("# フォルダの点検報告（r）") and "| 決まり | 合う | 注意 | 合わない |" in text
-    assert "Sherpa の扱い:" in text and "直し方:" in text and str(tmp_path) not in text
+    assert "Slouch の扱い:" in text and "直し方:" in text and str(tmp_path) not in text
     assert summarize(rep.items) == body["summary"] and isinstance(rep.items[0], Item)
     assert files["README.md"] == "x\n"
 

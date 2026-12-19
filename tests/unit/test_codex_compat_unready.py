@@ -7,7 +7,7 @@ from pathlib import Path
 
 from sherpa.mcp_http import endpoint
 
-_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "codex_compat.py"
+_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "dev/codex_compat.py"
 
 
 def _load():

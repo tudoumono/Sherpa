@@ -182,6 +182,8 @@ def _persist_result(ev, *, ctx, message, conversation_id, user_id, settings, wor
     if explicit_lens in answer_shape.HOW_MODES:
         ev["env"]["how"] = {"mode": explicit_lens, "doc_focus": bool(ctx.doc_focus)}
     env = chat_finalize._finalize(ev["env"], ev["decision"])
+    if (sent_to or "").startswith("extension:"):
+        env.pop("retry_hints", None)
     # `_result` のサイドカーを trace へ折り込む（孤児イベント防止・永続化後にライブ配信もする）。
     committed_node = _pop_evidence_committed(env, trace_nodes)
     # 終端 4 種の印と巡の個人由来累積（内部キー・保存・共有へは残さない）。
@@ -263,6 +265,12 @@ def _open_turn(conversation_id, *, user_id, settings, sys_settings, provider, we
     if turn["stop_headline"] is None and not turn["drop_session"]:
         turn["usage_prev_total"] = store.get_codex_usage_total(conversation_id)
     return turn
+
+
+def _question_event(ev, message, target):
+    if (target or "").startswith("extension:"):
+        return {**ev, "extension_only": True, "original_message": ""}
+    return {**ev, "original_message": message}
 
 
 def stream_message(session, message, world="v1",
@@ -349,10 +357,10 @@ def stream_message(session, message, world="v1",
                 yield committed_node
             yield {"type": "answer", "conversation_id": conversation_id, "message": msg}
         elif ev["type"] == "question":
-            # 確認カードを assistant メッセージとして永続化する。
+            ev = _question_event(ev, message, turn["target"])
             _save_clarify_message(conversation_id, user_id, settings, message, trace_nodes,
                                   ev, _user_msg["id"], personal, world, scope_meta, _t0)
-            yield {**ev, "conversation_id": conversation_id, "original_message": message}
+            yield {**ev, "conversation_id": conversation_id}
         else:
             if ev.get("type") == "node" and ev.get("id"):
                 trace_nodes[ev["id"]] = ev

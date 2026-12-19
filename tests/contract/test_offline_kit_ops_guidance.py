@@ -13,7 +13,7 @@ pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
-INSTALL_KIT = SCRIPTS / "install_offline_kit.sh"
+INSTALL_KIT = SCRIPTS / "offline/install_offline_kit.sh"
 CHECK_PRODUCTION = SCRIPTS / "check-production.sh"
 MANUAL = ROOT / "docs" / "manual" / "offline-kit.md"
 

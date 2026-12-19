@@ -110,6 +110,10 @@ def _current_request_id(request: Request) -> str:
 
 
 PERMISSIONS = {
+    "/ext/v1/methods": "codex",
+    "/ext/v1/folders": "doc",
+    "/ext/v1/doc/status": "doc",
+    "/ext/v1/changes": "doc",
     "/ext/v1/convert": "convert",
     "/ext/v1/search": "search",
     "/ext/v1/doc": "doc",

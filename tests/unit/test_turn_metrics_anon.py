@@ -1,4 +1,4 @@
-"""scripts/turn_metrics_anon.py の単体テスト（架空の rollout を作って読むだけ）。"""
+"""scripts/bench/turn_metrics_anon.py の単体テスト（架空の rollout を作って読むだけ）。"""
 import hashlib
 import importlib.util
 import json
@@ -11,12 +11,11 @@ import pytest
 
 pytestmark = pytest.mark.unit
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "turn_metrics_anon.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "bench/turn_metrics_anon.py"
 _SPEC = importlib.util.spec_from_file_location("turn_metrics_anon", SCRIPT)
 tm = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(tm)
-sys.path.insert(0, str(SCRIPT.parent))
-import trace_public_names as tpn  # noqa: E402
+from scripts.reports import trace_public_names as tpn  # noqa: E402
 
 T0 = datetime(2026, 12, 15, 10, 0, 0, tzinfo=timezone.utc)
 MARKS = ["MARK_QUESTION", "MARK_QUERY", "MARK_DOC", "MARK_ARG", "MARK_ANSWER", "MARK_ERR", "MARK_TOOL", "MARK_PATH"]

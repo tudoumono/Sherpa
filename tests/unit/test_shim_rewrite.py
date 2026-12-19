@@ -1,9 +1,9 @@
-"""`scripts/shim_rewrite.py`（旧の入口の import と差し替えを、入口の表の置き場所へ書き換える道具）の契約テスト。一時ディレクトリの実ファイルで確かめる。"""
+"""`scripts/refactor/shim_rewrite.py`（旧の入口の import と差し替えを、入口の表の置き場所へ書き換える道具）の契約テスト。一時ディレクトリの実ファイルで確かめる。"""
 from __future__ import annotations
 
 from pathlib import Path
 
-from scripts import shim_rewrite
+from scripts.refactor import shim_rewrite
 
 _OLD = '''"""旧の入口。"""
 from . import side
@@ -24,7 +24,7 @@ def _write(root: Path, files: dict[str, str]) -> None:
 
 def _tree(root: Path, extra: dict[str, str]) -> None:
     _write(root, {
-        "scripts/arch_rules.toml": 'scan = ["pkg"]\nshims = ["pkg.old", "pkg.reexp"]\n[components."pkg.parts"]\nallow = []\n',
+        "scripts/ci/arch_rules.toml": 'scan = ["pkg"]\nshims = ["pkg.old", "pkg.reexp"]\n[components."pkg.parts"]\nallow = []\n',
         "pkg/__init__.py": "",
         "pkg/module_entrance.py": "",
         "pkg/parts/__init__.py": "",

@@ -38,6 +38,7 @@ INFO_FORMAT = "1"
 
 # 圧縮ファイルに入れないもの（.env・data/・.venv・tools/ の実行物・オフライン資材の置き場は別に扱う）。
 EXCLUDE_PREFIXES = (
+    "tests", "fixtures", "scripts/bench", "scripts/golden", "scripts/refactor",
     ".git", ".env", "data", ".venv", ".venv.prev", "dist",
     "tools/node", "tools/codex", "tools/marp/node_modules",
 )
@@ -67,7 +68,7 @@ def sha256_bytes(data: bytes) -> str:
 
 
 def parse_env_pins(path: Path) -> dict[str, str]:
-    """scripts/codex-version.env の KEY="value" 行を読む。"""
+    """scripts/install/codex-version.env の KEY="value" 行を読む。"""
     pins: dict[str, str] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         m = re.match(r'^([A-Z][A-Z0-9_]*)="([^"]*)"\s*$', line)
@@ -259,10 +260,10 @@ DARWIN_CASKS = {
 def derive_online(source: Path, platform: str, pins: dict[str, str], python_minor: str) -> dict[str, str]:
     """オフライン資材を使わない（オンラインで準備する）プラットフォームの期待値。"""
     fp = derive_common(source, platform, pins, python_minor)
-    node_pin = parse_env_pins(source / "scripts" / "node-version.env").get("NODE_VERSION")
+    node_pin = parse_env_pins(source / "scripts" / "install/node-version.env").get("NODE_VERSION")
     lock = source / "tools" / "marp" / "package-lock.json"
     if not node_pin or not lock.is_file():
-        raise SystemExit("macOS の指紋に要る scripts/node-version.env または tools/marp/package-lock.json がありません")
+        raise SystemExit("macOS の指紋に要る scripts/install/node-version.env または tools/marp/package-lock.json がありません")
     fp["node"] = "v" + node_pin
     fp["marp"] = json.loads(lock.read_text(encoding="utf-8"))["packages"]["node_modules/@marp-team/marp-cli"]["version"]
     for comp, names in DARWIN_CASKS.items():
@@ -691,20 +692,20 @@ def collect_entries(source: Path, kit: Path | None) -> list[tuple[str, Path]]:
 def build_package(args: argparse.Namespace) -> int:
     source = Path(args.source).resolve()
     kit = Path(args.kit).resolve() if args.kit else None
-    for needed in ("install.sh", "INSTALL.md", "requirements.txt", "constraints.txt", "scripts/codex-version.env"):
+    for needed in ("install.sh", "INSTALL.md", "requirements.txt", "constraints.txt", "scripts/install/codex-version.env"):
         if not (source / needed).is_file():
             print(f"✗ アプリのツリーに {needed} がありません: {source}", file=sys.stderr)
             return 1
     if kit is None or not kit.is_dir():
         print("✗ オフラインの資材（--kit）が必要です（Linux の指紋を資材から求めます）。"
-              "先に scripts/make_offline_kit.sh --fetch を実行してください。", file=sys.stderr)
+              "先に scripts/offline/make_offline_kit.sh --fetch を実行してください。", file=sys.stderr)
         return 1
 
     if args.kind == "full" and not list((kit / "codex").glob("codex-package-*.tar.gz")):
         print("✗ オフラインの資材に Codex CLI（codex/codex-package-*.tar.gz）がありません。Codex は必須の部品です。"
-              "--skip-codex を付けずに scripts/make_offline_kit.sh --fetch を実行し直してください。", file=sys.stderr)
+              "--skip-codex を付けずに scripts/offline/make_offline_kit.sh --fetch を実行し直してください。", file=sys.stderr)
         return 1
-    pins = parse_env_pins(source / "scripts" / "codex-version.env")
+    pins = parse_env_pins(source / "scripts" / "install/codex-version.env")
     kit_platform = os.environ.get("CODEX_PIN_KIT_PLATFORM") or pins.get("CODEX_PIN_KIT_PLATFORM") or "linux_x86_64"
     platforms = [p for p in args.platforms.split(",") if p]
     fingerprints: dict[str, dict[str, str]] = {}
@@ -726,7 +727,7 @@ def build_package(args: argparse.Namespace) -> int:
     names.add(PKG_INFO)
 
     # 先に各ファイルのハッシュを求め、一覧（PACKAGE-INFO を含み、一覧自身は含まない）を作る。
-    info_lines = ["# Sherpa package info", f"format={INFO_FORMAT}", f"kind={args.kind}",
+    info_lines = ["# Slouch package info", f"format={INFO_FORMAT}", f"kind={args.kind}",
                   f"version={args.version}", f"commit={args.commit}",
                   "platforms=" + ",".join(sorted(fingerprints))]
     for platform in sorted(fingerprints):

@@ -1,6 +1,6 @@
 """API の応答・入力の型（pydantic のモデル）の形と振る舞いを固定する補助。
 
-試験（test_api_models_golden.py）と期待値の作り直し・比べ（scripts/api_models_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_api_models_golden.py）と期待値の作り直し・比べ（scripts/golden/api_models_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 ケースは部品 `sherpa.api_models` の下位モジュールの最上位にある pydantic のモデルと、`_OTHERS` のモデル 1 つ（クラスの名前）。
 持つ値はモジュールの名前に依らない:
 

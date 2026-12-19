@@ -64,7 +64,8 @@ class ExtRequestMiddleware:
                 # 既存の X-Request-Id（大文字小文字を問わず）を除いてから正準値を1つだけ付ける
                 raw_headers = [(hk, hv) for hk, hv in (message.get("headers") or [])
                               if hk.lower() != b"x-request-id"]
-                if path.startswith(("/ext/v1/keys", "/ext/v1/admin/keys")):
+                if path.startswith(("/ext/v1/keys", "/ext/v1/admin/keys", "/ext/v1/methods", "/ext/v1/folders",
+                                    "/ext/v1/changes", "/ext/v1/doc/status")):
                     raw_headers = [(k, v) for k, v in raw_headers if k.lower() != b"cache-control"]
                     raw_headers.append((b"cache-control", b"private, no-store"))
                 message = {**message, "headers": raw_headers + [(b"x-request-id", req_id.encode("ascii"))]}

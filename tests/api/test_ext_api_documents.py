@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import errno
+import hashlib
 import os
 from pathlib import Path
 from urllib.parse import quote
@@ -30,7 +31,8 @@ def test_capabilities_lists_worlds_and_capabilities():
     assert set(body) == {"worlds"}
     w = next(w for w in body["worlds"] if w["world"] == "v1")
     assert set(w) == {"world", "document_count", "last_updated", "capabilities"}
-    assert set(w["capabilities"]) == {"search", "doc", "codex_jobs", "embed", "convert"}
+    assert set(w["capabilities"]) == {"search", "doc", "codex_jobs", "embed", "convert",
+                                      "methods", "folders", "changes", "doc_status"}
     for cap in w["capabilities"].values():
         assert isinstance(cap["configured"], bool) and isinstance(cap["available"], bool)
         # reason は configured/available のどちらかが偽のときだけ付く
@@ -98,6 +100,7 @@ def test_doc_download_roundtrip():
     original = Path("fixtures/corpus/v1", _TAX_DOC).read_bytes()
     assert r.content
     assert r.content == original
+    assert r.headers["x-document-version"] == hashlib.sha256(original).hexdigest()
     assert r.headers["content-type"] == "text/markdown; charset=utf-8"
     assert r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["cache-control"] == "private, no-store"
@@ -235,10 +238,72 @@ def test_doc_serving_safety(tmp_path, monkeypatch, case):
 
     r = _doc("docsafety", rel, _key("docfd")["key"])
     assert r.status_code == status, r.text
+    if status == 200:
+        assert r.headers["x-document-version"] == hashlib.sha256(r.content).hexdigest()
+        assert ext.doc.document_version("docsafety", rel) == r.headers["x-document-version"]
+    else:
+        assert "x-document-version" not in r.headers
+        assert ext.doc.document_version("docsafety", rel) is None
     if status == 200 and content is not None:
         assert r.content == content
     if ctype is not None:
         assert r.headers["content-type"] == ctype
+
+
+def test_doc_range_uses_whole_document_version(tmp_path, monkeypatch):
+    _mock_external_world(monkeypatch, tmp_path, world_dir=True)
+    original = b"sample content"
+    (tmp_path / "sample.md").write_bytes(original)
+    r = client.get("/ext/v1/doc", params={"world": "docsafety", "path": "sample.md"},
+                   headers={**_h(_key("docrange")["key"]), "Range": "bytes=1-4"})
+    assert r.status_code == 206
+    assert r.content == original[1:5]
+    assert r.headers["x-document-version"] == hashlib.sha256(original).hexdigest()
+
+
+def test_doc_snapshot_survives_write_after_headers(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    _mock_external_world(monkeypatch, tmp_path, world_dir=True)
+    file = tmp_path / "sample.md"
+    file.write_bytes(b"before")
+    response = ext.doc._download("docsafety", file.name, SimpleNamespace(detail={}))
+    try:
+        file.write_bytes(b"after!")
+        assert response.headers["x-document-version"] == hashlib.sha256(b"before").hexdigest()
+        assert b"".join(response._iter(0, 6)) == b"before"
+        assert ext.doc.document_version("docsafety", file.name) == hashlib.sha256(b"after!").hexdigest()
+    finally:
+        response._owner.close()
+
+
+def test_doc_published_version_requires_matching_file(tmp_path, monkeypatch):
+    _mock_external_world(monkeypatch, tmp_path, world_dir=True)
+    file = tmp_path / "sample.md"
+    file.write_bytes(b"before")
+    st = file.stat()
+    version = hashlib.sha256(file.read_bytes()).hexdigest()
+    published = [st.st_mtime_ns, st.st_ctime_ns, st.st_size, version]
+    assert ext.doc.document_version("docsafety", file.name, root=tmp_path, published=published) == version
+    file.write_bytes(b"after!")
+    os.utime(file, ns=(st.st_atime_ns, st.st_mtime_ns + 1000000000))
+    assert ext.doc.document_version("docsafety", file.name, root=tmp_path, published=published) is None
+    assert ext.doc.document_version("docsafety", file.name, root=tmp_path) != version
+
+
+def test_doc_version_io_error_does_not_mean_deleted(tmp_path, monkeypatch):
+    from fastapi import HTTPException
+
+    _mock_external_world(monkeypatch, tmp_path, world_dir=True)
+    (tmp_path / "sample.md").write_bytes(b"sample")
+
+    def unavailable(*args):
+        raise OSError(errno.EIO, "I/O error")
+
+    monkeypatch.setattr(ext.doc.safe_open, "open_file_nofollow_walk", unavailable)
+    with pytest.raises(HTTPException) as exc:
+        ext.doc.document_version("docsafety", "sample.md")
+    assert exc.value.status_code == 503
 
 
 def test_doc_rejects_dot_segment_path_tricks_matching_content_check(tmp_path, monkeypatch):

@@ -138,7 +138,7 @@ def close_session(self, ctx, st, decision, env):
     _guard(st, _pick_turn_answer, st, _schema_on, _agent_msgs, _last_message_path)
     _guard(st, _mark_failure_flags, ctx, st, _wall_clock_state)
     # run_dir の新規ファイルを検出して台帳登録する（personal_workspace_files に登録・ES/Neo4j には一切書かない）。Codex の cwd = run_dir のため、個人アップロード（files/）は読み取り・書き込み不可。
-    if run_dir.is_dir():
+    if getattr(self, "_extension_output", None) is None and run_dir.is_dir():
         _guard(st, _collect_new_files, st, decision, run_dir, _before_ws_files, codex_created_files,
                _marp_bin, _detect_chrome_path)
     return False
@@ -308,6 +308,10 @@ def assemble_result(self, ctx, st, decision, env):
         env["impact_list"] = _impact_list
     _guard(st, plan_ledger.finish_report, st, ctx, env)
     result = _turn_result(ctx, st, decision, env, refs_done)
+    if getattr(self, "_extension_output", None) is not None and not _created_file_rows:
+        set_body(env, "指定されたファイルを保存できませんでした。形式・内容と処理状況を確認してください。")
+        if env.get("completion") != "stopped":
+            env["completion"] = "failed"
     yield {"type": "answer_delta", "text": env["headline"]}  # Codex は一括→フロントで段階表示
     yield result
 

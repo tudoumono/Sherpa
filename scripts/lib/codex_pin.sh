@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 固定版 Codex CLI の導入ロジック（source 専用）。呼び出し側が先に
-# `. scripts/codex-version.env` して定数を読み込んでいる前提（このファイル自身は読まない）。
-# 使い方: scripts/codex_install.sh・scripts/make_offline_kit.sh・scripts/install_offline_kit.sh。
+# `. scripts/install/codex-version.env` して定数を読み込んでいる前提（このファイル自身は読まない）。
+# 使い方: scripts/install/codex_install.sh・scripts/offline/make_offline_kit.sh・scripts/offline/install_offline_kit.sh。
 set -o pipefail
 
 # uname -s/-m から配布物キー（CODEX_PIN_ASSET_<key> 等の添字）へ写像する。対応外なら空文字列。

@@ -1,7 +1,7 @@
 """部品 `sherpa.ingest.derived` の派生物（md・rag・ir）と各関数の戻り値の回帰試験（部品の中を分けても出力が変わらないことの網）。
 
 凍結した入力（tests/unit/goldens/derived/input/）を通し、ケースごとの全ファイルの sha256 と戻り値を
-期待値（tests/unit/goldens/derived/<ケース名>.json）と突き合わせる。期待値の作り直しは `scripts/derived_golden.py --write`。
+期待値（tests/unit/goldens/derived/<ケース名>.json）と突き合わせる。期待値の作り直しは `scripts/golden/derived_golden.py --write`。
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def snaps(tmp_path_factory):
 def test_every_case_has_a_golden():
     stale = sorted(p.stem for p in dg.GOLDEN_DIR.glob("*.json") if p.stem not in dg.CASES)
     missing = [n for n in dg.CASES if not dg.golden_path(n).is_file()]
-    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/derived_golden.py --write）"
+    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/golden/derived_golden.py --write）"
 
 
 def test_first_build_matches_golden(tmp_path):

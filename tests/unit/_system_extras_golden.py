@@ -1,6 +1,6 @@
 """システム系の追加エンドポイント（`sherpa/routers/extras/`）の出力を固定する補助（部品へ分ける前後で出力が変わらないことの網）。
 
-試験（test_system_extras_golden.py）と期待値の作り直し・比べ（scripts/system_extras_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_system_extras_golden.py）と期待値の作り直し・比べ（scripts/golden/system_extras_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - ケース（`_system_extras_golden_cases`）: 全体設定・お知らせ・API キーの行と外の世界の応答を合成で決め、`extras_router` を 1 つだけ
   入れた FastAPI へ TestClient で要求を順に送る。

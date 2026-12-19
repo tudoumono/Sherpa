@@ -1,5 +1,5 @@
-"""取り込みの測定の OCR の部分（`scripts/ingest_load_check.py --ocr`・`scripts/ingest_load_ocr.py`・`scripts/ingest_load_probe.py`・
-`scripts/es_clone_probe.py`）と、資料の生成の OCR の語（`scripts/bench/gen_office_corpus.py --ocr-mark`）の、ストア・docker なしで確かめられる部分。"""
+"""取り込みの測定の OCR の部分（`scripts/bench/ingest_load_check.py --ocr`・`scripts/bench/ingest_load_ocr.py`・`scripts/bench/ingest_load_probe.py`・
+`scripts/bench/es_clone_probe.py`）と、資料の生成の OCR の語（`scripts/bench/gen_office_corpus.py --ocr-mark`）の、ストア・docker なしで確かめられる部分。"""
 from __future__ import annotations
 
 import importlib.util
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.unit
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
-def _load(name: str, sub: str = "scripts"):
+def _load(name: str, sub: str = "scripts/bench"):
     spec = importlib.util.spec_from_file_location(name, ROOT / sub / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod

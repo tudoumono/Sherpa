@@ -55,7 +55,7 @@ jobs:
       - name: Check source size and lint
         if: matrix.part == 0
         run: |
-          python scripts/check_sizes.py
+          python scripts/ci/check_sizes.py
           ruff check .
 
       - name: Run fast tests (300 seconds per parallel job)
@@ -65,7 +65,7 @@ jobs:
           CI_PART: ${{ matrix.part }}
         run: |
           source scripts/lib/gate_budget.sh
-          gate_run_unit_contract_budgeted python -p scripts.ci_partition --ci-part "$CI_PART" --durations=20
+          gate_run_unit_contract_budgeted python -p scripts.ci.ci_partition --ci-part "$CI_PART" --durations=20
 
       - name: Run slow tests
         if: matrix.part == 'slow'

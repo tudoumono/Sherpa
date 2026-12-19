@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sherpa のインストール（初回も更新も同じ入口・make 不要）。
+# Slouch のインストール（初回も更新も同じ入口・make 不要）。
 #
 #   cd <作業フォルダ>/Sherpa
 #   ./install.sh 2>&1 | tee ~/install-sherpa.log
@@ -13,7 +13,7 @@
 # ⑤ 更新なら、データのバックアップを取る
 # ⑥ app: 依存の指紋を照合する（合わなければ依存に触れず止まる）
 #    full: .venv と tools の実行物を脇へ退避し、最終の場所で作り直す（Linux=同梱の資材でオフライン／
-#          macOS=オンライン・Python と Codex のあと scripts/install_macos_parts.sh が Node・marp・Chromium・
+#          macOS=オンライン・Python と Codex のあと scripts/install/install_macos_parts.sh が Node・marp・Chromium・
 #          LibreOffice・フォントを入れる。Chromium・LibreOffice・フォントはシステム側＝退避の対象外）。
 #          作ったあとに環境を測って指紋と合うことを確かめる（失敗したら退避を戻す）
 # ⑦ 前回の一覧にあって今回無い古いファイルを、ハッシュが一致するものだけ片付ける
@@ -26,8 +26,8 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 # shellcheck source=scripts/lib/install_state.sh
 . "$ROOT/scripts/lib/install_state.sh"
-# shellcheck source=scripts/codex-version.env
-. "$ROOT/scripts/codex-version.env"
+# shellcheck source=scripts/install/codex-version.env
+. "$ROOT/scripts/install/codex-version.env"
 # shellcheck source=scripts/lib/codex_pin.sh
 . "$ROOT/scripts/lib/codex_pin.sh"
 
@@ -90,8 +90,8 @@ echo "=== Slouch インストール（種類: ${KIND}・版: ${VERSION}・コミ
 
 # --- ② 動作中のアプリを見つけたら先へ進まない ---
 mkdir -p "$ROOT/data"
-# shellcheck source=scripts/run-common.sh
-. "$ROOT/scripts/run-common.sh"
+# shellcheck source=scripts/lib/run-common.sh
+. "$ROOT/scripts/lib/run-common.sh"
 if pid="$(live_matching_pid "$APP_PID_FILE" "$APP_PROC_NEEDLE" 2>/dev/null)" \
    || pid="$(live_matching_pid "$WORKER_PID_FILE" "$WORKER_PROC_NEEDLE" 2>/dev/null)"; then
   fail "Slouch が動いています（pid ${pid}）。make stop で止めてから ./install.sh を実行してください。"
@@ -215,7 +215,7 @@ tool_python() { printf '%s\n' "$ROOT/.venv/bin/python"; }
 
 # --- フルのパッケージ: プラットフォームごとの準備 ---
 prepare_linux() {
-  local installer="${SHERPA_INSTALL_KIT_INSTALLER:-$ROOT/scripts/install_offline_kit.sh}"
+  local installer="${SHERPA_INSTALL_KIT_INSTALLER:-$ROOT/scripts/offline/install_offline_kit.sh}"
   if [ ! -d "$ROOT/dist/offline-kit" ]; then
     fail "フルのパッケージのはずですが、オフラインの資材（dist/offline-kit）がありません。展開し直してください。"
     return 1
@@ -239,8 +239,8 @@ prepare_macos() {
     --only-binary tree-sitter,tree-sitter-java,tree-sitter-c-sharp,tree-sitter-c,tree-sitter-javascript,tree-sitter-bash,tree-sitter-css,tree-sitter-embedded-template \
     -r requirements.txt -c constraints.txt || return 1
   req_hash "$ROOT/.venv/bin/python" > "$ROOT/.venv/.requirements.sha256"
-  ./scripts/codex_install.sh || return 1
-  bash "$ROOT/scripts/install_macos_parts.sh" || return 1
+  ./scripts/install/codex_install.sh || return 1
+  bash "$ROOT/scripts/install/install_macos_parts.sh" || return 1
 }
 
 # --- ⑦ 古いファイルの片付け（前回の一覧にあって今回無く、ハッシュが一致するものだけ） ---

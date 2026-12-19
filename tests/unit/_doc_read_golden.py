@@ -1,6 +1,6 @@
 """文書の読み取り（部品 `sherpa.original_read`）の戻り値を固定する補助（原本の読み取りを部品へ分ける前後で出力が変わらないことの網）。
 
-試験（test_doc_read_golden.py）と期待値の作り直し・比べ（scripts/doc_read_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_doc_read_golden.py）と期待値の作り直し・比べ（scripts/golden/doc_read_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - 実物のケース: `_evidence_golden.sources()` の原本と `fixtures/` のテキストの原本（`text_sources()`）ごとに、読み取りの関数を引数違いで決まった順に呼ぶ。
 - 合成のケース: 開発用データで通らない経路を、原本をコードで作って通す（`_doc_read_golden_synth`・名前・文言は架空）。

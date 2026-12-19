@@ -25,9 +25,9 @@ CODEX_VERSION = "0.0.1"
 # 実物のスクリプトのうち、パッケージの中に入れて動かすもの。
 REAL_FILES = (
     "install.sh", "INSTALL.md", "scripts/start.sh", "scripts/run-api.sh", "scripts/stop.sh",
-    "scripts/run-common.sh", "scripts/check-production.sh", "scripts/lib/install_state.sh",
+    "scripts/lib/run-common.sh", "scripts/check-production.sh", "scripts/lib/install_state.sh",
     "scripts/lib/pkg_tool.py", "scripts/lib/req_hash.sh", "scripts/lib/codex_pin.sh",
-    "scripts/lib/portable_tools.py", "scripts/node-version.env", "tools/marp/package-lock.json",
+    "scripts/lib/portable_tools.py", "scripts/install/node-version.env", "tools/marp/package-lock.json",
 )
 
 
@@ -45,7 +45,7 @@ def make_source(tmp: Path, name: str, files: dict[str, str], requirements: str =
         dest = src / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, dest)
-    _write(src / "scripts" / "codex-version.env", f'CODEX_PIN_VERSION="{CODEX_VERSION}"\n')
+    _write(src / "scripts" / "install/codex-version.env", f'CODEX_PIN_VERSION="{CODEX_VERSION}"\n')
     _write(src / "requirements.txt", requirements)
     _write(src / "constraints.txt", "# pins\n")
     _write(src / ".env.example", "A=1\n")
@@ -122,6 +122,9 @@ def run_guard(root: Path, script: str = "scripts/run-api.sh"):
 
 def test_package_top_folder_and_metadata_first(tmp_path: Path):
     src = make_source(tmp_path, "src", {"app/a.txt": "a"})
+    dev_dirs = ("tests", "fixtures", "scripts/bench", "scripts/golden", "scripts/refactor")
+    for directory in dev_dirs:
+        _write(src / directory / "example.py", "pass")
     # 入れてはいけないもの（.env・data・.venv・tools の実行物）が源にあっても入らない。
     _write(src / ".env", "SECRET=1\n")
     _write(src / "data" / "x", "x")
@@ -141,6 +144,9 @@ def test_package_top_folder_and_metadata_first(tmp_path: Path):
         assert forbidden not in names
     with tarfile.open(app) as tf:
         app_names = tf.getnames()
+    for contents in (names, app_names):
+        assert "Sherpa/scripts/start.sh" in contents
+        assert all(f"Sherpa/{directory}/example.py" not in contents for directory in dev_dirs)
     assert app_names[0] == "Sherpa/PACKAGE-INFO" and not any("offline-kit" in n for n in app_names)
 
     root = extract(full, tmp_path / "x")
@@ -288,7 +294,7 @@ def _app_root(tmp_path: Path, rels: tuple[str, ...]) -> Path:
 
 
 def test_start_runs_production_check_first_and_does_not_install_dependencies(tmp_path: Path):
-    root = _app_root(tmp_path, ("scripts/start.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh", "scripts/lib/req_hash.sh",
+    root = _app_root(tmp_path, ("scripts/start.sh", "scripts/lib/run-common.sh", "scripts/lib/install_state.sh", "scripts/lib/req_hash.sh",
                                 "scripts/lib/restore_state.sh"))
     log = tmp_path / "calls.log"
     _write(root / "scripts" / "check-production.sh", f"#!/bin/sh\necho prod-check >> {log}\necho 'NG: fake' >&2\nexit 1\n", 0o755)
@@ -307,7 +313,7 @@ def test_start_runs_production_check_first_and_does_not_install_dependencies(tmp
 
 @pytest.mark.slow
 def test_stop_stops_active_systemd_unit_or_tells_how(tmp_path: Path):
-    root = _app_root(tmp_path, ("scripts/stop.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh"))
+    root = _app_root(tmp_path, ("scripts/stop.sh", "scripts/lib/run-common.sh", "scripts/lib/install_state.sh"))
     log = tmp_path / "systemctl.log"
     ctl = ('case "$1" in\n'
            f'  list-units) echo "sherpa-api.service loaded active running Sherpa" ;;\n'
@@ -331,14 +337,17 @@ def test_stop_stops_active_systemd_unit_or_tells_how(tmp_path: Path):
 
 @pytest.mark.slow
 def test_check_production_accepts_data_dir_inside_app_but_not_elsewhere_inside(tmp_path: Path):
-    root = _app_root(tmp_path, ("scripts/check-production.sh", "scripts/run-common.sh", "scripts/lib/portable_tools.py"))
-    _write(root / "scripts" / "check-ports.sh", "#!/bin/sh\nexit 0\n", 0o755)
-    _write(root / "scripts" / "check_production_openai_probe.py", "print('NO_MARKER')\nprint('ENV_CANDIDATE_OK')\nprint('openai')\n")
+    root = _app_root(tmp_path, ("scripts/check-production.sh", "scripts/lib/run-common.sh", "scripts/lib/portable_tools.py"))
+    _write(root / "scripts" / "checks/check-ports.sh", "#!/bin/sh\nexit 0\n", 0o755)
+    _write(root / "scripts" / "checks/check_production_openai_probe.py", "print('NO_MARKER')\nprint('ENV_CANDIDATE_OK')\nprint('openai')\n")
 
     def run(users: Path) -> str:
         env_file = tmp_path / "env"
         env_file.write_text(f"SHERPA_ENV=production\nSHERPA_USERS_DIR={users}\nSHERPA_DERIVED_DIR={root}/data/derived\n", encoding="utf-8")
         env = {**os.environ, "SHERPA_ENV_FILE": str(env_file), "PYTHON_BIN": sys.executable}
+        # 親プロセスの設定は試験用の設定ファイルより優先される。
+        env.pop("SHERPA_USERS_DIR", None)
+        env.pop("SHERPA_DERIVED_DIR", None)
         r = subprocess.run(["bash", "scripts/check-production.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60)
         return r.stdout + r.stderr
 
@@ -408,16 +417,16 @@ def test_package_version_file_carries_commit_once(tmp_path: Path):
 
 @pytest.mark.slow
 def test_export_public_version_is_version_only(tmp_path: Path):
-    if not (ROOT / "scripts" / "export_public.sh").is_file():
+    if not (ROOT / "scripts" / "release/export_public.sh").is_file():
         pytest.skip("公開の書き出しのスクリプトは内部リポだけにある")
     dest = tmp_path / "public"
     (dest / ".git").mkdir(parents=True)
-    r = subprocess.run(["bash", str(ROOT / "scripts" / "export_public.sh"), str(dest)], capture_output=True, text=True, timeout=300)
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "release/export_public.sh"), str(dest)], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stdout + r.stderr
     base = (ROOT / "VERSION").read_text(encoding="utf-8").strip().split("+", 1)[0]
     assert (dest / "VERSION").read_text(encoding="utf-8").strip() == base
     assert (dest / "install.sh").is_file() and (dest / "INSTALL.md").is_file() and (dest / "precheck.sh").is_file()
-    assert not (dest / "scripts" / "publish_public_commit.sh").exists()
+    assert not (dest / "scripts" / "release/publish_public_commit.sh").exists()
     assert not (dest / "eval").exists()
     # 公開用に書き出した木だけで試験を収集し、非同梱の原本と期待値の不一致も検出する。
     env = {**os.environ, "SHERPA_USE_FIXTURES": "1", "PYTHONPATH": str(dest)}
@@ -434,7 +443,7 @@ def test_export_public_version_is_version_only(tmp_path: Path):
 
 
 def test_publish_public_commit_records_content_commit_in_version(tmp_path: Path):
-    if not (ROOT / "scripts" / "publish_public_commit.sh").is_file():
+    if not (ROOT / "scripts" / "release/publish_public_commit.sh").is_file():
         pytest.skip("公開のコミットのスクリプトは内部リポだけにある")
     repo = tmp_path / "pub"
     repo.mkdir()
@@ -444,7 +453,7 @@ def test_publish_public_commit_records_content_commit_in_version(tmp_path: Path)
     git("init", "-q")
     (repo / "VERSION").write_text("1.2.3\n")
     (repo / "a.txt").write_text("a")
-    script = str(ROOT / "scripts" / "publish_public_commit.sh")
+    script = str(ROOT / "scripts" / "release/publish_public_commit.sh")
     env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
     r = subprocess.run(["bash", script, str(repo), "公開の更新", "abc123def"], capture_output=True, text=True, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -477,7 +486,7 @@ def test_macos_package_fingerprints_node_marp_and_brew_parts_without_versions(tm
 def _macos_parts_root(tmp_path: Path) -> tuple[Path, dict]:
     """install_macos_parts.sh を、偽の brew・curl・npm・python3 の境界だけ差し替えて走らせる場所。"""
     root = tmp_path / "Sherpa"
-    for rel in ("scripts/install_macos_parts.sh", "scripts/run-common.sh", "scripts/node-version.env", "tools/marp/package.json"):
+    for rel in ("scripts/install/install_macos_parts.sh", "scripts/lib/run-common.sh", "scripts/install/node-version.env", "tools/marp/package.json"):
         dest = root / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, dest)
@@ -506,7 +515,7 @@ def _macos_parts_root(tmp_path: Path) -> tuple[Path, dict]:
 
 def test_macos_parts_install_tools_side_and_system_side_parts(tmp_path: Path):
     root, env = _macos_parts_root(tmp_path)
-    r = subprocess.run(["bash", str(root / "scripts" / "install_macos_parts.sh")], cwd=root, env=env, capture_output=True, text=True)
+    r = subprocess.run(["bash", str(root / "scripts" / "install/install_macos_parts.sh")], cwd=root, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     calls = (tmp_path / "calls.log").read_text()
     assert (root / "tools" / "node" / "bin" / "node").is_file()
@@ -520,7 +529,7 @@ def test_macos_parts_stop_when_node_checksum_differs(tmp_path: Path):
     root, env = _macos_parts_root(tmp_path)
     shasums = next((tmp_path / "dist").glob("*/SHASUMS256.txt"))
     shasums.write_text("0" * 64 + "  other\n", encoding="utf-8")
-    r = subprocess.run(["bash", str(root / "scripts" / "install_macos_parts.sh")], cwd=root, env=env, capture_output=True, text=True)
+    r = subprocess.run(["bash", str(root / "scripts" / "install/install_macos_parts.sh")], cwd=root, env=env, capture_output=True, text=True)
     assert r.returncode != 0 and "sha256" in r.stderr and not (root / "tools" / "node").exists()
 
 
@@ -530,7 +539,7 @@ def test_macos_parts_stop_when_brew_is_missing(tmp_path: Path):
     root, env = _macos_parts_root(tmp_path)
     (tmp_path / "fakebin" / "brew").unlink()
     env["PATH"] = f"{tmp_path / 'fakebin'}:/usr/bin:/bin"
-    r = subprocess.run(["bash", str(root / "scripts" / "install_macos_parts.sh")], cwd=root, env=env, capture_output=True, text=True)
+    r = subprocess.run(["bash", str(root / "scripts" / "install/install_macos_parts.sh")], cwd=root, env=env, capture_output=True, text=True)
     assert r.returncode != 0 and "Homebrew" in r.stderr
 
 

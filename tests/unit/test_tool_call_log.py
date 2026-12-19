@@ -204,7 +204,7 @@ def test_only_key_order_is_ignored_and_any_other_difference_is_another_call(tmp_
 
 
 def test_server_log_has_one_key_value_line_per_call_without_sensitive_names_and_diag_masks_it():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "checks"))
     import collect_diagnostics as D
 
     row = _row(5, 1, "read_doc", 1.0, role="parent", count=1,

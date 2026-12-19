@@ -2,7 +2,7 @@
 # 回答（Codex）はこの窓口につなぐ。止まっている間は Codex の回答が失敗する。
 # sherpa-api.service と同じ Sherpa フォルダ・同じ env ファイル・同じ利用者で動かす（道具の結果を API と同じ設定で出すため）。
 [Unit]
-Description=Sherpa MCP tool server (HTTP)
+Description=Slouch MCP tool server (HTTP)
 Documentation=file:/opt/sherpa/Sherpa/README.md
 Wants=network-online.target
 After=network-online.target docker.service

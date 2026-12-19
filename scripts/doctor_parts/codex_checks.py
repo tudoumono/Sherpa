@@ -262,7 +262,7 @@ def check_codex_sandbox(codex_required: bool) -> base.CheckResult:
     if "RTM_NEWADDR" in combined or "uid_map" in combined:
         return base.CheckResult(cid, label, "ng",
                             "Ubuntu のユーザー名前空間の制限（AppArmor）でサンドボックスを"
-                            "起動できません。sudo bash scripts/setup-codex-sandbox.sh apply で直せます")
+                            "起動できません。sudo bash scripts/install/setup-codex-sandbox.sh apply で直せます")
     if "execvp" in combined:
         return base.CheckResult(cid, label, "ng",
                             "サンドボックスの中から Codex 本体が見えません"

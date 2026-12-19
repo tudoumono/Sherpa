@@ -9,7 +9,7 @@ pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV_EXAMPLE = ROOT / ".env.example"
-INSTALL_KIT = ROOT / "scripts" / "install_offline_kit.sh"
+INSTALL_KIT = ROOT / "scripts" / "offline/install_offline_kit.sh"
 MANUAL = ROOT / "docs" / "manual" / "offline-kit.md"
 
 

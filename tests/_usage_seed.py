@@ -1,6 +1,6 @@
 """利用統計（`sherpa.store.usage_agg`）の戻り値の全体を固定する仕込みと、比べる形への直し。
 
-試験（tests/api/test_usage_golden.py）と期待値の作り直し・比べ（scripts/usage_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（tests/api/test_usage_golden.py）と期待値の作り直し・比べ（scripts/golden/usage_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - 仕込み: 使われていない過去の週（月曜始まり・JST）を探し、その週を期間にして会話・回答・巡・補助の呼び出し・監査・品質の採点を置く。
   名前・文言はすべて架空。監査の行は消せないので、次の回は別の週を選ぶ。

@@ -1,4 +1,4 @@
-"""`scripts/ocr_retry.py`（make ocr-retry）: 既定は件数を出して確認・理由と資料フォルダで絞る・leased は触らない。"""
+"""`scripts/ocr/ocr_retry.py`（make ocr-retry）: 既定は件数を出して確認・理由と資料フォルダで絞る・leased は触らない。"""
 from __future__ import annotations
 
 import importlib.util
@@ -15,7 +15,7 @@ from sherpa.store import ocr_jobs
 from tests._replace_row import offline_row
 
 _SPEC = importlib.util.spec_from_file_location(
-    "ocr_retry", Path(__file__).resolve().parents[2] / "scripts" / "ocr_retry.py")
+    "ocr_retry", Path(__file__).resolve().parents[2] / "scripts" / "ocr/ocr_retry.py")
 RETRY = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = RETRY
 _SPEC.loader.exec_module(RETRY)

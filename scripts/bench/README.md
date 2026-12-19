@@ -1,9 +1,12 @@
-# scripts/bench — 検索速度・検索漏れの計測道具（2026-10-15 の探索実験）
+# scripts/bench — 性能測定と新旧の比較
 
 実験の報告は `docs/reports/2026-10-15-検索速度と検索漏れの根本改善.md`（検索側）と `docs/reports/2026-10-15-データ構築と情報表現の再検証.md`（構築側）。ここにあるのは再現用の道具で、本番コードは変えない。
 
 | 道具 | 何をするか |
 |---|---|
+| `analyzer_diff.py` | 同じ資料に対して、変更前後の構造解析の結果を比較する。 |
+| `rag_size_compare.py` | 指定した版と作業中の版で、検索用の文書と断片の容量を比較する。 |
+| `eval_ocr_tuning.sh` | OCR モデルと oneDNN 設定を変えて処理時間を測る。 |
 | `gen_corpus.py` | 依存グラフが既知の合成コーパス（COBOL／コピーブック／JCL／設計書 MD・架空名のみ）と、影響範囲の正解 `gold.json` を作る。`--seed` 固定で決定的。 |
 | `bench_grep.py` | `grep_search`（rg で候補を絞る本番経路）／素の `rg`／台帳走査（`documents_for`・`world_rel_set`）の wall と CPU を比べる。`profile` を付けると cProfile を出す。ファイル分類のキャッシュは `<corpus の親>/derived-<label>/bench/search_cache/` に残る（消すと冷えた状態、2 回目以降が温かい状態）。 |
 | `impact_eval.py` | 影響範囲の解き方の比較。キーワード検索（rg）／静的グラフの逆向き閉包／両者の和を `gold.json` と突き合わせ Recall・Precision・時間を出す。 |
@@ -15,13 +18,13 @@
 | `bench_dataflow.py` | 本番の `build_world` で構築時間・ファイル数・流れの辺数を計測する。`python scripts/bench/bench_dataflow.py <corpus> --out <結果.json>`。平均 100 ms／ファイルを超えると終了コード 1。 |
 | `ledger_eval.py` | 実 API で台帳 A/B/C を比較し、回答・活動記録・計画書・時間内訳・採点を保存する。手順は末尾。 |
 | `mcp_compare.py` | `ledger_eval.py` の出力 2 つ（道具のサーバーの動きを変える前と後）を、質問ごとの道具の呼び出しの数え方と回答の本文で並べる（読み取りだけ・判定はしない）。末尾の節を参照。 |
-| `prepare_self_corpus.py` | Sherpa 自身のソースと設計書（コミット固定）から、台帳評価の `self` 系統の資料フォルダ・manifest・正解を機械的に作る（Codex・API 不使用）。末尾の節を参照。 |
+| `prepare_self_corpus.py` | Slouch 自身のソースと設計書（コミット固定）から、台帳評価の `self` 系統の資料フォルダ・manifest・正解を機械的に作る（Codex・API 不使用）。末尾の節を参照。 |
 | `cpu_sampler.py` | 1 ターンの間、どのプロセスが CPU を使っているかを `/proc` から 1 秒ごとに記録する。 |
 | `gen_office_corpus.py` | 取り込みの負荷を測る架空の資料一式（docx・xlsx・pptx〔一部に画像を多数〕・文字の層のある PDF〔数百ページの大きいものを少し〕・文字の層の無い PDF・PNG・JPEG・ソース〔`gen_corpus.py` を流用〕・テキスト・旧形式〔soffice があるときだけ〕）を、件数・配合・seed から決定的に作る。末尾の節を参照。 |
 | `search_eval.py`・`search_eval_ingest.py` | 検索の比べ。評価セット `eval/search-v1` の問いを ES（BM25／BM25＋ベクトル）と grep に流し、正解の資料が上位 5／10／20 件に入る割合を問いの種類ごとに出す。2 つの結果の差も並べる。末尾の節を参照。 |
 | `codex_resume_probe.py` | 偽のモデル（Responses の SSE）と偽の道具のサーバーで、固定版の Codex CLI が ① 道具の呼び出しの途中で止めた後の `codex exec resume` ② `content` 2 件の道具の結果 ③ 誤り（`isError`）の道具の結果をモデルへどう渡すかを確かめる。有料の API は呼ばない。`python3 scripts/bench/codex_resume_probe.py --codex <codex の実行ファイル> [--out <記録の置き場>]`。3 つとも期待どおりなら終了コード 0。 |
 
-`scripts/turn_timeline.py` は本番の会話記録（`.codex-sessions/<会話番号>/`）から、実行（attempt）ごとのモデル応答待ち・MCP 道具の時間・往復回数・再送トークンを出す（DB 不要・本文は出さない）。
+`scripts/reports/turn_timeline.py` は本番の会話記録（`.codex-sessions/<会話番号>/`）から、実行（attempt）ごとのモデル応答待ち・MCP 道具の時間・往復回数・再送トークンを出す（DB 不要・本文は出さない）。
 
 ## 再現手順（4 コア・16GB で約 15 分）
 
@@ -39,7 +42,7 @@ python3 scripts/bench/proto_grep_rg.py $B/corpora/L "CP0007-ITEM-01" "消費税�
 
 ```bash
 # 1 ターン分の内訳（attempt ごとのモデル待ち・道具の時間・往復回数・再送トークン）
-python3 scripts/turn_timeline.py data/users/<uid>/workspace/.codex-sessions/<会話番号>
+python3 scripts/reports/turn_timeline.py data/users/<uid>/workspace/.codex-sessions/<会話番号>
 # 質問を送る前に起動し、どのプロセスが CPU を使っているかを記録する
 python3 scripts/bench/cpu_sampler.py --seconds 2400 --out /tmp/cpu.jsonl
 ```
@@ -47,8 +50,8 @@ python3 scripts/bench/cpu_sampler.py --seconds 2400 --out /tmp/cpu.jsonl
 本文を含まない匿名の計測だけを持ち出したいとき（1 ファイルを置いて流す・標準ライブラリだけ・DB 不要）:
 
 ```bash
-python3 scripts/turn_metrics_anon.py data/users/<uid>/workspace/.codex-sessions/<会話番号> --table
-python3 scripts/turn_metrics_anon.py --all data/users --since 2026-12-15T09:00   # JSON（既定）
+python3 scripts/bench/turn_metrics_anon.py data/users/<uid>/workspace/.codex-sessions/<会話番号> --table
+python3 scripts/bench/turn_metrics_anon.py --all data/users --since 2026-12-15T09:00   # JSON（既定）
 ```
 
 attempt ごとに壁時計・最初の道具／本文までの時間・往復ごとの待ちとトークン・道具名ごとの回数と時間・同じ引数の繰り返し・
@@ -90,7 +93,7 @@ attempt ごとに壁時計・最初の道具／本文までの時間・往復ご
 
 ## 台帳 3 構成を実 API で比べる
 
-`ledger_eval.py` は専用 Compose project `sherpa-ledger-eval` の Postgres/ES/Neo4j と、ホストの Sherpa API を使う。
+`ledger_eval.py` は専用 Compose project `sherpa-ledger-eval` の Postgres/ES/Neo4j と、ホストの Slouch API を使う。
 API・取り込みワーカー・回答のワーカー（`python -m sherpa.answer_worker`）は、同じ環境変数でランナーが自分で起こす。回答を実行するのは
 回答のワーカーなので、起こした回答のワーカーが心拍の表（`ingest_workers`・役割 `answer`）に載るまで待ち（上限 60 秒）、載らなければ質問を流す前に止まる
 （居ないまま送ると `POST /chat/turns` が 503 になる）。ログは `runtime/api-<構成>.log`・`runtime/ingest-worker-<構成>.log`・
@@ -205,7 +208,7 @@ python scripts/bench/ledger_eval.py retry \
 再試行は `retries/<試行番号>/`。
 本文と参照資料のパス集合を正解と比較し、非正解・架空パスも Precision の分母へ入れる。
 母数 0 の Recall/Precision と欠測値は `null`、集計は項目ごとの有効件数を併記する。
-見直し計数は A=台帳の見直し記録件数、B=Sherpa の見直し要求数、C=計画書の見直し記録件数。
+見直し計数は A=台帳の見直し記録件数、B=Slouch の見直し要求数、C=計画書の見直し記録件数。
 A の最終点検要求数、B の追加あり回数は別欄に残し、設定上限や実施件数と混同しない。
 spawn、作業宣言の自動継続、実際の resume、入力 token、道具別回数も残す。
 生 rollout の本文・認証ファイルは複製せず、既存 `turn_timeline.py` による内訳だけ保存する。
@@ -242,9 +245,9 @@ python scripts/bench/ledger_eval.py pilot \
 ChatGPT 認証の既存の出力フォルダに `--model` や `--auth-mode` を変えて続けると、指紋が違うと停止する。別の `--out` を使うこと。
 `--codex-home` の場所は指紋に入れず `metadata.json` に記録だけする。
 
-### Sherpa 自身を質問セットにする（`self` 系統）
+### Slouch 自身を質問セットにする（`self` 系統）
 
-`prepare_self_corpus.py` が、Sherpa のソースと設計書（コミット固定）から資料フォルダ・manifest・正解を機械的に作る
+`prepare_self_corpus.py` が、Slouch のソースと設計書（コミット固定）から資料フォルダ・manifest・正解を機械的に作る
 （`--out` は新しい空のフォルダ。リポジトリの外）。作ったものはランナーに `--manifest <出力>/manifest.json` で渡す。
 `self` は他の 3 系統と別の manifest で評価する（問数は manifest から数える）。`needs_user_review` の付いた問い（食い違い型の正解）は、
 利用者の確認が済むまで既定で評価から外れる。確認後に含めるときは `--include-unreviewed`。
@@ -297,7 +300,7 @@ python scripts/bench/mcp_compare.py --base /absolute/eval/results/YYYYMMDD-mcp-b
 解釈して同じとみなすことはしない）。質問ごとの試行は `ledger_eval.py` の集計と同じ有効な試行を使う。片方にしか無い質問は「無い」、
 失敗で終わった試行は「失敗（分類）」と出して落とさない。合計の Recall・Precision は失敗でない試行の平均。良し悪しの判定は付けない。
 
-## 取り込みの負荷を前後で比べる（`gen_office_corpus.py` と `scripts/ingest_load_check.py`）
+## 取り込みの負荷を前後で比べる（`gen_office_corpus.py` と `scripts/bench/ingest_load_check.py`）
 
 大量資料の取り込みの時間・メモリ・ディスクを、改修の前後で**同じ入力・同じ条件**で比べる。合否は付けず、表と JSON を出す。
 
@@ -316,7 +319,7 @@ python scripts/bench/mcp_compare.py --base /absolute/eval/results/YYYYMMDD-mcp-b
 3. 前後で比べる: 凍結した作業場所（例 `git worktree add /abs/before <コミット>`）と直した後の作業場所を、同じ `--corpus` で 1 本ずつ流す
    （`--repo /abs/before`）。子のプロセスはその作業場所のコードで動く（Python は `--python`・既定はこの `.venv`）。並列数は `--env SHERPA_MD_WORKERS=4` のように渡し、条件として記録する。
 
-出力は `--out`（既定 `tmp/ingest-load/<時刻>-<id>`）に `summary.json`・`summary.md`・`samples.csv`（場面・秒・項目・値）。
+出力は `--out`（既定は OS の一時領域の専用フォルダ）に `summary.json`・`summary.md`・`samples.csv`（場面・秒・項目・値）。
 測るもの: 場面ごとの時間（受付から拾うまで・実行・ワーカーの終了まで）、取り込みの回の段ごとの時間（`stage_timings`）、
 全文検索で既知の語（`diff` は更新の語）が当たり始める秒と全件が当たる秒、ワーカーと子（MD 化の先読み・soffice）の RSS の合計の最大と
 プロセスごとの最大（ps を 1 秒ごと）、ホストの空きメモリの最小（macOS は vm_stat の free＋inactive＋speculative、Linux は MemAvailable）、
@@ -333,7 +336,7 @@ LLM 成形（既定で切）。ES・Neo4j・PostgreSQL は共有なので、ほ�
 
 1. 取り込む（共有の PostgreSQL・ES・Neo4j を使う。`docker compose up -d postgres elasticsearch neo4j` で起きている前提）:
    `python scripts/bench/search_eval_ingest.py ingest --workdir /abs/tmp/search-eval/base`
-   - 資料一式を `<作業場所>/src` に組み（`eval/search-v1/build_corpus.py`）、`scripts/ingest_load_check.py` と同じ経路
+   - 資料一式を `<作業場所>/src` に組み（`eval/search-v1/build_corpus.py`）、`scripts/bench/ingest_load_check.py` と同じ経路
      （API で登録 → 取り込みワーカー）で、専用の DB（既定 `sherpa_search_eval`・`--db sherpa_search_eval_<名前>` で分けられる）と
      資料フォルダ `search-eval-<id>` に取り込んで残す。作業場所に `search_eval_state.json`（資料フォルダ・DB の名前・派生物の置き場・
      観測の置き場〔OCR の grep 用の平文〕・取り込みに使ったコミット・埋め込み・OCR）を書く。取り込みの時間などの表は `<作業場所>-ingest/`。
@@ -448,7 +451,7 @@ python scripts/bench/search_eval.py run --state /abs/tmp/search-eval/openai --ro
        usage は空行で閉じた SSE のイベントのうち type が response.completed のものからだけ読む。上流の 200 以外の応答は、本文を状態の番号だけの
        決まった文に置き換えて子へ返す（応答ヘッダは許可したものだけ）。接続先を中継に向けるときは版の指定と認証ヘッダの形も消し、終わりに、
        この回が書いた値のままの欄だけを 1 つのトランザクションで元に戻す（ほかで保存された値には触らない）。
-       送るのは許可した形の要求だけ（固定版の Codex 0.162.1 が Sherpa の測定で送る形＝`tests/fixtures/answer_eval/codex_0.162.1_requests.json`。
+       送るのは許可した形の要求だけ（固定版の Codex 0.162.1 が Slouch の測定で送る形＝`tests/fixtures/answer_eval/codex_0.162.1_requests.json`。
        欄・入力の項目の型・道具の型〔function・custom・namespace・手元で動く tool_search〕・決まった値〔store=false・stream・Standard〕）。
        ほかの欄・型・値が 1 つでもある要求は送らない。暗号化された推論（`encrypted_content`）を含む要求は送る（2026-12-16 の利用者の決定: 架空の資料だけを
        対象に条件つきで認める。条件＝これまでの費用を含めて総額 20 ドル以内・GPT-5.5 の今回の比べは 12 ドル以内・費用が判断できなければ止める・上限を超えるおそれが
@@ -476,8 +479,8 @@ python scripts/bench/search_eval.py run --state /abs/tmp/search-eval/openai --ro
      - **単価を流す直前に確かめる手順**: ① 使うモデルの `openai_prices.json` の `source` の URL を開き、Standard の入力・キャッシュ入力・出力・
        書き込みの単価と長い入力の割り増しが表と同じか確かめる ② 同じなら、そのモデルの `checked` をその日に書き換える（違えば表を直して書き換える）
        ③ 流す。結果の `cost` の `price_source`・`price_checked` に、使った出典と確かめた日が残る。
-   - Codex CLI は製品と同じ固定版（`scripts/codex-version.env`）を子の PATH の先頭に置く（`--codex-bin`・既定 `tools/codex/bin`。一式がそろわなければ止まる）。
-     作業場所に `tools/codex` が無ければ `make codex-install`（か `scripts/codex_install.sh`）で用意するか、置き場を `--codex-bin` で渡す。PATH の codex を使うのは `--codex-bin path` のときだけ。使った版は出力の meta に出る。
+   - Codex CLI は製品と同じ固定版（`scripts/install/codex-version.env`）を子の PATH の先頭に置く（`--codex-bin`・既定 `tools/codex/bin`。一式がそろわなければ止まる）。
+     作業場所に `tools/codex` が無ければ `make codex-install`（か `scripts/install/codex_install.sh`）で用意するか、置き場を `--codex-bin` で渡す。PATH の codex を使うのは `--codex-bin path` のときだけ。使った版は出力の meta に出る。
    - 問い（`--questions`・既定 `eval/search-v1/questions.jsonl`）を `--ids`・`--kinds`・`--limit` で絞り、問い × 範囲（`narrow`＝正解の資料の
      共通の親フォルダ・`wide`＝資料フォルダ全体）× 深さ（`quick,standard,deep,max`）× 回数 だけ順に 1 本ずつ流す。
    - `--env KEY=VALUE`（繰り返し可）は子（API・回答のワーカー・窓口）へ環境変数を足し、出力の meta に記録する（鍵の類の名前は受け付けない）。
@@ -488,7 +491,7 @@ python scripts/bench/search_eval.py run --state /abs/tmp/search-eval/openai --ro
    - 1 ターンの上限（`--turn-limit`・既定は製品と同じ 5400 秒）は回答のワーカーの `SHERPA_CODEX_WALL_CLOCK_LIMIT_S` に入る。
      上限＋300 秒で止める依頼を送り、さらに 180 秒で打ち切る（`timeout`）。
    - API・回答のワーカー・道具の窓口のログと Codex の会話の記録は作業場所の `answer-run/<id>/`・`users/` に残る（出力には入れない）。
-3. 出力（`--out`・既定 `tmp/answer-eval/<時刻>-<id>/`）: `answer_eval.json`（ターンごとの記録・範囲と深さごとの集計・道具とプログラムの合計。
+3. 出力（`--out`・既定は OS の一時領域の専用フォルダ）: `answer_eval.json`（ターンごとの記録・範囲と深さごとの集計・道具とプログラムの合計。
    ターンが終わるごとに書き直す）と `answer_eval.md`（表）。1 ターンの記録:
    - `times`（送信からの秒）: `start`（Codex の開始）・`first_event`・`first_tool`・`first_evidence`（道具の出力に正解の資料の
      相対パスが初めて出た時刻。一覧の道具・ls や find だけのコマンドの出力・失敗の応答・引数は見ない）・`first_agent_message`・`first_text`（回答の本文）・`final`（確定）

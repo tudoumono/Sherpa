@@ -1,7 +1,7 @@
 """T2（2026-08-18・実機報告⑥の隣接ケース）: Codex CLI はあるが認証が無い等で
 `codex exec` が「即座に非ゼロ終了・agent_message を1つも出さない」場合の応答を固定する。
 
-背景: 閉域キットが Codex CLI を同梱するようになった（scripts/install_offline_kit.sh 7b）ため、
+背景: 閉域キットが Codex CLI を同梱するようになった（scripts/offline/install_offline_kit.sh 7b）ため、
 「CLI は PATH にあるが認証されていない」（OPENAI_API_KEY 未設定・auth.json 無し/古い/無効）状態が
 現実的になった。この時 `shutil.which("codex")` は真を返すので `_select_provider`（閉域実機報告⑥の
 既存是正・CLI 不在時の `_UnwiredProvider` 化）は素通りし、`CodexProvider` が組み立てられて

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "brief",
+  "name": "要約する",
+  "base": "investigate",
+  "action": "要約を生成",
+  "message": "選んだ範囲の資料を調べ、主な内容を要約してください。",
+  "fields": [
+    {
+      "id": "style",
+      "label": "形式",
+      "options": ["箇条書き", "表"]
+    },
+    {
+      "id": "focus",
+      "label": "着眼点",
+      "options": []
+    }
+  ]
+}

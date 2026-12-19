@@ -1,6 +1,6 @@
 """起動時の処理（`sherpa/api.py` の `_seed_*`・`_warn_*`・掃除）の出力を固定する補助（部品へ分ける前後で出力が変わらないことの網）。
 
-試験（test_startup_golden.py）と期待値の作り直し・比べ（scripts/startup_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_startup_golden.py）と期待値の作り直し・比べ（scripts/golden/startup_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - ケース（`_startup_golden_cases*`）: 環境変数・一時フォルダの利用者領域・偽の DB の応答を決め、`sherpa.api` の関数を順に呼ぶ。
 - 差し替えるのは外部境界だけ: Postgres（`psycopg.connect` と接続の溜まり）・時計（`time.time`・`time.monotonic`）・

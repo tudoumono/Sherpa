@@ -29,10 +29,10 @@
    "docs/09-x.md": [
     "a:対応表"
    ],
-   "scripts/check_sizes.py": [
+   "scripts/ci/check_sizes.py": [
     "a:対応表"
    ],
-   "scripts/size_baseline.txt": [
+   "scripts/ci/size_baseline.txt": [
     "a:対応表"
    ],
    "sherpa/ingest/world_graph.py": [
@@ -167,13 +167,13 @@
   "retirement_violation": false,
   "retirement_reason": null,
   "file_reasons": {
-   "scripts/derived_golden.py": [
+   "scripts/golden/derived_golden.py": [
     "a:対応表"
    ],
-   "scripts/graph_golden.py": [
+   "scripts/golden/graph_golden.py": [
     "a:対応表"
    ],
-   "scripts/usage_golden.py": [
+   "scripts/golden/usage_golden.py": [
     "a:対応表"
    ],
    "sherpa/ingest/rag_render/chunks.py": [

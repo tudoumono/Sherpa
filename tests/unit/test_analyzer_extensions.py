@@ -2,7 +2,7 @@
 
 対象: `registry.discover_extension_analyzers()` の発見規約と契約違反の fail-loud、
 `registry.config_signature()` の部品ごとの署名の独立、サンプル拡張の発見、
-`scripts/verify_extension.py` の4面出力、秘匿ファイルの除外。
+`scripts/dev/verify_extension.py` の4面出力、秘匿ファイルの除外。
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
-import scripts.verify_extension as verify_extension
+import scripts.dev.verify_extension as verify_extension
 import pytest
 
 from sherpa.ingest.analyzers import registry
@@ -279,7 +279,7 @@ def test_verify_extension_subprocess_reports_ng_and_exits_nonzero_for_planted_di
     (work / "sherpa" / "ingest" / "analyzers" / "java_planted.py").write_text(
         _src(name="'java:planted'", extensions="frozenset({'.javaplanted'})"), encoding="utf-8")
     result = subprocess.run(
-        [sys.executable, str(work / "scripts" / "verify_extension.py")],
+        [sys.executable, str(work / "scripts" / "dev/verify_extension.py")],
         cwd=work, capture_output=True, text=True, timeout=60)
     assert result.returncode != 0
     assert "NG:" in result.stdout
@@ -644,7 +644,7 @@ def test_verify_extension_reports_ng_for_a_broken_plugin_module_and_for_bad_regi
     shutil.copytree(repo_root / "sherpa", work / "sherpa", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(repo_root / "scripts", work / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
     (work / "sherpa" / "ingest" / "analyzers" / "myfw_broken.py").write_text("FW_PLUGINS = [\n", encoding="utf-8")
-    r = subprocess.run([sys.executable, str(work / "scripts" / "verify_extension.py")], cwd=work,
+    r = subprocess.run([sys.executable, str(work / "scripts" / "dev/verify_extension.py")], cwd=work,
                        capture_output=True, text=True, timeout=60)
     assert r.returncode != 0 and "NG:" in r.stdout and "Traceback" not in r.stdout
     bad = _plugin("p:bad")

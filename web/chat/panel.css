@@ -56,3 +56,8 @@
   display:none !important;
 }
 .validating #validation-notice a {float:right;color:inherit}
+#extension-panel:not([hidden]) {display:grid;gap:10px;padding:12px;border:1px solid var(--border);border-radius:10px;overflow-wrap:anywhere}
+#extension-panel label {display:grid;gap:5px;font-size:13px;font-weight:550}
+#extension-panel :is(input,select) {width:100%;min-width:0;box-sizing:border-box;padding:7px;font:inherit;background:var(--surface);color:inherit;border:1px solid var(--border);border-radius:6px}
+#extension-panel small {font-size:12px;line-height:1.5;color:var(--ink-2)}
+#extension-panel button {white-space:normal;overflow-wrap:anywhere}

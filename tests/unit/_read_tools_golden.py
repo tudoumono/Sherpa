@@ -1,6 +1,6 @@
 """読み取りの道具（`sherpa/parts/read/kb_tools/`）の出力を固定する補助（部品へ分ける・`run_tool` を割る前後で出力が変わらないことの網）。
 
-試験（test_read_tools_golden.py）と期待値の作り直し・比べ（scripts/read_tools_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_read_tools_golden.py）と期待値の作り直し・比べ（scripts/golden/read_tools_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - ケース（`_read_tools_golden_cases*`）: 一時の資料フォルダと派生領域に架空の資料を置き、道具（`run_tool`）とモジュールの関数を順に呼ぶ。
 - 差し替えるのは外部境界だけ: ES の HTTP（`urllib.request.urlopen`）・埋め込みの HTTP（`sherpa.llm` の opener）・Neo4j のドライバ

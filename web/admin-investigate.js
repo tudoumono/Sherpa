@@ -42,7 +42,7 @@ function bindSubmit(view,state,refresh,open){
     if(!question)return;
     if(record&&record.target!==d.target){status.textContent='送信先が変わりました。新しい調査を開始してください。';return;}
     const paid=info.checks.some(c=>ids.includes(c.id)&&c.may_charge);
-    if(!confirm(d.kind+' / '+d.host+' / '+d.model+' に質問と履歴、調査に必要な記録を送信します。'+
+    if(!confirm(d.kind+' / '+d.host+' / '+d.model+' に質問と履歴、調査に必要な記録を送信します。経路の資料名は番号に置き換えます。質問・引用・回答本文に含まれる名前はそのまま送信される場合があります。'+
       (paid?'追加の確認でも通信と費用が発生する場合があります。':'')+'続けますか？'))return;
     state.opening++;state.busy=true;root.querySelector('textarea').setAttribute('aria-busy','true');send.disabled=true;input.disabled=true;status.textContent='調査中…';
     try{

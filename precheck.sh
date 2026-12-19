@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sherpa の導入前の事前確認（読み取り専用）。この環境に足りないものを一覧で見せる。
+# Slouch の導入前の事前確認（読み取り専用）。この環境に足りないものを一覧で見せる。
 #
 #   展開の前に単独で: bash sherpa-<版>-precheck-<コミット>.sh
 #   展開したあと    : cd Sherpa && ./precheck.sh
@@ -576,10 +576,10 @@ if [ "${IS_LINUX}" = 1 ]; then
       r_ok "Codex のサンドボックス（ユーザー名前空間）が使えます。"
     elif [ "${USERNS_VALUE}" = 1 ]; then
       r_warn "このままでは Codex のサンドボックスを起動できません（AppArmor がユーザー名前空間を制限しています）。" \
-        "展開したあと、sudo bash scripts/setup-codex-sandbox.sh apply で直せます。"
+        "展開したあと、sudo bash scripts/install/setup-codex-sandbox.sh apply で直せます。"
     else
       r_warn "ユーザー名前空間を作れません。原因は AppArmor の制限以外かもしれません。" \
-        "展開したあと、scripts/setup-codex-sandbox.sh check で詳しく確かめられます。"
+        "展開したあと、scripts/install/setup-codex-sandbox.sh check で詳しく確かめられます。"
     fi
   else
     r_info "Codex のサンドボックス: unshare が無いため確かめられませんでした"

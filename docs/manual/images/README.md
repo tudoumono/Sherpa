@@ -9,14 +9,14 @@ make screenshots ARGS="--only chat"   # 名前に chat を含むものだけ
 make screenshots ARGS="--list"        # シーン一覧（画像名→再現方法）
 ```
 
-しくみ: `scripts/capture_screenshots.py` が、e2e テストと同じ土台
+しくみ: `scripts/dev/capture_screenshots.py` が、e2e テストと同じ土台
 （`tests/e2e/mock_api.py` の決定的モック API ＋ `web/` の静的配信）を再利用して、
 Playwright（chromium・headless）で各画面を再現し、要素またはビューポートを撮ります。
 専用ポート（既定 8901・dev の 8000 と衝突しない）で動くので、開発中の起動と干渉しません。
 
 ## シーンの増やし方（登録簿に 1 エントリ足すだけ）
 
-`scripts/capture_screenshots.py` の `SCENES`（シーン登録簿）に `Scene(...)` を 1 つ足します。
+`scripts/dev/capture_screenshots.py` の `SCENES`（シーン登録簿）に `Scene(...)` を 1 つ足します。
 
 ```python
 Scene("21-新しい図", "ingest.html",       # 画像名（.png なし）／対象ページ
@@ -38,18 +38,18 @@ Scene("21-新しい図", "ingest.html",       # 画像名（.png なし）／対
 ### 10. 使い方：チャットで調べる
 - `10-chat-overview.png` — チャット全体（左=履歴／中央=回答／右=思考の流れ）
 - `10-chat-impact-card.png` — 影響分析の答えカード（件数＋対象一覧・経路つき）
-- `10-chat-sources.png` — 回答末尾の**出典フッター**（📄=原本DL）
+- `10-chat-sources.png` — 回答末尾の**出典一覧**
 - `10-chat-troubleshoot.png` — トラブルシュートの**原因候補カード**（確度順・経路つき）
 - `10-chat-thinking.png` — 右ペインの「思考の流れ」（検索→精読→グラフ近傍）
 - `10-chat-clarify.png` — 曖昧時の**確認カード**（選択肢で絞り込む）
 
-### 11. 使い方：範囲とAIの切り替え
-- `11-knowledge-toggle.png` — 「社内資料」トグル（既定オン）
-- `11-scope-brain.png` — **範囲**（フォルダ）と**頭脳**（AI）の選択
-- `11-settings.png` — 設定画面（AI 接続：頭脳の選択・キー・接続先）
+### 11. 使い方：範囲と調べ方の切り替え
+- `11-knowledge-toggle.png` — 「次の質問の設定」の調べ方と共有資料・個人資料の設定
+- `11-scope-brain.png` — 共有資料の範囲の選択（全体・フォルダ）
+- `11-settings.png` — 調べ方を「じっくり」に切り替えて「使用するモデル」を開いた状態
 
 ### 20. 管理：資料の取り込み
-- `20-ingest-new.png` — 「資料フォルダ」画面（フォルダ登録→取り込み）
+- `20-ingest-new.png` — 「資料フォルダ」画面の登録中のフォルダ
 - `20-ingest-status.png` — 「取り込み状況」画面（状態・フォルダツリー・原本DL）
 
 ### 21. 管理：全文検索

@@ -264,7 +264,7 @@ def test_run_dir_shell_and_python_agree_on_relative_path(tmp_path):
     env.update({"RUN_DIR": "data/run-x", "SHERPA_ENV_FILE": str(tmp_path / "none.env"),
                 "SHERPA_LOG_DIR": "/elsewhere"})
     sh = subprocess.run(
-        ["bash", "-c", f'cd "{tmp_path}"; . "{root}/scripts/run-common.sh"; printf "%s" "$APP_LOG"; sherpa_warn_legacy_log_dir'],
+        ["bash", "-c", f'cd "{tmp_path}"; . "{root}/scripts/lib/run-common.sh"; printf "%s" "$APP_LOG"; sherpa_warn_legacy_log_dir'],
         env=env, capture_output=True, text=True, timeout=60)
     py = subprocess.run(["python3", "-c", "from sherpa import log_setup; print(log_setup.run_dir())"],
                         cwd=root, env=env, capture_output=True, text=True, timeout=60)

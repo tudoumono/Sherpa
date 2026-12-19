@@ -4,7 +4,7 @@ name: release
 #   例:  git tag v0.1.0 && git push origin v0.1.0
 #
 # push/PR ごとの CI は ci.yml（make gate-ci＝ruff＋単体＋契約・Postgres service）。結合・ブラウザ結合は
-# ローカルの make gate-merge／gate-release（scripts/gate-lane.sh 等の実ストア込み）が担う。
+# ローカルの make gate-merge／gate-release（scripts/ci/gate-lane.sh 等の実ストア込み）が担う。
 on:
   push:
     tags:

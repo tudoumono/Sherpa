@@ -43,7 +43,7 @@ def _clamped_setting_int(raw, lo: int, hi: int) -> int | None:
 
 
 def effective_tool_result_max_bytes(system_settings: dict | None = None) -> int:
-    """ツール結果 1 件あたりのバイト予算の実効値（system_settings > コード既定）。`system_settings` 省略時は `store.get_system_settings()` を呼び、読めない/未設定はコード既定 `TOOL_RESULT_MAX_BYTES` へ倒す（fail-safe）。AI の文脈窓は Sherpa が制限しない（モデル・接続先では変えない）。
+    """ツール結果 1 件あたりのバイト予算の実効値（system_settings > コード既定）。`system_settings` 省略時は `store.get_system_settings()` を呼び、読めない/未設定はコード既定 `TOOL_RESULT_MAX_BYTES` へ倒す（fail-safe）。AI の文脈窓は Slouch が制限しない（モデル・接続先では変えない）。
     """
     sysset = system_settings
     if sysset is None:
@@ -392,7 +392,7 @@ _DESC_PERSONAL_READ = ("利用者本人の個人ファイルを 1 つ読む（�
                        "Excel は sheet を省くとシート一覧、sheet（と range・max_rows・max_cols）でセル範囲（xlsx_range と同じ形）。"
                        "Word は start・count で段落（docx_paragraphs と同じ形）、PowerPoint は pages でスライド（pptx_slides と同じ形）、"
                        "PDF は pages（と text_offset）でページ（pdf_pages と同じ形）。切り詰めの印と続きの読み方はそれぞれの道具と同じ。"
-                       "回答で個人ファイルに触れるときは名前で示す（『参照した資料:』には書かない・Sherpa が個人ファイルの欄に出す）。")
+                       "回答で個人ファイルに触れるときは名前で示す（『参照した資料:』には書かない・Slouch が個人ファイルの欄に出す）。")
 _PARAMS_PERSONAL_READ = {"type": "object", "properties": {
     "id": {"type": "string", "description": "個人ファイルの id（personal: で始まる）"},
     "start_line": {"type": "integer", "description": "テキストの読み始める行（既定1）"},

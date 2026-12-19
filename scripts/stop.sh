@@ -15,8 +15,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-# shellcheck source=scripts/run-common.sh
-. "$ROOT/scripts/run-common.sh"
+# shellcheck source=scripts/lib/run-common.sh
+. "$ROOT/scripts/lib/run-common.sh"
 # shellcheck source=scripts/lib/install_state.sh
 . "$ROOT/scripts/lib/install_state.sh"
 

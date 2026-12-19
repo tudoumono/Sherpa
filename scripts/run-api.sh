@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Single entrypoint for running the Sherpa FastAPI app.
+# Single entrypoint for running the Slouch FastAPI app.
 #
 # Usage:
 #   ./scripts/run-api.sh dev    # development: fixtures enabled
@@ -53,12 +53,12 @@ for _a in "$@"; do
   esac
 done
 
-# .env を取り込む。読み方は scripts/run-common.sh に一本化（呼び出し側の明示指定 ＞ .env ＞ 既定）。
+# .env を取り込む。読み方は scripts/lib/run-common.sh に一本化（呼び出し側の明示指定 ＞ .env ＞ 既定）。
 # 以前は SHERPA_HOST/SHERPA_PORT の 2 変数だけを退避して .env の上書きから守っていたが、他の変数は
 # .env が明示指定に勝つ状態だった。sherpa_source_dotenv は「呼び出し前から環境にあった変数は上書きしない」
 # を全変数に適用する（例: `LAN=1 ./scripts/start.sh` の SHERPA_HOST=0.0.0.0 は .env の 127.0.0.1 に負けない）。
-# shellcheck source=scripts/run-common.sh
-. "$ROOT/scripts/run-common.sh"
+# shellcheck source=scripts/lib/run-common.sh
+. "$ROOT/scripts/lib/run-common.sh"
 # 復元が途中で止まっている箱では起動を断る（systemd もこのスクリプトを実行する）。
 # shellcheck source=scripts/lib/restore_state.sh
 . "$ROOT/scripts/lib/restore_state.sh"

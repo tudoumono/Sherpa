@@ -35,7 +35,7 @@ node_modules/
 dist/
 build/
 coverage/
-# 固定版 Codex CLI の導入先（scripts/codex_install.sh が生成・展開先ごとに異なるので追跡しない）
+# 固定版 Codex CLI の導入先（scripts/install/codex_install.sh が生成・展開先ごとに異なるので追跡しない）
 tools/codex/
 # Chromium の置き場（閉域キットの導入が展開する・PDF/PPTX の書き出し用）
 tools/ms-playwright/

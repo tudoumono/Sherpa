@@ -1,4 +1,4 @@
-"""起動時ログローテーション（`sherpa_rotate_log`・scripts/run-common.sh）の受け入れテスト。"""
+"""起動時ログローテーション（`sherpa_rotate_log`・scripts/lib/run-common.sh）の受け入れテスト。"""
 from __future__ import annotations
 
 import re
@@ -12,7 +12,7 @@ from _fake_bin import write_fake
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
-COMMON = ROOT / "scripts" / "run-common.sh"
+COMMON = ROOT / "scripts" / "lib/run-common.sh"
 
 
 def _run_rotate(log: Path, *, keep: str | None = None, extra_bin: Path | None = None) -> subprocess.CompletedProcess:

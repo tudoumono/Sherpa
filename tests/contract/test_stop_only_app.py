@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def _app(tmp_path: Path) -> tuple[Path, dict]:
     root = tmp_path / "app"
-    for rel in ("scripts/stop.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh"):
+    for rel in ("scripts/stop.sh", "scripts/lib/run-common.sh", "scripts/lib/install_state.sh"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, root / rel)
     (root / ".env").write_text("", encoding="utf-8")

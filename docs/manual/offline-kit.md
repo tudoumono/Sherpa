@@ -62,7 +62,7 @@ apt 系の資材（python3 系・Docker Engine・フォント・Chromium のシ�
 **素の対象OSコンテナ内**（既定 `ubuntu:24.04`・`APT_BASE_IMAGE` で変更可）で収集します。これにより、まっさらな
 閉域ホストでも依存パッケージ込みで完全に導入できます（収集には収集マシン自身の Docker が必要・sudo 不要）。
 
-1. **オンライン側**でこのリポジトリを clone し、`./scripts/make_offline_kit.sh --fetch` で資材一式
+1. **オンライン側**でこのリポジトリを clone し、`./scripts/offline/make_offline_kit.sh --fetch` で資材一式
    （`dist/offline-kit/`）を作り、`make package-full` でアプリと資材を **1 つの圧縮ファイル**
    （`dist/sherpa-<版>-full-<コミット>.tar.gz`＋`.sha256`）にする。
 2. 組織の規定に従って、**圧縮ファイルと `.sha256`** を閉域環境へ**搬入**する（USB 等の可搬媒体、または承認された
@@ -75,7 +75,7 @@ apt 系の資材（python3 系・Docker Engine・フォント・Chromium のシ�
 
 ## 資材一覧
 
-`scripts/make_offline_kit.sh` が集める資材と、集め方の対応です。
+`scripts/offline/make_offline_kit.sh` が集める資材と、集め方の対応です。
 
 | 資材 | 集め方 | 出力先 |
 |------|--------|--------|
@@ -98,8 +98,8 @@ apt 系の資材（python3 系・Docker Engine・フォント・Chromium のシ�
 | OCR の Python 依存（wheel一式） | `pip download -r requirements-ocr.txt`（コアとは**別**＝numpy の要求が両立しない） | `dist/offline-kit/ocr/wheels/`（+`SHA256SUMS`） |
 | **土台の閉包 .deb**（libc6/perl-base/zlib1g 等・収集コンテナに導入済みの全パッケージ） | 素の対象OSコンテナで `apt-get install --download-only --reinstall $(dpkg-query -W …)`（`--skip-base` で除外可）。収集イメージの土台は再ビルドで更新済みのことがあり、閉域ホスト（リリース版）より新しい＝依存が土台で満たされる前提が崩れるため同梱する | `dist/offline-kit/base/debs/` |
 | **repo 索引＋BASELINE**（`Packages`/`Packages.gz`/`Release`・`BASELINE`・各グループの `debs/PACKAGES`） | 素のコンテナで `apt-utils` を入れ `apt-ftparchive packages/release`。BASELINE は収集元の OS/版/arch/収集日/イメージ digest | `dist/offline-kit/` 直下 |
-| OCR モデル（small・medium=PP-OCRv6 と mobile=PP-OCRv5 の det/rec・Apache-2.0） | `scripts/fetch_ocr_models.sh` で取得し `docker/ocr-models.lock.json` と照合（約190MB） | `dist/offline-kit/ocr/models/` |
-| **Codex CLI**（Apache-2.0・固定版の package 一式＝本体＋bwrap・rg 等） | GitHub の公式リリースから固定版（`scripts/codex-version.env`）を取得し sha256 を照合（既定 Linux x86_64・`CODEX_PIN_KIT_PLATFORM` で変更・`--skip-codex` で除外） | `dist/offline-kit/codex/`（導入先 `tools/codex/`・実行ファイルは `bin/codex`） |
+| OCR モデル（small・medium=PP-OCRv6 と mobile=PP-OCRv5 の det/rec・Apache-2.0） | `scripts/ocr/fetch_ocr_models.sh` で取得し `docker/ocr-models.lock.json` と照合（約190MB） | `dist/offline-kit/ocr/models/` |
+| **Codex CLI**（Apache-2.0・固定版の package 一式＝本体＋bwrap・rg 等） | GitHub の公式リリースから固定版（`scripts/install/codex-version.env`）を取得し sha256 を照合（既定 Linux x86_64・`CODEX_PIN_KIT_PLATFORM` で変更・`--skip-codex` で除外） | `dist/offline-kit/codex/`（導入先 `tools/codex/`・実行ファイルは `bin/codex`） |
 
 ### なぜ apt 系の資材を「素のコンテナ内」で収集するか
 
@@ -111,7 +111,7 @@ install` が失敗することがあります。
 これを避けるため、python3 系・Docker Engine・フォント（Noto Sans CJK JP）・Chromium のシステム依存・
 LibreOffice・**土台の閉包**（次項）はすべて `docker run --rm <APT_BASE_IMAGE> ...` で起動した
 **素の対象OSコンテナ内**で `apt-get update && apt-get install --download-only` を実行し、依存関係も
-含めた完全な .deb 一式を集めます。ベースイメージは `scripts/make_offline_kit.sh` 冒頭の
+含めた完全な .deb 一式を集めます。ベースイメージは `scripts/offline/make_offline_kit.sh` 冒頭の
 `APT_BASE_IMAGE`（既定 `ubuntu:24.04`）で指定し、**閉域側ホストの OS バージョンと合わせてください**
 （パッケージ名・依存関係が Ubuntu バージョンで変わりうるため）。この方式には収集マシン自身の Docker が
 必要ですが、sudo は不要です（コンテナ内は root で実行）。
@@ -141,7 +141,7 @@ PostgreSQL / Neo4j は素の公式イメージのままで日本語（UTF-8）�
 メジャー.マイナー版（例 3.12）や OS/アーキテクチャで異なると、`pip install --no-index` 時に
 一致する wheel が見つからずに失敗することがあります。**オンライン側の収集マシンと閉域側の実行マシンは、
 同じ OS 系統・同じ Python バージョンにそろえてください**（WSL/Ubuntu 同士など）。
-`scripts/make_offline_kit.sh --fetch` は収集時の `python3 --version` を
+`scripts/offline/make_offline_kit.sh --fetch` は収集時の `python3 --version` を
 `dist/offline-kit/wheels/COLLECTED-WITH-PYTHON-VERSION.txt` に記録するので、閉域側で突き合わせて確認できます。
 
 `requirements-dev.txt`（テスト・lint 用）はここでは集めません。配布物はテスト資産を含みません
@@ -185,13 +185,13 @@ Noto Sans CJK JP（`apt-get install --download-only` で .deb 一式）と HackG
 git clone <このリポジトリ> Sherpa && cd Sherpa
 
 # 1) 計画だけ確認（既定は実行しない・何が起きるか事前に見る）
-./scripts/make_offline_kit.sh
+./scripts/offline/make_offline_kit.sh
 
 # 2) 実際に収集する（アプリ本体・Python依存・Dockerイメージ・フォント・Node/marp・Chromium・LibreOffice）
-./scripts/make_offline_kit.sh --fetch
+./scripts/offline/make_offline_kit.sh --fetch
 
 # 3) ローカルLLM（Ollama）も同梱する場合（モデルは数GB〜数十GB・任意）
-./scripts/make_offline_kit.sh --fetch --with-ollama gpt-oss:20b
+./scripts/offline/make_offline_kit.sh --fetch --with-ollama gpt-oss:20b
 
 # 4) 搬入前の出荷ゲート（docker 必須・必ず通す。2026-08-18・閉域実機報告③）
 make verify-kit
@@ -216,7 +216,7 @@ Docker が使えない収集マシンの場合は `--skip-docker` を付けて D
 `make package-app` はアプリだけの圧縮ファイルを作りますが、指紋を資材から求めるため `dist/offline-kit/` が必要です。
 **搬入するのは圧縮ファイルと `.sha256` だけ**です（チェックアウト全体を移送する必要はありません）。
 
-**搬入前に `make verify-kit` を必ず通してください**（`scripts/verify_offline_kit_apt.sh`）。docker で
+**搬入前に `make verify-kit` を必ず通してください**（`scripts/offline/verify_offline_kit_apt.sh`）。docker で
 「搬入先に近いホスト」（インストール直後の Ubuntu Server 24.04 GA 相当）を用意し、`--network none` で
 実際にキットを apt 導入してみて、削除提案・カーネル消失・導入失敗が無いことを確かめる出荷ゲートです。
 土台の閉包に穴があると閉域側で初めて「削除提案で fail-close」に気づくことになり、往復のコストが大きい
@@ -264,7 +264,7 @@ Docker が使えない収集マシンの場合は `--skip-docker` を付けて D
    ```
 
    `./install.sh` は共通の入口で、`make` が無くても動きます。最初にパッケージのメタデータ（`PACKAGE-INFO`）で
-   フル／アプリだけを読み、Linux のフルのときだけ `scripts/install_offline_kit.sh`（同梱の資材でオフライン導入）を
+   フル／アプリだけを読み、Linux のフルのときだけ `scripts/offline/install_offline_kit.sh`（同梱の資材でオフライン導入）を
    呼びます（macOS はオフラインの資材を使わず、`./install.sh` がオンラインで準備します）。最後の「最終検証」が
    OK（Ollama は対象外）なら完了です。終わったら一度ログインし直してください（docker グループの権限は、
    ログインし直すまで効きません）。
@@ -317,7 +317,7 @@ Docker が使えない収集マシンの場合は `--skip-docker` を付けて D
    cd <作業フォルダ>/Sherpa
    docker ps                                  # エラーにならないこと
    sysctl vm.max_map_count                    # 262144 以上なら何もしない（Linux のみ）
-   sudo bash scripts/setup-codex-sandbox.sh   # 「このままでは…起動できない」と出たら apply で直す（Linux のみ）
+   sudo bash scripts/install/setup-codex-sandbox.sh   # 「このままでは…起動できない」と出たら apply で直す（Linux のみ）
    make check-ports && make start
    ```
 
@@ -330,8 +330,8 @@ Docker が使えない収集マシンの場合は `--skip-docker` を付けて D
    できない）、導入時に確認してください。
 
    ```bash
-   sudo bash scripts/setup-codex-sandbox.sh          # 確認のみ（既定 check・何も変更しません）
-   sudo bash scripts/setup-codex-sandbox.sh apply    # 制限が原因なら緩和します（OS の設定を変更）
+   sudo bash scripts/install/setup-codex-sandbox.sh          # 確認のみ（既定 check・何も変更しません）
+   sudo bash scripts/install/setup-codex-sandbox.sh apply    # 制限が原因なら緩和します（OS の設定を変更）
    ```
 
    `apply` のあと、`make doctor` の「Codex のサンドボックス」項目が OK になることを確かめてください。
@@ -422,7 +422,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install --no-index --find-links dist/offline-kit/wheels \
   -r requirements.txt -c constraints.txt
 
-# 6) Node.js（tools/node/ へ展開。PATH は scripts/run-common.sh が自動で通すため手動設定は不要）
+# 6) Node.js（tools/node/ へ展開。PATH は scripts/lib/run-common.sh が自動で通すため手動設定は不要）
 mkdir -p tools/node
 tar -xJf dist/offline-kit/node/node-v*.tar.xz -C tools/node --strip-components=1
 
@@ -430,7 +430,7 @@ tar -xJf dist/offline-kit/node/node-v*.tar.xz -C tools/node --strip-components=1
 mkdir -p tools/marp
 tar -xzf dist/offline-kit/marp/tools-marp-node_modules.tar.gz -C tools/marp
 
-# 8) Playwright Chromium（本体を Sherpa の tools/ms-playwright/ へ展開・_detect_chrome_path が自動検出。
+# 8) Playwright Chromium（本体を Slouch の tools/ms-playwright/ へ展開・_detect_chrome_path が自動検出。
 #    ホームの外に置くのは、systemd の unit の利用者（ホームを見せない）からも読めるようにするため。
 #    システム依存 .deb も必ず導入する＝無いと Chromium が起動せず PDF/PPTX 出力が失敗する）
 mkdir -p tools/ms-playwright
@@ -514,7 +514,7 @@ sudo sysctl --system
 # 以下は Sherpa/（パッケージを展開したフォルダ）の直下で実行
 # ※ Docker Engine をこの手順で入れた直後は docker グループが未反映＝再ログイン（または
 #   newgrp docker）してから実行する。再ログイン前に進める場合は sudo docker compose ... を使う。
-sudo ./scripts/setup-runtime-users.sh
+sudo ./scripts/install/setup-runtime-users.sh
 SHERPA_ENV_FILE=/etc/sherpa/sherpa.env ./scripts/check-production.sh
 # 起動は make start（ストア起動＝docker compose up -d・アプリ起動・ポート検査を一括で行います）。
 # 社内 LAN への公開（SHERPA_LAN=1＝0.0.0.0 待受）が**既定**です——閉域網で他端末から
@@ -600,11 +600,11 @@ Codex はキー有無に関係なく Codex CLI を実際に起動するため、
 
 ## 実行しない・省略した重い手順（このマニュアル整備時点）
 
-このページと `scripts/make_offline_kit.sh` の整備にあたっては、回線・容量を使う以下は**実行していません**。
+このページと `scripts/offline/make_offline_kit.sh` の整備にあたっては、回線・容量を使う以下は**実行していません**。
 実際の配布キット作成時はオンライン環境で実行してください。
 
-- `./scripts/make_offline_kit.sh --fetch`（pip download・docker pull/build/save・python3系/Docker Engine/
+- `./scripts/offline/make_offline_kit.sh --fetch`（pip download・docker pull/build/save・python3系/Docker Engine/
   フォント/Node/Chromium(+システム依存)/LibreOffice の取得。素の対象OSコンテナでの apt 収集を含む）
-- `./scripts/make_offline_kit.sh --fetch --with-ollama <model>`（Ollama モデル pull）
-- 閉域側での `docker load` / `pip install --no-index` / `./scripts/install_offline_kit.sh`
+- `./scripts/offline/make_offline_kit.sh --fetch --with-ollama <model>`（Ollama モデル pull）
+- 閉域側での `docker load` / `pip install --no-index` / `./scripts/offline/install_offline_kit.sh`
   （Docker Engine 導入・sudo 前払い・最終検証を含む）の実機検証

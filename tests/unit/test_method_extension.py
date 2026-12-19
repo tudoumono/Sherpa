@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 from pydantic import ValidationError
 
-from scripts import gen_answer_kinds_web
+from scripts.dev import gen_answer_kinds_web
 from sherpa import answer_kinds as kinds, chat_router
 from sherpa.routers.chat import ChatReq
 

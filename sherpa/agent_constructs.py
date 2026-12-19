@@ -34,7 +34,7 @@ CODEX_MODEL_PROVIDERS = frozenset({"openai", "ollama"})
 DEFAULT_AGENT = "codex"
 
 
-# `.env.example` のプレースホルダ値。無編集コピーを「キーあり」と誤認させない（`scripts/run-common.sh` の判定と揃える）。
+# `.env.example` のプレースホルダ値。無編集コピーを「キーあり」と誤認させない（`scripts/lib/run-common.sh` の判定と揃える）。
 _PLACEHOLDER_API_KEY_VALUES = frozenset({"sk-REPLACE_ME", "REPLACE_ME"})
 
 

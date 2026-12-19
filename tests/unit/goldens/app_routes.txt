@@ -9,6 +9,10 @@ APIRoute [GET] /ext/v1/codex/jobs/{job_id}/result ext_codex_job_result
 APIRoute [POST] /ext/v1/codex/jobs/{job_id}/cancel ext_codex_job_cancel
 APIRoute [GET] /ext/v1/capabilities ext_capabilities
 APIRoute [GET] /ext/v1/doc ext_doc
+APIRoute [GET] /ext/v1/methods ext_methods
+APIRoute [GET] /ext/v1/folders ext_folders
+APIRoute [POST] /ext/v1/changes ext_changes
+APIRoute [POST] /ext/v1/doc/status ext_doc_status
 APIRoute [GET] /ext/v1/keys/openapi.json session_schema
 APIRoute [GET] /ext/v1/keys/docs session_docs
 APIRoute [GET] /ext/v1/openapi.json ext_openapi
@@ -57,6 +61,7 @@ APIRoute [GET] /workspace/files workspace_file_list
 APIRoute [DELETE] /workspace/files/{file_id} workspace_file_delete
 APIRoute [GET] /workspace/files/{file_id}/download workspace_file_download
 APIRoute [GET] /scopes scopes
+APIRoute [GET] /chat/extensions chat_extension_options
 APIRoute [GET] /chat/methods chat_method_options
 APIRoute [GET] /chat/tools-availability chat_tools_availability
 APIRoute [POST] /chat/turns chat_turns_start
@@ -141,6 +146,10 @@ openapi /ext/v1/codex/jobs/{job_id}/result
 openapi /ext/v1/codex/jobs/{job_id}/cancel
 openapi /ext/v1/capabilities
 openapi /ext/v1/doc
+openapi /ext/v1/methods
+openapi /ext/v1/folders
+openapi /ext/v1/changes
+openapi /ext/v1/doc/status
 openapi /auth/login
 openapi /auth/me
 openapi /auth/logout
@@ -178,6 +187,7 @@ openapi /workspace/files
 openapi /workspace/files/{file_id}
 openapi /workspace/files/{file_id}/download
 openapi /scopes
+openapi /chat/extensions
 openapi /chat/methods
 openapi /chat/tools-availability
 openapi /chat/turns

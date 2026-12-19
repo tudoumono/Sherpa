@@ -28,8 +28,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 # .env の読み方は run-common.sh に一本化（明示指定 ＞ .env ＞ 既定・SHERPA_ENV_FILE 対応）。
-# shellcheck source=scripts/run-common.sh
-. "$ROOT/scripts/run-common.sh"
+# shellcheck source=scripts/lib/run-common.sh
+. "$ROOT/scripts/lib/run-common.sh"
 # shellcheck source=scripts/lib/restore_space.sh
 . "$ROOT/scripts/lib/restore_space.sh"
 sherpa_env_default SHERPA_BACKUP_DIR SHERPA_COMPOSE_PROJECT COMPOSE_PROJECT_NAME

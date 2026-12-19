@@ -1,6 +1,25 @@
 'use strict';
 
 const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
+  function operations(a) {
+    const rows = [];
+    for (const [addr, conn] of Object.entries(a.connections)) {
+      for (const m of conn.models) {
+        if (!m.chat || !m.label || !['admin', 'all'].includes(m.audience)) continue;
+        const current = a.ops_model?.[0] === addr && a.ops_model[1] === m.name;
+        const where = addr === 'cloud' ? a.cloud_endpoint.base_url : addr;
+        rows.push(`<form class="ai-row" data-action="ops" data-addr="${esc(addr)}" data-model="${esc(m.name)}">
+          <strong>${esc(m.name)}</strong><span>${esc(conn.name)} ・ ${esc(where)}</span>
+          ${current && a.ops_active ? '<b>専用に指定中</b>' : submit(current ? '再確認して指定' : '専用に指定')}<output></output></form>`);
+      }
+    }
+    const current = a.ops_active ? esc(a.ops_active.host + ' / ' + a.ops_active.model) : '利用不可。接続先・許可設定を確認してください。';
+    return panel('運用アシスタント', '<p>回答と調査記録を送るAIを個別に指定できます。通常チャットと埋め込みには影響しません。</p>' +
+      '<p>現在の送信先（' + (a.ops_model ? '専用' : 'システム既定') + '）　' + current + '</p>' +
+      (rows.join('') || '<p>モデル登録でチャット用のAIを全員または管理者に公開してください。</p>') +
+      (a.ops_model ? '<form data-action="ops_reset">' + submit('専用指定を解除してシステム既定に戻す') + '<output></output></form>' : ''));
+  }
+
   function choices(s, a) {
     const rows = [];
     for (const [addr, c] of Object.entries(a.connections)) {
@@ -13,7 +32,7 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
           <button name="check">動作確認</button><output></output></form>`);
       }
     }
-    return panel('調べ方とAIの割り当て', '<div data-methods></div>') + panel('埋め込み',
+    return panel('調べ方とAIの割り当て', '<div data-methods></div><div data-templates></div>') + operations(a) + panel('埋め込み',
       '<p>クラウドの埋め込みは自動選択です。中央キーがないときは Ollama を使用します。キーを追加した後も同じ Ollama を使う場合は、先に固定してください。</p>' +
       (rows.join('') || '<p>モデル登録で用途を指定してください。</p>'));
   }
@@ -83,6 +102,10 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
     assigned.forEach((x,i) => {
       if (items[i] === x) return;
       const m = next[x.addr].models.find(model => model.name === x.name);
+      if (m.external) {
+        changes.push('「' + m.label + '」の外部利用を解除します。必要ならモデル登録で再許可してください。');
+        m.external = false;
+      }
       m.label = items[i].label;
       m.description = items[i].description;
       changes.push(m.label + '　' + target(items[i]) + ' → ' + target(x));
@@ -94,14 +117,73 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
     return [x.addr, x.name];
   }
 
+  function templates(view, a) {
+    const root = view.querySelector('[data-templates]');
+    const pending = a.templates || [];
+    const choices = Object.entries(a.connections).flatMap(([addr, c]) => c.models
+      .filter(m => m.chat && !m.audience && !m.label && !m.description && (addr !== 'cloud' || a.cloud_endpoint?.assignable))
+      .map(m => ({addr, name:m.name, target:c.name + '（' + (addr === 'cloud' ? a.cloud_endpoint.base_url : addr) + '） / ' + m.name})));
+    const rows = pending.map((m, i) => `<div class="ai-row">
+      <div><strong>${esc(m.label)}</strong><br><small>${esc(m.description)}</small></div>
+      <span>未割り当て</span>
+      <button data-assign="${i}" aria-label="${esc(m.label)} のAIを割り当て" ${choices.length ? '' : 'disabled'}>AIを割り当て</button>
+      <button data-edit="${i}" aria-label="${esc(m.label)} を編集">編集</button>
+      <form data-action="template" data-remove="${i}"><button aria-label="${esc(m.label)} を削除">削除</button><output></output></form>
+      </div>`).join('');
+    root.innerHTML = (rows ? '<p>未割り当ての調べ方は利用者に表示されません。</p>' + rows : '') +
+      (rows && !choices.length ? '<p><a href="#profiles">モデル登録</a>で、チャット用のAIを表示名・説明・公開範囲が未設定の状態で登録してください。</p>' : '') +
+      '<button type="button" data-add>調べ方を追加</button>';
+    root.onclick = e => {
+      const { assign, edit, add } = e.target.dataset;
+      if (assign == null && edit == null && add == null) return;
+      const i = Number(assign ?? edit ?? pending.length);
+      templateDialog(root, pending[i], i, assign != null, choices, a.suggest_standard === true);
+    };
+  }
+
+  function templateDialog(root, m, i, assign, choices, suggest) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'ai-swap';
+    const fields = assign ?
+      `<h3>「${esc(m.label)}」に使うAIを選択</h3><p>${esc(m.description)}</p>
+       <label>割り当てるAI<select name="choice" required><option value="">選択してください</option>
+       ${choices.map((x,j) => option(j, x.target)).join('')}</select></label>
+       <label class="ai-check"><input type="checkbox" name="primary" ${suggest && m.label === '標準' ? 'checked' : ''}>既定にする</label>
+       <p>割り当てると、この調べ方を全員に公開します。</p>` :
+      `<h3>調べ方を${m ? '編集' : '追加'}</h3>
+       <label>表示名<input name="label" required maxlength="40" value="${esc(m?.label)}"></label>
+       <label>利用者向けの説明<textarea name="description" maxlength="240">${esc(m?.description)}</textarea></label>
+       <p>保存後にAIを割り当てるまで、利用者には表示されません。</p>`;
+    dialog.innerHTML = `<form data-action="template" data-index="${i}">${fields}
+      <div class="ai-bar"><button type="button">キャンセル</button>
+      ${submit(assign ? '割り当てて公開' : '保存')}</div><output></output></form>`;
+    root.append(dialog);
+    const form = dialog.querySelector('form');
+    if (assign) form.choices = choices;
+    form.oninput = e => {
+      e.stopPropagation();
+      form.dataset.unsaved = '1';
+      form.querySelector('output').textContent = '';
+    };
+    dialog.onclose = () => dialog.remove();
+    dialog.oncancel = e => {
+      if (form.inert || (form.dataset.unsaved && !confirm('入力中の内容を破棄しますか？'))) e.preventDefault();
+    };
+    dialog.querySelector('button').onclick = () => {
+      if (!form.dataset.unsaved || confirm('入力中の内容を破棄しますか？')) dialog.close();
+    };
+    dialog.showModal();
+  }
+
   function assignments(view, a) {
+    templates(view, a);
     const root = view.querySelector('[data-methods]');
     const items = Object.entries(a.connections).flatMap(([addr, c]) => c.models
       .filter(m => m.chat && m.audience === 'all' && m.label && (addr !== 'cloud' || a.cloud_endpoint?.assignable))
       .map(m => ({addr, name:m.name, label:m.label, description:m.description || ''})));
     const help = '<a href="#profiles">モデル登録</a>でチャットを許可し、公開範囲を「全員」にしてください。';
     if (!items.length) {
-      root.innerHTML = help;
+      root.innerHTML = a.templates?.length ? '' : help;
       return;
     }
     const destination = addr => addr === 'cloud' ? a.cloud_endpoint.base_url : addr;

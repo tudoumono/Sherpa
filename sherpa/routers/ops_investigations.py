@@ -17,6 +17,7 @@ from sherpa.store.audit import _audit_insert
 from sherpa.store.db import _KB_ID, _connect, _ensure
 from sherpa.store.usage_agg import turn_sql
 
+from . import ops_trace
 from .admin_answers import _JST, _SQL, _detail, period
 
 router = APIRouter(prefix="/admin/investigations")
@@ -79,7 +80,7 @@ def index(request: Request, response: Response, q: str = Query("", max_length=15
     except HTTPException as exc:
         target, problem = None, exc.detail
     return {"items": rows[:50], "more": len(rows)>50, "destination": target, "problem": problem,
-            "checks": [i for i in ops_checks.catalog() if not i["temporary_write"]]}
+            "checks": ops_checks.investigation_checks(ops_checks.catalog())}
 
 
 def _get(i):
@@ -95,6 +96,7 @@ def detail(investigation: int, request: Request, response: Response):
     actor = _admin(request)
     response.headers["Cache-Control"] = "no-store"
     row = _get(investigation)
+    ops_trace.decorate(row["turns"], actor)
     store.audit(actor, "admin.ops.view", "investigation", str(investigation))
     return row
 
@@ -282,7 +284,7 @@ def send(body: Turn, request: Request):
             raise HTTPException(409, "調査が更新されたか、送信先が変更されました。")
         history = prev["turns"] if prev else []
         allowed = history[-1].get("checks", []) if history else []
-        selected = [i for i in ops_checks.catalog() if i["id"] in body.checks and not i["temporary_write"]]
+        selected = [i for i in ops_checks.investigation_checks(ops_checks.catalog()) if i["id"] in body.checks]
         if len(selected)!=len(body.checks) or not set(body.checks)<=set(allowed):
             raise HTTPException(422,"提案された項目を選び直してください。")
         if any(i["may_charge"] for i in selected) and not body.confirm_charge:
@@ -302,7 +304,14 @@ def send(body: Turn, request: Request):
                                    "error": isinstance(data, dict) and "error" in data})
                 return data
 
-            answer, checks = ops_assistant.investigate(settings, body.target, question, history, ops_checks.catalog(), read, result)
+            route = None
+            key, expected = ops_trace.requested(question, history)
+            if key:
+                ref = {"source": "route", "id": key, "at": datetime.now(UTC).isoformat()}
+                route = ops_trace.observe(key, actor, ref, expected)
+                references.append(ref)
+            answer, checks = ops_assistant.investigate(
+                settings, body.target, question, history, ops_checks.catalog(), read, result, route=route)
         except HTTPException:
             if result is None:
                 raise

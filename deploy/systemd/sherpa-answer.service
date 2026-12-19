@@ -2,7 +2,7 @@
 # 止まっている間は、チャットの送信が受け付けられない（503）。同じ Sherpa フォルダ・同じ env ファイル・同じ利用者で動かし、
 # 版（VERSION とコミット）が sherpa-api と違うと、受付はこのワーカーを居ないものとして扱う（更新では sherpa-api と一緒に起動し直す）。
 [Unit]
-Description=Sherpa answer worker
+Description=Slouch answer worker
 Documentation=file:/opt/sherpa/Sherpa/README.md
 Wants=network-online.target
 After=network-online.target docker.service sherpa-mcp.service

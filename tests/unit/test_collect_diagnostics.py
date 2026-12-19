@@ -1,4 +1,4 @@
-"""`scripts/collect_diagnostics.py`（`make diag`・解析用ログ回収バンドル）の単体テスト。
+"""`scripts/checks/collect_diagnostics.py`（`make diag`・解析用ログ回収バンドル）の単体テスト。
 
 第一契約（機密を含めない）の実害を固定する。DB/ES/Neo4j には触れない（外部境界だけを差し替える）。
 ログ行の伏せ字は `_MASK_CASES` の表（入力・消えるべき語・残るべき語・先頭／末尾）で確かめ、
@@ -12,7 +12,7 @@ import tarfile
 
 import pytest
 
-import scripts.collect_diagnostics as cd
+import scripts.checks.collect_diagnostics as cd
 from scripts.doctor_parts import base, runner
 
 

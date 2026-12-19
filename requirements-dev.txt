@@ -1,4 +1,4 @@
-# Sherpa MVP — 開発/テスト依存（テスト実行者だけが入れる。利用者の scripts/start.sh は入れない）。
+# Slouch MVP — 開発/テスト依存（テスト実行者だけが入れる。利用者の scripts/start.sh は入れない）。
 # 再現ピン止めは constraints.txt（`pip install -r requirements-dev.txt -c constraints.txt`）。
 -r requirements.txt
 httpx                # FastAPI TestClient

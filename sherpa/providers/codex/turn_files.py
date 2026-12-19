@@ -81,7 +81,39 @@ def _collect_new_files(st, decision, run_dir, _before_ws_files, codex_created_fi
         _log.warning("marp_render: レンダ処理が例外で終了（fail-open）: %s", e)
 
 
-def register_created_files(st):
+def register_extension_output(ctx, st, decision, spec):
+    """拡張で指定したファイルは正常終了と検証の両方を満たす場合のみ登録する。"""
+    from ...extension_outputs import validated_file
+
+    if (not st.run_dir or not answer_kinds.kind(decision["lens"]).keeps_files or not st.answer
+            or st._turn_failed or st._stream_error or st._codex_stopped_early or st.attempt_returncode != 0
+            or st._wall_clock_state["hit"] or (ctx.stop_event is not None and ctx.stop_event.is_set())):
+        st._answer_notices.append(("created_files_failed", "処理が完了しなかったためファイルを登録していません。"))
+        return
+    try:
+        path, data = validated_file(st.run_dir, st._before_ws_files, spec, workspace_limits.max_bytes())
+    except (OSError, ValueError):
+        st._answer_notices.append(("created_files_failed",
+            f"{spec['format'].upper()} の成果物がないか、件数・形式・容量が不正なため保存していません。"))
+        return
+    if ctx.stop_event is not None and ctx.stop_event.is_set():
+        return
+    st.codex_created_files.append(str(path))
+    register_created_files(st, validated=data)
+
+
+def _save_validated(dst, data):
+    # 検査後に作業ファイルが差し替わっても、検査したバイト列だけを登録する。
+    stream = dst.open("xb")
+    try:
+        with stream:
+            stream.write(data)
+    except OSError:
+        dst.unlink(missing_ok=True)
+        raise
+
+
+def register_created_files(st, *, validated=None):
     """作成されたファイルを `files/` へ移して台帳に登録する（失敗は `st._created_files_failed` に印を残して続行）。"""
     uid, run_dir, ws_files = st.uid, st.run_dir, st.ws_files
     codex_created_files = st.codex_created_files
@@ -106,7 +138,7 @@ def register_created_files(st):
             for _fp in codex_created_files:
                 try:
                     _p = Path(_fp)
-                    if not _p.is_file():
+                    if validated is None and not _p.is_file():
                         continue
                     _stem, _suf = _p.stem, _p.suffix
                     # 同名回避の名前確定も lock 内で行う（並行 HTTP upload と衝突して live ファイルを move で上書きするのを防ぐ）。候補名ごとに lock を取り、「物理未存在かつ生きた台帳なし」を確認できた名前にだけ move+登録する。
@@ -118,9 +150,12 @@ def register_created_files(st):
                             if _dst.exists() or not _store.no_live_upload_for_path(uid, _rel):
                                 _i += 1
                                 continue  # この名前は埋まっている → 次 suffix へ
-                            _shutil.move(str(_p), str(_dst))
+                            if validated is not None:
+                                _save_validated(_dst, validated)
+                            else:
+                                _shutil.move(str(_p), str(_dst))
                             try:
-                                _data = _dst.read_bytes()
+                                _data = validated if validated is not None else _dst.read_bytes()
                                 _sha = hashlib.sha256(_data).hexdigest()
                                 _row = _store.record_workspace_file(
                                     uid, _rel, str(_dst), len(_data), _sha, expires_at=_expires, origin="ai")
@@ -128,7 +163,10 @@ def register_created_files(st):
                             except Exception:
                                 # move は成功したが台帳登録に失敗した場合は、files/ に台帳の無い孤児を残さないよう同じ lock 内で run_dir 側へ戻す（回収は run_dir 保持側の責務に一本化する）。
                                 try:
-                                    _shutil.move(str(_dst), str(_p))
+                                    if validated is not None:
+                                        _dst.unlink(missing_ok=True)
+                                    else:
+                                        _shutil.move(str(_dst), str(_p))
                                 except Exception as _move_back_err:
                                     # 差し戻し（2回目の move）にも失敗した場合は、黙って握り潰さず明示的に記録する。`OSError`/`shutil.Error` は絶対パスを本文に含むため、相対パスと型・errno だけ残す。
                                     st._created_files_failed = True

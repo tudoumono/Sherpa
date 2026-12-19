@@ -1,4 +1,4 @@
-"""`make ingest-status`（scripts/ingest_status.py）を実 DB で動かす。重い run があっても、1つの読み取りが時間切れでも、表示が壊れないこと。"""
+"""`make ingest-status`（scripts/lib/ingest_status.py）を実 DB で動かす。重い run があっても、1つの読み取りが時間切れでも、表示が壊れないこと。"""
 from __future__ import annotations
 
 import hashlib
@@ -28,7 +28,7 @@ def _init_or_skip():
 
 
 def _module():
-    spec = importlib.util.spec_from_file_location("ingest_status_real", ROOT / "scripts/ingest_status.py")
+    spec = importlib.util.spec_from_file_location("ingest_status_real", ROOT / "scripts/lib/ingest_status.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

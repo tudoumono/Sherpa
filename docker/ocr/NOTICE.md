@@ -1,4 +1,4 @@
-# Sherpa optional OCR worker notices
+# Slouch optional OCR worker notices
 
 This image is optional and is not part of the FastAPI/core Markdown conversion environment.
 

@@ -1,6 +1,6 @@
 """部品 `sherpa.ingest.derived` の派生物（md・rag・ir の 3 層）と各関数の戻り値を、凍結した入力から作って正規化する補助。
 
-試験（test_derived_golden.py）と差分の道具（scripts/derived_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_derived_golden.py）と差分の道具（scripts/golden/derived_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - 外部境界だけを固定する: 有効アームは `ooxml,pdf_text`・OCR は切（全体設定は空）・旧形式の変換は無し・先読みは直列（`SHERPA_MD_WORKERS=1`）。
   部品 `derived` の内部の関数は差し替えない。

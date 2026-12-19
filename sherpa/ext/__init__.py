@@ -14,7 +14,7 @@ admin キー発行/失効はセッション Cookie 認証が必要なため `she
 - `ExtRequestMiddleware`（生 ASGI ミドルウェア・`/ext/v1/*` のみ）が X-Request-Id の解決と応答ヘッダ付与、アプリログへの request_id 束縛、
   認証成功後の1リクエスト=1行監査（専用 writer スレッド経由）を行う。
 
-ルートの登録順＝OpenAPI のパスの並び。下の import の順序（convert → search → codex_jobs → capabilities → doc → openapi）を変えない。
+ルートの登録順＝OpenAPI のパスの並び。下の import の順序（convert → search → codex_jobs → capabilities → doc → methods → tracking → openapi）を変えない。
 設計: docs/design/external-api.md「共通の約束」
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ from sherpa.ext.common import router
 from sherpa.ext.middleware import ExtRequestMiddleware
 
 # ルートの登録（import の副作用）。順序は OpenAPI の並びを決める
-from sherpa.ext import convert, search, codex_jobs, capabilities, doc, openapi  # noqa: E402,F401,I001
+from sherpa.ext import convert, search, codex_jobs, capabilities, doc, methods, tracking, openapi  # noqa: E402,F401,I001
 
 __all__ = ["AUDIT_OUTBOX_KIND", "ExtRequestMiddleware", "require_api_key", "router", "start_audit",
            "audit", "auth", "common", "doc", "doc_magic", "middleware", "request_id", "search", "zipsafe"]

@@ -1,4 +1,4 @@
-"""`scripts/ocr_report.sh`（OCR レポート）: 試験用 DB の仕事から状態・理由・種類・大きさ・重なりの表を出し、
+"""`scripts/ocr/ocr_report.sh`（OCR レポート）: 試験用 DB の仕事から状態・理由・種類・大きさ・重なりの表を出し、
 資料フォルダ名・ファイル名・理由の自由文を画面にも詳細にも出さない。bash 3.2 でも動く書き方。"""
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from sherpa.store import ocr_documents, ocr_jobs
 from _fake_bin import write_fake
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "ocr_report.sh"
+SCRIPT = ROOT / "scripts" / "ocr/ocr_report.sh"
 
 # 出力に出してはいけない名前（架空）
 WORLD_BIG = "機密プロジェクトXYZ"

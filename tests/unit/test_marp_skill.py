@@ -63,10 +63,10 @@ def test_marp_skill_body_has_frontmatter_type_and_theme():
 
 
 def test_marp_skill_render_is_delegated_to_sherpa():
-    """M3 案2: SKILL.md は「Codex は .md を書くだけ・レンダは Sherpa 側が自動実行」を明記する
+    """M3 案2: SKILL.md は「Codex は .md を書くだけ・レンダは Slouch 側が自動実行」を明記する
     （Codex 自身がサンドボックス内で marp CLI を呼ぶ旧レンダコマンド節は撤去済み）。"""
     txt = (S.BASE_SKILLS_DIR / "marp" / "SKILL.md").read_text(encoding="utf-8")
-    assert "Sherpa" in txt and "自動" in txt
+    assert "Slouch" in txt and "自動" in txt
     assert '"$SHERPA_MARP_BIN"' not in txt              # 旧レンダコマンドの直接呼び出しは残さない
     assert "marp が導入されていない場合" in txt or "marp が未導入" in txt or "導入されていない" in txt
 
@@ -92,7 +92,7 @@ def test_marp_theme_exists_and_is_marp_theme():
     assert txt.startswith("/* @theme sherpa */"), "Marp テーマ宣言（/* @theme sherpa */）が先頭に無い"
     # 日本語フォントのフォールバック指定（RUNTIME-SANDBOX §9 の前提）。
     assert "Noto Sans CJK JP" in txt and "IPAGothic" in txt
-    # Sherpa の teal アクセント（app.css 由来）を使っている。
+    # Slouch の teal アクセント（app.css 由来）を使っている。
     assert "#0d9488" in txt or "#0f766e" in txt
 
 
@@ -114,7 +114,7 @@ def test_agents_md_has_marp_vs_pptx_distinction():
     txt = M.AGENTS_MD
     assert "marp" in txt, "AGENTS.md に marp の言及が無い"
     assert "python-pptx" in txt, "AGENTS.md に pptx フォールバックの言及が無い"
-    assert "自動" in txt, "AGENTS.md にレンダが Sherpa 側自動である旨の言及が無い"
+    assert "自動" in txt, "AGENTS.md にレンダが Slouch 側自動である旨の言及が無い"
     assert "PowerPoint" in txt
 
 
@@ -123,7 +123,7 @@ def test_prompt_mcp_author_branch_has_marp_distinction():
     prompt = p._prompt_mcp("消費税率変更の説明スライドを作って", "author", "v1")
     assert "marp" in prompt, "author プロンプトに marp の言及が無い"
     assert "python-pptx" in prompt
-    assert "自動" in prompt, "author プロンプトにレンダが Sherpa 側自動である旨の言及が無い"
+    assert "自動" in prompt, "author プロンプトにレンダが Slouch 側自動である旨の言及が無い"
 
 
 def test_prompt_mcp_nonauthor_branch_has_no_marp_noise():

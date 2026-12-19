@@ -1,4 +1,4 @@
-"""`scripts/gate_slice.py::select_tests` の出力の固定のケース（一時フォルダに試験の木を作り、`SelectionResult` の全欄を記録する）。"""
+"""`scripts/ci/gate_slice.py::select_tests` の出力の固定のケース（一時フォルダに試験の木を作り、`SelectionResult` の全欄を記録する）。"""
 from __future__ import annotations
 
 import dataclasses
@@ -9,7 +9,7 @@ _OLD = "tests/unit/test_old_thing.py"
 
 
 def _gate_slice():
-    import scripts.gate_slice as gate_slice
+    import scripts.ci.gate_slice as gate_slice
     return gate_slice
 
 
@@ -55,16 +55,16 @@ CASES = {
     "table_rules_mixed": _case(
         _TABLE_TESTS,
         ["sherpa/worlds.py", "sherpa/ingest/world_graph.py", "sherpa/providers/codex/mcp.py", "sherpa/routers/chat.py",
-         "web/settings.js", "web/chat/render.js", "docs/09-x.md", "CLAUDE.md", "scripts/check_sizes.py",
-         "scripts/size_baseline.txt", "sherpa/worlds.py"]),
+         "web/settings.js", "web/chat/render.js", "docs/09-x.md", "CLAUDE.md", "scripts/ci/check_sizes.py",
+         "scripts/ci/size_baseline.txt", "sherpa/worlds.py"]),
     "router_without_own_test": _case(["tests/contract/test_mirror_contract.py", "tests/api/test_other_api.py"],
                                      ["sherpa/routers/documents.py"]),
     "web_page_without_test": _case(["tests/e2e/test_settings_ui.py"], ["web/home.js", "web/settings.css"]),
     "docs_without_gate_test": _case(["tests/unit/test_other.py"], ["docs/a.md", "README.MD"]),
     "golden_tables": _case(
         _GOLDEN_TESTS,
-        ["scripts/graph_golden.py", "scripts/derived_golden.py", "sherpa/ingest/rag_render/chunks.py",
-         "scripts/usage_golden.py", "sherpa/store/usage_agg/rounds.py"]),
+        ["scripts/golden/graph_golden.py", "scripts/golden/derived_golden.py", "sherpa/ingest/rag_render/chunks.py",
+         "scripts/golden/usage_golden.py", "sherpa/store/usage_agg/rounds.py"]),
     "import_reverse_lookup": _case(
         [("tests/unit/test_uses_helper.py", "import sherpa.foo.bar\n"),
          ("tests/unit/test_uses_multiline.py", "from sherpa.foo import (\n    bar,\n    baz,\n)\n"),
@@ -75,7 +75,7 @@ CASES = {
          "tests/unit/test_other.py"],
         ["sherpa/foo/bar.py", "sherpa/es/bulk.py"]),
     "component_reverse_lookup": _case(
-        [("scripts/arch_rules.toml", '[components."sherpa.es"]\nallow = []\n'),
+        [("scripts/ci/arch_rules.toml", '[components."sherpa.es"]\nallow = []\n'),
          ("tests/unit/test_es_bulk.py", "from sherpa.es import bulk\n"),
          ("tests/unit/test_es_search.py", "from sherpa.es import search\n"),
          ("tests/unit/test_es_top.py", "import sherpa.es\n"),

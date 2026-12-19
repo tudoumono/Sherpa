@@ -249,6 +249,7 @@ def _plan_send(user_id, settings, sys_settings, provider, *, web_search, tools_a
     """
     settings, sys_settings, tools_availability = _prepare_turn_settings(
         user_id, settings, sys_settings, web_search, tools_availability, personal_only)
+    extension = settings.pop("_chat_extension", None)
     settings, verdict = external_send_review.review_turn(settings, sys_settings, personal_only=personal_only)
     plan = {"settings": settings, "sys_settings": sys_settings, "tools_availability": tools_availability,
             "target": send_target.current(settings, sys_settings), "provider": None, "held": None}
@@ -275,6 +276,9 @@ def _plan_send(user_id, settings, sys_settings, provider, *, web_search, tools_a
             if not chat_methods.can_search_web(sys_settings, method["provider"]):
                 settings["codex_web_search"] = False
                 plan["provider"]._web_search = False
+        if extension:
+            from . import chat_extensions
+            chat_extensions.apply(plan, extension)
     return plan
 
 

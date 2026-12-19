@@ -1,4 +1,4 @@
-# Sherpa LAN 公開用 Caddyfile の例（HTTPS リバースプロキシ）。
+# Slouch LAN 公開用 Caddyfile の例（HTTPS リバースプロキシ）。
 #
 # 使い方:
 #   1) https://caddyserver.com/ から caddy を導入する
@@ -28,7 +28,7 @@
 	# レスポンス圧縮（任意）。
 	encode zstd gzip
 
-	# アプリ（uvicorn）へ委譲。Sherpa は既定で 127.0.0.1:8000 で待受している。
+	# アプリ（uvicorn）へ委譲。Slouch は既定で 127.0.0.1:8000 で待受している。
 	# SHERPA_PORT でアプリのポートを変えた場合は、下の 8000 も同じ値に合わせること。
 	# （443/80 自体が既存サービスと衝突する場合は、この Caddyfile の待受アドレス行を
 	#   例えば `:8443` のように変更する）

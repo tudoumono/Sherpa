@@ -39,10 +39,10 @@ echo
 echo "=== worktree 一覧 ==="
 git worktree list 2>/dev/null
 
-if [ -x "$ROOT/scripts/check-ports.sh" ]; then
+if [ -x "$ROOT/scripts/checks/check-ports.sh" ]; then
     echo
     echo "=== ポート状況 ==="
-    _limited 20 "$ROOT/scripts/check-ports.sh" 2>&1
+    _limited 20 "$ROOT/scripts/checks/check-ports.sh" 2>&1
 fi
 
 exit 0

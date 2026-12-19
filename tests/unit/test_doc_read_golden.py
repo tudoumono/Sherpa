@@ -2,7 +2,7 @@
 
 実物（`fixtures/` の原本）と合成（コードで作った原本）のケースごとに、戻り値の列・伏せ字の関数が受け取った文字列の列・
 時間の予算の tick の記録の SHA-256 と件数を期待値（`tests/unit/goldens/doc_read/`）と突き合わせる。
-期待値の作り直しは `scripts/doc_read_golden.py --write`、違いの中身は `scripts/doc_read_golden.py --diff <git-ref>` で見る。
+期待値の作り直しは `scripts/golden/doc_read_golden.py --write`、違いの中身は `scripts/golden/doc_read_golden.py --diff <git-ref>` で見る。
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def _check(name: str, expected: dict) -> None:
     got = dg.snapshot(dg.case_text(name))
     if got == expected:
         return
-    pytest.fail(f"{name}: 読み取りの戻り値が期待値と違う（scripts/doc_read_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
+    pytest.fail(f"{name}: 読み取りの戻り値が期待値と違う（scripts/golden/doc_read_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
                 + "\n".join(dg.diff_rows(expected, got)))
 
 
@@ -28,7 +28,7 @@ def test_every_case_has_a_golden():
         expected = dg.read_golden(path)
         missing = [n for n in names if n not in expected]
         stale = sorted(n for n in exported_cases(expected) if n not in names)
-        assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/doc_read_golden.py --write）"
+        assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/golden/doc_read_golden.py --write）"
 
 
 @pytest.mark.parametrize("name", dg.synthetic_cases())

@@ -1,4 +1,4 @@
-"""`scripts/gate_slice.py::select_tests`（変更ファイル→該当テストの自動選択）の契約テスト。"""
+"""`scripts/ci/gate_slice.py::select_tests`（変更ファイル→該当テストの自動選択）の契約テスト。"""
 from __future__ import annotations
 
 import subprocess
@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-import scripts.gate_slice as gate_slice
-from scripts.gate_slice import plan_pytest_commands, select_tests
+import scripts.ci.gate_slice as gate_slice
+from scripts.ci.gate_slice import plan_pytest_commands, select_tests
 
 from _fake_bin import write_fake
 
@@ -45,22 +45,22 @@ def _make(root: Path, files):
     (["tests/e2e/test_chat_ui.py"], ["web/chat/render.js"], ["tests/e2e/test_chat_ui.py"]),
     (["tests/unit/test_something.py"], ["tests/unit/test_something.py"], ["tests/unit/test_something.py"]),
     (["tests/unit/test_docs_gates.py"], ["docs/09-実装の現在地.md", "CLAUDE.md"], ["tests/unit/test_docs_gates.py"]),
-    (["tests/unit/test_check_sizes.py"], ["scripts/check_sizes.py", "scripts/arch_rules.toml", "scripts/size_baseline.txt"],
+    (["tests/unit/test_check_sizes.py"], ["scripts/ci/check_sizes.py", "scripts/ci/arch_rules.toml", "scripts/ci/size_baseline.txt"],
      ["tests/unit/test_check_sizes.py"]),
-    (["tests/unit/test_world_graph_golden.py"], ["scripts/graph_golden.py"],
+    (["tests/unit/test_world_graph_golden.py"], ["scripts/golden/graph_golden.py"],
      ["tests/unit/test_world_graph_golden.py"]),
-    (["tests/unit/test_render_golden.py"], ["scripts/render_golden.py"], ["tests/unit/test_render_golden.py"]),
+    (["tests/unit/test_render_golden.py"], ["scripts/golden/render_golden.py"], ["tests/unit/test_render_golden.py"]),
     (["tests/unit/test_render_golden.py"], ["sherpa/ingest/rag_render/api.py"], ["tests/unit/test_render_golden.py"]),
-    (["tests/unit/test_context_golden.py"], ["scripts/context_golden.py"], ["tests/unit/test_context_golden.py"]),
+    (["tests/unit/test_context_golden.py"], ["scripts/golden/context_golden.py"], ["tests/unit/test_context_golden.py"]),
     (["tests/unit/test_context_golden.py", "tests/unit/test_render_golden.py"], ["sherpa/ingest/doc_context/assemble.py"],
      ["tests/unit/test_context_golden.py", "tests/unit/test_render_golden.py"]),
-    (["tests/unit/test_usage_sql_golden.py", "tests/api/test_usage_golden.py"], ["scripts/usage_golden.py"],
+    (["tests/unit/test_usage_sql_golden.py", "tests/api/test_usage_golden.py"], ["scripts/golden/usage_golden.py"],
      ["tests/unit/test_usage_sql_golden.py", "tests/api/test_usage_golden.py"]),
     (["tests/unit/test_usage_sql_golden.py", "tests/api/test_usage_golden.py", "tests/api/test_usage_stats.py"],
      ["sherpa/store/usage_agg/summary.py"],
      ["tests/unit/test_usage_sql_golden.py", "tests/api/test_usage_golden.py", "tests/api/test_usage_stats.py"]),
-    (["tests/unit/test_doc_read_golden.py"], ["scripts/doc_read_golden.py"], ["tests/unit/test_doc_read_golden.py"]),
-    (["tests/unit/test_doctor_golden.py"], ["scripts/doctor_golden.py"], ["tests/unit/test_doctor_golden.py"]),
+    (["tests/unit/test_doc_read_golden.py"], ["scripts/golden/doc_read_golden.py"], ["tests/unit/test_doc_read_golden.py"]),
+    (["tests/unit/test_doctor_golden.py"], ["scripts/golden/doctor_golden.py"], ["tests/unit/test_doctor_golden.py"]),
     ([("tests/unit/test_uses_helper.py", "import sherpa.foo.bar\n")], ["sherpa/foo/bar.py"],
      ["tests/unit/test_uses_helper.py"]),
     ([("tests/unit/test_uses_helper2.py", "from sherpa.ingest import world_graph\n")], ["sherpa/ingest/world_graph.py"],
@@ -142,7 +142,7 @@ def test_slow_area_follows_the_selected_unit_and_contract_tests(tmp_path):
 
 def test_change_inside_es_parts_selects_tests_that_import_the_module_and_passes_the_integration_area(tmp_path):
     """部品へ分けたモジュール（`sherpa/es/`）を変えたら、そのモジュールを import しているテストを選び、結合の領域も渡す。"""
-    _make(tmp_path, [("scripts/arch_rules.toml", '[components."sherpa.es"]\nallow = []\n'),
+    _make(tmp_path, [("scripts/ci/arch_rules.toml", '[components."sherpa.es"]\nallow = []\n'),
                      ("tests/unit/test_es_meta.py", "from sherpa.es import bulk\n"),
                      ("tests/unit/test_other.py", "")])
     result = _select(["sherpa/es/bulk.py"], tmp_path)
@@ -152,7 +152,7 @@ def test_change_inside_es_parts_selects_tests_that_import_the_module_and_passes_
 
 def test_change_inside_a_component_selects_tests_that_import_any_module_of_it(tmp_path):
     """`arch_rules.toml` の部品の中を変えたら、その部品のどれかのモジュールを import しているテストを足す（未知の場所の判定には数えない）。"""
-    _make(tmp_path, [("scripts/arch_rules.toml", '[components."sherpa.parts"]\nallow = []\n'),
+    _make(tmp_path, [("scripts/ci/arch_rules.toml", '[components."sherpa.parts"]\nallow = []\n'),
                      ("tests/unit/test_direct.py", "from sherpa.parts import search\n"),
                      ("tests/unit/test_sub.py", "import sherpa.parts.base as b\n"),
                      ("tests/unit/test_top.py", "from sherpa import parts\n"),
@@ -200,7 +200,7 @@ def test_change_to_worlds_router_parts_selects_the_goldens_and_importing_tests(t
     result = _select(["sherpa/routers/world_admin/run_summary.py"], tmp_path)
     assert result.selected == sorted({"tests/contract", *_WORLDS_ROUTER_TESTS, "tests/unit/test_ingest_summary_x.py"})
     assert not result.escalated and "api" in result.areas
-    assert _select(["scripts/worlds_router_golden.py"], tmp_path).selected == ["tests/unit/test_worlds_router_golden.py"]
+    assert _select(["scripts/golden/worlds_router_golden.py"], tmp_path).selected == ["tests/unit/test_worlds_router_golden.py"]
 
 
 def _make_usage_tests(root: Path) -> None:
@@ -239,10 +239,10 @@ _DOCTOR_TESTS = ["tests/contract/test_doctor_integration.py", "tests/unit/test_c
 
 
 def test_change_to_doctor_checks_selects_the_doctor_goldens_and_doctor_tests(tmp_path):
-    """環境の診断の実行の入口（`scripts/doctor_checks.py`）を変えたら、診断の出力の固定と、診断を読む今ある試験を選ぶ
+    """環境の診断の実行の入口（`scripts/checks/doctor_checks.py`）を変えたら、診断の出力の固定と、診断を読む今ある試験を選ぶ
     （`scripts/` は import 逆引きの対象外のため対応表で選ぶ・未知の場所へ昇格しない）。"""
     _make(tmp_path, [*_DOCTOR_TESTS, ("tests/unit/test_other.py", "")])
-    result = _select(["scripts/doctor_checks.py"], tmp_path)
+    result = _select(["scripts/checks/doctor_checks.py"], tmp_path)
     assert result.selected == sorted(_DOCTOR_TESTS)
     assert not result.escalated
 
@@ -250,7 +250,7 @@ def test_change_to_doctor_checks_selects_the_doctor_goldens_and_doctor_tests(tmp
 @pytest.mark.parametrize("changed,own", [
     ("sherpa/store/turn_metrics.py", ["tests/unit/test_turn_metrics.py"]),
     ("sherpa/folder_tree.py", ["tests/unit/test_folder_tree.py"]),
-    ("scripts/function_golden.py", []),
+    ("scripts/golden/function_golden.py", []),
 ])
 def test_change_to_a_fixed_function_selects_the_function_golden(tmp_path, changed, own):
     """出力を固定した関数のファイルか固定の道具を変えたら、関数の出力の固定の試験を選ぶ（未知の場所へ昇格しない）。"""
@@ -262,9 +262,9 @@ def test_change_to_a_fixed_function_selects_the_function_golden(tmp_path, change
 
 
 def test_change_to_gate_slice_itself_still_escalates_to_the_full_suites(tmp_path):
-    """選び方そのもの（`scripts/gate_slice.py`）の変更は、対応表で狭めず単体＋契約の全件へ昇格する。"""
+    """選び方そのもの（`scripts/ci/gate_slice.py`）の変更は、対応表で狭めず単体＋契約の全件へ昇格する。"""
     _make(tmp_path, ["tests/unit/test_function_golden.py", "tests/unit/test_gate_slice.py", "tests/contract/test_x.py"])
-    result = _select(["scripts/gate_slice.py"], tmp_path)
+    result = _select(["scripts/ci/gate_slice.py"], tmp_path)
     assert result.escalated
     assert {"tests/unit", "tests/contract"} <= set(result.selected)
 
@@ -397,7 +397,7 @@ def test_git_helper_passes_core_quote_path_false(monkeypatch, tmp_path):
 def test_gate_budget_shows_result_line_and_nonzero_exit_when_pytest_fails(tmp_path):
     fake_py = tmp_path / "fake_python"
     write_fake(fake_py, "#!/usr/bin/env bash\nexit 2\n")
-    gate_budget_sh = Path(gate_slice.__file__).resolve().parent / "lib" / "gate_budget.sh"
+    gate_budget_sh = Path(gate_slice.__file__).resolve().parents[1] / "lib" / "gate_budget.sh"
     r = subprocess.run(["bash", "-c", f"set -euo pipefail\n. {gate_budget_sh}\ngate_run_unit_contract_budgeted '{fake_py}'\n"],
                        capture_output=True, text=True, timeout=30)
     assert r.returncode == 2, r.stdout + r.stderr

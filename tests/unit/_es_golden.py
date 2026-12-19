@@ -1,6 +1,6 @@
 """`es.build.index_world`・検索が ES へ送る中身を、外部境界（`urllib.request.urlopen`）で捕まえて正規化する補助。
 
-試験（test_es_bulk_golden.py）と差分の道具（scripts/es_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_es_bulk_golden.py）と差分の道具（scripts/golden/es_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - 偽の ES（`FakeEs`）が別名・索引・`_count`・`_mapping` の `_meta`・`_bulk`・`_search`・`_refresh` に答え、受けた要求を記録する。
   偽物を通らない通信（別の宛先・知らない経路）があれば `stray` に残し、試験を失敗させる。

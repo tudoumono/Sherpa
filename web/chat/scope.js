@@ -3,6 +3,7 @@
 // 範囲・参照の状態が変わるたび inquiry.js の要約を更新する（相互 import は関数宣言の hoist を前提とする）。
 'use strict';
 
+import { clearExtension } from './extensions.js';
 import { S } from './state.js';
 import { toast } from '../chat.js';
 import { refreshInquirySummary } from './inquiry.js';
@@ -43,6 +44,7 @@ function _lensToRestore(ans, sc) {
 }
 // 会話を開いたとき、最後の回答の範囲・調べ方・資料中心・検索経路を復元する。
 export function applyConversationScope(messages) {
+  clearExtension();
   const last = [...messages].reverse().find((m) => m.role !== 'user' && m.answer);
   const ans = last ? last.answer : null;
   const rawSc = ans ? ans.scope : null;

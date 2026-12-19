@@ -27,6 +27,10 @@ _SEVERITY_WARNING = "warning"
 
 # path → (action, resource_type)。固定パスの X-API-Key ゲート付きエンドポイントのみ（handler が実行されない終了経路のフォールバック監査用）
 _ACTION_BY_PATH = {
+    "/ext/v1/methods": ("ext_api.methods", "ext_methods"),
+    "/ext/v1/folders": ("ext_api.folders", "ext_folders"),
+    "/ext/v1/doc/status": ("ext_api.doc_status", "ext_doc_status"),
+    "/ext/v1/changes": ("ext_api.changes", "ext_changes"),
     "/ext/v1/convert": ("ext_api.convert", "ext_convert"),
     "/ext/v1/search": ("ext_api.search", "ext_search"),
     "/ext/v1/capabilities": ("ext_api.capabilities", "ext_capabilities"),

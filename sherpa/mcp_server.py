@@ -656,7 +656,7 @@ def handle(req: dict, ctx: mcp_context.McpContext | None = None) -> dict | None:
 
 def serve(stdin=None, stdout=None) -> None:
     """stdin から改行区切り JSON-RPC を読み、stdout に応答を書く。文脈は起動時の環境変数から作った既定の文脈。
-    調べ用の入口: 製品の経路からは使わない（調べの台本 `scripts/slow_turn_report.py` だけが `python -m sherpa.mcp_server` で使う）。"""
+    調べ用の入口: 製品の経路からは使わない（調べの台本 `scripts/reports/slow_turn_report.py` だけが `python -m sherpa.mcp_server` で使う）。"""
     stdin = stdin if stdin is not None else sys.stdin
     stdout = stdout if stdout is not None else sys.stdout
     for line in stdin:

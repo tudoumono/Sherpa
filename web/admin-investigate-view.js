@@ -17,17 +17,51 @@ function copy(text){
   });
   return b;
 }
+function showRoute(ref){
+  const details=node('details'),v=ref.view;
+  details.append(node('summary','回答 A-'+ref.id+' の検索・読み取り経路'));
+  if(!v||v.error){
+    details.append(node('p',v?.error||'対応表は直近の調査に表示します。回答 ID を指定して再確認できます。'));
+    return details;
+  }
+  details.open=true;
+  if(!v.available)details.append(node('p','検索経路の記録がありません。回答に残った情報のみ表示します。'));
+  else if(v.partial)details.append(node('p','一部の記録が不足、または省略されています。'));
+  details.append(node('p','資料番号はこの回答内だけで有効です。直接読んだ資料など、道具の記録に残らない場合があります。'));
+  for(const d of v.documents){
+    const line=node('p');
+    line.append(node('strong',d.doc+'　'+(d.path||'資料名は表示できません')));
+    const status=[d.found?'候補'+(d.ranks.length?'（'+d.ranks.join('・')+'位）':''):'候補の記録なし',
+      d.opened===true?'読み取りあり':d.opened===false?'読み取り記録なし':'読み取り不明',
+      d.group||(d.mentioned_only?'本文で言及':'出典の記録なし')];
+    if(d.ranges.length)status.push(d.ranges.map(([a,b])=>a===b?a+'行':a+'〜'+b+'行').join('、'));
+    line.append(node('br'),node('small',status.join(' ／ ')));
+    details.append(line);
+  }
+  if(v.route.length){
+    const steps=node('details'),list=node('ol');
+    steps.append(node('summary','道具の実行順'));
+    for(const step of v.route){
+      const state={ok:'成功',error:'失敗',truncated:'打ち切り',unknown:'不明'}[step.status];
+      list.append(node('li',[step.tool,step.mode,state,step.deadline?"期限到達":"",step.outer_clipped?"結果の一部を省略":"",step.count==null?'':step.count+'件',
+        step.docs.map(d=>d.doc+(d.rank?'（'+d.rank+'位）':'')).join('、')].filter(Boolean).join(' ／ ')));
+    }
+    steps.append(list);details.append(steps);
+  }
+  return details;
+}
 function message(turn){
   const el=node('article',null,'adm-message '+turn.role);
   const top=node('div',null,'adm-row');
   top.append(node('b',turn.by||'運用アシスタント'),node('small',Sherpa.fmtDateTime(turn.at)),copy(turn.text));
   el.append(top);
   if(turn.run_id)el.append(node('small','動作確認 ID '+turn.run_id));
-  const names={usage:'利用量',ingest:'取り込み・再利用',embedding:'埋め込み実行',audit:'監査',checks:'動作確認',resources:'資源',answer:'回答'};
+  const names={route:'検索・読み取り経路',usage:'利用量',ingest:'取り込み・再利用',embedding:'埋め込み実行',audit:'監査',checks:'動作確認',resources:'資源',answer:'回答'};
   if(turn.references?.length||turn.result){
     const details=node('details');
     details.append(node('summary','参照記録と動作確認の結果'));
     for(const ref of turn.references||[]){
+      if(ref.source==='route'&&!ref.error)el.append(showRoute(ref));
       details.append(node('p',Sherpa.fmtDateTime(ref.at)+'　'+names[ref.source]+(ref.error?'（取得できませんでした）':'')));
     }
     for(const r of turn.result?.results||[]){
@@ -112,7 +146,7 @@ function investigationView(root,draft){
     '<section></section></aside><section class="adm-box adm-thread"><div class="adm-row"><h2>新しい調査</h2></div>'+
     '<small>全管理者で共有します。個人情報や認証情報は入力しないでください。</small>'+
     '<div class="adm-discussion"></div><div class="adm-row adm-find"></div><div class="suggest"></div>'+
-    '<textarea maxlength="4000" rows="3" aria-label="調査内容" placeholder="質問を入力するか、回答の ID を指定してください。"></textarea>'+
+    '<textarea maxlength="4000" rows="3" aria-label="調査内容" placeholder="例　回答 A-123 で候補に出た資料と実際に読んだ資料の違いを調べて"></textarea>'+
     '<div class="adm-row"><small></small><button type="button" class="adm-btn">送信</button></div><div role="status"></div></section></div>';
   const sel=s=>root.querySelector(s);
   const panel=sel('aside'),input=sel('textarea'),list=sel('aside section'),query=sel('input'),who=sel('input:last-of-type');

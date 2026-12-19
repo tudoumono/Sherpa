@@ -208,6 +208,31 @@ def db_tables(c) -> list[str]:
         "AND table_type = 'BASE TABLE'").fetchall()]
 
 
+@pytest.mark.parametrize("shape", [None, "compose", *OLD_SHAPES])
+def test_method_templates_only_on_first_install(scratch, monkeypatch, shape):
+    dsn = scratch(shape if shape in OLD_SHAPES else None)
+    if shape == "compose":
+        with psycopg.connect(dsn) as c:
+            c.execute((Path(__file__).resolve().parents[2] / "scripts/install/seed_admin.sql").read_text(encoding="utf-8"))
+    _init(monkeypatch)
+    sql = "SELECT value FROM system_settings WHERE key='chat_method_templates'"
+    with psycopg.connect(dsn) as c:
+        row = c.execute(sql).fetchone()
+        if shape in OLD_SHAPES:
+            assert row is None
+        else:
+            assert row[0] == [
+                {"label": "手早く", "description": "用語の意味や簡単な質問に"},
+                {"label": "標準", "description": "仕様や資料、コードの確認に"},
+                {"label": "じっくり", "description": "改修の影響範囲や複雑な原因の調査に"},
+            ]
+            assert c.execute("SELECT key FROM system_settings WHERE key IN ('ai_registry', 'chat_method_default')").fetchall() == []
+            c.execute("DELETE FROM system_settings WHERE key='chat_method_templates'")
+    _init(monkeypatch)
+    with psycopg.connect(dsn) as c:
+        assert c.execute(sql).fetchone() is None
+
+
 def test_existing_review_value_is_not_overwritten(scratch, monkeypatch):
     dsn = scratch(OLD_SHAPES[0])
     decided = {"state": external_send.APPROVED, "routes": [], "decided_by": "alice"}

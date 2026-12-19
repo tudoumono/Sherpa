@@ -1,8 +1,8 @@
 """利用統計（部品 `sherpa.store.usage_agg`）の SQL の流れの回帰試験（集計を部品へ分ける前後で、DB へ送る文・引数・順番と接続の数が変わらないことの網）。
 
 置き場所 `usage_agg.base` の `_connect`・`_ensure` を偽の接続に差し替えて集計の関数を呼び、起きたことの列を期待値（`tests/unit/goldens/usage_sql/`）と突き合わせる。
-差し替えが部品の中まで届かなければ記録が欠けて落ちる。期待値の作り直しは `scripts/usage_golden.py --sql --write`、
-違いの中身は `scripts/usage_golden.py --sql --diff <git-ref>` で見る。
+差し替えが部品の中まで届かなければ記録が欠けて落ちる。期待値の作り直しは `scripts/golden/usage_golden.py --sql --write`、
+違いの中身は `scripts/golden/usage_golden.py --sql --diff <git-ref>` で見る。
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.unit
 
 def test_every_case_has_a_golden():
     have = sorted(p.stem for p in sg.GOLDEN_DIR.glob("*.json"))
-    assert have == sorted(sg.CASES), "期待値とケースが合わない（scripts/usage_golden.py --sql --write）"
+    assert have == sorted(sg.CASES), "期待値とケースが合わない（scripts/golden/usage_golden.py --sql --write）"
 
 
 @pytest.mark.parametrize("case", sorted(sg.CASES))
@@ -25,7 +25,7 @@ def test_sql_flow_matches_golden(case):
     got = sg.case_flow(case)
     expected = sg.read_golden(case)
     if json.dumps(got, sort_keys=True) != json.dumps(expected, sort_keys=True):
-        pytest.fail(f"{case}: SQL の流れが期待値と違う（scripts/usage_golden.py --sql --diff HEAD --case {case} で中身を見る）\n"
+        pytest.fail(f"{case}: SQL の流れが期待値と違う（scripts/golden/usage_golden.py --sql --diff HEAD --case {case} で中身を見る）\n"
                     + "\n".join(sg.diff_rows(expected, got, case)))
 
 

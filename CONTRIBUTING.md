@@ -1,17 +1,17 @@
-# Sherpa への貢献
+# Slouch への貢献
 
-Sherpa は AI 駆動開発（提案 → スライス → 委譲 → 検収 → 敵対レビュー → ゲート → マージ）で作られています。
+Slouch は AI 駆動開発（提案 → スライス → 委譲 → 検収 → 敵対レビュー → ゲート → マージ）で作られています。
 このリポジトリを一緒に触る人向けに、開発の流れと AI の使い方をまとめます。詳細な型は
 **[docs/20-開発ハーネス.md](docs/20-開発ハーネス.md)**（正典）を参照してください。ここでは重複せず、
 入口として要点だけを示します。
 
-Sherpa をフォークして自組織向けに拡張する場合は [EXTENDING.md](EXTENDING.md) を先に読んでください。
+Slouch をフォークして自組織向けに拡張する場合は [EXTENDING.md](EXTENDING.md) を先に読んでください。
 
 ## 開発環境を整える
 
 ```bash
-git clone <このリポジトリのURL>
-cd Sherpa
+git clone <このリポジトリのURL> Slouch
+cd Slouch
 make dev-setup   # venv・開発依存（requirements-dev.txt）・git フック・.env雛形を1コマンドで用意
 ```
 
@@ -34,6 +34,24 @@ cp .claude/settings.example.json .claude/settings.json
 
 AI エージェントの記憶（Claude Code のメモリ・`.claude/agent-memory/`）は**個人ごと**です。git 管理外で、共有しません。
 チームで共有すべき知識（決めごと・手順・教訓）は、記憶ではなく設計書・`docs/20-開発ハーネス.md`・`docs/17-開発の教訓.md` に書きます。
+
+## スクリプトと試験資料の置き場所
+
+日常の操作は `make help` で確認できます。既存の Makefile と `./sherpactl` のコマンド名は変わりません。
+旧版のスクリプトをパスで直接呼ぶ場合は、同じファイル名を下表のフォルダで探し、呼び出し先を更新してください。
+
+| scripts/ 内の場所 | 用途 |
+|---|---|
+| 直下 | 起動・停止、稼働状況、ログ、診断、バックアップと復元、常駐サービスの起動 |
+| install/、offline/ | 初期設定と版の固定、閉域キットの作成と導入 |
+| migration/、maintenance/ | 旧データの変換と移行の確認、環境の初期化 |
+| checks/、reports/、ocr/ | 接続や動作の診断、運用レポート、OCR の操作 |
+| lib/、doctor_parts/、upgrade_parts/ | 共通処理、診断と移行の内部処理 |
+| dev/、ci/ | 開発環境・画面画像の生成、静的検査・試験選択 |
+| bench/、golden/、refactor/ | 負荷・性能の比較、回帰試験の期待値生成、モジュール分割時の検査 |
+
+`fixtures/` は開発と試験用の資料です。測定・期待値生成・分割用のツールや試験資料は導入パッケージに含まれません。
+開発や画面画像の生成にはリポジトリをクローンして使ってください。
 
 ## 開発の流れ（要約）
 
@@ -114,7 +132,7 @@ AI エージェントの記憶（Claude Code のメモリ・`.claude/agent-memor
 Neo4j/Elasticsearch の資料フォルダ（`pytest-<lane>`）を分離して使います。
 
 ```bash
-scripts/gate-lane.sh <worktree の絶対パス> <lane名> --only tests/unit/test_foo.py
+scripts/ci/gate-lane.sh <worktree の絶対パス> <lane名> --only tests/unit/test_foo.py
 ```
 
 `<worktree>` は対象の git worktree、`<lane名>` は `[a-z0-9]{1,51}` の任意の識別子です。詳しくは

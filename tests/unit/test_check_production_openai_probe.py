@@ -1,4 +1,4 @@
-"""`scripts/check_production_openai_probe.py::probe()`/`env_candidate_status()`。"""
+"""`scripts/checks/check_production_openai_probe.py::probe()`/`env_candidate_status()`。"""
 from __future__ import annotations
 
 import sys
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "checks"))
 
 from check_production_openai_probe import env_candidate_status, probe  # noqa: E402
 

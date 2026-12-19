@@ -1,7 +1,6 @@
 """環境の診断のうち、Ollama の用途ごとの接続先とモデルの実在の確認。"""
 from __future__ import annotations
 
-import json
 import re
 
 from . import base
@@ -237,25 +236,19 @@ def _probe_ollama_usage(url: str, model: str, sys_s: dict | None) -> tuple[bool,
     外へ漏らさず、必ず `(False, ...)` を返す。`url` が想定外の型（設定破損等）でも表示用の解析で
     落ちないよう try で囲む。
     """
-    from sherpa import health, llm
+    from sherpa import ai_targets, health, llm
     try:
         display = llm._redact_url_for_error(url) or "（解析できません）"
     except Exception:
         display = "（解析できません）"
     try:
-        with llm.urlopen_no_redirect(llm.ollama_url(url, "/api/tags", system_settings=sys_s),
-                                     timeout=base._ES_TIMEOUT) as r:
-            data = json.loads(r.read())
+        data = ai_targets.fetch_tags(url, base._ES_TIMEOUT, system_settings=sys_s)
         if not isinstance(data, dict):
             raise ValueError("Ollama のタグ一覧応答が予期しない形式です（JSON オブジェクトではありません）")
         raw_models = data.get("models") if data.get("models") is not None else []
         if not isinstance(raw_models, list):
             raise ValueError("Ollama のタグ一覧応答が予期しない形式です（models が配列ではありません）")
-        names: set[str] = set()
-        for entry in raw_models:
-            name = entry.get("name") if isinstance(entry, dict) else None
-            if isinstance(name, str) and name:
-                names.add(name)
+        names = ai_targets.installed_names(data)
     except Exception as e:
         return False, f"{display} に接続できません: {health._classify(e)}（{type(e).__name__}）"
 

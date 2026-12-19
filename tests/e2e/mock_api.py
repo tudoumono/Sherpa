@@ -239,6 +239,7 @@ MOCKED: list[tuple[str, str]] = [
     ("PUT", "/admin/build-marks"),
     ("GET", "/worlds/{wid}/resolve-settings"),
     ("PUT", "/worlds/{wid}/resolve-settings"),
+    ("GET", "/chat/extensions"),
     ("POST", "/chat/turns"),
     ("GET", "/chat/turns/{turn_id}/stream"),
     ("POST", "/chat/turns/{turn_id}/stop"),

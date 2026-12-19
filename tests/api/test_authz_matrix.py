@@ -180,6 +180,10 @@ POLICY: dict[tuple[str, str], str] = {
     ("POST", "/ext/v1/search"): "ext_key",
     ("GET", "/ext/v1/capabilities"): "ext_key",
     ("GET", "/ext/v1/doc"): "ext_key",
+    ("GET", "/ext/v1/methods"): "ext_key",
+    ("GET", "/ext/v1/folders"): "ext_key",
+    ("POST", "/ext/v1/doc/status"): "ext_key",
+    ("POST", "/ext/v1/changes"): "ext_key",
     ("POST", "/ext/v1/codex/jobs"): "ext_key",
     ("GET", "/ext/v1/codex/jobs/{job_id}"): "ext_key",
     ("GET", "/ext/v1/codex/jobs/{job_id}/result"): "ext_key",
@@ -213,6 +217,7 @@ POLICY: dict[tuple[str, str], str] = {
     ("DELETE", "/workspace/files/{file_id}"): "login",
     ("GET", "/workspace/files/{file_id}/download"): "login",
     ("GET", "/scopes"): "login",
+    ("GET", "/chat/extensions"): "login",
     ("GET", "/chat/methods"): "login",
     ("GET", "/chat/tools-availability"): "login",   # SC-6e: 検索経路の実接続可用性
     ("POST", "/chat/turns"): "login",
@@ -398,13 +403,13 @@ def test_policy_covers_all_routes():
     assert len(ADMIN_ROUTES) == 72
     # ext_key=旧6＋Codex ジョブ API 4本（受付・状態・結果・取消・`C-EXT-CODEXJOB-*`）で10。
     # 簡易チャットの POST /ext/v1/answer の撤去（回答は Codex のジョブへ統一）で9。
-    assert len(EXT_KEY_ROUTES) == 9
+    assert len(EXT_KEY_ROUTES) == 13
     assert len(SPECIAL_ROUTES) == 7
     # login=調査の記録のダウンロード（COD-18・`C-CONV-INVESTIGATION-01`）1件追加で50。
     # login=Gemini・Bedrock のモデル取得・検証の撤去で48。
     # login=共有の期限延長（POST /conversation-shares/{id}/extend）1件追加で49。
     # login=画面が使わない直 API（/chat・/chat/stream・/chat/stream/stop・/qa/run・/troubleshoot/run・/impact/run・/impact/{aid}・/impact/{aid}/export.xlsx）8 ルートの撤去で41。
-    assert len(LOGIN_ROUTES) == 43
+    assert len(LOGIN_ROUTES) == 44
 
 
 def test_admin_routes_deny_for_anon_and_nonadmin_user():

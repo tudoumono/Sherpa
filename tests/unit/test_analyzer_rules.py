@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-import scripts.verify_extension as verify_extension
+import scripts.dev.verify_extension as verify_extension
 from sherpa.ingest import world_graph
 from sherpa.ingest.analyzers import _base, _rules, registry
 

@@ -1,4 +1,4 @@
-"""ページの OCR の通しの確かめ（`scripts/ocr_page_live_check.py`）の、隔離・片付け・前提の確かめ・区分。Docker と DB は呼ばない。"""
+"""ページの OCR の通しの確かめ（`scripts/bench/ocr_page_live_check.py`）の、隔離・片付け・前提の確かめ・区分。Docker と DB は呼ばない。"""
 from __future__ import annotations
 
 import importlib.util
@@ -17,7 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _load(name: str):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "bench" / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)

@@ -25,7 +25,7 @@ KANJI_NOTE = "漢数字は番号として読まない（漢数字だけの名前
 
 @dataclass
 class Item:
-    """点検の項目 1 つ。結果が「合う」以外には、Sherpa の扱い（treatment）と直し方（fix）が要る。"""
+    """点検の項目 1 つ。結果が「合う」以外には、Slouch の扱い（treatment）と直し方（fix）が要る。"""
 
     rule: str
     result: str
@@ -47,7 +47,7 @@ class Report:
 
     def add(self, rule, result, path, what, treatment, fix="", count=None, examples=(), **extra):
         if result != GOOD and not (treatment and fix):
-            raise ValueError(f"{rule} {path}: 合う以外には Sherpa の扱いと直し方が要る")
+            raise ValueError(f"{rule} {path}: 合う以外には Slouch の扱いと直し方が要る")
         self.items.append(Item(rule, result, path, what, treatment, fix, count, list(examples)[:EXAMPLE_LIMIT], extra))
 
     def pick(self, rule, result, path=None) -> list:

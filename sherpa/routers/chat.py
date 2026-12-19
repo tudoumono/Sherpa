@@ -1,4 +1,4 @@
-"""チャット系エンドポイント。`chat_router` は `GET /chat/methods`・`GET /chat/tools-availability`・`POST /chat/turns`・`GET /chat/turns/{turn_id}/stream`・`GET /chat/turns/running`・`POST /chat/turns/{turn_id}/stop` の 6 ルート。
+"""チャット系エンドポイント。`chat_router` は `GET /chat/methods`・`GET /chat/tools-availability`・`POST /chat/turns`・`GET /chat/turns/{turn_id}/stream`・`GET /chat/turns/running`・`POST /chat/turns/{turn_id}/stop` などのルート。
 背景実行の本体（`_turn_run_fn`・`_persist_turn_crash`）は `sherpa/chat_run.py`。
 `sherpa.api` を import しない。
 設計: docs/design/chat.md「1ターンの流れ」
@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StrictBool, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from sherpa import agentic_search, answer_kinds, chat_methods, chat_run, chat_turns, llm, scope_sel, store
+from sherpa import agentic_search, answer_kinds, chat_extensions, chat_methods, chat_run, chat_turns, llm, scope_sel, store
 from sherpa import tools_pref as tools_pref_mod
 from sherpa.agents import get_provider
 from sherpa.providers.codex.sandbox import _codex_sandbox_enabled
@@ -29,6 +29,7 @@ chat_router = APIRouter()
 
 class ChatReq(BaseModel):
     message: str
+    extension: chat_extensions.ExtensionChoice | None = None
     method_id: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
     world: str | None = _WorldField
     candidate: str | None = Field(default=None, min_length=1, max_length=64)
@@ -122,6 +123,12 @@ def _prepare_agentic_snapshot(uid: str, web_search: bool, personal_only: bool = 
     return provider, settings, sys_settings, tools_availability
 
 
+@chat_router.get("/chat/extensions", tags=["チャット"])
+def chat_extension_options(request: Request):
+    _current_user(request)
+    return chat_extensions.panels()
+
+
 @chat_router.get("/chat/methods", tags=["チャット"])
 def chat_method_options(request: Request):
     user = _current_user(request)
@@ -144,6 +151,17 @@ def chat_turns_start(req: ChatReq, request: Request):
     from sherpa.publication import answers
 
     _check_chat_write(u, req.conversation_id)
+    if req.extension:
+        if req.personal or req.candidate or not (req.scope_paths or req.scope_all):
+            raise HTTPException(422, "追加機能には公開中の共有資料だけを選んでください。")
+        if _extract_slash_lens(req.message)[0]:
+            raise HTTPException(422, "追加機能ではスラッシュによる操作の変更はできません。")
+        try:
+            chat_extensions.resolve(req.extension, req.lens)
+        except chat_extensions.Unavailable as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, "追加機能の入力を確認してください。") from exc
     w = _resolve_world(req.world)
     if req.candidate is None:
         return _start_question(req, u, w)
@@ -193,6 +211,8 @@ def _start_question(req, u, w):
                                      tools_explicit=req.tools_explicit,
                                      tools_availability=tools_availability,
                                      settings=settings, sys_settings=sys_settings)
+    if req.extension:
+        turn_req["extension"] = req.extension.model_dump()
     if req.candidate:
         turn_req["candidate"] = req.candidate
     try:

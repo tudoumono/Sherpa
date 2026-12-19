@@ -1,6 +1,6 @@
 """環境の診断（部品 `scripts.doctor_parts`）の出力を固定する補助（検査本体を部品へ分ける前後で出力が変わらないことの網）。
 
-試験（test_doctor_golden.py）と期待値の作り直し・比べ（scripts/doctor_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_doctor_golden.py）と期待値の作り直し・比べ（scripts/golden/doctor_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - ケース（`_doctor_golden_cases`）: 設定（system_settings の行・有効な利用者の行）と外の世界の応答を合成で決め、
   `run_all`・`format_report`・`main` の終了コード、または検査の関数 1 つを呼ぶ。

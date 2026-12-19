@@ -2,7 +2,7 @@
 # 同じ Sherpa フォルダ・同じ env ファイルを使い、版（VERSION とコミット）が sherpa-api と違うと依頼を拾わず待つ。
 # 更新は「make stop → 上書き展開 → ./install.sh」の後、両方を起動し直す（sherpa-api と sherpa-ingest の順）。
 [Unit]
-Description=Sherpa ingest worker
+Description=Slouch ingest worker
 Documentation=file:/opt/sherpa/Sherpa/README.md
 Wants=network-online.target
 After=network-online.target docker.service sherpa-api.service

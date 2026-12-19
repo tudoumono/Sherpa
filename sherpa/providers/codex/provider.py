@@ -34,7 +34,7 @@ from .turn_loop import run_session
 from .turn_prepare import enter_conversation, prepare_run
 from .turn_state import CodexTurnState
 
-# モデルの文脈窓（`model_context_window`）は Codex CLI に渡さず、CLI 自身の判断に任せる（Sherpa 側で窓を判定・登録・上書きしない）。
+# モデルの文脈窓（`model_context_window`）は Codex CLI に渡さず、CLI 自身の判断に任せる（Slouch 側で窓を判定・登録・上書きしない）。
 
 
 # 資料を中心に調べる指定（investigate かつ doc_focus）のとき【質問】の前に足す一文。
@@ -124,7 +124,7 @@ class CodexProvider(Provider):
             "**原本は直接読んでよい（読取専用・指定された資料フォルダと派生フォルダの中だけ・"
             "秘匿名のファイル（.env／鍵／credentials 等）は読まない）。"
             f"{_READ_ONLY_SENTENCE}**"
-            # 直読した資料は MCP の結果に載らないため、回答末尾に固定書式の行を書かせ、Sherpa（`citations.parse_referenced_doc_lines`）が台帳で実在確認したものだけ出典へ昇格する。
+            # 直読した資料は MCP の結果に載らないため、回答末尾に固定書式の行を書かせ、Slouch（`citations.parse_referenced_doc_lines`）が台帳で実在確認したものだけ出典へ昇格する。
             "回答の最後に『参照した資料:』の行を置き、実際に開いて根拠にした資料を1行1件、資料フォルダからの相対パスで列挙する。"
             if direct_read else
             "**今回は原本の直接読み取りは使えない。資料の本文は MCP のツールで読む（KB 外は読まない）。**"
@@ -155,7 +155,7 @@ class CodexProvider(Provider):
                 f"{_DOC_FOCUS_SENTENCE if doc_focus and _prompt.doc_focus else ''}{_prompt.heading}{message}")
 
     def _prompt_plain(self, message, lens, world, with_history: bool = True, doc_focus: bool = False):
-        """素の Codex（`plain`）向けプロンプト。Sherpa の調べ方の上乗せ（MCP ツール一覧・list_docs 誘導・investigate スキル誘導・台帳・影響調査の手順・原因調査の症状語の指示）は持たず、Codex 本来の調べ方（シェルで直接読む）に任せる。
+        """素の Codex（`plain`）向けプロンプト。Slouch の調べ方の上乗せ（MCP ツール一覧・list_docs 誘導・investigate スキル誘導・台帳・影響調査の手順・原因調査の症状語の指示）は持たず、Codex 本来の調べ方（シェルで直接読む）に任せる。
         containment（範囲・秘匿は読まない）・出典書式・ask_user の使い方は AGENTS.md（`codex_agents_md.AGENTS_MD_PLAIN`）と重複しても多層防御として置く。
         """
         sysp = (self.system_prompt + "\n\n") if self.system_prompt else ""
@@ -185,7 +185,7 @@ class CodexProvider(Provider):
             # 出典の書き方は AGENTS.md（`codex_agents_md.AGENTS_MD`）と同じ文言。
             "回答の最後に『参照した資料:』の行を置き、実際に開いて根拠にした資料を1行1件、"
             "資料フォルダからの相対パス（例 `第2期改修/02_設計/xxx.xlsx`）で列挙する。"
-            "Sherpaがこれを出典（原本ダウンロード）に変換する。派生MD／rag.mdを見た場合も原本のパスで書く。"
+            "Slouchがこれを出典（原本ダウンロード）に変換する。派生MD／rag.mdを見た場合も原本のパスで書く。"
             # ask_user の使い方・確認ID の再質問禁止は AGENTS.md（`codex_agents_md.AGENTS_MD`）と同じ文言。
             "調査範囲・目的・選択肢が曖昧で、確認しないと結果が大きく変わる場合だけ ask_user でユーザに確認する"
             "（例: 影響分析で起点や影響先が複数候補に割れるとき、確実な波及が0件で要確認だけになったときは、"
@@ -214,7 +214,7 @@ class CodexProvider(Provider):
             "このターンは社内資料を参照しません。資料フォルダ・このディレクトリの外・秘匿名のファイルは読まない。"
             "個人ファイルは personal_search（語で探す）・personal_read（読む）の道具だけで読む（シェルでは開かない）。"
             "個人ファイルで確かめたことと一般的な知識で答えたことは分けて書き、確かめられなかったことはそう書く。"
-            "回答に『参照した資料:』の行は書かない（読んだ個人ファイルは Sherpa が個人ファイルの欄に出す）。"
+            "回答に『参照した資料:』の行は書かない（読んだ個人ファイルは Slouch が個人ファイルの欄に出す）。"
             "確認しないと結果が大きく変わる場合だけ ask_user でユーザに確認する（1実行につき1回まで・"
             "依頼に「確認ID:」が含まれる場合は前の質問への回答なので ask_user は使わない）。"
             "利用者向けに整理して日本語で答えてください。"
@@ -283,7 +283,11 @@ class CodexProvider(Provider):
                 if stop:
                     return
             # 台帳登録（authoring/ の成果物を files/ に移動して台帳登録）。files/ に移すことで既存の grep/delete/TTL 機構をそのまま使う。authoring/ に中間生成物が残らないため、次回 Codex 実行時も個人ファイルは見えない。
-            if codex_created_files:
+            spec = getattr(self, "_extension_output", None)
+            if spec is not None:
+                from .turn_files import register_extension_output
+                register_extension_output(ctx, st, decision, spec)
+            elif codex_created_files:
                 register_created_files(st)
             yield from assemble_result(self, ctx, st, decision, env)
         finally:

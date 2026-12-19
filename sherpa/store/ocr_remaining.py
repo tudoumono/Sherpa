@@ -17,7 +17,7 @@ SAMPLE_LIMIT = 200
 CACHE_SECONDS = 30.0
 STATEMENT_TIMEOUT_MS = 5000
 
-# 仕事の種類の分け方。守ること: scripts/ocr_report.sh の種類の分け方と同じにする。
+# 仕事の種類の分け方。守ること: scripts/ocr/ocr_report.sh の種類の分け方と同じにする。
 SCAN_PAGE = "(route_input->>'input_kind'='page_render' OR route_input->>'reason_code'='scan_page_image')"
 
 _cache: dict[tuple[str, str], tuple[float, dict[str, Any] | None]] = {}

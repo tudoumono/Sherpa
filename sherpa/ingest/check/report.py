@@ -28,7 +28,7 @@ def json_text(report: Report, root_name: str) -> str:
 def to_markdown(report: Report, root_name: str) -> str:
     items = report.items
     summary = summarize(items)
-    intro = ("登録するフォルダを Sherpa がどう読むかの点検です。結果は「合う」（決まりどおり）・「注意」（仮定つきの答えになる、または確かめてほしい）・"
+    intro = ("登録するフォルダを Slouch がどう読むかの点検です。結果は「合う」（決まりどおり）・「注意」（仮定つきの答えになる、または確かめてほしい）・"
              "「合わない」（その範囲は期として読めず、「確かめられない」が増える。使えなくなることはない）の 3 段です。")
     lines = [f"# フォルダの点検報告（{root_name}）", "", intro, "", "| 決まり | 合う | 注意 | 合わない |", "|---|---:|---:|---:|"]
     for name, title in RULES:
@@ -41,7 +41,7 @@ def to_markdown(report: Report, root_name: str) -> str:
             lines.append("該当する項目は無い。")
         for it in mine:
             lines.append(f"- **{it.result}** `{where(it.path)}` — {it.what}")
-            lines.append(f"  - Sherpa の扱い: {it.treatment}")
+            lines.append(f"  - Slouch の扱い: {it.treatment}")
             if it.fix:
                 lines.append(f"  - 直し方: {it.fix}")
             if it.examples:

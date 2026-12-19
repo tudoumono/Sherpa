@@ -2,7 +2,7 @@
 
 一時の資料フォルダと派生領域に架空の資料を置いたケースごとに、道具とモジュールの関数の戻り値・例外・控えた点数と順位・
 外部境界（ES・埋め込み・Neo4j・Postgres・rg）への問い合わせ・ログを期待値（`tests/unit/goldens/read_tools/`）と鍵の並びまで突き合わせる。
-期待値の作り直しは `scripts/read_tools_golden.py --write`、違いの中身は `scripts/read_tools_golden.py --diff <git-ref>` で見る。
+期待値の作り直しは `scripts/golden/read_tools_golden.py --write`、違いの中身は `scripts/golden/read_tools_golden.py --diff <git-ref>` で見る。
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def test_every_case_has_a_golden():
     missing = [n for n in names if n not in have]
     stale = sorted(have - set(names))
     assert len(names) == len(set(names)), "ケース名が重複している"
-    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/read_tools_golden.py --write）"
+    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/golden/read_tools_golden.py --write）"
 
 
 @pytest.mark.parametrize("name", _params())
@@ -40,7 +40,7 @@ def test_case_matches_golden(name):
             call["ret"][0]["size_bytes"] = size
         if dg.same(got, expected):
             return
-    pytest.fail(f"{name}: 出力が期待値と違う（scripts/read_tools_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
+    pytest.fail(f"{name}: 出力が期待値と違う（scripts/golden/read_tools_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
                 + "\n".join(dg.diff_lines(expected, got, name)[:60]))
 
 

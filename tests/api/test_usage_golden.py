@@ -1,7 +1,7 @@
 """利用統計（`sherpa.store.usage_agg`）の戻り値の全体の回帰試験（集計を部品へ分ける前後で、利用者に見える数字と並びが変わらないことの網）。
 
 使われていない過去の週に仕込み（`tests/_usage_seed.py`）、入口ごとの戻り値を比べる形にして期待値（`tests/api/goldens/usage/`）と突き合わせる。
-期待値の作り直しは `scripts/usage_golden.py --write`、違いの中身は `scripts/usage_golden.py --diff <git-ref>` で見る。
+期待値の作り直しは `scripts/golden/usage_golden.py --write`、違いの中身は `scripts/golden/usage_golden.py --diff <git-ref>` で見る。
 
 要 Postgres。DB 不可は SKIP。
 """
@@ -25,7 +25,7 @@ def seeded():
 
 def test_every_case_has_a_golden():
     have = sorted(p.stem for p in S.GOLDEN_DIR.glob("*.json"))
-    assert have == sorted(S.CASES), "期待値とケースが合わない（scripts/usage_golden.py --write）"
+    assert have == sorted(S.CASES), "期待値とケースが合わない（scripts/golden/usage_golden.py --write）"
 
 
 @pytest.mark.parametrize("case", S.CASES)
@@ -33,7 +33,7 @@ def test_usage_case_matches_golden(seeded, case):
     got = S.snapshot(case, seeded)
     expected = S.read_golden(case)
     if not S.same(got, expected):
-        pytest.fail(f"{case}: 戻り値が期待値と違う（scripts/usage_golden.py --diff HEAD --case {case} で中身を見る）\n"
+        pytest.fail(f"{case}: 戻り値が期待値と違う（scripts/golden/usage_golden.py --diff HEAD --case {case} で中身を見る）\n"
                     + "\n".join(S.diff_rows(expected, got, case)))
 
 

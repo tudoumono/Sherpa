@@ -1,6 +1,6 @@
 # 固定版 Codex のシェルの出力の記録を確かめる材料
 
-固定版の Codex（`scripts/codex-version.env`）を偽の OpenAI 互換 API に向けて動かし、シェルの出力がどこに残るかを確かめる。
+固定版の Codex（`scripts/install/codex-version.env`）を偽の OpenAI 互換 API に向けて動かし、シェルの出力がどこに残るかを確かめる。
 有料の API は呼ばない。結果は `docs/design/codex.md` §4.4。資料の名前と中身はすべて架空。
 
 - `corpus/`: 架空の資料（`src/sample_calc.cbl`＝UTF-8・`src/legacy_note.txt`＝CP932）

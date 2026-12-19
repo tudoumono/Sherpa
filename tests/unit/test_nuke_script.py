@@ -1,4 +1,4 @@
-"""`scripts/nuke.sh` の確認の流れ（2 回の確認・端末必須・YES の扱い・本番）。"""
+"""`scripts/maintenance/nuke.sh` の確認の流れ（2 回の確認・端末必須・YES の扱い・本番）。"""
 from __future__ import annotations
 
 import os
@@ -21,7 +21,8 @@ TOKEN = "I-UNDERSTAND-ALL-DATA-WILL-BE-DELETED"
 def sandbox(tmp_path):
     app = tmp_path / "app"
     (app / "scripts" / "lib").mkdir(parents=True)
-    for name in ("nuke.sh", "run-common.sh", "lib/mem_budget.sh"):
+    (app / "scripts/maintenance").mkdir()
+    for name in ("maintenance/nuke.sh", "lib/run-common.sh", "lib/mem_budget.sh"):
         shutil.copy(ROOT / "scripts" / name, app / "scripts" / name)
     write_fake(app / "scripts" / "stop.sh", "#!/bin/sh\nexit 0\n")
     fake = tmp_path / "bin"
@@ -57,7 +58,7 @@ def _open_pty():
 def _run(app, env, *, lines=None, **extra):
     """lines があれば疑似端末の標準入力へ打つ。無ければ標準入力は端末でない。"""
     env = {**env, **extra}
-    cmd = ["bash", str(app / "scripts" / "nuke.sh")]
+    cmd = ["bash", str(app / "scripts" / "maintenance/nuke.sh")]
     if lines is None:
         return subprocess.run(cmd, cwd=app, env=env, stdin=subprocess.DEVNULL, capture_output=True,
                               text=True, timeout=60)
@@ -114,7 +115,7 @@ def test_nuke_skip_token_and_production(sandbox):
 def _interactive(app, env, first, answer_for):
     """疑似端末で対話する: first を打ち、プロンプトに出た語を answer_for(出力) で返信する。"""
     master, slave = _open_pty()
-    p = subprocess.Popen(["bash", str(app / "scripts" / "nuke.sh")], cwd=app, env=env, stdin=slave,
+    p = subprocess.Popen(["bash", str(app / "scripts" / "maintenance/nuke.sh")], cwd=app, env=env, stdin=slave,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     os.close(slave)
     os.write(master, f"{first}\n".encode())

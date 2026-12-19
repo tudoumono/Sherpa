@@ -1,4 +1,4 @@
-"""回答の時間の調べ（`scripts/slow_turn_report.py`）が、資料の名前やパスを出さずに道具の呼び出しを分けられるか。"""
+"""回答の時間の調べ（`scripts/reports/slow_turn_report.py`）が、資料の名前やパスを出さずに道具の呼び出しを分けられるか。"""
 from __future__ import annotations
 
 import importlib.util
@@ -15,7 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _load(name: str):
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "reports" / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod
     spec.loader.exec_module(mod)

@@ -1,9 +1,9 @@
-"""`scripts/log_report.py`（`scripts/logs.sh -r` の実体）の単体テスト。"""
+"""`scripts/reports/log_report.py`（`scripts/logs.sh -r` の実体）の単体テスト。"""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-import scripts.log_report as lr
+import scripts.reports.log_report as lr
 import pytest
 
 

@@ -2,7 +2,7 @@
 
 ケースごとに環境変数・一時の利用者領域・偽の DB の応答を決めて関数を呼び、戻り値・例外・DB への文と引数の順・起動したスレッド・
 ログ・利用者領域の前後を期待値（`tests/unit/goldens/startup/`）と鍵の並びまで突き合わせる。
-期待値の作り直しは `scripts/startup_golden.py --write`、違いの中身は `scripts/startup_golden.py --diff <git-ref>` で見る。
+期待値の作り直しは `scripts/golden/startup_golden.py --write`、違いの中身は `scripts/golden/startup_golden.py --diff <git-ref>` で見る。
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def test_every_case_has_a_golden():
     missing = [n for n in names if n not in have]
     stale = sorted(have - set(names))
     assert len(names) == len(set(names)), "ケース名が重複している"
-    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/startup_golden.py --write）"
+    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/golden/startup_golden.py --write）"
 
 
 @pytest.mark.parametrize("name", sg.all_cases())
@@ -28,7 +28,7 @@ def test_case_matches_golden(name):
     got = sg.case_payload(name)
     if sg.same(got, expected):
         return
-    pytest.fail(f"{name}: 出力が期待値と違う（scripts/startup_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
+    pytest.fail(f"{name}: 出力が期待値と違う（scripts/golden/startup_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
                 + "\n".join(sg.diff_lines(expected, got, name)[:60]))
 
 

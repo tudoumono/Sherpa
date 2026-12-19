@@ -67,7 +67,7 @@ def _app(tmp_path: Path) -> tuple[Path, dict]:
     """start.sh と読み込む部品だけを持つアプリのフォルダ。アプリとワーカーは動いている扱い（同じ sleep のプロセス）。
     回答のワーカーの起動の台本（scripts/run-answer-worker.sh）は sleep を exec するだけの代わりを置く。"""
     root = tmp_path / "app"
-    for rel in ("scripts/start.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh", "scripts/lib/req_hash.sh",
+    for rel in ("scripts/start.sh", "scripts/lib/run-common.sh", "scripts/lib/install_state.sh", "scripts/lib/req_hash.sh",
                 "scripts/lib/restore_state.sh"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, root / rel)

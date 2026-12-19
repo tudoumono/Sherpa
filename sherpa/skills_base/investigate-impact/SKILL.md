@@ -5,7 +5,7 @@ description: 変更や改修が及ぼす影響範囲を聞かれたとき、ま�
 
 # 影響範囲調査レシピ
 
-Sherpa 管理のベーススキル（自作）。型は「変更対象を特定→関係グラフで接続を確かめる→無ければ原本で補う
+Slouch 管理のベーススキル（自作）。型は「変更対象を特定→関係グラフで接続を確かめる→無ければ原本で補う
 →接続の有無を根拠に答える」。**症状語（落ちる/止まる/エラー 等）をそのまま検索語にしない**
 （症状からの調査は investigate-cause スキルの領分）。
 
@@ -41,7 +41,7 @@ CONTAINS だけで構成された経路は影響の根拠にしてよい。**向
 ```python
 # 影響先候補（例: JCL・COBOL ソース・設定ファイル）を直接開いて、変更対象の名前がどこでどう
 # 参照されているかを確認する。ソースは CP932（Shift_JIS）や EUC-JP のことがある。文字コードを Python で
-# 推測せず、UTF-8 で読めない原本は read_doc（Sherpa の共通の判定で読む）で読む。
+# 推測せず、UTF-8 で読めない原本は read_doc（Slouch の共通の判定で読む）で読む。
 def read_src(p):
     with open(p, encoding="utf-8-sig") as f:
         return f.read()   # UnicodeDecodeError ＝ CP932・EUC-JP の原本。その原本は read_doc で読む

@@ -20,7 +20,7 @@ def endpoint_id(addr):
     return (addr.partition(":")[0].lower(), *host)
 
 
-def _published(system, role):
+def _published(system, role, *, external=False):
     for addr, conn in system.get("ai_registry", {}).items():
         destination = addr
         kind = "ollama"
@@ -36,6 +36,9 @@ def _published(system, role):
             if audience != "all" and not (audience == "admin" and role == "admin"):
                 continue
             if model.get("chat") is not True or not model.get("label"):
+                continue
+            if external and (model.get("external") is not True or audience != "all"
+                             or (addr == "cloud" and model.get("external_target") != destination)):
                 continue
             identity = [kind, destination, model["name"], audience, model["label"], model.get("description", ""),
                         bool(model.get("image")), system.get("openai_api_version") if addr == "cloud" else None]

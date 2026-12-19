@@ -203,7 +203,7 @@ def openai_endpoint_seed_candidate() -> dict:
     """env から起動時シード候補（`openai_base_url`／`openai_endpoint_kind`／`openai_auth_header`／`openai_api_version`）を組み立てる（I/O なし・env のみ読む）。
     4 項目を 1 つの候補として検証し、不正なら `ValueError` を送出して候補全体を返さない（部分的な取り込みはしない）。
     `SHERPA_OPENAI_ENDPOINT_KIND` は明示指定でき、未指定なら `openai_endpoint_kind()` の読み取り時推定に委ねる（ここで host 推定した値は書かない）。
-    `sherpa/api.py`（起動時シード）・`scripts/azure_smoke.py`・`scripts/check_production_openai_probe.py` が共有する（stdlib のみのため preflight スクリプトからも import できる）。
+    `sherpa/api.py`（起動時シード）・`scripts/checks/azure_smoke.py`・`scripts/checks/check_production_openai_probe.py` が共有する（stdlib のみのため preflight スクリプトからも import できる）。
     戻り値は空 dict もあり得る（env 未設定）。
     """
     candidate: dict[str, object] = {}

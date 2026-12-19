@@ -76,7 +76,7 @@ def test_old_app_command_lines_are_found(cmd):
 def test_renamed_asgi_app_and_unrelated_commands():
     assert facts.is_app_command("python -m uvicorn myapp.main:app --port 9000", "myapp.main:app")
     assert not facts.is_app_command("python -m uvicorn myapp.main:app --port 9000")
-    assert not facts.is_app_command("python scripts/upgrade_check.py before --live")
+    assert not facts.is_app_command("python scripts/migration/upgrade_check.py before --live")
     assert not facts.is_app_command("uvicorn other.api:app")
 
 

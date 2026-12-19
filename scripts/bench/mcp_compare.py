@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts import conversation_trace as trace  # noqa: E402
+from scripts.reports import conversation_trace as trace  # noqa: E402
 
 # 数える欄（鍵・見出し）。degrade は理由ごとの数の辞書。
 COUNT_COLUMNS = (("calls", "呼び出し"), ("repeats", "同じ引数の再呼び出し"), ("refused", "断り"),

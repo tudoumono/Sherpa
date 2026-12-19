@@ -214,7 +214,7 @@ def test_status_shows_the_cpu_split_under_the_memory_table(tmp_path):
 
 
 def _ingest_status_module():
-    spec = importlib.util.spec_from_file_location("ingest_status", ROOT / "scripts/ingest_status.py")
+    spec = importlib.util.spec_from_file_location("ingest_status", ROOT / "scripts/lib/ingest_status.py")
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

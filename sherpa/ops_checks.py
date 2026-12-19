@@ -61,6 +61,11 @@ def catalog() -> list[dict]:
     return sorted(entries, key=lambda item: ("総合", "機能別", "縮退").index(item["group"]))
 
 
+def investigation_checks(items):
+    """運用アシスタントから提案・実行できる確認だけを返す。"""
+    return [item for item in items if item.get("temporary_write") is False]
+
+
 def _group(path, ids, paid, uid, settings, run_settings):
     if path == "worker":
         return [ops_resources.worker_check(cid) for cid in ids]
@@ -139,24 +144,36 @@ def main():
     parser.add_argument("ids", nargs="*")
     parser.add_argument("--include-paid", action="store_true")
     parser.add_argument("--port", type=int, required=False)
+    parser.add_argument("--history", action="store_true", help="管理画面と同じ直近30回の履歴を表示")
     args = parser.parse_args()
-    if not args.ids:
+    if args.history and (args.ids or args.include_paid):
+        parser.error("--history は確認 ID や --include-paid と併用できません")
+    if not args.ids and not args.history:
         print(json.dumps(catalog(), ensure_ascii=False, indent=2))
         return 0
-    if not args.port:
+    if not args.port or not 1 <= args.port <= 65535:
         parser.error("実行時は --port でサーバーのローカルポートを指定してください")
     session = getpass.getpass("管理者のセッション（非表示）: ")
     conn = http.client.HTTPConnection("127.0.0.1", args.port, timeout=900)
     try:
-        body = json.dumps({"ids": args.ids, "include_paid": args.include_paid})
-        conn.request("POST", "/admin/ops/checks", body,
-                     {"Content-Type": "application/json", "Cookie": "sherpa_session=" + session})
+        headers = {"Cookie": "sherpa_session=" + session}
+        if args.history:
+            conn.request("GET", "/admin/ops/checks", headers=headers)
+        else:
+            body = json.dumps({"ids": args.ids, "include_paid": args.include_paid})
+            headers["Content-Type"] = "application/json"
+            conn.request("POST", "/admin/ops/checks", body, headers)
         response = conn.getresponse()
         if response.status != 200:
             raise SystemExit(f"動作確認を実行できませんでした（HTTP {response.status}）")
         run = json.load(response)
+        if args.history:
+            print(json.dumps(run["history"], ensure_ascii=False, indent=2))
+            return 0
         print(json.dumps(run, ensure_ascii=False, indent=2))
         return int(any(row["status"] != "ok" for row in run["results"]))
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+        raise SystemExit("管理APIの応答を確認できません。ポートと稼働状態を確認し、停止中は ./sherpactl doctor を使ってください。") from None
     finally:
         conn.close()
 

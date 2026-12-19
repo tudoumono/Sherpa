@@ -28,8 +28,8 @@ case "$MODE" in
 esac
 
 # .env を取り込む（run-api.sh と同じ。明示指定 ＞ .env ＞ 既定）。
-# shellcheck source=scripts/run-common.sh
-. "$ROOT/scripts/run-common.sh"
+# shellcheck source=scripts/lib/run-common.sh
+. "$ROOT/scripts/lib/run-common.sh"
 # 復元が途中で止まっている箱では起動を断る（systemd もこのスクリプトを実行する）。
 # shellcheck source=scripts/lib/restore_state.sh
 . "$ROOT/scripts/lib/restore_state.sh"

@@ -1,4 +1,4 @@
-// 回答の種類の一覧と表示名。scripts/gen_answer_kinds_web.py が書き出したもの。手で直さない（直すのは sherpa/answer_kinds.py）。
+// 回答の種類の一覧と表示名。scripts/dev/gen_answer_kinds_web.py が書き出したもの。手で直さない（直すのは sherpa/answer_kinds.py）。
 'use strict';
 
 window.AnswerKinds = Object.freeze({

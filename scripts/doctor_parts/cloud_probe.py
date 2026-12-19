@@ -161,6 +161,7 @@ def _classify_llm_probe_failure(e: BaseException) -> str:
     個々の分類を諦めて固定文字列 `"error"` を返す（`e` について一切の情報を信用できない状況でも
     確実に安全な値を返す）。
     """
+    from sherpa import diagnostic_checks
     try:
         if isinstance(e, _MissingApiKeyError):
             return f"auth（{_exc_type_label(e)}）"
@@ -187,12 +188,9 @@ def _classify_llm_probe_failure(e: BaseException) -> str:
         for c in (e, getattr(e, "__cause__", None), getattr(e, "__context__", None), getattr(e, "reason", None)):
             if c is None:
                 continue
-            if isinstance(c, (TimeoutError, socket.timeout)):
-                return f"timeout（{_exc_type_label(e)}）"
-            if isinstance(c, socket.gaierror):
-                return f"dns（{_exc_type_label(e)}）"
-            if isinstance(c, ConnectionRefusedError):
-                return f"connection_refused（{_exc_type_label(e)}）"
+            failure = diagnostic_checks.network_error(c)
+            if failure:
+                return f"{failure}（{_exc_type_label(e)}）"
         return f"error（{_exc_type_label(e)}）"
     except Exception:
         return "error"

@@ -16,7 +16,7 @@ pytestmark = pytest.mark.contract
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP = ROOT / "scripts" / "backup.sh"
 RESTORE = ROOT / "scripts" / "restore.sh"
-RUN_COMMON = ROOT / "scripts" / "run-common.sh"
+RUN_COMMON = ROOT / "scripts" / "lib/run-common.sh"
 
 FAKE_DOCKER = r"""#!/usr/bin/env bash
 # 偽 docker: 引数を ARGLOG に追記し、サブコマンドごとに決め打ちの応答を返す。
@@ -394,7 +394,7 @@ def test_name_mismatch_still_lets_stop_status_and_logs_through(tmp_path: Path, b
         assert f" {args}" in _log(arglog).splitlines()[-1], args
 
 
-SCRIPTS_CHECK_PORTS = ROOT / "scripts" / "check-ports.sh"
+SCRIPTS_CHECK_PORTS = ROOT / "scripts" / "checks/check-ports.sh"
 
 
 @pytest.mark.parametrize("body,project", [

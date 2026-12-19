@@ -13,7 +13,7 @@ pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
-CHECK = SCRIPTS / "check-ports.sh"
+CHECK = SCRIPTS / "checks/check-ports.sh"
 
 # 生の `docker compose` を許す例外: サブコマンド `version`（存在確認・env 不要）と、run-common.sh 本体。
 _ALLOWED_RAW = re.compile(r"docker compose version\b")
@@ -29,7 +29,7 @@ def _code_lines(path: Path):
 def test_all_compose_calls_go_through_sherpa_compose():
     """scripts/*.sh の実行行に素の `docker compose` を残さない（--env-file 渡し忘れの根）。"""
     offenders = []
-    for f in sorted(SCRIPTS.glob("*.sh")):
+    for f in sorted(SCRIPTS.rglob("*.sh")):
         if f.name == "run-common.sh":
             continue
         for i, code in _code_lines(f):
@@ -38,7 +38,7 @@ def test_all_compose_calls_go_through_sherpa_compose():
                     continue   # 利用者向けの案内文は実行ではない
                 offenders.append(f"{f.name}:{i}: {code.strip()}")
     assert not offenders, "sherpa_compose 経由にしてください:\n" + "\n".join(offenders)
-    src = (SCRIPTS / "run-common.sh").read_text(encoding="utf-8")
+    src = (SCRIPTS / "lib/run-common.sh").read_text(encoding="utf-8")
     assert "sherpa_compose()" in src and 'docker compose --env-file "$file" "$@"' in src
     mk = (ROOT / "Makefile").read_text(encoding="utf-8")
     assert re.search(r"^COMPOSE\s*:=\s*docker compose \$\(COMPOSE_ENV_FLAG\)", mk, re.M)
@@ -46,7 +46,7 @@ def test_all_compose_calls_go_through_sherpa_compose():
     assert '--env-file "$(SHERPA_ENV_FILE)"' in mk and re.search(r"^check-ports:", mk, re.M)
     assert not [ln for ln in mk.splitlines() if ln.startswith("\t") and "docker compose" in ln]
     start = (SCRIPTS / "start.sh").read_text(encoding="utf-8")
-    assert start.index("./scripts/check-ports.sh") < start.index("sherpa_compose up -d")
+    assert start.index("./scripts/checks/check-ports.sh") < start.index("sherpa_compose up -d")
     prod = (SCRIPTS / "check-production.sh").read_text(encoding="utf-8")
     assert "check-ports.sh" in prod
     assert '[ -z "${POSTGRES_PASSWORD:-}" ]' in prod and 'os.environ.get("PGPASSWORD") or os.environ.get("POSTGRES_PASSWORD"' in prod
@@ -54,7 +54,7 @@ def test_all_compose_calls_go_through_sherpa_compose():
 
 def test_explicit_missing_env_file_is_rejected_by_run_common_and_makefile(tmp_path: Path):
     missing = tmp_path / "missing.env"
-    r = subprocess.run(["bash", "-c", f'. "{SCRIPTS / "run-common.sh"}"; sherpa_compose config'],
+    r = subprocess.run(["bash", "-c", f'. "{SCRIPTS / "lib/run-common.sh"}"; sherpa_compose config'],
                        env=dict(os.environ, SHERPA_ENV_FILE=str(missing)), capture_output=True, text=True, timeout=30)
     assert r.returncode == 2 and str(missing) in r.stderr and "ありません" in r.stderr
     r = subprocess.run(["make", "-n", f"SHERPA_ENV_FILE={missing}", "up"], cwd=ROOT, capture_output=True, text=True, timeout=30)
@@ -205,6 +205,6 @@ def test_check_ports_recognizes_own_app_listener(tmp_path: Path, tool: str):
                SHERPA_ENV_FILE=str(tmp_path / "none.env"), SHERPA_SKIP_PORT_CHECK="")
     script = (f'echo $$ > "{run_dir}/api.pid"; RUN_DIR="{run_dir}"; APP_PID_FILE="{run_dir}/api.pid"; APP_PROC_NEEDLE=bash; '
               f'export RUN_DIR APP_PID_FILE APP_PROC_NEEDLE; {edit}; '
-              f'"{ROOT}/scripts/check-ports.sh" 2>&1 | grep -E "アプリ 占有" ')
+              f'"{ROOT}/scripts/checks/check-ports.sh" 2>&1 | grep -E "アプリ 占有" ')
     r = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=60, cwd=ROOT)
     assert "自アプリ" in r.stdout, r.stdout + r.stderr

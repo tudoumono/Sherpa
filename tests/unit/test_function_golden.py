@@ -1,7 +1,7 @@
 """外部のサービスに触れない関数の回帰試験（関数を割る前後で、戻り値・例外・鍵の並びが 1 字も変わらないことの網）。
 
 関数ごとのケース（`_function_golden_cases_<名前>.py`）を流し、期待値（`tests/unit/goldens/functions/<名前>.json`）と鍵の並びまで突き合わせる。
-期待値の作り直しは `scripts/function_golden.py --write`、違いの中身は `scripts/function_golden.py --diff <git-ref>` で見る。
+期待値の作り直しは `scripts/golden/function_golden.py --write`、違いの中身は `scripts/golden/function_golden.py --diff <git-ref>` で見る。
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def _params():
 
 def test_every_case_has_a_golden():
     have = {p.stem for p in fg.GOLDEN_DIR.glob("*.json")}
-    assert have == set(fg.FUNCTIONS), "期待値と関数が合わない（scripts/function_golden.py --write）"
+    assert have == set(fg.FUNCTIONS), "期待値と関数が合わない（scripts/golden/function_golden.py --write）"
     for func in fg.FUNCTIONS:
         assert exported_cases(fg.read_golden(func)) == fg.case_names(func), f"{func}: 期待値とケースが合わない"
 
@@ -44,7 +44,7 @@ def test_case_matches_golden(func, case):
     got = fg.run_case(func, case)
     if fg.canonical(got) == fg.canonical(expected):
         return
-    pytest.fail(f"{func}/{case}: 出力が期待値と違う（scripts/function_golden.py --diff HEAD --case {func}/{case} で中身を見る）\n"
+    pytest.fail(f"{func}/{case}: 出力が期待値と違う（scripts/golden/function_golden.py --diff HEAD --case {func}/{case} で中身を見る）\n"
                 + "\n".join(fg.diff_lines(expected, got, f"{func}/{case}")[:60]))
 
 

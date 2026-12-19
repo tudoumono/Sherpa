@@ -1,6 +1,6 @@
 """`world_graph.build_world` の出力を、順序に依らない決定的な形に正規化する補助（グラフの回帰試験の土台）。
 
-試験（test_world_graph_golden.py）と差分の道具（scripts/graph_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_world_graph_golden.py）と差分の道具（scripts/golden/graph_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - ノードは cid 順・エッジは (src, type, dst, 全体の JSON) 順・flags は全フィールドの JSON 順に並べる。
 - 辞書のキーはソート。集合（`__set__`）・タプル（`__tuple__`）は型を残す（型が変わったら差として出す）。集合はソートし、リストとタプルは順序を保つ。

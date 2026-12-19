@@ -1,6 +1,6 @@
 """利用統計（部品 `sherpa.store.usage_agg`）の SQL の流れを固定する補助（集計を部品へ分ける前後で、DB へ送る文・引数・順番と接続の数が変わらないことの網）。
 
-試験（test_usage_sql_golden.py）と期待値の作り直し・比べ（scripts/usage_golden.py --sql）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_usage_sql_golden.py）と期待値の作り直し・比べ（scripts/golden/usage_golden.py --sql）が共用する。test_ 接頭辞でないので収集されない。
 
 - 置き場所 `sherpa.store.usage_agg.base` の `_connect`・`_ensure` と、監査を書く `sherpa.store._audit_insert` を偽物に差し替え、
   接続を開いた・閉じた・`execute(sql, params)`・名前つきカーソルを順に記録する（DB は使わない）。

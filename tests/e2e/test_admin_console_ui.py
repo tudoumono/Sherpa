@@ -210,7 +210,7 @@ def test_admin_swaps_public_methods_and_keeps_default_label(page, web_base_url):
         "checks": {local: {"fast": "ok"}, "cloud": {"deep": "ng"}},
         "connections": {
             local: {"name": "社内", "models": [
-                {"name": "fast", "label": "普段用", "description": "普段の確認", "chat": True, "audience": "all"},
+                {"name": "fast", "external": True, "label": "普段用", "description": "普段の確認", "chat": True, "audience": "all"},
                 {"name": "private", "label": "管理", "chat": True, "audience": "admin"},
                 {"name": "vector", "embed": True}]},
             "cloud": {"name": "外部", "models": [
@@ -241,6 +241,7 @@ def test_admin_swaps_public_methods_and_keeps_default_label(page, web_base_url):
     save = page.get_by_role("button", name="変更を確認して保存")
     page.once("dialog", lambda d: (messages.append(d.message), d.dismiss()))
     save.click()
+    assert "外部利用を解除" in messages[0]
     assert not writes and "外部連携" in messages[0] and local in messages[0]
     assert "new.example.invalid" in messages[0] and "api.openai.com" not in messages[0]
     page.once("dialog", lambda d: d.accept())
@@ -248,6 +249,8 @@ def test_admin_swaps_public_methods_and_keeps_default_label(page, web_base_url):
     expect(page.locator(".admin-ai [role=status]")).to_have_text("保存しました。")
     assert len(writes) == 1 and writes[0]["approved"] and writes[0]["chat_default"] == ["cloud", "deep"]
     assert writes[0]["connections"][local]["models"][0]["description"] == "調査用"
+    assert not writes[0]["connections"][local]["models"][0]["external"]
+    assert not writes[0]["connections"]["cloud"]["models"][0].get("external")
     assert writes[0]["connections"]["cloud"]["models"][0]["label"] == "普段用"
     expect(matrix.locator("tr.chosen")).to_contain_text("普段用")
 
@@ -281,3 +284,107 @@ def test_investigation_reopens_record_and_blocks_changed_target(page, web_base_u
     question.press("Enter")
     expect(page.locator(".adm-thread [role=status]")).to_contain_text("送信先が変わりました")
     assert [r["target"] for r in sent] == ["one"]
+
+
+def test_ops_model_and_route_evidence(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    posts = []
+    addr = "http://localhost:11438"
+    target = {"kind": "ollama", "model": "sample", "host": "localhost:11438", "target": "one"}
+    config = {"connections": {addr: {"name": "調査用", "models": [
+        {"name": "sample", "chat": True, "audience": "admin", "label": "専用"}]}},
+        "revision": "rev", "uses": [], "indices": [], "cloud_endpoint": {"kind": "openai"}}
+
+    def save(route):
+        posts.append(route.request.post_data_json)
+        config.update(ops_model=[addr, "sample"], ops_active=target)
+        route.fulfill(json={"ok": True})
+
+    page.on("dialog", lambda d: d.accept())
+    page.route("**/admin/ai", lambda r: r.fulfill(json=config))
+    page.route("**/admin/ai/use", save)
+    page.goto(f"{web_base_url}/admin.html#model-settings")
+    page.get_by_role("button", name="専用に指定", exact=True).click(timeout=5000)
+    expect(page.locator("[data-action=ops]")).to_contain_text("専用に指定中")
+    assert posts == [dict(connection=addr, model="sample", purpose="ops", revision="rev", approved=True)]
+    view = {"available": True, "partial": True, "documents": [
+        {"doc": "D1", "path": "example/main.py", "found": True, "ranks": [2], "ranges": [[2, 6]],
+         "opened": True, "referenced": True}], "route": [{"tool": "read_doc", "status": "ok", "docs": []}]}
+    turn = {"role": "assistant", "text": "D1を確認", "references": [{"source": "route", "id": 12, "view": view}]}
+    page.route("**/admin/investigations?*", lambda r: r.fulfill(json={"items": [], "checks": [], "destination": target}))
+    page.route("**/admin/investigations", lambda r: r.fulfill(json={"id": 42}))
+    page.route("**/admin/investigations/42", lambda r: r.fulfill(json={
+        "id": 42, "title": "調査", "revision": 1, "target": "one", "turns": [turn]}))
+    page.goto(f"{web_base_url}/admin.html#investigate")
+    question = page.get_by_label("調査内容")
+    expect(page.locator(".adm-discussion")).to_contain_text("何を調べますか")
+    question.fill("回答 A-12 を調べて")
+    question.press("Enter")
+    article = page.locator(".adm-message")
+    for item in ("example/main.py", "2位", "2〜6行", "省略"):
+        expect(article).to_contain_text(item)
+    article.get_by_text("道具の実行順").click()
+    expect(article.get_by_text("read_doc", exact=False)).to_be_visible()
+
+
+def test_method_template_add_and_assign(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    addr = "http://localhost:11434"
+    config = {"connections": {addr: {"name": "Ollama", "models": [{"name": "demo", "chat": True}]}},
+              "suggest_standard": True, "indices": [], "revision": "r", "uses": [],
+              "templates": [{"label": name, "description": "説明"} for name in ["手早く", "標準", "じっくり"]]}
+    writes = []
+
+    def respond(route):
+        if route.request.method == "PUT":
+            writes.append(route.request.post_data_json)
+            config.update(writes[-1])
+        route.fulfill(json=config)
+
+    page.route("**/admin/ai", respond)
+    page.goto(f"{web_base_url}/admin.html#model-settings")
+    expect(page.locator("[data-assign]")).to_have_count(3)
+    page.get_by_role("button", name="調べ方を追加").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("表示名").fill("レビュー")
+    dialog.get_by_label("利用者向けの説明").fill("変更内容の確認")
+    dialog.get_by_role("button", name="保存").click()
+    expect(page.locator("[data-assign]")).to_have_count(4)
+    assert "chat_default" not in writes[0]
+    page.get_by_role("button", name="標準 のAIを割り当て").click()
+    dialog.get_by_label("割り当てるAI").select_option("0")
+    expect(dialog.get_by_label("既定にする")).to_be_checked()
+    page.once("dialog", lambda d: d.dismiss())
+    dialog.get_by_role("button", name="割り当てて公開").click()
+    assert len(writes) == 1
+    page.once("dialog", lambda d: d.accept())
+    dialog.get_by_role("button", name="割り当てて公開").click()
+    expect(page.locator("[data-assign]")).to_have_count(3)
+    expect(page.get_by_role("radio", name="標準 を既定にする")).to_be_checked()
+    assert writes[-1]["chat_default"] == [addr, "demo"]
+    assert writes[-1]["connections"][addr]["models"][0]["audience"] == "all"
+
+
+def test_external_method_checkbox_requires_public_chat(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    page.goto(f"{web_base_url}/admin.html#profiles")
+    form = page.locator('form[data-action="model"]').first
+    form.locator("details summary").click()
+    external = form.get_by_label("外部アプリからの選択を許可")
+    expect(external).to_be_disabled()
+    form.locator('[name="chat"]').check()
+    form.locator('[name="audience"]').select_option("all")
+    expect(external).to_be_enabled()
+    external.check()
+    form.locator('[name="model"]').fill("another")
+    expect(external).not_to_be_checked()
+    external.check()
+    form.locator('[name="audience"]').select_option("admin")
+    expect(external).to_be_disabled()
+    expect(external).not_to_be_checked()

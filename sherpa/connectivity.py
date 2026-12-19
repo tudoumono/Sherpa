@@ -7,13 +7,9 @@
 """
 from __future__ import annotations
 
-import json
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 
-from . import connectivity_codex, connectivity_roundtrip, ops_probes
+from . import connectivity_codex, connectivity_roundtrip, diagnostic_checks, ops_probes
 from .connectivity_base import (  # noqa: F401  確認の共通部品（他の部品・試験がここから引く）
     _DIRECT, _PROXY, _Incomplete, _Ng, _Skip, _embed_failure_reason, classify, endpoint_of, host_of, resolve_embed, route_for,
 )
@@ -95,8 +91,7 @@ def _check_elasticsearch(ctx: _Ctx, paid: bool) -> dict:
     url = es_base._url()
     route, host = route_for(url, "http"), ctx.host(url)
     try:
-        with urllib.request.urlopen(url + "/_cluster/health", timeout=_ES_TIMEOUT) as r:
-            json.loads(r.read())
+        diagnostic_checks.ping_es(_ES_TIMEOUT, url=url)
     except Exception as e:
         raise _Ng(classify(e), route=route, host=host)
     return {"route": route, "host": host}

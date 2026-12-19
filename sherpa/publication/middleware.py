@@ -7,7 +7,7 @@ from starlette.responses import JSONResponse
 
 from . import binding, sources, state
 
-_PATHS = ("/ext/v1/search", "/ext/v1/doc", "/ext/v1/capabilities", "/documents",
+_PATHS = ("/ext/v1/folders", "/ext/v1/changes", "/ext/v1/search", "/ext/v1/doc", "/ext/v1/capabilities", "/documents",
           "/scopes", "/admin/es/search", "/ingest/preview", "/chat/tools-availability")
 
 

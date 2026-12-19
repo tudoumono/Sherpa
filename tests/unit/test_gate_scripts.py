@@ -114,7 +114,7 @@ _INTEG = ["gate-integration.sh", ["/nonexistent-worktree", "--lane", "fakelane"]
 ])
 def test_only_boundary(entry, only, expect_boundary_reject, needle):
     script, head = entry
-    r = subprocess.run(["bash", str(ROOT / "scripts" / script), *head, "--only", only],
+    r = subprocess.run(["bash", str(ROOT / "scripts/ci" / script), *head, "--only", only],
                        cwd=ROOT, capture_output=True, text=True, timeout=15)
     assert r.returncode == 2
     assert needle in r.stderr
@@ -135,7 +135,7 @@ def test_cross_entry_same_lane_lock_blocks_integration_while_held(tmp_path):
     fd = _hold_flock(lockfile)
     try:
         r = subprocess.run(
-            ["timeout", "3", "bash", str(ROOT / "scripts" / "gate-integration.sh"),
+            ["timeout", "3", "bash", str(ROOT / "scripts" / "ci/gate-integration.sh"),
              str(worktree), "--lane", lane, "--only", "tests/integration/test_nonexistent_rv.py"],
             cwd=ROOT, capture_output=True, text=True, timeout=15,
         )

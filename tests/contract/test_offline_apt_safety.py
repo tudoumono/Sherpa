@@ -16,8 +16,8 @@ pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
 LIB = ROOT / "scripts" / "lib" / "apt_offline.sh"
-INSTALL = ROOT / "scripts" / "install_offline_kit.sh"
-MAKE = ROOT / "scripts" / "make_offline_kit.sh"
+INSTALL = ROOT / "scripts" / "offline/install_offline_kit.sh"
+MAKE = ROOT / "scripts" / "offline/make_offline_kit.sh"
 
 
 def _fake_apt(bin_dir: Path, sim_output: str, marker: Path) -> None:
@@ -285,15 +285,15 @@ def test_collector_static_contracts():
 def test_kit_carries_codex_cli_and_installer_puts_it_on_path():
     make = MAKE.read_text(encoding="utf-8")
     inst = INSTALL.read_text(encoding="utf-8")
-    common = (ROOT / "scripts" / "run-common.sh").read_text(encoding="utf-8")
-    version_env = (ROOT / "scripts" / "codex-version.env").read_text(encoding="utf-8")
+    common = (ROOT / "scripts" / "lib/run-common.sh").read_text(encoding="utf-8")
+    version_env = (ROOT / "scripts" / "install/codex-version.env").read_text(encoding="utf-8")
     assert "--skip-codex" in make and "codex_pin_fetch_asset" in make
     assert "CODEX_PIN_VERSION" in version_env and "CODEX_PIN_SHA256_linux_x86_64" in version_env
     assert "tools/codex/bin/codex" in inst and "codex login --with-api-key" in inst and "通信不要" in inst
     assert "codex_pin_extract_package" in inst and "tools/codex/bin" in common
 
 
-VERIFY = ROOT / "scripts" / "verify_offline_kit_apt.sh"
+VERIFY = ROOT / "scripts" / "offline/verify_offline_kit_apt.sh"
 
 
 def test_verify_kit_gate_static_contracts():

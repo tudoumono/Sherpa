@@ -957,7 +957,7 @@ class Runner:
                 validate_run_conditions(answer, stats, style, self.model)
             timeline = None
             if list(session_dir.glob("sessions/**/*.jsonl")):
-                timeline = json.loads(self.command([sys.executable, str(ROOT / "scripts/turn_timeline.py"),
+                timeline = json.loads(self.command([sys.executable, str(ROOT / "scripts/reports/turn_timeline.py"),
                                                    str(session_dir), "--json"]))
                 dump(target / "timeline.json", timeline)
             checkout_guard(self)

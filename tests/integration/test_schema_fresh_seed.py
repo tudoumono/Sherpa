@@ -1,6 +1,6 @@
 """新しい PostgreSQL（docker-compose の初回起動）でスキーマの初期化が通ること。
 
-初回起動では scripts/seed_admin.sql が email と role だけの users 表を先に作るため、
+初回起動では scripts/install/seed_admin.sql が email と role だけの users 表を先に作るため、
 アプリ側の CREATE TABLE IF NOT EXISTS users は何もせず、残りの列は ALTER で足す必要がある。
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ def test_init_schema_succeeds_after_compose_seed_on_fresh_database(monkeypatch):
         admin.execute(f'CREATE DATABASE "{name}"')
         dsn = psycopg.conninfo.make_conninfo(base, dbname=name)
         with psycopg.connect(dsn, autocommit=True) as c:
-            c.execute((ROOT / "scripts" / "seed_admin.sql").read_text(encoding="utf-8"))
+            c.execute((ROOT / "scripts" / "install/seed_admin.sql").read_text(encoding="utf-8"))
         monkeypatch.setenv("SHERPA_PG_DSN", dsn)
         monkeypatch.setattr(db, "_inited", False)
         db.init_schema()

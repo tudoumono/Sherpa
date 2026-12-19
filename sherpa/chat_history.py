@@ -70,8 +70,9 @@ def _history_pairs(conversation_id, target: str | None = None) -> list[dict]:
             i = 0
             while i < len(rows) - 1:
                 if rows[i]["role"] == "user" and rows[i + 1]["role"] == "assistant":
-                    method = (rows[i].get("sent_to") or "").startswith("method:")
-                    if (not method if keep is None else keep(rows[i], rows[i + 1])):
+                    sent = rows[i].get("sent_to") or ""
+                    restricted = sent == send_target.UNSENT or sent.startswith(("method:", "extension:"))
+                    if (not restricted if keep is None else keep(rows[i], rows[i + 1])):
                         pairs.append((rows[i], rows[i + 1]))
                     elif rows[i].get("sent_to") != send_target.UNSENT:   # 送らずに止めた質問は、添えなかったやり取りに数えない
                         withheld += 1

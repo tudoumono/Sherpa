@@ -9,9 +9,9 @@ Source  : https://unpkg.com/marked@13.0.3/marked.min.js
 License : MIT
 Upstream: https://github.com/markedjs/marked
 
-Vendored on 2026-07-08 for Sherpa's offline manual viewer (web/manual.js).
+Vendored on 2026-07-08 for Slouch's offline manual viewer (web/manual.js).
 No modifications were made to the file. It is loaded locally
-(web/vendor/marked.min.js) — never from a CDN — to keep Sherpa's UI
+(web/vendor/marked.min.js) — never from a CDN — to keep Slouch's UI
 fully usable without internet access (see docs/manual/offline-kit.md).
 
 ---- MIT License (from the marked package's LICENSE.md) ----

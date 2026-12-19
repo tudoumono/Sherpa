@@ -1,4 +1,4 @@
-"""scripts/turn_timeline.py の単体テスト（合成の会話記録で attempt の区切り・道具の時間・往復回数を確かめる）。"""
+"""scripts/reports/turn_timeline.py の単体テスト（合成の会話記録で attempt の区切り・道具の時間・往復回数を確かめる）。"""
 import importlib.util
 import sys
 from pathlib import Path
@@ -11,7 +11,7 @@ import test_conversation_trace as tct  # noqa: E402
 pytestmark = pytest.mark.unit
 
 _SPEC = importlib.util.spec_from_file_location(
-    "turn_timeline", Path(__file__).resolve().parents[2] / "scripts" / "turn_timeline.py")
+    "turn_timeline", Path(__file__).resolve().parents[2] / "scripts" / "reports/turn_timeline.py")
 tl = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(tl)
 

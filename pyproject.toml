@@ -1,4 +1,4 @@
-# Sherpa — ツール設定集約（pytest / ruff / coverage）。
+# Slouch — ツール設定集約（pytest / ruff / coverage）。
 # パッケージ化はしないため [build-system]/[project] は持たない（tool 設定のみ）。
 # 由来: docs/proposals/2026-07-02-リファクタリング計画.md フェーズ0（安全網）。
 
@@ -50,7 +50,7 @@ ignore = [
 # __init__.py は部品の公開名を出し直す場所、tests/ は既存の書き方が多いので対象外。
 "**/__init__.py" = ["F401"]
 "tests/**" = ["F401", "F841"]
-"scripts/slow_turn_report.py" = ["F401"]
+"scripts/reports/slow_turn_report.py" = ["F401"]
 "sherpa/api.py" = ["F401"]   # 起動時の処理の入口（部品 sherpa.startup の名前を置き場所へ回す）
 
 [tool.coverage.run]

@@ -1,4 +1,4 @@
-# Linux・systemd での常駐の確かめ用のイメージ（scripts/linux_systemd_check.sh が作って使う・製品の配布物ではない）。
+# Linux・systemd での常駐の確かめ用のイメージ（scripts/bench/linux_systemd_check.sh が作って使う・製品の配布物ではない）。
 # Ubuntu 24.04 に systemd を PID 1 で動かし、手順書の置き場（/opt/sherpa/Sherpa）へ Python の依存と固定版の Codex CLI を入れておく。
 # アプリのファイルは確かめのたびに台本が入れ直す（このイメージには入れない）。
 # 文脈は台本が一時の置き場に集めた requirements.txt・constraints.txt と Codex の導入に要る台本だけ。
@@ -23,7 +23,7 @@ RUN python3 -m venv /opt/sherpa/Sherpa/.venv \
       -r /opt/sherpa/Sherpa/requirements.txt -c /opt/sherpa/Sherpa/constraints.txt
 
 COPY scripts/ /opt/sherpa/Sherpa/scripts/
-RUN /opt/sherpa/Sherpa/scripts/codex_install.sh \
+RUN /opt/sherpa/Sherpa/scripts/install/codex_install.sh \
  && rm -rf /opt/sherpa/Sherpa/scripts
 
 # Chromium（スライドの PDF/PPTX の書き出し）: 閉域キットと同じ playwright で取り、閉域キットの導入と同じ置き場（tools/ms-playwright）に入れる。

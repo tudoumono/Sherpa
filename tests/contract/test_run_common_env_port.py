@@ -12,7 +12,7 @@ from _fake_bin import write_fake
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
-COMMON = ROOT / "scripts" / "run-common.sh"
+COMMON = ROOT / "scripts" / "lib/run-common.sh"
 
 
 def _resolve(env_file: Path, extra_env: dict[str, str] | None = None) -> tuple[str, str]:
@@ -53,7 +53,7 @@ SCRIPTS = ROOT / "scripts"
 def test_dotenv_is_read_only_through_run_common_helpers():
     """`. .env` / `. "$ENV_FILE"` の直 source を run-common.sh 以外に残さない（優先順位が割れる根）。"""
     offenders = []
-    for f in sorted(SCRIPTS.glob("*.sh")):
+    for f in sorted(SCRIPTS.rglob("*.sh")):
         if f.name == "run-common.sh":
             continue
         for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
@@ -62,9 +62,9 @@ def test_dotenv_is_read_only_through_run_common_helpers():
                     or ('. "$ROOT/.env"' in code)):
                 offenders.append(f"{f.name}:{i}: {line.strip()}")
     assert not offenders, "\n".join(offenders)
-    common = (SCRIPTS / "run-common.sh").read_text(encoding="utf-8")
+    common = (SCRIPTS / "lib/run-common.sh").read_text(encoding="utf-8")
     assert "sherpa_env_default()" in common and "sherpa_source_dotenv()" in common
-    for name in ("nuke.sh", "ocr-up.sh", "run-api.sh", "bootstrap.sh"):
+    for name in ("maintenance/nuke.sh", "ocr/ocr-up.sh", "run-api.sh", "install/bootstrap.sh"):
         assert 'run-common.sh"' in (SCRIPTS / name).read_text(encoding="utf-8"), f"{name} が run-common を読んでいない"
 
 

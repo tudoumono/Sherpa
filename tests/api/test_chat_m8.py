@@ -281,6 +281,8 @@ def test_chat_trace_capture_is_provider_agnostic(monkeypatch):
 def test_chat_history_primes_next_turn_via_db_after_provider_reinstantiation(monkeypatch):
     """turn1 と turn2 を別の fake provider（状態を共有しない）で実行しても、turn2 の ctx.history に
     turn1 の (user, assistant) 対が入る＝会話継続はプロセス内状態でなく DB から再構築される。"""
+    # 送信先を持たない代替の頭脳は未送信扱いになる。両ターンに同じ送信先を記録する。
+    monkeypatch.setattr("sherpa.send_target.current", lambda *_: "ollama")
     captured: dict = {}
 
     def _turn1(ctx):

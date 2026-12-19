@@ -1,13 +1,13 @@
-"""`scripts/gate_refs.py`（参照の逆引き）と、それを使う `scripts/gate_slice.py` の選択の契約テスト。"""
+"""`scripts/ci/gate_refs.py`（参照の逆引き）と、それを使う `scripts/ci/gate_slice.py` の選択の契約テスト。"""
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
 
-from scripts.gate_refs import RefIndex, only_re_exports
-from scripts.gate_slice import plan_pytest_commands, select_tests
-from scripts.gate_table import CRITICAL_FILES
+from scripts.ci.gate_refs import RefIndex, only_re_exports
+from scripts.ci.gate_slice import plan_pytest_commands, select_tests
+from scripts.ci.gate_table import CRITICAL_FILES
 
 REPO = Path(__file__).resolve().parents[2]
 _ROOT_LINE = "from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\n"
@@ -224,9 +224,9 @@ def test_a_product_file_used_by_a_conftest_runs_at_least_one_test_of_that_suite(
 
 def test_goldens_select_the_tests_that_read_them_through_the_tool(tmp_path):
     _make(tmp_path, {"tests/unit/goldens/render/a.json": "{}", "tests/unit/goldens/lost.json": "{}", "tests/unit/test_other.py": "",
-                     "scripts/render_golden.py": 'from pathlib import Path\nROOT = Path(__file__).resolve().parents[1]\n'
+                     "scripts/golden/render_golden.py": 'from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\n'
                                                  'DIR = ROOT / "tests" / "unit" / "goldens" / "render"\n',
-                     "tests/unit/test_render_golden.py": "from scripts import render_golden\n"})
+                     "tests/unit/test_render_golden.py": "from scripts.golden import render_golden\n"})
     assert _select(tmp_path, ["tests/unit/goldens/render/a.json"]).selected == ["tests/unit/test_render_golden.py"]
     assert _select(tmp_path, ["tests/unit/goldens/lost.json"]).selected == ["tests/unit"]
 
@@ -281,9 +281,9 @@ def test_a_router_part_outside_the_routers_folder_and_the_modules_it_uses_bring_
 
 
 def test_a_shell_part_brings_the_tests_of_the_scripts_that_source_it(tmp_path):
-    _make(tmp_path, {"scripts/run-common.sh": "", "scripts/check.sh": ". scripts/run-common.sh\n",
-                     "tests/unit/test_run_common.py": 'S = "scripts/run-common.sh"\n', "tests/contract/test_check.py": 'S = "scripts/check.sh"\n'})
-    assert _select(tmp_path, ["scripts/run-common.sh"]).selected == ["tests/contract/test_check.py", "tests/unit/test_run_common.py"]
+    _make(tmp_path, {"scripts/lib/run-common.sh": "", "scripts/check.sh": ". scripts/lib/run-common.sh\n",
+                     "tests/unit/test_run_common.py": 'S = "scripts/lib/run-common.sh"\n', "tests/contract/test_check.py": 'S = "scripts/check.sh"\n'})
+    assert _select(tmp_path, ["scripts/lib/run-common.sh"]).selected == ["tests/contract/test_check.py", "tests/unit/test_run_common.py"]
     _make(tmp_path, {"scripts/timeline.py": "", "scripts/trace.py": "import timeline\n", "tests/unit/test_timeline.py": "from scripts import timeline\n",
                      "tests/unit/test_trace.py": "from scripts import trace\n"})
     assert _select(tmp_path, ["scripts/timeline.py"]).selected == ["tests/unit/test_timeline.py", "tests/unit/test_trace.py"]
@@ -361,7 +361,7 @@ def test_setting_definitions_widen_without_unrelated_slow_tests(tmp_path):
                      ["tests/contract", "-m", "not slow", "-q"]]
 
 
-@pytest.mark.parametrize("changed", ["pyproject.toml", "requirements.txt", "constraints.txt", "tests/conftest.py", "scripts/gate_slice.py"])
+@pytest.mark.parametrize("changed", ["pyproject.toml", "requirements.txt", "constraints.txt", "tests/conftest.py", "scripts/ci/gate_slice.py"])
 def test_changes_that_can_reach_any_test_run_everything_including_slow(changed, repo_refs):
     result = _select(REPO, [changed], refs=repo_refs)
     assert result.escalated and {"tests/unit", "tests/contract"} <= set(result.selected) and result.not_slow_dirs == []
@@ -386,7 +386,7 @@ def test_the_foundations_of_access_control_always_run_the_whole_api_suite(change
     ("sherpa/ext/middleware.py", {"tests/api/test_authz_matrix.py", "tests/api/test_ext_codex_jobs.py"}),
     ("sherpa/store/schema_accounts.py", {"tests/unit/test_schema_retired_columns.py", "tests/unit/test_store_surface.py"}),
     ("sherpa/parts/read/kb_tools/text_read.py", {"tests/unit/test_agentic_search_slow.py"}),
-    ("scripts/run-common.sh", {"tests/contract/test_check_production_auth_mode.py", "tests/contract/test_check_production_openai_base_url.py"}),
+    ("scripts/lib/run-common.sh", {"tests/contract/test_check_production_auth_mode.py", "tests/contract/test_check_production_openai_base_url.py"}),
     ("sherpa/auth.py", {"tests/contract/test_ssrf_allowlist.py", "tests/unit/test_docs_gates.py"}),
     ("sherpa/graph_fit.py", {"tests/unit/test_graph_tools.py"}),
     ("docs/manual/90-リファレンス.md", {"tests/unit/test_docs_gates.py"}),

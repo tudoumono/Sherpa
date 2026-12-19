@@ -3,7 +3,7 @@
 道具とシェルの使い方・正解の資料の当たりを集める。合否は付けない（表だけ）。
 
 `ingest`: 資料（既定 eval/search-v1。`--corpus` で組み済みの一式〔corpus/・manifest.json〕・`build_corpus.py` のある評価セット・
-素のフォルダを重ねて指定できる）を作業場所に組み、取り込みの負荷の測定（`scripts/ingest_load_check.py`）と同じ経路で
+素のフォルダを重ねて指定できる）を作業場所に組み、取り込みの負荷の測定（`scripts/bench/ingest_load_check.py`）と同じ経路で
 専用の DB（既定 `sherpa_answer_eval`）・資料フォルダ `answer-eval-<id>` に取り込んで残す。
 `run`: API・回答のワーカー・道具の窓口を別のプロセスで起こし、HTTP で ログイン → `POST /chat/turns` → 購読 を、
 問い × 範囲（narrow＝正解のあるフォルダ・wide＝資料フォルダ全体）× 深さ × 回数 だけ順に流す。
@@ -56,7 +56,7 @@ PASSWORD = "answer-eval-check-pass"   # 専用の DB の測定用の利用者だ
 TERMINAL = ("answer", "error", "stopped", "question")
 STOP_GRACE_SEC = 300.0    # 上限の時間を過ぎてから止める依頼を送るまで
 AFTER_STOP_SEC = 180.0    # 止める依頼を送ってから終わりの出来事を待つ上限
-CODEX_INSTALL_HINT = ("`make codex-install`（か scripts/codex_install.sh）で tools/codex に固定版を用意するか、"
+CODEX_INSTALL_HINT = ("`make codex-install`（か scripts/install/codex_install.sh）で tools/codex に固定版を用意するか、"
                       "--codex-bin で置き場を渡してください（PATH の codex を使うときだけ --codex-bin path）")
 _KIND_BY_EXT = {".docx": "docx", ".xlsx": "xlsx", ".pptx": "pptx", ".pdf": "pdf", ".png": "png", ".jpg": "jpeg"}
 
@@ -873,7 +873,7 @@ def cmd_run(args) -> int:
     rid = uuid.uuid4().hex[:8]
     run_dir = Path(state["workdir"]) / "answer-run" / rid
     run_dir.mkdir(parents=True)
-    out = Path(args.out or ROOT / "tmp" / "answer-eval" / f"{time.strftime('%Y%m%d-%H%M%S')}-{rid}")
+    out = Path(args.out or tempfile.mkdtemp(prefix="slouch-answer-eval-"))
     problems: list[str] = []
     turns: list[dict] = []
     with _db_lock(state["db"]), run_codex_home(run_dir) as codex_home, contextlib.ExitStack() as stack:
@@ -979,7 +979,7 @@ def main(argv=None) -> int:
     r.add_argument("--codex-bin", help="子の PATH の先頭に置く固定版の Codex の bin（既定 tools/codex/bin。path＝PATH の codex を使う）")
     r.add_argument("--turn-limit", type=float, default=5400.0, help="1 ターンの上限の秒（既定は製品と同じ 90 分）")
     r.add_argument("--settle", type=float, default=3.0, help="ターンとターンの間に置く秒")
-    r.add_argument("--out", help="結果の置き場（既定 tmp/answer-eval/<時刻>-<id>）")
+    r.add_argument("--out", help="結果の置き場（既定 OS 一時領域の専用フォルダ）")
     r.add_argument("--manifest", help="登録した資料フォルダを確かめる許可リスト（既定は取り込みで書いた <作業場所>/src/corpus.manifest。"
                                       "許可リストより前の取り込みの作業場所は評価セットの corpus.manifest を渡す）")
     m = sub.add_parser("manifest", help="評価セットか資料の木から許可リスト（資料の一覧）を作る")

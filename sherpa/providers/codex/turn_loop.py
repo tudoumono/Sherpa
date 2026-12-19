@@ -39,6 +39,9 @@ def _resume_fallback(self, ctx, st, decision):
         _log.warning(
             "codex resume failed (no output) sid=%s conv=%s uid=%s; falling back to a fresh session",
             st.resume_sid, ctx.conversation_id, uid)
+        if getattr(self, "_extension_output", None) is not None:
+            from ...extension_outputs import isolate_failed_attempt
+            isolate_failed_attempt(st.run_dir, st._before_ws_files)
         _agent_msgs.clear()
         st._agent_partial, st._stream_error = "", False
         mcp_neighbors.clear()

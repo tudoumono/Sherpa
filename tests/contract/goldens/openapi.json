@@ -1210,6 +1210,87 @@
         "title": "BuildMarksResponse",
         "type": "object"
       },
+      "ChangesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "maxLength": 24000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "limit": {
+            "default": 100,
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "scope_paths": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Scope Paths",
+            "type": "array"
+          },
+          "world": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "World",
+            "type": "string"
+          }
+        },
+        "required": [
+          "world",
+          "scope_paths"
+        ],
+        "title": "ChangesRequest",
+        "type": "object"
+      },
+      "ChangesResponse": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "mode": {
+            "const": "snapshot",
+            "default": "snapshot",
+            "title": "Mode",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "documents",
+          "next_cursor"
+        ],
+        "title": "ChangesResponse",
+        "type": "object"
+      },
       "ChatReq": {
         "properties": {
           "candidate": {
@@ -1251,6 +1332,16 @@
             "default": false,
             "title": "Doc Focus",
             "type": "boolean"
+          },
+          "extension": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtensionChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "layer": {
             "default": "both",
@@ -1556,7 +1647,9 @@
             "enum": [
               "chat",
               "embed",
-              "check"
+              "check",
+              "ops",
+              "ops_reset"
             ],
             "title": "Purpose",
             "type": "string"
@@ -2011,8 +2104,33 @@
         "title": "DiskEstimateReq",
         "type": "object"
       },
+      "Document": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_id": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_id",
+          "version"
+        ],
+        "title": "Document",
+        "type": "object"
+      },
       "ExtCapabilities": {
         "properties": {
+          "changes": {
+            "$ref": "#/components/schemas/ExtCapability"
+          },
           "codex_jobs": {
             "$ref": "#/components/schemas/ExtCapability"
           },
@@ -2022,7 +2140,16 @@
           "doc": {
             "$ref": "#/components/schemas/ExtCapability"
           },
+          "doc_status": {
+            "$ref": "#/components/schemas/ExtCapability"
+          },
           "embed": {
+            "$ref": "#/components/schemas/ExtCapability"
+          },
+          "folders": {
+            "$ref": "#/components/schemas/ExtCapability"
+          },
+          "methods": {
             "$ref": "#/components/schemas/ExtCapability"
           },
           "search": {
@@ -2034,7 +2161,11 @@
           "codex_jobs",
           "doc",
           "embed",
-          "convert"
+          "convert",
+          "methods",
+          "folders",
+          "changes",
+          "doc_status"
         ],
         "title": "ExtCapabilities",
         "type": "object"
@@ -2127,6 +2258,28 @@
                 "type": "null"
               }
             ]
+          },
+          "method_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
           },
           "sources": {
             "items": {
@@ -2261,11 +2414,35 @@
             ],
             "title": "Depth"
           },
+          "method_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method Id"
+          },
           "query": {
             "maxLength": 1000,
             "minLength": 1,
             "title": "Query",
             "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
           },
           "scope_all": {
             "default": false,
@@ -3455,6 +3632,55 @@
         "title": "ExtLimit",
         "type": "object"
       },
+      "ExtMethod": {
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "boolean"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "method_id": {
+            "title": "Method Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method_id",
+          "label",
+          "description",
+          "default",
+          "revision"
+        ],
+        "title": "ExtMethod",
+        "type": "object"
+      },
+      "ExtMethodsRes": {
+        "properties": {
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/ExtMethod"
+            },
+            "title": "Methods",
+            "type": "array"
+          }
+        },
+        "required": [
+          "methods"
+        ],
+        "title": "ExtMethodsRes",
+        "type": "object"
+      },
       "ExtSearchReq": {
         "properties": {
           "depth": {
@@ -3786,6 +4012,55 @@
         "title": "ExtWorldInfo",
         "type": "object"
       },
+      "ExtensionChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "enum": [
+                  "json",
+                  "csv",
+                  "md"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output"
+          },
+          "revision": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Revision",
+            "type": "string"
+          },
+          "values": {
+            "maxProperties": 6,
+            "patternProperties": {
+              "^[a-z][a-z0-9-]{0,31}$": {
+                "maxLength": 256,
+                "type": "string"
+              }
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "values"
+        ],
+        "title": "ExtensionChoice",
+        "type": "object"
+      },
       "FeedbackDailyCount": {
         "properties": {
           "date": {
@@ -4025,6 +4300,29 @@
         "title": "FileStateReq",
         "type": "object"
       },
+      "Folder": {
+        "properties": {
+          "has_children": {
+            "title": "Has Children",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "has_children"
+        ],
+        "title": "Folder",
+        "type": "object"
+      },
       "FolderCorrection": {
         "additionalProperties": false,
         "properties": {
@@ -4118,6 +4416,34 @@
           "revision"
         ],
         "title": "FolderCorrection",
+        "type": "object"
+      },
+      "Folders": {
+        "properties": {
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "folders",
+          "next_cursor"
+        ],
+        "title": "Folders",
         "type": "object"
       },
       "FsEntry": {
@@ -4376,6 +4702,28 @@
         "title": "LoginReq",
         "type": "object"
       },
+      "MethodTemplate": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 240,
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "MethodTemplate",
+        "type": "object"
+      },
       "Model": {
         "additionalProperties": false,
         "properties": {
@@ -4403,6 +4751,11 @@
           "embed": {
             "default": false,
             "title": "Embed",
+            "type": "boolean"
+          },
+          "external": {
+            "default": false,
+            "title": "External",
             "type": "boolean"
           },
           "image": {
@@ -4987,6 +5340,21 @@
           "revision": {
             "title": "Revision",
             "type": "string"
+          },
+          "templates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MethodTemplate"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Templates"
           }
         },
         "required": [
@@ -5666,6 +6034,83 @@
           "invitees"
         ],
         "title": "ShareListItem",
+        "type": "object"
+      },
+      "Status": {
+        "properties": {
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "unchanged",
+              "changed",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_id",
+          "status"
+        ],
+        "title": "Status",
+        "type": "object"
+      },
+      "StatusRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Documents",
+            "type": "array"
+          },
+          "scope_paths": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Scope Paths",
+            "type": "array"
+          },
+          "world": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "World",
+            "type": "string"
+          }
+        },
+        "required": [
+          "world",
+          "scope_paths",
+          "documents"
+        ],
+        "title": "StatusRequest",
+        "type": "object"
+      },
+      "StatusResponse": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/Status"
+            },
+            "title": "Documents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents"
+        ],
+        "title": "StatusResponse",
         "type": "object"
       },
       "SystemSettingsReq": {
@@ -12551,6 +12996,25 @@
         ]
       }
     },
+    "/chat/extensions": {
+      "get": {
+        "operationId": "chat_extension_options_chat_extensions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Chat Extension Options",
+        "tags": [
+          "チャット"
+        ]
+      }
+    },
     "/chat/methods": {
       "get": {
         "operationId": "chat_method_options_chat_methods_get",
@@ -14151,7 +14615,7 @@
     },
     "/ext/v1/capabilities": {
       "get": {
-        "description": "discovery: 資料フォルダごとに `{world, document_count, last_updated, capabilities}` を返す（機能は search/doc/codex_jobs/embed/convert・各 `{configured, available, reason?}`）。\n\n`key[\"allowed_worlds\"]` が非 None ならそのスコープ内の world だけを返す（スコープ外 world の存在を漏らさない）。\n`document_count` は取り込み成功確定時に記録された事前集計値、`last_updated` も取り込み成功確定の時刻で、未確定（一度も成功同期していない）なら `null`（0 に潰さない）。\nファイルツリーは走査しない。",
+        "description": "discovery: 資料フォルダごとに `{world, document_count, last_updated, capabilities}` を返す（機能は search/doc/codex_jobs/embed/convert/methods/folders/changes/doc_status・各 `{configured, available, reason?}`）。\n\n`key[\"allowed_worlds\"]` が非 None ならそのスコープ内の world だけを返す（スコープ外 world の存在を漏らさない）。\n`document_count` は取り込み成功確定時に記録された事前集計値、`last_updated` も取り込み成功確定の時刻で、未確定（一度も成功同期していない）なら `null`（0 に潰さない）。\nファイルツリーは走査しない。",
         "operationId": "ext_capabilities_ext_v1_capabilities_get",
         "parameters": [
           {
@@ -14255,6 +14719,73 @@
         ]
       }
     },
+    "/ext/v1/changes": {
+      "post": {
+        "description": "版付き一覧。全ページを取得してから前回と照合する。409 なら途中結果を破棄する。",
+        "operationId": "ext_changes_ext_v1_changes_post",
+        "parameters": [
+          {
+            "description": "呼び出し元が指定するリクエスト追跡ID（省略時は採番される・不正な値は無視して採番）",
+            "in": "header",
+            "name": "X-Request-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "呼び出し元が指定するリクエスト追跡ID（省略時は採番される・不正な値は無視して採番）",
+              "title": "X-Request-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Ext Changes",
+        "tags": [
+          "外部連携API"
+        ]
+      }
+    },
     "/ext/v1/codex/jobs": {
       "post": {
         "description": "Codex ジョブの受付。共有 KB のみ・個人 workspace は対象外。",
@@ -14332,6 +14863,17 @@
           },
           "404": {
             "description": "資料フォルダ（world）が見つかりません",
+            "headers": {
+              "X-Request-Id": {
+                "description": "リクエスト追跡ID",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "調べ方の再選択が必要です",
             "headers": {
               "X-Request-Id": {
                 "description": "リクエスト追跡ID",
@@ -14875,7 +15417,7 @@
     },
     "/ext/v1/doc": {
       "get": {
-        "description": "根拠の原本DL。\n\nsymlink を拒否し、world の root の外は開かない。対応する種別で、先頭バイトが拡張子と整合するファイルだけを返す。\n検証から配信までは同じ開いたファイルから読み、途中でパスを解決し直さない。\n取り込んだアーカイブ（zip/tar(.gz)/tgz）の中のファイルは、展開した写しを返す。\n既定で 50MiB を超えるファイルは 413。",
+        "description": "根拠の原本DL。\n\nsymlink を拒否し、world の root の外は開かない。対応する種別で、先頭バイトが拡張子と整合するファイルだけを返す。\n検証した原本の写しを配信する。X-Document-Version は原本全体の SHA-256。\n取り込んだアーカイブ（zip/tar(.gz)/tgz）の中のファイルは、展開した写しを返す。\n既定で 50MiB を超えるファイルは 413。",
         "operationId": "ext_doc_ext_v1_doc_get",
         "parameters": [
           {
@@ -15002,6 +15544,13 @@
                   "type": "string"
                 }
               },
+              "X-Document-Version": {
+                "description": "原本全体の SHA-256（部分取得時も同じ）",
+                "schema": {
+                  "pattern": "^[a-f0-9]{64}$",
+                  "type": "string"
+                }
+              },
               "X-Request-Id": {
                 "description": "リクエスト追跡ID",
                 "schema": {
@@ -15112,6 +15661,181 @@
           }
         ],
         "summary": "Ext Doc",
+        "tags": [
+          "外部連携API"
+        ]
+      }
+    },
+    "/ext/v1/doc/status": {
+      "post": {
+        "description": "指定された原本の版を照合。開示できない理由を区別せず、障害時は成功を返さない。",
+        "operationId": "ext_doc_status_ext_v1_doc_status_post",
+        "parameters": [
+          {
+            "description": "呼び出し元が指定するリクエスト追跡ID（省略時は採番される・不正な値は無視して採番）",
+            "in": "header",
+            "name": "X-Request-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "呼び出し元が指定するリクエスト追跡ID（省略時は採番される・不正な値は無視して採番）",
+              "title": "X-Request-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Ext Doc Status",
+        "tags": [
+          "外部連携API"
+        ]
+      }
+    },
+    "/ext/v1/folders": {
+      "get": {
+        "description": "読める公開原本を含む直下のフォルダ。親の省略は階層の入口。",
+        "operationId": "ext_folders_ext_v1_folders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "world",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "World",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "parent",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 4096,
+              "title": "Parent",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 24000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "呼び出し元が指定するリクエスト追跡ID（省略時は採番される・不正な値は無視して採番）",
+            "in": "header",
+            "name": "X-Request-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "呼び出し元が指定するリクエスト追跡ID（省略時は採番される・不正な値は無視して採番）",
+              "title": "X-Request-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Folders"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Ext Folders",
         "tags": [
           "外部連携API"
         ]
@@ -15563,6 +16287,71 @@
           }
         },
         "summary": "Self Rotate",
+        "tags": [
+          "外部連携API"
+        ]
+      }
+    },
+    "/ext/v1/methods": {
+      "get": {
+        "description": "外部利用できる調べ方。識別子と改訂値は組でジョブに指定する。",
+        "operationId": "ext_methods_ext_v1_methods_get",
+        "parameters": [
+          {
+            "description": "呼び出し元が指定するリクエスト追跡ID（省略時は採番される・不正な値は無視して採番）",
+            "in": "header",
+            "name": "X-Request-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "呼び出し元が指定するリクエスト追跡ID（省略時は採番される・不正な値は無視して採番）",
+              "title": "X-Request-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtMethodsRes"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "X-Request-Id": {
+                "description": "リクエスト追跡ID",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "summary": "Ext Methods",
         "tags": [
           "外部連携API"
         ]

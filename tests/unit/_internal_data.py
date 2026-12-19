@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PUBLIC = not (ROOT / "scripts/export_public.sh").exists() and not (ROOT / "eval").exists()
+PUBLIC = not (ROOT / "scripts/release/export_public.sh").exists() and not (ROOT / "eval").exists()
 
 _LARGE_BOOK = "eval/excel_ja/inputs/JPX-019.xlsx"
 

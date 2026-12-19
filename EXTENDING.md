@@ -14,6 +14,7 @@ source-available で、業務利用には書面の許諾が要る。許諾を受
 
 ## すぐ試す
 
+- チャットの「やりたいこと」にボタンを追加する場合は、[資料要約のサンプルと開発手順](examples/chat-extensions/README.md)を参照してください。
 - サンプル拡張: `sherpa/ingest/analyzers/sample_ext_dummy.py`（`<prefix>_*.py` 規約に沿った最小のアナライザ実例。
   常駐・既定で有効）。
 - コードを書かずに足す: 単純な抽出（注釈・設定の要素の属性）は TOML のルールファイル `sherpa/ingest/analyzers/rules_<名前>.toml`。

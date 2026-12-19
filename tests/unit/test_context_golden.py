@@ -2,7 +2,7 @@
 
 実物（`fixtures/` の原本）と合成（コードで組んだ Evidence IR）のケースごとに、`to_json_str` の全文の SHA-256・件数を
 期待値（`tests/unit/goldens/context/`）と突き合わせる。あわせて保存と読み戻し（gzip・分割・鍵の照合）を確かめる。
-期待値の作り直しは `scripts/context_golden.py --write`、違いの中身は `scripts/context_golden.py --diff <git-ref>` で見る。
+期待値の作り直しは `scripts/golden/context_golden.py --write`、違いの中身は `scripts/golden/context_golden.py --diff <git-ref>` で見る。
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def _check(name: str, expected: dict) -> None:
     got = cg.snapshot(cg.case_text(name))
     if got == expected:
         return
-    pytest.fail(f"{name}: Context IR が期待値と違う（scripts/context_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
+    pytest.fail(f"{name}: Context IR が期待値と違う（scripts/golden/context_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
                 + "\n".join(cg.diff_rows(expected, got)))
 
 
@@ -30,7 +30,7 @@ def test_every_case_has_a_golden():
         expected = cg.read_golden(path)
         missing = [n for n in names if n not in expected]
         stale = sorted(n for n in exported_cases(expected) if n not in names)
-        assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/context_golden.py --write）"
+        assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/golden/context_golden.py --write）"
 
 
 @pytest.mark.parametrize("name", cg.synthetic_cases())

@@ -25,6 +25,10 @@ class ExtCapabilities(BaseModel):
     doc: ExtCapability
     embed: ExtCapability
     convert: ExtCapability
+    methods: ExtCapability
+    folders: ExtCapability
+    changes: ExtCapability
+    doc_status: ExtCapability
 
 
 class ExtWorldInfo(BaseModel):
@@ -52,7 +56,19 @@ def _capability_set(permissions: list[str]) -> dict:
             for name in ("search", "doc", "convert")}
     caps["codex_jobs"] = _cap(*codex_jobs_worker.capability()) if "codex" in permissions else denied
     caps["embed"] = _cap(False, False, "not_configured")
+    if "codex" in permissions:
+        from sherpa.ext.methods import available
+        caps["methods"] = _cap(True, True) if available() else _cap(False, False)
+    else:
+        caps["methods"] = denied
     return caps
+
+
+def _for_world(caps, world):
+    from sherpa.publication import binding
+    from .inventory import ready
+    documents = caps["doc"] if ready(binding.current(world)) or not caps["doc"]["available"] else _cap(False, False)
+    return {**caps, "folders": documents, "changes": documents, "doc_status": documents}
 
 
 _CAPABILITIES_RESPONSES = {
@@ -70,7 +86,7 @@ _CAPABILITIES_RESPONSES = {
             responses=_CAPABILITIES_RESPONSES)
 def ext_capabilities(request: Request, key: dict = Depends(require_api_key),
                      x_request_id: str | None = _XRequestIdIn):
-    """discovery: 資料フォルダごとに `{world, document_count, last_updated, capabilities}` を返す（機能は search/doc/codex_jobs/embed/convert・各 `{configured, available, reason?}`）。
+    """discovery: 資料フォルダごとに `{world, document_count, last_updated, capabilities}` を返す（機能は search/doc/codex_jobs/embed/convert/methods/folders/changes/doc_status・各 `{configured, available, reason?}`）。
 
     `key["allowed_worlds"]` が非 None ならそのスコープ内の world だけを返す（スコープ外 world の存在を漏らさない）。
     `document_count` は取り込み成功確定時に記録された事前集計値、`last_updated` も取り込み成功確定の時刻で、未確定（一度も成功同期していない）なら `null`（0 に潰さない）。
@@ -115,6 +131,6 @@ def ext_capabilities(request: Request, key: dict = Depends(require_api_key),
             if caps is None:
                 caps = _capability_set(key["permissions"])
             out.append({"world": wid, "document_count": doc_count, "last_updated": last_updated,
-                        "capabilities": caps})
+                        "capabilities": _for_world(caps, wid)})
         audit.detail["result_count"] = len(out)
         return {"worlds": out}

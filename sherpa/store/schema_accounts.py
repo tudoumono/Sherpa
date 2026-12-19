@@ -52,7 +52,7 @@ AUTH_SCHEMA = [
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         last_login_at TIMESTAMPTZ
     )""",
-    # PostgreSQL の初回起動で scripts/seed_admin.sql が email と role だけの users 表を先に作るので、残りの列はここで足す（消さない）。
+    # PostgreSQL の初回起動で scripts/install/seed_admin.sql が email と role だけの users 表を先に作るので、残りの列はここで足す（消さない）。
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS uid TEXT UNIQUE",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT",

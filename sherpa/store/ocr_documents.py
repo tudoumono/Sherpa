@@ -18,7 +18,7 @@ from .ocr_jobs import _progressable_work, _relative_path, _tagged_hash, _world_i
 DOCUMENT_LOCK_NS = 0x4F435244
 
 # 状態の台本・レポート・知らせが数える条件と、公開の判定の条件（別名は仕事の行が job・文書ごとの状態の行が doc）。
-# 守ること: `scripts/ocr_report.sh` は同じ式を写して使う。式を変えたら写しも同じに変える。
+# 守ること: `scripts/ocr/ocr_report.sh` は同じ式を写して使う。式を変えたら写しも同じに変える。
 READING_LEFT = _progressable_work("job")
 # その文書に、文書自身の設定の進められる仕事が無い
 _NO_READING_LEFT = (

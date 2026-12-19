@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Sherpa Office COM ワーカー（W1・2026-07-08-旧Office変換2系統.md / INGEST-MD §5.6「実装境界」）。
+  Slouch Office COM ワーカー（W1・2026-07-08-旧Office変換2系統.md / INGEST-MD §5.6「実装境界」）。
 
 .DESCRIPTION
   Windows 側で単体起動する HTTP ワーカー。WSL コア（sherpa.ingest.arms.legacy_convert の
@@ -45,7 +45,7 @@
   一時ファイル・削除は /convert-upload・/render-upload と全く同じ流儀（`Get-MultipartFile`・
   `Get-Sha256Hex`・トークン検査を再利用）。COM 呼び出しは既存の隔離子プロセス方式
   （`Invoke-OfficeJob` ＋新設 `-ExtractStructureOnce` 子プロセス）で行うため、タイムアウト時の
-  「この抽出が起こした PowerPoint だけを kill する」安全策もそのまま効く。**試作段階**＝Sherpa 側
+  「この抽出が起こした PowerPoint だけを kill する」安全策もそのまま効く。**試作段階**＝Slouch 側
   （取り込みパイプライン・office_md.py 統合）へは未配線（呼び出し側の配線は将来スライス）。
 
   起動は `deploy/start-office-worker.ps1`（`office-worker.json` を読み込み Office 検出ログを出してから
@@ -500,7 +500,7 @@ function Invoke-ExtractExcelDisplayOnce {
 # ---- PowerPoint 補助構造抽出（OFFICE-WIN-001 ⑤・試作・隔離子プロセス側で実行される）----
 
 function Get-ShapeTypeName([int]$type) {
-    # MsoShapeType の主要値だけ平文名へ（未知値は数値のまま・意味判断はしない＝Sherpa 側の決定ルールへ委ねる）。
+    # MsoShapeType の主要値だけ平文名へ（未知値は数値のまま・意味判断はしない＝Slouch 側の決定ルールへ委ねる）。
     switch ($type) {
         1  { return "AutoShape" }
         3  { return "Chart" }
@@ -697,7 +697,7 @@ function Get-SlideNotesTextClamped($slide, [int]$maxChars) {
 function Get-PowerPointStructure($inPath, $pidFile) {
     # PowerPoint COM でスライドを開き、スライド単位の補助構造（タイトル・本文テキスト・発表者ノート・
     # 非表示フラグ・図形の名前/種類/z-order/テキスト/可視性）を抽出する。COM から安定して取れる範囲のみ
-    # （隠し図形による上書き判定等の**意味づけ**は Sherpa 側の決定ルールが行う・OFFICE-WIN-001「構造抽出の責務」）。
+    # （隠し図形による上書き判定等の**意味づけ**は Slouch 側の決定ルールが行う・OFFICE-WIN-001「構造抽出の責務」）。
     # Convert-PowerPoint と同じ「この呼び出しが起こしたインスタンスだけを記録して kill 対象にする」パターン
     # （PowerPoint の単一インスタンス性＝既存インスタンスへアタッチした場合は候補ゼロで絶対に kill しない）。
     $before = Get-ProcessSnapshot "POWERPNT"

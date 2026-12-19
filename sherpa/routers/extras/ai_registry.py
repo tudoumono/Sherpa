@@ -1,6 +1,7 @@
 """管理者の接続先と登録モデル。使用するモデルだけを実行時の設定に反映する。"""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import urllib.error
@@ -10,14 +11,15 @@ from typing import Literal
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool
 
-from sherpa import ai_targets, chat_methods, image_input, keys, llm, model_catalog, store
+from sherpa import ai_targets, chat_methods, image_input, keys, llm, model_catalog, ops_assistant, store
 from sherpa.publication import references
 from sherpa.store.settings import SettingsChangedError
 
 from . import base, probes, settings, settings_check
 
 _KEY = "ai_registry"
-_TRACKED = (_KEY, chat_methods.DEFAULT_KEY, "model_catalog", "ollama_url", "ollama_embed_url", "embed_provider",
+_TEMPLATES = "chat_method_templates"
+_TRACKED = (_KEY, _TEMPLATES, ops_assistant.MODEL_KEY, chat_methods.DEFAULT_KEY, "model_catalog", "ollama_url", "ollama_embed_url", "embed_provider",
             "codex_default_model_provider", "cloud_provider", "openai_endpoint_kind", "openai_base_url",
             "openai_auth_header", "openai_api_version", "vlm", "codex_image_input", "embed_dim")
 
@@ -27,6 +29,7 @@ class Model(BaseModel, extra="forbid"):
     chat: StrictBool = False
     embed: StrictBool = False
     image: StrictBool = False
+    external: StrictBool = False
     audience: Literal["", "all", "admin"] = ""
     label: str = Field(default="", max_length=40)
     description: str = Field(default="", max_length=240)
@@ -37,7 +40,13 @@ class Connection(BaseModel, extra="forbid"):
     models: list[Model] = Field(max_length=500)
 
 
+class MethodTemplate(BaseModel, extra="forbid"):
+    label: str = Field(min_length=1, max_length=40)
+    description: str = Field(default="", max_length=240)
+
+
 class Registry(BaseModel, extra="forbid"):
+    templates: list[MethodTemplate] | None = Field(default=None, max_length=500)
     revision: str
     connections: dict[str, Connection] = Field(max_length=100)
     chat_default: tuple[str, str] | None = None
@@ -48,7 +57,7 @@ class Choice(BaseModel, extra="forbid"):
     revision: str
     connection: str
     model: str
-    purpose: Literal["chat", "embed", "check"]
+    purpose: Literal["chat", "embed", "check", "ops", "ops_reset"]
     approved: StrictBool = False
     draft: Model | None = None
 
@@ -83,7 +92,16 @@ def _addresses(s):
 
 def registry(s):
     if _KEY in s:
-        return s[_KEY]
+        result = copy.deepcopy(s[_KEY])
+        target = keys.openai_key_target(s)
+        for conn in result.values():
+            for model in conn["models"]:
+                model.setdefault("external", False)
+        for model in result.get("cloud", {}).get("models", []):
+            bound = model.pop("external_target", None)
+            if model.get("external") and (not target or bound != target):
+                model["external"] = False
+        return result
     local, embed = _addresses(s)
     result = {"cloud": {"name": "クラウド", "models": []}, local: {"name": "Ollama", "models": []}}
     result.setdefault(embed, {"name": "Ollama（埋め込み）", "models": []})
@@ -114,6 +132,9 @@ def _indices(s):
 def _uses(s, indices):
     local, embed = _addresses(s)
     refs = []
+    choice = s.get(ops_assistant.MODEL_KEY)
+    if choice:
+        refs.append((choice["connection"], choice["model"], "chat", "運用アシスタント"))
     for addr, provider in (("cloud", "openai"), (local, "ollama")):
         refs.append((addr, model_catalog.codex_model(provider, s), "chat", "チャット（提供元の既定）"))
         vlm = s.get("vlm") or {}
@@ -135,6 +156,9 @@ def _uses(s, indices):
 
 
 def ensure_references(s, before, after, indices):
+    choice = s.get(ops_assistant.MODEL_KEY)
+    if choice and not ops_assistant.selectable(after, choice["connection"], choice["model"]):
+        raise HTTPException(409, "運用アシスタントの割り当てを変更してから公開を停止してください。")
     for addr in before.keys() - after.keys():
         if before[addr]["models"]:
             raise HTTPException(409, "先に接続先のモデル登録を解除してください。")
@@ -185,11 +209,18 @@ def _save(user, s, updates):
     settings._refuse_silent_embed_switch(user, updates)
     try:
         with references.protect(updates):
-            store.set_system_settings(user["uid"], updates, secret_keys=frozenset({_KEY, chat_methods.DEFAULT_KEY}),
+            store.set_system_settings(user["uid"], updates, secret_keys=frozenset({_KEY, chat_methods.DEFAULT_KEY, ops_assistant.MODEL_KEY}),
                                       expected={k: s.get(k) for k in _TRACKED})
     except SettingsChangedError:
         raise HTTPException(409, "設定が変更されました。再読み込みしてください。")
     return {"ok": True}
+
+
+def _ops_summary(s):
+    try:
+        return ops_assistant.destination(s)
+    except (HTTPException, ValueError, RuntimeError):
+        return None
 
 
 @base.extras_router.get("/admin/ai")
@@ -201,7 +232,12 @@ def get_ai(request: Request):
     from . import method_assignments, settings_view
     kind, url, _, _ = settings_view._effective_openai_endpoint(s)
     connections = registry(s)
-    return {**method_assignments.summary(s, connections), "revision": _revision(s),
+    saved = s.get(ops_assistant.MODEL_KEY)
+    active = _ops_summary(s)
+    inherited = _ops_summary({k: v for k, v in s.items() if k != ops_assistant.MODEL_KEY}) if saved else active
+    return {"templates": s.get(_TEMPLATES, []),
+            "ops_model": [saved["connection"], saved["model"]] if saved else None, "ops_active": active, "ops_inherited": inherited,
+            **method_assignments.summary(s, connections), "revision": _revision(s),
             "cloud_endpoint": {"kind": kind, "base_url": url,
                                "assignable": kind in ("openai", "azure") and bool(keys.openai_key_target(s))},
             "connections": connections, "indices": indices, "uses": _uses(s, indices) + references.published_uses(),
@@ -210,15 +246,41 @@ def get_ai(request: Request):
 
 
 def _validate_model(m):
+    if m.external and (not m.chat or m.audience != "all"):
+        raise HTTPException(422, "外部から選べるのは全員に公開したチャット用の調べ方だけです。")
     pattern = model_catalog.CODEX_MODEL_NAME_RE if m.chat else model_catalog.MODEL_NAME_RE
     if not pattern.fullmatch(m.name) or not (m.chat or m.embed) or (m.image and not m.chat):
         raise HTTPException(422, "モデル名・重複・用途を確認してください。画像はチャットに使用します。")
+
+
+def _pending_templates(req, system, labels):
+    existing = system.get(_TEMPLATES, [])
+    if req.templates is None:
+        if any(m["label"] in labels for m in existing):
+            raise HTTPException(409, "同名の未割り当ての調べ方があります。使用モデル設定でAIを割り当てるか、表示名を変更してください。")
+        return {}
+    if not req.approved:
+        raise HTTPException(422, "調べ方の変更を確認してください。")
+    pending = []
+    used = set(labels)
+    for template in req.templates:
+        name = template.label.strip()
+        if not name or name in used:
+            raise HTTPException(422, "調べ方には重複しない表示名を指定してください。")
+        used.add(name)
+        pending.append({"label": name, "description": template.description.strip()})
+    return {_TEMPLATES: pending}
 
 
 @base.extras_router.put("/admin/ai")
 def register(req: Registry, request: Request):
     user = _admin(request)
     s = _current(req.revision)
+    after = req.model_dump()["connections"]
+    before = registry(s)
+    if req.templates is not None and not req.chat_default and after == before:
+        labels = {m["label"] for conn in before.values() for m in conn["models"] if m.get("audience")}
+        return _save(user, s, _pending_templates(req, s, labels))
     default = ai_targets.codex_target({}, s)
     endpoints = set()
     labels = set()
@@ -247,13 +309,28 @@ def register(req: Registry, request: Request):
             if (not s.get(chat_methods.DEFAULT_KEY) and not req.chat_default
                     and (chat_methods.endpoint_id(default.base), default.model) == (identity, m.name)
                     and m.audience != "all"):
-                old = registry(s).get(addr, {}).get("models", [])
+                old = before.get(addr, {}).get("models", [])
                 if m.audience == "admin" or any(x["name"] == m.name and x.get("audience") == "all" for x in old):
                     raise HTTPException(409, "チャットの既定を変更してから公開を停止してください。")
     after = req.model_dump()["connections"]
-    ensure_references(s, registry(s), after, _indices(s))
+    bindings = {m["label"]: (addr, m["name"]) for addr, conn in before.items()
+                for m in conn["models"] if m.get("audience") == "all" and m.get("label")}
+    for addr, conn in after.items():
+        for model in conn["models"]:
+            if not model["external"]:
+                continue
+            prior = bindings.get(model["label"])
+            if prior and prior != (addr, model["name"]):
+                raise HTTPException(409, "割り当てを変更する調べ方の外部利用を解除してください。")
+            if addr == "cloud":
+                target = keys.openai_key_target(s)
+                if not target or llm.openai_endpoint_kind(s) not in ("openai", "azure"):
+                    raise HTTPException(422, "外部利用を許可する送信先を確認してください。")
+                model["external_target"] = target
+    ensure_references(s, before, after, _indices(s))
     from . import method_assignments
-    return _save(user, s, {_KEY: after, **method_assignments.assignment(s, after, req)})
+    return _save(user, s, {_KEY: after, **_pending_templates(req, s, labels),
+                           **method_assignments.assignment(s, after, req)})
 
 
 def _check_plan(s, addr, model):
@@ -279,6 +356,21 @@ def use_model(req: Choice, request: Request):
     s = _current(req.revision)
     addr = req.connection
     connections = registry(s)
+    if req.purpose in ("ops", "ops_reset"):
+        if not req.approved or req.draft:
+            raise HTTPException(422, "運用アシスタントの送信先を確認してください。")
+        if req.purpose == "ops_reset":
+            if addr or req.model:
+                raise HTTPException(422, "解除時は接続先とモデルを空にしてください。")
+            return _save(user, s, {ops_assistant.MODEL_KEY: None})
+        if not ops_assistant.selectable(connections, addr, req.model):
+            raise HTTPException(422, "全員または管理者に公開したチャットモデルを選んでください。")
+        update = {ops_assistant.MODEL_KEY: chat_methods.binding(s, addr, req.model)}
+        try:
+            ops_assistant.destination({**s, **update})
+        except (ValueError, RuntimeError):
+            raise HTTPException(409, "運用アシスタントの接続設定と許可先を確認してください。") from None
+        return _save(user, s, update)
     if addr not in connections or not req.approved:
         raise HTTPException(422, "登録した接続先と実行の承認を確認してください。")
     model = next((m for m in connections[addr]["models"] if m["name"] == req.model), None)

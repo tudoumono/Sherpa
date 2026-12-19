@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
+import tempfile
 import time
 from collections import defaultdict
 
@@ -41,8 +43,11 @@ def _procs():
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(); ap.add_argument("--seconds", type=int, default=600); ap.add_argument("--out", default="cpu_samples.jsonl")
+    ap = argparse.ArgumentParser(); ap.add_argument("--seconds", type=int, default=600); ap.add_argument("--out", help="既定 OS 一時領域の専用フォルダ内の cpu_samples.jsonl")
     a = ap.parse_args()
+    if not a.out:
+        a.out = os.path.join(tempfile.mkdtemp(prefix="slouch-cpu-"), "cpu_samples.jsonl")
+        print(f"結果: {a.out}", file=sys.stderr)
     prev: dict = {}; totals = defaultdict(float); t_end = time.time() + a.seconds
     with open(a.out, "w") as out:
         while time.time() < t_end:

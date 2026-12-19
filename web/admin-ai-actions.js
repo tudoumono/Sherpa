@@ -35,7 +35,7 @@ const createAdminAIActions = ({ api, option }) => {
       output.textContent = '接続できました。設定は保存していません。';
       return;
     }
-    if (!confirm('中央の接続先を保存します。チャット・埋め込み・画像認識に影響します。' +
+    if (!confirm('中央の接続先を保存します。チャット・埋め込み・画像認識に影響します。送信先の変更後は、クラウドの調べ方の外部利用許可と運用アシスタントを再設定してください。' +
       (data.clear ? '保存したキーを削除します。' : ''))) return;
     await api('/admin/settings', patch, 'PUT');
     return true;
@@ -62,6 +62,17 @@ const createAdminAIActions = ({ api, option }) => {
     output.innerHTML = '<select aria-label="取得した候補"><option value="">候補を選択（' +
       available.length + '件）</option>' + available.map(x => option(x, x)).join('') + '</select>';
     output.firstChild.onchange = e => { f.elements.model.value = e.target.value; f.elements.model.dispatchEvent(new Event('input', { bubbles: true })); };
+  }
+
+  async function saveOperations({ action, a, addr, model, revision, view }) {
+    const describe = x => x ? x.host + ' / ' + x.model : '利用不可';
+    const next = action === 'ops_reset' ? 'システム既定（' + describe(a.ops_inherited) + '）' :
+      (addr === 'cloud' ? a.cloud_endpoint.base_url : addr) + ' / ' + model;
+    if (!confirm('運用アシスタントの送信先を変更します。\n' + describe(a.ops_active) + ' → ' + next +
+      '\n質問、調査履歴、回答を含む記録が送信され、費用が発生する場合があります。送信先が変わると調査は新規に開始します。' +
+      (view.dataset.unsaved ? '\n未保存の変更は破棄されます。' : '') + '\n保存しますか？')) return;
+    await api('/admin/ai/use', { revision, connection: addr || '', model: model || '', purpose: action, approved: true });
+    return true;
   }
 
   async function useModel({ button, action, view, addr, a, conn, item, model, output, revision, methods }) {
@@ -109,7 +120,8 @@ const createAdminAIActions = ({ api, option }) => {
       if (!item.chat || !item.label) throw new Error('チャットを選択して調べ方の表示名を入力してください。');
       if (!confirm(item.label + ' を' + (item.audience === 'all' ? '全員' : '管理者のみ') +
         'に公開します。質問と資料の送信先は ' + (addr === 'cloud' ? a.cloud_endpoint.base_url : addr) +
-        ' / ' + item.name + ' です。保存しますか？')) return;
+        ' / ' + item.name + ' です。' +
+        (item.external ? '外部アプリからこの調べ方を選べます。' : '外部アプリからこの調べ方は選べません。') + '保存しますか？')) return;
     }
     const i = conn.models.findIndex(m => m.name === model);
     if (button === 'remove') {
@@ -118,6 +130,36 @@ const createAdminAIActions = ({ api, option }) => {
     } else if (i < 0) conn.models.push(item);
     else conn.models[i] = item;
     await api('/admin/ai', { revision, connections: next }, 'PUT');
+    return true;
+  }
+
+  async function saveTemplate({ a, f, data, next, revision, view }) {
+    const templates = [...(a.templates || [])];
+    const i = Number(f.dataset.remove ?? f.dataset.index);
+    const m = templates[i];
+    const change = { revision, connections:next, templates, approved:true };
+    const discard = view.dataset.unsaved ? '未保存の割り当て変更は破棄されます。' : '';
+    if (f.dataset.remove != null) {
+      if (!confirm('未割り当ての「' + m.label + '」を削除しますか？' + discard)) return;
+      templates.splice(i, 1);
+    } else if (f.choices) {
+      if (!data.choice) return;
+      const { addr, name, target } = f.choices[Number(data.choice)];
+      const model = next[addr].models.find(x => x.name === name);
+      const impact = data.primary ? '既定の調べ方も変更します。' : '既定の設定は維持します。';
+      if (!confirm('「' + m.label + '」を全員に公開します。質問と資料の送信先は ' + target +
+          ' です。' + impact + '個人の明示指定、外部連携、運用アシスタントと埋め込みは変更しません。' +
+          discard + '保存しますか？')) return;
+      Object.assign(model, {label:m.label, description:m.description, audience:'all'});
+      templates.splice(i, 1);
+      if (data.primary) change.chat_default = [addr, name];
+    } else {
+      const label = data.label.trim();
+      if (!label) throw new Error('表示名を入力してください。');
+      if (discard && !confirm(discard + '保存しますか？')) return;
+      templates[i] = { label, description:data.description.trim() };
+    }
+    await api('/admin/ai', change, 'PUT');
     return true;
   }
 
@@ -137,12 +179,14 @@ const createAdminAIActions = ({ api, option }) => {
     const conn = next?.[addr];
     const item = action === 'model' ? { name: data.model.trim(), chat: f.elements.chat.checked,
       embed: f.elements.embed.checked, image: f.elements.image.checked,
-      audience: data.audience, label: data.label.trim(), description: data.description.trim() } :
+      external: f.elements.external.checked, audience: data.audience, label: data.label.trim(), description: data.description.trim() } :
       button === 'check' ? { name: model, chat: action === 'chat', embed: action === 'embed',
         image: action === 'chat' && conn.models.find(m => m.name === model).image } : null;
     if (item && button !== 'fetch' && button !== 'remove' && item.name !== model &&
       conn.models.some(m => m.name === item.name)) throw new Error('この接続先に登録済みのモデルです。');
     const request = { ...context, f, button, output, data, action, addr, model, revision, next, conn, item };
+    if (action === 'ops' || action === 'ops_reset') return saveOperations(request);
+    if (action === 'template') return saveTemplate(request);
     if (action === 'methods') return saveMethods(request);
     if (action === 'tuning') return saveTuning(request);
     if (action === 'cloud') return cloud(request);

@@ -1,13 +1,13 @@
-"""`scripts/shim_check.py`（旧の入口の付け替えが名前の読み替えだけかを AST で確かめる道具）の契約テスト。一時の git リポジトリで確かめる。"""
+"""`scripts/refactor/shim_check.py`（旧の入口の付け替えが名前の読み替えだけかを AST で確かめる道具）の契約テスト。一時の git リポジトリで確かめる。"""
 from __future__ import annotations
 
 import subprocess
 from pathlib import Path
 
-from scripts import shim_check, shim_rewrite
+from scripts.refactor import shim_check, shim_rewrite
 
 _FILES = {
-    "scripts/arch_rules.toml": 'scan = ["pkg"]\nshims = ["pkg.old"]\n',
+    "scripts/ci/arch_rules.toml": 'scan = ["pkg"]\nshims = ["pkg.old"]\n',
     "pkg/__init__.py": "",
     "pkg/module_entrance.py": "",
     "pkg/parts/__init__.py": "",

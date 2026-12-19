@@ -1,4 +1,4 @@
-"""`scripts/gate_run.py`（ゲートの実行・記録・引き継ぎ）の契約テスト。一時の git リポジトリで、本物の pytest を流す。"""
+"""`scripts/ci/gate_run.py`（ゲートの実行・記録・引き継ぎ）の契約テスト。一時の git リポジトリで、本物の pytest を流す。"""
 from __future__ import annotations
 
 import json
@@ -11,7 +11,7 @@ from xml.sax.saxutils import quoteattr
 
 import pytest
 
-from scripts import gate_run
+from scripts.ci import gate_run
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -57,7 +57,7 @@ def repo(base_repo, tmp_path, monkeypatch):
 def _gate(root: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     import os
     full = {**os.environ, "SHERPA_GATE_LOCK_DIR": str(root.parent / "locks"), "PYTHONPATH": str(root), **(env or {})}
-    return subprocess.run([sys.executable, str(REPO / "scripts" / "gate_slice.py"), "--base", "main", *args],
+    return subprocess.run([sys.executable, str(REPO / "scripts" / "ci/gate_slice.py"), "--base", "main", *args],
                           cwd=root, env=full, capture_output=True, text=True, timeout=120)
 
 
@@ -273,7 +273,7 @@ def test_durations_are_rebuilt_from_reports(repo, tmp_path):
     report = tmp_path / "r.xml"
     report.write_text('<testsuites><testsuite><testcase classname="tests.unit.test_a" name="t" time="1.5"/>'
                       '<testcase classname="tests.unit.test_a.TestK" name="u" time="0.5"/></testsuite></testsuites>')
-    (repo / "scripts").mkdir()
+    (repo / "scripts/ci").mkdir(parents=True)
     assert gate_run.write_durations(repo, [f"fast={report}", f"slow={report}"]) == 1
     body = json.loads((repo / gate_run.DURATIONS).read_text(encoding="utf-8"))
     assert body["files"] == {"tests/unit/test_a.py": {"fast": 2.0, "slow": 2.0}}

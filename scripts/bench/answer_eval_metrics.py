@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts import conversation_trace as ct  # noqa: E402
-from scripts import turn_timeline as tt  # noqa: E402
+from scripts.reports import conversation_trace as ct  # noqa: E402
+from scripts.reports import turn_timeline as tt  # noqa: E402
 
 OTHER_PROGRAM = "(その他)"
 DERIVED_SUFFIXES = (".rag.md", ".ocr.md")

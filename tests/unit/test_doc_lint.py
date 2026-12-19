@@ -1,9 +1,9 @@
-"""`scripts/doc_lint.py`（`make doc-lint`）の単体テスト。"""
+"""`scripts/ci/doc_lint.py`（`make doc-lint`）の単体テスト。"""
 from __future__ import annotations
 
 from pathlib import Path
 
-import scripts.doc_lint as doc_lint
+import scripts.ci.doc_lint as doc_lint
 
 
 def test_slugify_heading_follows_github_style_rules():

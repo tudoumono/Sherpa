@@ -1,4 +1,4 @@
-"""環境の診断（`make doctor`）の検査本体の部品。実行の入口は `scripts/doctor_checks.py`（`runner.main` を呼ぶだけ）。
+"""環境の診断（`make doctor`）の検査本体の部品。実行の入口は `scripts/checks/doctor_checks.py`（`runner.main` を呼ぶだけ）。
 使う側は下位モジュールを import して属性で読む（`from scripts.doctor_parts import runner`）。
 
 導入先で1コマンドの統合セットアップ検査を行う。**本番コードをそのまま呼ぶ**方針（HTTP／DB 接続／

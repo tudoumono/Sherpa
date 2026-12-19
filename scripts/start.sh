@@ -12,8 +12,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-# shellcheck source=scripts/run-common.sh
-. "$ROOT/scripts/run-common.sh"
+# shellcheck source=scripts/lib/run-common.sh
+. "$ROOT/scripts/lib/run-common.sh"
 # shellcheck source=scripts/lib/install_state.sh
 . "$ROOT/scripts/lib/install_state.sh"
 
@@ -400,7 +400,7 @@ esac
 
 # --- ポートの整合・占有検査（compose up の**前**）。不一致（compose 5433・アプリ 5432＝他人の DB へ繋ぐ）や
 #     他プロセスの占有は起動後に気づくと分かりづらいので、ここで表を出して止める（原因と直し方は検査側が出す）。
-if ! ./scripts/check-ports.sh; then
+if ! ./scripts/checks/check-ports.sh; then
   echo "" >&2
   echo "ポートの検査で問題が見つかったため起動を中止しました。上の「直し方」に従って設定ファイルを直し、再度 make start してください。" >&2
   exit 1
@@ -408,7 +408,7 @@ fi
 
 # --- Codex CLI の固定版をそろえる（tools/codex/）。管理者権限不要・冪等。ネットワーク不可・対象外
 #     OS/CPU の場合は codex_install.sh が日本語で警告するだけで、起動は止めない（設計どおり）。
-./scripts/codex_install.sh || true
+./scripts/install/codex_install.sh || true
 # 初回導入では run-common.sh を読んだ時点で tools/codex/bin が無く PATH に載っていない。この後の
 # API キー認証（sherpa_codex_ensure_auth）とサンドボックス点検が導入した固定版を見るよう、ここで足す。
 if sherpa_codex_local_complete; then
@@ -419,16 +419,16 @@ if sherpa_codex_local_complete; then
 fi
 
 # --- Codex のサンドボックス（bubblewrap）前提の確認（Ubuntu の AppArmor・root 不要）。既存の
-#     scripts/setup-codex-sandbox.sh check をそのまま使う（Linux 専用スクリプトのため Linux でのみ）。
+#     scripts/install/setup-codex-sandbox.sh check をそのまま使う（Linux 専用スクリプトのため Linux でのみ）。
 #     自動修正はしない（root が要る）。問題が無ければ何も表示しない。
 if [ "$(uname -s)" = "Linux" ]; then
-  if ! sandbox_check_out="$(./scripts/setup-codex-sandbox.sh check 2>&1)"; then
+  if ! sandbox_check_out="$(./scripts/install/setup-codex-sandbox.sh check 2>&1)"; then
     cat >&2 <<EOF
 
 ⓘ Codex のサンドボックス（bubblewrap）の前提が整っていません（サンドボックス内のコマンドが失敗する可能性があります）。
 ${sandbox_check_out}
 
-  直すには: sudo bash scripts/setup-codex-sandbox.sh apply（root 権限が要るため自動では直しません。起動はこのまま続けます）
+  直すには: sudo bash scripts/install/setup-codex-sandbox.sh apply（root 権限が要るため自動では直しません。起動はこのまま続けます）
 EOF
   fi
 fi
@@ -459,13 +459,13 @@ fi
 
 echo "ローカルデータを準備し、ストアの起動を待ちます..."
 # bootstrap.sh が .env 用意・ディレクトリ作成・3ストアの healthy 待ち（タイムアウト付き）を行う。
-./scripts/bootstrap.sh
+./scripts/install/bootstrap.sh
 
 # OCR ワーカー（画像内文字の読み取り）。登録済み資料フォルダを見て起動先を決めるため、
 # ストアが healthy になった後に呼ぶ。前提が足りなければ案内だけ出して起動は続行する。
 # 起動・更新に失敗（コード更新の失敗など）したときもアプリは起動を続け、最後に目立つ警告を出して非ゼロで終える。
 ocr_up_rc=0
-[ "$keep_stores" = "1" ] || ./scripts/ocr-up.sh || ocr_up_rc=$?
+[ "$keep_stores" = "1" ] || ./scripts/ocr/ocr-up.sh || ocr_up_rc=$?
 
 # OpenAI API キーの案内（未設定でもブロックしない）
 check_openai_key

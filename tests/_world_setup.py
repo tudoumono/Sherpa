@@ -5,8 +5,8 @@
 world と衝突すると `reconcile_derivatives`/セッション終了クリーンアップが実データを誤って巻き込みうる。
 fixture データ源（`fixtures/corpus/v1`）自体は変えず、`SHERPA_TEST_WORLD_ID` により
 `sherpa.worlds.world_dir()` が `TEST_WORLD_ID` を `fixtures/corpus/v1` へ写像する（`sherpa/worlds.py`
-参照）。**env を明示すれば別 world id（例 `pytest-<lane>`）を使える**——`scripts/gate-lane.sh`／
-`scripts/gate-integration.sh` はこれでレーンごとに Neo4j/ES の world を分離し、複数レーンの真の並走を
+参照）。**env を明示すれば別 world id（例 `pytest-<lane>`）を使える**——`scripts/ci/gate-lane.sh`／
+`scripts/ci/gate-integration.sh` はこれでレーンごとに Neo4j/ES の world を分離し、複数レーンの真の並走を
 成立させる。
 """
 from __future__ import annotations

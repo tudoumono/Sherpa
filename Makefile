@@ -1,4 +1,4 @@
-# Sherpa MVP — 起動・運用タスク
+# Slouch MVP — 起動・運用タスク
 #
 # `make` だけを打つと、下の一覧（help）が出ます。
 .PHONY: help graph-reset-for-downgrade hooks dev-setup start stop restart restart-web restart-worker status ingest-status check-ports up down ps logs l bootstrap install-docker ocr-models ocr-retry ocr-cache-export ocr-cache-import \
@@ -50,7 +50,7 @@ hooks:            ## git フック（scripts/git-hooks）を有効化＝Agent wo
 	@echo "core.hooksPath=scripts/git-hooks（post-checkout: .claude/worktrees/agent-* の基点を main へ揃える）"
 
 dev-setup:         ## 新しい貢献者向け: venv＋開発依存＋git フック＋.env雛形を1コマンドで用意（何度実行しても安全。CONTRIBUTING.md 参照）
-	./scripts/dev-setup.sh
+	./scripts/dev/dev-setup.sh
 
 ifeq ($(LOGS_WORDS),)
 help:             ## このコマンド一覧を表示
@@ -88,13 +88,13 @@ ingest-status:    ## 利用者向け: 資料フォルダごとの取り込みと
 	./scripts/ingest_status.sh
 
 check-ports:      ## ポートの整合（compose 公開⇔アプリ接続先）と占有（他プロセス）を検査
-	./scripts/check-ports.sh
+	./scripts/checks/check-ports.sh
 
 # compose の `profiles` 付きサービス（OCR ワーカー）は、profile を指定した時だけ対象になる。
 # down/ps/logs で付け忘れると「止めたつもりのワーカーが動き続ける」ため、常に付けて呼ぶ。
 # up は既定 OFF を守るため付けない（OCR は `docker compose --profile ocr up -d ocr-worker`）。
 # compose は自分のディレクトリの .env しか読まないため、SHERPA_ENV_FILE（本番 /etc/sherpa/sherpa.env 等）か
-# リポジトリ直下の .env が存在すれば --env-file で渡す（scripts/run-common.sh の sherpa_compose と同じ契約）。
+# リポジトリ直下の .env が存在すれば --env-file で渡す（scripts/lib/run-common.sh の sherpa_compose と同じ契約）。
 # シェル環境の明示指定は --env-file より優先される（compose の仕様）。
 SHERPA_ENV_FILE ?= .env
 # 呼び出し側が明示したファイルが無い場合は、リポジトリの .env／compose 既定へ黙って落とさない。
@@ -109,30 +109,30 @@ COMPOSE := docker compose $(COMPOSE_ENV_FLAG)
 COMPOSE_ALL := $(COMPOSE) --profile ocr
 
 up:                ## ストア起動（Postgres/Neo4j/ES）＋ OCR ワーカー（前提が揃っていれば）
-	@bash -c '. scripts/run-common.sh && sherpa_compose up -d'
-	@./scripts/ocr-up.sh
+	@bash -c '. scripts/lib/run-common.sh && sherpa_compose up -d'
+	@./scripts/ocr/ocr-up.sh
 
 ocr-models:        ## OCR のモデルを取得（medium・small・mobile の全部・約190MB・閉域へはこのフォルダを丸ごとコピー）
-	./scripts/fetch_ocr_models.sh
+	./scripts/ocr/fetch_ocr_models.sh
 
 ocr-retry:         ## 失敗した OCR の仕事を積み直す（make ocr-retry [REASON=oom,timeout] [WORLD=<資料フォルダ>] [YES=1]・既定は対象の件数を出して yes を待つ・実行中と待ち中のものは触らない）
-	REASON="$(REASON)" WORLD="$(WORLD)" YES="$(YES)" ./scripts/ocr-retry.sh
+	REASON="$(REASON)" WORLD="$(WORLD)" YES="$(YES)" ./scripts/ocr/ocr-retry.sh
 
 ocr-cache-export:  ## OCR の読み取り結果の取り置きをファイルへ書き出す（make ocr-cache-export [WORLD=<資料フォルダ>] [OUT=<ファイル>]・環境を入れ替える前に）
-	WORLD="$(WORLD)" OUT="$(OUT)" ./scripts/ocr-cache.sh export
+	WORLD="$(WORLD)" OUT="$(OUT)" ./scripts/ocr/ocr-cache.sh export
 
 ocr-cache-import:  ## 書き出した取り置きを読み込む（make ocr-cache-import FROM=<ファイル> [MAP=旧=新] [CHECK=1]・今のエンジンの設定の行だけ・既にある行は上書きしない）
 	@test -n "$(FROM)" || { echo "使い方: make ocr-cache-import FROM=<書き出した中身のファイル>"; exit 2; }
-	FROM="$(FROM)" MAP="$(MAP)" CHECK="$(CHECK)" ./scripts/ocr-cache.sh import
+	FROM="$(FROM)" MAP="$(MAP)" CHECK="$(CHECK)" ./scripts/ocr/ocr-cache.sh import
 
 notice:            ## 帰属表示（NOTICE）・ライセンス全文・SBOM を生成（dist/notice/）
-	$(PY) scripts/gen_notice.py
+	$(PY) scripts/dev/gen_notice.py
 
 notice-check:      ## 上記の生成物が最新かを検査（差分があれば失敗）
-	$(PY) scripts/gen_notice.py --check
+	$(PY) scripts/dev/gen_notice.py --check
 
 doc-lint:           ## docs/templates・docs/design・docs/proposals の文書規約を検査（front matter/ID/リンク/アンカー/契約ブロック）
-	$(PY) scripts/doc_lint.py
+	$(PY) scripts/ci/doc_lint.py
 
 down:              ## ストア停止（OCR ワーカーも止める）
 	$(COMPOSE_ALL) down
@@ -152,10 +152,10 @@ logs:              ## 全ログを1画面で（make l c e＝convert と embed・
 l: logs            ## logs の短縮（make l c e m / make l h）
 
 bootstrap:         ## ローカル利用ディレクトリ作成＋.env 用意＋ストア待ち
-	./scripts/bootstrap.sh
+	./scripts/install/bootstrap.sh
 
 install-docker:    ## Docker Engine を入れる（sudo パスワードを1回入力）
-	bash scripts/install-docker.sh
+	bash scripts/install/install-docker.sh
 
 test-unit:         ## 単体テスト（外部サービス不要・pytest -m unit）
 	SHERPA_USE_FIXTURES=1 $(PY) -m pytest tests/unit -m unit
@@ -176,7 +176,7 @@ test-e2e:           ## ブラウザ UI テスト（Playwright・DB不要・API�
 	$(PY) -m pytest tests/e2e
 
 screenshots:        ## マニュアル用画像を再生成（モックAPI＋Playwright・docker不要。ARGS で --only 等を渡せる）
-	$(PY) scripts/capture_screenshots.py $(ARGS)
+	$(PY) scripts/dev/capture_screenshots.py $(ARGS)
 
 test: test-unit test-api test-contract test-integration  ## 単体＋API＋契約＋結合（ブラウザ系は含まない→test-e2e）
 
@@ -186,20 +186,20 @@ test: test-unit test-api test-contract test-integration  ## 単体＋API＋契�
 gate-slice gate-plan gate-merge gate-merge-plan: export GATE_BASE := $(value BASE)
 gate-slice gate-plan: export GATE_SINCE := $(value SINCE)
 gate-slice:         ## 変更ファイルから該当テストを自動選択して実行（BASE=<ref> 既定 main。SINCE=<前に流したコミット> で残りだけ）
-	$(PY) scripts/check_sizes.py
-	$(PY) scripts/gate_slice.py --base "$$GATE_BASE" $(if $(value SINCE),--since "$$GATE_SINCE")
+	$(PY) scripts/ci/check_sizes.py
+	$(PY) scripts/ci/gate_slice.py --base "$$GATE_BASE" $(if $(value SINCE),--since "$$GATE_SINCE")
 
 gate-plan:          ## gate-slice が選ぶテスト・理由・予想の時間・検収に使える前の結果だけを表示（実行しない。BASE・SINCE は gate-slice と同じ）
-	$(PY) scripts/gate_slice.py --base "$$GATE_BASE" $(if $(value SINCE),--since "$$GATE_SINCE") --dry-run
-	$(PY) scripts/check_sizes.py
+	$(PY) scripts/ci/gate_slice.py --base "$$GATE_BASE" $(if $(value SINCE),--since "$$GATE_SINCE") --dry-run
+	$(PY) scripts/ci/check_sizes.py
 
 # set -euo pipefail を使う target の shell。bash の場所は OS で違う（macOS は /bin/bash）ので PATH から解決する。
 BASH_BIN := $(shell command -v bash 2>/dev/null || echo /bin/bash)
 gate-merge:         ## 合流のゲート（前に成功した回の後の変更を全部: 単体+契約の slow 以外の全件＋関係する slow＋領域のスイート。まとめて合流した後に 1 回）
-	$(PY) scripts/gate_merge.py $(if $(filter command line environment,$(origin BASE)),--base "$$GATE_BASE")
+	$(PY) scripts/ci/gate_merge.py $(if $(filter command line environment,$(origin BASE)),--base "$$GATE_BASE")
 
 gate-merge-plan:    ## gate-merge が流すものと、前に成功したコミットだけを表示（実行しない）
-	$(PY) scripts/gate_merge.py --dry-run $(if $(filter command line environment,$(origin BASE)),--base "$$GATE_BASE")
+	$(PY) scripts/ci/gate_merge.py --dry-run $(if $(filter command line environment,$(origin BASE)),--base "$$GATE_BASE")
 
 gate-release: SHELL := $(BASH_BIN)
 gate-release:       ## リリース前フルゲート（結合+ブラウザ結合+本番前チェック。VERIFY_KIT=1で追加）
@@ -213,7 +213,7 @@ gate-ci: SHELL := $(BASH_BIN)
 gate-ci:            ## CI用（ruff+単体・契約の slow 以外の全件・予算チェック込み・Postgres serviceのみ前提）
 	set -euo pipefail; \
 	. scripts/lib/gate_budget.sh; \
-	$(PY) scripts/check_sizes.py ; \
+	$(PY) scripts/ci/check_sizes.py ; \
 	ruff check . ; \
 	gate_run_unit_contract_budgeted "$(PY)"
 
@@ -229,16 +229,16 @@ test-durations:     ## 単体+契約（slow 以外）を --durations=20 で実�
 
 GATE_REPORTS := tmp/gate/reports
 gate-durations: SHELL := $(BASH_BIN)
-gate-durations:     ## 全スイートを流して、gate-plan の予想に使う実測の秒数（scripts/gate_durations.json）を作り直す
+gate-durations:     ## 全スイートを流して、gate-plan の予想に使う実測の秒数（scripts/ci/gate_durations.json）を作り直す
 	set -euo pipefail; mkdir -p $(GATE_REPORTS); export SHERPA_USE_FIXTURES=1; \
 	$(PY) -m pytest tests/unit tests/contract -m "not slow" -q --junitxml=$(GATE_REPORTS)/fast.xml; \
 	$(PY) -m pytest tests/unit tests/contract -m slow -q --junitxml=$(GATE_REPORTS)/slow.xml; \
 	for s in api integration e2e; do $(PY) -m pytest tests/$$s -q --junitxml=$(GATE_REPORTS)/$$s.xml; done; \
-	$(PY) -m scripts.gate_run fast=$(GATE_REPORTS)/fast.xml slow=$(GATE_REPORTS)/slow.xml \
+	$(PY) -m scripts.ci.gate_run fast=$(GATE_REPORTS)/fast.xml slow=$(GATE_REPORTS)/slow.xml \
 		both=$(GATE_REPORTS)/api.xml both=$(GATE_REPORTS)/integration.xml both=$(GATE_REPORTS)/e2e.xml
 
 test-db-reset:      ## テスト専用 DB を作り直す（DROP→CREATE・既定は共有 sherpa_test。DBNAME=sherpa_test_template でひな型を作り直す）
-	$(PY) scripts/test_db_reset.py $(if $(DBNAME),--name $(DBNAME))
+	$(PY) scripts/ci/test_db_reset.py $(if $(DBNAME),--name $(DBNAME))
 
 ifeq ($(LOGS_WORDS),)
 api:               ## FastAPI 起動（dev 専用・fixtures フラグ ON＝架空 golden を grep 併用。本番では使わない→serve）
@@ -249,7 +249,7 @@ serve:             ## FastAPI 起動（本番・fixtures 非参照。SHERPA_ENV=
 	./scripts/run-api.sh serve
 
 graph-reset-for-downgrade: ## 世代で絞らない旧版へ戻す前に流す。全部の資料フォルダのグラフ（Entity）と世代の印（SherpaMeta）を消す（確認の y 入力あり・旧版の次の取り込みでグラフを作り直す）
-	PYTHON_BIN="$(if $(filter .venv/bin/python,$(PY)),$(abspath $(PY)),$(if $(findstring /,$(PY)),$(PY),))" ./scripts/graph-reset-for-downgrade.sh
+	PYTHON_BIN="$(if $(filter .venv/bin/python,$(PY)),$(abspath $(PY)),$(if $(findstring /,$(PY)),$(PY),))" ./scripts/migration/graph-reset-for-downgrade.sh
 
 ingest-worker:     ## 取り込みワーカーを前面で起動（MODE=dev で開発モード・既定 serve）。api／serve の前面起動のときは、取り込みを進めるためにこれも別の端末で動かす（make start は両方を起動する）
 	./scripts/run-ingest-worker.sh $(if $(filter dev,$(MODE)),dev,serve)
@@ -261,10 +261,10 @@ prod-check:        ## 本番 env/依存関係の軽い事前点検（SHERPA_ENV_
 	./scripts/check-production.sh
 
 verify-kit:        ## オフラインキットの出荷ゲート（docker必須・搬入先相当ホストへ--network noneで実導入。ARGSでキットのパス指定可・既定dist/offline-kit）
-	./scripts/verify_offline_kit_apt.sh $(ARGS)
+	./scripts/offline/verify_offline_kit_apt.sh $(ARGS)
 
 verify-extension:  ## 拡張の契約検査（アナライザ／頭脳provider／変換アーム／MCPツール・docs/21-拡張の契約.md）
-	$(PY) scripts/verify_extension.py
+	$(PY) scripts/dev/verify_extension.py
 
 dist: notice       ## 配布物 tarball を生成（版名＋sha256＋NOTICE/SBOM・fixtures/tests 非同梱）
 	@mkdir -p dist
@@ -292,7 +292,7 @@ dist: notice       ## 配布物 tarball を生成（版名＋sha256＋NOTICE/SBO
 	@echo "created: dist/sherpa-$(SHERPA_VERSION).tar.gz (+ .sha256)  展開すると sherpa-$(SHERPA_VERSION)/ フォルダ"
 
 # 配布パッケージ（フル＝アプリ＋オフラインの資材／アプリだけ）。最上位フォルダは Sherpa/。
-# 先に scripts/make_offline_kit.sh --fetch で dist/offline-kit/ を集めておく（指紋を資材から求めるため両方とも必要）。
+# 先に scripts/offline/make_offline_kit.sh --fetch で dist/offline-kit/ を集めておく（指紋を資材から求めるため両方とも必要）。
 PACKAGE_KIT ?= dist/offline-kit
 PACKAGE_STAGE := dist/package-stage
 PACKAGE_VERSION := $(patsubst v%,%,$(SHERPA_VERSION))
@@ -309,7 +309,7 @@ package-app:       ## アプリだけのパッケージを生成（dist/sherpa-<
 	$(MAKE) package-build PACKAGE_KIND=app
 
 package-build: notice
-	@test -d "$(PACKAGE_KIT)" || { echo "オフラインの資材 $(PACKAGE_KIT) がありません。先に scripts/make_offline_kit.sh --fetch を実行してください。"; exit 1; }
+	@test -d "$(PACKAGE_KIT)" || { echo "オフラインの資材 $(PACKAGE_KIT) がありません。先に scripts/offline/make_offline_kit.sh --fetch を実行してください。"; exit 1; }
 	rm -rf $(PACKAGE_STAGE)
 	mkdir -p $(PACKAGE_STAGE)/Sherpa
 	git archive --format=tar HEAD | tar -x -C $(PACKAGE_STAGE)/Sherpa
@@ -332,7 +332,7 @@ restore:           ## バックアップから戻す（make restore FROM=data/ba
 	YES="$(YES)" REPLACE="$(REPLACE)" ./scripts/restore.sh "$(FROM)"
 
 usage-backfill:    ## 既存のassistantメッセージをturn_metrics/turn_tool_statsへ一度だけ移す（冪等・複数回実行可）
-	./scripts/usage-backfill.sh
+	./scripts/migration/usage-backfill.sh
 
 trace:             ## 会話の各ターンを段・道具の呼び出し（時刻・引数・件数・打ち切り）・調べた経路と見つかった資料・トークン・調査台帳の流れ・評価の材料（質問と回答の時刻・時間の内訳・検索の種類ごとの回数と時間と失敗・全文検索の方式・実入力・会話の合計）で書き出す（make trace CONV=<会話番号>[,<会話番号>...] か SINCE=<YYYY-MM-DD> [UNTIL=<YYYY-MM-DD>]（日本時間・どちらか片方・会話は 500 件まで）[FORMAT=text（人が読むテキスト・既定は jsonl＝分析用・1 ターン 1 行＋会話ごとの合計の行）] [MASK=1 [MASK_MODELS=1]] [OUT=<出力ファイル>]・読み取りだけ・MASK=1 で本文や資料名を伏せる・MASK_MODELS=1 でモデル名も伏せる）
 	@case "$${CONV:-}" in *[!0-9,]*) echo "使い方: make trace CONV=<会話番号>[,<会話番号>...]（会話番号は数字とカンマだけ）"; exit 2;; esac; \
@@ -350,49 +350,49 @@ trace:             ## 会話の各ターンを段・道具の呼び出し（時�
 	./sherpactl trace "$$@"
 
 azure-smoke:        ## Azure OpenAI（等の OpenAI 互換接続先）への実疎通を確認（実 API 課金あり・確認プロンプト）。ARGS で --env-file/--dry-run 等を渡せる（例: ARGS="--env-file azure.env --yes"）
-	$(PY) scripts/azure_smoke.py $(ARGS)
+	$(PY) scripts/checks/azure_smoke.py $(ARGS)
 
 codex-compat:      ## Codex CLI を新しい版へ上げる前の互換の通し試験（実 API は呼ばない・偽の接続先で本番の Codex 実行経路を1ターン確認）
-	SHERPA_USE_FIXTURES=1 $(PY) scripts/codex_compat.py
+	SHERPA_USE_FIXTURES=1 $(PY) scripts/dev/codex_compat.py
 
 mcp-http-live:     ## 本物の Codex CLI と道具の HTTP の窓口の通しの確かめ（偽の接続先・専用 DB sherpa_mcp_live・窓口を別プロセスで起こして止める）
-	SHERPA_USE_FIXTURES=1 $(PY) scripts/mcp_http_live_check.py
+	SHERPA_USE_FIXTURES=1 $(PY) scripts/bench/mcp_http_live_check.py
 
 mcp-http-load:     ## 道具の HTTP の窓口の負荷・メモリ・止め方の確かめ（公式 mcp のクライアントで直接・専用 DB sherpa_mcp_load・時間とメモリは表だけで合否にしない）
-	SHERPA_USE_FIXTURES=1 $(PY) scripts/mcp_http_load_check.py $(ARGS)
+	SHERPA_USE_FIXTURES=1 $(PY) scripts/bench/mcp_http_load_check.py $(ARGS)
 
 answer-load:       ## 回答を同時に流してプロセスごとの CPU・RSS・API の応答・出来事の量・ターンの時間を測る（偽の接続先・専用 DB sherpa_answer_load・表だけで合否にしない）。ARGS で --levels 1,8,16,30 等
-	SHERPA_USE_FIXTURES=1 $(PY) scripts/answer_load_check.py $(ARGS)
+	SHERPA_USE_FIXTURES=1 $(PY) scripts/bench/answer_load_check.py $(ARGS)
 
 ingest-load:       ## 取り込みの時間・メモリ・ディスクを同じ入力・同じ条件で測る（架空の資料・偽の埋め込み・専用 DB sherpa_ingest_load・専用の資料フォルダ・表だけで合否にしない）。ARGS で --files 1000・--corpus・--scenario・--repo・--ocr（OCR のワーカーの docker を起こして画像の中の語が検索に入るまで測る・モデルは手元だけ）・--es-clone 等
-	$(PY) scripts/ingest_load_check.py $(ARGS)
+	$(PY) scripts/bench/ingest_load_check.py $(ARGS)
 
 es-clone-probe:    ## 測定用の資料フォルダ（ingest-load-*）の公開中の ES の索引を部分の入れ替えと同じ API で複製し、時間・ディスク・ハードリンクを測って複製を消す。ARGS で --world ingest-load-<id>（make ingest-load ARGS=--keep で残したもの）
-	$(PY) scripts/es_clone_probe.py $(ARGS)
+	$(PY) scripts/bench/es_clone_probe.py $(ARGS)
 
 ocr-page-live:     ## ページの OCR（pdf_page_ocr）を本物の OCR のワーカーのコンテナで通す確かめ（公式 mcp のクライアントで直接・専用 DB sherpa_ocr_page_live・一時の置き場・専用の compose のプロジェクト sherpa-ocr-page-live。イメージ・モデルが無ければ取り寄せずに未確認で終わる。時間とメモリは表だけで合否にしない。ARGS=--rehearse は台本の予行＝偽の推論）
-	SHERPA_USE_FIXTURES=1 $(PY) scripts/ocr_page_live_check.py $(ARGS)
+	SHERPA_USE_FIXTURES=1 $(PY) scripts/bench/ocr_page_live_check.py $(ARGS)
 
 linux-systemd-check: ## Linux・systemd の確かめ（Docker の中の systemd つきの Ubuntu に unit 4 つを手順書どおりに置き、起動・1 ターン・停止・起こし直しを見る。専用のストア sherpa-systemd-check・偽の接続先。SDC_KEEP=1 で残す）
-	./scripts/linux_systemd_check.sh
+	./scripts/bench/linux_systemd_check.sh
 
 doctor:            ## 導入先の統合セットアップ検査（ストア疎通/ES版+kuromoji/設定/LLM最小プローブ/Codex経路・読み取り専用）。PROBE_CLOUD=1 で課金プロバイダの実接続も確認
 	PROBE_CLOUD="$(PROBE_CLOUD)" ./sherpactl doctor
 
 upgrade-check:     ## 旧の環境を 0.20.0 へ上げるときの確かめ（make upgrade-check ARGS="before --live --out <記録>" ほか・命令は ARGS="--help"）。終了コード 0＝合格・1＝不合格・2＝使い方や接続の誤り
-	$(PY) scripts/upgrade_check.py $(ARGS)
+	$(PY) scripts/migration/upgrade_check.py $(ARGS)
 
-sandbox-check:     ## Codex のサンドボックス（bubblewrap）の前提を確認（Ubuntu 23.10+ の AppArmor ユーザー名前空間制限・root不要）。直すには sudo bash scripts/setup-codex-sandbox.sh apply
-	./scripts/setup-codex-sandbox.sh check
+sandbox-check:     ## Codex のサンドボックス（bubblewrap）の前提を確認（Ubuntu 23.10+ の AppArmor ユーザー名前空間制限・root不要）。直すには sudo bash scripts/install/setup-codex-sandbox.sh apply
+	./scripts/install/setup-codex-sandbox.sh check
 
-codex-install:      ## 固定版 Codex CLI（scripts/codex-version.env）を tools/codex/ に導入（既に固定版なら何もしない・管理者権限不要。make start も同じ確認を行う）
-	./scripts/codex_install.sh
+codex-install:      ## 固定版 Codex CLI（scripts/install/codex-version.env）を tools/codex/ に導入（既に固定版なら何もしない・管理者権限不要。make start も同じ確認を行う）
+	./scripts/install/codex_install.sh
 
 codex-version:      ## 固定版と、tools/codex/・PATH 上に実際にある Codex CLI の版を表示（導入は行わない）
-	./scripts/codex_install.sh --check
+	./scripts/install/codex_install.sh --check
 
-diag:              ## 解析用のログ回収バンドルを作る（機密を含めない・dist/diag/）。ARGS で --days/--out 等を渡せる
+diag:              ## 解析用のログ回収バンドルを作る（機密を含めない・OSの一時領域）。ARGS で --days/--out 等を渡せる
 	./sherpactl diag $(ARGS)
 
 nuke:              ## 完全初期化（ストア＋派生物＋個人領域＋OCR観測を消去。資料フォルダと .env は残す。確認は 2 回・端末必須。スクリプト用の省略は YES=I-UNDERSTAND-ALL-DATA-WILL-BE-DELETED・本番では不可）
-	YES="$(YES)" ./scripts/nuke.sh
+	YES="$(YES)" ./scripts/maintenance/nuke.sh

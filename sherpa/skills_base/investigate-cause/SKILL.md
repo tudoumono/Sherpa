@@ -5,7 +5,7 @@ description: 不具合・エラー・動作不良の原因調査（トラブル�
 
 # 原因調査（トラブルシュート）レシピ
 
-Sherpa 管理のベーススキル（自作）。型は「症状語だけで検索を乱発せず具体語を特定する→設定ファイル・
+Slouch 管理のベーススキル（自作）。型は「症状語だけで検索を乱発せず具体語を特定する→設定ファイル・
 ログ相当の原本を読取ツールで精読する→仮説と裏付けを分ける→関連部品を関係グラフで補う」（複数ファイルの
 突き合わせなど定型外の作業だけ Python を使う）。
 
@@ -40,7 +40,7 @@ Excel の設定シート・パラメータ一覧などは `xlsx_sheets(doc_id=..
 ```python
 # 複数ファイルの同じキーの値を突き合わせる例（設定の食い違いが原因の場合に有効）。
 # 設定ファイル・ソースは CP932（Shift_JIS）や EUC-JP のことがある。文字コードを Python で推測せず、
-# UTF-8 で読めない原本は read_doc（Sherpa の共通の判定で読む）で読む。
+# UTF-8 で読めない原本は read_doc（Slouch の共通の判定で読む）で読む。
 def read_src(p):
     with open(p, encoding="utf-8-sig") as f:
         return f.read()   # UnicodeDecodeError ＝ CP932・EUC-JP の原本。その原本は read_doc で読む

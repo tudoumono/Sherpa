@@ -2,7 +2,7 @@
 
 合成の行と依存先の応答のケースごとに、応答の状態コード・Content-Type・本文の生の文字列・依存先の呼ばれた順と引数・ログ・
 一時フォルダの前後の差、直接呼んだ関数の戻り値、ルートの並びと定数を期待値（`tests/unit/goldens/worlds_router/`）と突き合わせる。
-期待値の作り直しは `scripts/worlds_router_golden.py --write`、違いの中身は `scripts/worlds_router_golden.py --diff <git-ref>` で見る。
+期待値の作り直しは `scripts/golden/worlds_router_golden.py --write`、違いの中身は `scripts/golden/worlds_router_golden.py --diff <git-ref>` で見る。
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def test_every_case_has_a_golden():
     names = dg.all_cases()
     missing = [n for n in names if n not in expected]
     stale = sorted(n for n in expected if n not in names)
-    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/worlds_router_golden.py --write）"
+    assert not missing and not stale, f"期待値が無い: {missing} / ケースが無い: {stale}（scripts/golden/worlds_router_golden.py --write）"
 
 
 @pytest.mark.parametrize("name", dg.all_cases())
@@ -34,7 +34,7 @@ def test_case_matches_golden(name):
     got = dg.case_payload(name)
     if got == expected:
         return
-    pytest.fail(f"{name}: 出力が期待値と違う（scripts/worlds_router_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
+    pytest.fail(f"{name}: 出力が期待値と違う（scripts/golden/worlds_router_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
                 + "\n".join(dg.diff_lines(expected, got, name)[:60]))
 
 

@@ -355,6 +355,33 @@ class SchemaLockTimeout(RuntimeError):
     """DB の定義を流す途中で、表のロックの待ちが上限を超えた。変更は戻してある。"""
 
 
+_METHOD_TEMPLATES = [
+    {"label": "手早く", "description": "用語の意味や簡単な質問に"},
+    {"label": "標準", "description": "仕様や資料、コードの確認に"},
+    {"label": "じっくり", "description": "改修の影響範囲や複雑な原因の調査に"},
+]
+
+
+def _first_install(c) -> bool:
+    """定義の適用前に、空のスキーマか seed_admin.sql だけを適用済みかを確認する。"""
+    tables = c.execute(
+        "SELECT relname FROM pg_catalog.pg_class WHERE relnamespace=current_schema()::regnamespace "
+        "AND relkind IN ('r','p','f') LIMIT 2"
+    ).fetchall()
+    if not tables:
+        return True
+    if len(tables) != 1 or tables[0]["relname"] != "users":
+        return False
+    columns = c.execute(
+        "SELECT attname FROM pg_catalog.pg_attribute WHERE attrelid='users'::regclass "
+        "AND attnum > 0 AND NOT attisdropped"
+    ).fetchall()
+    if {r["attname"] for r in columns} != {"id", "email", "role", "created_at"}:
+        return False
+    users = c.execute("SELECT email, role FROM users LIMIT 2").fetchall()
+    return users == [{"email": "admin@sherpa.local", "role": "admin"}]
+
+
 def init_schema(*, connect_timeout: float | None = None) -> None:
     """会話/メッセージ表などのスキーマを冪等作成する。
     DDL 全文実行を `pg_advisory_lock`（固定キー・別 autocommit 接続・unlock は best-effort）で直列化する。`_SCHEMA` の DDL は毎起動・全文冪等実行する（適用済みスキップはしない）。
@@ -382,12 +409,17 @@ def init_schema(*, connect_timeout: float | None = None) -> None:
             # ① 表のロックの待ちだけに上限 ② 旧の版のデータなら承認待ちの値を作る ③ 定義を流す ④ 承認待ちを書く（既にあれば触らない）
             c.execute(f"SET LOCAL lock_timeout = '{int(_SCHEMA_TABLE_LOCK_TIMEOUT_MS)}ms'")
             try:
+                first_install = _first_install(c)
                 review = external_send.initial_value(c) if external_send.is_legacy_db(c) else None
                 for stmt in _SCHEMA:
                     c.execute(stmt)
             except psycopg.errors.LockNotAvailable as exc:
                 _log.error("%s", _SCHEMA_LOCK_TIMEOUT_MESSAGE)
                 raise SchemaLockTimeout(_SCHEMA_LOCK_TIMEOUT_MESSAGE) from exc
+            if first_install:
+                c.execute("INSERT INTO system_settings (key, value, updated_by) "
+                          "VALUES ('chat_method_templates', %s, 'system') ON CONFLICT (key) DO NOTHING",
+                          (Json(_METHOD_TEMPLATES),))
             if review is not None:
                 c.execute("INSERT INTO system_settings (key, value, updated_by) VALUES (%s, %s, 'system') "
                           "ON CONFLICT (key) DO NOTHING", (external_send.KEY, Json(review)))

@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import os
 import re
-import socket
 import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from . import diagnostic_checks
 
 _DIRECT = "直接"
 _PROXY = "プロキシ経由"
@@ -107,12 +108,9 @@ def classify(e: BaseException) -> str:
             return f"相手がエラーを返した（{c.code}）"
         if isinstance(c, ssl.SSLCertVerificationError):
             return "証明書の検証に失敗"
-        if isinstance(c, (TimeoutError, socket.timeout)):
-            return "時間切れ"
-        if isinstance(c, ConnectionRefusedError):
-            return "接続を拒否された"
-        if isinstance(c, socket.gaierror):
-            return "名前を引けない"
+        failure = diagnostic_checks.network_error(c)
+        if failure:
+            return {"timeout": "時間切れ", "connection_refused": "接続を拒否された", "dns": "名前を引けない"}[failure]
         text = str(c).lower()
         name = type(c).__name__
         if name in ("AuthError", "Unauthorized") or "password authentication failed" in text \

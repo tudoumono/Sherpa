@@ -80,7 +80,7 @@ def _setup_test_pg_dsn() -> None:
 
     経路は3つ（優先順）:
       1. `SHERPA_TEST_PG_DSN` が明示されていれば、それをそのままテスト DSN として使う
-         （`scripts/gate-lane.sh` 等が既に `sherpa_test_<lane>` を用意して起動した場合＝
+         （`scripts/ci/gate-lane.sh` 等が既に `sherpa_test_<lane>` を用意して起動した場合＝
          二重に作らない。`_setup_fixed_test_db` へ委譲）。
       2. `SHERPA_TEST_DB_SHARED=1` なら、従来どおり共有 DB `sherpa_test` を使う（逃げ道・
          `_setup_fixed_test_db` へ委譲）。

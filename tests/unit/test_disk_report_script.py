@@ -1,4 +1,4 @@
-"""`scripts/disk_report.sh`（容量レポート）: 名前を出さない・ハードリンクは 1 回・道具が無くても止まらない・どこからでも叩ける。"""
+"""`scripts/reports/disk_report.sh`（容量レポート）: 名前を出さない・ハードリンクは 1 回・道具が無くても止まらない・どこからでも叩ける。"""
 from __future__ import annotations
 
 import gzip
@@ -18,7 +18,7 @@ import pytest
 from _fake_bin import write_fake
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "disk_report.sh"
+SCRIPT = ROOT / "scripts" / "reports/disk_report.sh"
 
 # 実環境に似せた「出してはいけない」名前（架空）
 WORLD = "機密プロジェクトXYZ"
@@ -226,18 +226,23 @@ def test_runs_from_any_directory_and_prunes_old_reports(tmp_path, sherpa):
     other.mkdir(parents=True)
     bin_dir = _make_bin(tmp_path)
     env = {"PATH": str(bin_dir), "HOME": str(tmp_path), "TMPDIR": str(tmp_path), "LANG": "C"}
-    # --root なしでも、スクリプトの 1 つ上を Sherpa の置き場所とする
+    # --root なしでも、スクリプトのあるフォルダの 2 つ上を Sherpa の置き場所とする
     app = tmp_path / "copy"
-    (app / "scripts").mkdir(parents=True)
-    shutil.copy(SCRIPT, app / "scripts" / "disk_report.sh")
+    (app / "scripts/reports").mkdir(parents=True)
+    shutil.copy(SCRIPT, app / "scripts" / "reports/disk_report.sh")
     (app / "VERSION").write_text("1.2.3\n")
-    p = subprocess.run(["bash", str(app / "scripts" / "disk_report.sh"), "--out", str(out)], capture_output=True,
+    p = subprocess.run(["bash", str(app / "scripts" / "reports/disk_report.sh"), "--out", str(out)], capture_output=True,
                        text=True, env=env, cwd=other, timeout=120)
     assert p.returncode == 0, p.stderr
     assert "版 1.2.3" in p.stdout
-    p2 = subprocess.run(["bash", str(app / "scripts" / "disk_report.sh")], capture_output=True,
+    p2 = subprocess.run(["bash", str(app / "scripts" / "reports/disk_report.sh")], capture_output=True,
                         text=True, env=env, cwd=other, timeout=120)
-    assert "詳細: data/run/disk-report/disk-report-" in p2.stdout
+    assert p2.returncode == 0, p2.stderr
+    saved, = tmp_path.glob("slouch-disk-report-*")
+    assert saved.stat().st_mode & 0o077 == 0
+    detail, = saved.glob("disk-report-*-detail.txt")
+    assert f"詳細: ${{TMPDIR:-/tmp}}/{saved.name}/{detail.name}" in p2.stdout
+    assert not (app / "data/run/disk-report").exists()
     assert str(tmp_path) not in p2.stdout + p2.stderr
     assert len(list(out.glob("disk-report-*-detail.txt"))) == 10
     assert len(list(out.glob("disk-report-*-summary.txt"))) == 10

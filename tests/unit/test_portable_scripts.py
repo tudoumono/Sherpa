@@ -100,16 +100,17 @@ def test_prod_check_endpoint_checks_without_getent_and_timeout(nognu_path, tmp_p
     """getent・timeout が無くても、名前解決・TCP 疎通・接続先の判定を黙って抜かさない。"""
     root = tmp_path / "app"
     (root / "scripts" / "lib").mkdir(parents=True)
-    for rel in ("scripts/check-production.sh", "scripts/run-common.sh", "scripts/lib/portable_tools.py"):
+    for rel in ("scripts/check-production.sh", "scripts/lib/run-common.sh", "scripts/lib/portable_tools.py"):
         shutil.copy(ROOT / rel, root / rel)
-    write_fake(root / "scripts" / "check-ports.sh", "#!/bin/sh\nexit 0\n")
+    (root / "scripts/checks").mkdir()
+    write_fake(root / "scripts" / "checks/check-ports.sh", "#!/bin/sh\nexit 0\n")
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
     srv.listen(1)
     port = srv.getsockname()[1]
 
     def run(p: int) -> str:
-        (root / "scripts" / "check_production_openai_probe.py").write_text(
+        (root / "scripts" / "checks/check_production_openai_probe.py").write_text(
             f"print('NO_MARKER'); print('ENV_CANDIDATE_OK'); print('custom'); print('https')\n"
             f"print('localhost'); print('{p}')\n")
         env_file = tmp_path / "env"
@@ -153,7 +154,7 @@ def test_run_group_reaps_grandchild_that_ignores_sigint(tmp_path):
 def test_check_ports_resolves_names_without_getent(nognu_path):
     """getent が無くても名前解決を検査する（解決できない名前は黙って通さず非 0）。"""
     script = (f"set -u; ROOT={ROOT}; PYTHON_BIN={PY}\n"
-              f"eval \"$(sed -n '/^resolve_host() {{/,/^}}/p' {ROOT}/scripts/check-ports.sh)\"\n"
+              f"eval \"$(sed -n '/^resolve_host() {{/,/^}}/p' {ROOT}/scripts/checks/check-ports.sh)\"\n"
               "resolve_host localhost && echo ok-localhost\n"
               "resolve_host no-such-host.invalid || echo ng-invalid\n")
     r = _bash(script, nognu_path)

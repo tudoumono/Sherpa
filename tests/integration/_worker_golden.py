@@ -1,6 +1,6 @@
 """取り込みの回（`ingest/runs/`）の取り込みの 1 回ごとの出力を、外の境界だけを偽物にして固定する補助（部品の形を変えても出力が変わらないことの網）。
 
-試験（test_worker_golden.py）と差分の道具（scripts/worker_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_worker_golden.py）と差分の道具（scripts/golden/worker_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - Postgres は本物（`tests/conftest.py` の使い捨て DB）。Neo4j は `world_neo4j` の関数を、ES は `urllib.request.urlopen` を偽物にする。
   Webhook・停止後の掃除・OCR の予約は `worker` の外のモジュールの関数を、呼び出しを記録するものへ差し替える。

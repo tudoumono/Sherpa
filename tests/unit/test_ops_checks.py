@@ -164,3 +164,35 @@ def test_model_check_never_queries_production_docs():
 def test_embedding_timeout_invalidates_check():
     for key in ("embed_request_timeout_s", "search_embed_timeout_s", "embed_batch_size", "embed_parallel"):
         assert ops_checks._conditions({})["revision"] != ops_checks._conditions({key: 13})["revision"]
+
+
+def test_history_cli_only_reads_admin_api(monkeypatch, capsys):
+    import io
+    import json
+    import sys
+
+    calls = []
+
+    class Response(io.BytesIO):
+        status = 200
+
+    class Connection:
+        def request(self, method, path, **kwargs):
+            calls.append((method, path, kwargs["headers"]["Cookie"]))
+
+        def getresponse(self):
+            return Response(b'{"history":[{"run_id":"previous"}]}')
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(sys, "argv", ["checks", "--port", "8000", "--history"])
+    monkeypatch.setattr(ops_checks.getpass, "getpass", lambda _: "sample")
+    monkeypatch.setattr(ops_checks.http.client, "HTTPConnection", lambda *a, **kw: Connection())
+    assert ops_checks.main() == 0
+    assert calls == [("GET", "/admin/ops/checks", "sherpa_session=sample")]
+    assert json.loads(capsys.readouterr().out) == [{"run_id": "previous"}]
+    sys.argv.append("worker.ocr")
+    with pytest.raises(SystemExit) as error:
+        ops_checks.main()
+    assert error.value.code == 2 and len(calls) == 1

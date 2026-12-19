@@ -280,7 +280,7 @@ gate_validate_only_prefixes() {
 }
 
 # レーン名は DB 名サフィックス（sherpa_test_<lane>）に直結する。PostgreSQL の識別子上限
-# 63 bytes から "sherpa_test_" の12文字を引いた51文字を上限にし、scripts/test_db_reset.py の
+# 63 bytes から "sherpa_test_" の12文字を引いた51文字を上限にし、scripts/ci/test_db_reset.py の
 # 許可パターンと揃える。
 validate_lane_name() {
   [[ "$1" =~ ^[a-z0-9]{1,51}$ ]]

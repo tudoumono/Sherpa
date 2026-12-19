@@ -92,8 +92,10 @@
           ${box('embed', '埋め込み', m?.embed, locked('embed'))}
           ${box('image', '画像送信', m?.image, !image || locked('image'))}
           <details class="ai-method"><summary>調べ方の公開設定（${m?.audience === 'all' ? '全員' : m?.audience === 'admin' ? '管理者のみ' : '未設定'}）</summary>
-            <label>公開範囲<select name="audience">${option('', '候補に表示しない', m?.audience)}
+            <label>公開範囲<select name="audience"><option value="" ${!m?.audience ? 'selected' : ''} ${refs.some(r => r[3] === '運用アシスタント') ? 'disabled' : ''}>候補に表示しない</option>
               ${option('admin', '管理者のみ', m?.audience)}${option('all', '全員', m?.audience)}</select></label>
+            ${box('external', '外部アプリからの選択を許可', m?.external, !m?.chat || m?.audience !== 'all')}
+            <small>全員に公開したチャット用の調べ方だけを、調査権限のある外部APIキーで選べます。</small>
             ${input('label', '調べ方の表示名', m?.label, 'maxlength="40"')}
             ${input('description', '利用者向けの説明', m?.description, 'maxlength="240"')}
             <small>表示名と説明はチャットの「調べ方」に表示されます。選んだ人の質問と資料をこのモデルに送ります。詳細にモデル名を表示します。</small>
@@ -134,6 +136,12 @@
       if (['kind', 'url'].includes(event.target.name) && event.target.form?.elements.secret?.value) {
         event.target.form.elements.secret.value = '';
         status.textContent = '接続先を変更したため、入力中のキーを消去しました。新しいキーを入力してください。';
+      }
+      const row = event.target.form;
+      if (row?.dataset.action === 'model' && ['chat', 'audience', 'model', 'label'].includes(event.target.name)) {
+        const external = row.elements.external;
+        external.disabled = !row.elements.chat.checked || row.elements.audience.value !== 'all';
+        if (external.disabled || ['model', 'label'].includes(event.target.name)) external.checked = false;
       }
       if (event.target.name === 'kind') view.querySelector('[data-azure]').hidden = event.target.value !== 'azure';
     };

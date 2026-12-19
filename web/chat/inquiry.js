@@ -1,6 +1,7 @@
 // 次の質問の設定。範囲・個人ファイル参照は scope.js が扱う。
 'use strict';
 
+import { currentExtension, clearExtension } from './extensions.js';
 import { S } from './state.js';
 import { scopeChipLabel } from './scope.js';
 import { setRight } from '../chat.js';
@@ -19,8 +20,9 @@ export function setWebSearchEligible(on) {
 }
 
 export function refreshInquirySummary() {
-  $('lens-seg').querySelectorAll('[data-lens]').forEach((button) => {
-    const active = button.dataset.lens === S.lens;
+  const extra = currentExtension();
+  $('lens-seg').querySelectorAll('[data-lens], [data-extension]').forEach((button) => {
+    const active = extra ? button.dataset.extension === extra.id : button.dataset.lens === S.lens;
     button.classList.toggle('on', active);
     button.setAttribute('aria-pressed', String(active));
   });
@@ -33,7 +35,7 @@ export function refreshInquirySummary() {
   ws.setAttribute('aria-pressed', String(S.webSearch));
   ws.classList.toggle('on', S.webSearch);
   ws.querySelector('b').textContent = S.webSearch ? 'オン' : 'オフ';
-  $('inquiry-sum').textContent = [lensLabel(S.lens), scopeChipLabel(), selected?.label,
+  $('inquiry-sum').textContent = [extra?.name || lensLabel(S.lens), scopeChipLabel(), selected?.label,
     !ws.hidden && S.webSearch && 'Web検索'].filter(Boolean).join(' · ');
 }
 
@@ -113,6 +115,7 @@ export function rejectMethod() {
 $('method-reload').addEventListener('click', loadMethods);
 $('lens-seg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-lens]'); if (!b) return;
+  clearExtension();
   S.lens = normalizeLens(b.dataset.lens);
   refreshInquirySummary();
 });
@@ -135,7 +138,9 @@ $('inquiry-head').addEventListener('click', () => {
 });
 
 export function resetInquiryForNewConversation() {
+  clearExtension();
   S.lens = DEFAULT_LENS;
+  refreshInquirySummary();
   S.webSearch = false;
   if (!reselect) selectDefault();
   applyInquiryOpenDefault(true);

@@ -1,6 +1,7 @@
 'use strict';
 
 import { S, EXAMPLES } from './state.js';
+import { currentExtension } from './extensions.js';
 import { send } from './stream.js';
 import { renderScopePanel, setScopeLabel, scopeChipLabel } from './scope.js';
 import { methodForSend } from './inquiry.js';
@@ -174,9 +175,15 @@ export function bindMessageActions(toast, fitInput) {
   const messages = $('messages');
   messages.addEventListener('click', onMessageLink);
   messages.addEventListener('keydown', onToggleKey);
-  messages.addEventListener('click', (e) => onQuestionSubmit(e, toast));
+  messages.addEventListener('click', (e) => {
+    if (currentExtension() && e.target.closest('[data-ask-submit], .retry-hint-btn')) {
+      toast('追加機能を選択中です。質問欄から送信してください。');
+      return;
+    }
+    onQuestionSubmit(e, toast);
+    onRetry(e);
+  });
   messages.addEventListener('click', (e) => onExample(e, fitInput));
   messages.addEventListener('click', onCites);
   messages.addEventListener('click', (e) => onFeedback(e, toast));
-  messages.addEventListener('click', onRetry);
 }

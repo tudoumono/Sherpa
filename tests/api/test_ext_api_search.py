@@ -285,6 +285,7 @@ def test_ext_openapi_subset():
 
     assert set(doc["paths"].keys()) == {
         "/ext/v1/convert", "/ext/v1/search", "/ext/v1/capabilities", "/ext/v1/doc",
+        "/ext/v1/methods", "/ext/v1/folders", "/ext/v1/doc/status", "/ext/v1/changes",
         "/ext/v1/codex/jobs", "/ext/v1/codex/jobs/{job_id}",
         "/ext/v1/codex/jobs/{job_id}/result", "/ext/v1/codex/jobs/{job_id}/cancel"}
     assert not any(p.startswith("/ext/v1/admin") for p in doc["paths"])

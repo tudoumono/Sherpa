@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""検索の比べ（`search_eval.py`）に使う資料フォルダを、取り込みの負荷の測定（`scripts/ingest_load_check.py`）と同じ経路で取り込む・片付ける。
+"""検索の比べ（`search_eval.py`）に使う資料フォルダを、取り込みの負荷の測定（`scripts/bench/ingest_load_check.py`）と同じ経路で取り込む・片付ける。
 
 `ingest`: 評価セット（eval/search-v1）の資料一式を作業場所に組み、専用の DB（既定 `sherpa_search_eval`）・資料フォルダ
 `search-eval-<id>` として API から登録して取り込み（取り込みワーカー・`--ocr` なら OCR のワーカーも）、残したまま
@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts/bench"))
 import ingest_load_check as ilc  # noqa: E402
 
 DB = "sherpa_search_eval"

@@ -13,7 +13,7 @@ def _read(rel: str) -> str:
 
 
 def test_no_base_branch_rebuilds_overlay_instead_of_reusing_stale_image():
-    up = _read("scripts/ocr-up.sh")
+    up = _read("scripts/ocr/ocr-up.sh")
     start = up.index("ベースイメージが無く")
     branch = up[start:up.index("\nelse\n", start)]
     assert "docker build" in branch and "Dockerfile.overlay" in branch
@@ -32,13 +32,13 @@ def test_overlay_replaces_sherpa_tree_and_labels_version():
 
 def test_worker_code_version_is_visible_in_status():
     assert "sherpa.code-version" in _read("docker/ocr/compose.version.yml")
-    assert "compose.version.yml" in _read("scripts/ocr-up.sh")
+    assert "compose.version.yml" in _read("scripts/ocr/ocr-up.sh")
     status = _read("scripts/status.sh")
     assert "ワーカーのコードが古い" in status and "make up" in status
 
 
 def test_fetch_ocr_models_preflights_shared_libs_on_linux_only():
-    fetch = _read("scripts/fetch_ocr_models.sh")
+    fetch = _read("scripts/ocr/fetch_ocr_models.sh")
     pre = fetch.index("libGL.so.1")
     assert pre < fetch.index("import paddleocr")
     assert 'uname -s)" = "Linux"' in fetch
@@ -48,7 +48,7 @@ def test_fetch_ocr_models_preflights_shared_libs_on_linux_only():
 
 
 def test_failed_code_update_is_not_swallowed_and_status_compares_commit():
-    up = _read("scripts/ocr-up.sh")
+    up = _read("scripts/ocr/ocr-up.sh")
     assert "コード更新に失敗" in up and "exit 1" in up[up.index("コード更新に失敗"):]
     assert "ocr-up.sh || true" not in _read("Makefile")
     start = _read("scripts/start.sh")
@@ -90,7 +90,7 @@ def _run_overlay_with_fake_docker(tmp_path: Path, base_platform: str, extra_env:
         "SHERPA_OCR_ENABLED": "1",
         **(extra_env or {}),
     }
-    subprocess.run(["bash", str(ROOT / "scripts/ocr-up.sh")], env=env, check=True, capture_output=True)
+    subprocess.run(["bash", str(ROOT / "scripts/ocr/ocr-up.sh")], env=env, check=True, capture_output=True)
     return log.read_text(encoding="utf-8").splitlines()
 
 
@@ -185,7 +185,7 @@ def _run_stale_arch(tmp_path: Path, *, pull_ok: bool, build_ok: bool):
         "SHERPA_OBSERVATION_DIR": str(tmp_path / "obs"),
         "SHERPA_OCR_ENABLED": "1",
     }
-    r = subprocess.run(["bash", str(ROOT / "scripts/ocr-up.sh")], env=env, capture_output=True, text=True)
+    r = subprocess.run(["bash", str(ROOT / "scripts/ocr/ocr-up.sh")], env=env, capture_output=True, text=True)
     lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     return lines, r
 
@@ -244,6 +244,6 @@ def test_tuning_settings_reach_the_container_and_both_model_sets_are_fetched_fro
     env_example = _read(".env.example")
     for name in ("SHERPA_OCR_MODEL", "SHERPA_OCR_ONEDNN", "SHERPA_OCR_CPUS", "SHERPA_OCR_THREADS"):
         assert name in env_example
-    fetch = _read("scripts/fetch_ocr_models.sh")
+    fetch = _read("scripts/ocr/fetch_ocr_models.sh")
     assert 'lock["sets"].items()' in fetch and "medium" in fetch and "mobile" in fetch
-    assert "SHERPA_OCR_CPUS SHERPA_OCR_THREADS" in _read("scripts/ocr-up.sh")
+    assert "SHERPA_OCR_CPUS SHERPA_OCR_THREADS" in _read("scripts/ocr/ocr-up.sh")

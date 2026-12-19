@@ -1,4 +1,4 @@
-"""`scripts/conversation_trace.py`（make trace）: 段と道具の時刻順・ヒット件数・トークンの増分、伏せ字の自己検査、
+"""`scripts/reports/conversation_trace.py`（make trace）: 段と道具の時刻順・ヒット件数・トークンの増分、伏せ字の自己検査、
 セッション記録が無いときの欠落の明示。値はすべて架空。"""
 import importlib.util
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 _SPEC = importlib.util.spec_from_file_location(
-    "conversation_trace", Path(__file__).resolve().parents[2] / "scripts" / "conversation_trace.py")
+    "conversation_trace", Path(__file__).resolve().parents[2] / "scripts" / "reports/conversation_trace.py")
 CT = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = CT
 _SPEC.loader.exec_module(CT)

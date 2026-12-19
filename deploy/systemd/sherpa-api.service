@@ -2,7 +2,7 @@
 # 更新は「make stop → 上書き展開 → ./install.sh」。インストール中の印・展開しただけの状態では
 # scripts/run-api.sh が終了コード 78 で起動を断る（RestartPreventExitStatus で再起動の繰り返しを止める）。
 [Unit]
-Description=Sherpa FastAPI
+Description=Slouch FastAPI
 Documentation=file:/opt/sherpa/Sherpa/README.md
 Wants=network-online.target
 After=network-online.target docker.service

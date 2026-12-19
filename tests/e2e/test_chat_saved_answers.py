@@ -70,7 +70,7 @@ def test_pair_filename_and_backdrop(page, web_base_url, tmp_path):
 
 def test_third_generated_action_and_method_sent_independently(page, web_base_url, monkeypatch):
     from dataclasses import replace
-    from scripts import gen_answer_kinds_web as gen
+    from scripts.dev import gen_answer_kinds_web as gen
     from sherpa import answer_kinds as kinds
 
     extra = replace(kinds.kind("author"), name="sample_task", label="追加の作成", answer_label="追加の作成")

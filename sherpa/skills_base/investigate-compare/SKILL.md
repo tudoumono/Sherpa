@@ -5,7 +5,7 @@ description: 資料の世代（トップフォルダ）間の比較や「何が�
 
 # 世代の比較レシピ
 
-Sherpa 管理のベーススキル（自作）。型は「compare_documents で変更点の当たりを付ける→両世代の原本を
+Slouch 管理のベーススキル（自作）。型は「compare_documents で変更点の当たりを付ける→両世代の原本を
 Python で開いて実際の値・記述を突き合わせる」。**対応する文書が一意に決まらないときは候補を示して
 ask_user で確認する**（世代（トップフォルダ）を跨いだ「同一」はパスの対応関係でしか分からないため）。
 
@@ -101,7 +101,7 @@ PDF は `pdfplumber.open(path)` で両世代のページテキストを列（1 �
 import difflib
 
 # 旧/新のソースは CP932（Shift_JIS）や EUC-JP のことがある。文字コードを Python で推測せず、UTF-8 で読めない
-# 原本は read_doc（Sherpa の共通の判定で読む）か compare_documents で読む（unified_diff への入力は
+# 原本は read_doc（Slouch の共通の判定で読む）か compare_documents で読む（unified_diff への入力は
 # readlines() と同じく改行を残す＝keepends）。
 def read_src(p):
     with open(p, encoding="utf-8-sig") as f:

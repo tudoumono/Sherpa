@@ -1,4 +1,4 @@
-"""`scripts/lo_timeout_report.py`: 時間切れの資料を拡張子×大きさの帯で数え、ファイル名・資料フォルダ名・パスを出力に出さない。"""
+"""`scripts/reports/lo_timeout_report.py`: 時間切れの資料を拡張子×大きさの帯で数え、ファイル名・資料フォルダ名・パスを出力に出さない。"""
 from __future__ import annotations
 
 import importlib.util
@@ -12,7 +12,7 @@ import pytest
 from sherpa.ingest.arms.legacy_convert import soffice
 
 _SPEC = importlib.util.spec_from_file_location(
-    "lo_timeout_report", Path(__file__).resolve().parents[2] / "scripts" / "lo_timeout_report.py")
+    "lo_timeout_report", Path(__file__).resolve().parents[2] / "scripts" / "reports/lo_timeout_report.py")
 REPORT = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = REPORT
 _SPEC.loader.exec_module(REPORT)

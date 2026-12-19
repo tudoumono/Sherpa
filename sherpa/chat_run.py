@@ -230,7 +230,11 @@ def run_fn_factory_from_request(request: dict):
                 from sherpa import chat_methods
                 chat_methods.check_queued_default(request["uid"], sys_settings, settings,
                                                   not (request["scope_all"] or request["scope_paths"]))
-        return _turn_run_fn(request["message"], request["world"], request["uid"],
+        message = request["message"]
+        if request.get("extension"):
+            from sherpa import chat_extensions
+            message, settings = chat_extensions.prepare(request, settings)
+        return _turn_run_fn(message, request["world"], request["uid"],
                             scope_sel.from_wire(request["scope_paths"], request["scope_all"]),
                             request["personal"], layer=request["layer"],
                             lens=request["lens"], web_search=request["web_search"],

@@ -42,7 +42,7 @@ def _wait_until(cond, timeout=10.0):
 def _setup(tmp_path: Path):
     root = tmp_path / "app"
     (root / "scripts" / "lib").mkdir(parents=True)
-    for rel in ("scripts/stop.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh"):
+    for rel in ("scripts/stop.sh", "scripts/lib/run-common.sh", "scripts/lib/install_state.sh"):
         shutil.copy(_REPO / rel, root / rel)
     run = root / "data" / "run"
     run.mkdir(parents=True)
@@ -116,7 +116,7 @@ def _old_app(tmp_path: Path):
     """終了の合図で終わる、印（graceful_stop_ready）を持たない擬似アプリ＝古い版のふり。"""
     root = tmp_path / "app"
     (root / "scripts" / "lib").mkdir(parents=True)
-    for rel in ("scripts/stop.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh"):
+    for rel in ("scripts/stop.sh", "scripts/lib/run-common.sh", "scripts/lib/install_state.sh"):
         shutil.copy(_REPO / rel, root / rel)
     run = root / "data" / "run"
     run.mkdir(parents=True)
@@ -326,7 +326,7 @@ def test_watcher_stops_relaunching_when_files_are_replaced_by_another_version(tm
     """見張りは、起動後にファイルが別の版へ置き換えられたら、次のワーカーを起動せずに終わる（版の混ざったコードで動かさない）。"""
     root = tmp_path / "app"
     (root / "scripts" / "lib").mkdir(parents=True)
-    for rel in ("scripts/run-ingest-worker.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh",
+    for rel in ("scripts/run-ingest-worker.sh", "scripts/lib/run-common.sh", "scripts/lib/install_state.sh",
                 "scripts/lib/restore_state.sh"):
         shutil.copy(_REPO / rel, root / rel)
     (root / "VERSION").write_text("0.19.0\n", encoding="utf-8")
@@ -352,7 +352,7 @@ def _stores_sandbox(tmp_path: Path):
     """docker の代わりに、渡された引数を 1 行ずつ控える偽物を PATH の先頭に置いた stop.sh の置き場。"""
     root = tmp_path / "app"
     (root / "scripts" / "lib").mkdir(parents=True)
-    for rel in ("scripts/stop.sh", "scripts/run-common.sh", "scripts/lib/install_state.sh", "scripts/lib/mem_budget.sh"):
+    for rel in ("scripts/stop.sh", "scripts/lib/run-common.sh", "scripts/lib/install_state.sh", "scripts/lib/mem_budget.sh"):
         shutil.copy(_REPO / rel, root / rel)
     (root / "data" / "run").mkdir(parents=True)
     fake = tmp_path / "bin"

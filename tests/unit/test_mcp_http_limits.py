@@ -394,14 +394,21 @@ def stuck_child(env, state, name, args, world, scope, kwargs, deadline):
 
 
 def dying_child(env, state, name, args, world, scope, kwargs, deadline):
-    time.sleep(args["hold"])
-    if args["die"]:
-        os._exit(1)
-    return _ok_payload(tag="survived")
+    # 全員が同じプールで処理中になるまで、正常終了も異常終了もさせない。
+    ready = Path(args["ready"])
+    (ready / str(args["index"])).touch()
+    if args["index"] == 0:
+        while time.monotonic() < deadline:
+            if (ready / "1").exists() and (ready / "2").exists():
+                os._exit(1)
+            time.sleep(0.01)
+        raise AssertionError("残りの2件が開始しなかった")
+    time.sleep(max(0, deadline - time.monotonic()))
+    raise AssertionError("子の異常終了で実行中の呼び出しが中断されなかった")
 
 
 @pytest.mark.slow
-def test_every_call_lost_to_one_dying_child_is_retryable_and_the_next_runs_in_a_new_pool(monkeypatch):
+def test_every_call_lost_to_one_dying_child_is_retryable_and_the_next_runs_in_a_new_pool(monkeypatch, tmp_path):
     stop, one_at_a_time = P.ToolPool._stop, threading.Lock()
 
     def stop_in_turn(executor):   # 起きた順に 1 件ずつ止めに入る（先の停止が済んでから次が入る）
@@ -412,16 +419,23 @@ def test_every_call_lost_to_one_dying_child_is_retryable_and_the_next_runs_in_a_
     run = pool.runner(mcp_context.McpContext({}))
     outcomes: dict[int, BaseException | None] = {}
 
-    def call(i, die):
+    def call(i):
         try:
-            run("x", {"hold": 1.0 if die else 3.0, "die": die}, "v1", None, deadline=time.monotonic() + 10)
+            run("x", {"ready": str(tmp_path), "index": i}, "v1", None, deadline=time.monotonic() + 10)
             outcomes[i] = None
         except BaseException as e:
             outcomes[i] = e
 
-    threads = [threading.Thread(target=call, args=(i, i == 0)) for i in range(3)]
+    threads = [threading.Thread(target=call, args=(i,)) for i in range(3)]
     try:
-        for t in threads:
+        # 追加直後の子は終了監視にまだ含まれないことがある。最初の子を異常終了させる。
+        threads[0].start()
+        until = time.monotonic() + 10
+        while not (tmp_path / "0").exists():
+            if not threads[0].is_alive() or time.monotonic() >= until:
+                pytest.fail(f"最初の子が開始しなかった: {outcomes}")
+            time.sleep(0.01)
+        for t in threads[1:]:
             t.start()
         for t in threads:
             t.join(30)

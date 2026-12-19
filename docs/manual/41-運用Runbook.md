@@ -151,12 +151,11 @@ systemd は `systemctl show -p MainPID --value sherpa-mcp.service`）の合計�
 - **まず容量レポート**: 何がどれだけ使っているかを 1 本で調べます（読むだけ・何も消しません）。どのフォルダからでも実行できます。
 
   ```bash
-  bash <Slouchの置き場所>/scripts/disk_report.sh          # 数分以内。画面に 1 画面ぶんの要約
-  bash <Slouchの置き場所>/scripts/disk_report.sh --deep   # 重い調べ（ES の集計・チャンクの種類）も行う
+  bash <Slouchの置き場所>/scripts/reports/disk_report.sh          # 数分以内。画面に 1 画面ぶんの要約
+  bash <Slouchの置き場所>/scripts/reports/disk_report.sh --deep   # 重い調べ（ES の集計・チャンクの種類）も行う
   ```
 
-  詳細版と要約版は `data/run/disk-report/disk-report-<日時>-{detail,summary}.txt` に保存されます（書けないときは `/tmp/disk-report/`・
-  新しい 10 回分だけ残る・保存先は `--out <フォルダ>` で変更、Slouch の置き場所は `--root <フォルダ>` で指定）。資料フォルダの名前・ファイル名・
+  詳細版と要約版は OS の一時領域に実行ごとの専用フォルダを作って保存します（同じ保存先を指定すると新しい 10 回分を保持。保存先は `--out <フォルダ>` で変更、Slouch の置き場所は `--root <フォルダ>` で指定）。資料フォルダの名前・ファイル名・
   ホスト名・`.env` の値は出ず、資料フォルダは大きい順に W1, W2… と表示されます。「ゴミ候補」は消せるかもしれないものを数えただけです。
 - **確認**: `df -h`（ホスト全体）／`docker system df`（イメージ・ボリューム）／`du -sh data/*`（アプリ側の内訳）。
 - **よくある解消先**（安全な順）:
@@ -320,7 +319,7 @@ set_openai_endpoint_seed_blocked`）で OpenAI 系 I/O 全体を止める設計�
   `sandbox_failed` が1以上、または `api.log` に「Codex のサンドボックスでコマンドが失敗して
   います」という警告が出ていれば、この原因である可能性が高いです。
 - **確認**: `./sherpactl doctor` を実行し、「Codex のサンドボックス」項目を確認してください。
-- **復旧**: `sudo bash scripts/setup-codex-sandbox.sh apply` で AppArmor のユーザー名前空間制限を
+- **復旧**: `sudo bash scripts/install/setup-codex-sandbox.sh apply` で AppArmor のユーザー名前空間制限を
   緩和します（[40-運用.md](40-運用.md) の「Codex のサンドボックス」節を参照）。
 - **復旧確認**: `./sherpactl doctor` の「Codex のサンドボックス」項目が OK になり、同じ質問をもう一度
   投げて資料を踏まえた回答が返ること。
@@ -338,12 +337,12 @@ set_openai_endpoint_seed_blocked`）で OpenAI 系 I/O 全体を止める設計�
 全項目 OK（終了コード 0）を確認してから版を上げてください。NG（終了コード 1）があれば、上げる前に原因を確認してください
 （このスクリプトが検証する契約は `sherpa/providers/codex/sandbox.py`／`sherpa/providers/codex/provider.py`）。
 
-Slouch が使う Codex CLI の版は `scripts/codex-version.env` で固定しています。`make start`（と
+Slouch が使う Codex CLI の版は `scripts/install/codex-version.env` で固定しています。`make start`（と
 `make codex-install`）は固定版を `tools/codex/` へ入れ（公式リリースの package 一式＝本体 `bin/codex` に、サンドボックスの
 `bwrap`（Linux）・`rg` などの付属物を加えたもの。sha256 と版を照合し、`tools/codex/` 全体を入れ替えます。
 本体だけの古い配置は一式で入れ直されます）、`PATH` 上の他の codex より優先して使います。いまの状態は `make codex-version` で確かめられます。
 版を上げるときは、`make codex-compat` が全項目 OK になった版の番号・配布物名・sha256 を
-`scripts/codex-version.env` に書き換えます（取得できないネットワークでは閉域キットで運びます）。
+`scripts/install/codex-version.env` に書き換えます（取得できないネットワークでは閉域キットで運びます）。
 
 ### S12. 取り込みが止まって見える（進み具合が変わらない）
 
@@ -396,8 +395,8 @@ Traceback が付くのは想定外の例外だけです。MD 化の段の最後�
 `.xls` はシート数・行数の目安も出します（読むだけ・何も書き換えない・資料の名前やパスは出さず件数だけ）。どのフォルダからでも実行できます。
 
 ```bash
-bash <Slouchの置き場所>/scripts/lo_timeout_report.sh                # 全部の資料フォルダ
-WORLD=<資料フォルダ名> bash <Slouchの置き場所>/scripts/lo_timeout_report.sh   # 1 つに絞る
+bash <Slouchの置き場所>/scripts/reports/lo_timeout_report.sh                # 全部の資料フォルダ
+WORLD=<資料フォルダ名> bash <Slouchの置き場所>/scripts/reports/lo_timeout_report.sh   # 1 つに絞る
 ```
 
 **回答に時間がかかるとき**: 次の 5 つを測ります（DB・原本は書き換えない・資料の名前やパスは出さず件数と時間だけ。②の文字列検索だけは、回答のときと同じく検索の使い回し用の置き場に書きます）。
@@ -409,12 +408,12 @@ WORLD=<資料フォルダ名> bash <Slouchの置き場所>/scripts/lo_timeout_re
 ⑤ 全文検索の索引（検索が見ている索引と作りかけの索引の件数・作った時刻・ベクトルの無いチャンク数・埋め込みの設定が今と同じか）と、質問の埋め込みを全文検索と同じ再送と総期限で 1 回試した結果を、回答のときの道具のサーバーと同じ環境・アプリと同じ環境の 2 通りで出します（取れなかったときだけ、失敗の種類を知るためにもう 1 回送ります）（接続先の種類・鍵が見えるか・プロキシの設定の有無・失敗の種類だけ。試しの文は固定の短い文で、資料の本文は送りません）。
 ⑤の試しは 1 回分なので、たまたま起きた一時的な失敗でも「失敗」と出ることがあります。③の落とした理由に `query_embed_failed` が続いているときに、⑤の道具のサーバーの側の失敗の種類を見て原因を探します（回答のときの全文検索が意味の近さで探せず、語の一致だけになっています）。
 ③の「期限切れ」は、道具のサーバーが期限（既定 120 秒）で止めた呼び出しの数です（途中までの結果を返したものは成功、失敗として返したものは「失敗」の列にも数えます）。期限切れと落とした理由は、道具の結果がセッション記録に残っている呼び出しだけを数えます（exec の中から呼んだ道具は結果が残らないので数えません。結果を読めた呼び出しの数も出します）。
-画面には要約だけを出し、詳しい結果は `data/run/slow-turn-report/` に残します。ネットワークドライブの上の資料フォルダでは①に数分かかることがあります。
+画面には要約を表示します。詳細は OS の一時領域に実行ごとの専用フォルダを作って保存し、保存先を最後の「詳しい結果」に表示します。ネットワークドライブの上の資料フォルダでは①に数分かかることがあります。
 
 ```bash
-bash <Slouchの置き場所>/scripts/slow_turn_report.sh                       # 全部の資料フォルダ・直近 2 日の回答
-WORLD=<資料フォルダ名> DAYS=7 bash <Slouchの置き場所>/scripts/slow_turn_report.sh
-SKIP=rg bash <Slouchの置き場所>/scripts/slow_turn_report.sh                # rg を飛ばす（walk・rg・mcp・turns・ledger・search を選べる）
+bash <Slouchの置き場所>/scripts/reports/slow_turn_report.sh                       # 全部の資料フォルダ・直近 2 日の回答
+WORLD=<資料フォルダ名> DAYS=7 bash <Slouchの置き場所>/scripts/reports/slow_turn_report.sh
+SKIP=rg bash <Slouchの置き場所>/scripts/reports/slow_turn_report.sh                # rg を飛ばす（walk・rg・mcp・turns・ledger・search を選べる）
 ```
 
 **まとめて見る/集計する**: 上記は個別に `tail`/`cat` してもよいですが、`./sherpactl logs` は RUN_DIR/*.log と
@@ -511,7 +510,7 @@ make の書き方（`make logs convert embed`・`make logs err`・`make l c e m`
 今書いているログ・pid・状態ファイルなど、ログ以外のファイルは消しません。
 上の 10 世代の保持と合わせて、先に当たった方が効きます。ディスク逼迫時は、古い退避ファイルを手で削除してください。
 
-実装: シェル起動経路（run/caddy ログ）は `scripts/run-common.sh::sherpa_rotate_log`・`sherpa_prune_run_dir_total`、
+実装: シェル起動経路（run/caddy ログ）は `scripts/lib/run-common.sh::sherpa_rotate_log`・`sherpa_prune_run_dir_total`、
 サブシステム別ログ（Python 側）は `sherpa/log_setup.py::rotate_and_prune`・`copytruncate_rotate`・`prune_run_dir_total`。命名規約・保持数の
 意味論は両者で揃えています。
 
@@ -710,7 +709,7 @@ grep -E '^(COMPOSE_PROJECT_NAME|SHERPA_COMPOSE_PROJECT)=' <設定ファイル>
    cd <新しい作業フォルダ>
    sha256sum -c <圧縮ファイル名>.sha256 && tar xzf <圧縮ファイル名>   # 照合に失敗したら展開しない
    ```
-3. **（OCR を持ち越すときだけ）前の環境の取り置きを書き出す**。前の版の置き場には書き出しの道具が無い（2026-11-16 の試験環境の版には `scripts/ocr-cache.sh` が無いことを確認済み）ので、新しい版の道具を使います。前のストアが動いているうちに、前の設定ファイルを指定して流します。読むだけで、DB には書きません。
+3. **（OCR を持ち越すときだけ）前の環境の取り置きを書き出す**。前の版の置き場には書き出しの道具が無い（2026-11-16 の試験環境の版には `scripts/ocr/ocr-cache.sh` が無いことを確認済み）ので、新しい版の道具を使います。前のストアが動いているうちに、前の設定ファイルを指定して流します。読むだけで、DB には書きません。
    ```bash
    cd <新しい作業フォルダ>/Sherpa
    SHERPA_ENV_FILE=<前の設定ファイル> make ocr-cache-export OUT=<入れ替えで消えない場所>/ocr-cache.jsonl.gz
@@ -795,10 +794,10 @@ grep -E '^(COMPOSE_PROJECT_NAME|SHERPA_COMPOSE_PROJECT)=' <設定ファイル>
 内部リポで開発し、公開リポ（フォーク元）はリリースの区切りだけ更新します（毎コミット同期はしません）。
 
 1. `CHANGELOG.md` の `[Unreleased]` を対象リリースの版へ確定する。
-2. `scripts/export_public.sh <公開 checkout のパス>` を実行する（allowlist に基づいて公開 checkout の
+2. `scripts/release/export_public.sh <公開 checkout のパス>` を実行する（allowlist に基づいて公開 checkout の
    中身を入れ替え、内部専用パスの混入を検査する。検査に失敗したら公開しない）。
 3. 公開 checkout 側で `git status`/`git diff` を確認し、意図した差分だけになっていることを見る。
-4. 内部リポで `scripts/publish_public_commit.sh <公開 checkout のパス> "<メッセージ>" <内部の元コミット>` を実行する
+4. 内部リポで `scripts/release/publish_public_commit.sh <公開 checkout のパス> "<メッセージ>" <内部の元コミット>` を実行する
    （内部の元コミットは手順 2 の最後に表示される値）。中身のコミットと、`VERSION` に中身のコミットの 9 桁を書く
    2 つ目のコミットの 2 段になる（push はしない）。
 5. 公開 checkout で push し、**2 つ目のコミットに** `vX.Y.Z` のタグを打って `git push origin vX.Y.Z` で push する

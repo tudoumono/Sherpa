@@ -44,7 +44,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -131,7 +131,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -204,7 +204,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -277,7 +277,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -348,7 +348,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -416,7 +416,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -485,7 +485,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -556,7 +556,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -625,7 +625,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -697,7 +697,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -768,7 +768,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -836,7 +836,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -945,7 +945,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1038,7 +1038,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1124,7 +1124,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1214,7 +1214,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1306,7 +1306,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1395,7 +1395,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1452,7 +1452,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1504,7 +1504,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1578,7 +1578,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1627,7 +1627,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1704,7 +1704,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1780,7 +1780,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1826,7 +1826,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -1948,7 +1948,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2016,7 +2016,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2083,7 +2083,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2153,7 +2153,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2224,7 +2224,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2298,7 +2298,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2372,7 +2372,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2449,7 +2449,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2539,7 +2539,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2610,7 +2610,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2684,7 +2684,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2810,7 +2810,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2896,7 +2896,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -2984,7 +2984,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3080,7 +3080,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3144,7 +3144,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3224,7 +3224,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3319,7 +3319,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3413,7 +3413,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3498,7 +3498,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3578,7 +3578,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3656,7 +3656,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3732,7 +3732,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:60f0da090e4785cd len:1721",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3807,7 +3807,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:c147716db536a10f len:949",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:effcabdc33ecd6f6 len:17178",
+    "agents_md": "sha256:02a66536df8653c9 len:17178",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3883,7 +3883,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY OPENAI_API_KEY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -3958,7 +3958,7 @@
     "codex_home": "/nonexistent/sherpa-test-codex-home",
     "config": null,
     "mcp_env": "null",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_AUTH_DISABLED SHERPA_CODEX_OUTPUT_SCHEMA SHERPA_CODEX_SANDBOX SHERPA_MCP_HTTP_KEY SHERPA_MD_WORKERS SHERPA_POWERSHELL_BIN SHERPA_USERS_DIR SHERPA_USE_FIXTURES TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -4043,7 +4043,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:508a8d3aa077f960 len:1788",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:d2a5f5dfec011c2f len:22232",
+    "agents_md": "sha256:e17f530157c6d12b len:22232",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -4119,7 +4119,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -4227,7 +4227,7 @@
     "codex_home": "/nonexistent/sherpa-test-codex-home",
     "config": null,
     "mcp_env": "null",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_AUTH_DISABLED SHERPA_CODEX_OUTPUT_SCHEMA SHERPA_CODEX_SANDBOX SHERPA_MCP_HTTP_KEY SHERPA_MD_WORKERS SHERPA_POWERSHELL_BIN SHERPA_USERS_DIR SHERPA_USE_FIXTURES TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -4302,7 +4302,7 @@
     "codex_home": "/nonexistent/sherpa-test-codex-home",
     "config": null,
     "mcp_env": "null",
-    "agents_md": "sha256:c31eec3f5b66eb79 len:19050",
+    "agents_md": "sha256:8d0e7b2efc7ea420 len:19050",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_AUTH_DISABLED SHERPA_CODEX_OUTPUT_SCHEMA SHERPA_CODEX_SANDBOX SHERPA_MCP_HTTP_KEY SHERPA_MD_WORKERS SHERPA_POWERSHELL_BIN SHERPA_USERS_DIR SHERPA_USE_FIXTURES TMPDIR no_proxy",
     "files": ".tmp/.personal_index.json AGENTS.md"
@@ -4374,13 +4374,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:8b15fe0c7722dc13 len:4285",
+    "prompt": "sha256:8b03372dd7c355a7 len:4285",
     "prompt_tail": "いと頼まれたら、内容は本文に書き、『資料を作成』を選んで依頼し直すよう案内する。\n\n【質問】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c67a6225bab84451 len:1327",
+    "agents_md": "sha256:ecfff4bc00a2bc73 len:1327",
     "skills": "sha256:e3b0c44298fc1c14 len:0",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -4491,7 +4491,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:12ff1d84fdebe960 len:967",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:effcabdc33ecd6f6 len:17178",
+    "agents_md": "sha256:02a66536df8653c9 len:17178",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -4567,7 +4567,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -4631,13 +4631,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral --output-schema '<repo>/sherpa/providers/codex/output_schema_v2.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:472fbbd153181fe6 len:2436",
+    "prompt": "sha256:a8407dde42e27199 len:2436",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5cfc7c2731864390 len:19062",
+    "agents_md": "sha256:6d62afaf41effd99 len:19062",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -4669,7 +4669,7 @@
    "golden-u1/workspace/authoring/run-<1>/.tmp/",
    "golden-u1/workspace/authoring/run-<1>/.tmp/home/",
    "golden-u1/workspace/authoring/run-<1>/.tmp/investigation/",
-   "golden-u1/workspace/authoring/run-<1>/AGENTS.md 19062 5cfc7c273186",
+   "golden-u1/workspace/authoring/run-<1>/AGENTS.md 19062 6d62afaf41ef",
    "golden-u1/workspace/authoring/run-<1>/report.md 8 5f6eb24c7f04"
   ]
  },
@@ -4718,7 +4718,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md old_note.md"
@@ -4796,13 +4796,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:60d08d709acad482 len:1607",
+    "prompt": "sha256:0e1baeed0ff37a02 len:1607",
     "prompt_tail": "ad（読む）で探して読めます（id は名前の前に personal: を付けたもの）。\n- メモ.txt\n- 予定.md",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:12ff1d84fdebe960 len:967",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:79becb336f6d85da len:1026",
+    "agents_md": "sha256:1f4a6f83a626f0e5 len:1026",
     "skills": "sha256:e3b0c44298fc1c14 len:0",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -4884,13 +4884,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' resume th-po -",
-    "prompt": "sha256:60d08d709acad482 len:1607",
+    "prompt": "sha256:0e1baeed0ff37a02 len:1607",
     "prompt_tail": "ad（読む）で探して読めます（id は名前の前に personal: を付けたもの）。\n- メモ.txt\n- 予定.md",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:12ff1d84fdebe960 len:967",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:79becb336f6d85da len:1026",
+    "agents_md": "sha256:1f4a6f83a626f0e5 len:1026",
     "skills": "sha256:e3b0c44298fc1c14 len:0",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -4981,7 +4981,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c31eec3f5b66eb79 len:19050",
+    "agents_md": "sha256:8d0e7b2efc7ea420 len:19050",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5061,7 +5061,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5140,7 +5140,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5215,7 +5215,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5301,7 +5301,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:c7c118c357ae6c2b len:1929",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5378,7 +5378,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:3fd35f3942c6abed len:1929",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5524,7 +5524,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5602,7 +5602,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5678,7 +5678,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5772,7 +5772,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5856,7 +5856,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -5936,7 +5936,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6011,7 +6011,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6098,7 +6098,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6185,7 +6185,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6271,7 +6271,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6358,7 +6358,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6456,7 +6456,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6544,7 +6544,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6624,7 +6624,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6709,7 +6709,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6794,7 +6794,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6881,7 +6881,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -6955,7 +6955,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7032,7 +7032,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7122,7 +7122,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7203,7 +7203,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7295,7 +7295,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:69ac60e5b8be5760 len:22147",
+    "agents_md": "sha256:a6b9bf4412e08666 len:22147",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7385,7 +7385,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:69ac60e5b8be5760 len:22147",
+    "agents_md": "sha256:a6b9bf4412e08666 len:22147",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7447,7 +7447,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7501,7 +7501,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7581,7 +7581,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7655,7 +7655,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7711,7 +7711,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md old_note.md"
@@ -7783,7 +7783,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7872,7 +7872,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -7968,7 +7968,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8064,7 +8064,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:a1771435f9de7416 len:14115",
+    "agents_md": "sha256:2e92bb408ad5654e len:14115",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8161,7 +8161,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8245,7 +8245,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8319,7 +8319,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8393,7 +8393,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8461,13 +8461,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral --output-schema '<repo>/sherpa/providers/codex/output_schema_v2.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:b8b7cbe758dfc047 len:2430",
+    "prompt": "sha256:d1e4ed66e04676e7 len:2430",
     "prompt_tail": "る。最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】締めの流れの資料を作って",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5cfc7c2731864390 len:19062",
+    "agents_md": "sha256:6d62afaf41effd99 len:19062",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8544,13 +8544,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral --output-schema '<repo>/sherpa/providers/codex/output_schema_v2.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:472fbbd153181fe6 len:2436",
+    "prompt": "sha256:a8407dde42e27199 len:2436",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5cfc7c2731864390 len:19062",
+    "agents_md": "sha256:6d62afaf41effd99 len:19062",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8620,13 +8620,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral --output-schema '<repo>/sherpa/providers/codex/output_schema_v2.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:472fbbd153181fe6 len:2436",
+    "prompt": "sha256:a8407dde42e27199 len:2436",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5cfc7c2731864390 len:19062",
+    "agents_md": "sha256:6d62afaf41effd99 len:19062",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8693,13 +8693,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral --output-schema '<repo>/sherpa/providers/codex/output_schema_v2.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:472fbbd153181fe6 len:2436",
+    "prompt": "sha256:a8407dde42e27199 len:2436",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5cfc7c2731864390 len:19062",
+    "agents_md": "sha256:6d62afaf41effd99 len:19062",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8734,7 +8734,7 @@
    "golden-u1/workspace/authoring/run-<1>/.tmp/",
    "golden-u1/workspace/authoring/run-<1>/.tmp/home/",
    "golden-u1/workspace/authoring/run-<1>/.tmp/investigation/",
-   "golden-u1/workspace/authoring/run-<1>/AGENTS.md 19062 5cfc7c273186",
+   "golden-u1/workspace/authoring/run-<1>/AGENTS.md 19062 6d62afaf41ef",
    "golden-u1/workspace/authoring/run-<1>/report.md 8 5f6eb24c7f04",
    "golden-u1/workspace/files/"
   ]
@@ -8775,13 +8775,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral --output-schema '<repo>/sherpa/providers/codex/output_schema_v2.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:472fbbd153181fe6 len:2436",
+    "prompt": "sha256:a8407dde42e27199 len:2436",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5cfc7c2731864390 len:19062",
+    "agents_md": "sha256:6d62afaf41effd99 len:19062",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8861,7 +8861,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -8940,7 +8940,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c1eba08c59316713 len:13047",
+    "agents_md": "sha256:3a83161bae3758f0 len:13047",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9026,7 +9026,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9114,7 +9114,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9186,7 +9186,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9257,7 +9257,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9331,7 +9331,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9418,7 +9418,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9511,7 +9511,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9604,7 +9604,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9699,7 +9699,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:69ac60e5b8be5760 len:22147",
+    "agents_md": "sha256:a6b9bf4412e08666 len:22147",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9792,7 +9792,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9873,7 +9873,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -9950,7 +9950,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10016,13 +10016,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral --output-schema '<repo>/sherpa/providers/codex/output_schema_v2.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:b8b7cbe758dfc047 len:2430",
+    "prompt": "sha256:d1e4ed66e04676e7 len:2430",
     "prompt_tail": "る。最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】締めの流れの資料を作って",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5cfc7c2731864390 len:19062",
+    "agents_md": "sha256:6d62afaf41effd99 len:19062",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10098,7 +10098,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10175,7 +10175,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10261,7 +10261,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:69ac60e5b8be5760 len:22147",
+    "agents_md": "sha256:a6b9bf4412e08666 len:22147",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10340,7 +10340,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10422,7 +10422,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10508,7 +10508,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10607,7 +10607,7 @@
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10696,7 +10696,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10780,13 +10780,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --output-schema '<repo>/sherpa/providers/codex/output_schema_v2.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:472fbbd153181fe6 len:2436",
+    "prompt": "sha256:a8407dde42e27199 len:2436",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:476cb5df57d916fb len:22709",
+    "agents_md": "sha256:f8e5ddec190e1f50 len:22709",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10855,13 +10855,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --output-schema '<repo>/sherpa/providers/codex/output_schema.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:472fbbd153181fe6 len:2436",
+    "prompt": "sha256:a8407dde42e27199 len:2436",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:f4b70386965cb078 len:14677",
+    "agents_md": "sha256:cc37a3475e230dc7 len:14677",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -10928,13 +10928,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:32655bf16d0c01d7 len:5031",
+    "prompt": "sha256:bd6241d17ad45bcb len:5031",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c67a6225bab84451 len:1327",
+    "agents_md": "sha256:ecfff4bc00a2bc73 len:1327",
     "skills": "sha256:fa3e475507a25b5d len:19",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -11000,13 +11000,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:32655bf16d0c01d7 len:5031",
+    "prompt": "sha256:bd6241d17ad45bcb len:5031",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:c67a6225bab84451 len:1327",
+    "agents_md": "sha256:ecfff4bc00a2bc73 len:1327",
     "skills": "sha256:fa3e475507a25b5d len:19",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -11068,13 +11068,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --ephemeral --output-schema '<repo>/sherpa/providers/codex/output_schema_v2.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:472fbbd153181fe6 len:2436",
+    "prompt": "sha256:a8407dde42e27199 len:2436",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codexhome-<3>",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5cfc7c2731864390 len:19062",
+    "agents_md": "sha256:6d62afaf41effd99 len:19062",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -11146,13 +11146,13 @@
   "launches": [
    {
     "argv": "exec --json --strict-config --skip-git-repo-check -o '<cwd>/.tmp/last-message-<2>.txt' -C '<cwd>' -m gpt-5.5 -c model_reasoning_effort=medium -c agents.enabled=false -c features.multi_agent=false -c analytics.enabled=false --output-schema '<repo>/sherpa/providers/codex/output_schema_v2.json' -c 'mcp_servers.sherpa.http_headers.X-Sherpa-Attempt-No=\"1\"' -",
-    "prompt": "sha256:472fbbd153181fe6 len:2436",
+    "prompt": "sha256:a8407dde42e27199 len:2436",
     "prompt_tail": "最後に**作成したファイル名**と**内容の要約**を日本語で報告してください。\n\n【依頼】請求の締め処理の流れを教えて",
     "cwd": "<ws>/authoring/run-<1>",
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5cfc7c2731864390 len:19062",
+    "agents_md": "sha256:6d62afaf41effd99 len:19062",
     "skills": "sha256:03ef2655b9375a49 len:110",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -11231,7 +11231,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -11310,7 +11310,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -11389,7 +11389,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -11467,7 +11467,7 @@
     "codex_home": "<ws>/.codex-sessions/7",
     "config": "sha256:8d7c27d940d2f6d5 len:1669",
     "mcp_env": "{\"keys\": \"e3b0c44298fc1c14\", \"paths\": \"44136fa355b3678a\", \"rest\": \"44136fa355b3678a\"}",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_MCP_HTTP_KEY TMPDIR no_proxy",
     "files": "AGENTS.md"
@@ -11545,7 +11545,7 @@
     "codex_home": "/nonexistent/sherpa-test-codex-home",
     "config": null,
     "mcp_env": "null",
-    "agents_md": "sha256:5f31185056583c16 len:18500",
+    "agents_md": "sha256:bdf68e179af808fb len:18500",
     "skills": "sha256:da1fee4586a400aa len:90",
     "env_keys": "CODEX_HOME HOME LANG NO_PROXY PATH SHERPA_AUTH_DISABLED SHERPA_CODEX_OUTPUT_SCHEMA SHERPA_CODEX_SANDBOX SHERPA_MCP_HTTP_KEY SHERPA_MD_WORKERS SHERPA_POWERSHELL_BIN SHERPA_USERS_DIR SHERPA_USE_FIXTURES TMPDIR no_proxy",
     "files": "AGENTS.md"

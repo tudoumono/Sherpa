@@ -2,7 +2,7 @@
 の単体テスト。
 
 前半は `metrics_from_answer`（DB 非依存の純粋写像）、後半は `store.add_message`/`backfill_all`/
-`ensure_rows`/`scripts/usage-backfill.sh` の round-trip（`_try_init()` で DB 不達なら skip・
+`ensure_rows`/`scripts/migration/usage-backfill.sh` の round-trip（`_try_init()` で DB 不達なら skip・
 `tests/unit/test_audit_store_roundtrip.py` と同じ型）。
 
 `answer["activity"]` を書く側はまだ無い契約（§3.1）——ここでは同じ形の辞書を手で作って
@@ -373,7 +373,7 @@ def test_backfill_is_idempotent_and_ensure_rows_fills_only_missing_in_range():
 
 
 def test_usage_backfill_wrapper_reads_env_file(tmp_path):
-    """scripts/usage-backfill.sh が SHERPA_ENV_FILE の接続設定を読むこと。DB の既定値には
+    """scripts/migration/usage-backfill.sh が SHERPA_ENV_FILE の接続設定を読むこと。DB の既定値には
     依存しない最小のシェルレベル確認（偽の PGHOST を .env 経由で読ませ、その値が接続エラーに
     出ることだけを見る・実際の backfill 成否は問わない）。"""
     repo_root = pathlib.Path(__file__).resolve().parents[2]
@@ -386,7 +386,7 @@ def test_usage_backfill_wrapper_reads_env_file(tmp_path):
     env["SHERPA_ENV_FILE"] = str(fake_env)
     env["PYTHON_BIN"] = sys.executable   # 作業場所に .venv が無いと素の python3（依存なし）へ倒れるので、テストと同じ実行系を使う
     proc = subprocess.run(
-        [str(repo_root / "scripts" / "usage-backfill.sh")],
+        [str(repo_root / "scripts" / "migration/usage-backfill.sh")],
         cwd=repo_root, env=env, capture_output=True, text=True, timeout=30,
     )
     assert proc.returncode != 0

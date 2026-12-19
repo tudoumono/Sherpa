@@ -1,6 +1,6 @@
 """資料フォルダの管理のエンドポイント（`sherpa/routers/world_admin/`）の出力を固定する補助（部品へ分ける前後で出力が変わらないことの網）。
 
-試験（test_worlds_router_golden.py）と期待値の作り直し・比べ（scripts/worlds_router_golden.py）が共用する。test_ 接頭辞でないので収集されない。
+試験（test_worlds_router_golden.py）と期待値の作り直し・比べ（scripts/golden/worlds_router_golden.py）が共用する。test_ 接頭辞でないので収集されない。
 
 - ケース（`_worlds_router_golden_cases`）: 資料フォルダの行・取り込みの記録・依存先の応答を合成で決め、3 つのルーターを入れた
   FastAPI へ TestClient で要求を順に送る。ルートを持たない関数は入口の名前から直接呼ぶ。

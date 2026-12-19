@@ -1,4 +1,4 @@
-"""取り込みの測定（`scripts/ingest_load_check.py`・`scripts/ingest_load_probe.py`）と架空の資料の生成（`scripts/bench/gen_office_corpus.py`）の、
+"""取り込みの測定（`scripts/bench/ingest_load_check.py`・`scripts/bench/ingest_load_probe.py`）と架空の資料の生成（`scripts/bench/gen_office_corpus.py`）の、
 ストアなしで確かめられる部分（読み取りの形・集計・表・件数の割り振り・明細・PDF・差し替え）。"""
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ pytestmark = pytest.mark.unit
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
-def _load(name: str, sub: str = "scripts"):
+def _load(name: str, sub: str = "scripts/bench"):
     spec = importlib.util.spec_from_file_location(name, ROOT / sub / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[name] = mod

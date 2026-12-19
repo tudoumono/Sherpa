@@ -31,6 +31,7 @@ JOBS_SCHEMA = [
     "ALTER TABLE codex_jobs ADD COLUMN IF NOT EXISTS investigation JSONB, ADD COLUMN IF NOT EXISTS completion TEXT, ADD COLUMN IF NOT EXISTS stop_kind TEXT",
     # 終了通知を受付時に希望したか（通知先は送信時に鍵から読む）。
     "ALTER TABLE codex_jobs ADD COLUMN IF NOT EXISTS webhook BOOLEAN NOT NULL DEFAULT false",
+    "ALTER TABLE codex_jobs ADD COLUMN IF NOT EXISTS method_id TEXT, ADD COLUMN IF NOT EXISTS method_revision TEXT",
     "ALTER TABLE codex_jobs ADD COLUMN IF NOT EXISTS queue_deadline TIMESTAMPTZ",
     # 取り出した回答のワーカーの名前（持ち主）。終わった後も消さない。持ち主が空か死んでいる実行中のジョブは回収が `failed(interrupted)` にする。
     "ALTER TABLE codex_jobs ADD COLUMN IF NOT EXISTS claimed_by TEXT",

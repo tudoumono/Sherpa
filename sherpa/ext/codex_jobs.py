@@ -10,7 +10,7 @@ from fastapi import Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from sherpa import codex_jobs_worker, path_rules, scope_infer, scope_sel, store
+from sherpa import codex_jobs_worker, job_methods, path_rules, scope_infer, scope_sel, store
 from sherpa import scope as scope_mod
 from sherpa.ext.audit import _AuditScope
 from sherpa.ext.auth import _enforce_world_scope, require_api_key
@@ -58,6 +58,8 @@ class ExtCodexJobSubmitReq(BaseModel):
     depth: Literal["quick", "standard", "deep", "max"] | None = None
     # 終了通知。`true` は鍵に通知先が登録済みのときだけ受け付ける（送れない通知を受け付けない）
     webhook: bool = False
+    method_id: str | None = Field(None, pattern="^[0-9a-f]{64}$")
+    revision: str | None = Field(None, pattern="^[0-9a-f]{64}$")
 
 
 class ExtCodexJobSubmitRes(BaseModel):
@@ -71,6 +73,7 @@ _CODEX_JOB_SUBMIT_RESPONSES = {
     403: {"description": "このキーはこの world へのアクセスを許可されていません（world スコープ外）",
           "headers": dict(_REQUEST_ID_OPENAPI_HEADER)},
     404: {"description": "資料フォルダ（world）が見つかりません", "headers": dict(_REQUEST_ID_OPENAPI_HEADER)},
+    409: {"description": "調べ方の再選択が必要です", "headers": dict(_REQUEST_ID_OPENAPI_HEADER)},
     422: _validation_error_response("webhook=true なのに鍵に通知先が登録されていない場合、範囲（scope_all か scope_paths）が無い・併用された場合、または不明な範囲（scope_paths）が指定された場合"),
     429: {"description": "レート制限を超過しました、または待ち列が上限（全体・鍵ごと）に達しています（`Retry-After` 秒後に再試行）",
           "headers": dict(_REQUEST_ID_OPENAPI_HEADER)},
@@ -106,7 +109,15 @@ def ext_codex_job_submit(req: ExtCodexJobSubmitReq, request: Request,
             raise HTTPException(
                 503, "資料フォルダの走査中にエラーが発生しました（一時的な障害の可能性があります）") from e
         try:
-            codex_jobs_worker.check_available()
+            if (req.method_id is None) != (req.revision is None):
+                raise HTTPException(422, "method_id と revision を一緒に指定してください。")
+            if req.method_id is None:
+                codex_jobs_worker.check_available()
+            else:
+                audit.detail.update(method_id=req.method_id, revision=req.revision)
+                codex_jobs_worker.check_available(req.method_id, req.revision)
+        except job_methods.MethodUnavailable:
+            raise HTTPException(409, "調べ方を再取得して選び直してください。") from None
         except codex_jobs_worker.CodexUnavailable as e:
             _log.warning("ext_api codex job submit: Codex unavailable: %s", e)
             raise HTTPException(503, "Codex が今実行できません（管理者に接続状況の確認を依頼してください）") from None
@@ -116,7 +127,7 @@ def ext_codex_job_submit(req: ExtCodexJobSubmitReq, request: Request,
             row = store_jobs.insert_job(job_id=job_id, key_id=key["key_id"], world=req.world,
                                         query=req.query, scope_paths=[] if scope_sel.is_all(sp) else sp,
                                         scope_all=scope_sel.is_all(sp), depth=depth,
-                                        webhook=req.webhook)
+                                        webhook=req.webhook, method_id=req.method_id, method_revision=req.revision)
         except store_jobs.QueueFull as e:
             audit.pending["reason"] = "queue_full"
             audit.detail["queue_scope"] = e.scope
@@ -192,6 +203,8 @@ class ExtInvestigationRecord(BaseModel):
 
 
 class ExtCodexJobResultRes(BaseModel):
+    method_id: str | None = None
+    revision: str | None = None
     answer: str
     sources: list[ExtSourceItem]  # 出典の共通スキーマ（`ExtSourceItem`・`C-EXT-ANSWER-01` と同一）
     unconfirmed_items: list[ExtCodexJobUnconfirmedItem]
@@ -237,7 +250,8 @@ def ext_codex_job_result(job_id: str, request: Request, key: dict = Depends(requ
             # 契約どおりの形（`{"status", "error_code"?}`）をそのまま返すため `JSONResponse` を直接使う（`HTTPException` だと `{"detail": body}` に包まれる）
             audit.business_outcome = "failed"
             return JSONResponse(status_code=409, content=body)
-        return path_rules.filter_output({"answer": job.get("answer") or "", "sources": list(job.get("sources") or []),
+        return path_rules.filter_output({"method_id": job.get("method_id"), "revision": job.get("method_revision"),
+                                         "answer": job.get("answer") or "", "sources": list(job.get("sources") or []),
                                          "unconfirmed_items": list(job.get("unconfirmed_items") or []), "elapsed_ms": job.get("elapsed_ms") or 0, "completion": job.get("completion"),
                                          "stop_kind": job.get("stop_kind"), "investigation": job.get("investigation")}, job.get("world") or "")
 

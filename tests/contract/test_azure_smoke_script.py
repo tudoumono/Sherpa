@@ -1,4 +1,4 @@
-"""`scripts/azure_smoke.py`（Azure OpenAI 実機疎通確認ツール・2026-08-20 作成）の契約テスト。"""
+"""`scripts/checks/azure_smoke.py`（Azure OpenAI 実機疎通確認ツール・2026-08-20 作成）の契約テスト。"""
 from __future__ import annotations
 
 import os
@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
-import scripts.azure_smoke as azure_smoke
+import scripts.checks.azure_smoke as azure_smoke
 from _ai_env_isolation import AI_ENV_VARS, CODEX_HOME_SENTINEL
 
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "azure_smoke.py"
+SCRIPT = ROOT / "scripts" / "checks/azure_smoke.py"
 PY = sys.executable
 
 

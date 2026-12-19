@@ -1,4 +1,4 @@
-"""旧の環境を 0.20.0 へ上げるときの確かめの道具（`make upgrade-check`）の部品。入口は `scripts/upgrade_check.py`（`cli.main` を呼ぶだけ）。
+"""旧の環境を 0.20.0 へ上げるときの確かめの道具（`make upgrade-check`）の部品。入口は `scripts/migration/upgrade_check.py`（`cli.main` を呼ぶだけ）。
 使う側は下位モジュールを import して属性で読む（`from scripts.upgrade_parts import cli`）。
 手順: docs/manual/42-データを残して版を上げる.md
 

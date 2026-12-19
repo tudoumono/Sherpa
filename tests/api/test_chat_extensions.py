@@ -1,0 +1,202 @@
+"""追加機能の受付・実行・会話の境界を製品のサンプルで確認する。"""
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+from _world_setup import TEST_WORLD_ID
+from fastapi.testclient import TestClient
+
+from sherpa import chat_extensions as ext
+from sherpa import chat_history, chat_run, store
+from sherpa.api import app
+from sherpa.providers.codex.provider import CodexProvider
+
+
+@pytest.fixture
+def enabled(tmp_path, monkeypatch):
+    monkeypatch.setenv("SHERPA_AUTH_DISABLED", "1")
+    monkeypatch.setenv("SHERPA_CHAT_EXTENSIONS_DIR", str(tmp_path))
+    monkeypatch.setenv("SHERPA_CHAT_EXTENSIONS", "brief")
+    sample = Path(__file__).resolve().parents[2] / "examples/chat-extensions/brief/manifest.json"
+    shutil.copytree(sample.parent, tmp_path / "brief")
+    client = TestClient(app)
+    (panel,) = client.get("/chat/extensions").json()
+    assert "prompt" not in panel
+    return client, {
+        "message": "手順を教えて",
+        "world": TEST_WORLD_ID,
+        "lens": "investigate",
+        "scope_all": True,
+        "extension": {"id": "brief", "revision": panel["revision"], "values": {"style": "表", "focus": "安全確認"}},
+    }
+
+
+def test_panel_is_opt_in_and_broken_sibling_is_isolated(enabled, tmp_path, monkeypatch):
+    client, body = enabled
+    monkeypatch.delenv("SHERPA_CHAT_EXTENSIONS")
+    assert client.get("/chat/extensions").json() == []
+    assert client.post("/chat/turns", json=body).status_code == 409
+    (tmp_path / "broken").symlink_to(tmp_path / "brief", target_is_directory=True)
+    monkeypatch.setenv("SHERPA_CHAT_EXTENSIONS", "broken,../escape,brief")
+    assert [p["id"] for p in client.get("/chat/extensions").json()] == ["brief"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"personal": True},
+        {"candidate": "test"},
+        {"scope_all": False},
+        {"lens": "author"},
+        {"message": "/作成 資料"},
+        {"values": {"style": "指定外", "focus": ""}},
+        {"values": {"style": "表"}},
+        {"values": {"style": "表", "focus": "", "prompt": "偽装"}},
+    ],
+)
+def test_reject_invalid_turn(enabled, changes):
+    client, body = enabled
+    if "values" in changes:
+        body["extension"].update(changes)
+    else:
+        body.update(changes)
+    assert client.post("/chat/turns", json=body).status_code == 422
+
+
+def test_changed_instruction_rejected_after_enqueue(enabled, tmp_path):
+    client, body = enabled
+    (tmp_path / "brief/prompt.md").write_text("変更後", encoding="utf-8")
+    assert client.post("/chat/turns", json=body).status_code == 409
+    with pytest.raises(ext.Unavailable):
+        chat_run.run_fn_factory_from_request(dict(body, uid="admin", settings=None, sys_settings=None))(1)
+
+
+def test_prompt_and_history_are_isolated(enabled, monkeypatch):
+    _, body = enabled
+    request = dict(body, scope_paths=[], layer="both")
+    message, settings = ext.prepare(request, {})
+    provider = CodexProvider(ollama_base_url="http://localhost:11434")
+    provider.system_prompt = "基本方針"
+    plan = {"provider": provider, "target": "ollama"}
+    ext.apply(plan, settings["_chat_extension"])
+    prompt = provider._prompt_mcp(message, "investigate", TEST_WORLD_ID)
+    assert "基本方針" in prompt and "二列" in prompt and "安全確認" in prompt
+    assert "安全確認" not in provider.system_prompt
+    rows = [{"role": "user", "content": message, "sent_to": plan["target"]}, {"role": "assistant", "content": "結果"}]
+    monkeypatch.setattr(store, "recent_messages", lambda *a, **kw: rows)
+    assert chat_history._history_pairs(1, plan["target"])
+    assert not chat_history._history_pairs(1, "ollama")
+    assert not chat_history._history_pairs(1, "azure")
+    from sherpa import send_target
+    rows[0]["sent_to"] = send_target.UNSENT
+    assert not chat_history._history_pairs(1, "ollama")
+    _, other = ext.prepare(dict(request, scope_all=False, scope_paths=["other"]), {})
+    assert other["_chat_extension"][0] != settings["_chat_extension"][0]
+
+
+def test_copy_is_independent(enabled, tmp_path, monkeypatch):
+    client, body = enabled
+    other = shutil.copytree(tmp_path / "brief", tmp_path / "digest")
+    file = other / "manifest.json"
+    file.write_text(json.dumps(dict(json.loads(file.read_text()), id="digest", name="一覧", fields=[])))
+    monkeypatch.setenv("SHERPA_CHAT_EXTENSIONS", "brief,digest")
+    first, second = client.get("/chat/extensions").json()
+    assert first["revision"] == body["extension"]["revision"] != second["revision"]
+    assert second["fields"] == []
+
+
+def test_turn_reaches_codex_with_shared_scope_and_policy(enabled, monkeypatch):
+    from sherpa import chat_service
+    from sherpa.providers.prompts import ANSWER_POLICY
+
+    client, body = enabled
+    captured = []
+
+    def capture(self, ctx):
+        captured.append((self.system_prompt, ctx.message))
+        yield {"type": "question", "interaction_id": "confirm-1", "prompt": "補足はありますか？",
+               "mode": "single", "options": [], "original_message": ctx.message}
+
+    def local_provider(*args, **kwargs):
+        provider = CodexProvider(ollama_base_url="http://localhost:11434")
+        provider.system_prompt = ANSWER_POLICY
+        return provider
+
+    monkeypatch.setattr(chat_service, "get_provider", local_provider)
+    monkeypatch.setattr(CodexProvider, "run", capture)
+    monkeypatch.setattr("sherpa.send_target.current", lambda *args: "ollama")
+    response = client.post("/chat/turns", json=body)
+    assert response.status_code == 200, response.text
+    stream = client.get("/chat/turns/" + response.json()["turn_id"] + "/stream")
+    assert "extension_only" in stream.text
+    saved = client.get(f"/conversations/{response.json()['conversation_id']}").json()["messages"]
+    question = saved[-1]["answer"]["question"]
+    assert question["extension_only"] and not question["original_message"]
+    assert captured
+    policy, message = captured[0]
+    assert policy.startswith(ANSWER_POLICY) and "二列" in policy
+    assert body["message"] in message and "安全確認" in message
+
+
+def _output_manifest(tmp_path, outputs, base="author"):
+    folder = tmp_path / "brief"
+    path = folder / "manifest.json"
+    spec = json.loads(path.read_text())
+    spec.update(base=base, outputs=outputs)
+    path.write_text(json.dumps(spec))
+    return folder
+
+
+@pytest.mark.parametrize("base, outputs", [
+    ("investigate", ["md"]), ("author", []), ("author", ["md", "md"]),
+    ("author", ["exe"]), ("author", ["csv"]), ("author", ["json"]),
+])
+def test_invalid_or_missing_output_contract_hides_extension(enabled, tmp_path, base, outputs):
+    client, _ = enabled
+    _output_manifest(tmp_path, outputs, base)
+    assert client.get("/chat/extensions").json() == []
+
+
+def test_output_choice_must_match_declared_formats(enabled, tmp_path):
+    client, body = enabled
+    body["extension"]["output"] = "md"
+    assert client.post("/chat/turns", json=body).status_code == 422
+    _output_manifest(tmp_path, ["md"])
+    panel, = client.get("/chat/extensions").json()
+    body["lens"] = "author"
+    body["extension"]["revision"] = panel["revision"]
+    for value in (None, "csv", "exe"):
+        body["extension"]["output"] = value
+        assert client.post("/chat/turns", json=body).status_code == 422
+    del body["extension"]["output"]
+    assert client.post("/chat/turns", json=body).status_code == 422
+
+
+def test_output_spec_revalidated_and_scoped_to_history(enabled, tmp_path):
+    client, body = enabled
+    folder = _output_manifest(tmp_path, ["csv", "md"])
+    columns = folder / "columns.json"
+    columns.write_text('["管理番号", "件名"]', encoding="utf-8")
+    panel, = client.get("/chat/extensions").json()
+    assert panel["outputs"] == ["csv", "md"]
+    assert "管理番号" not in str(panel)
+    body["lens"] = "author"
+    body["extension"].update(revision=panel["revision"], output="csv")
+    request = dict(body, scope_paths=[], layer="both")
+    _, settings = ext.prepare(request, {})
+    provider = CodexProvider(ollama_base_url="http://localhost:11434")
+    provider.system_prompt = "基本方針"
+    plan = {"provider": provider, "target": "ollama"}
+    ext.apply(plan, settings["_chat_extension"])
+    assert provider._extension_output == {"format": "csv", "columns": ["管理番号", "件名"]}
+    from sherpa.extension_outputs import instructions
+    assert provider.system_prompt.endswith(instructions(provider._extension_output))
+    body["extension"]["output"] = "md"
+    _, other = ext.prepare(request, {})
+    assert other["_chat_extension"][0] != settings["_chat_extension"][0]
+    columns.write_text('["資料名"]', encoding="utf-8")
+    assert client.post("/chat/turns", json=body).status_code == 409
+    with pytest.raises(ext.Unavailable):
+        ext.prepare(request, {})

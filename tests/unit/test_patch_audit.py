@@ -1,4 +1,4 @@
-"""`scripts/patch_audit.py`（試験の差し替えが効いているかの記録と、前後の両方向の比べ）の契約テスト。"""
+"""`scripts/refactor/patch_audit.py`（試験の差し替えが効いているかの記録と、前後の両方向の比べ）の契約テスト。"""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ from unittest import mock
 import pytest
 from _pytest.monkeypatch import MonkeyPatch
 
-from scripts import patch_audit
+from scripts.refactor import patch_audit
 from sherpa import module_entrance
 
 

@@ -6,11 +6,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 ENV_FILE="${SHERPA_ENV_FILE:-$ROOT/.env.production}"
-# 読み方は scripts/run-common.sh に一本化（明示指定 ＞ env ファイル ＞ 既定）。run-common は
+# 読み方は scripts/lib/run-common.sh に一本化（明示指定 ＞ env ファイル ＞ 既定）。run-common は
 # source 時に SHERPA_ENV_FILE（無ければ .env）を見るため、本スクリプトの既定（.env.production）を先に確定させる。
 export SHERPA_ENV_FILE="$ENV_FILE"
-# shellcheck source=scripts/run-common.sh
-. "$ROOT/scripts/run-common.sh"
+# shellcheck source=scripts/lib/run-common.sh
+. "$ROOT/scripts/lib/run-common.sh"
 failures=0
 
 fail() {
@@ -85,7 +85,7 @@ case "$_env_norm" in
 esac
 
 # ポートの整合（compose 公開⇔アプリ接続先）と占有（他プロセス）。env ファイルは同じ SHERPA_ENV_FILE を見る。
-if "$ROOT/scripts/check-ports.sh"; then
+if "$ROOT/scripts/checks/check-ports.sh"; then
   ok "ports: compose/app consistent and not taken by others"
 else
   fail "ports: mismatch or taken by another process (see table above; make check-ports)"
@@ -163,7 +163,7 @@ _check_openai_endpoint_host() {
 }
 
 # 接続先の検査（system_settings 実効値モード／env 候補モードの判定・検証本体とも）は
-# scripts/check_production_openai_probe.py（単体テスト可能な独立モジュール・
+# scripts/checks/check_production_openai_probe.py（単体テスト可能な独立モジュール・
 # tests/unit/test_check_production_openai_probe.py 参照）に一本化した。
 #
 # env 候補モードも本番の起動時シード resolver（`sherpa.llm.openai_endpoint_seed_candidate`）を
@@ -175,10 +175,10 @@ _check_openai_endpoint_host() {
 _openai_probe=""
 if _have_python; then
   if command -v timeout >/dev/null 2>&1; then
-    _openai_probe="$(timeout 5 "${PYTHON_BIN:-python3}" "$ROOT/scripts/check_production_openai_probe.py" 2>/dev/null)" \
+    _openai_probe="$(timeout 5 "${PYTHON_BIN:-python3}" "$ROOT/scripts/checks/check_production_openai_probe.py" 2>/dev/null)" \
       || _openai_probe=""
   else
-    _openai_probe="$(_portable run-limited 5 "${PYTHON_BIN:-python3}" "$ROOT/scripts/check_production_openai_probe.py" 2>/dev/null)" \
+    _openai_probe="$(_portable run-limited 5 "${PYTHON_BIN:-python3}" "$ROOT/scripts/checks/check_production_openai_probe.py" 2>/dev/null)" \
       || _openai_probe=""
   fi
 fi
