@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from _internal_data import exported_cases
@@ -34,6 +36,11 @@ def test_every_case_has_a_golden():
 @pytest.mark.parametrize("func,case", _params())
 def test_case_matches_golden(func, case):
     expected = fg.read_golden(func)[case]
+    if sys.platform == "linux" and (func, case) == ("codex_turn", "last_message_cleanup_fails"):
+        # ディレクトリを unlink した時のエラーは macOS で EPERM、Linux で EISDIR。
+        old = "codex last-message cleanup failed: PermissionError errno=1 "
+        new = "codex last-message cleanup failed: IsADirectoryError errno=21 "
+        expected = {**expected, "logs": [line.replace(old, new) for line in expected["logs"]]}
     got = fg.run_case(func, case)
     if fg.canonical(got) == fg.canonical(expected):
         return

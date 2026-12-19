@@ -12,14 +12,14 @@ import gzip
 
 import pytest
 
-from _internal_data import exported_cases
+from _internal_data import exported_cases, linux_pdf_snapshot
 
 import _render_golden as rg
 
 
 def _check(name: str, expected: dict) -> None:
     got = rg.snapshot(rg.render_case(name))
-    if got == expected:
+    if got == expected or got == linux_pdf_snapshot(expected):
         return
     pytest.fail(f"{name}: 描画が期待値と違う（scripts/render_golden.py --diff HEAD --case '{name}' で中身を見る）\n"
                 + "\n".join(rg.diff_rows(expected, got)))

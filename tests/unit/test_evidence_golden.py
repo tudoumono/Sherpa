@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from _internal_data import exported_cases
+from _internal_data import exported_cases, linux_pdf_snapshot
 
 import _evidence_golden as eg
 
@@ -25,7 +25,7 @@ def test_every_source_has_a_golden():
 def test_evidence_matches_golden(rel):
     expected = eg.read_golden()[rel]
     got = eg.snapshot(rel)
-    if got == expected:
+    if got == expected or got == linux_pdf_snapshot(expected):
         return
     rows = eg.diff_rows(expected, got)
     pytest.fail(f"{rel}: Evidence IR が期待値と違う（sha256 {expected['sha256'][:12]} -> {got['sha256'][:12]}）\n" + "\n".join(rows))

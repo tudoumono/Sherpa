@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, slow]
+        part: [0, 1, 2, slow]
     runs-on: ubuntu-latest
     services:
       postgres:

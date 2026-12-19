@@ -70,7 +70,7 @@ def _safe_doc_path(world: str, doc_id: str, *, layer=None):
             return None
         if not rp.is_file():  # FIFO／ソケット等の非 regular も拒否
             return None
-    except OSError:
+    except (OSError, RuntimeError):  # Python 3.12 までは循環リンクの解決で RuntimeError
         return None
     is_code = False
     if not is_office:
@@ -141,7 +141,7 @@ def _safe_original_path(world: str, doc_id: str, scope_paths, *, kinds: frozense
             return None
         if not rp.is_file():  # FIFO／ソケット等の非 regular も拒否
             return None
-    except OSError:
+    except (OSError, RuntimeError):  # Python 3.12 までは循環リンクの解決で RuntimeError
         return None
     from .... import corpus_docs
     if is_file_head:

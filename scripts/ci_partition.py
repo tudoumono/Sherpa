@@ -6,12 +6,15 @@ import hashlib
 import pytest
 
 
+PARTS = 3
+
+
 def pytest_addoption(parser):
-    parser.addoption("--ci-part", type=int, choices=(0, 1), required=True)
+    parser.addoption("--ci-part", type=int, choices=range(PARTS), required=True)
 
 
 def part(path: str) -> int:
-    return hashlib.sha256(path.encode()).digest()[-1] % 2
+    return hashlib.sha256(path.encode()).digest()[-1] % PARTS
 
 
 @pytest.hookimpl(trylast=True)

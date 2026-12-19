@@ -316,6 +316,7 @@ def boundaries(tmp: Path, bin_dir: Path, rec: Recorder, opts: dict, spawned: lis
         p.attr(m.turn_finish, "_marp_bin", _marp(tmp, opts.get("marp")))
         p.attr(m.turn_finish, "_detect_chrome_path", lambda: None)
         p.attr(m.turn_prepare, "_venv_root", lambda: _fake_venv(tmp))
+        p.attr(m.sandbox, "_venv_root", lambda: Path(sys.prefix).resolve())
         p.attr(m.agentic_search, "_tools_availability_cache", {"at": 0.0, "data": None})
         m.base._scope_kinds_cache.clear()
         _wrap_proc(p, m, rec, opts, spawned)
@@ -374,7 +375,7 @@ class Norm:
         roots = [(str(ws), "<ws>"), (os.path.realpath(ws), "<ws>"), (str(bin_dir), "<codex-bin>"),
                  (os.path.realpath(bin_dir), "<codex-bin>"),
                  (str(tmp), "<tmp>"), (os.path.realpath(tmp), "<tmp>"), (str(repo), "<repo>"),
-                 (sys.executable, "<python>"), (sys.prefix, "<venv>"), (sys.base_prefix, "<pybase>"),
+                 (sys.executable, "<python>"), (sys.prefix, "<venv>"), (sys.base_prefix if sys.base_prefix != sys.prefix else "", "<pybase>"),
                  *_DOC_ALIASES]
         self.roots = sorted({r for r in roots if r[0]}, key=lambda r: -len(r[0]))
         self.seen: dict = {}
