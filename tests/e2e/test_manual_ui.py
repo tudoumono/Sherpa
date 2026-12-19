@@ -322,3 +322,25 @@ def test_same_chapter_jump_waits_for_delayed_image(page, web_base_url, scroll_aw
         assert page.locator(".manual-main").evaluate("el => el.scrollTop") == 0
     else:
         expect(heading).to_be_in_viewport()
+
+
+def test_manual_chapter_label_toggles_only_sections(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_manual_mocks(page)
+    page.goto(f"{web_base_url}/manual.html#settings")
+    chapter = page.locator('a[data-doc="settings"]')
+    menu = page.locator(".manual-sections")
+    expect(menu.locator("summary")).to_have_count(0)
+    menu.get_by_text("パスワードを変更する", exact=True).click()
+    expect(menu.locator("[aria-current]")).to_have_text("パスワードを変更する")
+    pos = page.locator(".manual-main").evaluate("e=>e.scrollTop")
+    url = page.url
+    chapter.click()
+    expect(menu).to_be_hidden()
+    expect(chapter).to_have_attribute("aria-expanded", "false")
+    chapter.press("Enter")
+    expect(menu).to_be_visible()
+    expect(chapter).to_have_attribute("aria-expanded", "true")
+    assert page.url == url
+    assert page.locator(".manual-main").evaluate("e=>e.scrollTop") == pos

@@ -255,16 +255,16 @@ function sectionMenu(nav, article, chapter, selected) {
   const target = headings.find(h => h.id === selected);
   const previous = nav.querySelector('.manual-sections');
   const keep = previous?.dataset.chapter === chapter && link;
-  if (!keep) previous?.remove();
+  if (!keep) {
+    previous?.remove();
+    nav.querySelectorAll('a[data-doc][aria-expanded]').forEach(a => a.removeAttribute('aria-expanded'));
+  }
   if (!link || !headings.length) return target;
-  const menu = keep ? previous : document.createElement('details');
+  const menu = keep ? previous : document.createElement('div');
   if (!keep) {
     menu.className = 'manual-sections';
     menu.dataset.chapter = chapter;
-    menu.open = true;
-    const title = document.createElement('summary');
-    title.textContent = 'この章の目次';
-    menu.append(title);
+    link.setAttribute('aria-expanded', 'true');
     for (const [i, h] of headings.entries()) {
       const sub = document.createElement('a');
       sub.href = '#' + h.id;
@@ -286,7 +286,7 @@ function sectionMenu(nav, article, chapter, selected) {
     a.hidden = !a.classList.contains('level-h2') && !number.startsWith(group + '.');
     if (target && a.hash === '#' + target.id) {
       a.setAttribute('aria-current', 'location');
-      menu.open = true;
+
     } else a.removeAttribute('aria-current');
   }
   const active = menu.querySelector('[aria-current]') || link;
@@ -296,6 +296,18 @@ function sectionMenu(nav, article, chapter, selected) {
     if (rect.top < bounds.top || rect.bottom > bounds.bottom) side.scrollTop += rect.top - bounds.top - 60;
   }
   return target;
+}
+
+function bindChapterToggle(nav) {
+  nav.addEventListener('click', event => {
+    const link = event.target.closest('a[data-doc]');
+    const menu = nav.querySelector('.manual-sections');
+    if (!link || !menu || menu.dataset.chapter !== link.dataset.doc ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    menu.hidden = !menu.hidden;
+    link.setAttribute('aria-expanded', String(!menu.hidden));
+  });
 }
 
 function positionChapter(ch, article) {
@@ -332,6 +344,7 @@ async function renderDoc(id) {
   }
   delete article.dataset.chapter;
   document.querySelector('.manual-sections')?.remove();
+  document.querySelector('.manual-nav [data-doc][aria-expanded]')?.removeAttribute('aria-expanded');
   const tagsHtml = `<div class="manual-tags">${(ch.tags || []).map((t) => `<span>${esc(t)}</span>`).join('')}</div>`;
   article.innerHTML = `${tagsHtml}<p class="manual-loading">読み込み中...</p>`;
   highlightNav(ch.id);
@@ -367,7 +380,9 @@ async function init() {
   document.getElementById('doc-search').addEventListener('input', (e) => {
     renderNav(e.target.value);
   });
+  bindChapterToggle(document.getElementById('manual-nav'));
   document.getElementById('manual-nav').addEventListener('click', (event) => {
+    if (event.defaultPrevented) return;
     const link = event.target.closest('a');
     if (link && link.hash === location.hash) renderDoc(currentId());
   });

@@ -30,7 +30,11 @@
   padding:0 11px;background:var(--surface);color:var(--ink);font-family:inherit;font-size:var(--text-label);outline:none}
 .manual-search input:focus{border-color:var(--accent)}
 .manual-sections{margin:0 0 14px 9px;border-left:1px solid var(--border,#41626b);padding-left:6px}
-.manual-sections summary{cursor:pointer;font-size:.76rem;letter-spacing:.04em;padding:7px 5px;opacity:.85}
+nav a[data-doc][aria-expanded]{position:relative;padding-right:22px}
+nav a[data-doc][aria-expanded]::after{content:'▸';position:absolute;right:7px;top:7px;font-size:.8rem}
+nav a[data-doc][aria-expanded="true"]::after{content:'▾'}
+.manual-nav a[data-doc] small{display:none}
+.manual-sections[hidden]{display:none}
 .manual-sections a,.manual-nav .manual-sections a{display:flex;align-items:baseline;gap:8px;text-decoration:none;font-size:.82rem;line-height:1.55;padding:7px 6px;margin:1px 0;border-radius:5px;overflow-wrap:anywhere;font-weight:500}
 .manual-sections a[hidden]{display:none}
 .manual-sections a::before{content:attr(data-number);font:600 .75rem/1.45 system-ui;white-space:nowrap;color:var(--accent-ink,#92d7c9)}
