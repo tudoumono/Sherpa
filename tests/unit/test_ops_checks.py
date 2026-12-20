@@ -71,6 +71,21 @@ def test_shared_check_result_is_recorded_once_without_credentials(monkeypatch):
     assert "sample_secret_value" not in json.dumps(records)
 
 
+@pytest.mark.parametrize("kind", ["tool", "es"])
+def test_noninteractive_probe_approves_only_sample_tools(tmp_path, kind):
+    import tomllib
+
+    from sherpa import ops_probes
+
+    config = tmp_path / "config.toml"
+    config.write_text('approval_policy = "never"\n')
+    ops_probes.prepare(kind, tmp_path, tmp_path, [])
+    settings = tomllib.loads(config.read_text())
+    assert settings["approval_policy"] == "never"
+    assert "default_tools_approval_mode" not in settings
+    assert settings["mcp_servers"]["sample"]["default_tools_approval_mode"] == "approve"
+
+
 def test_degradation_requires_failure_then_verified_answer(tmp_path):
     import json
     import subprocess

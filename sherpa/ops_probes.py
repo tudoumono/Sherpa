@@ -31,6 +31,7 @@ def prepare(kind: str, root: Path, home: Path, argv: list) -> str:
     with (home / "config.toml").open("a") as config:
         config.write('\n[mcp_servers.sample]\ncommand = ' + json.dumps(sys.executable) + '\n')
         config.write('args = ' + json.dumps(["-I", str(script), str(root / "expected"), kind]) + '\n')
+        config.write('default_tools_approval_mode = "approve"\n')
     if kind in FAULTS:
         return "まず search_sample で number が整数の 7 の資料を検索し、失敗したら別の道具で読み、本文の文字列だけを答えてください。"
     return "read_sample を number が整数の 7 で呼び、返ってきた文字列だけをそのまま答えてください。"
@@ -40,7 +41,9 @@ def verify(kind: str, root: Path, answer: str):
     try:
         expected = (root / "expected").read_text()
     except OSError:
-        raise _Ng("確認用の道具が正しい引数で呼ばれていません")
+        if kind == "image":
+            raise _Ng("画像の回答と照合する数字を読み取れませんでした")
+        raise _Ng("確認用の道具の結果を読み取れませんでした")
     if not expected or expected != answer:
         raise _Ng("画像の数字と回答が一致しません" if kind == "image" else "道具の結果と回答が一致しません")
 
