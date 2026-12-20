@@ -51,10 +51,22 @@ BUNDLED: list[dict] = [
     {"name": "Ubuntu base packages", "version": "24.04", "license": "各パッケージのライセンスに従う",
      "source": "https://ubuntu.com/legal", "kind": "package",
      "note": "未改変 .deb を同梱。個別ライセンスは各 .deb の /usr/share/doc/*/copyright を参照。"},
-    {"name": "Node.js", "version": "22.22.3", "license": "MIT", "kind": "runtime",
+    {"name": "Node.js", "version": "24.24.0", "license": "MIT", "kind": "runtime",
      "source": "https://github.com/nodejs/node"},
-    {"name": "marp-cli", "version": "(kit)", "license": "MIT", "kind": "runtime",
+    {"name": "marp-cli", "version": "4.5.1", "license": "MIT", "kind": "runtime",
      "source": "https://github.com/marp-team/marp-cli"},
+    {"name": "jq", "version": "(kit)", "license": "MIT 他", "kind": "package",
+     "source": "https://github.com/jqlang/jq"},
+    {"name": "Miller", "version": "(kit)", "license": "BSD-2-Clause 他", "kind": "package",
+     "source": "https://github.com/johnkerl/miller"},
+    {"name": "Graphviz", "version": "(kit)", "license": "EPL-1.0 他", "kind": "package", "copyleft": True,
+     "source": "https://gitlab.com/graphviz/graphviz"},
+    {"name": "@ast-grep/cli", "version": "0.51.4", "license": "MIT", "kind": "runtime",
+     "source": "https://github.com/ast-grep/ast-grep"},
+    {"name": "@mermaid-js/mermaid-cli", "version": "12.2.0", "license": "MIT", "kind": "runtime",
+     "source": "https://github.com/mermaid-js/mermaid-cli"},
+    {"name": "puppeteer", "version": "25.19.0", "license": "Apache-2.0", "kind": "runtime",
+     "source": "https://github.com/puppeteer/puppeteer"},
     {"name": "Playwright Chromium", "version": "(kit)", "license": "BSD-3-Clause 他", "kind": "runtime",
      "source": "https://chromium.googlesource.com/chromium/src/"},
     {"name": "LibreOffice", "version": "(kit)", "license": "MPL-2.0", "kind": "package",
@@ -76,9 +88,9 @@ BUNDLED: list[dict] = [
      "license": "各パッケージのライセンスに従う（GPL 系を含む）", "copyleft": True, "kind": "container",
      "source": "https://sources.debian.org/",
      "note": "OCR ワーカーイメージの土台。未改変の Debian パッケージを含む。個別ライセンスはイメージ内 /usr/share/doc/*/copyright（148件）を参照。"},
-    {"name": "Codex CLI (@openai/codex, linux-x64)", "version": "(kit)", "license": "Apache-2.0", "kind": "runtime",
+    {"name": "Codex CLI", "version": "0.177.4", "license": "Apache-2.0", "kind": "runtime",
      "source": "https://github.com/openai/codex",
-     "note": "閉域キットに同梱（--skip-codex で除外可）。同梱の ripgrep 等の来歴は npm パッケージの LICENSE/NOTICE を参照。"},
+     "note": "閉域キットに同梱（--skip-codex で除外可）。音声用ライブラリのライセンスと入手先は配布物の codex-resources/voice/licenses/ と sources.json を参照。"},
     {"name": "marked", "version": "13.0.3", "license": "MIT", "kind": "web",
      "source": "https://github.com/markedjs/marked"},
     {"name": "Swagger UI", "version": "5.32.14", "license": "Apache-2.0", "kind": "web",
@@ -196,6 +208,8 @@ def _render_license_texts(groups: dict[str, list[dict]]) -> str:
              "本ファイルは scripts/dev/gen_notice.py が生成します（手で編集しない）。",
              "Python 依存については、各配布物（wheel）が同梱するライセンス全文をそのまま連結しています。",
              "同梱していないものは NOTICE.md の入手先を参照してください。", ""]
+    for path in sorted((ROOT / "tools" / "marp").glob("*.LICENSE.txt")):
+        parts += ["", "-" * 60, path.name, "-" * 60, "", path.read_text(encoding="utf-8").rstrip(), ""]
     seen: set[tuple[str, str]] = set()
     for label, rows in groups.items():
         for r in rows:

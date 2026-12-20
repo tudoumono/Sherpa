@@ -3,6 +3,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import time
 from typing import Callable
 
@@ -13,7 +14,7 @@ POLL_SEC = 1.0
 RETURN_MARGIN_SEC = 3.0
 WORKER_FRESH_SEC = 60
 _STOP_CHECK_SEC = 0.1
-OBSERVATION_KIND = "AI画像観測（原本確定値ではない）"
+OBSERVATION_KIND = "AI画像観測（原本確定値ではない。OCR だけでは矢印の向き・接続・条件分岐は未確認）"
 
 _NO_TEXT_NOTICE = ("このページから読めた文字はありません。OCR で読めなかっただけの場合があるので、"
                    "これを「文字が無い」「該当なし」の根拠にしないでください。")
@@ -58,10 +59,7 @@ def _page_arg(raw) -> int | None:
 
 def _availability(profile: str) -> str | None:
     """OCR を今使えないときの理由のコード。使えれば None（今ある生存の記録を読むだけ）。"""
-    from ....ingest import ocr_switch
     from ....store import ocr_jobs
-    if not ocr_switch.enabled():
-        return "ocr_off"
     summary = ocr_jobs.worker_availability_summary(profile, stale_seconds=WORKER_FRESH_SEC)
     usable = [row for row in summary["workers"]
               if row["available"] and row["model_hashes_valid"] and row["status"] != "stopping"]
@@ -152,10 +150,33 @@ def _finish(doc_id: str, page: int, results: list[dict], tr_max_bytes: int) -> d
     return _fit(out, kept, tr_max_bytes)
 
 
+def _source_error(resolved, expected: str, deadline, should_stop) -> dict | None:
+    """返す文字が現在の PDF に対応するときだけ通す。"""
+    root, rel, path, st = resolved
+    stream, error = doc_paths._open_verified_original(root, rel, st)
+    if error:
+        return _unverified("ocr_source_changed")
+    digest = hashlib.sha256()
+    try:
+        with stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                if (deadline is not None and time.monotonic() >= deadline) or (should_stop and should_stop()):
+                    return _busy()
+                digest.update(block)
+        after = path.stat()
+    except OSError:
+        return _unverified("ocr_source_changed")
+    if ((after.st_dev, after.st_ino, after.st_ctime_ns, after.st_mtime_ns, after.st_size)
+            != (st.st_dev, st.st_ino, st.st_ctime_ns, st.st_mtime_ns, st.st_size)
+            or "sha256:" + digest.hexdigest() != expected):
+        return _unverified("ocr_source_changed")
+    return None
+
+
 def run_page_ocr(args: dict, world: str, sp, layer, deadline: float | None, tr_max_bytes: int,
                  should_stop: Callable[[], bool] | None = None) -> tuple[dict, set, list, list]:
     """`pdf_page_ocr` を実行し、`run_tool` と同じ 4 つ組を返す。`should_stop` が真になったら待ちをやめる。"""
-    # ① 入口を確かめる（行を積む前）② OCR が使えるかを見る ③ 対象を引く ④ 急ぎを頼んで待つ ⑤ 4 つの形で返す
+    # ① 入口と設定を確かめる ② 保存済みの結果を引く ③ 必要なら急ぎを頼む ④ 返す前に原本を照合する
     docs: set = set()
     if layer == "code":
         return ({"error": "探す対象がソースに限定されています"}, docs, [], [])
@@ -168,20 +189,37 @@ def run_page_ocr(args: dict, world: str, sp, layer, deadline: float | None, tr_m
     if resolved is None:
         return (missing_doc.invalid_doc_result(world, doc_id, sp, layer, deadline=deadline), docs, [], [])
     rel = resolved[1]
-    from ....ingest import ocr_engine, ocr_page_target
-    profile = ocr_engine.profile_hash()
-    reason = _availability(profile)
-    if reason is not None:
-        return (_unverified(reason), docs, [], [])
+    from ....ingest import ocr_engine, ocr_page_target, ocr_switch
+    from ....store import ocr_rush
+    if not ocr_switch.enabled():
+        return (_unverified("ocr_off"), docs, [], [])
     target = ocr_page_target.page_target(world, rel, page)
+    if target.manifest is None:
+        return (_unverified("ocr_route_missing"), docs, [], [])
+    if target.manifest.source_rel_path != rel:
+        return (_unverified("ocr_source_changed"), docs, [], [])
     if target.status == ocr_page_target.NO_TARGET:
+        error = _source_error(resolved, target.manifest.source_content_hash, deadline, should_stop)
+        if error:
+            return (error, docs, [], [])
         return ({"error": _NO_TARGET_ERROR, "error_code": "ocr_no_target"}, docs, [], [])
     if target.status != ocr_page_target.FOUND:
         return (_unverified("ocr_route_missing"), docs, [], [])
     ids = [item.route_input_id for item in target.decisions]
-    limit = deadline if deadline is not None else time.monotonic() + RETURN_MARGIN_SEC
-    results = wait_for_results(world, target.manifest, ids, profile=profile, deadline=limit, should_stop=should_stop)
+    profile = ocr_engine.profile_hash()
+    results = ocr_rush.rush_results(world, target.manifest, ids, engine_profile_hash=profile)
+    if not all(row["status"] == "succeeded" for row in results):
+        reason = _availability(profile)
+        if reason is not None:
+            return (_unverified(reason), docs, [], [])
+        limit = deadline if deadline is not None else time.monotonic() + RETURN_MARGIN_SEC
+        results = wait_for_results(world, target.manifest, ids, profile=profile, deadline=limit, should_stop=should_stop)
     result = _finish(doc_id, page, results, tr_max_bytes)
     if not result.get("error"):
+        error = _source_error(resolved, target.manifest.source_content_hash, deadline, should_stop)
+        if error:
+            return (error, docs, [], [])
+        if not ocr_switch.enabled():
+            return (_unverified("ocr_off"), docs, [], [])
         docs.add(doc_id)
     return (result, docs, [], [])

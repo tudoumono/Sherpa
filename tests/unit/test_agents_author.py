@@ -294,20 +294,21 @@ def _fake_lock(_uid, _rel):
     yield
 
 
-def _run_author_with_created_file(tmp_path, monkeypatch, uid, *, record_boom=False, move=None):
-    """偽 codex が output.txt を作る author 実行。store の台帳・move を必要なぶんだけ差し替える。
+def _run_author_with_created_file(tmp_path, monkeypatch, uid, *, record_boom=False, save=None):
+    """偽 codex が output.txt を作る author 実行。store の台帳・排他保存 を必要なぶんだけ差し替える。
     戻り値は (env, users_dir)。"""
     _, users_dir = _install_fake_codex(tmp_path, monkeypatch, _FAKE_CODEX_WRITES_FILE_PY)
     from sherpa import store
-    if record_boom or move is not None:
+    if record_boom or save is not None:
         monkeypatch.setattr(store, "workspace_file_lock", _fake_lock)
         monkeypatch.setattr(store, "no_live_upload_for_path", lambda *_a, **_k: True)
     if record_boom:
         def _boom_record(*_a, **_k):
             raise RuntimeError("db down (test)")
         monkeypatch.setattr(store, "record_workspace_file", _boom_record)
-    if move is not None:
-        monkeypatch.setattr(shutil, "move", move)
+    if save is not None:
+        from sherpa.providers.codex import turn_files
+        monkeypatch.setattr(turn_files, "_save_validated", save)
     envs = _result_envs(A.CodexProvider().run(_run_ctx(uid, lens="author")))
     assert len(envs) == 1
     return envs[0], users_dir
@@ -331,7 +332,8 @@ def test_created_file_registration_failure_keeps_run_dir_and_appends_note(monkey
     uid = "created-file-fail-u1"
     env, users_dir = _run_author_with_created_file(tmp_path, monkeypatch, uid, record_boom=True)
     from sherpa.providers.codex import turn_consts as TC
-    assert TC._CREATED_FILES_FAILURE_NOTE in env["headline"]
+    assert env["completion"] == "failed" and "保存できません" in env["headline"]
+    assert any(TC._CREATED_FILES_FAILURE_NOTE in n["text"] for n in env["notices"])
     run_dirs = _run_dirs(users_dir, uid)
     assert len(run_dirs) == 1
     assert (run_dirs[0] / "output.txt").is_file()
@@ -350,46 +352,45 @@ def test_files_dir_unavailable_keeps_run_dir_and_appends_note(monkeypatch, tmp_p
     envs = _result_envs(A.CodexProvider().run(_run_ctx(uid, lens="author")))
     assert len(envs) == 1
     from sherpa.providers.codex import turn_consts as TC
-    assert TC._CREATED_FILES_FAILURE_NOTE in envs[0]["headline"]
+    assert envs[0]["completion"] == "failed"
+    assert any(TC._CREATED_FILES_FAILURE_NOTE in n["text"] for n in envs[0]["notices"])
     run_dirs = _run_dirs(users_dir, uid)
     assert len(run_dirs) == 1
     assert (run_dirs[0] / "output.txt").is_file()
     assert not any(evil.iterdir())
 
 
-def test_move_back_failure_after_registration_failure_is_logged_and_keeps_note(monkeypatch, tmp_path, caplog):
-    """登録失敗後の差し戻し move も失敗した場合: warning に記録（絶対パス・例外文字列は出さず型と errno のみ）し注記は付く。"""
-    orig_move = shutil.move
-    calls = {"n": 0}
+def test_rollback_failure_after_registration_failure_is_logged_and_keeps_note(monkeypatch, tmp_path, caplog):
+    original = pathlib.Path.unlink
 
-    def _second_move_fails(src, dst):
-        calls["n"] += 1
-        if calls["n"] == 2:
-            raise OSError(f"[Errno 13] Permission denied: '{src}' -> '{dst}'")
-        return orig_move(src, dst)
+    def deny_cleanup(path, *args, **kwargs):
+        if path.name == "output.txt" and path.parent.name == "files":
+            raise OSError(f"Permission denied: {path}")
+        return original(path, *args, **kwargs)
 
+    monkeypatch.setattr(pathlib.Path, "unlink", deny_cleanup)
     uid = "move-back-fail-u1"
     with caplog.at_level(logging.WARNING, logger="sherpa"):
-        env, users_dir = _run_author_with_created_file(
-            tmp_path, monkeypatch, uid, record_boom=True, move=_second_move_fails)
+        env, users_dir = _run_author_with_created_file(tmp_path, monkeypatch, uid, record_boom=True)
     from sherpa.providers.codex import turn_consts as TC
-    assert TC._CREATED_FILES_FAILURE_NOTE in env["headline"]
-    assert any("moved back" in r.message and "orphaned in files" in r.message for r in caplog.records)
-    _assert_no_path_or_exc_text_in_log(caplog.records, users_dir, "orphaned in files")
+    assert env["completion"] == "failed" and "保存できません" in env["headline"]
+    assert any(TC._CREATED_FILES_FAILURE_NOTE in n["text"] for n in env["notices"])
+    _assert_no_path_or_exc_text_in_log(caplog.records, users_dir, "registration failed")
     assert (pathlib.Path(users_dir).resolve() / uid / "workspace" / "files" / "output.txt").is_file()
+    assert (_run_dirs(users_dir, uid)[0] / "output.txt").is_file()
 
 
-def test_created_file_outright_move_failure_is_logged_without_leaking_path(monkeypatch, tmp_path, caplog):
-    """最初の move 自体の失敗も、型と errno だけを記録し（パス・例外文字列を出さず）run_dir にファイルを残す。"""
-    def _move_fails(src, dst):
-        raise OSError(f"[Errno 13] Permission denied: '{src}' -> '{dst}'")
+def test_created_file_save_failure_is_logged_without_leaking_path(monkeypatch, tmp_path, caplog):
+    def _save_fails(dst, data):
+        raise OSError(f"[Errno 13] Permission denied: '{dst}'")
 
     uid = "outright-move-fail-u1"
     with caplog.at_level(logging.WARNING, logger="sherpa"):
-        env, users_dir = _run_author_with_created_file(tmp_path, monkeypatch, uid, move=_move_fails)
+        env, users_dir = _run_author_with_created_file(tmp_path, monkeypatch, uid, save=_save_fails)
     from sherpa.providers.codex import turn_consts as TC
-    assert TC._CREATED_FILES_FAILURE_NOTE in env["headline"]
-    _assert_no_path_or_exc_text_in_log(caplog.records, users_dir, "move/registration failed")
+    assert env["completion"] == "failed" and "保存できません" in env["headline"]
+    assert any(TC._CREATED_FILES_FAILURE_NOTE in n["text"] for n in env["notices"])
+    _assert_no_path_or_exc_text_in_log(caplog.records, users_dir, "registration failed")
     run_dirs = _run_dirs(users_dir, uid)
     assert len(run_dirs) == 1
     assert (run_dirs[0] / "output.txt").is_file()

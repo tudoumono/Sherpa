@@ -255,10 +255,10 @@ def check_codex_sandbox(codex_required: bool) -> base.CheckResult:
         if "RG_OK" in out:
             return base.CheckResult(cid, label, "ok", "サンドボックスでコマンドを実行できました（rg あり）")
         # `_codex_clean_env` は Codex 同梱の rg も PATH へ足す（0.14.4）——それでも見つからないのは
-        # システムにも Codex 同梱にも rg が無い場合だけ。検索は動く（grep 縮退）ので ng だが致命ではない。
+        # シェルからの検索と MCP の検索で別々に確認が必要。
         return base.CheckResult(cid, label, "ng",
-                            "rg が見つかりません（Codex 同梱の rg も見つかりません）。"
-                            "検索は grep で代わりにしますが遅くなります")
+                            "サンドボックス内で rg が見つかりません。"
+                            "シェルでは grep を使えます。MCP の本文検索にはサーバー側の rg が必要です")
     if "RTM_NEWADDR" in combined or "uid_map" in combined:
         return base.CheckResult(cid, label, "ng",
                             "Ubuntu のユーザー名前空間の制限（AppArmor）でサンドボックスを"

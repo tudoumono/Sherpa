@@ -141,9 +141,17 @@ def test_agents_md_written_with_required_phrases_idempotent_and_replaces_symlink
     assert not [p.name for p in d2.iterdir() if p.name.startswith(".AGENTS.md.tmp-")]
 
 
-def test_agents_md_investigate_guidance_only_when_direct_read(tmp_path):
-    assert "investigate-" in _agents_md(tmp_path, "on")
-    assert "investigate-" not in _agents_md(tmp_path, "off", direct_read=False)
+def test_agents_md_routes_questions_without_requiring_direct_read(tmp_path):
+    for direct in (True, False):
+        txt = _agents_md(tmp_path, str(direct), direct_read=direct)
+        assert ".agents/skills/" in txt and "/SKILL.md" in txt
+        assert ".agents/skill-index.md" in txt and "組み合わせ" in txt
+        assert "見直し" in txt and "別の手順" in txt and "根拠は再利用" in txt
+        assert ".tmp/capabilities.json" in txt
+        assert "CP932" in txt and "EUC-JP" in txt and "動的参照" in txt
+        if not direct:
+            assert "シェルやスクリプトで原本・派生ファイルを開かない" in txt
+            assert "iconv" not in txt and "Python" not in txt
 
 
 # ===== プロンプト（_prompt_mcp） =====

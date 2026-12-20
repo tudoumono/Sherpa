@@ -91,7 +91,10 @@ def recent_messages(conversation_id, limit) -> list:
     _ensure()
     with _connect() as c:
         rows = c.execute(
-            "SELECT id, role, content, sent_to, answer->'activity'->'settings'->>'config' AS answered_by "
+            "SELECT id, role, content, sent_to, answer->'activity'->'settings'->>'config' AS answered_by, "
+            "answer->>'user_message_id' AS question_id, answer->>'completion' AS completion, "
+            "(answer->'limits'->>'wall_clock_hit'='true' OR answer->'limits'->>'write_stage_stops' IS NOT NULL "
+            "OR answer->'limits'->>'write_stage_refused' IS NOT NULL) AS timed_out "
             "FROM messages WHERE conversation_id=%s ORDER BY id DESC LIMIT %s", (conversation_id, limit),
         ).fetchall()
     return list(reversed(rows))

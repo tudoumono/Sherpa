@@ -22,12 +22,43 @@
   ],
   [
    "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    6001120481083916289
+   ]
+  ],
+  [
+   "sql",
+   "SELECT user_id, codex_session_id IS NOT NULL AS resumable FROM conversations WHERE id=%s FOR UPDATE",
+   [
+    1
+   ]
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM chat_turn_runs WHERE conversation_id=%s AND status IN ('queued','running') LIMIT 1",
+   [
+    1
+   ]
+  ],
+  [
+   "pg.exit",
+   "rollback"
+  ],
+  [
+   "pool.putconn"
   ]
  ],
  "logs": [
   [
    "WARNING",
-   "sweep_expired_codex_sessions: failed uid=u-alpha cid=c-old: [Errno 13] Permission denied: PosixPath('<BASE>/users/u-alpha/workspace/.codex-sessions/c-old')"
+   "sweep_expired_codex_sessions: failed uid=u-alpha cid=1: [Errno 13] Permission denied: PosixPath('<BASE>/users/u-alpha/workspace/.codex-sessions/1')"
   ],
   [
    "INFO",
@@ -57,11 +88,11 @@
    "dir"
   ],
   [
-   "users/u-alpha/workspace/.codex-sessions/c-old",
+   "users/u-alpha/workspace/.codex-sessions/1",
    "dir"
   ],
   [
-   "users/u-alpha/workspace/.codex-sessions/c-old/inner",
+   "users/u-alpha/workspace/.codex-sessions/1/inner",
    "dir"
   ]
  ],
@@ -83,7 +114,7 @@
    "dir"
   ],
   [
-   "users/u-alpha/workspace/.codex-sessions/c-old",
+   "users/u-alpha/workspace/.codex-sessions/1",
    "dir"
   ]
  ]

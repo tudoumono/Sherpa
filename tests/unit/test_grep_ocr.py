@@ -1,15 +1,18 @@
 """grep が OCR の平文を歩く: 範囲・秘匿・除外は原本の名前で効く・本文を押し出さない別の枠・未処理の数・追加の平文が次の検索で当たる。"""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import uuid
 
 import pytest
+from PIL import Image
 
-from sherpa import grep_ocr, grep_tool as G, rg_search, store, tool_dispatch as TD, worlds
+from sherpa import grep_ocr, image_input, rg_search, scope_sel, store, worlds
+from sherpa import grep_tool as G
+from sherpa import tool_dispatch as TD
 from sherpa.ingest import ocr_text
-from sherpa import scope_sel
 
 pytestmark = pytest.mark.skipif(rg_search.find_rg() is None, reason="rg が無い")
 
@@ -17,10 +20,12 @@ _SHA = "sha256:" + "a" * 64
 _IMG = "sha256:" + "b" * 64
 
 
-def _page(rel: str, body: str, *, page: int | None = None, kind: str | None = None) -> str:
+def _page(rel: str, body: str, *, page: int | None = None, kind: str | None = None, location: dict | None = None) -> str:
     """平文を `ocr_text.render` で作る（DB の仕事の行の形）。"""
+    if location is None:
+        location = {"page": page, "scanned": True} if page else {"sheet": "手順", "cell_range": "C3:E9"}
     route = {"route_input_id": "r1", "input_kind": "asset", "asset_sha256": _IMG, "asset_rel_path": "img1.png",
-             "document_kind": kind, "location": {"page": page, "scanned": True} if page else {"sheet": "手順", "cell_range": "C3:E9"}}
+             "document_kind": kind, "location": location}
     payload = {"inputs": [{"asset_sha256": _IMG}], "observations": [{"text": line, "searchable": True} for line in body.splitlines()]}
     return ocr_text.render(rel, source_content_hash=_SHA, published_hash=_SHA, engine_profile_hash=_SHA,
                            rows=[{"route_input": route, "result_payload": payload}])
@@ -88,6 +93,71 @@ def test_ocr_hits_have_their_own_quota_and_never_push_out_body_hits(world, monke
     res, *_ = TD.run_tool("ripgrep_search", {"query": "KEYWORD"}, world,
                           ["src/p0.txt", "src/p1.txt", "src/p2.txt", "docs"], max_hits=4)
     assert len(res["hits"]) == 4 and "truncated" not in res and res["ocr_more_hits"] == 3  # OCR の当たりで上限に達したとは言わない
+
+
+def _ocr_with_asset(world, rel):
+    asset = worlds.derived_rag_dir(world) / (rel + ".assets") / "img1.png"
+    asset.parent.mkdir(parents=True)
+    Image.new("RGB", (40, 40)).save(asset)
+    digest = "sha256:" + hashlib.sha256(asset.read_bytes()).hexdigest()
+    body = _page(rel, "保留条件", location={}).replace(_IMG, digest)
+    tree = ocr_text.tree_dir(worlds.observation_dir(world))
+    ocr_text.write(tree, rel, body)
+    return tree, body, asset
+
+
+def test_ocr_image_hints_require_permission_and_matching_source_and_asset(world, monkeypatch):
+    rel = "d/手順.png"
+    tree, body, asset = _ocr_with_asset(world, rel)
+    _ocr(world, "d/手順.pdf", "保留条件", page=2)
+    _ocr(world, "d/手順.pptx", "保留条件", location={"slide": 3})
+    _ocr(world, "d/手順.xlsx", "保留条件")
+
+    def search():
+        return {h["doc_id"]: h["ocr"] for h in G.grep_search("保留条件", world, scope_paths=["d"], ocr=True)}
+
+    info = search()
+    assert info[rel]["open"] == {"tool": "view_image", "path": str(asset)}
+    assert info["d/手順.pdf"]["open"]["page"] == 2
+    assert info["d/手順.pptx"]["open"] == {"tool": "pptx_slides", "doc_id": "d/手順.pptx", "pages": "3", "diagram": True}
+    assert info["d/手順.xlsx"]["open"] == {"tool": "xlsx_range", "doc_id": "d/手順.xlsx", "sheet": "手順",
+                                         "range": "C3:E9", "diagram": True}
+    with monkeypatch.context() as patch:
+        patch.setenv(image_input.MCP_ENV, "0")
+        blocked = search()
+        assert blocked.keys() == info.keys()
+        for hit in blocked.values():
+            assert "open" not in hit and hit["read_doc_id"].endswith(".ocr.md")
+            assert "矢印" in hit["notice"] and "未確認" in hit["notice"]
+    ocr_text.write(tree, rel, body.replace(rel, "d/別.png"))
+    assert "open" not in search()[rel]
+    ocr_text.write(tree, rel, body)
+    Image.new("RGB", (41, 41)).save(asset)
+    assert "open" not in search()[rel]
+
+
+@pytest.mark.parametrize("rel", ["d/図.pptx", "d/図.xlsx", "d/図.pdf"])
+def test_ocr_does_not_suggest_a_detached_asset_when_the_location_is_missing(world, rel):
+    _ocr_with_asset(world, rel)
+    hit, = G.grep_search("保留条件", world, scope_paths=["d"], ocr=True)
+    assert "open" not in hit["ocr"]
+
+
+def test_asset_hint_does_not_follow_links_or_trust_an_image_suffix(world):
+    rel = "申請.xlsx"
+    root = worlds.derived_rag_dir(world) / (rel + ".assets")
+    subdir = root / "_metafile" / ("f" * 64)
+    subdir.mkdir(parents=True)
+    image = subdir / "render.png"
+    Image.new("RGB", (40, 40)).save(image)
+    digest = hashlib.sha256(image.read_bytes()).hexdigest()
+    assert image_input.asset_hint(world, rel, image.relative_to(root).as_posix(), digest)["path"] == str(image)
+    (root / "link").symlink_to(subdir, target_is_directory=True)
+    (root / "link.png").symlink_to(image)
+    for unsafe in ("link/render.png", "link.png", str(image), "../" + image.relative_to(root.parent).as_posix()):
+        assert image_input.asset_hint(world, rel, unsafe, digest) is None
+    image.write_bytes(b"not a picture")
+    assert image_input.asset_hint(world, rel, image.relative_to(root).as_posix(), hashlib.sha256(image.read_bytes()).hexdigest()) is None
 
 
 def test_newly_published_text_is_found_by_the_next_search(world):
@@ -159,3 +229,50 @@ def test_deadline_in_the_ocr_part_keeps_the_body_hits_and_marks_only_the_ocr_par
     hits = G.grep_search("KEYWORD", world, max_hits=9, stats=stats, ocr=True, scope_paths=scope_sel.ALL)
     assert [(h["doc_id"], h.get("source")) for h in hits] == [("a.txt", None), ("d/s0.xlsx", "ocr")]
     assert stats == {"ocr_partial": True}
+
+
+def test_multiple_terms_read_the_same_asset_once_per_search(world, monkeypatch):
+    _, _, asset = _ocr_with_asset(world, "d/手順.png")
+    reads = []
+    fdopen = os.fdopen
+
+    def track(fd, *args, **kwargs):
+        if os.path.samestat(os.fstat(fd), asset.stat()):
+            reads.append(fd)
+        return fdopen(fd, *args, **kwargs)
+
+    monkeypatch.setattr(os, "fdopen", track)
+    hits = G._grep_terms(["保留", "条件"], world, None, 6, ["d"], None, None, None, 0, {}, "python", ocr=True)
+    assert [group[0]["ocr"]["open"]["path"] for group in hits.values()] == [str(asset)] * 2
+    assert len(reads) == 1
+    digest = hits["保留"][0]["ocr"]["image_sha256"]
+    digests = {}
+    assert image_input.asset_hint(world, "d/手順.png", asset.name, digest, digests=digests)
+    Image.new("RGB", (41, 41)).save(asset)
+    assert image_input.asset_hint(world, "d/手順.png", asset.name, digest, digests=digests) is None
+    assert "open" not in G.grep_search("保留", world, scope_paths=["d"], ocr=True)[0]["ocr"]
+
+
+def test_deadline_during_asset_check_keeps_body_and_ocr_without_image_hint(world, monkeypatch):
+    _put(world, {"a.txt": "保留条件 本文\n"})
+    _, _, asset = _ocr_with_asset(world, "d/手順.png")
+    fdopen = os.fdopen
+    now = [1.0]
+
+    def expire(fd, *args, **kwargs):
+        if os.path.samestat(os.fstat(fd), asset.stat()):
+            now[0] = 3.0
+        return fdopen(fd, *args, **kwargs)
+
+    monkeypatch.setattr(os, "fdopen", expire)
+    monkeypatch.setattr(G.time, "monotonic", lambda: now[0])
+    stats = {}
+    hits = G.grep_search("保留条件", world, scope_paths=scope_sel.ALL, ocr=True, engine="python", deadline=2.0, stats=stats)
+    assert [hit["doc_id"] for hit in hits] == ["a.txt", "d/手順.png"]
+    assert "open" not in hits[1]["ocr"]
+    assert stats == {"ocr_partial": True}
+
+
+def test_reused_pdf_figure_does_not_pick_an_arbitrary_page():
+    section = {"places": ["2ページ", "6ページ"], "pages": [2, 6]}
+    assert grep_ocr._open_hint("sample", "資料.pdf", section, None, {}) is None

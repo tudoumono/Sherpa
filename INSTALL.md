@@ -16,12 +16,14 @@
 | アプリだけ | アプリのみ（小さい） | 依存がすでに入っている環境の、依存が変わらない更新 |
 
 - **初回導入は、どの環境でもフルだけ**です。アプリだけのパッケージは初回導入には使えません（`./install.sh` が依存に触れずに止まります）。
+- Codex CLI 0.177.4、Node.js 24.24.0 と調査・作成用の道具を含む構成へ旧版から更新するときは、**フル**を使います。Linux では同じ版のアプリに合わせて収集した資材が必要です。導入後は[必要な道具と動作確認](docs/manual/24-システム管理.md)で利用できるか確認してください。
 - macOS ではオフラインの資材を使わず、`./install.sh` がオンラインで準備します。先に Homebrew を入れておいてください（無ければ `./install.sh` が案内して止まります）。入れる部品は次のとおりです。
 
   | 部品 | 置き場 | 更新のとき |
   |---|---|---|
-  | Python の環境・Codex・Node・marp | `.venv`／`tools/`（Linux と同じ） | 作り直し（失敗したら元へ戻す） |
-  | Chromium（スライドの PDF/PPTX 用） | `~/.cache/ms-playwright` | そのまま残る |
+  | Python の環境（matplotlib を含む）・Codex・Node.js・Marp・ast-grep・Mermaid CLI | `.venv`／`tools/`（Linux と同じ） | 作り直し（失敗したら元へ戻す） |
+  | jq・Miller・Graphviz | Homebrew（`brew install --formula`） | 導入済みならそのまま残る |
+  | Chromium（スライドの PDF/PPTX と Mermaid CLI 用） | `~/.cache/ms-playwright` | そのまま残る |
   | LibreOffice・日本語フォント（Noto Sans CJK JP・HackGen） | Homebrew（`brew install --cask`） | そのまま残る |
   | Docker Desktop | 自分で入れて起動 | — |
   | 画像内文字の読み取り（OCR）のモデル | 入れません（使うときは `make ocr-models`） | — |

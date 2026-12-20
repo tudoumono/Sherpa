@@ -496,7 +496,7 @@ if [ "${IS_LINUX}" = 1 ]; then
         "合う版の Python を入れ、PYTHON_BIN=python${PY_WANT%%/*} ./install.sh のように指定してください（Ubuntu 24.04 の標準は 3.12 です）。"
     fi
   fi
-  r_auto "Python の依存・Node.js・marp・Chromium・LibreOffice・日本語フォント・Codex・OCR（./install.sh が資材から入れます）"
+  r_auto "Python の依存・jq・Miller・Graphviz・matplotlib・Node.js・marp・ast-grep・Mermaid CLI・Chromium・LibreOffice・日本語フォント・Codex・OCR（./install.sh が資材から入れます）"
 fi
 
 # ---------------------------------------------------------------------------
@@ -671,7 +671,13 @@ if [ "${OS_KIND}" = macos ]; then
       r_auto "LibreOffice・日本語フォントのうち、まだ入っていないもの:${CASKS_MISSING}（./install.sh が Homebrew で入れます）"
     fi
   fi
-  r_auto "Python の環境（.venv）・Codex・Node.js・marp・Chromium（./install.sh がオンラインで準備します）"
+  if [ -n "${BREW_BIN}" ]; then
+    tlimit 20 "${BREW_BIN}" list --formula
+    for formula in jq miller graphviz; do
+      printf '%s\n' "${TL_OUT}" | grep -qx "${formula}" || CASKS_MISSING="${CASKS_MISSING} ${formula}"
+    done
+  fi
+  r_auto "Python の環境（.venv）・Codex・jq・Miller・Graphviz・matplotlib・Node.js・marp・ast-grep・Mermaid CLI・Chromium（./install.sh がオンラインで準備します）"
   r_info "入りません: Docker Desktop（自分で入れる）・OCR のモデル（使うときだけ make ocr-models）"
 
   # Python: パッケージが期待する版を、./install.sh と同じ式で照合する。
@@ -728,7 +734,7 @@ if [ "${OS_KIND}" = macos ]; then
       net_add "Python パッケージの配布元（PyPI）" "https://pypi.org/simple/pip/" must
       net_add "Python パッケージのファイル置き場" "https://files.pythonhosted.org/" must
     fi
-    net_add "npm の配布元（marp）" "${npm_config_registry:-${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org}}/" must
+    net_add "npm の配布元（marp・ast-grep・Mermaid CLI）" "${npm_config_registry:-${NPM_CONFIG_REGISTRY:-https://registry.npmjs.org}}/" must
     net_add "Chromium の配布元（Playwright）" "${PLAYWRIGHT_DOWNLOAD_HOST:-https://cdn.playwright.dev}/" must
     net_add "Codex の配布元（GitHub）" "${CODEX_PIN_BASE_URL:-https://github.com/openai/codex/releases/download}/" must
     net_add "Docker のイメージ置き場（Docker Hub）" "https://registry-1.docker.io/v2/" must

@@ -54,7 +54,7 @@ def _child_run(env: dict, state: dict, name: str, args: dict, world: str, scope,
             return {"exc": "schema_era", "world": e.world, "stored_era": e.stored_era}
         except path_rules.PathRulesUnavailable as e:
             return {"exc": "path_rules", "message": str(e)}
-    return {"result": result, "page_tokens": list(ctx.page_tokens.items()),
+    return {"result": result, "page_tokens": list(ctx.page_tokens.items()), "read_version": ctx.read_version,
             "after_ingest_walks": ctx.after_ingest_walks, "hit_scores": ctx.hit_scores, "hit_ranks": ctx.hit_ranks}
 
 
@@ -181,6 +181,7 @@ class ToolPool:
             if walks:
                 ctx.after_ingest_walks = out["after_ingest_walks"]
             ctx.hit_scores, ctx.hit_ranks = out["hit_scores"], out["hit_ranks"]
+            ctx.read_version = out.get("read_version")
             return out["result"], set(), [], []
 
         return run

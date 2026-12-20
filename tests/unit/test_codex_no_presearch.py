@@ -39,10 +39,17 @@ def test_codex_presearch_skipped_for_every_lens(tmp_path, monkeypatch, lens):
     ctx = A.Ctx(message="消費税率について教えて", world="v1",
                 route=lambda msg: {"lens": lens, "input": msg, "reason": "test", "confident": True},
                 scope_meta={"world": "v1", "scope_paths": [], "source": "all"}, uid="no-presearch-u1", make_sources=lambda docs: [])
-    results = [e for e in A.CodexProvider().run(ctx) if isinstance(e, dict) and e.get("type") == "_result"]
-    env = results[0]["env"]
+    events = [e for e in A.CodexProvider().run(ctx) if isinstance(e, dict)]
+    env = [e for e in events if e.get("type") == "_result"][0]["env"]
 
-    assert env["headline"] == "Codex の回答"
+    assert not any(e.get("kind") == "tool" for e in events)
+    if lens == "author":
+        # 偽 Codex は回答だけを返すため、成果物の保存失敗が見出しになる。
+        assert any(e.get("type") == "answer_partial" and e.get("text") == "Codex の回答" for e in events)
+        assert env["completion"] == "failed"
+        assert any(n["kind"] == "created_files_failed" for n in env["notices"])
+    else:
+        assert env["headline"] == "Codex の回答"
     assert env.get("sources") == []          # 下調べ由来の出典が混ざらない
     assert "agentic_failure" not in env      # 回答できたターンは失敗の印を外す
     assert not (env.get("data") or {}).get("items")   # 影響一覧の表は作らない（「影響なし」とも出さない）

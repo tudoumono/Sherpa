@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from datetime import date, datetime, time, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -147,9 +148,19 @@ def answers(request: Request, response: Response, start: date | None = None, end
             model: str = Query("", max_length=200), state: str = Query("", max_length=60),
             rating: Literal["all", "up", "down", "none", "rated"] = "all", tag: str = Query("", max_length=100),
             sort: str = "date", direction: Literal["asc", "desc"] = "desc",
-            offset: int = Query(0, ge=0, le=1000000), fmt: Literal["json", "csv", "jsonl"] = "json"):
+            offset: int = Query(0, ge=0, le=1000000), fmt: Literal["json", "csv", "jsonl", "route"] = "json"):
     actor = _current_user(request)
     _require_admin(actor)
+    if fmt == "route":
+        from . import ops_trace
+
+        if not re.fullmatch(r"A-[1-9][0-9]{0,17}", query):
+            raise HTTPException(422, "回答 ID を指定してください。")
+        response.headers["Cache-Control"] = "no-store"
+        view = ops_trace.answer_view(int(query[2:]), actor)
+        store.audit(actor["uid"], "admin.answers_viewed", "answers", None,
+                    detail={"count": int("error" not in view), "format": fmt}, outcome="success", severity="critical")
+        return _clean(view)
     if sort not in _SORT:
         raise HTTPException(422, "並べ替えの項目を確認してください。")
     start_at, end_at = period(start, end)

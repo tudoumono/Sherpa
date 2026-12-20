@@ -2,7 +2,7 @@
 """Codex CLI の互換の通し試験（次の取り込みで Codex CLI を新しい版へ上げる前の点検）。
 
 Azure OpenAI 等の Codex(OpenAI) 互換接続先の構成が、新しい Codex CLI（PATH 上の `codex`。
-固定版は codex-cli 0.162.1）でも壊れないかを、**実 API を一切呼ばず**に確かめる。
+固定版は codex-cli 0.177.4）でも壊れないかを、**実 API を一切呼ばず**に確かめる。
 偽の接続先（127.0.0.1 の http.server・OpenAI Responses API の SSE を最小限だけ模す）を用意し、
 Sherpa の本番コード（`sherpa.providers.codex.sandbox` の config.toml 生成・
 `sherpa.providers.codex.provider.CodexProvider` の実行経路）をそのまま呼んで、実際の Codex CLI

@@ -20,7 +20,7 @@ from ... import model_catalog, tool_names
 from ..base import (CODEX_CLI_MISSING_HOWTO, NO_SCOPE_MESSAGE, PERSONAL_ONLY_REFUSED, Ctx, Provider, _log, _node,
                     _refuse_run)
 from ..prompts import _kb_hint_abs
-from . import personal_tools
+from . import personal_tools, prompt_profile
 from .sandbox import (
     _codex_sandbox_enabled,
     _release_active_run_dir,
@@ -47,7 +47,7 @@ _READ_ONLY_SENTENCE = (
     "原本と変換済みテキストは読むだけで、書き換え・上書き・移動・削除・名前の変更を絶対にしない。"
     "Word・Excel などの原本を自分で変換しない（変換済みテキストを読む）。"
 )
-# 設計書と実装の両面で確かめる（全モード共通）。AGENTS.md にも同じ規律があるが、書出し失敗でも消えないようプロンプトにも常置する。
+# 素の Codex にも設計書と実装の照合を求める。
 _BOTH_SIDES_SENTENCE = (
     "設計書と実装（ソース）の両方で確かめ、それぞれの根拠（ファイル:行）を示して答える。"
     "食い違えば両方を並べて『食い違い』と書く（実装を正とする）。見たソースが画面・バッチ・SQL の"
@@ -92,6 +92,8 @@ class CodexProvider(Provider):
         self._openai_api_key = openai_api_key or None
         # `_select_provider` が key/model 解決に使ったのと同じ system_settings スナップショット。config.toml 生成・web_search 注記へも渡す。省略時（`None`）は `llm.py` が都度読み直す。
         self._system_settings = system_settings
+        self._prompt_profile = prompt_profile.select_profile(
+            self.model, ollama=self._ollama_base_url is not None, settings=system_settings)
         # 既定は空（`run()` を経由せず `_prompt_mcp` を直接呼ぶ場合用）。`run()` 冒頭で `ctx.history` から設定し直される。
         self._history: list = []
         self._history_note = ""  # 履歴を減らした・読めなかったことの一言（`ctx.history.note`）
@@ -130,29 +132,16 @@ class CodexProvider(Provider):
             "**今回は原本の直接読み取りは使えない。資料の本文は MCP のツールで読む（KB 外は読まない）。**"
             f"{_READ_ONLY_SENTENCE}"
         )
-        # 層（探す対象）は Codex に強制しない（直読は層に関係なく read）。限定されたターンだけ案内する。
-        _layer_block = {"docs": "探す対象として資料を優先して見る。", "code": "探す対象としてソースを優先して見る。"}.get(layer, "")
-        # 影響を問う質問の分解の型。症状語で検索を乱発させず、変更対象と影響先の「接続（経路）」の有無を根拠に答えさせる。
-        _impact_block = (
-            "**影響を問う質問は、変更対象に依存する部品を特定し、影響先を特定し、両者の接続を graph_resolve で起点を選んで"
-            "（同名は path で見分ける）canonical_id を graph_impact へ渡して当たる（補助に graph_neighbors）。"
-            "COPIES／INVOKES／ACCESSES／CONTAINS／BUILT_FROM だけの経路は根拠にしてよい。影響は矢印をさかのぼる"
-            "（A →COPIES→ B は B を変えると A が影響を受ける）。DOCUMENTS・CORRESPONDS_TO・unverified の辺を含む近傍は候補どまり＝原本で確認する。"
-            "conditional の接続は条件つきと書く。質問中の症状語をそのまま検索語にしない。**"
-            if lens == "impact" else "")
-        base = (
-            "あなたは社内ナレッジ調査エージェントです。MCP サーバ『sherpa』の道具で、資料"
-            f"（{_slot(0)}）と関係グラフを**自分で調べてください**。"
-            f"{_read_block}"
-            f"{_BOTH_SIDES_SENTENCE}"
-            f"{_layer_block}"
-            "確定した事実と推定は分けて書く（詳細は AGENTS.md）。"
-            f"{_impact_block}"
+        task = answer_kinds.kind(lens).prompt
+        blocks = (
+            f"MCP サーバ『sherpa』の道具で資料（{_slot(0)}）を調べる。必要に応じて関係グラフを使う。",
+            _read_block,
+            prompt_profile.investigation(self._prompt_profile, direct_read, layer, doc_focus and task.doc_focus),
+            prompt_profile.task_guidance(lens),
+            task.with_presented_index() if self._prompt_profile == "local" else task.task,
         )
-        _prompt = answer_kinds.kind(lens).prompt
-        return (sysp + self._tool_names(base + _prompt.task, (_kb_hint_abs(world),))
-                + f"{self._history_block(with_history)}"
-                f"{_DOC_FOCUS_SENTENCE if doc_focus and _prompt.doc_focus else ''}{_prompt.heading}{message}")
+        instructions = self._tool_names("\n".join(filter(None, blocks)), (_kb_hint_abs(world),))
+        return f"{sysp}{instructions}{self._history_block(with_history)}{task.heading}{message}"
 
     def _prompt_plain(self, message, lens, world, with_history: bool = True, doc_focus: bool = False):
         """素の Codex（`plain`）向けプロンプト。Slouch の調べ方の上乗せ（MCP ツール一覧・list_docs 誘導・investigate スキル誘導・台帳・影響調査の手順・原因調査の症状語の指示）は持たず、Codex 本来の調べ方（シェルで直接読む）に任せる。
@@ -260,7 +249,6 @@ class CodexProvider(Provider):
         yield _node("codex", "think", "Codex が調べる", "資料を調べています", "active")
         st = CodexTurnState(ctx, turn_t0=_turn_t0, plain=_plain)
         st._personal.only = personal_only
-        codex_created_files = st.codex_created_files
         # 専用 authoring ディレクトリを cwd にする（個人アップロード files/ から分離・KB は絶対パスでプロンプトに渡す）。symlink が混入していると封じ込めが崩れるため `_safe_workspace_authoring` で symlink 拒否＋fail-closed。
         users_dir = Path(os.environ.get("SHERPA_USERS_DIR", "data/users")).resolve()
         uid = ctx.uid or "admin"
@@ -269,7 +257,7 @@ class CodexProvider(Provider):
         run_dir = _safe_run_authoring(users_dir, uid)
         # 以降の段が読む作業領域のパス（`_run_authoring` の局所名と同じ値）。
         st.users_dir, st.uid, st.run_dir = users_dir, uid, run_dir
-        # 台帳登録（files/ move）まで完了した後で必ず削除する（正常終了・停止・例外のいずれでも。クライアント切断の GeneratorExit でも finally は実行される）。会話ロックの解放もこの finally で行い、成果物の move／台帳登録・最終回答（`_result`）の送出までロックを保持する。
+        # 台帳登録まで完了した後で必ず削除する（正常終了・停止・例外のいずれでも。クライアント切断の GeneratorExit でも finally は実行される）。会話ロックの解放もこの finally で行い、成果物の台帳登録・最終回答（`_result`）の送出までロックを保持する。
         try:
             stop = yield from enter_conversation(self, ctx, st, decision)
             if stop:
@@ -282,13 +270,13 @@ class CodexProvider(Provider):
                 stop = yield from close_session(self, ctx, st, decision, env)
                 if stop:
                     return
-            # 台帳登録（authoring/ の成果物を files/ に移動して台帳登録）。files/ に移すことで既存の grep/delete/TTL 機構をそのまま使う。authoring/ に中間生成物が残らないため、次回 Codex 実行時も個人ファイルは見えない。
+            # 検査した内容だけを files/ に保存し、既存の台帳・削除・保持期限を適用する。
             spec = getattr(self, "_extension_output", None)
             if spec is not None:
                 from .turn_files import register_extension_output
                 register_extension_output(ctx, st, decision, spec)
-            elif codex_created_files:
-                register_created_files(st)
+            elif answer_kinds.kind(decision["lens"]).keeps_files:
+                register_created_files(ctx, st, decision)
             yield from assemble_result(self, ctx, st, decision, env)
         finally:
             # 内側 `try/finally` で、run_dir 削除の途中で例外が起きても最後に必ずロックを解放する。

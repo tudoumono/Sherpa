@@ -85,7 +85,7 @@ def test_closed_row_without_reason_word_is_still_unconfirmed():
 def test_unconfirmed_includes_source_less_done_row():
     p = PL.parse_plan(_plan("- [x] a · k · 対象A · 要: source\n- [x] b · k · 対象B · 要: spec_doc\n"))
     items = PL.unconfirmed_items(p)
-    assert [i["id"] for i in items] == ["a"]
+    assert [i["id"] for i in items] == ["a", "b"]
 
 
 def test_compose_order_strips_id_tags_and_lists_unconfirmed():
@@ -214,6 +214,8 @@ def test_plan_mcp_toolset_does_not_expose_or_accept_json_ledger_commands(monkeyp
     ("a.py:1；b.py:2,3", ("a.py:1", "b.py:2,3")),
     ("`a.py:1-2`; `b.py:3`", ("`a.py:1-2`", "`b.py:3`")),
     ("a.py:1; 壊れた; :5", ("a.py:1",)),
+    ("src/甲、乙.py:1, 3-5", ("src/甲、乙.py:1, 3-5",)),
+    ("src/release:beta/main.py:12", ("src/release:beta/main.py:12",)),
     ("a.py:12-", ()),
     ("行番号なし", ()),
 ])
@@ -515,3 +517,43 @@ def test_candidate_stats_count_finals_like_the_body_choice():
     assert TC._pick_structured_body(st).text == "結論"
     stats = PL._candidate_stats(st)
     assert (stats["finals_total"], stats["picked_index"]) == (1, 0)
+
+
+@pytest.mark.parametrize("ref", ["", "a.pdf", "a.pdf:", ":4ページ", "a.pdf:   "])
+def test_missing_doc_position_is_not_confirmed(ref):
+    plan = PL.parse_plan(_plan(f"- [x] a · k · 項目 · 要: spec_doc\n    - spec_doc: {ref}\n", conclusion="内容 [a]。"))
+    assert PL.plan_gaps(plan)[0][0]["id"] == "a"
+    assert PL.compose_answer(plan).startswith("未確認")
+
+
+@pytest.mark.parametrize("ref", ["a.pdf:4ページ", "a.xlsx:仕様!A1:B3", "甲、乙.xlsx:仕様!A1:B3,C4:D5"])
+def test_document_evidence_restores_path_without_pretending_it_is_source(ref):
+    rows = f"- [x] a · k · 項目 · 要: spec_doc\n    - spec_doc: {ref}\n"
+    plan = PL.parse_plan(_plan(rows, conclusion="内容 [a]。"))
+    assert not PL.unconfirmed_items(plan) and not plan.rows[0].sources
+    path = ref.split(":")[0]
+    answer = PL.compose_answer(plan)
+    assert answer.endswith("参照した資料:\n- " + path)
+    assert PL.compose_with_model_answer(plan, "内容。")[0] == answer
+    assert PL.compose_with_model_answer(plan, answer)[0] == answer
+    mixed = PL.parse_plan(_plan(rows.replace("要: spec_doc", "要: source, spec_doc")))
+    assert PL.unconfirmed_items(mixed)[0]["id"] == "a"
+
+
+def test_space_separated_needs_still_require_both_kinds():
+    plan = PL.parse_plan(_plan("- [x] a · k · 項目 · 要: spec_doc source\n    - spec_doc: a.xlsx:仕様!A1:B3\n"))
+    assert plan.rows[0].needs == ("spec_doc", "source")
+    assert PL.unconfirmed_items(plan)[0]["id"] == "a"
+
+
+@pytest.mark.parametrize("kind,ref", [
+    ("source", "src/a.java:2-4、src/b.java:2-4"),
+    ("source", "a.py:1・b.py:2"),
+    ("spec_doc", "a.pdf:3・b.pdf:2"),
+    ("source", "src/a.java:2-4、仕様/b.pptx:2"),
+    ("spec_doc", "仕様/a.xlsx:表!A1:B3、仕様/b.pdf:2ページ"),
+])
+def test_joined_references_do_not_confirm_a_row(kind, ref):
+    plan = PL.parse_plan(_plan(f"- [x] a · k · 項目 · 要: {kind}\n    - {kind}: {ref}\n"))
+    assert PL.unconfirmed_items(plan)[0]["id"] == "a"
+    assert not plan.rows[0].sources and not plan.rows[0].document_paths

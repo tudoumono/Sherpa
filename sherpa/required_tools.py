@@ -136,10 +136,11 @@ def codex_cli_missing_message() -> str | None:
 
 
 def _codex_parts() -> list[dict]:
+    from sherpa.providers.codex import tool_env
     uses = ["Codex 調査"]
     exe = _codex_exe()
     rows = [_row("codex", "Codex CLI", exe is not None, uses, "make codex-install",
-                 _first_line([exe, "--version"]) if exe else None)]
+                 _first_line([exe, "--version"]) if exe and exe == tool_env.managed_codex() else None)]
     if _is_linux():
         bwrap = _find_accessory(exe, ("codex-resources", "bwrap"), "bwrap")
         rows.append(_row("bwrap", "bubblewrap（Codex の安全な実行）", bwrap is not None, uses,
@@ -154,7 +155,9 @@ def _codex_parts() -> list[dict]:
 
 def _collect() -> list[dict]:
     rows = [_libreoffice(), _office_com(), _ocr_worker(), _marp(), _chromium()]
+    from sherpa.providers.codex import sandbox
     rows.extend(_codex_parts())
+    rows.extend(sandbox.tool_environment().rows())
     return rows
 
 

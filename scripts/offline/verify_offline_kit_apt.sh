@@ -24,8 +24,8 @@
 #   2. そのホスト像から --network none でコンテナを起動し、キット（引数・既定 dist/offline-kit）と
 #      scripts/lib/apt_offline.sh を実物ごとマウントして、apt グループを repo モードで名前導入する。
 #      導入経路は install_offline_kit.sh とまったく同じ apt_offline_install
-#      （scripts/lib/apt_offline.sh）を使う＝別経路を作らない。既定では検証対象の5グループ
-#      （Python実行系/Docker Engine/Chromiumシステム依存/LibreOffice/Noto Sans CJK JP）は全部必須で、
+#      （scripts/lib/apt_offline.sh）を使う＝別経路を作らない。既定では検証対象の6グループ
+#      （Python実行系/調査・作成/Docker Engine/Chromiumシステム依存/LibreOffice/Noto Sans CJK JP）は全部必須で、
 #      1つでも未収集なら NG（2026-08-18 RV HIGH-1: 欠けたキット・--skip-* で作った部分キットが
 #      黙って出荷ゲートを通るのを防ぐ）。部分キットの検証だけは --allow-missing-groups で従来どおり
 #      「未収集」表示のまま許容できる。
@@ -63,7 +63,7 @@ usage() {
   キットのパス   既定: dist/offline-kit
 
 オプション:
-  --allow-missing-groups   検証対象の5グループ（Python実行系/Docker Engine/Chromiumシステム依存/
+  --allow-missing-groups   検証対象の6グループ（Python実行系/調査・作成/Docker Engine/Chromiumシステム依存/
                             LibreOffice/Noto Sans CJK JP）のうち未収集のものがあっても NG にしない
                             （既定は必須＝未収集は NG。--skip-* で作った部分キットの単体検証用）。
 
@@ -254,7 +254,7 @@ echo ""
 # 搬入前）で同じ方針を採ると、収集が --skip-* で意図的に省いたのか、単に失敗して欠けただけなのかを
 # 区別できないまま rc=0 で通してしまう（実導入では python 無しで .venv 作成が最初に転び、docker-engine
 # 無しではストア自体が起動できず、chromium/libreoffice/fonts 無しではその機能が閉域で動かないまま出荷
-# される）。よってこのゲートでは検証対象の5グループを既定で「必須」とし、未収集は NG にする。
+# される）。よってこのゲートでは検証対象の6グループを既定で「必須」とし、未収集は NG にする。
 # 部分キット（例: python + chromium 依存だけの縮小キットでゲート自体を単体検証する）は
 # --allow-missing-groups（環境変数 SHERPA_WFTEST_ALLOW_MISSING_GROUPS 経由でこのコンテナへ渡る）を
 # 付けたときだけ、従来どおり「未収集」表示のまま許容する。
@@ -281,6 +281,7 @@ _verify_group() {  # $1=表示名 $2=キット内の group_dir（相対）
 echo "--- apt グループの実導入（--network none・${KIT}） ---"
 BEFORE_KERNEL="$(_apt_offline_kernel_snapshot)"
 _verify_group "Python 実行系"          "python/debs"
+_verify_group "調査・作成ツール"       "analysis/debs"
 _verify_group "Docker Engine"          "docker-engine/debs"
 _verify_group "Chromium システム依存"  "chromium/deps-debs"
 _verify_group "LibreOffice"            "libreoffice/debs"

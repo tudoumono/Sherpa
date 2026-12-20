@@ -120,6 +120,11 @@ def _filled(v) -> bool:
 
 def _has_content(name: str, result: dict) -> bool:
     """原本の読み取りの結果に、本文を持つ値が 1 つでもあるか。"""
+    if name in ("xlsx_range", "pptx_slides") and isinstance(result.get("diagram"), dict):
+        shapes = result["diagram"].get("shapes")
+        if isinstance(shapes, list) and any(isinstance(s, dict) and isinstance(s.get("label"), str)
+                                            and s["label"].strip() for s in shapes):
+            return True
     for key, sub in _CONTENT_FIELDS[name]:
         rows = result.get(key)
         for row in rows if isinstance(rows, list) else []:

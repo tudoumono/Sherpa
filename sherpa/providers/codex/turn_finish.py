@@ -242,11 +242,10 @@ def _put_common_notices(st, env):
         add_notice(env, "files_discarded",
                    f"資料の作成を求められていない依頼のため、AI が作ったファイル {st._discarded_files} 件は保存していません。"
                    "ファイルが必要なときは「資料を作成」から依頼してください。")
-    if st._marp_failed or st._marp_failed_formats:
-        _fmts = "・".join(f.upper() for f in st._marp_failed_formats)
-        add_notice(env, "marp_failed", _MARP_FAILURE_NOTE
-                   if st._marp_failed and not _fmts else
-                   f"スライドの書き出しのうち {_fmts} への変換に失敗しました。できた形式と Markdown の原稿は保存しています。")
+    for note in st._marp_notices:
+        add_notice(env, "marp_failed", note)
+    if st._marp_failed:
+        add_notice(env, "marp_failed", _MARP_FAILURE_NOTE)
     if st._mcp_coverage_write_failed:
         add_notice(env, "coverage_write_failed",
                    f"調査の確認記録を {st._mcp_coverage_write_failed} 回書き込めませんでした。"
@@ -307,8 +306,11 @@ def assemble_result(self, ctx, st, decision, env):
     if _impact_list is not None:
         env["impact_list"] = _impact_list
     _guard(st, plan_ledger.finish_report, st, ctx, env)
-    result = _turn_result(ctx, st, decision, env, refs_done)
-    if getattr(self, "_extension_output", None) is not None and not _created_file_rows:
+    followup = (getattr(self, "_prompt_profile", None) == "gpt6" and not ctx.personal
+                and st.codex_home is not None and decision.get("lens") != "author")
+    result = _turn_result(ctx, st, decision, env, refs_done, followup=followup)
+    rejected = any(isinstance(n, tuple) and n[0] == "created_files_failed" for n in st._answer_notices)
+    if not _created_file_rows and (getattr(self, "_extension_output", None) is not None or rejected or st._created_files_failed):
         set_body(env, "指定されたファイルを保存できませんでした。形式・内容と処理状況を確認してください。")
         if env.get("completion") != "stopped":
             env["completion"] = "failed"
@@ -331,7 +333,7 @@ def _put_answer_refs(ctx, st, decision, env, end) -> bool:
     return True
 
 
-def _turn_result(ctx, st, decision, env, refs_done: bool = False) -> dict:
+def _turn_result(ctx, st, decision, env, refs_done: bool = False, *, followup=False) -> dict:
     """仕上げの出口: 打ち切りの内訳の合流・終わり方と共通の注記（`_decide_ending`）・調査の記録・completion を決めて `_result` を作る。
     出典をまだ作っていない本文は、出口で決めた終わり方で一覧にならなければここで作る。
     守ること: 終わり方は出口で決める。"""
@@ -341,6 +343,14 @@ def _turn_result(ctx, st, decision, env, refs_done: bool = False) -> dict:
         _put_answer_refs(ctx, st, decision, env, st._ending)
     _guard(st, _finish_record, st, env)
     _finish_partial_status(ctx, st, env)
+    if st._ending["entered"] and not st._ending["user_stopped"] and st._investigation_record_payload:
+        from ... import research_resume
+        st._investigation_record_payload.setdefault("extras", {})["resume_notes"] = _guard(st, research_resume.notes, st)
+    elif followup and st._investigation_record_payload and env.get("completion") == "complete":
+        from ... import research_followup
+        entries = _guard(st, research_followup.capture, ctx, st)
+        if entries is not None:
+            st._investigation_record_payload.setdefault("extras", {})["_read_positions"] = entries
     return {"type": "_result", "env": env, "decision": decision,
             "investigation_record": st._investigation_record_payload}
 
@@ -374,6 +384,7 @@ def _finish_partial_status(ctx, st, env):
         env["completion"] = "failed"
     elif (st._answer_notices or st._stream_error or st._turn_failed or st._codex_stopped_early
           or st._wall_clock_state["hit"] or st._created_files_failed or st._ending["entered"]
+          or st._marp_failed or st._marp_notices
           or (env.get("limits") or {}).get("ledger_incomplete")):
         env["completion"] = "partial" if st.answer else "failed"
     else:

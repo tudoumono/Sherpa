@@ -226,12 +226,17 @@ def fit_list_docs(result: dict, max_bytes: int | None) -> bool:
         return False
     if isinstance(extra, list) and extra:
         total = result.get("after_ingest_count") or len(extra)
-        kept = list(extra)
-        while kept:
-            kept.pop()
-            result.update({"after_ingest": kept, "after_ingest_truncated": True, "after_ingest_count": total})
-            if _size(result) <= max_bytes:
-                return True
+        result.update({"after_ingest_truncated": True, "after_ingest_count": total})
+        lo, hi = 0, len(extra) - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if _size({**result, "after_ingest": extra[:mid]}) <= max_bytes:
+                lo = mid
+            else:
+                hi = mid - 1
+        result["after_ingest"] = extra[:lo]
+        if lo or _size(result) <= max_bytes:
+            return True
     _fit_paths(result, max_bytes, "docs")
     return True
 

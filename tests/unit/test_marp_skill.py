@@ -46,13 +46,14 @@ def test_marp_skill_exists_with_frontmatter():
     assert any(l.startswith("description:") for l in lines[:6]), "description が無い"
 
 
-def test_marp_skill_description_declares_pptx_fallback():
-    """description に『見た目重視』『HTML/PDF/PPTX』と『PowerPoint 編集なら pptx スキル』の使い分けがある。"""
+def test_marp_skill_description_declares_pptx_limit():
+    """description に『見た目重視』『HTML/PDF/PPTX』と PowerPoint での編集制限がある。"""
     txt = (S.BASE_SKILLS_DIR / "marp" / "SKILL.md").read_text(encoding="utf-8")
     desc = next(l for l in txt.splitlines() if l.startswith("description:"))
     assert "見た目重視" in desc
     assert "PPTX" in desc and "HTML" in desc and "PDF" in desc
-    assert "pptx" in desc and "PowerPoint" in desc      # 編集したいなら pptx スキルへ
+    assert "pptx" in desc and "PowerPoint" in desc
+    assert "編集" in desc and "画像ベース" in desc
 
 
 def test_marp_skill_body_has_frontmatter_type_and_theme():

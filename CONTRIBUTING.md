@@ -9,13 +9,18 @@ Slouch をフォークして自組織向けに拡張する場合は [EXTENDING.m
 
 ## 開発環境を整える
 
+Node.js 24 と npm を先に用意します。Linux では apt と sudo、macOS では Homebrew を使います。
+
 ```bash
 git clone <このリポジトリのURL> Slouch
 cd Slouch
 make dev-setup   # venv・開発依存（requirements-dev.txt）・git フック・.env雛形を1コマンドで用意
 ```
 
-何度実行しても安全です（既にあるものはスキップします）。ストア（Postgres/Neo4j/Elasticsearch）は
+`make dev-setup` は jq・Miller・Graphviz・日本語フォントと Playwright Chromium も導入します。
+matplotlib は Python の依存に含まれます。Marp・ast-grep・Mermaid CLI は実行のたびに
+`scripts/install/node_tools.sh` が `tools/marp/package-lock.json` に従って入れ直します。
+既存の `.env` は変更しません。ストア（Postgres/Neo4j/Elasticsearch）は
 含まないので、実際に動かして確認するときは続けて次を実行します。
 
 ```bash
@@ -23,6 +28,8 @@ make up          # ストア起動（Docker Engine が必要）
 make bootstrap   # 作業ディレクトリ用意・.env反映・ストア起動待ち
 make start       # アプリ起動（Codex CLI の固定版も tools/codex/ へ自動で入る）
 ```
+
+調査・作成ツールを試すときは[必要な道具と動作確認](docs/manual/24-システム管理.md)を参照してください。
 
 Claude Code を使って開発する場合、`.claude/settings.json` は各自の環境ごとに用意します（個人の許可設定を
 書くため git 管理外。鍵・トークンは書かないでください）。雛形 `.claude/settings.example.json`（秘密を含まない・設定ファイルの読み取り拒否と機密表示を

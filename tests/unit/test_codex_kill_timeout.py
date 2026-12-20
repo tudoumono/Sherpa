@@ -345,3 +345,25 @@ def test_prompt_delivered_via_stdin_not_argv(tmp_path, monkeypatch):
     assert argv[-1] == "-", f"プロンプト位置が `-`（標準入力）でない: {argv!r}"
     assert not any(marker in str(a) for a in argv), f"質問文が argv に残っている: {argv!r}"
     assert marker in stdin_log.read_text(encoding="utf-8"), "プロンプトが標準入力で渡っていない"
+
+
+def test_cancelled_before_start_does_not_launch_local_codex(tmp_path, monkeypatch):
+    """待機中に取り消した質問は、モデルを起動せず停止結果を返す。"""
+    import subprocess
+
+    _setup(tmp_path, monkeypatch)
+    launches = []
+    popen = subprocess.Popen
+
+    def record(argv, *args, **kwargs):
+        if Path(argv[0]).name == "codex" and "exec" in argv:
+            launches.append(argv[0])
+        return popen(argv, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", record)
+    stop = threading.Event()
+    stop.set()
+    provider = A.CodexProvider(ollama_base_url="http://127.0.0.1:1", model="fake-local")
+    results = [e["env"] for e in provider.run(_ctx("cancelled-user", stop)) if e["type"] == "_result"]
+    assert [env.get("completion") for env in results] == ["stopped"]
+    assert not launches

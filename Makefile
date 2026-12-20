@@ -49,7 +49,7 @@ hooks:            ## git フック（scripts/git-hooks）を有効化＝Agent wo
 	git config core.hooksPath scripts/git-hooks
 	@echo "core.hooksPath=scripts/git-hooks（post-checkout: .claude/worktrees/agent-* の基点を main へ揃える）"
 
-dev-setup:         ## 新しい貢献者向け: venv＋開発依存＋git フック＋.env雛形を1コマンドで用意（何度実行しても安全。CONTRIBUTING.md 参照）
+dev-setup:         ## 新しい貢献者向け: venv＋開発依存＋調査・作成ツール（Linux は sudo、Mac は brew）＋git フック＋.env雛形を1コマンドで用意（何度実行しても安全。CONTRIBUTING.md 参照）
 	./scripts/dev/dev-setup.sh
 
 ifeq ($(LOGS_WORDS),)

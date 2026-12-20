@@ -89,7 +89,7 @@ usage() {
   --skip-docker-engine    Docker Engine 本体 .deb の収集をスキップする
   --skip-python-system    python3/python3-venv/python3-pip の .deb 収集をスキップする
   --skip-fonts            フォント（Noto Sans CJK JP・HackGen）の収集をスキップする
-  --skip-node             Node.js 本体・marp-cli の収集をスキップする
+  --skip-node             Node.js 本体・marp・ast-grep・Mermaid CLI の収集をスキップする
   --skip-chromium         Playwright Chromium（本体＋システム依存）の収集をスキップする
   --skip-libreoffice      LibreOffice の収集をスキップする
   --skip-ocr              OCR（画像内文字の読み取り）資材の収集をスキップする
@@ -434,7 +434,7 @@ _check_python_version_match() {  # $1=収集に使う python の major.minor
 # Tree-sitter（本体＋文法 8 種）はビルド不要のホイールだけを集める（sdist だと閉域でコンパイルが要る）。
 # 全体をホイール限定にはせず（他の依存が壊れうる）、対象のパッケージ名だけに掛ける。
 TS_PACKAGES="tree-sitter tree-sitter-java tree-sitter-c-sharp tree-sitter-c tree-sitter-javascript tree-sitter-bash tree-sitter-css tree-sitter-embedded-template"
-_ts_only_binary() { echo "${TS_PACKAGES// /,}"; }
+_ts_only_binary() { echo "${TS_PACKAGES// /,},matplotlib,contourpy,cycler,fonttools,kiwisolver,pyparsing"; }
 
 # 収集した wheels に Tree-sitter の 8 パッケージのホイールが対象タグ（収集に使った Python の cpXY・manylinux x86_64）で
 # 揃い（版は constraints.txt の固定版と一致）、sdist が混じっていないことを確かめる。
@@ -769,59 +769,12 @@ fi
 echo ""
 
 # ---------------------------------------------------------------------------
-# 8. Node.js 本体 + marp-cli（marp スキルの実行に必須・RUNTIME-SANDBOX §9）
-# ---------------------------------------------------------------------------
-echo "--- 8. Node.js + marp-cli ---"
-NODE_TARBALL="node-v${NODE_VERSION}-linux-x64.tar.xz"
-NODE_URL="https://nodejs.org/dist/v${NODE_VERSION}/${NODE_TARBALL}"
-NODE_SHASUMS_URL="https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"
-if [ "$FETCH" = 1 ] && [ "$SKIP_NODE" != 1 ]; then
-  reset_dir "$OUT/node"
-  reset_dir "$OUT/marp"
-  note "Node.js v${NODE_VERSION} を取得します: $NODE_URL"
-  if curl -fsSL "$NODE_URL" -o "$OUT/node/$NODE_TARBALL" && curl -fsSL "$NODE_SHASUMS_URL" -o "$OUT/node/SHASUMS256.txt"; then
-    if (cd "$OUT/node" && grep " $NODE_TARBALL\$" SHASUMS256.txt | sha256sum -c -); then
-      ok "Node.js: $OUT/node/${NODE_TARBALL}（sha256 検証OK）"
-    else
-      fail "Node.js tarball の sha256 検証に失敗しました（改ざん・破損の疑い）。$OUT/node/ を確認してください。"
-      exit 1
-    fi
-  else
-    fail "Node.js の取得に失敗しました。ネットワーク接続を確認してください。"
-    exit 1
-  fi
-
-  if [ -d "$ROOT/tools/marp/node_modules" ]; then
-    note "既存の tools/marp/node_modules を tar 化します..."
-  elif command -v npm >/dev/null 2>&1; then
-    note "npm --prefix tools/marp ci で固定の版を入れます（ネットワーク要）..."
-    npm --prefix "$ROOT/tools/marp" ci
-  else
-    fail "tools/marp/node_modules が無く、npm も見つかりません。marp-cli を導入できません。"
-    exit 1
-  fi
-  tar -C "$ROOT/tools/marp" -czf "$OUT/marp/tools-marp-node_modules.tar.gz" node_modules
-  ok "marp-cli: $OUT/marp/tools-marp-node_modules.tar.gz"
-elif [ "$SKIP_NODE" = 1 ]; then
-  warn "--skip-node が指定されたため、Node.js/marp-cli の収集をスキップしました。"
-else
-  note "[計画] curl -fsSL $NODE_URL -o $OUT/node/${NODE_TARBALL}（+ SHASUMS256.txt で sha256 検証）"
-  note "[計画] tools/marp/node_modules が無ければ npm --prefix tools/marp ci（package-lock.json の固定の版）"
-  note "  → tar czf $OUT/marp/tools-marp-node_modules.tar.gz"
-  note "→ 実行するには --fetch を指定してください（--skip-node で除外可）。"
-fi
-echo ""
+# shellcheck source=scripts/offline/collect_analysis_tools.sh
+. "$ROOT/scripts/offline/collect_analysis_tools.sh"
 
 # ---------------------------------------------------------------------------
-# 9. Playwright Chromium（本体＋システム共有ライブラリ .deb・marp の PDF/PPTX レンダに必須）
-#    sherpa/agents.py _detect_chrome_path が chromium-*/chrome-linux64/chrome を自動検出する。
-# ---------------------------------------------------------------------------
+# 9. Marp と Mermaid が共用する Playwright Chromium。依存は Ubuntu 24.04 x64 用。
 echo "--- 9. Playwright Chromium ---"
-# H2: Chromium のシステム依存パッケージ（playwright nativeDeps の "ubuntu24.04-x64".chromium と同一・全21個）。
-# `install-deps --dry-run` は「収集マシンで欠けている差分」しか報告しない（依存が揃った開発機では常に空）
-# ため、素の閉域ホスト向けの完全リストは動的には得られない＝この静的リストが正。
-# APT_BASE_IMAGE を変えた場合は playwright の同リスト（該当 OS キー）に合わせて更新すること。
-# 依存クロージャ自体はコンテナ内 apt が解決するので、ここはトップレベル名だけでよい。
 CHROMIUM_DEPS="libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2"
 if [ "$FETCH" = 1 ] && [ "$SKIP_CHROMIUM" != 1 ]; then
   reset_dir "$OUT/chromium"
@@ -830,7 +783,7 @@ if [ "$FETCH" = 1 ] && [ "$SKIP_CHROMIUM" != 1 ]; then
   PW_VENV="$(mktemp -d "${TMPDIR:-/tmp}/sherpa.XXXXXX")"
   note "一時 venv に playwright を導入します: $PW_VENV"
   "$PY" -m venv "$PW_VENV"
-  "$PW_VENV/bin/python" -m pip install --quiet --upgrade pip playwright
+  "$PW_VENV/bin/python" -m pip install --quiet -c "$ROOT/constraints.txt" playwright
 
   note "playwright install chromium を実行します（数百MB・時間がかかります）..."
   if ! "$PW_VENV/bin/python" -m playwright install chromium; then
@@ -1017,7 +970,7 @@ if [ "$FETCH" = 1 ] && [ "$SKIP_CODEX" != 1 ]; then
 elif [ "$SKIP_CODEX" = 1 ]; then
   warn "--skip-codex が指定されたため、Codex CLI の収集をスキップしました（閉域で Codex 構成は使えません）。"
 else
-  note "[計画] 固定版 Codex CLI（${CODEX_PIN_VERSION}・${CODEX_PIN_KIT_PLATFORM}）を GitHub リリースから取得し sha256 検証（package 一式・約100〜150MB）"
+  note "[計画] 固定版 Codex CLI（${CODEX_PIN_VERSION}・${CODEX_PIN_KIT_PLATFORM}）を GitHub リリースから取得し sha256 検証（package 一式・Linux 版は約190MB）"
   note "  → $OUT/codex/"
   note "→ 実行するには --fetch を指定してください（--skip-codex で除外可）。"
 fi

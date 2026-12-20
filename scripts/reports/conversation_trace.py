@@ -34,6 +34,8 @@ if str(_ROOT) not in sys.path:
 
 from scripts.reports import trace_eval_fields as _ev  # noqa: E402
 from scripts.reports import trace_public_names as _pub  # noqa: E402
+from scripts.reports import trace_commands as _commands
+from scripts.reports import trace_skills as _skills
 from sherpa import answer_shape as _as  # noqa: E402
 from sherpa import investigation_ledger as _il  # noqa: E402
 from sherpa import investigation_record_render as _irr  # noqa: E402
@@ -199,7 +201,6 @@ _LEDGER_TOOLS = frozenset({"ledger_manifest_set", "ledger_item_put", "ledger_sta
 _EXEC_TOOLS = frozenset({"exec", "exec_command", "shell", "local_shell"})
 _GREP_PROGRAMS = frozenset({"rg", "grep", "egrep", "fgrep"})
 _PROG_RE = re.compile(r"^[A-Za-z0-9_.+-]{1,32}$")
-_EXEC_CMD_RE = re.compile(r'"cmd"\s*:\s*("(?:[^"\\]|\\.)*")')
 _SELFCHECK_SPLIT = re.compile(r"[\s/\\、。，,（）()\[\]{}:=;\"'<>|「」『』・→←]+")
 _PIECE_SPLIT = re.compile(r"[\s/\\]+")
 _MIN_NEEDLE = 3
@@ -447,7 +448,7 @@ def _fixed_text() -> str:
     """このスクリプトと台帳の表示が使う固定の文言（自己検査の照合から外す）。"""
     parts: list[str] = []
     try:
-        for src in (__file__, _ev.__file__, _pub.__file__):
+        for src in (__file__, _ev.__file__, _pub.__file__, _skills.__file__, _commands.__file__):
             for node in ast.walk(ast.parse(Path(src).read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str):
                     parts.append(node.value)
@@ -624,6 +625,7 @@ class Call:
     exit_code: int | None = None
     output_lines: int | None = None
     stage: str = ""
+    is_mcp: bool = False
 
 
 def _norm_tool(name: str) -> str:
@@ -631,67 +633,6 @@ def _norm_tool(name: str) -> str:
         if name.startswith(pre):
             return name[len(pre):]
     return name
-
-
-def _exec_command(payload: dict) -> str | None:
-    raw = payload.get("input")
-    if isinstance(raw, str):
-        m = _EXEC_CMD_RE.search(raw)
-        if m:
-            try:
-                return json.loads(m.group(1))
-            except ValueError:
-                return None
-        return None
-    args = payload.get("arguments")
-    if isinstance(args, str):
-        try:
-            args = json.loads(args)
-        except ValueError:
-            return None
-    if isinstance(args, dict):
-        cmd = args.get("cmd") or args.get("command")
-        if isinstance(cmd, list):
-            return " ".join(str(c) for c in cmd)
-        if isinstance(cmd, str):
-            return cmd
-    return None
-
-
-def _output_blocks(output) -> list[str]:
-    if isinstance(output, str):
-        return [output]
-    if isinstance(output, list):
-        return [b.get("text") for b in output if isinstance(b, dict) and isinstance(b.get("text"), str)]
-    return []
-
-
-def _exec_result(output) -> tuple[int | None, int | None, int]:
-    """シェルの出力から (終了コード, 出力の行数, 大きさ) を読む（本文はここでだけ読む）。"""
-    blocks = _output_blocks(output)
-    size = sum(len(b.encode("utf-8", errors="replace")) for b in blocks)
-    exit_code, body = None, None
-    for b in blocks:
-        s = b.strip()
-        if s.startswith("{"):
-            try:
-                parsed = json.loads(s)
-            except ValueError:
-                parsed = None
-            if isinstance(parsed, dict):
-                ec = parsed.get("exit_code")
-                if isinstance(ec, int) and not isinstance(ec, bool):
-                    exit_code = ec
-                if isinstance(parsed.get("output"), str):
-                    body = parsed["output"]
-        if exit_code is None:
-            m = re.search(r"(?im)^\s*exit code:\s*(-?\d+)\s*$", b)
-            if m:
-                exit_code = int(m.group(1))
-                tail = b.split("Output:", 1)
-                body = tail[1] if len(tail) == 2 else None
-    lines = len([ln for ln in body.splitlines() if ln.strip()]) if isinstance(body, str) else None
-    return exit_code, lines, size
 
 
 def collect_calls(threads: list[Thread], start: float, end: float) -> list[Call]:
@@ -710,8 +651,9 @@ def collect_calls(threads: list[Thread], start: float, end: float) -> list[Call]
                     name = _norm_tool(payload["name"])
                     call = by_id.get(cid) or Call(ts=ep, thread=th, call_id=cid, name=name)  # 完了記録が先でも 1 件
                     call.ts = ep  # 呼び出し記録の時刻を、完了から逆算した時刻より優先する
+                    call.is_mcp |= str(payload.get("namespace")).startswith("mcp__") or payload["name"].startswith("mcp__")
                     if name in _EXEC_TOOLS:
-                        call.command = _exec_command(payload)
+                        call.command = _commands._exec_command(payload)
                     else:
                         args = payload.get("arguments")
                         if isinstance(args, str):
@@ -726,11 +668,11 @@ def collect_calls(threads: list[Thread], start: float, end: float) -> list[Call]
                     call = by_id[cid]
                     call.end_ts = call.end_ts or ep
                     if call.name in _EXEC_TOOLS:
-                        call.exit_code, call.output_lines, call.result_bytes = _exec_result(payload.get("output"))
+                        call.exit_code, call.output_lines, call.result_bytes = _commands._exec_result(payload.get("output"))
                         call.is_error = call.exit_code not in (None, 0)
                     elif call.result_text is None:
                         call.result_bytes = sum(len(b.encode("utf-8", errors="replace"))
-                                                for b in _output_blocks(payload.get("output")))
+                                                for b in _commands._output_blocks(payload.get("output")))
                 elif ptype == "tool_search_call":
                     a = payload.get("arguments")
                     call = Call(ts=ep, thread=th, call_id=cid, name="tool_search",
@@ -768,6 +710,7 @@ def collect_calls(threads: list[Thread], start: float, end: float) -> list[Call]
                     call.name = _norm_tool(inv["tool"])
                 if isinstance(inv.get("arguments"), dict):
                     call.args = inv["arguments"]
+                call.is_mcp = True
                 call.duration_ms = ms
                 call.end_ts = ep
                 result = payload.get("result") if isinstance(payload.get("result"), dict) else {}
@@ -1195,9 +1138,39 @@ def _eval_facts(turn: dict, data: dict, threads: list[Thread], masker: Masker) -
     answer = a.get("answer") if isinstance(a.get("answer"), dict) else {}
     _, _, w_start, w_end = _ev.turn_window(u, a, audit, answer, _epoch)
     held = [t for t in threads if any(w_start <= ep <= w_end for ep, _ in t.events)]
-    return _ev.turn_facts(asked_at=_iso(_epoch(u.get("created_at"))) if u else None, answer=answer,
-                          calls=collect_calls(held, w_start, w_end) if held else [], threads=held, window=(w_start, w_end),
-                          masker=masker, parsed=_parsed_result, record=(data.get("investigations") or {}).get(a["id"]))
+    calls = collect_calls(held, w_start, w_end) if held else []
+    facts = _ev.turn_facts(asked_at=_iso(_epoch(u.get("created_at"))) if u else None, answer=answer,
+                           calls=calls, threads=held, window=(w_start, w_end),
+                           masker=masker, parsed=_parsed_result, record=(data.get("investigations") or {}).get(a["id"]))
+    facts.update(_skills.facts(held, calls, w_start, w_end))
+    return facts
+
+
+def _append_call_lines(lines, calls, masker, answer, a, gaps):
+    lines.append("[道具の呼び出し]（時刻順）")
+    if calls:
+        for c in calls:
+            trunc = truncation(c)
+            lines.append(f"  {_hms(c.ts)}  [{c.stage}]  {masker.word(c.name, 'tool')}  {_args_summary(c, masker)}"
+                         f"  所要 {_dur(c.duration_ms)}  {_result_summary(c, masker)}  件数 {hit_count(c)}"
+                         + (f"  打ち切り: {trunc}" if trunc else ""))
+        lim = answer.get("limits") if isinstance(answer.get("limits"), dict) else {}
+        if lim:
+            lines.append("  打ち切り（ターン合計）: " + _kv_known(lim, "limits", masker, nonzero=True))
+    else:
+        trace = a.get("trace") if a and isinstance(a.get("trace"), list) else []
+        tool_nodes = [n for n in trace if isinstance(n, dict) and n.get("kind") == "tool"]
+        if tool_nodes:
+            lines.append("  （時刻・所要・件数は記録なし。思考の流れの並びだけ）")
+            for n in tool_nodes:
+                lines.append(f"  -  {masker.label(n.get('label'))}  {masker.text(n.get('detail'))}"
+                             f"  {masker.word(n.get('status'), 'node_status')}")
+            if any(isinstance(n, dict) and n.get("label") == "（省略）" for n in trace):
+                gaps.append("思考の流れは古い方から省略されている（全部は残っていない）")
+        else:
+            lines.append("  記録なし")
+        if a is not None:
+            gaps.append("道具ごとの時刻・引数・ヒット件数・打ち切り位置は記録なし（セッション記録が無い経路・または消えた）")
 
 
 def render_turn(no: int, turn: dict, data: dict, threads: list[Thread], masker: Masker) -> list[str]:
@@ -1320,35 +1293,13 @@ def render_turn(no: int, turn: dict, data: dict, threads: list[Thread], masker: 
         else:
             lines.append("  記録なし")
 
-    lines.append("[道具の呼び出し]（時刻順）")
-    if calls:
-        for c in calls:
-            trunc = truncation(c)
-            lines.append(f"  {_hms(c.ts)}  [{c.stage}]  {masker.word(c.name, 'tool')}  {_args_summary(c, masker)}"
-                         f"  所要 {_dur(c.duration_ms)}  {_result_summary(c, masker)}  件数 {hit_count(c)}"
-                         + (f"  打ち切り: {trunc}" if trunc else ""))
-        lim = answer.get("limits") if isinstance(answer.get("limits"), dict) else {}
-        if lim:
-            lines.append("  打ち切り（ターン合計）: " + _kv_known(lim, "limits", masker, nonzero=True))
-    else:
-        trace = a.get("trace") if a and isinstance(a.get("trace"), list) else []
-        tool_nodes = [n for n in trace if isinstance(n, dict) and n.get("kind") == "tool"]
-        if tool_nodes:
-            lines.append("  （時刻・所要・件数は記録なし。思考の流れの並びだけ）")
-            for n in tool_nodes:
-                lines.append(f"  -  {masker.label(n.get('label'))}  {masker.text(n.get('detail'))}"
-                             f"  {masker.word(n.get('status'), 'node_status')}")
-            if any(isinstance(n, dict) and n.get("label") == "（省略）" for n in trace):
-                gaps.append("思考の流れは古い方から省略されている（全部は残っていない）")
-        else:
-            lines.append("  記録なし")
-        if a is not None:
-            gaps.append("道具ごとの時刻・引数・ヒット件数・打ち切り位置は記録なし（セッション記録が無い経路・または消えた）")
+    _append_call_lines(lines, calls, masker, answer, a, gaps)
 
     lines.extend(_token_section(rounds, stages, answer, data.get("turn_metrics", {}).get((a or {}).get("id")),
                                 usage_rows, act, gaps, masker, tok_bad))
+    facts = _eval_facts(turn, data, threads, masker)
     lines.extend(_tool_totals_section(act, stages, calls, masker, tok_bad)
-                 + _ev.fact_lines(_eval_facts(turn, data, threads, masker), dur, _dur))
+                 + _ev.fact_lines(facts, dur, _dur) + _skills.lines(facts))
     if tok_bad:
         gaps.append(f"数値でないトークンの値（DB・活動記録）を {len(tok_bad)} 件読み飛ばした（合計に入っていない）")
     lines.extend(_route_section(data.get("investigations", {}).get((a or {}).get("id")), masker, gaps))

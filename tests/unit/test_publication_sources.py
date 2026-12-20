@@ -52,6 +52,55 @@ def test_changed_original_keeps_direct_reads_only(original, change):
     assert sources.available(WORLD)
 
 
+@pytest.mark.parametrize("name,args,field", [
+    ("graph_resolve", {"name": "Sample"}, "candidates"),
+    ("graph_impact", {"canonical_id": "sample"}, "impact"),
+    ("graph_neighbors", {"name": "Sample"}, "neighbors"),
+    ("graph_neighbors", {"name": "Sample", "offset": 2}, "neighbors"),
+])
+@pytest.mark.parametrize("root_change", [False, True, "scoped"])
+def test_unverifiable_graph_is_not_a_complete_empty_result(original, monkeypatch, name, args, field, root_change):
+    import json
+    from unittest.mock import MagicMock
+
+    from neo4j import GraphDatabase
+    from sherpa import mcp_server
+    from sherpa.publication import state
+
+    path, record = original
+    if root_change:
+        if root_change == "scoped":
+            path = path.parent / "system" / "変更一覧.md"
+            path.parent.mkdir()
+            args = {**args, "path_prefix": "system/sub"}
+        else:
+            path = path.with_name("変更一覧.md")
+        path.write_text("before")
+    record["sig"], files, _ = manifest.scan(WORLD)
+    path.write_text("replacement")
+    connection = MagicMock()
+    connection.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = {"files": files}
+    monkeypatch.setattr(state, "_connect", connection)
+    driver = MagicMock()
+    session = driver.return_value.session.return_value.__enter__.return_value
+    session.run.return_value.data.return_value = []
+    monkeypatch.setattr(GraphDatabase, "driver", driver)
+    monkeypatch.setenv("SHERPA_MCP_WORLD", WORLD)
+    monkeypatch.setenv("SHERPA_MCP_SCOPE_ALL", "1")
+    with sources.checking(WORLD):
+        if root_change == "scoped":
+            assert sources.excluded(WORLD) == {"system/変更一覧.md"}
+        else:
+            assert sources.excluded(WORLD) == ({path.name} if root_change else None)
+        response = mcp_server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                      "params": {"name": name, "arguments": args}})
+    body = json.loads(response["result"]["content"][0]["text"])
+    assert body.get("error_code") == "graph_unavailable", body
+    assert body[field] == [] and body.get("count") is None
+    assert body["coverage"]["complete"] is False
+    assert {"kind": "graph_unavailable"} in body["coverage"]["limits"]
+
+
 def test_same_answer_shares_the_observation_but_next_answer_rescans(original, monkeypatch):
     path, _ = original
     calls = []

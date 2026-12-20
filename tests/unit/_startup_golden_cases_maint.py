@@ -33,6 +33,11 @@ def _user(uid: str, status: str = "active") -> dict:
     return {"uid": uid, "email": None, "display_name": uid, "role": "user", "status": status, "must_change_password": False}
 
 
+_SESSION_DB = [
+    ["SELECT pg_advisory_xact_lock", []],
+    ["FROM conversations WHERE id=", [{"user_id": "u-alpha", "resumable": False}]],
+    ["FROM chat_turn_runs", []],
+]
 _OLD = NOW - 40 * DAY
 _NEW = NOW - 1 * DAY
 _ANN = {"id": 7, "author_uid": "admin", "title": "fake notice", "body": "b", "category": "maintenance", "pinned": False,
@@ -96,31 +101,31 @@ CASES: dict[str, dict] = {
                                  "calls": [_fn("_sweep_expired_codex_sessions")]},
     "codex_sessions_no_users_dir": {"db": [settings({})], "calls": [_fn("_sweep_expired_codex_sessions")]},
     "codex_sessions_mixed": {
-        "dirs": ["users/u-alpha/workspace/.codex-sessions/c-old", "users/u-alpha/workspace/.codex-sessions/c-new",
-                 "users/u-alpha/workspace/.codex-sessions/c-edge", "users/u-alpha/workspace/.codex-sessions/c-old/rollouts",
+        "dirs": ["users/u-alpha/workspace/.codex-sessions/1", "users/u-alpha/workspace/.codex-sessions/4",
+                 "users/u-alpha/workspace/.codex-sessions/3", "users/u-alpha/workspace/.codex-sessions/1/rollouts",
                  "users/u-beta/workspace", "outside/sessions/c-x", "users/u-gamma/workspace", "users/u-delta"],
-        "files": {"users/u-alpha/workspace/.codex-sessions/c-old/rollouts/r.jsonl": "r",
+        "files": {"users/u-alpha/workspace/.codex-sessions/1/rollouts/r.jsonl": "r",
                   "users/u-alpha/workspace/.codex-sessions/stray.txt": "s", "users/plain-file": "p"},
         "symlinks": {"users/u-alpha/workspace/.codex-sessions/c-link": "$BASE/outside/sessions/c-x",
                      "users/u-beta/workspace/.codex-sessions": "$BASE/outside/sessions",
                      "users/u-link": "$BASE/outside", "users/u-delta/workspace": "$BASE/outside/delta-ws"},
-        "mtimes": {"users/u-alpha/workspace/.codex-sessions/c-old": _OLD,
-                   "users/u-alpha/workspace/.codex-sessions/c-new": _NEW,
-                   "users/u-alpha/workspace/.codex-sessions/c-edge": NOW - 30 * DAY},
-        "db": [settings({})], "calls": [_fn("_sweep_expired_codex_sessions")]},
+        "mtimes": {"users/u-alpha/workspace/.codex-sessions/1": _OLD,
+                   "users/u-alpha/workspace/.codex-sessions/4": _NEW,
+                   "users/u-alpha/workspace/.codex-sessions/3": NOW - 30 * DAY},
+        "db": [settings({}), *_SESSION_DB], "calls": [_fn("_sweep_expired_codex_sessions")]},
     "codex_sessions_custom_days": {
-        "dirs": ["users/u-alpha/workspace/.codex-sessions/c-mid"],
-        "mtimes": {"users/u-alpha/workspace/.codex-sessions/c-mid": NOW - 3 * DAY},
-        "db": [settings({"codex_session_retention_days": 2})], "calls": [_fn("_sweep_expired_codex_sessions")]},
+        "dirs": ["users/u-alpha/workspace/.codex-sessions/2"],
+        "mtimes": {"users/u-alpha/workspace/.codex-sessions/2": NOW - 3 * DAY},
+        "db": [settings({"codex_session_retention_days": 2}), *_SESSION_DB], "calls": [_fn("_sweep_expired_codex_sessions")]},
     "codex_sessions_escape": {
         "dirs": ["outside/real/.codex-sessions/c-x", "users/u-esc"],
         "symlinks": {"users/u-esc/workspace": "$BASE/outside/real"},
         "db": [settings({})], "calls": [_fn("_sweep_expired_codex_sessions")]},
     "codex_sessions_remove_fails": {
-        "dirs": ["users/u-alpha/workspace/.codex-sessions/c-old/inner"],
-        "mtimes": {"users/u-alpha/workspace/.codex-sessions/c-old": _OLD},
+        "dirs": ["users/u-alpha/workspace/.codex-sessions/1/inner"],
+        "mtimes": {"users/u-alpha/workspace/.codex-sessions/1": _OLD},
         "chmod": {"users/u-alpha/workspace/.codex-sessions": 0o555},
-        "db": [settings({"codex_session_retention_days": "bad"})], "calls": [_fn("_sweep_expired_codex_sessions")]},
+        "db": [settings({"codex_session_retention_days": "bad"}), *_SESSION_DB], "calls": [_fn("_sweep_expired_codex_sessions")]},
     # ── お知らせ
     "announcements_db_down": {"db": "down", "calls": [_fn("_sweep_expired_announcements")]},
     "announcements_none": {"calls": [_fn("_sweep_expired_announcements")]},

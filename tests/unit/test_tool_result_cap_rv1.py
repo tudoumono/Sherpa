@@ -188,3 +188,14 @@ def test_fit_to_bytes_handles_the_flow_and_related_documents_parts():
     docs["transfer"] = {**flow["transfer"], "part": "related_documents"}
     fitted, _ = graph_tools.fit_to_bytes(docs, 2000)
     assert graph_tools.json_bytes(fitted) <= 2000 and fitted["transfer"]["next_offset"] == len(fitted["related_documents"])
+
+
+def test_list_docs_preserves_largest_fitting_prefix_and_original_count():
+    extra = _after(50)
+    base = {"count": 0, "offset": 0, "docs": [], "truncated": False, "next_offset": None,
+            "after_ingest_count": 72, "after_ingest_truncated": True}
+    for n in (0, 1, 7, 49):
+        target = dict(base, after_ingest=extra[:n])
+        result = dict(base, after_ingest=extra)
+        assert listing.fit_list_docs(result, _bytes(target))
+        assert result == target

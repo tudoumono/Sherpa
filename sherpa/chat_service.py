@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 import time
 
-from . import agent_constructs, answer_shape, chat_finalize, chat_trace_cap, scope_sel, store
+from . import agent_constructs, answer_shape, chat_finalize, chat_trace_cap, research_resume, scope_sel, store
 from .agents import AGENT_PROVIDERS
 from .providers.base import NO_SCOPE_MESSAGE  # noqa: F401  範囲も個人ワークスペースも無いときの案内（受付も使う）
 from .chat_history import HistoryUnavailable, _HISTORY_CHAR_BUDGET, _HISTORY_MSG_CHARS, _HISTORY_TURNS, _HistoryList, _clip_history_msg, _history_pairs  # noqa: F401
@@ -171,7 +171,7 @@ def _save_clarify_message(conversation_id, user_id, settings, message, trace_nod
 
 
 def _persist_result(ev, *, ctx, message, conversation_id, user_id, settings, world, scope_meta, user_msg,
-                    personal, personal_hits, explicit_lens, trace_nodes, recovered_result, t0, sent_to=None):
+                    personal, personal_hits, explicit_lens, trace_nodes, recovered_result, t0, sent_to=None, provider=None):
     """provider の `_result` を整えて assistant メッセージとして保存し、監査まで残す。戻り値は (保存した行, 保存後にライブ配信するサイドカー node か None)。"""
     if recovered_result is not None and "codex_result" in ev["env"]:
         recovered_result.update(
@@ -208,6 +208,11 @@ def _persist_result(ev, *, ctx, message, conversation_id, user_id, settings, wor
     if settings.get("method"):
         env["method"] = settings["method"]
     investigation_record = ev.get("investigation_record")
+    research_resume.remember(investigation_record, user_id, conversation_id, sent_to, scope_meta,
+                             used_personal or terminal == "stopped", provider)
+    from . import research_followup
+    research_followup.remember(investigation_record, user_id, conversation_id, sent_to, scope_meta,
+                               provider, not used_personal and terminal != "stopped" and not personal)
     if env.get("method") and not investigation_record:
         investigation_record = {"extras": {"ledger": "none"}}
         env.setdefault("investigation", {})
@@ -273,6 +278,18 @@ def _question_event(ev, message, target):
     return {**ev, "original_message": message}
 
 
+def _turn_scope(turn, message, world, scope_paths, layer, lens_source, lens_block, depth_profile, tools,
+                tools_explicit, reasoning):
+    """再開判定と調査に同じ範囲・設定を使う。"""
+    if turn["stop_headline"] is not None:
+        return None
+    scope = _prepare._resolve_scope(message, world, scope_paths, layer, lens_source, lens_block,
+                                    turn["settings"]["codex_web_search"], depth_profile, tools, tools_explicit)
+    if reasoning is not None:
+        scope["reasoning"] = reasoning
+    return scope
+
+
 def stream_message(session, message, world="v1",
                    conversation_id=None, user_id="admin", scope_paths=None, layer=None, lens=None,
                    personal=False, users_dir="data/users", stop_event=None,
@@ -300,6 +317,10 @@ def stream_message(session, message, world="v1",
     turn = _open_turn(conversation_id, user_id=user_id, settings=settings, sys_settings=sys_settings,
                       provider=provider, web_search=web_search, tools_availability=tools_availability,
                       personal=personal, personal_only=personal_only)
+    scope_meta = _turn_scope(turn, message, world, scope_paths, layer, lens_source, lens_block, depth_profile,
+                             tools, tools_explicit, reasoning)
+    research_resume.prepare(turn, message, user_id, conversation_id, scope_meta, personal, stop_event, explicit_lens)
+    explicit_lens = turn.get("resume_lens", explicit_lens)
     if turn["stop_headline"] is not None:
         yield from fail_before_run(conversation_id=conversation_id, user_id=user_id, headline=turn["stop_headline"],
                                    settings=turn["settings"] or store.get_settings(user_id), message=message,
@@ -319,12 +340,7 @@ def stream_message(session, message, world="v1",
     # フロントの階層描画は trace_version=2 のターンにだけ適用する。`env["trace_version"]` は `_result` 到達時にしか分からないため先頭で 1 回マーカーを流す。
     # 出来事の列（`store.chat_events`）は先頭イベントを位置だけで保護するため、このマーカーは件数/バイト上限で間引かれない。会話作成・質問保存の後に出す（この境界を変えない）。
     yield {"type": "trace_meta", "trace_version": 2}
-    web_search = settings["codex_web_search"]
     known = [] if personal_only else _prepare._known_terms(session, world)
-    scope_meta = _prepare._resolve_scope(message, world, scope_paths, layer, lens_source, lens_block, web_search,
-                                depth_profile, tools, tools_explicit)
-    if reasoning is not None:
-        scope_meta["reasoning"] = reasoning
     _provider = turn["provider"]
     ctx, personal_hits = _prepare._build_turn_ctx(
         message, world, user_id=user_id, personal_only=personal_only, personal=personal, users_dir=users_dir,
@@ -351,7 +367,8 @@ def stream_message(session, message, world="v1",
                 ev, ctx=ctx, message=message, conversation_id=conversation_id, user_id=user_id,
                 settings=settings, world=world, scope_meta=scope_meta, user_msg=_user_msg,
                 personal=personal, personal_hits=personal_hits, explicit_lens=explicit_lens,
-                trace_nodes=trace_nodes, recovered_result=recovered_result, t0=_t0, sent_to=turn["target"])
+                trace_nodes=trace_nodes, recovered_result=recovered_result, t0=_t0, sent_to=turn["target"],
+                provider=_provider)
             # 永続化（`store.add_message`）が成功した後にだけライブ配信する（保存が確定してから画面に見せる）。
             if committed_node is not None:
                 yield committed_node

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ... import path_rules
 from ..base import _log
-from . import fixed_input
+from . import fixed_input, tool_env
 from .mcp_http_turn import http_server_lines
 from .mcp import NETWORK_PASSTHROUGH_ENV, SHELL_ENV_POLICY_LINES, _toml_str
 from .process import _masked_run_dir_path
@@ -341,7 +341,10 @@ def _playwright_dirs() -> list[Path]:
     if pw_env:
         return [Path(os.path.expanduser(pw_env))]
     home = Path(os.environ.get("HOME") or os.path.expanduser("~"))
-    return [_app_playwright_dir(), home / ".cache" / "ms-playwright"]
+    dirs = [_app_playwright_dir(), home / ".cache" / "ms-playwright"]
+    if sys.platform == "darwin":
+        dirs.append(home / "Library/Caches/ms-playwright")
+    return dirs
 
 
 def _detect_chrome_path() -> str | None:
@@ -364,6 +367,7 @@ def _detect_chrome_path() -> str | None:
             cands = list(pw_home.glob("chromium-*/chrome-linux64/chrome"))
             cands += pw_home.glob("chromium-*/chrome-linux/chrome")   # Linux arm64 の Playwright の置き方
             cands += pw_home.glob("chromium-*/chrome-mac*/Chromium.app/Contents/MacOS/Chromium")
+            cands += pw_home.glob("chromium-*/chrome-mac*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing")
             latest = max((c for c in cands if c.is_file() and os.access(str(c), os.X_OK)), key=_ver, default=None)
         except OSError:
             continue
@@ -610,6 +614,11 @@ def _endpoint_lines(web_search_enabled: bool, ollama_base_url: str | None,
     return lines
 
 
+def tool_environment(*, allow_venv: bool = True) -> tool_env.ToolEnv:
+    return tool_env.ToolEnv(_venv_root(), _detect_chrome_path(), allow_venv=allow_venv,
+                            enabled=_codex_sandbox_enabled() and tool_env.managed_codex() is not None)
+
+
 def _filesystem_lines(kb_roots: list, world: str, rules, direct_read_roots: list | None,
                       sensitive_deny: list | None, deny_roots: list | None) -> list[str]:
     """`[permissions.sherpa-authoring]` の行（読む root・deny・作業領域の書込・ネットワーク遮断）を返す。"""
@@ -696,7 +705,8 @@ def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
                                   direct_read_roots: list | None = None,
                                   sensitive_deny: list | None = None,
                                   deny_roots: list | None = None,
-                                  rules=None, link_auth: bool = True, mcp_http=None) -> None:
+                                  rules=None, link_auth: bool = True, mcp_http=None,
+                                  tool_tmp: Path | None = None) -> None:
     """per-request CODEX_HOME に permission profile（＋任意で MCP 設定）を書く。creds は config ファイル内に閉じる（コマンドライン `-c` に出さない）。auth.json は実 home から symlink。
     `reason`・`scope_paths`・`ask_disabled`: 使わない（推論の強さは `-c` で渡し、範囲・質問の無効化は窓口の鍵の文脈が持つ）。
     `direct_read_roots`: 渡されたとき `kb_roots` の代わりにそれを read する。明示的な空リスト `[]` は「直読は許可しない（MCP のみ）」で、`None`（従来どおり `kb_roots`）と区別する。
@@ -709,7 +719,18 @@ def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
     # ① CODEX_HOME の作成と認証の symlink ② 接続先・web 検索・provider の行 ③ ファイルの権限の行 ④ 道具のサーバーの行 ⑤ 固定の入力を減らす設定を足して config.toml を書く
     _prepare_codex_home(codex_home, ollama_base_url, link_auth)
     lines = _endpoint_lines(web_search_enabled, ollama_base_url, system_settings)
-    lines += _filesystem_lines(kb_roots, world, rules, direct_read_roots, sensitive_deny, deny_roots)
+    fs = _filesystem_lines(kb_roots, world, rules, direct_read_roots, sensitive_deny, deny_roots)
+    if tool_tmp is not None:
+        tools = tool_environment(allow_venv=direct_read_roots != [])
+        tools.write(tool_tmp)
+        lines += ["", "[shell_environment_policy.set]"]
+        lines += [f"{key} = {_toml_str(value)}" for key, value in tools.variables(tool_tmp, _codex_bundled_rg_dir()).items()]
+        insert = fs.index('":minimal" = "read"') + 1
+        for path in dict.fromkeys(tools.read_roots()):
+            key = _toml_str(str(path))
+            if not any(line.startswith(key + " = ") for line in fs):
+                fs.insert(insert, f'{key} = "read"')
+    lines += fs
     if mcp:
         lines += _mcp_server_lines(mcp_http)
     _write_config_toml(codex_home, fixed_input.apply_config(lines))

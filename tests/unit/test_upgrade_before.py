@@ -86,6 +86,17 @@ def test_ps_lines_are_parsed_with_owner(monkeypatch):
     assert facts.app_processes() == [(10, 1001)]
 
 
+@pytest.mark.parametrize("accessory", ["codex-resources/zsh/bin/zsh", "bin/codex-exec-server"])
+def test_cli_visible_with_bundled_codex(tmp_path, accessory):
+    root = tmp_path / "tools" / "codex"
+    for rel in ("bin/codex", "bin/codex-code-mode-host", "codex-path/rg", "codex-resources/bwrap", accessory):
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        path.chmod(0o755)
+    assert facts.cli_visible(tmp_path, []) is True
+
+
 def test_other_service_user_needs_service_home(monkeypatch, tmp_path):
     monkeypatch.setattr(facts, "app_processes", lambda asgi=None: [(10, os.getuid() + 1)])
     monkeypatch.setattr(facts, "active_units", lambda: 0)

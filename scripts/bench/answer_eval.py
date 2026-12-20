@@ -181,12 +181,12 @@ def construct_settings(construct: str, model: str, ollama_url: str | None, curre
 
 def codex_bin_dir(arg: str | None, root: Path = ROOT) -> tuple[Path | None, str | None]:
     """子の PATH の先頭に置く固定版の Codex の置き場（既定 `<root>/tools/codex/bin`）と、使えない理由。
-    `path` は PATH の codex をそのまま使う（置き場なし）。一式（本体・rg・zsh・Linux は bwrap）がそろわなければ止める。"""
+    `path` は PATH の codex をそのまま使う（置き場なし）。一式（本体・code-mode-host・exec-server・rg・Linux は bwrap）がそろわなければ止める。"""
     if arg == "path":
         return None, None
     d = Path(os.path.realpath(arg)) if arg else root / "tools" / "codex" / "bin"
     pkg = d.parent
-    need = [d / "codex", d / "codex-code-mode-host", pkg / "codex-path" / "rg", pkg / "codex-resources" / "zsh" / "bin" / "zsh"]
+    need = [d / "codex", d / "codex-code-mode-host", pkg / "codex-path" / "rg", d / "codex-exec-server"]
     if sys.platform.startswith("linux"):
         need.append(pkg / "codex-resources" / "bwrap")
     missing = [p.relative_to(pkg).as_posix() for p in need if not os.access(p, os.X_OK)]

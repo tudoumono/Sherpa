@@ -325,6 +325,7 @@ def test_ops_model_and_route_evidence(page, web_base_url):
     article = page.locator(".adm-message")
     for item in ("example/main.py", "2位", "2〜6行", "省略"):
         expect(article).to_contain_text(item)
+    article.locator("summary").first.click()
     article.get_by_text("道具の実行順").click()
     expect(article.get_by_text("read_doc", exact=False)).to_be_visible()
 
@@ -388,3 +389,25 @@ def test_external_method_checkbox_requires_public_chat(page, web_base_url):
     form.locator('[name="audience"]').select_option("admin")
     expect(external).to_be_disabled()
     expect(external).not_to_be_checked()
+
+
+def test_history_route_summary_and_details(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    row = {"message_id": 12, "question": "架空の質問", "answer": "回答"}
+    page.route("**/admin/answers?*", lambda r: r.fulfill(json={"items": [row]}))
+    view = {"available": True, "partial": True, "route": [], "documents": [
+        {"doc": "D1", "path": "sample/a.py", "found": True, "opened": True, "ranges": [[2, 6]],
+         "ledger": True, "referenced": False, "ranks": [1]},
+        {"doc": "D2", "opened": None, "ranges": [], "failed": True},
+        {"doc": "D3", "opened": None, "ranges": []}]}
+    page.route("**/admin/answers?fmt=route&query=A-12", lambda r: r.fulfill(json=view))
+    page.goto(f"{web_base_url}/admin.html#answers")
+    page.get_by_role("button", name="架空の質問").click()
+    route = page.locator(".adm-route")
+    expect(route.locator("summary")).to_contain_text("台帳に記載 1 件 ／ 回答の根拠 0 件")
+    expect(route.get_by_text("sample/a.py", exact=False)).to_be_hidden()
+    route.locator("summary").click()
+    for text in ("sample/a.py", "2〜6行", "読み取れなかった", "読み取り未確認"):
+        expect(route.get_by_text(text, exact=False)).to_be_visible()

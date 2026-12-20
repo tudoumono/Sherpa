@@ -2,7 +2,7 @@
 /*
  * Sherpa スライドテーマ — 柔らかく落ち着いたトーン（web/app.css の配色に準拠）。
  * teal アクセント1色＋白背景＋広めの余白。凝りすぎず保守しやすい最小スタイル。
- * 日本語は Noto Sans CJK JP → IPAGothic の順でフォールバック（フォント未導入でも文字化けしない）。
+ * 日本語は Noto Sans CJK JP → IPAGothic の順でフォールバック。
  */
 @import 'default';
 

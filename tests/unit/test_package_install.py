@@ -54,7 +54,7 @@ def make_source(tmp: Path, name: str, files: dict[str, str], requirements: str =
     return src
 
 
-CODEX_FILES = ("bin/codex", "bin/codex-code-mode-host", "codex-path/rg", "codex-resources/zsh/bin/zsh", "codex-resources/bwrap")
+CODEX_FILES = ("bin/codex", "bin/codex-code-mode-host", "codex-path/rg", "bin/codex-exec-server", "codex-resources/bwrap")
 CODEX_SCRIPT = f'#!/bin/sh\necho "codex-cli {CODEX_VERSION}"\n'
 
 
@@ -95,8 +95,8 @@ printf '#!/bin/sh\\nexec "{sys.executable}" "$@"\\n' > .venv/bin/python
 chmod +x .venv/bin/python
 echo "{{FAKE_VENV_TAG}}" > .venv/tag
 c=tools/codex
-mkdir -p $c/bin $c/codex-path $c/codex-resources/zsh/bin
-for f in bin/codex bin/codex-code-mode-host codex-path/rg codex-resources/zsh/bin/zsh codex-resources/bwrap; do
+mkdir -p $c/bin $c/codex-path $c/codex-resources
+for f in bin/codex bin/codex-code-mode-host codex-path/rg bin/codex-exec-server codex-resources/bwrap; do
   printf '#!/bin/sh\\necho "codex-cli {CODEX_VERSION}"\\n' > $c/$f; chmod +x $c/$f
 done
 """
@@ -478,7 +478,7 @@ def test_package_commit_uses_public_commit_from_version(tmp_path: Path):
 def test_macos_package_fingerprints_node_marp_and_brew_parts_without_versions(tmp_path: Path):
     pkg = build(tmp_path, make_source(tmp_path, "m", {}), make_kit(tmp_path), "full", "1.0.0", platforms="darwin_arm64")
     info = (extract(pkg, tmp_path / "x") / "PACKAGE-INFO").read_text()
-    assert "fp.darwin_arm64.node=v22." in info and "fp.darwin_arm64.marp=4." in info
+    assert "fp.darwin_arm64.node=v24.24.0\n" in info and "fp.darwin_arm64.marp=4.5.1\n" in info
     assert "fp.darwin_arm64.libreoffice=libreoffice\n" in info
     assert "fp.darwin_arm64.fonts=font-hackgen,font-noto-sans-cjk-jp\n" in info
 
@@ -486,14 +486,15 @@ def test_macos_package_fingerprints_node_marp_and_brew_parts_without_versions(tm
 def _macos_parts_root(tmp_path: Path) -> tuple[Path, dict]:
     """install_macos_parts.sh を、偽の brew・curl・npm・python3 の境界だけ差し替えて走らせる場所。"""
     root = tmp_path / "Sherpa"
-    for rel in ("scripts/install/install_macos_parts.sh", "scripts/lib/run-common.sh", "scripts/install/node-version.env", "tools/marp/package.json"):
+    for rel in ("scripts/install/install_macos_parts.sh", "scripts/install/node_tools.sh", "tools/marp/package-lock.json",
+                "scripts/lib/run-common.sh", "scripts/install/node-version.env", "tools/marp/package.json"):
         dest = root / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, dest)
     arch = "arm64" if platform.machine() in ("arm64", "aarch64") else "x64"
-    ver = "22.22.3"
+    ver = "24.24.0"
     top = tmp_path / "node-src" / f"node-v{ver}-darwin-{arch}"
-    _write(top / "bin" / "node", "#!/bin/sh\necho v22.22.3\n", 0o755)
+    _write(top / "bin" / "node", "#!/bin/sh\necho v24.24.0\n", 0o755)
     dist = tmp_path / "dist" / f"v{ver}"
     dist.mkdir(parents=True)
     tarball = dist / f"node-v{ver}-darwin-{arch}.tar.gz"
@@ -502,8 +503,14 @@ def _macos_parts_root(tmp_path: Path) -> tuple[Path, dict]:
     (dist / "SHASUMS256.txt").write_text(f"{digest}  {tarball.name}\n", encoding="utf-8")
     log = tmp_path / "calls.log"
     fake = tmp_path / "fakebin"
-    _write(fake / "brew", f'#!/bin/sh\necho "brew $*" >> "{log}"\n[ "$1 $2" = "list --cask" ] && [ "$3" = libreoffice ] && exit 0\n[ "$1 $2" = "list --cask" ] && exit 1\nexit 0\n', 0o755)
-    _write(fake / "npm", f'#!/bin/sh\necho "npm $*" >> "{log}"\n', 0o755)
+    _write(fake / "brew", f'#!/bin/sh\necho "brew $*" >> "{log}"\n[ "$1 $2" = "list --cask" ] && [ "$3" = libreoffice ] && exit 0\n[ "$1 $2" = "list --cask" ] && exit 1\n[ "$1 $2" = "list --formula" ] && exit 1\nexit 0\n', 0o755)
+    _write(fake / "npm", f"""#!/bin/sh
+echo "npm $* skip=$PUPPETEER_SKIP_DOWNLOAD" >> "{log}"
+mkdir -p "$2/node_modules/.bin"
+for cli in marp ast-grep mmdc; do
+  cp "$(command -v node)" "$2/node_modules/.bin/$cli"
+done
+""", 0o755)
     _write(fake / "docker", "#!/bin/sh\nexit 0\n", 0o755)
     _write(fake / "pybin", f'#!/bin/sh\necho "python $*" >> "{log}"\nmkdir -p "$3/bin"\ncp "$0" "$3/bin/python"\n', 0o755)
     env = {**os.environ, "PATH": f"{fake}:{os.environ['PATH']}", "PYTHON_BIN": str(fake / "pybin"), "HOME": str(tmp_path / "home"),
@@ -520,6 +527,9 @@ def test_macos_parts_install_tools_side_and_system_side_parts(tmp_path: Path):
     calls = (tmp_path / "calls.log").read_text()
     assert (root / "tools" / "node" / "bin" / "node").is_file()
     assert "npm --prefix" in calls and "ci" in calls
+    assert "skip=true" in calls and "--ignore-scripts" in calls
+    for formula in ("jq", "miller", "graphviz"):
+        assert f"brew install --formula {formula}" in calls
     assert "playwright install chromium" in calls
     assert "brew install --cask font-noto-sans-cjk-jp" in calls and "brew install --cask font-hackgen" in calls
     assert "brew install --cask libreoffice" not in calls
@@ -636,3 +646,45 @@ def test_chromium_moved_by_the_manual_matches_the_kit_fingerprint(tmp_path: Path
     got = pkg_tool._measure_chromium(root, False, "linux_x86_64")
     bad = pkg_tool.mismatches({"chromium": expected}, {"chromium": got}, "今の環境")
     assert (bad == []) is matches, (expected, got, bad)
+
+
+@pytest.mark.parametrize("kind", ["app", "full"])
+def test_package_rejects_kit_without_analysis_tools(tmp_path: Path, kind: str):
+    src = make_source(tmp_path, "new", {}, requirements="matplotlib>=3.11\n")
+    with pytest.raises(subprocess.CalledProcessError) as err:
+        build(tmp_path, src, make_kit(tmp_path), kind, "2.0.0")
+    assert "調査・作成" in err.value.stderr
+
+
+def test_app_update_rejects_missing_node_dependency(tmp_path: Path):
+    sys.path.insert(0, str(PKG_TOOL.parent))
+    import pkg_tool
+    root = make_source(tmp_path, "new", {})
+    expected = pkg_tool.derive_online(root, "darwin_arm64", {"CODEX_PIN_VERSION": "0"}, "3.12")
+    assert {"ast-grep", "mmdc", "puppeteer", "analysis_tools", "node_lock"} <= expected.keys()
+    assert expected["analysis_tools"] == "graphviz,jq,miller"
+    for name in ("mmdc", "ast-grep"):
+        assert pkg_tool.measure_component(root, "darwin_arm64", False, name, expected[name]) is None
+
+
+def test_macos_tool_executables(tmp_path, monkeypatch):
+    sys.path.insert(0, str(PKG_TOOL.parent))
+    import pkg_tool
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    cache = tmp_path / "Library/Caches/ms-playwright"
+    (cache / "chromium_headless_shell-1").mkdir(parents=True)
+    def installed(name):
+        return pkg_tool.measure_component(tmp_path, "darwin_arm64", False, name, "")
+    assert installed("chromium_available") is None
+    app = "Google Chrome for Testing"
+    exe = cache / f"chromium-1/chrome-mac-arm64/{app}.app/Contents/MacOS/{app}"
+    exe.parent.mkdir(parents=True)
+    exe.touch()
+    assert installed("chromium_available") is None
+    exe.chmod(0o755)
+    assert installed("chromium_available") == "yes"
+    monkeypatch.setattr(pkg_tool, "_brew_bin", lambda: "/opt/homebrew/bin/brew")
+    monkeypatch.setattr(pkg_tool, "run_text", lambda args: "graphviz jq miller")
+    monkeypatch.setattr(pkg_tool.shutil, "which", lambda cli, path=None: "/opt/homebrew/bin" in (path or ""))
+    assert installed("analysis_tools") == "graphviz,jq,miller"

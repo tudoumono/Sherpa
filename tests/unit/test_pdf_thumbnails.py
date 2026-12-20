@@ -230,7 +230,9 @@ def test_guards_are_those_of_the_page_image_and_nothing_is_read_or_drawn_before_
 def test_without_image_input_the_result_does_not_tell_to_open_the_image(env, monkeypatch):
     book_pdf(env.wd / "a.pdf", 2)
     monkeypatch.setenv(image_input.MCP_ENV, "0")
-    assert "view_image" not in _call(env, {"doc_id": "a.pdf"})["next"]
+    result, docs, *_ = _run(env, {"doc_id": "a.pdf"})
+    assert result["error_code"] == "image_input_disabled" and "view_image" not in result["next"]
+    assert "path" not in result and not docs and not list(env.rag.iterdir())
 
 
 @pytest.mark.parametrize("env_vars", [{}, {"SHERPA_MCP_LAYER": "docs"}, {"SHERPA_MCP_TOOLSET": "plan"},

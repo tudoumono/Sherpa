@@ -42,6 +42,8 @@ class _HistoryList(list):
 
     note: str = ""
     withheld: int = 0
+    interrupted: bool = False
+    checkpoint: int | None = None
 
 
 def _same_target(target: str):
@@ -66,6 +68,20 @@ def _history_pairs(conversation_id, target: str | None = None) -> list[dict]:
         limit = min(512, _HISTORY_TURNS * 2 + 8)
         while True:
             rows = store.recent_messages(conversation_id, limit=limit)
+            boundary = next((i for i in reversed(range(len(rows))) if rows[i].get("timed_out")
+                             or rows[i].get("completion") == "stopped"), None)
+            if boundary is not None:
+                if boundary == len(rows) - 1:
+                    out = _HistoryList()
+                    out.interrupted = True
+                    last = rows[-1]
+                    if (boundary and last.get("completion") in ("partial", "failed")
+                            and last["role"] == "assistant" and rows[-2]["role"] == "user"
+                            and last.get("question_id") == str(rows[-2]["id"])
+                            and rows[-2].get("sent_to") == target):
+                        out.checkpoint = last["id"]
+                    return out
+                rows = rows[boundary + 1:]
             pairs, withheld = [], 0
             i = 0
             while i < len(rows) - 1:
@@ -109,6 +125,8 @@ def _history_pairs(conversation_id, target: str | None = None) -> list[dict]:
             note += "（これより前のやり取りの一部は、別の AI で答えたため含めていません）"
         out.note = note
         out.withheld = withheld
+        from . import research_followup
+        research_followup.remember_pairs(out, rows, target)
         return out
     except Exception as e:
         _log.warning("会話履歴を読み取れませんでした: %s", type(e).__name__)

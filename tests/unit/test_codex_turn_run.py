@@ -603,7 +603,7 @@ def test_exhausted_file_names_and_failed_marp_export_are_noticed(tmp_path, monke
     _, env, _ = _run(tmp_path, monkeypatch, body + H._msg("作成しました。"), "exhausted-u1", lens="author")
     kinds = [n["kind"] for n in env["notices"]]
     assert "created_files_failed" in kinds and "marp_failed" in kinds
-    assert registry == [] and env["completion"] == "partial"
+    assert registry == [] and env["completion"] == "failed"
 
 
 def test_personal_toggle_without_hits_still_keeps_search_words_out_of_the_coverage(tmp_path, monkeypatch):

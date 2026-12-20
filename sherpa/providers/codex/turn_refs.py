@@ -3,6 +3,7 @@
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from . import extra_sources
@@ -10,14 +11,14 @@ from ... import answer_kinds, citation_marks, investigation_ledger
 from ... import layer as layer_mod
 from ...answer_shape import add_notice
 from ..base import _evidence_gate_note, _verified_sources
-from .citations import (MENTION_MAX, MENTION_SCAN_MAX, extract_doc_tokens, normalize_doc_ref,
+from .citations import (MENTION_MAX, MENTION_SCAN_MAX, code_block_lines, extract_doc_tokens, normalize_doc_ref,
                         plausible_doc_tokens, resolve_referenced_docs,
                         resolve_referenced_docs_detail, same_name_ambiguous, scope_name_indexes, screen_by_layer,
                         index_paths, REASON_AMBIGUOUS)
 from .call_log import (REFERENCED_DOCS_MAX, found_docs_for_answer,
                        referenced_docs_for_answer)
 from . import personal_tools, plan_ledger
-from .structured import _DEMOTED_CLAIMS_NOTE, _INVALID_CLAIMS_NOTE, _apply_codex_evidence_gate, _claims_vs_ledger, verify_reconciliation
+from .structured import _INVALID_CLAIMS_NOTE, _apply_codex_evidence_gate, _claims_vs_ledger, verify_reconciliation
 from .turn_candidates import _pick_structured_claims, _pick_structured_claims_invalid, _pick_structured_reconciliation
 
 
@@ -81,22 +82,27 @@ class _AnswerRefs:
     indexes: tuple | None  # （範囲の名前の索引, 層に絞った名前の索引）。作っていなければ None
 
 
+def _research_author(st, kind) -> bool:
+    """調査計画を伴う作成では通常の出典・根拠の検証も使う。"""
+    return kind.keeps_files and bool(getattr(getattr(st, "_plan_final", None), "rows", None))
+
+
 def _resolve_answer_refs(ctx, st, decision, env, sp, _mcp_read_docs, _mcp_listed_docs, mention_max=MENTION_MAX) -> _AnswerRefs:
     """回答の「参照した資料:」・計画書の結論・本文に名前が出る資料を集め、確かめた結果を返す。"""
     # 直読した資料は MCP の結果に載らず env["sources"] に反映されない。回答末尾の「参照した資料:」ブロックを解析し、read 系 MCP ツール引数から拾った doc_id（記載漏れの補完・出現順で後ろに合流）と合わせて機械検証（実在・文書種別・scope・秘匿名除外）を通ったものだけを sources の先頭へ足す（`_gather` 由来の既存 sources は後ろに残す・doc_id 重複は除外）。参照ブロックは本文から外す（本文が空になるときだけ外さない）。
     _body, _listed_lines = personal_tools.take_answer_refs(st, env, st.answer)  # 個人ファイルの行は外し、個人の枠へ
     _ref_candidates: list = list(_listed_lines)
     _ref_layer = layer_mod.effective_layer(ctx.scope_meta, decision["lens"])
-    # ① 計画書の結論に書かれた資料を参照の候補に足す。② 本文（参照の欄を除く）に名前が出る資料を拾う（資料参照オンの作成以外のターンだけ）。
+    # ① 計画書の結論に書かれた資料を参照の候補に足す。② 本文（参照の欄を除く）に名前が出る資料を拾う（資料参照オンで調査を伴うとき）。
     # 拾うのは、バッククォート・「」・『』で囲まれた名前と、範囲にある資料のパスとそのまま一致するものだけ。
     _name_idx = None
     _scope_idx: dict = {}
     _layer_out: list = []
     _kind = answer_kinds.kind(decision["lens"])
-    _want_mentions = bool(ctx.make_sources) and _kind.cites_sources
+    _want_mentions = bool(ctx.make_sources) and (_kind.cites_sources or _research_author(st, _kind))
     _mention_tokens: list = []
     _conclusion_paths: list = []
-    _conc_text = plan_ledger.conclusion_text(st) if _kind.checks_conclusion else ""
+    _conc_text = plan_ledger.conclusion_text(st) if _kind.checks_conclusion or _research_author(st, _kind) else ""
     _listed_strs = _flat_strings(_listed_lines)
     _listed_text = "\n".join(_listed_strs)
     _listed_docs = set(_listed_strs) | {d for d in (normalize_doc_ref(x, ctx.world) for x in _listed_strs) if d}
@@ -185,8 +191,9 @@ def _put_refs_to_env(ctx, st, decision, env, sp, refs: _AnswerRefs, guard):
     if _verified_refs and ctx.make_sources:
         # 実際に開いて根拠にした資料＝API 経路の「精読済み」と同じ意味＝出典の 2 区分（根拠／参考）に載せる。`xlsx_sheets` だけで到達した doc_id（`_listed_only_ids`）と、本文で触れただけの資料は除く。
         env["sources_verified"] = sorted(_ref_ids - _listed_only_ids)
-    # 出典の記録（本文の印と取得の記録の照らし合わせ）。資料参照がオンの作成以外のターンだけ。出典・根拠は変えない。
-    if ctx.make_sources and answer_kinds.kind(decision["lens"]).cites_sources:
+    _kind = answer_kinds.kind(decision["lens"])
+    # 出典の記録（本文の印と取得の記録の照らし合わせ）。
+    if ctx.make_sources and (_kind.cites_sources or _research_author(st, _kind)):
         _cit = citation_marks.for_turn(ctx, st, layer_mod.effective_layer(ctx.scope_meta, decision["lens"]), _body,
                                        refs.listed_lines, _pick_structured_claims(st), known=_ref_detail["mappings"],
                                        indexes=refs.indexes)
@@ -197,7 +204,7 @@ def _put_refs_to_env(ctx, st, decision, env, sp, refs: _AnswerRefs, guard):
     if _ref_detail["mappings"]:  # 参照行の対応付け（入力・資料 ID・分類）。評価で分類ごとに数える
         env["codex_reference_resolution"] = _ref_detail["mappings"][:_SOURCES_UNVERIFIED_MAX * 5]
     # 新しい形の「参照した資料」（資料ごとの開いた行の範囲）。資料参照がオンの作成以外のターンだけ・0 件でも欄を入れる。本文で触れただけの資料は `mentioned_only` を付けて後ろに足す。
-    if ctx.make_sources and answer_kinds.kind(decision["lens"]).cites_sources:
+    if ctx.make_sources and (_kind.cites_sources or _research_author(st, _kind)):
         _ref_rows, _ref_more = referenced_docs_for_answer(st, _verified_refs)
         if _mention_new:
             _m_rows, _m_more = referenced_docs_for_answer(st, _mention_new)
@@ -237,6 +244,29 @@ def _put_refs_to_env(ctx, st, decision, env, sp, refs: _AnswerRefs, guard):
     env["headline"] = _body if _body.strip() else st.answer  # 参照の欄は本文から外す（空本文には差し替えない）
 
 
+_NO_INFERENCE = re.compile(
+    r"^ {0,3}(?:[-*・#]+[ \t]*)?(?:\*\*)?推定[ \t：:は]*(?:なし|ありません)(?:\*\*)?[ \t]*(?:[：:]|。?$)")
+
+
+def _demotion_note(body: str, source: int, ledger: int, documents: int) -> str:
+    """主張の本文や識別子を転載せず、推定とした理由別に件数を知らせる。"""
+    if not source and not ledger:
+        return ""
+    note = ""
+    if documents:
+        note += f"{documents}件は資料だけが根拠で、ソースとの一致は未確認です。"
+    if source > documents:
+        if documents:
+            note += "ほかに、"
+        note += f"ソースが根拠に挙がっていない記述が{source - documents}件あります。"
+    if ledger:
+        note += f"根拠を調査台帳の確認済み項目と照合できなかった記述が{ledger}件あります。"
+    lines = body.splitlines()
+    if any(not code and _NO_INFERENCE.match(line) for line, code in zip(lines, code_block_lines(lines))):
+        note += "本文に「推定なし」とありますが、"
+    return note + "該当する記述は推定として扱ってください。"
+
+
 def _put_claims(ctx, st, decision, env, sp):
     """出力スキーマの主張に根拠種別のゲートと台帳の突き合わせをかけ、env へ置いて注記を足す。"""
     # v2 のときだけ主張配列を持つ（v1 は常に空リスト）。区分と理由コードを envelope にも載せる（共有・監査で消えないよう `sherpa/store/shares.py::_safe_claim` が既知フィールドのみで再構築する）。
@@ -245,10 +275,15 @@ def _put_claims(ctx, st, decision, env, sp):
     # 正当な 0 件（挨拶など）は何も付けない。不正で除かれた主張があったターンは、残りの主張を通常どおり検証し、件数を残して注記する。
     if _claims or _claims_invalid:
         # API 経路と同じ最終ゲートを Codex にも掛ける。確定主張のうち必須の根拠種別を欠くものを推定へ格下げし、ターン単位の不足を headline 冒頭に前置する（本文は書き換えない・作成系は成果物の中身に混ざるため注記を出さない）。
+        _before_gate = _claims
         _claims, _gate_meta, _gate_missing, _gate_unavailable = _apply_codex_evidence_gate(
             _claims, lens=decision["lens"], world=ctx.world, scope_paths=sp,
             layer=layer_mod.effective_layer(ctx.scope_meta, decision["lens"]),
             personal_read=bool(st._personal.read_rels))
+        _documents = sum(
+            1 for old, new in zip(_before_gate, _claims)
+            if old["status"] == "confirmed" and new["status"] == "inferred"
+            and old.get("evidence_kinds") and set(old["evidence_kinds"]) <= {"spec_doc", "definition", "log_config"})
         # 台帳突合（claims は台帳からの投影）は根拠種別ゲートの後に適用する（両方の格下げが独立に効く）。
         _claims_ledger_check = {}
         if st._ledger_style == "json":
@@ -273,14 +308,12 @@ def _put_claims(ctx, st, decision, env, sp):
                        f"調べたが回答に入っていない項目が {len(_omitted) + _omitted_hidden} 件あります。")
         env["limits"] = {**(env.get("limits") or {}),
                          "claims_unmatched": _claims_ledger_check.get("downgraded", 0) > 0}
-        if answer_kinds.kind(decision["lens"]).checks_conclusion:
-            _gate_note = _evidence_gate_note(_gate_missing, ())  # ソースが範囲に無い旨は `scope_no_source` の注記で出す
-            # 種別ゲート・台帳突合のどちらかで confirmed が1件でも格下げされたら同じ注記を出す（二重には付けない・`_gate_missing` があるターンは既に注記が格下げを示唆しているため重ねない）。
-            _any_claims_demoted = (
-                _gate_meta["demoted"] > 0
-                or _claims_ledger_check.get("downgraded", 0) > 0)
-            if not _gate_missing and _any_claims_demoted:
-                _gate_note = _DEMOTED_CLAIMS_NOTE + _gate_note
+        _kind = answer_kinds.kind(decision["lens"])
+        if _kind.checks_conclusion or _research_author(st, _kind):
+            documents_only = _documents and _documents == _gate_meta["demoted"] and set(_gate_missing) == {"source"}
+            _gate_note = "" if documents_only else _evidence_gate_note(_gate_missing, ())
+            _gate_note += _demotion_note(
+                env["headline"], _gate_meta["demoted"], _claims_ledger_check.get("downgraded", 0), _documents)
             if _claims_invalid:
                 _gate_note = _INVALID_CLAIMS_NOTE + _gate_note
             if _gate_note:

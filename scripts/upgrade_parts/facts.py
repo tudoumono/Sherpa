@@ -83,11 +83,11 @@ def config_provider(home: Path) -> bool | None:
 
 def _bundled_cli(root: Path) -> bool:
     t = root / "tools" / "codex"
-    need = [t / "bin" / "codex", t / "bin" / "codex-code-mode-host", t / "codex-path" / "rg",
-            t / "codex-resources" / "zsh" / "bin" / "zsh"]
+    need = [t / "bin" / "codex", t / "bin" / "codex-code-mode-host", t / "codex-path" / "rg"]
+    layouts = (t / "bin" / "codex-exec-server", t / "codex-resources" / "zsh" / "bin" / "zsh")
     if os.uname().sysname == "Linux":
         need.append(t / "codex-resources" / "bwrap")
-    return all(os.access(p, os.X_OK) for p in need)
+    return all(os.access(p, os.X_OK) for p in need) and any(os.access(p, os.X_OK) for p in layouts)
 
 
 def is_app_command(cmd: str, asgi_app: str | None = None) -> bool:

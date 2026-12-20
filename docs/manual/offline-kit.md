@@ -25,12 +25,10 @@
 検索（grep・Elasticsearch 全文検索）・取り込み・グラフ（Neo4j 影響分析）・統計・掲示板など、
 **AI 頭脳を必要としない機能はそのまま動きます**（詳しくは[機能マトリクス](#機能マトリクス)）。
 
-Marp（スライド PDF/PPTX 出力）と LibreOffice（旧形式 Office 変換）は、閉域でも**同梱すれば動きます**が、
-同梱しなければ次のように機能が縮退します（誇張しない）。
+図やスライドを作る場合は、変換に必要な部品も一緒に搬入してください。
 
-- **Marp**: HTML 出力は Node.js＋marp-cli さえ同梱すれば常に可能。**PDF/PPTX 出力は Playwright Chromium も
-  同梱した場合のみ**動きます（[sherpa/providers/codex/sandbox.py](../../sherpa/providers/codex/sandbox.py) の `_detect_chrome_path()` が
-  自動検出）。同梱しなければ HTML のみのフォールバックになります（marp スキルの仕様どおり）。
+- **Marp** の HTML 変換には Node.js と marp-cli、PDF/PPTX 変換にはさらに Chromium とネットワーク隔離が必要です。
+  変換できなかった形式は理由を回答に表示します。Mermaid CLI で図を作るときにも Chromium が必要です。
 - **LibreOffice**: 旧形式 Office（`.doc`/`.xls`/`.ppt`）→ 新形式変換の**選択肢の一つ**
   （[sherpa/ingest/arms/legacy_convert/](../../sherpa/ingest/arms/legacy_convert/)）。同梱して
   `legacy_backend=libreoffice` を設定した場合のみ有効。未同梱／未設定では「変換できない（未対応）」に
@@ -80,7 +78,7 @@ apt 系の資材（python3 系・Docker Engine・フォント・Chromium のシ�
 | 資材 | 集め方 | 出力先 |
 |------|--------|--------|
 | アプリ本体（古い方式の tar.gz。パッケージには入らず `./install.sh` も使わない） | `make dist`（`git archive`・ネットワーク不要） | `dist/offline-kit/app/sherpa-vX.Y.Z.tar.gz` (+`.sha256`) |
-| Python 依存（wheel一式） | `pip download -r requirements.txt -c constraints.txt` | `dist/offline-kit/wheels/`（+`SHA256SUMS`） |
+| Python 依存（matplotlib を含む wheel 一式） | `pip download -r requirements.txt -c constraints.txt` | `dist/offline-kit/wheels/`（+`SHA256SUMS`） |
 | Python 実行系＋基本ツール（python3/venv/pip・xz-utils/unzip/fontconfig・**curl/make**） | 素の対象OSコンテナで `apt-get install --download-only`（curl=起動時のストア健康確認・make=`make start` の入口。素の Linux に無い） | `dist/offline-kit/python/debs/` |
 | Docker イメージ：PostgreSQL | `docker pull postgres:16` → `docker save` | `dist/offline-kit/docker-images/postgres-16.tar` |
 | Docker イメージ：Neo4j | `docker pull neo4j:5-community` → `docker save` | `dist/offline-kit/docker-images/neo4j-5-community.tar` |
@@ -89,8 +87,9 @@ apt 系の資材（python3 系・Docker Engine・フォント・Chromium のシ�
 | Ollama モデルデータ（任意・本体バイナリは含まない） | `ollama pull <model>` 後、`~/.ollama` をコピー | `dist/offline-kit/ollama/dot-ollama/` |
 | フォント：Noto Sans CJK JP | 素の対象OSコンテナで `apt-get install --download-only`（SIL OFL 1.1・バンドル可） | `dist/offline-kit/fonts/noto-cjk-debs/` |
 | フォント：HackGen | GitHub releases API から最新 zip（通常版優先）を解決してダウンロード（SIL OFL 1.1・バンドル可） | `dist/offline-kit/fonts/hackgen/` |
-| Node.js 本体（v22 系・marp 実行に必須） | 公式 tarball を curl 取得＋`SHASUMS256.txt` で sha256 検証 | `dist/offline-kit/node/` |
-| marp-cli 本体 | `tools/marp/node_modules` を tar 化（無ければ `npm ci` で `package-lock.json` の固定の版を入れてから tar 化） | `dist/offline-kit/marp/tools-marp-node_modules.tar.gz` |
+| jq・Miller・Graphviz | 対象 OS のパッケージと依存を収集 | `dist/offline-kit/analysis/debs/` |
+| Node.js 本体（v24.24.0） | 公式 tarball を curl 取得＋`SHASUMS256.txt` で sha256 検証 | `dist/offline-kit/node/` |
+| Marp・ast-grep・Mermaid CLI | Linux x86_64 の収集機で取得した Node.js を一時展開し、`tools/marp/package-lock.json` から新規導入してまとめる | `dist/offline-kit/marp/tools-marp-node_modules.tar.gz` |
 | Playwright Chromium 本体（Marp の PDF/PPTX 出力に必須） | 一時 venv で `playwright install chromium`（`chromium-*`系ディレクトリのみ tar 化） | `dist/offline-kit/chromium/ms-playwright-chromium.tar.gz` |
 | Playwright Chromium のシステム依存（libnss3 等） | playwright 公式の依存リスト（ubuntu24.04-x64・全21個）を素の対象OSコンテナで download-only | `dist/offline-kit/chromium/deps-debs/` |
 | LibreOffice（旧形式 Office 変換の選択肢の一つ） | 素の対象OSコンテナで `apt-get install --download-only`（依存込み・数百MB） | `dist/offline-kit/libreoffice/debs/` |
@@ -204,7 +203,7 @@ make package-app    # 依存が変わらない更新用（アプリだけ）
 Docker が使えない収集マシンの場合は `--skip-docker` を付けて Docker イメージの収集を省略できます
 （その場合、Docker イメージは別途・別マシンで収集して同じ `dist/offline-kit/docker-images/` に合流させてください）。
 同様に、不要な資材は個別に除外できます: `--skip-docker-engine`（Docker Engine 本体）・
-`--skip-python-system`（python3 系）・`--skip-fonts`・`--skip-node`・`--skip-chromium`・`--skip-libreoffice`・
+`--skip-python-system`（python3 系）・`--skip-fonts`・`--skip-node`（Node.js・Marp・ast-grep・Mermaid CLI）・`--skip-chromium`・`--skip-libreoffice`・
 `--skip-ocr`（画像内文字の読み取りの資材）・`--skip-codex`（Codex CLI）・
 `--skip-base`（土台の閉包。閉域ホストの土台がキットより古いと導入が unmet で止まるため、通常は省略しない）。
 
@@ -401,6 +400,9 @@ sha256sum -c PACKAGE-MANIFEST.sha256
 # 2) Python 実行系（venv 作成が最初に転ばないよう Docker Engine より先に導入）
 bash scripts/lib/apt_offline.sh install "python/debs" "$PWD/dist/offline-kit" "$PWD/dist/offline-kit/python/debs"   # -s 先行・--no-remove・カーネル残存確認（生の apt-get install -y ./*.deb は使わない）
 
+# jq・Miller・Graphviz
+bash scripts/lib/apt_offline.sh install "analysis/debs" "$PWD/dist/offline-kit" "$PWD/dist/offline-kit/analysis/debs"
+
 # 3) Docker Engine 本体（未導入の場合のみ。鍵は dist/offline-kit/docker-engine/docker.asc に来歴保存済み）
 bash scripts/lib/apt_offline.sh install "docker-engine/debs" "$PWD/dist/offline-kit" "$PWD/dist/offline-kit/docker-engine/debs"   # -s 先行・--no-remove・カーネル残存確認（生の apt-get install -y ./*.deb は使わない）
 sudo systemctl enable --now docker   # systemd 前提（WSL2/通常Ubuntuは対応。非systemdホストは別途 dockerd 起動手順が必要）
@@ -426,9 +428,11 @@ python3 -m venv .venv
 mkdir -p tools/node
 tar -xJf dist/offline-kit/node/node-v*.tar.xz -C tools/node --strip-components=1
 
-# 7) marp-cli（tools/marp/node_modules へ展開・sherpa/providers/codex/sandbox.py の _marp_bin が自動検出）
+# 7) Marp・ast-grep・Mermaid CLI
+(cd dist/offline-kit/marp && sha256sum -c SHA256SUMS) || exit 1
 mkdir -p tools/marp
 tar -xzf dist/offline-kit/marp/tools-marp-node_modules.tar.gz -C tools/marp
+cmp tools/marp/package-lock.json tools/marp/node_modules/.slouch-lock.json || exit 1
 
 # 8) Playwright Chromium（本体を Slouch の tools/ms-playwright/ へ展開・_detect_chrome_path が自動検出。
 #    ホームの外に置くのは、systemd の unit の利用者（ホームを見せない）からも読めるようにするため。
@@ -527,7 +531,7 @@ SHERPA_ENV_FILE=/etc/sherpa/sherpa.env make start          # 既定＝社内 LAN
 ## 検証チェックリスト
 
 `install_offline_kit.sh` は末尾で、収集済みの資材ごとに **OK/NG/未収集** の一覧表を自動表示します
-（Docker イメージ・`pip check`・Node.js・marp-cli・Chromium・LibreOffice・フォントの動作確認。1件でも NG が
+（Docker イメージ・`pip check`・jq・Miller・Graphviz・matplotlib・Node.js・Marp・ast-grep・Mermaid CLI・Chromium・LibreOffice・フォントの動作確認。1件でも NG が
 あれば非0で終了します）。以下はそれに加えて、セットアップ後に手動で確認する項目です。
 
 **土台が壊れていないこと**
@@ -540,6 +544,7 @@ SHERPA_ENV_FILE=/etc/sherpa/sherpa.env make start          # 既定＝社内 LAN
 - [ ] ログインでき、資料フォルダ（world）を登録・取り込みできる（[20-管理-取り込み](20-管理-取り込み.md)）。
 - [ ] チャットで「Codex 調査（Ollama）」を選び、応答が返る（Codex CLI と Ollama 同梱時）。
 - [ ] 影響分析（Neo4j）・全文検索（Elasticsearch）・利用統計・掲示板（トップ画面）が動く。
+- [ ] [システム管理の動作確認](24-システム管理.md)で調査・作成用の6項目を試し、導入状況と実行結果を確認した。
 - [ ] Marp スライドの HTML 出力ができる（Node.js/marp-cli 同梱時）。
 - [ ] Marp スライドの PDF/PPTX 出力ができ、日本語が文字化けしない（Playwright Chromium 本体＋
       システム依存 .deb・フォント同梱時。システム依存が未導入だと Chromium 自体が起動できず失敗する）。
@@ -582,7 +587,7 @@ Codex はキー有無に関係なく Codex CLI を実際に起動するため、
 | 外部頭脳（OpenAI の Codex 調査） | × | 外部エンドポイントへの HTTP 呼び出しが必須（OpenAI API は Azure OpenAI 経由も含む・接続先設定は「[24. システム管理](24-システム管理.md#接続先を-azure-openai-にする)」） |
 | エージェント検索（agentic grep 反復） | △ | 仕組み自体はローカルで動くが、判断する頭脳がローカルLLMに限られるため精度はその頭脳次第 |
 | Marp スライド（HTML 出力） | ○ | Node.js＋marp-cli の同梱が必要。未同梱なら marp スキル自体が使えない |
-| Marp スライド（PDF/PPTX 出力） | △ | 上記に加え Playwright Chromium 本体＋システム依存 .deb（libnss3 等）と日本語フォントの同梱が必要。未同梱なら HTML のみへ縮退 |
+| Marp スライド（PDF/PPTX 出力） | △ | 上記に加え Playwright Chromium 本体＋システム依存 .deb（libnss3 等）と日本語フォント、ネットワーク隔離が必要。変換できない形式と理由を表示 |
 | LibreOffice（旧形式 Office 変換） | △ | 同梱＋`legacy_backend=libreoffice` 設定が必要。未設定は fail-safe で「変換できない」表示に倒れる |
 | OCR（画像内文字の読み取り） | ○ | ローカル推論のみで外部通信は不要。イメージ・モデルの同梱が必要で、未同梱なら「画像の中の文字が読まれない」だけに縮退する |
 

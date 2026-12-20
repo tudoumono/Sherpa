@@ -317,3 +317,4 @@ def test_es_search_description_and_schema_mention_exact():
     from sherpa import agentic_search as A
     assert "exact" in A._PARAMS_ES_SEARCH["properties"] and A._PARAMS_ES_SEARCH["required"] == []
     assert "項目ID・画面ID・帳票ID のような鍵付きの問いは exact" in A._DESC_ES
+    assert "keyword（語の一致）" in A._DESC_ES and "exact で完全一致" in A._DESC_ES

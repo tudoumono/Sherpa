@@ -57,7 +57,12 @@
 .bubble-user{background:var(--action-bg);color:var(--action-fg);padding:10px 14px;border-radius:14px 14px 4px 14px;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}   /* 入力した改行を保持する。幅の上限はラッパー側の1段だけ（%の二重掛けは早すぎる折り返しになる） */
 .a-row{display:flex;gap:11px}
 .a-avatar{width:30px;height:30px;border-radius:8px;background:var(--accent-weak);color:var(--accent-ink);display:grid;place-items:center;font-size:var(--text-label);flex:0 0 auto;font-weight:700}
-.a-body{flex:1;min-width:0}
+.a-body{flex:1;min-width:0;overflow-wrap:anywhere}
+@media(max-width:480px){
+  .messages{padding:16px 12px}
+  .a-row{gap:6px}
+  .a-avatar{width:24px;height:24px}
+}
 .composer{flex:0 0 auto;padding:12px 18px;border-top:1px solid var(--border);background:var(--surface)}
 .composer .box{max-width:min(var(--chatmax,1040px),100%);margin:0 auto;border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;display:flex;align-items:flex-end;gap:8px}
 .composer textarea{flex:1;border:none;outline:none;resize:none;font-family:inherit;font-size:var(--text-body);max-height:40vh;overflow-y:auto;background:transparent;color:var(--ink);padding:6px 2px}
@@ -73,22 +78,27 @@
 /* 答えカード（答え先頭＋するべきこと＋出典） */
 .headline{font-weight:400;font-size:1em;line-height:1.8;margin:2px 0 8px;white-space:pre-wrap}   /* em＝文字サイズ設定に追従。pre-wrap＝ストリーミング中の改行保持 */
 /* AI回答の Markdown 表示（Sherpa.mdLite の出力） */
-.headline p{margin:0 0 8px}
+.headline p{margin:0 0 .7em}
+.headline p>strong:only-child{font-size:1.06em;font-weight:700}
 .headline p:last-child{margin-bottom:0}
-.headline ul,.headline ol{margin:4px 0 8px;padding-left:22px}
-.headline li{margin:2px 0}
+.headline ul,.headline ol{margin:.25em 0 .7em;padding-left:1.4em}
+.headline li{margin:.2em 0}
+.headline ol{padding-left:2em}
 .headline code{font-family:var(--font-code,ui-monospace,Menlo,Consolas,monospace);font-size:.92em;
   font-weight:400;background:var(--surface-2);padding:1px 5px;border-radius:5px}
 .headline pre.md-code{margin:6px 0;padding:8px 10px;background:var(--surface-2);border-radius:8px;
   font-family:var(--font-code,ui-monospace,Menlo,Consolas,monospace);font-size:.92em;
-  overflow-x:auto;white-space:pre-wrap;font-weight:400}
-.headline pre.md-code code{background:none;padding:0;border-radius:0}
+  overflow-x:auto;white-space:pre;line-height:1.55;font-weight:400}
+.headline pre.md-code code{font-size:inherit;background:none;padding:0;border-radius:0}
 .headline a{color:var(--accent,#2563eb);text-decoration:underline;word-break:break-all}
 .headline blockquote{margin:6px 0;padding:4px 12px;border-left:3px solid var(--border,#d0d5dd);color:var(--muted,#555)}
 .headline hr{border:0;border-top:1px solid var(--border,#d0d5dd);margin:10px 0}
 .headline li>ul,.headline li>ol{margin:2px 0 2px}
 .headline table.md-table{border-collapse:collapse;margin:6px 0;font-size:.95em;display:block;max-width:100%;overflow-x:auto}
-.headline table.md-table th,.headline table.md-table td{border:1px solid var(--border,#d0d5dd);padding:4px 8px;text-align:left;vertical-align:top}
+.headline table.md-table th,.headline table.md-table td{line-height:1.55;border:1px solid var(--border,#d0d5dd);padding:4px 8px;text-align:left;vertical-align:top}
+@media screen{
+  .headline table.md-table :is(th,td){min-width:5em;max-width:32em}
+}
 .headline table.md-table th{background:var(--surface-2);font-weight:600}
 .headline table.md-table .md-al-center{text-align:center}
 .headline table.md-table .md-al-right{text-align:right}

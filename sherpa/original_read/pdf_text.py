@@ -64,12 +64,16 @@ def _pdf_page_marks(page, text: str) -> dict:
     try:
         n_img = len(page.images)
         n_draw = len(page.lines) + len(page.rects) + len(page.curves)
+        # 矢じりや折れ線は少数でも図の候補。水平・垂直の罫線だけでは候補に足さない。
+        diagram = n_draw >= _PDF_DRAWING_HINT_MIN or bool(page.curves) or (
+            len(page.lines) >= 3 and any(line.get("width") and line.get("height") for line in page.lines))
     except Exception:
         n_img, n_draw = None, None
+        diagram = False
     out: dict = {}
     if n_img:
         out["image_count"] = n_img
-    if n_draw and n_draw >= _PDF_DRAWING_HINT_MIN:
+    if diagram:
         out["drawing_count"] = n_draw
     if not text.strip():
         out["no_text_layer"] = True
@@ -88,8 +92,8 @@ def _pdf_page_marks(page, text: str) -> dict:
 def pdf_pages(f, pages: str | None = _PDF_DEFAULT_PAGES,
              clean: Callable[[str], str] | None = None, text_offset: int | None = None) -> dict:
     """ページのテキストを返す（1 回 10 ページ・1 ページ 20,000 文字まで）。文字層が無いページは `no_text_layer: true`＋`note`
-    （画像あり＝スキャンの可能性／図形のみ／白紙の別）。画像のあるページは `image_count`（画像の中身は読めない）、線・図形が多いページは `drawing_count`。
-    画像・図形が多い・文字層が無い（白紙を除く）ページは `view_pages`（ページ番号）＋`view_hint`＝ページ画像（`pdf_page_image`）で確かめる案内。
+    （画像あり＝スキャンの可能性／図形のみ／白紙の別）。画像のあるページは `image_count`（画像の中身は読めない）、図の候補は `drawing_count`。
+    画像・図の候補・文字層が無い（白紙を除く）ページは `view_pages`（ページ番号）＋`view_hint`＝ページ画像（`pdf_page_image`）で確かめる案内。
     1 ページが 20,000 文字を超えるときは `text_truncated: true`＋`next_text_offset`。ページを 1 つだけ指定して `text_offset`（文字数）を渡すと、その位置から続きを返す。
     ページ指定が既定のまま・省略で残りがあれば `truncated`＋`pages_remaining`、範囲外・不正な指定は `pages_ignored`（有効が 0 ならエラー）。`clean` は切り詰める前に適用し、`KeyBlockRedactor(clean)` を
     ページ順で使い回す。走査は選択ページの `_KEY_LOOKBACK_PAGES` ページ前から最終ページまで行い、選択外は出力に残さない

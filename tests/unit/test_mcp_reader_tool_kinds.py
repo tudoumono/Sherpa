@@ -64,3 +64,13 @@ def test_the_whole_scope_reads_the_whole_folder(monkeypatch, tmp_path):
                    ["a/x.cbl", "b/y.pdf"])
     shown = _shown({"SHERPA_MCP_WORLD": world, "SHERPA_MCP_SCOPE_ALL": "1"})
     assert {"pdf_pages", "docx_paragraphs"} <= shown and "xlsx_range" not in shown
+
+
+def test_reader_discovery_keeps_only_extensions_for_later_calls(monkeypatch, tmp_path):
+    world = _world(monkeypatch, tmp_path, {"a/手順.PpTx": b"PK", "a/notes.txt": "test"}, ["a/表.XLSX"])
+    ctx = mcp_context.McpContext({"SHERPA_MCP_WORLD": world, "SHERPA_MCP_SCOPE_ALL": "1"})
+    with mcp_context.use(ctx):
+        shown = {d["name"] for d in mcp_server._tool_defs()}
+        assert {"pptx_slides", "xlsx_range"} <= shown
+        assert "pdf_pages" not in shown
+        assert list(ctx.after_ingest_walks.values()) == [{".pptx"}]

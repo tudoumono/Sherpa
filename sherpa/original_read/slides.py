@@ -1,6 +1,7 @@
 """PowerPoint（python-pptx）のスライドの読み取り。"""
 from __future__ import annotations
 
+from itertools import islice
 from typing import Callable
 
 from .. import redact_keys
@@ -33,10 +34,14 @@ def _pptx_walk(shapes, slide, apply, texts: list, tables: list, st: dict, depth:
             else:
                 _pptx_walk(shape.shapes, slide, apply, texts, tables, st, depth + 1)
             continue
+        label = None
         if getattr(shape, "has_text_frame", False):
             t = shape.text_frame.text
             if t:
-                texts.append(apply(t))
+                label = apply(t)
+                texts.append(label)
+        if st.get("diagram") is not None:
+            st["diagram"].slide_shape(slide, st["no"], shape, label, depth)
         if getattr(shape, "has_table", False):
             tables.append([[apply(cell.text) for cell in row.cells] for row in shape.table.rows])
             continue
@@ -87,7 +92,7 @@ def _pptx_walk(shapes, slide, apply, texts: list, tables: list, st: dict, depth:
 
 
 def pptx_slides(f, pages: str | None = _PPTX_DEFAULT_PAGES,
-               clean: Callable[[str], str] | None = None) -> dict:
+               clean: Callable[[str], str] | None = None, *, diagram=None) -> dict:
     """スライドのテキスト・表・ノートを返す（1 回 20 枚まで）。グループの中・グラフのタイトルと系列名・SmartArt の文字も `texts` に含め、
     読めない図形（画像・埋め込みオブジェクト等）はスライドごとに `unread_shapes`（件数）で返す。
     ページ指定が既定のまま・省略で残りがあれば `truncated`＋`pages_remaining`、範囲外・不正な指定は `pages_ignored`（有効が 0 ならエラー）。`clean` はテキスト・表・ノートへ適用し、`KeyBlockRedactor(clean)` を
@@ -107,7 +112,7 @@ def pptx_slides(f, pages: str | None = _PPTX_DEFAULT_PAGES,
         def _apply(s: str) -> str:
             return cleaner(s) if cleaner is not None else s
 
-        slides_list = list(prs.slides)
+        slides_list = prs.slides
         total = len(slides_list)
         nos, truncated, page_err, page_notes = page_spec._resolve_pages(pages, total, _PPTX_DEFAULT_PAGES, 10, _PPTX_SLIDES_MAX)
         if page_err is not None:
@@ -118,15 +123,17 @@ def pptx_slides(f, pages: str | None = _PPTX_DEFAULT_PAGES,
         out = []
         budget = base._TimeBudget()
         prev_no = None
-        for no in scan_nos:
+        scan = set(scan_nos)
+        for no, slide in enumerate(islice(slides_list, max(scan, default=0)), 1):
+            if no not in scan:
+                continue
             if budget.tick(every=1):
                 return dict(base._TIME_ERROR)
             if cleaner is not None and prev_no is not None and no != prev_no + 1:
                 cleaner = redact_keys.KeyBlockRedactor(clean)  # 離れた区間へ前区間の状態を持ち越さない
             prev_no = no
-            slide = slides_list[no - 1]
             texts, tables = [], []
-            st = {"unread": 0}
+            st = {"unread": 0, "diagram": diagram if no in want else None, "no": no}
             _pptx_walk(slide.shapes, slide, _apply, texts, tables, st)
             notes = None
             if getattr(slide, "has_notes_slide", False):

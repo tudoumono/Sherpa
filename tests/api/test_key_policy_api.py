@@ -109,7 +109,15 @@ def test_browser_schema_is_gated_and_external_only():
             for path in paths:
                 assert client.get(path).status_code == 200
             doc = client.get(paths[-1]).json()
-            assert len(doc["paths"]) == 8
+            assert set(doc["paths"]) == {
+                "/ext/v1/convert", "/ext/v1/search", "/ext/v1/capabilities", "/ext/v1/doc",
+                "/ext/v1/methods", "/ext/v1/folders", "/ext/v1/doc/status", "/ext/v1/changes",
+                "/ext/v1/codex/jobs", "/ext/v1/codex/jobs/{job_id}",
+                "/ext/v1/codex/jobs/{job_id}/result", "/ext/v1/codex/jobs/{job_id}/cancel",
+            }
+            assert doc["paths"]["/ext/v1/methods"]["get"]["x-required-permission"] == "codex"
+            for path, method in [("folders", "get"), ("doc/status", "post"), ("changes", "post")]:
+                assert doc["paths"]["/ext/v1/" + path][method]["x-required-permission"] == "doc"
             assert not any("/keys" in p or "/admin" in p for p in doc["paths"])
             assert doc["paths"]["/ext/v1/doc"]["get"]["x-required-permission"] == "doc"
         finally:

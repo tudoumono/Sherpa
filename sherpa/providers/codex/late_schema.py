@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 
+from ... import codex_agents_md
 from ..base import _node
 from . import write_stage
 from .codex_attempt import _absorb_last_message_fallback, _attempt
@@ -14,7 +15,7 @@ from .turn_candidates import _absorb_call_facts, _salvaged_body, _update_structu
 ENV_MODELS = "SHERPA_CODEX_LATE_SCHEMA_MODELS"
 
 _SHAPE_HEAD = (
-    "新しい調査はしないでください。ここまでに調べた内容だけで、決められた形で回答を出してください。"
+    "今回は新しい調査はしないでください。ここまでに調べた内容だけで、決められた形で回答を出してください。"
     "調べ終えて利用者に答えられるなら `status` を `final` に、まだ調べることが残っているなら `in_progress` にして"
     "`next_step` に次にやることを書いてください。"
 )
@@ -23,13 +24,11 @@ _SHAPE_TAIL = "`claims` には根拠にした資料と箇所を入れてくだ�
 SHAPE_PROMPT = (
     _SHAPE_HEAD
     + "`answer` には結論を 1〜3 文で書いてください（詳しい本文は直前の回答をそのまま使うので、書き直さないでください）。"
-    + _SHAPE_TAIL
 )
 # 調べる実行が最後の回答を出さずに終わったとき（本文はまとめる実行の answer を使う）
 SHAPE_PROMPT_FULL = (
     _SHAPE_HEAD
     + "`answer` には利用者の元の質問への回答の本文（結論と根拠）を書いてください。そのまま利用者に見せるので、この指示や途中の経緯には触れないでください。"
-    + _SHAPE_TAIL
 )
 
 
@@ -74,8 +73,16 @@ def _shape(self, ctx, st, decision):
     yield _node(f"cx-shape-{st._attempt_no + 1}", "think", "回答をまとめる",
                 "調べた内容から、回答と根拠を整理します", "done")
     st._shape_attempts.add(st._attempt_no + 1)  # この実行の質問は、呼び出しの記録からも取り込まない
-    yield from _attempt(self, ctx, st, decision, True,
-                        prompt_text=SHAPE_PROMPT if _kept_body(st) is not None else SHAPE_PROMPT_FULL, shape=True)
+    prompt = SHAPE_PROMPT if _kept_body(st) is not None else SHAPE_PROMPT_FULL
+    if st._schema_v2:
+        prompt += _SHAPE_TAIL
+    sid = st.thread_id or st.resume_sid
+    if sid != st._schema_instructions_sid:
+        layer = None if st._direct_read_ok else st._layer
+        prompt += "\n" + codex_agents_md.deferred_schema_instructions(st._schema_v2, layer)
+    yield from _attempt(self, ctx, st, decision, True, prompt_text=prompt, shape=True)
+    if st.attempt_returncode == 0 and st.got_any_line:
+        st._schema_instructions_sid = sid
     _absorb_last_message_fallback(st)
     _update_structured_state(st)
     # ③ まとめる実行は調べる実行の値を変えない

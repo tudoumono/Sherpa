@@ -908,16 +908,16 @@ def _grep_terms(terms: list, world: str, roots, max_hits: int, scope_paths, dead
                                   deadline=deadline, layer=layer, truncated_docs=truncated_docs,
                                   offset=offset, stats=stats, partial_on_deadline=partial, rules=rules, ocr_spec=ocr_spec,
                                   ocr_entries=_term_entries(cand, ocr_spec, der_rag, scope_paths, want, deadline, rules))
-            grep_ocr.annotate(out[t], world)
-        return out
     except GrepDeadlineExceeded:
         if not partial:
             raise
         stats["deadline_exceeded"] = True
-        return {t: out.get(t, []) for t in terms}
+        out = {t: out.get(t, []) for t in terms}
     finally:
         if classify_cache is not None:
             classify_cache.flush()
+    grep_ocr.annotate((hit for group in out.values() for hit in group), world, deadline=deadline, stats=stats)
+    return out
 
 
 def grep_search(query: str, world: str = "v1", roots=None, max_hits: int = 50,

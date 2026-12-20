@@ -18,12 +18,17 @@ RELATED_MENTIONS_PER_ROW = 10
 # 代表の経路に無い辺を表に足す数の上限（ページの影響先の数の倍）。
 EXTRA_EDGES_PER_ITEM = 2
 
-_KEY_FIELDS = ("from", "to", "type", "doc", "line")
+_STRUCTURE_FIELDS = ("from", "to", "type", "doc", "line", "confirm", "assumption")
 TABLE_PARTS = ("impact", "flow_candidates")
 
 
 def edge_key(e: dict) -> str:
-    return json.dumps([e.get(k) for k in _KEY_FIELDS], ensure_ascii=False)
+    return json.dumps(e, ensure_ascii=False, sort_keys=True)
+
+
+def _structure_key(e: dict) -> str:
+    """根拠の付かない追加辺だけは、代表辺の構造と条件に照らして重複を除く。"""
+    return edge_key({k: e[k] for k in _STRUCTURE_FIELDS if k in e})
 
 
 def edge_entry(route_edge: dict, evidence: dict | None) -> dict:
@@ -77,15 +82,21 @@ def apply_table(res: dict, start_cid: str, extra_edges: list) -> None:
     if not table:
         return
     nodes = {start_cid} | {e["from"] for e in table} | {e["to"] for e in table}
+    structures = {_structure_key(e) for e in table}
     room = EXTRA_EDGES_PER_ITEM * count
     omitted = 0
     for e in extra_edges:
-        if e["from"] in nodes and e["to"] in nodes and edge_key(e) not in index:
-            if room <= 0:
-                omitted += 1
-                continue
-            idx(e)
-            room -= 1
+        if e["from"] not in nodes or e["to"] not in nodes:
+            continue
+        key = _structure_key(e)
+        if key in structures:
+            continue
+        if room <= 0:
+            omitted += 1
+            continue
+        structures.add(key)
+        idx(e)
+        room -= 1
     res["edges"] = table
     if omitted:
         res["edges_omitted"] = omitted

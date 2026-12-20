@@ -27,7 +27,9 @@ fi
 echo "=== Python 環境 (${VENV}) ==="
 if [ ! -x "$VENV/bin/python" ]; then
   echo "venv を作成します: $VENV"
-  "$PY" -m venv "$VENV"
+  . "$ROOT/scripts/lib/req_hash.sh"
+  venv_py="$(slouch_venv_interpreter "$PY")"
+  "$venv_py" -m venv "$VENV"
 else
   echo "venv は既にあります（スキップ）"
 fi
@@ -50,6 +52,22 @@ else
 fi
 
 echo
+echo "=== 調査・作成ツール ==="
+case "$(uname -s)" in
+  Darwin)
+    for formula in jq miller graphviz; do
+      brew list --formula "$formula" >/dev/null 2>&1 || brew install --formula "$formula"
+    done
+    brew list --cask font-noto-sans-cjk-jp >/dev/null 2>&1 || brew install --cask font-noto-sans-cjk-jp
+    ;;
+  Linux)
+    sudo apt-get install -y --no-remove jq miller graphviz fonts-noto-cjk
+    "$VENV/bin/python" -m playwright install-deps chromium
+    ;;
+esac
+bash "$ROOT/scripts/install/node_tools.sh" "$ROOT/tools/marp"
+PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" "$VENV/bin/python" -m playwright install chromium
+
 echo "=== .env 雛形 ==="
 if [ -f .env ]; then
   echo ".env は既にあります（スキップ・中身は変更しません）"

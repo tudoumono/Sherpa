@@ -11,7 +11,7 @@ from . import base, stores, consumption, cloud_probe, ollama_probe, codex_checks
 _CODEX_ACCESSORY_TOOL_IDS = frozenset({"bwrap", "ripgrep"})
 
 
-def check_required_tools() -> list[base.CheckResult]:
+def check_required_tools(*, detailed: bool = False) -> list[base.CheckResult]:
     """外部の道具の導入状況（管理画面の「必要な道具」と同じ `sherpa.required_tools.snapshot()`）。
     入っていない道具は使う機能が使えないだけなので NG にせず SKIP（入れ方を添える）。"""
     try:
@@ -20,10 +20,22 @@ def check_required_tools() -> list[base.CheckResult]:
     except Exception:
         return [base.CheckResult("required_tools", "必要な道具", "skip", "導入状況を確認できませんでした")]
     out: list[base.CheckResult] = []
+    checks = {}
+    ids = [r["id"] for r in rows if "available" in r]
+    if detailed and ids:
+        from sherpa.providers.codex import tool_checks
+        checks = {r["id"]: r for r in tool_checks.probe(ids)}
     for r in rows:
         label = f"道具: {r['label']}"
         uses = "・".join(r["used_by"])
-        if r["installed"]:
+        if r["id"] in checks:
+            result = checks[r["id"]]
+            status = {"skipped": "skip", "incomplete": "ng"}.get(result["status"], result["status"])
+            reason = result["reason"]
+            if status == "ng" and r["available"]:
+                reason += f"。{uses}の実行権限と依存を確認してください。{r['how_to_install']}"
+            out.append(base.CheckResult(f"tool_{r['id']}", label, status, reason))
+        elif r["installed"]:
             ver = f" {r['version']}" if r.get("version") else ""
             out.append(base.CheckResult(f"tool_{r['id']}", label, "ok", f"入っています{ver}（{uses}）"))
         elif r.get("unknown"):
@@ -83,7 +95,7 @@ def run_all(*, probe_cloud: bool) -> list[base.CheckResult]:
         results.append(codex_checks.check_codex_sandbox(codex_required))
         results.append(codex_checks.check_mcp_http(codex_required))
         results.append(codex_checks.check_answer_worker())
-        results.extend(check_required_tools())
+        results.extend(check_required_tools(detailed=True))
 
         return results
 

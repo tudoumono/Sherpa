@@ -5,10 +5,9 @@ scripts/bench/prepare_self_corpus.py	1064
 scripts/bench/prepare_self_corpus.py::build_questions	108
 scripts/checks/collect_diagnostics.py	1474
 scripts/checks/collect_diagnostics.py::_mask_path_spans	126
-scripts/reports/conversation_trace.py	1990
-scripts/reports/conversation_trace.py::render_turn	166
+scripts/reports/conversation_trace.py	1941
+scripts/reports/conversation_trace.py::render_turn	144
 scripts/reports/disk_report.sh	1057
-scripts/offline/make_offline_kit.sh	1044
 scripts/reports/slow_turn_report.py	1184
 scripts/reports/slow_turn_report.py::main	107
 scripts/reports/slow_turn_report.py::render	158

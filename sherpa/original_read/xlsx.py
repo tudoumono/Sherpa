@@ -168,14 +168,14 @@ class _PreadFile(io.RawIOBase):
 
 def xlsx_range(f, sheet: str, range_a1: str | None = None,
               max_rows: int = 200, max_cols: int = 50,
-              clean: Callable[[str], str] | None = None, budget_chars: int | None = None) -> dict:
+              clean: Callable[[str], str] | None = None, budget_chars: int | None = None, *, diagram=None) -> dict:
     """`_xlsx_range` の入口。`budget_chars` は呼び出し側が返せる大きさの目安で、積んだ文字数がこれを超えた行で読むのをやめる（呼び出し側がどうせ切る分を読まない）。キャッシュ命中で `f` が閉じられても数式の判定に使えるよう、`f` の複製（別 fd）を用意して渡す。"""
     try:
         formula_f = io.BufferedReader(_PreadFile(os.dup(f.fileno())))
     except (OSError, ValueError):
         formula_f = None
     try:
-        return _xlsx_range(f, formula_f, sheet, range_a1, max_rows, max_cols, clean, budget_chars)
+        return _xlsx_range(f, formula_f, sheet, range_a1, max_rows, max_cols, clean, budget_chars, diagram)
     finally:
         if formula_f is not None:
             base._close_quiet(formula_f)
@@ -293,7 +293,7 @@ def _scan_window(ws, cleaner, min_row: int, min_col: int, eff_max_row: int, eff_
 
 
 def _xlsx_range(f, formula_f, sheet: str, range_a1: str | None, max_rows: int, max_cols: int,
-                clean: Callable[[str], str] | None, budget_chars: int | None = None) -> dict:
+                clean: Callable[[str], str] | None, budget_chars: int | None = None, diagram=None) -> dict:
     """セル範囲を表で返す（`range_a1` 省略時は先頭から `max_rows`×`max_cols`）。
     セル値は文字列化する（Excel の 1 セル上限 `_CELL_MAX_CHARS` を超える分だけ切り、`cells_clipped` に件数）。`clean` は切り詰める前に適用し、
     `KeyBlockRedactor(clean)` を行優先で 1 つ使い回す（鍵ブロックが複数セルにまたがっても伏せ続ける）。`max_rows`／`max_cols` は 1〜`_XLSX_CALL_MAX_ROWS`／`_XLSX_CALL_MAX_COLS` にクランプする。
@@ -319,6 +319,10 @@ def _xlsx_range(f, formula_f, sheet: str, range_a1: str | None, max_rows: int, m
     if isinstance(bounds, dict):
         return bounds
     min_col, min_row, max_col, max_row = bounds
+    if diagram is not None:
+        diagram.prepare_sheet(formula_f, ws)
+        if not range_a1:
+            max_col, max_row = diagram.dimensions(max_col, max_row, _XLSX_MAX_COLS, _XLSX_MAX_ROWS)
     if max_row > _XLSX_MAX_ROWS or max_col > _XLSX_MAX_COLS or min_row > _XLSX_MAX_ROWS or min_col > _XLSX_MAX_COLS:
         return {"error": "range が不正です（Excel の上限を超えています）"}  # 巨大な行番号で空行を延々と辿らせない
     req_rows = max_row - min_row + 1
@@ -344,6 +348,8 @@ def _xlsx_range(f, formula_f, sheet: str, range_a1: str | None, max_rows: int, m
     out.update(xlsx_next_ranges(min_col, min_row, eff_max_col, last_row, max_col, max_row))
     out.update(xlsx_extras._xlsx_range_extras(ws, formula_f, {k: v for k, v in num_values.items() if k[0] <= last_row},
                                   min_row, last_row, min_col, eff_max_col))
+    if diagram is not None:
+        diagram.sheet(formula_f, (min_col, min_row, eff_max_col, last_row), clean)
     if size_clipped:
         out["size_clipped"] = True
     if clipped_cells:

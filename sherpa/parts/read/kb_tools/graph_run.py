@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from .... import graph_coverage, graph_impact_view, path_rules
-from ....ingest import neo4j_deadline
+from ....ingest import neo4j_deadline, world_neo4j_sources
 from . import base, doc_paths, graph_cards
 
 HEAD_STOPPED = graph_impact_view.HEAD_STOPPED
@@ -148,7 +148,7 @@ def _neighbors_result(raw_cards, view: list, clipped: list, page_cards: list, of
         if offset:
             result["count"] = None
     elif offset:
-        result["count"] = len(raw_cards)  # 続きの最後のページ（全体の件数を添える）
+        result["count"] = None if graph_error_code else len(raw_cards)  # 続きの最後のページ（全体の件数を添える）
     if graph_error_code == graph_coverage.KIND_GRAPH_UNAVAILABLE:
         coverage.add(graph_coverage.KIND_GRAPH_UNAVAILABLE)
     if graph_error_code in (None, graph_coverage.KIND_GRAPH_UNAVAILABLE):
@@ -188,6 +188,8 @@ def _run_graph_neighbors(args: dict, world: str, sp, layer, deadline: float | No
     try:
         if not term:
             raw_cards = []
+        elif world_neo4j_sources.graph_withheld(world, sp):
+            raw_cards = lens_service.NeighborCardsFailure(graph_coverage.KIND_GRAPH_UNAVAILABLE)
         elif graph_only:
             raw_cards = lens_service.neighbor_cards_graph_only(world, term, sp, **kind_kw)
         else:

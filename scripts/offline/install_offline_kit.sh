@@ -209,6 +209,9 @@ fi
 echo ""
 
 # ---------------------------------------------------------------------------
+_step "調査・作成ツール"
+_apt_install_local_debs "jq・Miller・Graphviz・iproute2" "$OUT/analysis/debs" || exit 1
+
 # 3. Docker Engine 本体（H3: Docker Engine の debs → systemctl enable → usermod の順）
 # ---------------------------------------------------------------------------
 _step "3. Docker Engine"
@@ -360,11 +363,16 @@ echo ""
 _step "7. marp-cli"
 MARP_TARBALL="$OUT/marp/tools-marp-node_modules.tar.gz"
 if [ -f "$MARP_TARBALL" ]; then
+  (cd "$OUT/marp" && sha256sum -c SHA256SUMS)
   MARP_DEST="$INSTALL_DIR/tools/marp"
   rm -rf "$MARP_DEST/node_modules"
   mkdir -p "$MARP_DEST"
   tar -xzf "$MARP_TARBALL" -C "$MARP_DEST"
-  ok "marp-cli を展開しました: $MARP_DEST/node_modules"
+  cmp "$MARP_DEST/package-lock.json" "$MARP_DEST/node_modules/.slouch-lock.json" || {
+    fail "調査・作成ツールが必要な版と異なります。閉域キットを作り直してください。"
+    exit 1
+  }
+  ok "marp・ast-grep・Mermaid CLI を展開しました: $MARP_DEST/node_modules"
 else
   warn "marp-cli の tarball が見つかりません（${MARP_TARBALL}）。オンライン側で収集していないためスキップします。"
 fi
@@ -569,22 +577,30 @@ LIBREOFFICE_COLLECTED=0
 if [ -d "$OUT/libreoffice/debs" ] && [ -n "$(find "$OUT/libreoffice/debs" -maxdepth 1 -name '*.deb' 2>/dev/null)" ]; then
   LIBREOFFICE_COLLECTED=1
 fi
-FONTS_COLLECTED=0
-if { [ -d "$OUT/fonts/noto-cjk-debs" ] && [ -n "$(find "$OUT/fonts/noto-cjk-debs" -maxdepth 1 -name '*.deb' 2>/dev/null)" ]; } || [ -n "$HACKGEN_ZIP" ]; then
-  FONTS_COLLECTED=1
-fi
+NOTO_COLLECTED=0
+HACKGEN_COLLECTED=0
+if compgen -G "$OUT/fonts/noto-cjk-debs/*.deb" >/dev/null; then NOTO_COLLECTED=1; fi
+if [ -n "$HACKGEN_ZIP" ]; then HACKGEN_COLLECTED=1; fi
 
 echo "検証結果:"
 _verify "Docker イメージ（postgres:16 / neo4j:5-community / sherpa/es-kuromoji:8.19.20）" "$DOCKER_IMAGES_COLLECTED" \
   "$DOCKER_CMD images --format '{{.Repository}}:{{.Tag}}' | grep -qE '^postgres:16$' && $DOCKER_CMD images --format '{{.Repository}}:{{.Tag}}' | grep -qE '^neo4j:5-community$' && $DOCKER_CMD images --format '{{.Repository}}:{{.Tag}}' | grep -qE '^sherpa/es-kuromoji:8.19.20$'"
 _verify "Python 依存（pip check）" "$WHEELS_COLLECTED" "'$INSTALL_DIR/.venv/bin/python' -m pip check"
+_verify "jq・Miller・Graphviz・iproute2" 1 "jq --version && mlr --version && dot -V && ip -V"
+_verify "matplotlib" "$WHEELS_COLLECTED" "MPLBACKEND=Agg '$INSTALL_DIR/.venv/bin/python' -c 'import matplotlib'"
+for cli in ast-grep mmdc; do
+  _verify "$cli" "$MARP_COLLECTED" \
+    "PATH=\"$INSTALL_DIR/tools/node/bin:\$PATH\" '$INSTALL_DIR/tools/marp/node_modules/.bin/$cli' --version"
+done
 _verify "Node.js（tools/node/bin/node）" "$NODE_COLLECTED" "'$INSTALL_DIR/tools/node/bin/node' --version"
 _verify "marp-cli（PATH に tools/node/bin を通した状態）" "$MARP_COLLECTED" \
   "PATH=\"$INSTALL_DIR/tools/node/bin:\$PATH\" '$INSTALL_DIR/tools/marp/node_modules/.bin/marp' --version"
 _verify "Playwright Chromium（chromium-*/chrome-linux64/chrome）" "$CHROMIUM_COLLECTED" \
   "chrome_bin=\$(ls \"${PLAYWRIGHT_BROWSERS_PATH:-$INSTALL_DIR/tools/ms-playwright}\"/chromium-*/chrome-linux64/chrome 2>/dev/null | head -1); [ -n \"\$chrome_bin\" ] && \"\$chrome_bin\" --version"
 _verify "LibreOffice（soffice）" "$LIBREOFFICE_COLLECTED" "soffice --version"
-_verify "フォント（Noto Sans CJK JP / HackGen）" "$FONTS_COLLECTED" "fc-list | grep -iE 'noto sans cjk|hackgen'"
+_verify "Noto Sans CJK JP（図表）" "$NOTO_COLLECTED" "fc-list : family | grep -Fi 'Noto Sans CJK JP'"
+_verify "HackGen" "$HACKGEN_COLLECTED" "fc-list : family | grep -Fi HackGen"
+note "標準スキルの動作確認は通信を遮断した使い捨て環境で、導入先から PATH=\$PWD/tools/node/bin:\$PWD/tools/codex/bin:\$PATH .venv/bin/python -B -m scripts.offline.offline_skills --full を実行してください。"
 OCR_COLLECTED=0
 [ -f "$OUT/ocr/ocr-worker-paddleocr-3.7.0-cpu.tar" ] && OCR_COLLECTED=1
 CODEX_COLLECTED=0

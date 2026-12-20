@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.reports import conversation_trace as ct  # noqa: E402
+from scripts.reports import trace_commands
 from scripts.reports import turn_timeline as tt  # noqa: E402
 
 OTHER_PROGRAM = "(その他)"
@@ -135,7 +136,7 @@ def _output_texts(payload: dict) -> list[str]:
         return list(_strings(ok.get("content")))
     if kind == "exec_command_end":
         return [payload[k] for k in ("aggregated_output", "formatted_output", "stdout") if isinstance(payload.get(k), str)]
-    texts = ct._output_blocks(payload.get("output"))
+    texts = trace_commands._output_blocks(payload.get("output"))
     for t in texts:
         try:
             parsed = json.loads(t)
@@ -150,7 +151,7 @@ def _is_listing(payload: dict) -> bool:
     name = ct._norm_tool(str(payload.get("name") or ""))
     if name in LISTING_TOOLS:
         return True
-    progs = set(programs(ct._exec_command(payload))) if name in ct._EXEC_TOOLS else set()
+    progs = set(programs(trace_commands._exec_command(payload))) if name in ct._EXEC_TOOLS else set()
     return bool(progs) and progs <= LISTING_PROGRAMS
 
 

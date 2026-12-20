@@ -39,6 +39,16 @@ def test_location_needs_every_term_in_one_hit_of_a_gold_document():
     assert se.location_rank(hits[:3], {"g.xlsx"}, ["旧ポイント移行", "廃止"]) is None
 
 
+def test_same_document_can_rank_first_while_the_matching_fragment_is_below_five():
+    q = {"id": "A", "kind": "phrase", "gold": [{"path": "北/規程.md"}], "chunk_terms": ["期限", "翌月"]}
+    hits = _hits(("北/規程.md", "期限"), ("南/規程.md", "期限は翌月"), ("北/規程.md", "翌月"),
+                 ("北/規程.md", "申請"), ("北/規程.md", "方法"), ("北/規程.md", "期限は翌月"))
+    row = se.rank_hits(q, hits)
+    assert row["rank"] == row["loc_rank"] == 1
+    assert row["loc_hit_rank"] == 6
+    assert se.rank_hits(q, hits[:5])["loc_hit_rank"] is None
+
+
 def test_score_gives_top_k_rates_per_kind_overall_and_location():
     rows = [{"kind": "phrase", "rank": 1}, {"kind": "phrase", "rank": 7}, {"kind": "phrase", "rank": None},
             {"kind": "image", "rank": 15}, {"kind": "shape", "rank": 2, "loc_rank": None},
@@ -178,3 +188,34 @@ def test_grep_route_runs_on_code_whose_grep_has_no_ocr_argument(tmp_path, monkey
     monkeypatch.setattr(grep_tool, "grep_search", before_ocr_text)
     assert [h["doc_id"] for h in se._search("grep", {"grep": "画像の外の本文"}, state, 50, 50)[0]] == ["memo.txt"]
     assert se._search("grep", {"grep": "SCR-TEST-01"}, state, 50, 50)[0] == []
+
+
+def test_vector_route_never_falls_back_to_fulltext(monkeypatch):
+    from sherpa import scope_sel
+    from sherpa.es import search
+
+    def knn(world, query, scope_paths, k):
+        assert (world, query, scope_paths, k) == ("sample", "言い換え", scope_sel.ALL, 5)
+        return [], "query_embed_failed"
+
+    monkeypatch.setattr(search, "search_knn_only", knn)
+    assert se._search("vector", {"question": "言い換え"}, {"world": "sample"}, 5, 10) == ([], "query_embed_failed")
+
+
+def test_group_requires_all_terms_in_one_row(monkeypatch):
+    from sherpa.es import reading
+
+    def request(world, method, path, body):
+        filters = [c["bool"]["filter"] for c in body["query"]["bool"]["should"]]
+        assert filters == [[{"term": {"doc_id": "doc"}}, {"terms": {"chunk_id": ["a", "b"]}}],
+                           [{"term": {"doc_id": "copy"}}, {"terms": {"chunk_id": ["a"]}}]]
+        assert body["size"] == 3
+        return {"hits": {"hits": [{"_source": {"doc_id": doc, "chunk_id": key, "text": value}}
+                                  for doc, key, value in [("doc", "a", "上限"), ("doc", "b", "旧規定 廃止"), ("copy", "a", "別資料")]]}}
+
+    monkeypatch.setattr(reading, "index_req", request)
+    hits = se._with_chunk_text("world", [{"doc_id": "doc", "chunk_id": "a", "row_group_chunk_ids": ["a", "b"]},
+                                          {"doc_id": "copy", "chunk_id": "a"}])
+    assert se.location_rank(hits, {"copy"}, ["別資料"]) == 2
+    assert se.location_rank(hits, {"doc"}, ["旧規定", "廃止"]) == 1
+    assert se.location_rank(hits, {"doc"}, ["上限", "廃止"]) is None

@@ -71,16 +71,18 @@ def _warn_legacy_log_dir(base: Path) -> None:
         print(f"SHERPA_LOG_DIR はもう使いません。ログは {base} に書きます", file=sys.stderr)
 
 
-# <stem>-YYYYmmdd-HHMMSS[-N]<suffix>（scripts/lib/run-common.sh の sherpa_rotate_log と同じ命名規約）
-_ARCHIVE_SUFFIX_RE_TEMPLATE = r"^{stem}-\d{{8}}-\d{{6}}(?:-\d+)?{suffix}$"
+def _unsafe_log_dir(directory: Path) -> bool:
+    return any(p.is_symlink() or p.name == ".." for p in (*reversed(directory.parents), directory))
 
 
 def rotate_and_prune(path: Path | str, keep: int | None = None) -> None:
     """`path` が非空ならタイムスタンプ付きへ退避してから空で作り直し、同ファミリーの退避ファイルを保持数（`keep`・未指定なら `_LOG_KEEP`）超過分だけ古い順に削除する。
 
-    削除対象は命名規約（`_ARCHIVE_SUFFIX_RE_TEMPLATE`）に厳密一致するファイルだけ。
+    削除対象は命名規約（`_ARCHIVED_LOG_RE`）に厳密一致するファイルだけ。
     """
     path = Path(path)
+    if path.is_symlink() or _unsafe_log_dir(path.parent) or (path.exists() and path.stat().st_nlink != 1):
+        raise OSError("ログのリンクは退避できません")
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists() and path.stat().st_size > 0:
         path.rename(_archive_name(path))
@@ -93,7 +95,7 @@ def _archive_name(path: Path) -> Path:
     ts = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     archived = path.with_name(f"{path.stem}-{ts}{path.suffix}")
     n = 2
-    while archived.exists():
+    while archived.is_symlink() or archived.exists():
         archived = path.with_name(f"{path.stem}-{ts}-{n}{path.suffix}")
         n += 1
     return archived
@@ -106,9 +108,11 @@ def copytruncate_rotate(path: Path | str, keep: int | None = None) -> None:
     複写している間に増えた分は、空にした後に書き戻す。
     """
     path = Path(path)
+    if path.is_symlink() or _unsafe_log_dir(path.parent) or path.stat().st_nlink != 1:
+        raise OSError("ログのリンクは退避できません")
     archived = _archive_name(path)
     copied = 0
-    with open(path, "rb") as src, open(archived, "wb") as dst:
+    with open(path, "rb") as src, open(archived, "xb") as dst:
         while chunk := src.read(1024 * 1024):
             dst.write(chunk)
             copied += len(chunk)
@@ -135,27 +139,44 @@ def rotate_run_log_if_large(path: Path | str) -> bool:
         return False
 
 
-_ARCHIVED_LOG_RE = re.compile(r"^.+-(\d{8}-\d{6})(?:-\d+)?\.log$")
+MANAGED_LOGS = {"caddy.log", *_RUN_LOG_FILES.values()} | {name for _, name in _SUBSYSTEM_LOGGERS.values()}
+_ARCHIVED_LOG_RE = re.compile(r"^.+-([0-9]{8}-[0-9]{6})(?:-[0-9]+)?\.log$")
+
+
+def protected_log(path: Path) -> bool:
+    return path.name.startswith(("usage-", "usage.", "audit-", "audit."))
+
+
+def archive_family(path: Path) -> str | None:
+    match = _ARCHIVED_LOG_RE.fullmatch(path.name)
+    if not match:
+        return None
+    family = path.name[:match.start(1) - 1] + ".log"
+    return family if family in MANAGED_LOGS and family != "usage.log" else None
+
+
+def oldest_archives(paths):
+    return sorted((p for p in paths if archive_family(p)),
+                  key=lambda p: (_ARCHIVED_LOG_RE.fullmatch(p.name).group(1), p.name))
 
 
 def prune_run_dir_total(directory: Path | str, limit: int | None = None) -> None:
-    """`directory` の `*.log` の合計が上限（`limit`・未指定なら `_TOTAL_MAX_BYTES`）を超えていたら、退避済み（日時付き）のログを古い順に消す。
+    """`directory` の監査・利用実績を除く `*.log` の合計が上限（`limit`・未指定なら `_TOTAL_MAX_BYTES`）を超えていたら、退避済み（日時付き）のログを古い順に消す。
 
     今書いているログ・ログ以外のファイルは消さない。
     """
     directory = Path(directory)
+    if _unsafe_log_dir(directory):
+        return
     limit = _TOTAL_MAX_BYTES if limit is None else limit
     try:
-        logs = [p for p in directory.iterdir() if p.is_file() and p.suffix == ".log"]
+        logs = [p for p in directory.iterdir() if p.suffix == ".log" and not p.is_symlink()
+                and p.is_file() and p.stat().st_nlink == 1]
         sizes = {p: p.stat().st_size for p in logs}
     except OSError:
         return
-    total = sum(sizes.values())
-    archived = sorted(
-        (p for p in logs if _ARCHIVED_LOG_RE.match(p.name)),
-        key=lambda p: (_ARCHIVED_LOG_RE.match(p.name).group(1), p.name),
-    )
-    for p in archived:
+    total = sum(size for p, size in sizes.items() if not protected_log(p))
+    for p in oldest_archives(logs):
         if total <= limit:
             return
         try:
@@ -184,12 +205,13 @@ def _start_run_log_watcher(path: Path) -> None:
 
 
 def _prune_family(path: Path, keep: int) -> None:
-    pattern = re.compile(
-        _ARCHIVE_SUFFIX_RE_TEMPLATE.format(stem=re.escape(path.stem), suffix=re.escape(path.suffix))
-    )
+    if path.name not in MANAGED_LOGS or path.name == "usage.log" or _unsafe_log_dir(path.parent):
+        return
+
     try:
         candidates = sorted(
-            (p for p in path.parent.iterdir() if p.is_file() and pattern.match(p.name)),
+            (p for p in path.parent.iterdir() if archive_family(p) == path.name
+             and not p.is_symlink() and p.is_file() and p.stat().st_nlink == 1),
             key=lambda p: p.name,
         )
     except OSError:

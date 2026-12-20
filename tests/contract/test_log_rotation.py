@@ -81,3 +81,24 @@ def test_run_dir_total_limit_removes_oldest_archives_only(tmp_path: Path):
     assert r.returncode == 0, r.stderr
     left = sorted(p.name for p in tmp_path.iterdir())
     assert left == ["api-20260101-000003.log", "api.log", "api.pid"]
+
+
+def test_pruning_preserves_links_and_non_operational_logs(tmp_path):
+    for name in ("usage-20260101-000001.log", "audit-20260101-000001.log", "api-20260101-000001-1x.log"):
+        (tmp_path / name).write_bytes(b"keep")
+    (tmp_path / "api-20260101-000003.log").symlink_to(tmp_path / "audit-20260101-000001.log")
+    (tmp_path / "api-20260101-000004.log").hardlink_to(tmp_path / "usage-20260101-000001.log")
+    script = f'ROOT="{ROOT}"; . "{COMMON}"; sherpa_prune_run_dir_total "{tmp_path}" 1'
+    subprocess.run(["bash", "-c", script], env={"PATH": "/usr/bin:/bin"}, check=True, timeout=10)
+    assert _run_rotate(tmp_path / "api.log", keep="0").returncode == 0
+    assert len(list(tmp_path.iterdir())) == 6
+
+
+def test_protected_log_volume_does_not_evict_operational_history(tmp_path):
+    for name in ("usage-20260101-000001.log", "audit.log"):
+        (tmp_path / name).write_bytes(b"x" * 50)
+    archive = tmp_path / "api-20260101-000001.log"
+    archive.write_bytes(b"log")
+    script = f'ROOT="{ROOT}"; . "{COMMON}"; sherpa_prune_run_dir_total "{tmp_path}" 10'
+    subprocess.run(["bash", "-c", script], env={"PATH": "/usr/bin:/bin"}, check=True, timeout=10)
+    assert archive.read_bytes() == b"log"

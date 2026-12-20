@@ -19,7 +19,7 @@ import json
 import sys
 import time
 
-from . import documents, mcp_context, research_deadline
+from . import documents, mcp_context, mcp_guidance, research_deadline
 from . import (agentic_search, grep_tool, image_input, path_rules, proxy_bypass,
                mcp_personal, mcp_same_call, mcp_view_record, retrieval_ledger, scope, scope_infer, scope_sel, store, tool_call_log, tool_dispatch, tool_names); from .es import base as es_base
 from .ingest.world_neo4j import GraphSchemaEraError
@@ -62,7 +62,12 @@ def _tool_defs() -> list:
     範囲に確かに無いと分かった種類（Excel・Word・PowerPoint・PDF）の読取の道具は出さない（`_absent_kind_tools`）。
     """
     absent = _absent_kind_tools()
-    return [tool_names.qualify_descriptions(d, tool_names.mcp_prefixed()) for d in _tool_defs_raw() if d["name"] not in absent]
+    if _layer() == "docs":
+        absent.add("name_lookup")
+    return mcp_guidance.descriptions(
+        [d for d in _tool_defs_raw() if d["name"] not in absent],
+        gpt6=_ctx().get(mcp_guidance.PROFILE_ENV) == "gpt6", local=tool_names.mcp_prefixed(),
+        standard=_toolset() not in ("plain", mcp_personal.TOOLSET))
 
 
 # 資料の種類（拡張子）ごとの原本の読取の道具。範囲にその種類の資料が確かに無いターンでは公開しない。
@@ -97,22 +102,34 @@ def _absent_kind_tools() -> set:
             names = [n for n in names if scope.in_scope(n, sp)]
     except Exception:
         return set()
-    missing = {exts: tools for exts, tools in _KIND_TOOLS.items() if not _has_ext(names, exts)}
+    present = _reader_extensions(names)
+    missing = {exts: tools for exts, tools in _KIND_TOOLS.items() if present.isdisjoint(exts)}
     if not missing:
         return set()
-    walked = _walked_names(world, sp)
+    walked = _walked_extensions(world, sp)
     if walked is None:
         return set()
-    return {t for exts, tools in missing.items() if not _has_ext(walked, exts) for t in tools}
+    return {t for exts, tools in missing.items() if walked.isdisjoint(exts) for t in tools}
 
 
-def _has_ext(names, exts: tuple) -> bool:
-    return any(str(n).lower().endswith(exts) for n in names)
+_READER_EXTENSIONS = frozenset(ext for group in _KIND_TOOLS for ext in group)
 
 
-def _walked_names(world: str, sp) -> list | None:
-    """範囲 `sp`（`scope_sel.ALL` か prefix の list）の実ファイルの名前。期限切れ・読めない部分・失敗のときは None（確かめきれない）。
-    1 つの文脈では 1 度だけ歩く。"""
+def _reader_extensions(names) -> set[str]:
+    """道具の選択だけに使う拡張子を集める。"""
+    found = set()
+    for name in names:
+        _, dot, suffix = str(name).rpartition(".")
+        ext = dot + suffix.lower()
+        if ext in _READER_EXTENSIONS:
+            found.add(ext)
+            if found == _READER_EXTENSIONS:
+                break
+    return found
+
+
+def _walked_extensions(world: str, sp) -> set[str] | None:
+    """範囲内の実ファイルを文脈ごとに一度だけ確認し、走査不完全なら None。"""
     k = scope_sel.key(sp)
     key = ("reader_kinds", world, k if isinstance(k, str) else tuple(k))
     walks = _ctx().after_ingest_walks
@@ -121,7 +138,7 @@ def _walked_names(world: str, sp) -> list | None:
         try:
             rels = documents.scope_rel_set(world, sp, deadline=time.monotonic() + _KIND_WALK_SECONDS,
                                            skipped=skipped)
-            walks[key] = None if documents.walk_incomplete(skipped) else sorted(rels)
+            walks[key] = None if documents.walk_incomplete(skipped) else _reader_extensions(rels)
         except Exception:
             walks[key] = None
     return walks[key]
@@ -192,7 +209,7 @@ def _tool_defs_raw(with_es: bool | None = None) -> list:
         # ask_user を Codex にも公開する（description・schema は agentic と共通）。
         defs.append({"name": "ask_user", "description": agentic_search._DESC_ASK,
                      "inputSchema": agentic_search._PARAMS_ASK})
-    if es_base.available() if with_es is None else with_es:   # `with_es` は ES への到達を確かめずに定義を見たいとき（引数の検査）に渡す
+    if _layer() != "code" and (es_base.available() if with_es is None else with_es):   # `with_es` は ES への到達を確かめずに定義を見たいとき（引数の検査）に渡す
         # ripgrep_search の直後に挿む。名前で位置を探す（index 決め打ちにしない）。
         _idx = next(i for i, d in enumerate(defs) if d["name"] == "ripgrep_search") + 1
         defs.insert(_idx, {"name": "es_search", "description": agentic_search._DESC_ES,
@@ -378,6 +395,8 @@ def _fact_got(name: str, result) -> None:
 
 def _refused(name) -> bool:
     """今の道具の形（plain・個人ファイルだけ）では出していない道具か。"""
+    if (name == "es_search" and _layer() == "code") or (name == "name_lookup" and _layer() == "docs"):
+        return True
     return (_toolset() == "plain" and name not in _PLAIN_TOOLSET) or mcp_personal.refused(name, _toolset())
 
 
@@ -516,21 +535,25 @@ def _fit_response(params: dict, resp):
     except (KeyError, IndexError, TypeError, ValueError):
         return resp
     fitted, clipped = fit_final(name, params.get("arguments") or {}, body)
-    if not clipped:
+    compact = (name in ("es_search", "graph_impact") and not resp["result"].get("isError")
+               and isinstance(fitted, dict) and not fitted.get("error"))
+    if not clipped and not compact:
         return resp
-    if not _ctx().outer_clipped and "tool_result_clipped" not in _ctx().call_facts.get("limits", []):
-        _fact("limits", "tool_result_clipped")
-    _ctx().outer_clipped = True
-    for key in ("got", "found", "got_omitted", "found_omitted"):  # 届いた資料は縮めた後の結果から作り直す
-        _ctx().call_facts.pop(key, None)
-    if name not in mcp_personal.TOOL_NAMES and not (isinstance(fitted, dict) and fitted.get("error")):
-        _fact_got(name, fitted)
-    result = dict(resp["result"], content=[{"type": "text", "text": json.dumps(fitted, ensure_ascii=False)}])
+    if clipped:
+        if not _ctx().outer_clipped and "tool_result_clipped" not in _ctx().call_facts.get("limits", []):
+            _fact("limits", "tool_result_clipped")
+        _ctx().outer_clipped = True
+        for key in ("got", "found", "got_omitted", "found_omitted"):  # 届いた資料は縮めた後の結果から作り直す
+            _ctx().call_facts.pop(key, None)
+        if name not in mcp_personal.TOOL_NAMES and not (isinstance(fitted, dict) and fitted.get("error")):
+            _fact_got(name, fitted)
+    text = json.dumps(fitted, ensure_ascii=False, separators=(",", ":") if compact else None)
+    result = dict(resp["result"], content=[{"type": "text", "text": text}])
     return {**resp, "result": result}
 
 
 def _same_call_reply(params: dict, resp) -> dict | None:
-    """同じ道具・同じ引数・同じ結果の呼び出しなら、短い返し（`mcp_same_call`）の応答を返す。全文を返すときは None。"""
+    """同じ呼び出し、または同じ原本の同じ本文なら、短い返しの応答を返す。全文を返すときは None。"""
     name = params.get("name")
     args = params.get("arguments") or {}
     result_obj = resp.get("result") if isinstance(resp, dict) else None
@@ -540,7 +563,7 @@ def _same_call_reply(params: dict, resp) -> dict | None:
         return None
     key = tool_call_log.args_key(name, args) if isinstance(name, str) else None
     label = tool_names.tool_ref(name, tool_names.mcp_prefixed()) if isinstance(name, str) else ""
-    short = mcp_same_call.check(_ctx().same_calls, name, args, key, text, bool(result_obj.get("isError")), label)
+    short = mcp_same_call.check(_ctx().same_calls, name, args, key, text, bool(result_obj.get("isError")), label, ctx=_ctx())
     short_text = json.dumps(short, ensure_ascii=False) if short is not None else None
     budget = _tool_budget_bytes(name) if isinstance(name, str) else None
     if short_text is None or (budget and len(short_text.encode("utf-8")) > budget):
@@ -556,6 +579,7 @@ def _record_tool_call(rid, params: dict, run=None) -> dict:
     ts, t0 = ctx.call_started or (time.time(), time.monotonic())
     raised = None
     ctx.outer_clipped = False
+    ctx.read_version = None
     ctx.call_facts = {}
     tool_dispatch.pop_hit_scores()
     tool_dispatch.pop_hit_ranks()
@@ -604,7 +628,9 @@ def _record_tool_call(rid, params: dict, run=None) -> dict:
             entry["error_kind"] = "tool_exception"
         entry.update(tool_call_log.call_marks(ctx.outer_clipped, raised))
         if short is not None:
-            entry["same_as_call"] = json.loads(short["result"]["content"][0]["text"])["same_as_call"]
+            same = json.loads(short["result"]["content"][0]["text"]).get("same_as_call")
+            if same is not None:
+                entry["same_as_call"] = same
         args_key = tool_call_log.args_key(entry["tool"], args)
         if args_key is not None:
             entry["args_key"] = args_key

@@ -316,10 +316,14 @@ def test_spawn_stop_watcher_kills_promptly_and_exits_on_natural_finish():
     finally:
         if proc.poll() is None:
             proc.kill()
-    # 自然終了したら監視スレッドは自分から抜ける（無期限 wait だとスレッドが積み上がる）
+    # waitid のない OS では本体の finally が回収完了を通知する。
     proc2 = subprocess.Popen(["true"], start_new_session=True)
-    t = PROC._spawn_stop_watcher(proc2, threading.Event(), threading.Lock(), {"done": False})
-    proc2.wait(timeout=3)
+    lock, reaped = threading.Lock(), {"done": False}
+    t = PROC._spawn_stop_watcher(proc2, threading.Event(), lock, reaped)
+    with lock:
+        proc2.wait(timeout=3)
+        if not hasattr(os, "waitid"):
+            reaped["done"] = True
     t.join(timeout=2)
     assert not t.is_alive()
 

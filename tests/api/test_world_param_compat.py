@@ -2,7 +2,7 @@
 
 第2段の契約: 旧 `version` パラメータの受理は終了した。`world` が唯一の API パラメータ。
 
-「宣言は復活したが内部で無視する」型の回帰も含め、`version` が API surface に再宣言されて
+「宣言は復活したが内部で無視する」型の回帰も含め、資料フォルダ指定の `version` が API surface に再宣言されて
 いないことを固定する。宣言が無ければ FastAPI/Pydantic の既定動作により黙って無視される
 （422 にもならない）ため、`version` の挙動側は surface の pin で足りる（この pin と
 `tests/contract/test_openapi_contract.py` の openapi golden の二重で復活を検出する）。
@@ -44,7 +44,7 @@ def test_scopes_default_world_when_omitted(client, monkeypatch):
 
 def test_openapi_surface_has_no_version_parameter():
     """OpenAPI スキーマ全体に `version` という query/path パラメータ・リクエストモデルのプロパティが
-    存在しないことを pin する。「宣言は復活したが内部で無視する」型の回帰は挙動テストを通って
+    資料の内容ハッシュ以外に存在しないことを pin する。「宣言は復活したが内部で無視する」型の回帰は挙動テストを通って
     しまうため、surface そのものを固定する（フェーズ2第2段 RV 所見）。"""
     from sherpa.api import app
     schema = app.openapi()
@@ -57,6 +57,12 @@ def test_openapi_surface_has_no_version_parameter():
                 if p.get("name") == "version":
                     offenders.append(f"{method.upper()} {path} (parameter)")
     for name, comp in ((schema.get("components") or {}).get("schemas") or {}).items():
+        if name == "Document":
+            # 外部連携の原本照合で使う内容ハッシュだけを許す。
+            assert set(comp["properties"]) == {"doc_id", "version"}
+            assert set(comp["required"]) == {"doc_id", "version"}
+            assert comp["properties"]["version"]["pattern"] == "^[a-f0-9]{64}$"
+            continue
         if "version" in (comp.get("properties") or {}):
             offenders.append(f"components.schemas.{name}.version")
     assert not offenders, "version が API surface に再宣言されています: " + ", ".join(offenders)

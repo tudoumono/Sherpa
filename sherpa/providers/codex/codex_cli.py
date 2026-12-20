@@ -10,6 +10,7 @@ import time
 
 from .mcp_http_turn import http_config_args, open_turn
 from ...mcp_http import endpoint
+from ... import mcp_guidance
 from ... import answer_kinds, codex_agents_md, codex_skills, image_input, investigation_ledger, mcp_view_record, tool_call_log, tool_names
 from ... import depth_profile as depth_profile_mod
 from ..base import _log, _log_chat_usage, _log_codex, _node, _usage_meta
@@ -155,10 +156,21 @@ def write_run_files(self, ctx, st, decision):
     _direct_roots = st._direct_roots
     _deny_roots = st._deny_roots
     _sensitive_deny = st._sensitive_deny
+    _ollama = self._ollama_base_url is not None
+    # plain と個人ファイルだけのターンは investigate-* スキルを置かない。資料作成用（xlsx/docx/pptx/marp）は作成の依頼のときだけ置く。
+    try:
+        skill_index = codex_skills.deploy_skills(
+            run_dir, uid, users_dir, skip_prefix="investigate-" if _plain else None,
+            ollama=_ollama, authoring_skills=_authoring)
+    except Exception as e:
+        _log.warning("skills deploy failed: %s", type(e).__name__)
+        if not _plain:
+            raise RunFilesError(RUN_FILES_FAILED_MESSAGE) from e
+        st._answer_notices.append(("skills_unavailable", SKILLS_PARTIAL_NOTICE))
     try:
         if _plain:
             codex_agents_md.write_agents_md(run_dir, plain=True, personal_only=st._personal.only, authoring_request=_authoring,
-                                            ollama=self._ollama_base_url is not None)
+                                            ollama=_ollama)
         else:
             codex_agents_md.write_agents_md(run_dir, output_schema=_schema_on,
                                             direct_read=_direct_read_ok,
@@ -167,23 +179,12 @@ def write_run_files(self, ctx, st, decision):
                                             ledger_style=st._ledger_style,
                                             personal_tools=st._personal.offered,
                                             image_input=image_input.codex_image_input(
-                                                self._system_settings, ollama=self._ollama_base_url is not None, ollama_url=self._ollama_base_url),
-                                            ollama=self._ollama_base_url is not None,
+                                                self._system_settings, ollama=_ollama, ollama_url=self._ollama_base_url),
+                                            ollama=_ollama, skill_index=skill_index if _ollama else (),
                                             late_schema=st._late_schema, authoring_request=_authoring)
     except Exception as e:
         _log.warning("AGENTS.md write failed: %s", type(e).__name__)
         raise RunFilesError(RUN_FILES_FAILED_MESSAGE) from e
-    # plain と個人ファイルだけのターンは investigate-* スキルを置かない。資料作成用（xlsx/docx/pptx/marp）は作成の依頼のときだけ置く。
-    try:
-        codex_skills.deploy_skills(run_dir, uid, users_dir,
-                                   skip_prefix="investigate-" if _plain else None,
-                                   ollama=self._ollama_base_url is not None, authoring_skills=_authoring)
-    except Exception as e:
-        _log.warning("skills deploy failed: %s", type(e).__name__)
-        if not _plain:
-            raise RunFilesError(RUN_FILES_FAILED_MESSAGE) from e
-        st._answer_notices.append(("skills_unavailable", SKILLS_PARTIAL_NOTICE))
-    # profile config はここで書く（FileExistsError 等は fail-closed で例外→answer=None→CODEX_HOME 削除→決定的回答）。marp/Chromium を read root に足す必要は無い（レンダは Sherpa 本体側）。
     # 会話ごとの CODEX_HOME は毎ターン再利用するため、前ターンの config.toml（creds を含む）の残骸が無いことを確認してから書く。
     if codex_home is not None:
         try:
@@ -197,7 +198,7 @@ def write_run_files(self, ctx, st, decision):
             ollama_base_url=self._ollama_base_url, system_settings=self._system_settings,
             direct_read_roots=_direct_roots, sensitive_deny=_sensitive_deny, rules=st._rules,
             deny_roots=_deny_roots,
-            mcp_http=_http_turn)
+            mcp_http=_http_turn, tool_tmp=st._tmp)
         # 接続先が Azure 等へリダイレクトされて web_search が強制 OFF になっている時だけ、理由を1回（このターンにつき1回）伝える。Codex(Ollama) 構成は対象外。
         if self._ollama_base_url is None:
             _ws_note = _web_search_endpoint_note(
@@ -311,6 +312,8 @@ def _launch_mcp_env(self, ctx, st) -> dict:
         _mcp_budget_env["SHERPA_MCP_TOOLSET"] = personal_tools.toolset(st)
     else:
         # 計画書方式では台帳のツールを公開しない。台帳の置き場はどの方式でも渡さない。
+        if getattr(self, "_prompt_profile", None) == "gpt6":
+            _mcp_budget_env[mcp_guidance.PROFILE_ENV] = "gpt6"
         if _style != "json":
             _mcp_budget_env["SHERPA_MCP_TOOLSET"] = "plan"
         # 道具が全件の結果を書き出す作業フォルダの `.tmp/`（`graph_impact` の `result_file`）。

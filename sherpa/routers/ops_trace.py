@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 
-from sherpa import doc_reach, path_rules, trace_route, worlds
+from sherpa import doc_reach, path_rules, tool_call_log, trace_route, worlds
 from sherpa.ingest.text_kind import is_sensitive_doc_id
 from sherpa.store.db import _connect
 
@@ -20,7 +20,8 @@ SELECT t.world, t.call_log_missing, t.search_truncated, t.opened_unknown,
        m.answer->'referenced_docs_hidden' AS referenced_docs_hidden,
        m.answer->'found_docs' AS found_docs, m.answer->'found_docs_more' AS found_docs_more,
        m.answer->'found_docs_hidden' AS found_docs_hidden,
-       (SELECT jsonb_build_object('calls',i.detail->'calls','truncated',i.truncated)
+       (SELECT jsonb_build_object('calls',i.detail->'calls','truncated',i.truncated,
+                                  'items',i.items,'plan',i.detail->'plan','plan_truncated',i.detail->'plan_truncated')
          FROM investigation_records i
          WHERE i.message_id=t.message_id AND i.conversation_id=t.conversation_id) AS record
 """ + _FROM + " AND t.message_id=%s AND c.version=t.world"
@@ -44,7 +45,59 @@ def requested(question, history):
     return None, None
 
 
-def _load(key, actor):
+def _rows(values):
+    return [r for r in values if isinstance(r, dict)] if isinstance(values, list) else []
+
+
+def _ledger_paths(record):
+    if isinstance(record.get("plan"), str):
+        from sherpa.providers.codex import plan_ledger
+
+        return set(plan_ledger._plan_refs(plan_ledger.parse_plan(record["plan"])))
+    items = record.get("items")
+    if not isinstance(items, dict):
+        return set()
+    return {e["path"] for item in items.values() if isinstance(item, dict)
+            for e in _rows(item.get("evidence")) if isinstance(e.get("path"), str)}
+
+
+def _annotate(view, paths, record, row):
+    """既存の資料番号に一致する記録だけを表示に足す。台帳の記述を読み取りの証明には使わない。"""
+    ledger = _ledger_paths(record)
+    cit = row.get("citations")
+    cit = cit if isinstance(cit, dict) else {}
+    docs = {r["doc"]: r for r in _rows(cit.get("docs")) if isinstance(r.get("doc"), str)}
+    results = {r["doc"]: r for r in _rows(cit.get("read_results")) if isinstance(r.get("doc"), str)}
+    failed = {d["doc"] for step in view["route"] if step["status"] == "error"
+              and step["tool"] in tool_call_log.OPEN_TOOLS for d in step["docs"]}
+    view["unmatched_ledger"] = bool(ledger.difference(paths.values()))
+    view["ledger_available"] = isinstance(record.get("plan"), str) or bool(record.get("items"))
+    if (record.get("plan_truncated") or cit.get("docs_more") or cit.get("marks_more")
+            or cit.get("record_complete") is False or view["unmatched_ledger"]):
+        view["partial"] = True
+    for doc in view["documents"]:
+        path = paths[doc["doc"]]
+        source, result = docs.get(path, {}), results.get(path, {})
+        doc["ledger"] = path in ledger
+        doc["failed"] = doc["doc"] in failed or result.get("failed") is True
+        doc["image"] = result.get("image") is True
+        doc["snippet"] = source.get("content_kind") == "snippet"
+        if source.get("content_kind") == "read":
+            doc["opened"] = True
+            for pair in source.get("read") if isinstance(source.get("read"), list) else []:
+                if (isinstance(pair, list) and len(pair) == 2 and all(type(n) is int for n in pair)
+                        and 0 < pair[0] <= pair[1] <= 999999999 and pair not in doc["ranges"]):
+                    doc["ranges"].append(pair)
+        locations = source.get("loc")
+        pages = [int(loc[2:]) for loc in (locations if isinstance(locations, list) else [])
+                 if isinstance(loc, str) and re.fullmatch(r"p\.[1-9][0-9]{0,8}", loc)]
+        doc["pages"] = pages[:4]
+        if len(doc["ranges"]) > 4 or len(pages) > 4 or source.get("read_more"):
+            view["partial"] = True
+            del doc["ranges"][4:]
+
+
+def _load(key, actor, *, display=False):
     with _connect() as c:
         row = c.execute(_ROUTE, (key,)).fetchone()
     if not row:
@@ -63,6 +116,8 @@ def _load(key, actor):
             if doc["opened"] is False:
                 doc["opened"] = None
     digest = hashlib.sha256(json.dumps([row["world"], view, paths], sort_keys=True).encode()).hexdigest()
+    if display:
+        _annotate(view, paths, record, row)
     return row["world"], view, paths, digest
 
 
@@ -75,10 +130,17 @@ def observe(key, actor, ref, expected):
     return {"answer_id": key, **view}
 
 
-def _display(ref, actor):
-    loaded = _load(ref["id"], actor)
-    if not loaded or loaded[3] != ref.get("digest"):
+def answer_view(key, actor, expected=None):
+    try:
+        loaded = _load(key, actor, display=True)
+        if not loaded or (expected is not None and loaded[3] != expected):
+            return _UNAVAILABLE
+        return _with_names(loaded)
+    except (OSError, path_rules.PathRulesUnavailable, TypeError, ValueError, AttributeError):
         return _UNAVAILABLE
+
+
+def _with_names(loaded):
     world, view, paths, _ = loaded
     rules = path_rules.rules_for(world)
     for doc in view["documents"]:
@@ -93,7 +155,4 @@ def decorate(turns, actor):
     """直近の参照だけに表示用の対応表を付け、履歴には保存しない。"""
     ref = _latest(turns)
     if ref:
-        try:
-            ref["view"] = _display(ref, actor)
-        except (OSError, path_rules.PathRulesUnavailable):
-            ref["view"] = _UNAVAILABLE
+        ref["view"] = answer_view(ref["id"], actor, ref.get("digest") or "")

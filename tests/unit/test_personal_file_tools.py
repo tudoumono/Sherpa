@@ -377,7 +377,11 @@ def test_codex_turn_with_personal_only_has_personal_tools_only_and_no_folder_rea
     assert env["personal_sources"] == [{"doc_id": "メモ.txt", "quote": "", "source": "個人ファイル内ヒット"}]
     assert env["sources"] == [] and not env.get("sources_unverified")
     assert H._DOC not in json.dumps(env.get("codex_reference_resolution") or [], ensure_ascii=False)
-    assert "参照した資料" not in env["headline"] and "メモにあります" in env["headline"]
+    assert "参照した資料" not in env["headline"] and H._DOC not in env["headline"]
+    if lens == "author":
+        assert env["completion"] == "failed" and "保存" in env["headline"]
+    else:
+        assert "メモにあります" in env["headline"]
 
 
 def test_codex_turn_with_personal_only_does_not_launch_without_sandbox(tmp_path, monkeypatch):

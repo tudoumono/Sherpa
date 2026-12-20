@@ -5,6 +5,12 @@
 """
 from __future__ import annotations
 
+import hashlib
+import os
+import stat
+import time
+from pathlib import Path
+
 # 構成 → 既定。ローカルの文字専用モデルを既定の想定にする
 DEFAULTS = {"ollama": False, "openai": True}
 
@@ -45,6 +51,62 @@ def mcp_image_input() -> bool:
     return mcp_context.current().get(MCP_ENV) != "0"
 
 
+def _asset_key(path: Path, st: os.stat_result) -> tuple:
+    return path, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+def _asset_digest(fd: int, deadline: float | None) -> str | None:
+    from .ingest import ocr_router
+    digest = hashlib.sha256()
+    with os.fdopen(fd, "rb", closefd=False) as stream:
+        if not ocr_router.raster_media_type(stream.read(16)):
+            return None
+        stream.seek(0)
+        while deadline is None or time.monotonic() < deadline:
+            block = stream.read(256 * 1024)
+            if not block:
+                return digest.hexdigest()
+            digest.update(block)
+    return None
+
+
+def asset_hint(world: str, doc_id: str, image_id: str, digest: str, *,
+               deadline: float | None = None, digests: dict | None = None) -> dict | None:
+    """範囲確認済みの原本に属し、指定のハッシュと合う派生画像だけを案内する。"""
+    if not mcp_image_input() or (deadline is not None and time.monotonic() >= deadline):
+        return None
+    from . import derived_suffixes, pdf_page_image, safe_open, worlds
+    from .ingest import text_kind
+
+    for value in (doc_id, image_id):
+        if (not value or "\\" in value or "\x00" in value or any(p in ("", ".", "..") for p in value.split("/"))
+                or text_kind.is_sensitive_doc_id(value)):
+            return None
+    root = worlds.derived_rag_dir(world)
+    relative = Path(doc_id + derived_suffixes.ASSETS) / image_id
+    try:
+        fd = safe_open.open_file_nofollow_walk(root, relative.parts)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= pdf_page_image.MAX_PNG_BYTES:
+                return None
+            key = _asset_key(root / relative, st)
+            actual = digests.get(key) if digests is not None else None
+            if actual is None:
+                actual = _asset_digest(fd, deadline)
+                if actual is None or _asset_key(root / relative, os.fstat(fd)) != key:
+                    return None
+                if digests is not None:
+                    digests[key] = actual
+            if actual != digest.removeprefix("sha256:"):
+                return None
+        finally:
+            os.close(fd)
+    except OSError:
+        return None
+    return {"tool": "view_image", "path": str(root / relative)}
+
+
 _NO_IMAGE_NOTE = "この構成では画像を読めない。画像の中身は確かめられないと書き、文字層から推定して補わない"
 
 
@@ -57,7 +119,7 @@ def pdf_pages_description(desc: str) -> str:
     """`pdf_pages` の道具の説明。画像を読めない構成では `pdf_page_image` への案内を外す。"""
     if mcp_image_input():
         return desc
-    return desc.replace("＝pdf_page_image でページを画像にして確かめる。", f"。{_NO_IMAGE_NOTE}。")
+    return desc.replace("文字で足りない図だけ画像で見る＝pdf_page_image でページを画像にして確かめる。", f"{_NO_IMAGE_NOTE}。")
 
 
 def pdf_page_image_next(next_text: str) -> str:

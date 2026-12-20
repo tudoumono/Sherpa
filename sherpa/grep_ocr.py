@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
 from .ingest import ocr_text
@@ -44,27 +46,63 @@ def read_doc_id(rel: str) -> str:
     return rel + ocr_text.SUFFIX
 
 
-def annotate(hits: list[dict], world: str) -> None:
+def _open_hint(world: str, rel: str, section: dict, deadline: float | None, digests: dict) -> dict | None:
+    """図の配置は原本で確かめる。Office の位置は ocr_text.place_label の表記が一意なときだけ使う。"""
+    from . import image_input
+    ext = Path(rel).suffix.lower()
+    if ext == ".pdf":
+        pages = section.get("pages") or []
+        if len(pages) == len(section.get("places") or []) == 1 and pages[0] > 0:
+            return {"tool": "pdf_page_image", "doc_id": rel, "page": pages[0]}
+        return None
+    places = section.get("places") or []
+    place = places[0] if len(places) == 1 else ""
+    if ext == ".pptx":
+        slide = re.fullmatch(r"スライド ([1-9][0-9]*)", place)
+        if slide:
+            return {"tool": "pptx_slides", "doc_id": rel, "pages": slide[1], "diagram": True}
+    elif ext == ".xlsx":
+        cells = re.fullmatch(r"シート「(.+)」 ([A-Z]{1,3}[1-9][0-9]{0,6}(?::[A-Z]{1,3}[1-9][0-9]{0,6})?)", place)
+        if cells:
+            return {"tool": "xlsx_range", "doc_id": rel, "sheet": cells[1], "range": cells[2], "diagram": True}
+    elif section.get("image_id"):
+        return image_input.asset_hint(world, rel, section["image_id"], section["image_sha256"],
+                                      deadline=deadline, digests=digests)
+    return None
+
+
+def annotate(hits: Iterable[dict], world: str, *, deadline: float | None = None, stats: dict | None = None) -> None:
     """OCR の当たりに、画像 ID・画像のハッシュ・場所・スキャン PDF か・原画像の開き方を付ける。"""
-    from . import worlds
+    from . import image_input
+    digests: dict = {}
+
+    def expired() -> bool:
+        if deadline is None or time.monotonic() < deadline:
+            return False
+        if stats is not None:
+            stats["ocr_partial"] = True
+        return True
+
     for hit in hits:
         if hit.get("source") != "ocr":
             continue
-        section = ocr_text.section_at(hit["path"], (hit.get("span") or [0])[0]) or {}
-        header = ocr_text.read_header(hit["path"]) or {}
+        section, header = {}, {}
+        if not expired():
+            section = ocr_text.section_at(hit["path"], (hit.get("span") or [0])[0]) or {}
+            if not expired():
+                header = ocr_text.read_header(hit["path"]) or {}
         rel = hit["doc_id"]
         info = {"image_id": section.get("image_id"), "image_sha256": section.get("image_sha256"),
-                "places": section.get("places", []), "read_doc_id": read_doc_id(rel)}
+                "places": section.get("places", []), "read_doc_id": read_doc_id(rel),
+                "notice": "OCR は文字の手掛かり。現行原本との一致、矢印の向き・接続・分岐は未確認。"}
         if header.get("kind") in ("スキャン PDF", "単体の画像"):
             info["document_kind"] = header["kind"]
-        pages = section.get("pages") or []
-        if pages and Path(rel).suffix.lower() == ".pdf":
-            info["open"] = {"tool": "pdf_page_image", "doc_id": rel, "page": pages[0]}
-        elif section.get("image_id"):
-            image = worlds.derived_rag_dir(world) / (rel + ".assets") / section["image_id"]
-            if image.is_file() and not image.is_symlink():
-                info["open"] = {"tool": "view_image", "path": str(image)}
         hit["ocr"] = info
+        if expired() or header.get("source") != rel or not image_input.mcp_image_input():
+            continue
+        hint = _open_hint(world, rel, section, deadline, digests)
+        if not expired() and hint:
+            info["open"] = hint
 
 
 def _pending_rels(world: str) -> list[str] | None:

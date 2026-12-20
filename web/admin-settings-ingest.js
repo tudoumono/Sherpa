@@ -203,6 +203,7 @@ function renderRequiredTools(tools) {
   $('required-tools-body').innerHTML = tools.map((t) => {
     const state = t.installed
       ? `入っています${t.version ? ' <code>' + esc(t.version) + '</code>' : ''}`
+        + (t.detail ? ' <span class="muted">（' + esc(t.detail) + '）</span>' : '')
       : `<span class="danger">入っていません</span>${t.detail ? ' <span class="muted">（' + esc(t.detail) + '）</span>' : ''}`;
     return `<tr data-tool="${esc(t.id)}"><td>${esc(t.label)}</td><td>${state}</td>`
       + `<td>${(t.used_by || []).map(esc).join('<br>')}</td>`

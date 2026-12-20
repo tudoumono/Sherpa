@@ -339,7 +339,9 @@ if [ ! -x "$VENV/bin/python" ]; then
     exit 1
   fi
   echo "Python 環境を作成します: $VENV"
-  "$PY" -m venv "$VENV"
+  . "$ROOT/scripts/lib/req_hash.sh"
+  venv_py="$(slouch_venv_interpreter "$PY")"
+  "$venv_py" -m venv "$VENV"
 fi
 
 # ハッシュ計算は sha256sum（stock macOS に無い）を避け、既に前提にしている Python で行う（RV High-2）。

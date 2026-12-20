@@ -1,6 +1,6 @@
 {
- "about": "OpenAI の API の単価（Standard・1M トークンあたりのドル）。Codex の版 0.162.1 のモデルの一覧（`codex debug models`・試験 tests/unit/test_answer_eval_relay.py が持つ）の全部を、単価あり（models）か単価不明（unpriced）に載せる。cache_write は公式に載った書き込みの単価の最も高いもの（30 分と 12 時間があれば 12 時間）。載っていなければ null。aliases は同じモデルの別の名前（元のモデルの単価を使う）。long_* は公式の長い入力の割り増し（入力が long_over を超えたら入力・キャッシュ・書き込み × long_in_x、出力 × long_out_x）。",
- "codex_catalog_version": "0.162.1",
+ "about": "OpenAI の API の単価（Standard・1M トークンあたりのドル）。Codex の版 0.177.4 のモデルの一覧（`codex debug models`・試験 tests/unit/test_answer_eval_relay.py が持つ）の全部を、単価あり（models）か単価不明（unpriced）に載せる。cache_write は公式に載った書き込みの単価の最も高いもの（30 分と 12 時間があれば 12 時間）。載っていなければ null。aliases は同じモデルの別の名前（元のモデルの単価を使う）。long_* は公式の長い入力の割り増し（入力が long_over を超えたら入力・キャッシュ・書き込み × long_in_x、出力 × long_out_x）。",
+ "codex_catalog_version": "0.177.4",
  "checked": "2026-12-16",
  "models": {
   "gpt-5.5": {"input": 5.0, "cached_input": 0.5, "output": 30.0, "cache_write": null,
@@ -32,6 +32,10 @@
   "gpt-5.5-2026-04-23": {"model": "gpt-5.5", "source": "https://developers.openai.com/api/docs/models/gpt-5.5（既定のスナップショット）", "checked": "2026-12-16"}
  },
  "unpriced": {
+  "gpt-6.3-astra": "単価未確認",
+  "gpt-6.2-sol": "単価未確認",
+  "gpt-6.2-astra": "単価未確認",
+  "gpt-6.1-terra": "単価未確認",
   "gpt-daybreak-blue-latest": "モデルのページに単価が無い（廃止の別名）。https://developers.openai.com/api/docs/models/gpt-daybreak-blue-latest・2026-12-16",
   "gpt-daybreak-red-latest": "モデルのページに単価が無い（廃止の別名）。https://developers.openai.com/api/docs/models/gpt-daybreak-red-latest・2026-12-16",
   "codex-auto-review": "公式の文書にモデルのページが無い。https://developers.openai.com/api/docs/pricing・2026-12-16"

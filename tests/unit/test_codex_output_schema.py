@@ -592,7 +592,7 @@ def _gate_run(tmp_path, monkeypatch, *, claims, answer, uid, cid, files, lens=No
 def test_evidence_gate_headline_gets_note_prefix_for_qa_lens(tmp_path, monkeypatch):
     env = _gate_run(tmp_path, monkeypatch, claims=[_claim("c1", "confirmed", ["spec_doc"])],
                     answer="標準税率は10%です。", uid="schema-v2-gate", cid=20705, files=_SRC_AND_SPEC)
-    assert env["headline"].startswith("ソースを確認できていないため、この点は確定できません。")
+    assert env["headline"].startswith("1件は資料だけが根拠で、ソースとの一致は未確認です。")
     assert env["headline"].endswith("標準税率は10%です。")
     assert env["data"]["evidence_gate"]["missing_codes"] == ["source_missing"]
     assert env["data"]["claims"][0]["status"] == "inferred"
@@ -601,12 +601,27 @@ def test_evidence_gate_headline_gets_note_prefix_for_qa_lens(tmp_path, monkeypat
 def test_evidence_gate_headline_notes_demotion_when_turn_kinds_are_complete(tmp_path, monkeypatch):
     """申告の和集合は必須種別を満たすが個々の主張は欠いて格下げされたターンは、推定扱いの旨を前置する。"""
     env = _gate_run(tmp_path, monkeypatch,
-                    claims=[_claim("c1", "confirmed", ["source"]), _claim("c2", "confirmed", ["spec_doc"])],
-                    answer="標準税率は10%です。", uid="schema-v2-demoted", cid=20707, files=_SRC_AND_SPEC)
-    assert env["headline"].startswith(STRUCT._DEMOTED_CLAIMS_NOTE)
+                    claims=[_claim("c1", "confirmed", ["source"]),
+                            {**_claim("非公開の識別子", "confirmed", ["spec_doc"]), "text": "軽減税率は8%です。"}],
+                    answer="標準税率は10%です。\n軽減税率は8%です。\n- **推定なし**：資料で確認済みです。",
+                    uid="schema-v2-demoted", cid=20707, files=_SRC_AND_SPEC)
+    assert env["headline"].startswith("1件は資料だけが根拠で、ソースとの一致は未確認です。")
+    note = next(n["text"] for n in env["notices"] if n["kind"] == "evidence_gate")
+    assert "推定なし" in note and "行目" not in note and "主張1" not in note
+    assert "非公開の識別子" not in note and "軽減税率" not in note
     assert env["data"]["evidence_gate"]["missing_codes"] == []
     assert env["data"]["evidence_gate"]["demoted"] == 1
     assert [c["status"] for c in env["data"]["claims"]] == ["confirmed", "inferred"]
+
+
+def test_evidence_gate_leaves_quoted_inference_labels_alone(tmp_path, monkeypatch):
+    env = _gate_run(tmp_path, monkeypatch, claims=[_claim("c1", "confirmed", ["spec_doc"]),
+                                                  _claim("c2", "confirmed", ["callgraph"])],
+                    answer="本文です。\n> - **推定なし**：例文です。\n\n~~~\n推定なし\n~~~\n\n    推定なし",
+                    uid="schema-v2-quoted", cid=20721, files=_SRC_AND_SPEC)
+    note = next(n["text"] for n in env["notices"] if n["kind"] == "evidence_gate")
+    assert "推定なし" not in note
+    assert "1件は資料だけが根拠" in note and "ほかに、ソースが根拠に挙がっていない記述が1件" in note
 
 
 def test_evidence_gate_author_lens_skips_headline_note(tmp_path, monkeypatch):
@@ -614,7 +629,10 @@ def test_evidence_gate_author_lens_skips_headline_note(tmp_path, monkeypatch):
     env = _gate_run(tmp_path, monkeypatch, claims=[_claim("c1", "confirmed", ["spec_doc"])],
                     answer="資料を作成しました。", uid="schema-v2-author", cid=20706,
                     files=_SRC_AND_SPEC, lens="author")
-    assert env["headline"] == "資料を作成しました。"
+    assert env["completion"] == "failed"
+    assert "保存していません" in env["headline"]
+    assert "ソースを確認できていないため" not in env["headline"]
+    assert not any(n["kind"] == "evidence_gate" for n in env.get("notices", []))
     assert env["data"]["claims"][0]["status"] == "inferred"
 
 

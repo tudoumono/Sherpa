@@ -16,6 +16,7 @@ from .connectivity_base import endpoint_of
 from .es import base
 from .ingest import connectivity_relay, world_neo4j
 from .mcp_http import endpoint
+from .providers.codex import tool_env
 
 running = threading.Lock()
 _MODEL_IDS = {"codex.codex", "codex.sample_tools", "codex.image", "api.embed", "api.sandbox"}
@@ -58,6 +59,9 @@ def catalog() -> list[dict]:
             entries.append({"group": group, "id": f"{path}.{cid}", "label": row["label"], "path": path,
                             "may_charge": cid in {"embed", "tools_embed", "store_roundtrip_vector"} or path == "codex",
                             "temporary_write": cid.startswith("store_roundtrip_")})
+    for name, (label, use, _) in tool_env.LABELS.items():
+        entries.append({"group": "機能別", "id": f"tools.{name}", "label": f"{label} で{use}", "path": "tools",
+                        "may_charge": False, "temporary_write": True})
     return sorted(entries, key=lambda item: ("総合", "機能別", "縮退").index(item["group"]))
 
 
@@ -67,6 +71,9 @@ def investigation_checks(items):
 
 
 def _group(path, ids, paid, uid, settings, run_settings):
+    if path == "tools":
+        from .providers.codex import tool_checks
+        return tool_checks.probe(ids)
     if path == "worker":
         return [ops_resources.worker_check(cid) for cid in ids]
     if path == "mcp":

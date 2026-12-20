@@ -2,7 +2,7 @@
 
 Marp レンダの外出し（`sherpa/marp_render.py`）: front-matter 判定（`is_marp_markdown`）と
 レンダ実行（`render_outputs`）を、実 marp CLI を使わず**フェイク marp バイナリ**（引数を記録して
-`-o` のファイルを touch するだけの小さな sh スクリプト）で駆動して確認する。実 marp/Chromium/unshare
+`-o` のファイルを書き出すだけの小さな sh スクリプト）で駆動して確認する。実 marp/Chromium/unshare
 を使う実レンダは tests/integration/test_marp_render_real.py（実機のみ）。
 
 RV 2026-07-12 反映: 入出力の authoring 封じ込め（symlink/dangling symlink 拒否・root 外解決拒否）、
@@ -39,7 +39,7 @@ def _write_md(p: pathlib.Path, *, marp: bool = True) -> pathlib.Path:
 
 
 def _fake_marp_bin(td: pathlib.Path, *, record: pathlib.Path) -> pathlib.Path:
-    """引数を record に追記し、`-o <path>` のファイルを touch するフェイク marp。"""
+    """引数を record に追記し、`-o <path>` のファイルを書き出すフェイク marp。"""
     bin_path = td / "fake-marp.sh"
     write_fake(bin_path,
         "#!/bin/sh\n"
@@ -50,7 +50,7 @@ def _fake_marp_bin(td: pathlib.Path, *, record: pathlib.Path) -> pathlib.Path:
         '  if [ "$prev" = "-o" ]; then out="$a"; fi\n'
         '  prev="$a"\n'
         'done\n'
-        'if [ -n "$out" ]; then touch "$out"; fi\n')
+        'if [ -n "$out" ]; then echo output > "$out"; fi\n')
     return bin_path
 
 
@@ -149,7 +149,7 @@ def test_render_outputs_html_only_when_unshare_unavailable(monkeypatch):
 
 
 def test_render_outputs_all_three_formats_when_isolated():
-    """隔離が使えれば html/pdf/pptx の3形式とも生成される（フェイク marp が touch するだけ）。"""
+    """隔離が使えれば html/pdf/pptx の3形式とも生成される（フェイク marp が書き出すだけ）。"""
     _skip_unless_isolated()
     with tempfile.TemporaryDirectory() as td:
         tdp = pathlib.Path(td)
@@ -268,3 +268,58 @@ def test_render_outputs_reports_the_formats_that_failed_while_others_succeed(mon
         got = R.render_outputs([md], marp_bin=str(marp), chrome_path="/x", theme_dirs=[],
                                containment_root=tdp, failures=failed)
         assert [p.name for p in got] == ["a.html"] and failed == ["pdf", "pptx"]
+
+
+@pytest.mark.parametrize("mode, reason, formats", [
+    ("missing", "Marp", [".md"]),
+    ("chrome", "Chromium", [".md", ".html"]),
+    ("network", "ネットワーク隔離", [".md", ".html"]),
+    ("pdf", "変換に失敗", [".md", ".html", ".pptx"]),
+    ("empty", "変換に失敗", [".md", ".pdf", ".pptx"]),
+    ("invalid", "原稿の先頭", [".md"]),
+    ("ok", "", [".md", ".html", ".pdf", ".pptx"]),
+])
+def test_slide_conversion_notices(tmp_path, monkeypatch, mode, reason, formats):
+    from types import SimpleNamespace
+
+    from sherpa.providers.codex.turn_files import _collect_new_files
+    from sherpa.providers.codex.turn_finish import _put_common_notices
+    from sherpa.providers.codex.turn_state import CodexTurnState
+
+    run = _mk(tmp_path / "run")
+    md = _write_md(run / "説明.md")
+    if mode == "invalid":
+        md.write_text("---\nmarp: true\npaginate: typo\n---\n# 表紙\n", encoding="utf-8")
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+    write_fake(tmp_path / "unshare", "#!/bin/sh\n" + (
+        "exit 1\n" if mode == "network" else 'shift; exec "$@"\n'))
+    write_fake(tmp_path / "ip", "#!/bin/sh\nexit 0\n")
+    marp = write_fake(tmp_path / "marp", """#!/bin/sh
+case "$*" in
+  *--allow-local-files*) exit 1;;
+  *--theme-set*) ;;
+  *) exit 1;;
+esac
+for arg in "$@"; do out="$arg"; done
+echo output > "$out"
+""" + {
+        "pdf": 'case "$out" in *.pdf) exit 1;; esac\n',
+        "empty": 'case "$out" in *.html) : > "$out";; esac\n',
+    }.get(mode, ""))
+    st = CodexTurnState(SimpleNamespace(message="スライドを作成"), turn_t0=0, plain=False)
+    st._ending = {"listed": False, "entered": False}
+    _collect_new_files(st, {"lens": "author"}, run, set(), st.codex_created_files,
+                       lambda: None if mode == "missing" else str(marp),
+                       lambda: None if mode == "chrome" else "/fake/chrome")
+    env = {}
+    _put_common_notices(st, env)
+    paths = [pathlib.Path(p) for p in st.codex_created_files]
+    assert [p.suffix for p in paths] == formats
+    assert all(p.read_bytes() for p in paths)
+    notices = [n["text"] for n in env.get("notices", []) if n["kind"] == "marp_failed"]
+    if reason:
+        assert len(notices) == 1 and reason in notices[0]
+        assert "HTML" in notices[0] and "PDF" in notices[0] and "PPTX" in notices[0]
+        assert "保存しました" not in notices[0]
+    else:
+        assert not notices

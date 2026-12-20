@@ -2629,11 +2629,11 @@
    ["codex_cli", "Codex CLI 導入", "ok", "codex コマンドが見つかりました"],
    ["codex_version", "Codex CLI バージョン", "ok", "codex-cli 0.0.0-fake"],
    ["codex_auth", "Codex 認証・設定の整合", "ok", "ログイン済み、または鍵で接続できます"],
-   ["codex_sandbox", "Codex のサンドボックス", "ng", "rg が見つかりません（Codex 同梱の rg も見つかりません）。検索は grep で代わりにしますが遅くなります"],
+   ["codex_sandbox", "Codex のサンドボックス", "ng", "サンドボックス内で rg が見つかりません。シェルでは grep を使えます。MCP の本文検索にはサーバー側の rg が必要です"],
    ["mcp_http", "道具のサーバー（Codex の調べもの）", "ok", "応答しています（127.0.0.1:8765）"],
    ["answer_worker", "回答のワーカー（チャットの回答）", "ok", "動いています（同じ版の心拍があります）"]
   ],
-  "report": "[OK  ] PostgreSQL 疎通: 接続できました\n[OK  ] Neo4j 疎通: 接続できました\n[OK  ] Elasticsearch 疎通・バージョン: 接続できました（バージョン 8.19.20）\n[OK  ] Elasticsearch 日本語検索プラグイン（analysis-kuromoji）: 導入されています\n[OK  ] system_settings 読み取り（読み取り専用 SELECT・DDL なし）: 読み取れました\n[OK  ] user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）: 読み取れました（1 件）\n[OK  ] 接続先設定（openai_endpoint_kind／openai_base_url）の妥当性: 妥当です（接続先種別: openai）\n[OK  ] 選択中クラウドプロバイダの認証情報: 選択中の openai は認証情報が確認できます\n[OK  ] 無効化された頭脳構成（チャットで閉じた頭脳）: 該当する構成はありません\n[SKIP] OpenAI / Azure OpenAI 最小プローブ: 課金される可能性があるため既定でスキップしました（make doctor PROBE_CLOUD=1 で実行）\n[SKIP] ローカルLLM（Ollama） 最小プローブ: 現在の構成では使われていません（任意構成のため問題ありません）\n[OK  ] Codex CLI 導入: codex コマンドが見つかりました\n[OK  ] Codex CLI バージョン: codex-cli 0.0.0-fake\n[OK  ] Codex 認証・設定の整合: ログイン済み、または鍵で接続できます\n[NG  ] Codex のサンドボックス: rg が見つかりません（Codex 同梱の rg も見つかりません）。検索は grep で代わりにしますが遅くなります\n[OK  ] 道具のサーバー（Codex の調べもの）: 応答しています（127.0.0.1:8765）\n[OK  ] 回答のワーカー（チャットの回答）: 動いています（同じ版の心拍があります）\n\n合計: OK=14 NG=1 SKIP=2\nNG の項目を確認してください（閉域LAN等で意図的に到達できない項目は SKIP と区別されます）。",
+  "report": "[OK  ] PostgreSQL 疎通: 接続できました\n[OK  ] Neo4j 疎通: 接続できました\n[OK  ] Elasticsearch 疎通・バージョン: 接続できました（バージョン 8.19.20）\n[OK  ] Elasticsearch 日本語検索プラグイン（analysis-kuromoji）: 導入されています\n[OK  ] system_settings 読み取り（読み取り専用 SELECT・DDL なし）: 読み取れました\n[OK  ] user_settings 読み取り（有効利用者のみ・読み取り専用 SELECT）: 読み取れました（1 件）\n[OK  ] 接続先設定（openai_endpoint_kind／openai_base_url）の妥当性: 妥当です（接続先種別: openai）\n[OK  ] 選択中クラウドプロバイダの認証情報: 選択中の openai は認証情報が確認できます\n[OK  ] 無効化された頭脳構成（チャットで閉じた頭脳）: 該当する構成はありません\n[SKIP] OpenAI / Azure OpenAI 最小プローブ: 課金される可能性があるため既定でスキップしました（make doctor PROBE_CLOUD=1 で実行）\n[SKIP] ローカルLLM（Ollama） 最小プローブ: 現在の構成では使われていません（任意構成のため問題ありません）\n[OK  ] Codex CLI 導入: codex コマンドが見つかりました\n[OK  ] Codex CLI バージョン: codex-cli 0.0.0-fake\n[OK  ] Codex 認証・設定の整合: ログイン済み、または鍵で接続できます\n[NG  ] Codex のサンドボックス: サンドボックス内で rg が見つかりません。シェルでは grep を使えます。MCP の本文検索にはサーバー側の rg が必要です\n[OK  ] 道具のサーバー（Codex の調べもの）: 応答しています（127.0.0.1:8765）\n[OK  ] 回答のワーカー（チャットの回答）: 動いています（同じ版の心拍があります）\n\n合計: OK=14 NG=1 SKIP=2\nNG の項目を確認してください（閉域LAN等で意図的に到達できない項目は SKIP と区別されます）。",
   "exit": 1,
   "main_stdout_is_report": true,
   "events": [

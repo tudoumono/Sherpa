@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import os
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 
-from .... import redact_keys, search_cache
+from .... import mcp_context, redact_keys, search_cache
 from .... import text_encoding
 from . import base, doc_paths, missing_doc
 
@@ -19,6 +21,28 @@ _OUTLINE_MAX_HEADINGS = 200
 _OUTLINE_TITLE_MAX_CHARS = 300
 
 
+def _version(f) -> tuple[int, ...] | None:
+    try:
+        st = os.fstat(f.fileno())
+    except OSError:
+        return None
+    return (*search_cache.stat_key(st), st.st_ctime_ns)
+
+
+@contextmanager
+def _reading(f, doc_id: str):
+    """実際に読んだ原本の版だけを控える。派生 MD の版では原本の更新を判定できない。"""
+    with f:
+        ctx = mcp_context.current()
+        if not ctx.turn_id or Path(doc_id).suffix.lower() in base._OFFICE_MD or doc_paths._ocr_origin(doc_id):
+            yield
+            return
+        before = _version(f)
+        yield
+        if before is not None and before == _version(f):
+            ctx.read_version = before
+
+
 @dataclass
 class _AroundWindow:
     """read_around が流し読みで集めた窓の行と、読み終えたときの状態。"""
@@ -30,7 +54,7 @@ class _AroundWindow:
     encoding_caution: object
 
 
-def _around_window(f, line: int, window: int, deadline: float | None) -> _AroundWindow:
+def _around_window(f, doc_id: str, line: int, window: int, deadline: float | None) -> _AroundWindow:
     """開いた `f` を流し読みして `line` の前後 `window` 行を集める。`f` はここで閉じる。"""
     # ストリーミング窓抽出: 目標の終端 `e_target` に達したら打ち切る（ファイル全体を保持せず、総行数でのクランプも不要）
     s = max(0, line - 1 - window)  # 0-based 窓の開始
@@ -39,7 +63,7 @@ def _around_window(f, line: int, window: int, deadline: float | None) -> _Around
     reached_eof = True
     total_seen = 0
     key_tracker = redact_keys.KeyBlockRedactor(base._redact_plain)  # 窓より前の行を辿って鍵ブロックの内側かを確定する
-    try:
+    with _reading(f, doc_id):
         reader, it, encoding_caution = doc_paths._stream_doc_lines(f)
         for idx, t in enumerate(it):
             if deadline is not None and idx % base._READ_DEADLINE_CHECK_LINES == 0:
@@ -52,8 +76,6 @@ def _around_window(f, line: int, window: int, deadline: float | None) -> _Around
                 collected.append((idx + 1, t))
             else:
                 key_tracker.track(t)
-    finally:
-        f.close()
     return _AroundWindow(collected, reached_eof, total_seen, key_tracker, reader, encoding_caution)
 
 
@@ -138,7 +160,7 @@ def _run_read_around(args: dict, world: str, sp, layer, deadline: float | None, 
     f, err = doc_paths._open_doc_stream(world, doc_id, sp, layer)
     if err is not None:
         return (missing_doc.explain(err, world, doc_id, sp, layer, deadline=deadline), docs, cites, cards)
-    win = _around_window(f, line, window, deadline)
+    win = _around_window(f, doc_id, line, window, deadline)
     red_lines = redact_keys.redact_window_lines([t for _, t in win.collected], base._redact_plain,
                                                 win.key_tracker.in_key_block)
     text = "\n".join(f"{i}: {r}" for (i, _), r in zip(win.collected, red_lines))
@@ -149,7 +171,7 @@ def _run_read_around(args: dict, world: str, sp, layer, deadline: float | None, 
     return (result, docs, cites, cards)
 
 
-def _read_doc_lines(f, world: str, start: int, target_end: int, deadline: float | None) -> tuple[list[str], int, object, object]:
+def _read_doc_lines(f, doc_id: str, world: str, start: int, target_end: int, deadline: float | None) -> tuple[list[str], int, object, object]:
     """開いた `f` を流し読みし、`[start-1, target_end)` の行（伏せ字済み）・総行数・`file_truncated`・`encoding_caution` を返す。`f` はここで閉じる。"""
     window_lines: list[str] = []
     total = 0
@@ -164,7 +186,7 @@ def _read_doc_lines(f, world: str, start: int, target_end: int, deadline: float 
     if saved is not None:
         text_encoding.seed_cache(file_st, tuple(saved["quality"]))
     quality = None
-    try:
+    with _reading(f, doc_id):
         reader, it, encoding_caution = doc_paths._stream_doc_lines(f)
         if file_st is not None and saved is None:
             quality = text_encoding.detect_fd_quality(f.fileno())
@@ -179,8 +201,6 @@ def _read_doc_lines(f, world: str, start: int, target_end: int, deadline: float 
             if saved is not None and idx + 1 >= target_end:
                 break
         after_st = os.fstat(f.fileno()) if quality is not None else None
-    finally:
-        f.close()
     window_lines = redact_keys.redact_window_lines(window_lines, base._redact_plain, key_tracker.in_key_block)
     if saved is not None:
         total = saved["total"]
@@ -252,7 +272,7 @@ def _run_read_doc(args: dict, world: str, sp, layer, deadline: float | None, win
     # `total_lines` の申告には全行数のカウントが要るが、行の内容はページ窓（`[start-1, target_end)`）の外なら保持しない
     # ① 総行数が派生側のキャッシュ（ファイルの状態が一致するもの）にあれば、ページの終端までだけ読む ② 無ければ末尾まで読んで数え、結果を保存する
     target_end = start - 1 + page
-    window_lines, total, file_truncated, encoding_caution = _read_doc_lines(f, world, start, target_end, deadline)
+    window_lines, total, file_truncated, encoding_caution = _read_doc_lines(f, doc_id, world, start, target_end, deadline)
     if total and start > total:
         return ({"error": f"range 外です（start_line={start}・全{total}行）",
                 "error_code": base._READ_INVALID_ARGS_ERROR_CODE}, docs, cites, cards)

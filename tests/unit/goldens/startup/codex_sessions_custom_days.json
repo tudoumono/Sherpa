@@ -22,6 +22,37 @@
   ],
   [
    "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    6001120481083916289
+   ]
+  ],
+  [
+   "sql",
+   "SELECT user_id, codex_session_id IS NOT NULL AS resumable FROM conversations WHERE id=%s FOR UPDATE",
+   [
+    2
+   ]
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM chat_turn_runs WHERE conversation_id=%s AND status IN ('queued','running') LIMIT 1",
+   [
+    2
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
   ]
  ],
  "logs": [
@@ -53,7 +84,7 @@
    "dir"
   ],
   [
-   "users/u-alpha/workspace/.codex-sessions/c-mid",
+   "users/u-alpha/workspace/.codex-sessions/2",
    "dir"
   ]
  ],

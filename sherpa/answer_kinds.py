@@ -7,24 +7,23 @@ from dataclasses import dataclass
 from typing import Literal
 
 # 作成の依頼以外のターンでファイルを作らせない一文（個人ファイルだけのターンの指示文も使う）。
-NO_FILES_SENTENCE = (
-    "この依頼ではファイルを作らない（作業用のファイルは `.tmp/` の下に作る・終われば消える）。"
+NO_FILES_RULE = "この依頼ではファイルを作らない（作業用のファイルは `.tmp/` の下に作る・終われば消える）。"
+NO_FILES_SENTENCE = NO_FILES_RULE + (
     "ファイルでほしいと頼まれたら、内容は本文に書き、『資料を作成』を選んで依頼し直すよう案内する。"
 )
 # 作成の依頼で、調べた内容を根拠に成果物のファイルを作らせる段落。
-AUTHOR_TASK = (
-    " 調べた内容を根拠に、**成果物ファイルをこのディレクトリ（authoring 直下）に作成してください**。"
-    "**仕様（列構成・粒度・対象範囲など）が曖昧で結果が大きく変わる場合は、着手前に ask_user で確認する**。"
-    "Excel/Word/PowerPoint 等を作る場合は `.agents/skills` 配下のスキル（xlsx/docx/pptx の"
-    " SKILL.md）を確認して活用する。"
-    "**スライド・プレゼン資料は見た目重視の marp スキル（HTML/PDF/PPTX）を既定で使う**。"
-    "marp スキルでは Marp 形式の `.md` を書くだけでよく、レンダ（HTML/PDF/PPTX への変換）は"
-    "この作業の完了後に Slouch 側が自動で行う（自分でレンダコマンドを実行する必要は無い）。"
-    "「あとで PowerPoint で編集したい」と明示された場合だけ、"
-    "marp を使わず pptx スキル（python-pptx）で作る。"
-    "最後に**作成したファイル名**と**内容の要約**を"
-    "日本語で報告してください。\n\n"
+_AUTHOR_REQUEST = (
+    " 調査が必要なら、通常の調査と同じ根拠を確認してから成果物にまとめる。提供された内容の整形・変換だけなら追加調査は不要。"
+    "結果を左右する仕様が不明なら、ask_user が使える場合は着手前に確認する。"
+    "完成品はこのディレクトリ（authoring 直下）に新規保存し、作業用のコードやログは .tmp/ に置く。"
 )
+_AUTHOR_FILE_INDEX = "形式は .agents/skill-index.md で選び、.agents/skills/ 配下の必要な SKILL.md だけを組み合わせる。"
+_AUTHOR_CHECKS = (
+    "PowerPoint指定・編集用は pptx（python-pptx）、閲覧用のスライドは marp の原稿を作る（変換は後で Slouch が自動実行）。"
+    "保存後に開き直し、依頼形式・件数・数値・分類と、根拠の位置・相違・未確認事項が調査結果と一致するか点検する。"
+    "開き直して確認したうえで、作成したファイル名、内容の要約、残る問題を日本語で報告し、変換・登録前に成功を断定しない。\n\n"
+)
+AUTHOR_TASK = _AUTHOR_REQUEST + _AUTHOR_FILE_INDEX + _AUTHOR_CHECKS
 
 
 @dataclass(frozen=True)
@@ -35,6 +34,10 @@ class KindPrompt:
     task: str
     heading: str
     doc_focus: bool
+
+    def with_presented_index(self) -> str:
+        """手順の選択肢を最初に提示するときは、索引を開き直させない。"""
+        return _AUTHOR_REQUEST + _AUTHOR_CHECKS if self.task == AUTHOR_TASK else self.task
 
 
 _QUESTION_PROMPT = KindPrompt(task=" " + NO_FILES_SENTENCE + "\n\n", heading="【質問】", doc_focus=True)

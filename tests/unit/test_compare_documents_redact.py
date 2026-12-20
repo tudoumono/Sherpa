@@ -51,3 +51,17 @@ def test_the_same_documents_with_a_key_get_no_notice(monkeypatch, tmp_path):
     _put(monkeypatch, tmp_path, text, text)
     result = compare_docs.compare(_WORLD, {"left_doc_id": "4期/鍵メモ.docx", "right_doc_id": "5期/鍵メモ.docx"}, scope_paths=scope_sel.ALL)
     assert result["diff"] == "" and result["notices"] == []
+
+
+def test_identical_prefix_can_hide_a_change_and_the_skill_checks_notices(monkeypatch, tmp_path):
+    from sherpa import codex_skills
+
+    head = "共通の冒頭\n"
+    monkeypatch.setenv("SHERPA_MCP_PATH_RULES", "{}")
+    monkeypatch.setattr(compare_docs, "_RAG_MD_READ_CAP_BYTES", len(head.encode()))
+    _put(monkeypatch, tmp_path, head + "上限は10件", head + "上限は20件")
+    result = compare_docs.compare(_WORLD, {"left_doc_id": "4期/鍵メモ.docx", "right_doc_id": "5期/鍵メモ.docx"}, scope_paths=scope_sel.ALL)
+    assert result["status"] == "comparable" and result["diff"] == ""
+    assert sum("冒頭のみ" in note for note in result["notices"]) == 2
+    guide = (codex_skills.BASE_SKILLS_DIR / "investigate-compare" / "SKILL.md").read_text(encoding="utf-8")
+    assert all(field in guide for field in ("notices", "冒頭", "伏せ字"))

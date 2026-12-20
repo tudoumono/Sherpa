@@ -65,16 +65,18 @@ ok "Node.js v${NODE_VERSION} を tools/node に入れました。"
 PATH="$ROOT/tools/node/bin:$PATH"
 
 # --- ③ marp（tools/marp/node_modules・package-lock.json の版どおり） ---
-echo "--- marp-cli ---"
-rm -rf "$ROOT/tools/marp/node_modules"
-npm --prefix "$ROOT/tools/marp" ci --no-audit --no-fund
-ok "marp-cli を tools/marp/node_modules に入れました。"
+bash "$ROOT/scripts/install/node_tools.sh" "$ROOT/tools/marp"
+for formula in jq miller graphviz; do
+  if ! "$BREW" list --formula "$formula" >/dev/null 2>&1; then
+    "$BREW" install --formula "$formula"
+  fi
+done
 
 # --- ④ Chromium（PDF/PPTX の書き出しに使う・システム側の ~/.cache/ms-playwright） ---
 echo "--- Chromium ---"
 pw_venv="$node_work/playwright-venv"
 "${PYTHON_BIN:-python3}" -m venv "$pw_venv"
-"$pw_venv/bin/python" -m pip install --quiet playwright
+"$pw_venv/bin/python" -m pip install --quiet -c "$ROOT/constraints.txt" playwright
 PLAYWRIGHT_BROWSERS_PATH="$PLAYWRIGHT_HOME" "$pw_venv/bin/python" -m playwright install chromium
 ok "Chromium を $PLAYWRIGHT_HOME に入れました（システム側＝./install.sh の退避の対象外）。"
 

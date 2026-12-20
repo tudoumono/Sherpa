@@ -5,7 +5,7 @@ import contextlib
 import time
 import unicodedata
 
-from sherpa import store
+from sherpa import retention, store
 from sherpa.deps import _remove_codex_session_dir
 from sherpa.routers.extras import settings_view
 
@@ -188,7 +188,7 @@ def _sweep_expired_codex_sessions() -> dict:
     0 を明示したときはスイープしない）。判定はディレクトリ自体の mtime。
     - system_settings 取得不可・users_dir 不在なら削除しない。symlink は触らない。
     - 削除は `.codex-sessions/{cid}` 配下に閉じ込め確認（relative_to）してから行う。
-    - 共有 RAG（ES/Neo4j）・conversations 行には触れない。
+    - 共有 RAG（ES/Neo4j）には触れない。実行中・再開可能・所有者不明の会話は残す。
     子エージェントの rollout も同じディレクトリ木のため `shutil.rmtree(cdir)` が一括で消す。
     """
     try:
@@ -198,31 +198,30 @@ def _sweep_expired_codex_sessions() -> dict:
         return {"skipped": "settings_unreachable"}
     if retention_days <= 0:
         return {"skipped": "unlimited"}
-    base = common._USERS_DIR.resolve()
-    if not base.is_dir():
+    base = common._USERS_DIR.absolute()
+    if not retention.safe_dir(base) or not base.is_dir():
         return {"skipped": "no_users_dir"}
     cutoff = time.time() - retention_days * 86400
     deleted, failed = 0, 0
     for udir in base.iterdir():
+        sessions_root = udir / "workspace" / ".codex-sessions"
         if udir.is_symlink() or not udir.is_dir():
             continue
-        sessions_root = udir / "workspace" / ".codex-sessions"
-        if sessions_root.is_symlink() or not sessions_root.is_dir():
+        if sessions_root.parent.is_symlink():
+            if sessions_root.parent.exists():
+                common._log.warning("sweep_expired_codex_sessions: sessions dir escapes user dir, skipping uid=%s", udir.name)
             continue
-        try:
-            sessions_root_resolved = sessions_root.resolve()
-            sessions_root_resolved.relative_to(udir.resolve())
-        except (OSError, ValueError):
-            common._log.warning("sweep_expired_codex_sessions: sessions dir escapes user dir, skipping uid=%s", udir.name)
+        if sessions_root.is_symlink() or not sessions_root.is_dir():
             continue
         for cdir in sessions_root.iterdir():
             try:
-                if cdir.is_symlink() or not cdir.is_dir():
+                if not retention.expired_session(cdir, cutoff):
                     continue
-                if cdir.stat().st_mtime > cutoff:
-                    continue  # 保持期間内＝まだ resume 対象として残す
-                _remove_codex_session_dir(cdir, sessions_root)  # base-confined 再確認 + rmtree
-                deleted += 1
+                with retention.session_guard(udir.name, int(cdir.name), lock=True) as reason:
+                    if reason or not retention.expired_session(cdir, cutoff):
+                        continue
+                    _remove_codex_session_dir(cdir, sessions_root)
+                    deleted += 1
             except Exception as e:
                 common._log.warning("sweep_expired_codex_sessions: failed uid=%s cid=%s: %s", udir.name, cdir.name, e)
                 failed += 1

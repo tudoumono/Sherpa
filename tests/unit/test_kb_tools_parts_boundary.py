@@ -63,7 +63,7 @@ def test_top_level_names_have_exactly_one_home():
     for m in _MODULES:
         for name in _top_level_names(m):
             assert homes.setdefault(name, m) == m, f"{name} が {homes[name]} と {m} の両方にある"
-    assert len(homes) == 197   # 定義 191・取り込んだ関数 6
+    assert len(homes) == 200   # 定義 194・取り込んだ関数 6
     loaded = {m: _part(m) for m in _MODULES}
     for name, owner in homes.items():
         others = [m for m, module in loaded.items() if m != owner and name in vars(module)]
@@ -122,7 +122,10 @@ def test_only_run_tool_is_wrapped_by_the_exclusion_filter():
         for name, obj in vars(module).items():
             if inspect.isfunction(obj) and obj.__module__ == module.__name__ and hasattr(obj, "__wrapped__"):
                 wrapped.append(f"{m}.{name}")
-    assert wrapped == ["dispatch.run_tool"]
+    assert sorted(wrapped) == ["dispatch.run_tool", "text_read._reading"]
+    reader = _part("text_read")._reading
+    assert inspect.isgeneratorfunction(reader.__wrapped__)
+    assert reader.__code__.co_filename == importlib.import_module("contextlib").contextmanager.__code__.co_filename
     assert _part("dispatch").run_tool.__wrapped__.__module__ == "sherpa.parts.read.kb_tools.dispatch"
 
 
@@ -139,4 +142,4 @@ def test_type_hints_of_the_parts_resolve_at_runtime():
             except Exception as e:
                 pytest.fail(f"{m}.{name}: {e!r}")
             checked += 1
-    assert checked == 114
+    assert checked == 117

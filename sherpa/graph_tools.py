@@ -23,7 +23,7 @@ from . import graph_coverage, graph_impact_view, layer as layer_mod, mcp_context
 from .graph_coverage import Coverage
 from .graph_fit import _FIELD_STAGE, fit_to_bytes  # noqa: F401  最後の防衛線（`graph_tools.fit_to_bytes` の名前で呼ばれる）
 from .grep_tool import GrepDeadlineExceeded
-from .ingest import text_kind
+from .ingest import text_kind, world_neo4j_sources
 from .ingest.model import NODE_LABELS
 from .ingest.world_neo4j import FLOW_DEPTH_DEFAULT, GraphQueryOverloadError, GraphSchemaEraError, node_period
 
@@ -156,6 +156,8 @@ def _run(name: str, args: dict, world: str, scope_paths, layer=None, max_bytes: 
         field = "impact"
     if "error" in parsed:
         return parsed
+    if world_neo4j_sources.graph_withheld(world, sp):
+        return _failure(field, graph_coverage.KIND_GRAPH_UNAVAILABLE)
     driver = None
     try:
         driver = _open_driver()

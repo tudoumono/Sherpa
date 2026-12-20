@@ -7,7 +7,6 @@ symlink は一切追従しない（fail-closed）。台帳スナップショッ�
 """
 from __future__ import annotations
 
-import ast
 import os
 import pathlib
 import re
@@ -15,16 +14,27 @@ import tempfile
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 from sherpa import codex_skills as S  # noqa: E402
+from sherpa import tool_names  # noqa: E402
 
-# S3（提案書 2026-09-10-Codex原本直読と調査スキル §2-6）: 調査スキル5本。frontmatter の name は
-# ディレクトリ名と一致（investigate-list/investigate-spec/investigate-impact/investigate-cause/
-# investigate-compare）。各スキルで「必ず含む1句」を1つ決めて固定する（本文の骨格が崩れていないかの目印）。
 _INVESTIGATE_SKILLS = {
-    "investigate-list": "list_docs",
-    "investigate-spec": "read_only=True",
-    "investigate-impact": "graph_neighbors",
-    "investigate-cause": "仮説",
-    "investigate-compare": "compare_documents",
+    "investigate-data-flow": ("項目", ("flow_candidates", "MOVE", "ASSIGN TO", "DSN", "代入", "同名", "未確認")),
+    "investigate-review": ("レビュー", ("規約", "改善", "障害", "根拠")),
+    "investigate-test-design": ("試験", ("境界値", "現行", "期待結果", "実行")),
+    "investigate-data-analysis": ("突合", ("母集団", "重複", "先頭ゼロ", "未取得")),
+    "investigate-list": ("件数", ("list_docs", "folder_tree", "count", "next_offset", "folders_truncated", "母集団",
+                              "ledger_at", "after_ingest_truncated", "kind_unknown_dropped")),
+    "investigate-spec": ("仕様", ("識別子", "例外", "注記", "分母", "設計書", "実装", "xlsx_range",
+                              "docx_paragraphs", "pptx_slides", "notes", "pdf_pages", "未取得")),
+    "investigate-impact": ("影響", ("graph_resolve", "canonical_id", "graph_impact", "COPIES", "DOCUMENTS",
+                                  "レコード配置", "実行文", "conditional", "EXEC PGM", "read_around", "route", "edges",
+                                  "edges_omitted", "sources_overflow_count", "代表経路",
+                                  "unverified", "SQL", "動的", "exploration.complete", "transfer.complete",
+                                  "transfer.next_offset", "transfer.other_parts", "generation")),
+    "investigate-cause": ("原因", ("仮説", "反証", "呼び出し元", "設定", "障害報告", "運用条件",
+                                 "name_lookup", "上書き", "直接原因")),
+    "investigate-compare": ("比較", ("compare_documents", "against_periods", "same_file", "deleted",
+                                   "period_state", "latest_compare", "diff_omitted", "notices",
+                                   "undeclared_absent", "withheld", "挿入", "旧値", "新値")),
 }
 
 
@@ -56,50 +66,59 @@ def test_base_skills_mention_correct_library_and_common_rules():
             assert phrase in txt, f"{name}/SKILL.md に共通ルール文言が無い: {phrase!r}"
 
 
-# ===== 調査スキル5本（S3・investigate-*）: frontmatter・必須句・Python コード片の構文 =====
+# ===== 調査スキルの選択条件と配備内容 =====
 
-def test_investigate_skills_exist_with_frontmatter_name_matches_dir():
-    for name in _INVESTIGATE_SKILLS:
-        p = S.BASE_SKILLS_DIR / name / "SKILL.md"
-        assert p.is_file(), f"{name}/SKILL.md が無い"
-        txt = p.read_text(encoding="utf-8")
-        assert txt.startswith("---\n"), f"{name}/SKILL.md に frontmatter が無い"
-        lines = txt.splitlines()
-        assert lines[1] == f"name: {name}", f"{name}/SKILL.md の frontmatter name がディレクトリ名と不一致"
-
-
-def test_investigate_skills_description_nonempty_and_ends_with_使う():
-    for name in _INVESTIGATE_SKILLS:
-        txt = (S.BASE_SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8")
-        desc_line = next(l for l in txt.splitlines()[:6] if l.startswith("description:"))
-        desc = desc_line[len("description:"):].strip()
-        assert desc, f"{name}/SKILL.md の description が空"
-        assert desc.endswith("使う。"), f"{name}/SKILL.md の description が「使う」で終わっていない: {desc!r}"
+def test_investigate_skills_identify_their_use_in_frontmatter():
+    for name, (intent, _) in _INVESTIGATE_SKILLS.items():
+        text = (S.BASE_SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8")
+        start, header, body = text.split("---\n", 2)
+        assert not start and body.strip(), name
+        assert f"name: {name}" in header.splitlines()
+        desc = next(line for line in header.splitlines() if line.startswith("description: "))
+        assert intent in desc, name
 
 
-def test_investigate_skills_have_required_phrase_and_common_structure():
-    for name, required_phrase in _INVESTIGATE_SKILLS.items():
-        txt = (S.BASE_SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8")
-        assert required_phrase in txt, f"{name}/SKILL.md に必須句が無い: {required_phrase!r}"
-        # 共通骨格: 4節（最初に開くもの／中身の確認／完了条件と中断／回答の形）＋回答末尾の固定書式。
-        for phrase in ("最初に開くもの", "完了条件と中断", "回答の形", "参照した資料:"):
-            assert phrase in txt, f"{name}/SKILL.md に共通骨格の文言が無い: {phrase!r}"
-        line_count = len(txt.splitlines())
-        assert 60 <= line_count <= 160, f"{name}/SKILL.md の行数が想定範囲外: {line_count}"
+def test_investigate_skills_keep_specialist_checks_without_fixed_stops():
+    for name, (_, checks) in _INVESTIGATE_SKILLS.items():
+        body = (S.BASE_SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8").split("---\n", 2)[2]
+        assert "coverage.exploration.complete" not in body
+        assert not re.search(r"[\d一二三四五六七八九]+\s*(?:回|箇所|か所)[^。\n]*(?:検索|精読|見つから|終了|終え)", body), name
+        assert "```python" not in body, name
+        for check in checks:
+            assert check in body, (name, check)
 
 
-def test_investigate_skills_python_code_blocks_are_syntactically_valid():
-    """各スキルの ```python コード片は実際に ast.parse できる（API 名の初歩的な誤りを防ぐ）。"""
-    fence = re.compile(r"```python\n(.*?)```", re.S)
-    for name in _INVESTIGATE_SKILLS:
-        txt = (S.BASE_SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8")
-        blocks = fence.findall(txt)
-        assert blocks, f"{name}/SKILL.md に python コードブロックが無い"
-        for i, block in enumerate(blocks):
-            try:
-                ast.parse(block)
-            except SyntaxError as e:
-                raise AssertionError(f"{name}/SKILL.md のコードブロック{i}が構文エラー: {e}") from e
+def test_investigate_skills_deploy_with_model_tool_names_and_optional_example(tmp_path):
+    for ollama in (False, True):
+        S.deploy_skills(tmp_path, "u1", tmp_path / "users", authoring_skills=False, ollama=ollama)
+        dest = tmp_path / ".agents" / "skills"
+        assert {p.name for p in dest.iterdir()} == set(_INVESTIGATE_SKILLS)
+        prefix = "mcp__sherpa." if ollama else ""
+        for name in _INVESTIGATE_SKILLS:
+            original = (S.BASE_SKILLS_DIR / name / "SKILL.md").read_text(encoding="utf-8")
+            deployed = (dest / name / "SKILL.md").read_text(encoding="utf-8")
+            tools = set(re.findall(r"\b[a-z_]+\b", original)) & set(tool_names.PUBLISHED_TOOLS)
+            assert tools, name
+            for tool in tools:
+                assert deployed.count(prefix + tool) == original.count(tool), (name, tool)
+            assert deployed.replace(prefix, "") == original
+        compare = dest / "investigate-compare"
+        example = "references/table.md"
+        assert example in (compare / "SKILL.md").read_text(encoding="utf-8")
+        assert (compare / example).read_bytes() == (S.BASE_SKILLS_DIR / compare.name / example).read_bytes()
+
+
+def test_investigate_overlay_does_not_keep_base_example_or_follow_nested_links(tmp_path):
+    users = tmp_path / "users"
+    personal = _mk(users / "u1" / "workspace" / "skills" / "investigate-compare")
+    (personal / "SKILL.md").write_text("personal", encoding="utf-8")
+    dest = tmp_path / ".agents" / "skills" / personal.name
+    S.deploy_skills(tmp_path, "u1", users)
+    assert (dest / "SKILL.md").read_text(encoding="utf-8") == "personal"
+    assert not (dest / "references").exists()
+    (_mk(personal / "references") / "table.md").symlink_to(tmp_path / "outside")
+    S.deploy_skills(tmp_path, "u1", users)
+    assert not dest.exists()
 
 
 # ===== deploy_skills: base 配備・個人オーバーレイ・毎回作り直し =====
@@ -114,14 +133,14 @@ def test_deploy_skills_copies_all_three_base_skills():
             assert (dest / name / "SKILL.md").is_file(), f"{name} が配備されていない"
 
 
-def test_deploy_skills_copies_all_nine_base_skills_including_investigate():
-    """S3: ベーススキルは9本（既存4＝xlsx/docx/pptx/marp＋新5＝investigate-*）全てが配備される。"""
+def test_deploy_skills_copies_all_base_skills_including_investigate():
+    """作成時は調査用と作成用を共に配備する。"""
     with tempfile.TemporaryDirectory() as td:
         authoring = _mk(pathlib.Path(td) / "authoring")
         users_dir = _mk(pathlib.Path(td) / "users")
         S.deploy_skills(authoring, "u1", users_dir)
         dest = authoring / ".agents" / "skills"
-        for name in ("xlsx", "docx", "pptx", "marp", *_INVESTIGATE_SKILLS):
+        for name in ("xlsx", "docx", "pptx", "marp", "create-diagram", "create-chart", *_INVESTIGATE_SKILLS):
             assert (dest / name / "SKILL.md").is_file(), f"{name} が配備されていない"
 
 
@@ -243,3 +262,43 @@ def test_deploy_skills_rejects_symlinked_agents_parent():
         agents_dir = authoring / ".agents"
         assert not agents_dir.is_symlink() and agents_dir.is_dir(), ".agents が実ディレクトリで再作成されていない"
         assert (agents_dir / "skills" / "xlsx" / "SKILL.md").is_file(), "配備が完了していない"
+
+
+def test_index_is_derived_only_from_deployed_builtin_metadata(tmp_path, monkeypatch):
+    base = _mk(tmp_path / "base")
+    users = tmp_path / "users"
+    work = _mk(tmp_path / "run")
+    monkeypatch.setattr(S, "BASE_SKILLS_DIR", base)
+    for name in ("investigate-new", "investigate-private", "new-format"):
+        (_mk(base / name) / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: 用途-{name}\n---\n本文は必要時だけ", encoding="utf-8")
+    overlay = _mk(users / "u" / "workspace" / "skills" / "investigate-private")
+    (overlay / "SKILL.md").write_text("---\nname: private\ndescription: 個人指示\n---\n個人本文", encoding="utf-8")
+    index = work / ".agents" / "skill-index.md"
+    target = tmp_path / "protected"
+    target.write_text("original")
+    _mk(index.parent)
+    index.symlink_to(target)
+    S.deploy_skills(work, "u", users, authoring_skills=True)
+    text = index.read_text()
+    assert "用途-investigate-new" in text and "用途-new-format" in text
+    assert "個人指示" not in text and "private" not in text and "本文" not in text
+    assert target.read_text() == "original"
+    S.deploy_skills(work, "u", users, authoring_skills=False)
+    assert "new-format" not in index.read_text()
+    S.deploy_skills(work, "u", users, skip_prefix="investigate-", authoring_skills=False)
+    assert not index.exists()
+
+
+def test_skill_deployment_ignores_local_bytecode(tmp_path):
+    src = tmp_path / "example"
+    scripts = src / "scripts"
+    cache = scripts / "__pycache__"
+    cache.mkdir(parents=True)
+    (scripts / "build.py").write_text("pass")
+    (cache / "build.cpython-312.pyc").write_bytes(b"cache")
+    (scripts / "build.pyc").write_bytes(b"cache")
+    dst = tmp_path / "deployed"
+    assert S._copy_skill_dir(src, dst)
+    assert list((dst / "scripts").iterdir()) == [dst / "scripts/build.py"]
+    assert (cache / "build.cpython-312.pyc").exists()

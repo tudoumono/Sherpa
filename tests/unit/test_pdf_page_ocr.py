@@ -252,3 +252,42 @@ def test_key_block_split_over_ocr_lines_is_redacted_before_the_confidence_filter
     result = page_ocr._finish("scan.pdf", 1, results, base.TOOL_RESULT_MAX_BYTES)
     assert result["text"] == "\n".join(["[REDACTED]"] * 5)
     assert (result["line_count"], result["low_confidence_lines"]) == (5, 1)
+
+
+def test_saved_page_without_worker_requires_current_source_profile_and_enabled_ocr(world, corpus, monkeypatch, tmp_path):
+    _heartbeat(world, status="stopping")
+    from sherpa.ingest import ocr_page_target
+    from sherpa.store import ocr_rush
+
+    target = ocr_page_target.page_target(world[0], "scan.pdf", 1)
+    ids = [item.route_input_id for item in target.decisions]
+    ocr_rush.request_rush(world[0], target.manifest, ids, engine_profile_hash=PROFILE, rush_seconds=60)
+    leased = ocr_jobs.lease_next("fake", lease_seconds=60, world=world[0], engine_profile_hash=PROFILE)
+    _read(leased, evidence_ir.read_json_file(corpus[1] / "ir" / "scan.pdf.evidence.json"))
+    before = _rows(world)
+    result = _call(world, "scan.pdf")
+    assert result["text"] == "読めた 1 行目\n読めた 2 行目 token=[REDACTED]"
+    assert result["low_confidence_lines"] == 1
+
+    with monkeypatch.context() as patch:
+        patch.setattr("sherpa.store.get_system_settings", lambda **kw: {"ocr_enabled": False})
+        assert _call(world, "scan.pdf")["error_code"] == "ocr_off"
+    with monkeypatch.context() as patch:
+        patch.setattr(ocr_engine, "profile_hash", lambda: "sha256:" + "f" * 64)
+        assert _call(world, "scan.pdf")["error_code"] == "ocr_worker_unavailable"
+    with monkeypatch.context() as patch:
+        patch.setattr(worlds, "world_dir", lambda _world: str(tmp_path))
+        three_page_pdf(tmp_path / "scan.pdf", two_images=True)
+        assert _call(world, "scan.pdf")["error_code"] == "ocr_source_changed"
+    assert _rows(world) == before
+
+
+def test_replaced_text_page_is_not_reported_as_no_ocr_target(world, monkeypatch, tmp_path):
+    from tests._scan_pdf import book_pdf
+
+    assert _call(world, "scan.pdf", page=3)["error_code"] == "ocr_no_target"
+    book_pdf(tmp_path / "scan.pdf", 3, image=(300, 200))
+    monkeypatch.setattr(worlds, "world_dir", lambda _world: str(tmp_path))
+    result = _call(world, "scan.pdf", page=3)
+    assert result["error_code"] == "ocr_source_changed" and "text" not in result
+    assert _rows(world) == []

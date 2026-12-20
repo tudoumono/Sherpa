@@ -10,19 +10,20 @@ import pytest
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
-from sherpa import agents, codex_agents_md, mcp_context, mcp_server, tool_names  # noqa: E402
+from sherpa import agents, codex_agents_md, codex_skills, mcp_context, mcp_server, tool_names  # noqa: E402
 from sherpa.providers.codex import fixed_input  # noqa: E402
 
 _OLLAMA = "http://localhost:11434"
 _ALL_KINDS = ["a/x.xlsx", "a/x.docx", "a/x.pptx", "a/x.pdf", "a/x.cbl"]
 # 天井（文字数）。測定値に約 5% の余裕。上げるときは増えた部品と理由を決めてから。
-_CEILING = {"openai": 29_600, "ollama": 30_200}   # 測定値 28,173・28,782
+_CEILING = {"openai": 29_600, "ollama": 25_000}   # ローカルは索引を含め約23,550文字
 
 
 def _fixed_input_chars(tmp_path, monkeypatch, ollama: bool) -> dict:
     monkeypatch.setattr(mcp_server.es_base, "available", lambda *a, **k: True)
     monkeypatch.setattr(mcp_server.store, "list_document_names", lambda world: _ALL_KINDS)
-    codex_agents_md.write_agents_md(tmp_path, output_schema=True, output_schema_v2=True, ledger_style="plan_main",
+    index = codex_skills.deploy_skills(tmp_path, "sample", tmp_path / "users", ollama=ollama, authoring_skills=False)
+    codex_agents_md.write_agents_md(tmp_path, skill_index=index, output_schema=True, output_schema_v2=True, ledger_style="plan_main",
                                     image_input=not ollama, ollama=ollama)
     prov = agents.CodexProvider(ollama_base_url=_OLLAMA, model="qwen3.5:9b") if ollama else agents.CodexProvider()
     env = {"SHERPA_MCP_TOOLSET": "plan", "SHERPA_MCP_WORLD": "v1", **tool_names.mcp_env(ollama)}

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -210,18 +211,23 @@ def test_stop_reports_leftover_child_processes(tmp_path):
     child_py.write_text("import time\ntime.sleep(60)\n", encoding="utf-8")
     parent = tmp_path / "fake_uvicorn_old.py"
     # アプリ本体を、子を起こしてから合図を待つ形に差し替える
-    parent.write_text(_TERM_APP.replace("while True:", f"import subprocess\nsubprocess.Popen([sys.executable, r'{child_py}'], start_new_session=True)\nwhile True:"), encoding="utf-8")
+    parent.write_text(_TERM_APP.replace("while True:", f"import subprocess\nsubprocess.Popen([sys.executable, '{child_py.name}'], cwd={str(tmp_path)!r}, start_new_session=True)\nwhile True:"), encoding="utf-8")
     proc.kill()
     proc = subprocess.Popen([sys.executable, str(parent), str(term)], start_new_session=True)
     threading.Thread(target=proc.wait, daemon=True).start()
     (root / "data" / "run" / "api.pid").write_text(str(proc.pid), encoding="utf-8")
     _wait_until(lambda: subprocess.run(["pgrep", "-P", str(proc.pid)], capture_output=True).returncode == 0)   # 子が起きた
+    child_pid = int(subprocess.check_output(["pgrep", "-P", str(proc.pid)]))
     try:
         r = subprocess.run(["bash", "scripts/stop.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, r.stderr
+        assert str(child_pid) in r.stderr
         assert "アプリの停止後も残っています" in r.stderr and "leftover_child.py" in r.stderr
     finally:
-        subprocess.run(["pkill", "-f", "leftover_child.py"])
+        try:
+            os.kill(child_pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
 
 
 # ---- 取り込みワーカー（Web アプリとは別プロセス） ----

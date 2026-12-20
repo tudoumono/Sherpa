@@ -17,6 +17,26 @@ def test_chat_answer_renders_markdown_after_stream_completes(page, web_base_url)
     expect(headline).not_to_contain_text("**")
 
 
+def test_long_answer_wraps_text_and_scrolls_only_table_and_code(page, web_base_url):
+    path = "sample/" + "long_filename" * 20 + ".txt"
+    body = (
+        f"## 調査結果\n\n原本は {path}\n\n1. 参照先\n   - `{path}`\n\n"
+        "| 項目 | 条件 | 件数 | 出典 | 判定 | 備考 |\n|---|---|---|---|---|---|\n"
+        f"| 対象 | 例外 | 12 | {path} | 保留 | 要確認 |\n\n"
+        + "```\n" + "SELECT field, " * 40 + "last_field\n```"
+    )
+    _open(page, web_base_url, stream_events=_answer_events({"lens": "chat", "body": body}))
+    _ask(page, "調査結果を表示して")
+    headline = page.locator(".headline").last
+    expect(headline.locator("ol ul code")).to_have_text(path)
+    page.set_viewport_size({"width": 360, "height": 800})
+    page.locator("#messages").evaluate("el => el.style.fontSize = '24px'")
+    page.wait_for_selector(".app.lzero.rzero")
+    assert headline.evaluate("el => el.scrollWidth <= el.clientWidth")
+    for selector in ("table", "pre"):
+        assert headline.locator(selector).evaluate("el => el.scrollWidth > el.clientWidth")
+
+
 def test_chat_copy_button_preserves_raw_markdown_not_rendered_html(page, web_base_url):
     try:
         page.context.grant_permissions(["clipboard-read", "clipboard-write"])

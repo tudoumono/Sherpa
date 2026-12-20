@@ -376,11 +376,11 @@ def _mcp(name, args):
     return json.loads(text), resp["result"]["isError"], len(text.encode("utf-8"))
 
 
-def test_pages_survive_the_mcp_response_and_stay_under_the_cli_limit(env, monkeypatch):
-    from sherpa import mcp_server as M
+def test_pages_survive_the_mcp_response_and_stay_under_the_cli_limit(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("SHERPA_MCP_WORLD", "w")
+    monkeypatch.setenv("SHERPA_MCP_WORLD_ROOT", str(tmp_path))
+    monkeypatch.setenv("SHERPA_MCP_SCOPE_ALL", "1")
     monkeypatch.setenv("SHERPA_MCP_TOOL_BUDGET_BYTES", "65536")   # Codex 経路のバイト予算（usage._CODEX_MCP_TOOL_BUDGET_CEILING_BYTES）
-    monkeypatch.setattr(M, "_world", lambda: "w")
-    monkeypatch.setattr(M, "_scope", lambda: scope_sel.ALL)
     env.sources, env.pad = 2, 120
     env.docs_n = 45
     offset, token, got, docs, sizes = 0, None, [], [], []
@@ -390,6 +390,9 @@ def test_pages_survive_the_mcp_response_and_stay_under_the_cli_limit(env, monkey
             args["generation"] = token
         body, is_error, size = _mcp("graph_impact", args)
         assert not is_error, body
+        assert body["exploration"]["complete"] is True
+        transfer = body["transfer"]
+        assert transfer["complete"] is (transfer["next_offset"] is None and not transfer.get("other_parts"))
         sizes.append(size)
         token, offset = body["generation"], body["transfer"]["next_offset"]
         got += [x["canonical_id"] for x in body["impact"]]
@@ -408,6 +411,11 @@ def test_pages_survive_the_mcp_response_and_stay_under_the_cli_limit(env, monkey
         token, offset = body["generation"], body["transfer"]["next_offset"]
     assert rest == [f"doc{i:03d}" for i in range(45)]
     assert [d["canonical_id"] for d in docs] == rest[:len(docs)]
+    env.info = {"depth_truncated": True}
+    env.n, env.docs_n = 1, 0
+    body, is_error, _ = _mcp("graph_impact", {"canonical_id": "c0", "depth": 1})
+    assert not is_error and body["transfer"]["complete"] is True
+    assert body["exploration"]["complete"] is False
 
 
 def test_a_repeated_call_is_not_rejected_and_a_different_offset_is_a_different_call(env, monkeypatch):

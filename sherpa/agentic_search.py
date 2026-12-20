@@ -142,7 +142,7 @@ _DESC_SEARCH = ("社内資料を全文 grep して当たりを付ける（doc_id
                 "text_truncated・section_truncated・file_truncated が付くヒットは途中までなので read_around か read_doc で続きを読む。"
                 "truncated:true は上限到達＝母集団の一部だけ（next_offset を offset に渡して続きを取る。"
                 "limit_reached:true は続きなし・空は該当なしではない）。unreadable_files・unreadable_dirs・ocr_pending_docs・ocr_partial の分は未確認。"
-                "source:\"ocr\" のヒットは画像の文字で誤認識がありうる（ocr.open で原画像を確かめる）。"
+                "source:\"ocr\" のヒットは画像の文字で誤認識がありうる（画像が読めれば原画像を確かめ、読めなければ未確認とする）。"
                 "先頭の matched_docs は当たった資料と資料ごとの当たりの数 hit_count（本文を削った資料も載る）。"
                 "ocr_hits_clipped は大きさの上限で外した OCR の当たりの数（続きの offset では取れない）。")
 _DESC_READ = ("ヒット箇所の周辺行だけを精読する（全文は読まない）。doc_id と line を渡す。"
@@ -179,9 +179,9 @@ _DESC_FOLDER_TREE = ("フォルダ階層を深さ（depth・既定3）つき・�
                      "path_prefix で配下に絞る。truncated:true は depth を上げて掘る、folders_truncated:true は next_offset を offset に渡して続きを取る。"
                      "partial・kind_unknown が付くときは list_docs と同じ読み方（確定しない・中身で確かめる）。")
 _DESC_ES = ("社内資料を日本語の全文＋ベクトルで検索する（意味の近さ・関連度順）。対象は資料（Office・PDF など）でソースは含まない（ソースは ripgrep_search）。"
-            "言い回しが揺れる概念・自然文に強く、ripgrep_search が空振りのときにまず試す。"
-            "doc_id と抜粋を返す（全文は read_doc で）。mode: hybrid（既定）／keyword（識別子・完全一致）／vector。"
-            "項目ID・画面ID・帳票ID のような鍵付きの問いは exact で引く（query 省略可）。"
+            "言い回しの違う規程・障害報告などを業務用語で探す。"
+            "doc_id と抜粋は候補。該当箇所を原本で確認。mode: hybrid（既定）／keyword（語の一致）／vector。"
+            "項目ID・画面ID・帳票ID のような鍵付きの問いは exact で完全一致を探す（query 省略可）。"
             "keyword_match:false のヒットは語を含まない＝本文で確かめてから根拠にする。"
             "text_truncated は read_around か read_doc で続きを読む。"
             "truncated:true は取得の上限（続きは取れない）＝path_prefix・exact・mode・言い換えで探し直し、読み切れない範囲は未確認にする。"
@@ -223,7 +223,7 @@ _DESC_GRAPH_PLAIN = (
 )
 _PARAMS_GRAPH_PLAIN = _PARAMS_GRAPH
 _DESC_GRAPH_RESOLVE = ("関係グラフから、名前（の一部）・種別・所属パスに合う起点の候補を並べる。同名の別ノードは別々の候補（canonical_id・kind・path・name・match）で返す。"
-                       "影響を調べる前に正しい起点を選んで canonical_id を graph_impact へ渡す（選べなければ ask_user で確認してよい）。"
+                       "影響を調べる前に正しい起点を選んで canonical_id を graph_impact へ渡す（選べなければ曖昧なまま進めない）。"
                        "count が null や coverage.complete が false のときは path・kind・path_prefix で絞って呼び直す（空でも「該当なし」と言えない）。")
 _PARAMS_GRAPH_RESOLVE = {"type": "object", "properties": {
     "name": {"type": "string", "description": "名前の一部（大文字小文字を区別しない・修飾名も対象）"},
@@ -240,7 +240,7 @@ _DESC_GRAPH_IMPACT = ("起点の canonical_id（graph_resolve で選んだもの
                       "depth（既定5）・path_prefix で範囲を決める。結果はページで返る: transfer.next_offset が null でない間は同じ条件に offset と応答の generation を付けて呼び直し、受け取った件数の合計が total になるまで続ける（先頭だけで全部と言わない）。"
                       "一覧は evidence_limit=0 で最後まで取り、根拠が要る対象だけ上げて取り直す。"
                       "part は impact／flow／related_documents。generation 不一致（graph_generation_mismatch など）は offset 0 から取り直す。"
-                      "coverage.exploration.complete が false のときは影響先が空でも「影響なし」と言えない（depth を上げるか path_prefix で狭める）。"
+                      "transfer.complete は今回の転送の完了。初回の transfer.other_parts の続きも各 part で取る。探索の exploration.complete が false なら転送完了で影響先が空でも「影響なし」と言えない（depth を上げるか path_prefix で狭める）。"
                       "item_slimmed は大きすぎて軽くした印で、omitted は要素ごと外した（名前も出さない）。")
 _PARAMS_GRAPH_IMPACT = {"type": "object", "properties": {
     "canonical_id": {"type": "string", "description": "起点の識別子（graph_resolve の candidates[].canonical_id）"},
@@ -301,6 +301,7 @@ _PARAMS_XLSX_RANGE = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .xlsx）"},
     "sheet": {"type": "string", "description": "シート名（xlsx_sheets が返す name）"},
     "range": {"type": "string", "description": "セル範囲"},
+    "diagram": {"type": "boolean", "description": "文字で足りない場合だけ true。range 内の図形・接続・矢印と参照可能な原画像を確認。"},
     "max_rows": {"type": "integer", "description": "返す最大行数（既定200・上限5000）"},
     "max_cols": {"type": "integer", "description": "返す最大列数（既定50・上限1000）"}},
     "required": ["doc_id", "sheet"]}
@@ -320,10 +321,11 @@ _DESC_PPTX_SLIDES = ("PowerPoint（.pptx）原本のスライドのテキスト�
                      "引用はスライド番号（no）で示す。")
 _PARAMS_PPTX_SLIDES = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（拡張子 .pptx）"},
+    "diagram": {"type": "boolean", "description": "文字で足りない場合だけ true。pages 内の図形・接続・矢印と参照可能な原画像を確認。"},
     "pages": {"type": "string", "description": "スライド指定"}},
     "required": ["doc_id"]}
 _DESC_PDF_PAGES = ("PDF 原本のページのテキスト（文字層だけ）を返す（原本を直接読む）。pages（'3'・'2-5'・既定 '1-5'・1回10ページまで）で指定する。"
-                   "図・画像の中の文字や矢印の向きは読めない。image_count・drawing_count・view_pages が出たページは画像で見る＝pdf_page_image でページを画像にして確かめる。"
+                   "図・画像の中の文字や矢印の向きは読めない。view_pages は候補。文字で足りない図だけ画像で見る＝pdf_page_image でページを画像にして確かめる。"
                    "text_truncated は next_text_offset を text_offset に（ページを 1 つだけ指定）。"
                    "no_text_layer は本文を読めていない。残りは truncated と pages_remaining。"
                    "引用はページ番号（no）で示す。")
@@ -344,7 +346,7 @@ _PARAMS_PDF_PAGE_IMAGE = {"type": "object", "properties": {
                "description": "拡大する領域 [x0, y0, x1, y1]（ページ内の相対座標 0〜1・左上が原点）"},
     "dpi": {"type": "integer", "description": "解像度（既定 150・最大 200）"}},
     "required": ["doc_id", "page"]}
-_DESC_PDF_PAGE_OCR = ("PDF 原本の 1 ページを OCR で読む（スキャン・画像の中の文字向け）。返す文字は AI 画像観測で確定値ではない。"
+_DESC_PDF_PAGE_OCR = ("PDF 原本の 1 ページを OCR で読む（スキャン・画像の中の文字向け）。文字で足りれば不要。返す文字は AI 画像観測で確定値ではない。"
                       "ocr_no_target は OCR の対象外（文字層は pdf_pages）。"
                       "tool_busy・error_code のときは「該当なし」の根拠にしない。")
 _PARAMS_PDF_PAGE_OCR = {"type": "object", "properties": {
@@ -366,7 +368,7 @@ _PARAMS_PDF_THUMBNAILS = {"type": "object", "properties": {
     "pages": {"type": "string", "description": "並べるページの指定"}},
     "required": ["doc_id"]}
 _DESC_FILE_HEAD = ("テキスト・コード原本の先頭バイトをそのまま返す（原本を直接読む・派生ではない・"
-                  "Office/PDF は対象外＝xlsx_sheets/docx_paragraphs/pptx_slides/pdf_pages を使う）。"
+                  "Office/PDF は対象外。利用可能な形式別読取ツールを使う）。"
                   "max_bytes（既定65536）まで読み、上限で切れていたら truncated:true。")
 _PARAMS_FILE_HEAD = {"type": "object", "properties": {
     "doc_id": {"type": "string", "description": "資料フォルダからの相対パス（テキスト・コード）"},
@@ -375,7 +377,7 @@ _PARAMS_FILE_HEAD = {"type": "object", "properties": {
 
 # 個人ファイルの道具（本人の個人ファイルだけ・個人ファイルを使うターンだけ公開する）。実装は `parts/read/personal.py`。
 _DESC_PERSONAL_SEARCH = ("利用者本人の個人ファイル（アップロードしたファイル）を語で探す。terms の語のどれかを含む箇所を"
-                         "大文字小文字を区別せずに返す（社内資料は探さない＝社内資料は ripgrep_search／es_search）。"
+                         "大文字小文字を区別せずに返す（共有資料は探さない）。"
                          "テキストは行、Excel はシートとセル、Word は段落（paragraph）か表の行、PowerPoint はスライド、PDF はページの位置と、"
                          "前後の数行を返す。id（例 'personal:メモ.txt'）を渡すとそのファイルだけを探す。"
                          "hits[].id と loc をそのまま personal_read に渡して続きを読む。"
@@ -388,10 +390,10 @@ _PARAMS_PERSONAL_SEARCH = {"type": "object", "properties": {
     "required": ["terms"]}
 _DESC_PERSONAL_READ = ("利用者本人の個人ファイルを 1 つ読む（原本を直接読む）。id は personal: で始まる"
                        "（personal_search の hits[].id か、依頼に添えた個人ファイルの一覧の名前に personal: を付けたもの）。"
-                       "テキストは start_line から最大 200 行（返す形は read_doc と同じ・続きは end_line+1）。"
-                       "Excel は sheet を省くとシート一覧、sheet（と range・max_rows・max_cols）でセル範囲（xlsx_range と同じ形）。"
-                       "Word は start・count で段落（docx_paragraphs と同じ形）、PowerPoint は pages でスライド（pptx_slides と同じ形）、"
-                       "PDF は pages（と text_offset）でページ（pdf_pages と同じ形）。切り詰めの印と続きの読み方はそれぞれの道具と同じ。"
+                       "テキストは start_line から最大 200 行（続きは end_line+1）。"
+                       "Excel は sheet を省くとシート一覧、sheet（と range・max_rows・max_cols）でセル範囲。"
+                       "Word は start・count で段落、PowerPoint は pages でスライド、"
+                       "PDF は pages（と text_offset）でページ。切り詰められた範囲は続きを確認する。"
                        "回答で個人ファイルに触れるときは名前で示す（『参照した資料:』には書かない・Slouch が個人ファイルの欄に出す）。")
 _PARAMS_PERSONAL_READ = {"type": "object", "properties": {
     "id": {"type": "string", "description": "個人ファイルの id（personal: で始まる）"},

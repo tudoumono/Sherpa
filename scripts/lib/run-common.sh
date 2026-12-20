@@ -21,7 +21,7 @@ fi
 # ——本体だけの配置を先頭に置くと、付属物のある既存の codex（npm 版等）を覆い隠してシェルが動かない。
 sherpa_codex_local_complete() {
   [ -x "$ROOT/tools/codex/bin/codex" ] && [ -x "$ROOT/tools/codex/bin/codex-code-mode-host" ] || return 1
-  [ -x "$ROOT/tools/codex/codex-path/rg" ] && [ -x "$ROOT/tools/codex/codex-resources/zsh/bin/zsh" ] || return 1
+  [ -x "$ROOT/tools/codex/codex-path/rg" ] && [ -x "$ROOT/tools/codex/bin/codex-exec-server" ] || return 1
   if [ "$(uname -s)" = "Linux" ]; then
     [ -x "$ROOT/tools/codex/codex-resources/bwrap" ] || return 1
   fi
@@ -418,10 +418,32 @@ healthz_ok() {
 # （`sherpa/log_setup.py::rotate_and_prune`・サブシステム専用ログの退避）と揃えている。
 # ---------------------------------------------------------------------------
 
+sherpa_log_dir_safe() {
+  local path="$1"
+  while [ -n "$path" ] && [ "$path" != / ]; do
+    [ ! -L "$path" ] && [ "${path##*/}" != .. ] || return 1
+    case "$path" in
+      */*) path="${path%/*}" ;;
+      *) break ;;
+    esac
+  done
+}
+
+sherpa_single_log() {
+  [ ! -L "$1" ] && [ -f "$1" ] || return 1
+  if [[ "$OSTYPE" = darwin* ]]; then
+    [ "$(stat -f %l "$1")" = 1 ]
+  else
+    [ "$(stat -c %h "$1")" = 1 ]
+  fi
+}
+
 # $1=ログファイル、$2=保持数（省略時 10）。呼び出し側が事前に mkdir -p している前提（start.sh は RUN_DIR を作成済み）。
 sherpa_rotate_log() {
   local log="$1" dir base stem suffix ts archived n
   dir="$(dirname "$log")"
+  [ ! -L "$log" ] && sherpa_log_dir_safe "$dir" || return 1
+  if [ -e "$log" ]; then sherpa_single_log "$log" || return 1; fi
   mkdir -p "$dir"
   if [ -s "$log" ]; then
     base="$(basename "$log")"
@@ -432,7 +454,7 @@ sherpa_rotate_log() {
     ts="$(date +%Y%m%d-%H%M%S)"
     archived="$dir/${stem}-${ts}${suffix}"
     n=2
-    while [ -e "$archived" ]; do
+    while [ -e "$archived" ] || [ -L "$archived" ]; do
       archived="$dir/${stem}-${ts}-${n}${suffix}"
       n=$((n + 1))
     done
@@ -444,26 +466,30 @@ sherpa_rotate_log() {
 }
 
 # $1=ログのフォルダ、$2=上限バイト（省略時 2GiB・sherpa/log_setup.py の _TOTAL_MAX_BYTES と揃える）。
-# フォルダ直下の *.log の合計が上限を超えていたら、退避済み（<名前>-YYYYmmdd-HHMMSS[-N].log）を古い順に消す。
+# 監査・利用実績を除くフォルダ直下の *.log の合計が上限を超えていたら、退避済み（<名前>-YYYYmmdd-HHMMSS[-N].log）を古い順に消す。
 # 今書いているログとログ以外のファイルは消さない。
 sherpa_prune_run_dir_total() {
-  local dir="$1" limit="${2:-2147483648}" total=0 f sz ts line
+  local dir="$1" limit="${2:-2147483648}" total=0 f sz line
+  sherpa_log_dir_safe "$dir" || return 0
   for f in "$dir"/*.log; do
-    [ -f "$f" ] || continue
+    case "${f##*/}" in usage-*|usage.*|audit-*|audit.*) continue ;; esac
+    sherpa_single_log "$f" || continue
     sz="$(wc -c < "$f" | tr -d ' ')"
     total=$(( total + sz ))
   done
   [ "$total" -gt "$limit" ] || return 0
   while IFS= read -r line; do
     [ "$total" -gt "$limit" ] || break
-    f="${line#* }"
+    f="$dir/${line#* }"
+    sherpa_single_log "$f" || continue
     sz="$(wc -c < "$f" | tr -d ' ')"
     rm -f -- "$f" && total=$(( total - sz ))
   done < <(
     for f in "$dir"/*.log; do
-      [ -f "$f" ] || continue
-      ts="$(basename "$f" | sed -nE 's/^.+-([0-9]{8}-[0-9]{6})(-[0-9]+)?\.log$/\1/p')"
-      [ -n "$ts" ] && printf '%s %s\n' "$ts" "$f"
+      sherpa_single_log "$f" || continue
+      if [[ "${f##*/}" =~ ^(api|ingest-worker|answer-worker|mcp|caddy|convert|libreoffice|embed|codex)-([0-9]{8}-[0-9]{6})(-[0-9]+)?[.]log$ ]]; then
+        printf '%s %s\n' "${BASH_REMATCH[2]}" "${f##*/}"
+      fi
     done | sort
   )
 }
@@ -476,6 +502,11 @@ sherpa_prune_log_family() {
   case "$keep" in ''|*[!0-9]*) keep=10 ;; esac
   dir="$(dirname "$log")"
   base="$(basename "$log")"
+  sherpa_log_dir_safe "$dir" || return 0
+  case "$base" in
+    api.log|ingest-worker.log|answer-worker.log|mcp.log|caddy.log|convert.log|libreoffice.log|embed.log|codex.log) ;;
+    *) return 0 ;;
+  esac
   case "$base" in
     *.*) suffix=".${base##*.}"; stem="${base%.*}" ;;
     *) suffix=""; stem="$base" ;;
@@ -483,11 +514,10 @@ sherpa_prune_log_family() {
   # 緩い glob（同 dir・同 stem・同拡張子）で候補を集めてから、退避ファイル名の厳密パターンで
   # 絞り込む（glob 展開は名前順＝タイムスタンプ順に揃うため、絞り込み後も古い順を保つ）。
   for f in "$dir"/"$stem"-*"$suffix"; do
-    [ -e "$f" ] || continue
-    case "$(basename "$f")" in
-      "$stem"-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]"$suffix") files+=("$f") ;;
-      "$stem"-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]*"$suffix") files+=("$f") ;;
-    esac
+    sherpa_single_log "$f" || continue
+    local tail="${f##*/}"
+    tail="${tail#"$stem"-}"
+    if [[ "${tail%"$suffix"}" =~ ^[0-9]{8}-[0-9]{6}(-[0-9]+)?$ ]]; then files+=("$f"); fi
   done
   count="${#files[@]}"
   excess=$(( count - keep ))

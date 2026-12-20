@@ -87,14 +87,14 @@ codex_pin_fetch_asset() {
 }
 
 # $1=platform key  $2=パッケージのルート（tools/codex 相当）-> 付属物がそろっていれば 0。
-# 必須: bin/codex・codex-path/rg（共通）、Linux は codex-resources/bwrap（サンドボックス）。
+# 必須: bin/codex・bin/codex-code-mode-host・bin/codex-exec-server・codex-path/rg（共通）、Linux は codex-resources/bwrap（サンドボックス）。
 # bwrap・rg が無いと OS 側に bubblewrap の無い機械でシェルのコマンドが全て失敗する。
 codex_pin_package_complete() {
   local key="$1" root="$2"
   [ -x "$root/bin/codex" ] || return 1
   [ -x "$root/bin/codex-code-mode-host" ] || return 1
   [ -x "$root/codex-path/rg" ] || return 1
-  [ -x "$root/codex-resources/zsh/bin/zsh" ] || return 1
+  [ -x "$root/bin/codex-exec-server" ] || return 1
   case "$key" in
     linux_*) [ -x "$root/codex-resources/bwrap" ] || return 1 ;;
   esac
@@ -156,7 +156,7 @@ codex_pin_inspect_archive() {
 }
 
 # $1=tar.gz（codex-package-<triple>.tar.gz）  $2=導入先ディレクトリ（例 tools/codex）
-# $3=期待する版（例 0.162.1）  $4=platform key
+# $3=期待する版（例 0.177.4）  $4=platform key
 # 導入先と同じファイルシステムの作業領域（導入先の親の隠しフォルダ）へ展開 → 中身の検査（脱出パス・
 # 絶対パス・リンク・デバイスの拒否／bin/codex と付属物の存在）→ 展開した bin/codex の --version を確認 →
 # 導入先全体を rename で入れ替える。途中で失敗しても既存の導入先は壊れない（古い残りは混ざらない＝
@@ -180,7 +180,7 @@ codex_pin_extract_package() {
   # 導入先は起動する利用者（systemd の sherpa-api など）からも読めて実行できること（mktemp -d の 0700 のままにしない）。
   chmod go+rx "$stage"
   if ! codex_pin_package_complete "$key" "$stage"; then
-    echo "codex_pin_extract_package: 必須の付属物がありません（bin/codex・bin/codex-code-mode-host・codex-path/rg・codex-resources/zsh・Linux は codex-resources/bwrap）: $tarball" >&2
+    echo "codex_pin_extract_package: 必須の付属物がありません（bin/codex・bin/codex-code-mode-host・codex-path/rg・bin/codex-exec-server・Linux は codex-resources/bwrap）: $tarball" >&2
     rm -rf "$stage"; return 1
   fi
   got="$(codex_pin_installed_version "$stage/bin/codex" || true)"

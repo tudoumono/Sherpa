@@ -376,6 +376,25 @@ def test_pdf_pages_points_to_page_image_for_image_drawing_and_no_text_pages(tmp_
     assert "view_pages" not in out2 and "view_hint" not in out2
 
 
+def test_sparse_arrows_need_the_original_to_match_conditions_to_outcomes(env):
+    labels = ("BT /F1 10 Tf 30 127 Td (Yes) Tj 0 -60 Td (No) Tj ET "
+              "BT /F1 10 Tf 162 127 Td (Hold) Tj 0 -60 Td (Pay) Tj ET ")
+    # 上の Yes から下の Pay、下の No から上の Hold へ。文字の並びはどちらのページも同じ。
+    arrows = ("3 w 55 130 m 125 70 l 138 70 l S 135 60 m 155 70 l 135 80 l h f "
+              "55 70 m 125 130 l 138 130 l S 135 120 m 155 130 l 135 140 l h f")
+    _pdf(env.wd / "flow.pdf", [{"ops": labels + "20 50 175 100 re S"}, {"ops": labels + arrows},
+                              {"text": "flow", "ops": "50 90 m 90 90 l S 90 90 m 80 80 l S 90 90 m 80 100 l S"}])
+    result, *_ = TD.run_tool("pdf_pages", {"doc_id": "flow.pdf"}, env.world, scope_sel.ALL)
+    assert result["pages"][0]["text"] == result["pages"][1]["text"]
+    assert result["view_pages"] == [2, 3] and _tree(env.rag) == []
+    r = _call(env, {"doc_id": "flow.pdf", "page": 2, "dpi": 72, "region": [0, 0.25, 0.5, 0.75]})
+    w, h, rows = _decode(r["path"])
+    assert (w, h) == (200, 100)
+    assert _dark(rows, 90, 50) and not _dark(rows, 90, 20)
+    for y in (20, 80):
+        assert _dark(rows, 138, y - 5) and not _dark(rows, 151, y - 5) and _dark(rows, 151, y)
+
+
 # ===== MCP の公開・指示文 =====
 
 def _tool_names_for(monkeypatch, layer):
@@ -431,4 +450,6 @@ def test_without_image_input_tools_drop_the_page_image_guidance(env, monkeypatch
     out = pdf_text.pdf_pages(open(p, "rb"), pages="1")
     assert out["view_pages"] == [1] and "pdf_page_image" not in out["view_hint"]
     _pdf(env.wd / "a.pdf", [{"ops": BLACK_TOP_LEFT}])
-    assert "view_image" not in _call(env, {"doc_id": "a.pdf", "page": 1})["next"]
+    result, docs, *_ = TD.run_tool("pdf_page_image", {"doc_id": "a.pdf", "page": 1}, env.world, scope_sel.ALL)
+    assert result["error_code"] == "image_input_disabled" and "view_image" not in result["next"]
+    assert "path" not in result and not docs and _tree(env.rag) == []

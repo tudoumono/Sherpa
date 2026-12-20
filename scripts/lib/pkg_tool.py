@@ -47,8 +47,11 @@ KIT_SKIP_TOP = ("app",)
 
 PLATFORMS = ("linux_x86_64", "darwin_arm64", "darwin_x86_64")
 # 値が「複数の名前の集合」の部品。期待の集合が実際の集合に含まれていれば合う。
-SET_COMPONENTS = frozenset({"chromium", "libreoffice", "fonts", "docker_engine"})
+SET_COMPONENTS = frozenset({"chromium", "libreoffice", "fonts", "docker_engine", "analysis_tools"})
 
+ANALYSIS_TOOLS = {"graphviz": "dot", "jq": "jq", "miller": "mlr"}
+NODE_PACKAGES = {"marp": "@marp-team/marp-cli", "ast-grep": "@ast-grep/cli",
+                 "mmdc": "@mermaid-js/mermaid-cli", "puppeteer": "puppeteer"}
 DEFAULT_DARWIN_PYTHON = "3.12"
 
 
@@ -101,7 +104,7 @@ def requirements_digest(root: Path) -> str:
 
 
 def codex_required_files(platform: str) -> tuple[str, ...]:
-    base = ("bin/codex", "bin/codex-code-mode-host", "codex-path/rg", "codex-resources/zsh/bin/zsh")
+    base = ("bin/codex", "bin/codex-code-mode-host", "codex-path/rg", "bin/codex-exec-server")
     return base + (("codex-resources/bwrap",) if platform.startswith("linux_") else ())
 
 
@@ -189,6 +192,37 @@ def derive_common(source: Path, platform: str, pins: dict[str, str], python_text
     }
 
 
+def node_pins(lock: Path) -> dict[str, str]:
+    packages = json.loads(lock.read_text(encoding="utf-8"))["packages"]
+    pins = {name: packages[f"node_modules/{pkg}"]["version"] for name, pkg in NODE_PACKAGES.items()}
+    return {**pins, "node_lock": sha256_file(lock)}
+
+
+def check_analysis_kit(source: Path, kit: Path, fp: dict[str, str]) -> None:
+    """調査・作成ツールが必要なアプリに旧資材を組み合わせない。"""
+    pins = constraint_pins(source / "constraints.txt")
+    missing = [key for key in ("node", "chromium") if not fp.get(key)]
+    if "fonts-noto-cjk=" not in fp.get("fonts", ""):
+        missing.append("fonts-noto-cjk")
+    for name in ("matplotlib", "contourpy", "cycler", "fonttools", "kiwisolver", "pyparsing",
+                 "openpyxl", "python-docx", "python-pptx", "pandas", "pillow", "lxml", "xlsxwriter", "et-xmlfile"):
+        if name not in pins or not any((kit / "wheels").glob(f"{name.replace('-', '_')}-{pins.get(name)}-*.whl")):
+            missing.append(name)
+    tokens = deb_tokens(kit / "analysis" / "debs")
+    missing.extend(sorted((ANALYSIS_TOOLS.keys() | {"iproute2"}) - {t.split("=")[0] for t in tokens}))
+    tar = kit / "marp" / "tools-marp-node_modules.tar.gz"
+    sums = tar.parent / "SHA256SUMS"
+    if not tar.is_file() or not sums.is_file() or sums.read_text().strip() != f"{sha256_file(tar)}  {tar.name}":
+        missing.append(tar.name)
+    if missing:
+        raise SystemExit("調査・作成ツールの資材が不足または破損しています: " + ", ".join(missing))
+    expected = node_pins(source / "tools" / "marp" / "package-lock.json")
+    lock = tar_member_exact(tar, "node_modules/.slouch-lock.json")
+    if not lock or sha256_bytes(lock) != expected["node_lock"] or fp.get("marp") != expected["marp"]:
+        raise SystemExit("調査・作成ツールの版が異なります。閉域キットを作り直してください。")
+    fp.update(expected, analysis_tools=",".join(sorted(tokens)))
+
+
 def derive_from_kit(source: Path, kit: Path, platform: str, pins: dict[str, str]) -> dict[str, str]:
     """オフライン資材から、そのプラットフォームの部品の期待値を求める。資材に無いグループは入れない。"""
     py_file = kit / "wheels" / "COLLECTED-WITH-PYTHON-VERSION.txt"
@@ -265,7 +299,9 @@ def derive_online(source: Path, platform: str, pins: dict[str, str], python_mino
     if not node_pin or not lock.is_file():
         raise SystemExit("macOS の指紋に要る scripts/install/node-version.env または tools/marp/package-lock.json がありません")
     fp["node"] = "v" + node_pin
-    fp["marp"] = json.loads(lock.read_text(encoding="utf-8"))["packages"]["node_modules/@marp-team/marp-cli"]["version"]
+    fp.update(node_pins(lock))
+    fp["analysis_tools"] = ",".join(sorted(ANALYSIS_TOOLS))
+    fp["chromium_available"] = "yes"
     for comp, names in DARWIN_CASKS.items():
         fp[comp] = ",".join(sorted(names))
     return fp
@@ -406,20 +442,41 @@ def _measure_node(root: Path, prev: bool, _p: str) -> str | None:
     return out.strip() if out else None
 
 
-def _measure_marp(root: Path, prev: bool, _p: str) -> str | None:
-    pkg = tool_path(root, "marp/node_modules", prev) / "@marp-team" / "marp-cli" / "package.json"
-    try:
-        return json.loads(pkg.read_text(encoding="utf-8"))["version"]
-    except (OSError, ValueError, KeyError):
+def _measure_node_package(root: Path, prev: bool, name: str) -> str | None:
+    modules = tool_path(root, "marp/node_modules", prev)
+    if name == "node_lock":
+        lock = modules / ".slouch-lock.json"
+        digest = sha256_file(lock)
+        if digest != sha256_file(root / "tools" / "marp" / "package-lock.json"):
+            return None
+        for rel, pin in json.loads(lock.read_text(encoding="utf-8"))["packages"].items():
+            if not rel or pin.get("optional"):
+                continue
+            pkg = modules / rel.removeprefix("node_modules/") / "package.json"
+            if json.loads(pkg.read_text(encoding="utf-8"))["version"] != pin["version"]:
+                return None
+        return digest
+    if name != "puppeteer" and not os.access(modules / ".bin" / name, os.X_OK):
         return None
+    pkg = modules / NODE_PACKAGES[name] / "package.json"
+    return json.loads(pkg.read_text(encoding="utf-8"))["version"]
 
 
 def _measure_chromium(root: Path, _prev: bool, _p: str) -> str | None:
     """Chromium の置き場（`sherpa/providers/codex/sandbox.py::_playwright_dirs` と同じ順）で最初に見つかった部品の名前。"""
     env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
     bases = [Path(env)] if env else [root / "tools" / "ms-playwright", Path.home() / ".cache" / "ms-playwright"]
+    mac = _p.startswith("darwin_")
+    if mac and not env:
+        bases.append(Path.home() / "Library/Caches/ms-playwright")
     for base in bases:
         try:
+            if mac:
+                for app in ("Chromium", "Google Chrome for Testing"):
+                    for exe in base.glob(f"chromium-*/chrome-mac*/{app}.app/Contents/MacOS/{app}"):
+                        if exe.is_file() and os.access(exe, os.X_OK):
+                            return exe.parents[4].name
+                continue
             names = sorted(p.name for p in base.iterdir() if p.name.startswith("chromium"))
         except OSError:
             continue
@@ -591,7 +648,6 @@ SIMPLE_MEASURES: dict[str, Callable[[Path, bool, str], str | None]] = {
     "codex_complete": _measure_codex_complete,
     "codex_files_sha256": _measure_codex_files,
     "node": _measure_node,
-    "marp": _measure_marp,
     "chromium": _measure_chromium,
     "ocr_models": _measure_ocr_models,
 }
@@ -601,6 +657,21 @@ def measure_component(root: Path, platform: str, prev: bool, name: str, expected
     try:
         if name.startswith("docker_image/"):
             return _measure_docker_image(name[len("docker_image/"):], expected)
+        if name == "chromium_available":
+            return "yes" if _measure_chromium(root, prev, platform) else None
+        if name in NODE_PACKAGES or name == "node_lock":
+            return _measure_node_package(root, prev, name)
+        if name == "analysis_tools":
+            search = None
+            if platform.startswith("darwin_"):
+                search = "/usr/bin:/usr/local/bin:/opt/homebrew/bin"
+            if not all(shutil.which(cli, path=search) for cli in ANALYSIS_TOOLS.values()):
+                return None
+            if platform.startswith("darwin_"):
+                brew = _brew_bin()
+                out = run_text([brew, "list", "--formula"]) if brew else None
+                return ",".join(sorted(ANALYSIS_TOOLS.keys() & set(out.split()))) if out else None
+            return _measure_debs(expected)
         if platform.startswith("darwin_") and name in DARWIN_CASKS:
             return _measure_casks([t for t in expected.split(",") if t])
         if name == "fonts":
@@ -712,6 +783,8 @@ def build_package(args: argparse.Namespace) -> int:
     for platform in platforms:
         if platform == kit_platform:
             fingerprints[platform] = derive_from_kit(source, kit, platform, pins)
+            if any(re.match(r"^matplotlib\b", line, re.IGNORECASE) for line in requirement_lines(source / "requirements.txt")):
+                check_analysis_kit(source, kit, fingerprints[platform])
         elif platform.startswith("darwin_"):
             fingerprints[platform] = derive_online(source, platform, pins, args.darwin_python)
         else:

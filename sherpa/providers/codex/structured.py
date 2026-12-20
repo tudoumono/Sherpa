@@ -562,9 +562,6 @@ def _claims_vs_ledger(claims: list[dict], snapshot: investigation_ledger.LedgerS
     return out, stats
 
 
-# 格下げは起きたがターン全体では種別が揃っている（不足の注記が出ない）ときの前置文（本文は書き換えない）。
-_DEMOTED_CLAIMS_NOTE = "一部の内容は必要な根拠の種別が揃っていないため、確定ではなく推定として扱っています。"
-
 # 主張の一部が形式不正で除かれたターンの前置文（残った主張は通常どおり検証される）。
 _INVALID_CLAIMS_NOTE = "根拠の一部を確認できませんでした。"
 

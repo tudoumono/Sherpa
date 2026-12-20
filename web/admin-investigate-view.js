@@ -24,17 +24,31 @@ function showRoute(ref){
     details.append(node('p',v?.error||'対応表は直近の調査に表示します。回答 ID を指定して再確認できます。'));
     return details;
   }
-  details.open=true;
-  if(!v.available)details.append(node('p','検索経路の記録がありません。回答に残った情報のみ表示します。'));
+  const count=key=>v.documents.filter(d=>d[key]===true).length;
+  const ledger=v.ledger_available===false?'台帳の記録なし':'台帳に記載 '+count('ledger')+' 件';
+  const summary=v.documents.length?
+    '候補 '+count('found')+' 件 ／ 開いた資料 '+count('opened')+' 件 ／ '+ledger+' ／ 回答の根拠 '+count('referenced')+' 件':
+    '資料別の記録なし';
+  details.querySelector('summary').append(node('br'),node('small',summary+
+    (!v.available?'（経路の記録なし）':v.partial?'（一部のみ）':'')));
+  if(!v.available)details.append(node('p','検索経路の記録がありません。残っている記録のみ表示します。'));
   else if(v.partial)details.append(node('p','一部の記録が不足、または省略されています。'));
-  details.append(node('p','資料番号はこの回答内だけで有効です。直接読んだ資料など、道具の記録に残らない場合があります。'));
+  if(v.unmatched_ledger)details.append(node('p','資料番号に対応しない台帳の記載は集計に含めていません。'));
+  details.append(node('p','表示した資料の記録を集計しています。資料番号はこの回答内だけで有効です。記録がない操作の有無は判断できません。'));
   for(const d of v.documents){
     const line=node('p');
     line.append(node('strong',d.doc+'　'+(d.path||'資料名は表示できません')));
     const status=[d.found?'候補'+(d.ranks.length?'（'+d.ranks.join('・')+'位）':''):'候補の記録なし',
-      d.opened===true?'読み取りあり':d.opened===false?'読み取り記録なし':'読み取り不明',
-      d.group||(d.mentioned_only?'本文で言及':'出典の記録なし')];
+      d.opened===true?'開いた記録あり':d.failed?'読み取れなかった':d.opened==null||v.partial?'読み取り未確認':'読み取り記録なし'];
+    if(d.failed&&d.opened)status.push('読み取り失敗の記録もあり');
+    if(d.image)status.push('ページ画像を取得（画像入力は未確認）');
+    if(d.snippet)status.push('検索結果に本文の一部');
     if(d.ranges.length)status.push(d.ranges.map(([a,b])=>a===b?a+'行':a+'〜'+b+'行').join('、'));
+    if(d.pages?.length)status.push(d.pages.join('・')+'ページ');
+    status.push(d.ledger?'台帳に記載':'台帳に記載なし',
+      d.referenced?'回答の根拠':d.mentioned_only?'本文で言及':'回答の根拠としての記録なし');
+    if(d.group==='記録不足')status.push('出典の記録不足');
+    if(d.group==='読み取れなかった資料'&&!d.failed)status.push('出典の確認に失敗');
     line.append(node('br'),node('small',status.join(' ／ ')));
     details.append(line);
   }
@@ -44,7 +58,7 @@ function showRoute(ref){
     for(const step of v.route){
       const state={ok:'成功',error:'失敗',truncated:'打ち切り',unknown:'不明'}[step.status];
       list.append(node('li',[step.tool,step.mode,state,step.deadline?"期限到達":"",step.outer_clipped?"結果の一部を省略":"",step.count==null?'':step.count+'件',
-        step.docs.map(d=>d.doc+(d.rank?'（'+d.rank+'位）':'')).join('、')].filter(Boolean).join(' ／ ')));
+        step.docs.map(d=>d.doc+(d.rank?'（'+d.rank+'位）':'')+(d.range?' '+d.range.join('〜')+'行':'')).join('、')].filter(Boolean).join(' ／ ')));
     }
     steps.append(list);details.append(steps);
   }
@@ -155,5 +169,5 @@ function investigationView(root,draft){
   const fail=e=>{status.textContent=e.message||'調査を開けませんでした。';};
   return {root,sel,panel,input,list,query,who,chat,head,status,send,fail};
 }
-return {node,button,renderThread,investigationView};
+return {node,button,renderThread,investigationView,showRoute};
 })();

@@ -46,7 +46,7 @@ def _fake_path_codex(tmp_path: Path, version: str, npm_like: bool = False) -> Pa
     js.write_text(f"#!/usr/bin/env bash\necho 'codex-cli {version}'\n", encoding="utf-8")
     js.chmod(0o755)
     vendor = pkg / "node_modules" / "@openai" / "codex-host" / "vendor" / _host_triple()
-    for rel in ("bin/codex", "bin/codex-code-mode-host", "codex-path/rg", "codex-resources/zsh/bin/zsh",
+    for rel in ("bin/codex", "bin/codex-code-mode-host", "codex-path/rg", "bin/codex-exec-server",
                 "codex-resources/bwrap"):
         q = vendor / rel
         q.parent.mkdir(parents=True, exist_ok=True)
@@ -134,7 +134,7 @@ def _script(version: str) -> bytes:
 def _build_package(path: Path, key: str, *, extra=None) -> str:
     """小さな偽 package（本物と同じ構成）を作り sha256 を返す。extra=[(TarInfo, bytes|None)] を足す。"""
     members = {"bin/codex": _script(_pin_version()), "codex-path/rg": b"#!/bin/sh\n",
-               "bin/codex-code-mode-host": b"#!/bin/sh\n", "codex-resources/zsh/bin/zsh": b"#!/bin/sh\n",
+               "bin/codex-code-mode-host": b"#!/bin/sh\n", "bin/codex-exec-server": b"#!/bin/sh\n",
                "codex-package.json": b"{}"}
     if key.startswith("linux_"):
         members["codex-resources/bwrap"] = b"#!/bin/sh\n"

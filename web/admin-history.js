@@ -19,6 +19,14 @@ function toolTable(tools){
 function endLabel(r){
   return r.shutdown?'システム停止':states[r.stop_kind]||r.stop_kind;
 }
+async function loadRoute(target,id){
+  try{
+    const view=await getJSON('/admin/answers?fmt=route&query=A-'+encodeURIComponent(id));
+    target.replaceChildren(investigationUI.showRoute({id,view}));
+  }catch{
+    target.textContent='調査経路を取得できませんでした。';
+  }
+}
 function show(root,r){
   const d=document.createElement('dialog');
   d.className='adm-box adm-dialog';
@@ -45,19 +53,21 @@ function show(root,r){
     '<h3>質問</h3><pre>'+val(r.question)+'</pre><h3>回答'+(partial?'（保存分・表示範囲は不明）':'')+'</h3><pre>'+
     val(partial&&r.saved_body!=null?r.saved_body||'本文の記録なし':r.answer||'本文の記録なし')+'</pre>'+
     (partial&&r.saved_body!=null&&r.answer!==r.saved_body?'<details><summary>注記を含む保存内容</summary><pre>'+val(r.answer)+'</pre></details>':'')+
-    '<a href="#investigate" class="adm-btn">この回答を AI で調査</a><h3>記録</h3><table class="adm-table">'+
+    '<a href="#investigate" class="adm-btn">この回答を AI で調査</a><section class="adm-route" aria-live="polite">調査経路を取得中…</section><h3>記録</h3><table class="adm-table">'+
     Object.entries(fields).map(([k,v])=>'<tr><th>'+k+'</th><td>'+val(v)+'</td></tr>').join('')+'</table><h3>ツール別の記録</h3>'+toolTable(r.tools);
   d.querySelector('button').onclick=()=>d.close();
   d.querySelector('a').onmousedown=e=>e.preventDefault();
   d.querySelector('a').onclick=()=>{
     const selection=getSelection();
     const quote=selection&&d.contains(selection.anchorNode)&&d.contains(selection.focusNode)?selection.toString().slice(0,800):'';
-    window.AdminInvestigation?.quote(r.message_id,quote);
+    const route=d.querySelector('.adm-route');
+    window.AdminInvestigation?.quote(r.message_id,quote&&!selection.containsNode(route,true)?quote:'');
     d.close();
   };
   d.onclose=()=>d.remove();
   root.append(d);
   d.showModal();
+  loadRoute(d.querySelector('.adm-route'),r.message_id);
 }
 async function answers(root){
   root.innerHTML='<section class="adm-box"><form class="adm-row">'+

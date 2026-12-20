@@ -224,4 +224,7 @@ def prepare_run(self, ctx, st, decision):
     # resume が成立する初回の試行（`build_launch` がセッション非永続で `resume_sid` を落とした場合を除く）は、Codex 側のセッションが履歴を持つため前置しない。新規セッションで始めるとき・resume 失敗後の作り直し（`_resume_fallback`）は履歴つきのプロンプトを使う。
     st.prompt_with_history = _build_prompt(True)
     st.prompt = _build_prompt(False) if st.resume_sid else st.prompt_with_history
+    if st.resume_sid and not _plain and not st._personal.only and decision["lens"] != "author":
+        from ... import research_followup
+        st.prompt = research_followup.hint(ctx, st, self) + st.prompt
     return False

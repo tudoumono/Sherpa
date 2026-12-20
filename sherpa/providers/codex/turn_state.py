@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import re
+import time
 import uuid
 
 from ...env_int import env_int
@@ -41,7 +42,7 @@ class CodexTurnState:
         # ターンの外側（`_run_authoring` の先頭）
         "turn_uid", "_tool_use", "_call_log_dir", "_parent_mcp_tools", "call_log",
         "_tool_zero_nudged", "_tool_zero_notice",
-        "_turn_t0", "_plain", "users_dir", "uid", "run_dir",
+        "_turn_t0", "_started_ns", "_plain", "users_dir", "uid", "run_dir",
         "answer", "_body", "_ending", "_body_chosen", "_limits_merged", "ran", "_codex_silent_failure", "_codex_stopped_early", "_stream_error",
         "codex_question", "codex_usage", "_agent_start_mono", "_agent_end_mono",
         "_wall_clock_limit_s", "_wall_clock_state", "_resume_fallback_happened", "_mcp_http",
@@ -50,7 +51,7 @@ class CodexTurnState:
         "_ask_disabled", "_personal",
         "mcp_neighbors", "mcp_graph_results", "_mcp_read_docs", "_mcp_listed_docs", "_mcp_calls", "_event_type_counts",
         "_all_parent_thread_ids", "codex_created_files",
-        "_created_file_rows", "_created_files_failed", "_discarded_files", "_marp_failed", "_marp_failed_formats", "_record_notes",
+        "_created_file_rows", "_created_files_failed", "_discarded_files", "_marp_failed", "_marp_notices", "_record_notes",
         # 会話ロック・調査の記録
         "_conv_lock", "_conv_lock_acquired", "_investigation_dir", "_investigation_dir_real", "_scope_source_state",
         "_investigation_verdict", "_investigation_record_payload", "_investigation_stopped_reason",
@@ -64,7 +65,8 @@ class CodexTurnState:
         "_reason", "_usage_depth_extra",
         "_direct_roots", "_deny_roots", "_sensitive_deny", "_rules", "_direct_read_ok", "_tmp", "prompt", "prompt_with_history",
         "_last_message_path", "_mcp_budget_env", "codex_home", "argv_base", "popen_env",
-        "_schema_on", "_late_schema", "_schema_argv", "_late_body", "_shape_attempts", "_schema_v2", "_schema_level_effective", "_codex_run_started_at", "_turn_started_wall",
+        "_schema_on", "_late_schema", "_schema_argv", "_late_body", "_shape_attempts", "_schema_instructions_sid",
+        "_schema_v2", "_schema_level_effective", "_codex_run_started_at", "_turn_started_wall",
         "_activity_settings",
         # `_attempt` ごとの状態
         "got_any_line", "attempt_returncode", "_attempt_ran_tools", "_attempt_no", "_attempt_msgs_start",
@@ -73,6 +75,7 @@ class CodexTurnState:
     )
 
     def __init__(self, ctx, *, turn_t0: float, plain: bool):
+        self._started_ns = time.time_ns()
         self._turn_t0 = turn_t0  # `sherpa.usage` ログ 1 行の elapsed（このターン全体）
         # 利用者の 1 ターンの ID（MCP へ渡す）と、ターンを通した道具の使用の合算。何回目の実行かは `_attempt_no`（ターン内の通し番号）。
         self.turn_uid = uuid.uuid4().hex
@@ -153,7 +156,7 @@ class CodexTurnState:
         # 資料作成の依頼でないターンに作られて保存しなかったファイルの件数／Marp の書き出しに失敗したか／調査記録を縮めた旨などの注記（回答の注記に出す）。
         self._discarded_files = 0
         self._marp_failed = False
-        self._marp_failed_formats: list[str] = []  # 書き出しを試みて失敗した形式（html／pdf／pptx）
+        self._marp_notices: list[str] = []
         self._record_notes: list[str] = []
         # 会話単位ロック（`_session_persistence_enabled` のときだけ後段で実値になる）。finally が参照できるよう既定値を確定する（`_conv_lock_acquired` は自分が取得できた時だけ True）。
         self._conv_lock = None
@@ -214,6 +217,7 @@ class CodexTurnState:
         self.argv_base = None
         self.popen_env = None
         self._schema_on, self._late_schema, self._schema_argv, self._late_body, self._shape_attempts = False, False, [], (None, None), set()
+        self._schema_instructions_sid = None
         self._schema_v2 = False
         self._schema_level_effective = 0
         self._codex_run_started_at = None

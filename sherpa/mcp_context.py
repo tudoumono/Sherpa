@@ -31,6 +31,7 @@ class McpContext:
         self.log_id: int | None = None  # 呼び出し記録の proc。None は調べ用の入口（プロセス番号）
         self.hit_scores: list = []
         self.hit_ranks: list = []
+        self.read_version: tuple[int, ...] | None = None  # 平文の読取前後で一致した原本の版。応答と記録には出さない
         self.after_ingest_walks: dict = {}
         self.page_tokens: "OrderedDict[str, tuple[str, float]]" = OrderedDict()
         self.run_tool_hook = None  # 道具の本体を別の所（プロセスのプール）で動かす窓口が差す。None は同じプロセスで動かす

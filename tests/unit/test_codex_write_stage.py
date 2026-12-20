@@ -343,7 +343,7 @@ def test_late_schema_does_not_put_a_kept_in_progress_body_into_the_shaped_final(
     env, calls = L._go(tmp_path, monkeypatch, [
         L._investigate("TH-WLS3", G._inprog("まだ調べています。")),
         L._shape("TH-WLS3", L._shape_json("final", "まとめた回答です。"))], "ws-late-shape")
-    assert calls[1][-1] == L.LS.SHAPE_PROMPT_FULL
+    assert calls[1][-1].startswith(L.LS.SHAPE_PROMPT_FULL)
     assert env["body"] == "まとめた回答です。" and "まだ調べています" not in env["body"] and not _listed(env)
 
 

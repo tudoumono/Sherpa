@@ -73,7 +73,7 @@ def _has_schema(argv) -> bool:
 
 
 def _is_shape(argv) -> bool:
-    return _has_schema(argv) and "resume" in argv and argv[-1] in (LS.SHAPE_PROMPT, LS.SHAPE_PROMPT_FULL)
+    return _has_schema(argv) and "resume" in argv and argv[-1].startswith((LS.SHAPE_PROMPT, LS.SHAPE_PROMPT_FULL))
 
 
 def _investigate(tid: str, text: str = _BODY, **kw) -> dict:
@@ -103,8 +103,8 @@ def test_enabled_does_not_ask_the_investigation_to_answer_in_the_item_form(tmp_p
     for text in written:
         assert "- 最終応答は `status`" not in text
         assert "最終応答の `answer`" not in text and codex_agents_md._LATE_SCHEMA_PLAN_ANSWER_HEAD in text
-        assert codex_agents_md._LATE_SCHEMA_LEAD in text
-        assert "- 決められた形での回答を求められたときの応答は `status`" in text and "evidence_kinds" in text
+        assert codex_agents_md._LOCAL_BODY_ONLY in text
+        assert "evidence_kinds" not in text and "`claims`" not in text
 
 
 @pytest.mark.parametrize("models", [None, "", "other-model:8b, example-model", "example-model:27b-q4"])
@@ -115,7 +115,7 @@ def test_not_listed_keeps_schema_on_every_run(tmp_path, monkeypatch, models):
     written = _spy_agents_md(monkeypatch)
     env, calls = _go(tmp_path / "on", monkeypatch, steps, "late-off", models=models)
     assert written and all("- 最終応答は `status`" in t and codex_agents_md._PLAN_ANSWER_HEAD in t
-                           and codex_agents_md._LATE_SCHEMA_LEAD not in t for t in written)
+                           and codex_agents_md._LOCAL_BODY_ONLY not in t for t in written)
     _, base_calls = _go(tmp_path / "base", monkeypatch, steps, "late-off-base", models=None)
     assert all(_has_schema(c) for c in calls)
     assert len(calls) == len(base_calls)
@@ -131,14 +131,18 @@ def test_openai_config_ignores_model_list(tmp_path, monkeypatch):
     assert "late_schema" not in env["activity"]["settings"]
 
 
-def test_in_progress_shape_continues_without_schema_then_shapes_again(tmp_path, monkeypatch):
+@pytest.mark.parametrize("next_tid,repeat", [("TH-LATE-IP", 0), ("TH-LATE-NEW", 1)])
+def test_in_progress_shape_continues_without_schema_then_shapes_again(tmp_path, monkeypatch, next_tid, repeat):
     steps = [_investigate("TH-LATE-IP", "途中までの内容です。"),
              _shape("TH-LATE-IP", _shape_json("in_progress", "途中です。", "呼び出し元を調べる")),
-             _investigate("TH-LATE-IP", tool_ids=["t1"]),
-             _shape("TH-LATE-IP", _shape_json("final"))]
+             _investigate(next_tid, tool_ids=["t1"]),
+             _shape(next_tid, _shape_json("final"))]
     env, calls = _go(tmp_path, monkeypatch, steps, "late-ip", env={"SHERPA_CODEX_AUTO_CONTINUE": "1"})
     assert [_has_schema(c) for c in calls] == [False, True, False, True]
     assert _is_shape(calls[1]) and _is_shape(calls[3])
+    rules = codex_agents_md.deferred_schema_instructions(True, None)
+    assert "evidence_kinds" in rules
+    assert [c[-1].count(rules) for c in calls] == [0, 1, 0, repeat]
     assert calls[2][-1] == CONT._CONTINUE_PROMPT
     assert env["body"] == _BODY
 
@@ -469,6 +473,8 @@ def test_tool_zero_nudge_does_not_carry_the_rejected_body(tmp_path, monkeypatch)
     env, calls = _go(tmp_path, monkeypatch, steps, "late-zero", env={"SHERPA_CODEX_OUTPUT_SCHEMA": "1"})
     assert [_has_schema(c) for c in calls] == [False, True, False, True]
     assert calls[2][-1] == CONT._TOOL_ZERO_PROMPT
+    assert codex_agents_md.deferred_schema_instructions(False, None) in calls[1][-1]
+    assert all("`claims`" not in calls[i][-1] for i in (1, 3))
     assert env["body"] == "調べ直した結論です。"
 
 
@@ -479,11 +485,12 @@ def test_progress_note_without_a_final_message_is_not_used_as_the_answer(tmp_pat
               "extra_events": [{"type": "item.completed", "item": {"id": "f1", "type": "file_change", "status": "completed"}}]},
              _shape("TH-LATE-NOTE", _shape_json("final", "まとめる実行が書いた回答の本文です。"))]
     env, calls = _go(tmp_path, monkeypatch, steps, "late-note")
-    assert len(calls) == 2 and calls[1][-1] == LS.SHAPE_PROMPT_FULL
+    assert len(calls) == 2 and calls[1][-1].startswith(LS.SHAPE_PROMPT_FULL)
+    assert "evidence_kinds" in calls[1][-1]
     assert env["body"] == "まとめる実行が書いた回答の本文です。"
 
 
 def test_final_message_asks_shape_for_a_short_conclusion(tmp_path, monkeypatch):
     steps = [_investigate("TH-LATE-SHORT"), _shape("TH-LATE-SHORT", _shape_json("final"))]
     _, calls = _go(tmp_path, monkeypatch, steps, "late-short")
-    assert calls[1][-1] == LS.SHAPE_PROMPT
+    assert calls[1][-1].startswith(LS.SHAPE_PROMPT)

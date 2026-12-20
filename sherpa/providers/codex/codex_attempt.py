@@ -11,7 +11,7 @@ import time
 
 from ...mcp_server import LISTED_DOC_TOOLS, READ_DOC_TOOLS, compare_read_doc_ids
 from ..base import _answer_partial, _log, _node
-from . import personal_tools, process, write_stage
+from . import personal_tools, process, skill_read, write_stage
 from .mcp_http_turn import ATTEMPT_HEADER, STATE_HTTP
 from .mcp import (
     GRAPH_SUMMARY_MAX_CHARS, _codex_ask_capture, _graph_schema_era_from_item, _graph_tool_failure, _graph_tool_summary, _mcp_neighbors_from,
@@ -237,8 +237,14 @@ def _note_command(st, e, item):
     """Codex 自身のコマンドの実行を数え、表示の文を作る。戻り値は (見出し, 詳細, 完了したか)。"""
     st.ran = True
     st._attempt_ran_tools = True
-    st._tool_use.parent_shell_events += 1
-    label, detail = _humanize_cmd(item.get("command", ""))
+    command = item.get("command", "")
+    if not isinstance(command, str):
+        st._invalid_output_events += 1
+        st._tool_use.record_unreliable = True
+        command = ""
+    if not skill_read.only_reads_skills(st, command):
+        st._tool_use.parent_shell_events += 1
+    label, detail = _humanize_cmd(command)
     if item.get("status") == "completed" or e.get("type") == "item.completed":
         ec = item.get("exit_code")
         return label, detail + (f"  → exit {ec}" if ec is not None else ""), True
@@ -402,6 +408,8 @@ def _note_reaped(ctx, st, proc) -> None:
 def _attempt(self, ctx, st, decision, use_resume: bool, prompt_text: str | None = None, shape: bool = False):
     """1回分の codex exec 実行（node/answer_delta を yield）。proc はこの1回限りのローカル状態。`prompt_text` は自動継続用（省略時は通常プロンプト）。`shape` はまとめる実行（`late_schema`）。
     守ること: `yield`・`break`・`continue`・`try`/`finally`・ロック・スレッドの開始はこの関数に置く（割った先は値を返すだけ）。"""
+    if ctx.stop_event is not None and ctx.stop_event.is_set():
+        return
     _stderr_f = None
     tally = _begin_attempt(ctx, st)
     argv = _build_argv(st, use_resume, shape)

@@ -234,9 +234,10 @@ prepare_macos() {
     fail "  合う版の Python を PYTHON_BIN で指定して ./install.sh をやり直してください（例: PYTHON_BIN=python${want%%/*} ./install.sh）。"
     return 1
   fi
+  py="$(slouch_venv_interpreter "$py")" || return 1
   "$py" -m venv "$ROOT/.venv" || return 1
   "$ROOT/.venv/bin/python" -m pip install \
-    --only-binary tree-sitter,tree-sitter-java,tree-sitter-c-sharp,tree-sitter-c,tree-sitter-javascript,tree-sitter-bash,tree-sitter-css,tree-sitter-embedded-template \
+    --only-binary matplotlib,contourpy,cycler,fonttools,kiwisolver,pyparsing,tree-sitter,tree-sitter-java,tree-sitter-c-sharp,tree-sitter-c,tree-sitter-javascript,tree-sitter-bash,tree-sitter-css,tree-sitter-embedded-template \
     -r requirements.txt -c constraints.txt || return 1
   req_hash "$ROOT/.venv/bin/python" > "$ROOT/.venv/.requirements.sha256"
   ./scripts/install/codex_install.sh || return 1

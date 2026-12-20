@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import socket
@@ -637,3 +638,104 @@ def test_turn_whose_conversation_was_deleted_still_lists_stops_and_streams_to_th
                   (CT.COMPLETED_TTL_SECONDS + 1, t.turn_id))
     CT._sweep()
     assert chat_runs.get_run(t.turn_id) is None
+
+
+@pytest.fixture
+def delayed_model(tmp_path, monkeypatch):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from _fake_bin import write_fake
+
+    first, second = _uid(), _uid()
+    arrived = {uid: threading.Event() for uid in (first, second)}
+    release = threading.Event()
+
+    class Model(BaseHTTPRequestHandler):
+        def do_GET(self):
+            uid = self.path[1:]
+            if uid == "disconnect":
+                return
+            if not arrived[uid].is_set():
+                arrived[uid].set()
+                if not release.wait(15) or uid == first:
+                    return
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(f"answer-{uid}".encode())
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+    port = server.server_port
+    write_fake(tmp_path / "codex", f"""#!/usr/bin/env python3
+import json, pathlib, sys
+from http.client import HTTPConnection
+sys.stdin.read()
+uid = pathlib.Path.cwd().parents[2].name
+client = HTTPConnection("127.0.0.1", {port}, timeout=12)
+client.request("GET", "/" + uid)
+answer = client.getresponse().read().decode()
+print(json.dumps(dict(type="item.completed", item=dict(id="1", type="agent_message", text=answer))))
+""")
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("SHERPA_USERS_DIR", str(tmp_path / "users"))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield first, second, arrived, release, port
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+@pytest.mark.slow
+def test_local_turns_isolate_stop_scope_and_answers(db, delayed_model, monkeypatch):
+    """一人の停止・通信断で空いた枠は再利用でき、もう一人の回答は続く。"""
+    from http.client import HTTPConnection
+
+    from sherpa import agents
+
+    first, second, arrived, release, port = delayed_model
+    limit = chat_runs.count_unfinished() + 2
+    monkeypatch.setattr(CT, "effective_limits", lambda: (1, limit))
+
+    def start(uid, disconnect=False):
+        def run(stop, emit):
+            if disconnect:
+                with contextlib.closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+                    client.request("GET", "/disconnect")
+                    client.getresponse()
+                return
+            ctx = agents.Ctx(message="架空の質問", world="v1", uid=uid, stop_event=stop,
+                             scope_meta={"world": "v1", "scope_paths": [uid], "source": "explicit"},
+                             route=lambda msg: {"lens": "qa", "input": msg, "reason": "test", "confident": True})
+            provider = agents.CodexProvider(model="fake-local", ollama_base_url=f"http://127.0.0.1:{port}")
+            for event in provider.run(ctx):
+                if event["type"] == "_result":
+                    emit({"type": "answer", "message": event["env"]["headline"]})
+
+        return AL.start_turn(uid=uid, conversation_factory=lambda: _conv(uid), scope_paths=[uid],
+                             run_fn_factory=lambda cid: run).turn_id
+
+    a, b = start(first), start(second)
+    assert all(event.wait(5) for event in arrived.values())
+    assert [(t.turn_id, t.scope_paths) for t in CT.list_running(first)] == [(a, [first])]
+    assert [(t.turn_id, t.scope_paths) for t in CT.list_running(second)] == [(b, [second])]
+    assert CT.iter_sse(b, first, 0) is None
+    assert not CT.stop_turn(b, first)
+    assert CT.stop_turn(a, first)
+    assert AL.wait_done(a) and AL.status(a) == "stopped"
+    failed = start(first, disconnect=True)
+    assert AL.wait_done(failed) and AL.status(failed) == "failed"
+    assert AL.status(b) == "running"
+    next_turn = start(first)
+    assert AL.wait_done(next_turn) and AL.status(next_turn) == "completed"
+    assert f"answer-{first}" in str(_events(next_turn))
+    assert f"answer-{second}" not in str(_events(next_turn))
+    assert AL.status(b) == "running"
+    release.set()
+    assert AL.wait_done(b) and AL.status(b) == "completed"
+    assert f"answer-{second}" in str(_events(b))
+    assert f"answer-{first}" not in str(_events(b))
+    assert f"answer-{second}" not in str(_events(a))
+    assert chat_runs.count_unfinished() == limit - 2

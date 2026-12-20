@@ -1,7 +1,7 @@
 """読み取りの道具の振り分け（`run_tool`）。"""
 from __future__ import annotations
 
-from .... import path_rules
+from .... import image_input, path_rules
 from .... import scope as scope_mod
 from .. import listing as listing_mod
 from . import base, graph_run, hit_search, original, page_ocr, pdf_guides, text_read
@@ -94,6 +94,9 @@ def run_tool(name: str, args: dict, world: str, scope_paths,
     tr_max_bytes = tool_result_max_bytes if tool_result_max_bytes is not None else base.TOOL_RESULT_MAX_BYTES
     if name in base._READ_DEADLINE_TOOLS and any(rules.excluded(v) for k, v in args.items() if isinstance(v, str) and (k == "doc_id" or name == "compare_documents")):
         return (path_rules.excluded_result(), docs, cites, cards)  # 管理者が検索から外している資料は、名前を挙げられても読まない（理由は伝える）
+    if name in ("pdf_page_image", "pdf_thumbnails") and not image_input.mcp_image_input():
+        return ({"error": "この構成では画像を読めません", "error_code": "image_input_disabled",
+                 "next": image_input.pdf_page_image_next("")}, docs, cites, cards)
     if name == "glob_search":
         sp, prefix_error = base._narrow_scope_by_prefix(sp, args.get("path_prefix"))   # 絞り込みは利用者の範囲の内側だけ（広げない）
         if prefix_error:

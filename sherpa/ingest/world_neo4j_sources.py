@@ -22,6 +22,24 @@ def _roots(changed):
     return sorted(roots)
 
 
+def graph_withheld(world: str, sp) -> bool:
+    """原本の照合不能、または差分の影響が選択範囲全体に及ぶ場合はグラフを使わない。"""
+    from ..publication.sources import excluded
+
+    changed = excluded(world)
+    if not changed:
+        return changed is None
+    roots = _roots(changed)
+    if roots is None:
+        return True
+    prefixes = list(sp)
+    blocked = set(roots)
+    return bool(prefixes) and all(
+        prefix in blocked or any(str(parent) in blocked for parent in PurePosixPath(prefix).parents)
+        for prefix in prefixes
+    )
+
+
 def _clean(var, edge):
     main, others = ("doc", "binding_paths") if edge else ("path", "membership_paths")
     paths = f"[{var}.{main}] + coalesce({var}.{others},[])"

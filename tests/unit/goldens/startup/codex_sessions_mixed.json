@@ -22,6 +22,68 @@
   ],
   [
    "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    6001120481083916289
+   ]
+  ],
+  [
+   "sql",
+   "SELECT user_id, codex_session_id IS NOT NULL AS resumable FROM conversations WHERE id=%s FOR UPDATE",
+   [
+    1
+   ]
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM chat_turn_runs WHERE conversation_id=%s AND status IN ('queued','running') LIMIT 1",
+   [
+    1
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
+  ],
+  [
+   "pool.getconn"
+  ],
+  [
+   "sql",
+   "SELECT pg_advisory_xact_lock(%s)",
+   [
+    6001120481083916289
+   ]
+  ],
+  [
+   "sql",
+   "SELECT user_id, codex_session_id IS NOT NULL AS resumable FROM conversations WHERE id=%s FOR UPDATE",
+   [
+    3
+   ]
+  ],
+  [
+   "sql",
+   "SELECT 1 FROM chat_turn_runs WHERE conversation_id=%s AND status IN ('queued','running') LIMIT 1",
+   [
+    3
+   ]
+  ],
+  [
+   "pg.exit",
+   "commit"
+  ],
+  [
+   "pool.putconn"
   ]
  ],
  "logs": [
@@ -69,28 +131,28 @@
    "dir"
   ],
   [
-   "users/u-alpha/workspace/.codex-sessions/c-edge",
+   "users/u-alpha/workspace/.codex-sessions/1",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace/.codex-sessions/1/rollouts",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace/.codex-sessions/1/rollouts/r.jsonl",
+   "file:r"
+  ],
+  [
+   "users/u-alpha/workspace/.codex-sessions/3",
+   "dir"
+  ],
+  [
+   "users/u-alpha/workspace/.codex-sessions/4",
    "dir"
   ],
   [
    "users/u-alpha/workspace/.codex-sessions/c-link",
    "link:<BASE>/outside/sessions/c-x"
-  ],
-  [
-   "users/u-alpha/workspace/.codex-sessions/c-new",
-   "dir"
-  ],
-  [
-   "users/u-alpha/workspace/.codex-sessions/c-old",
-   "dir"
-  ],
-  [
-   "users/u-alpha/workspace/.codex-sessions/c-old/rollouts",
-   "dir"
-  ],
-  [
-   "users/u-alpha/workspace/.codex-sessions/c-old/rollouts/r.jsonl",
-   "file:r"
   ],
   [
    "users/u-alpha/workspace/.codex-sessions/stray.txt",
@@ -163,12 +225,12 @@
    "dir"
   ],
   [
-   "users/u-alpha/workspace/.codex-sessions/c-link",
-   "link:<BASE>/outside/sessions/c-x"
+   "users/u-alpha/workspace/.codex-sessions/4",
+   "dir"
   ],
   [
-   "users/u-alpha/workspace/.codex-sessions/c-new",
-   "dir"
+   "users/u-alpha/workspace/.codex-sessions/c-link",
+   "link:<BASE>/outside/sessions/c-x"
   ],
   [
    "users/u-alpha/workspace/.codex-sessions/stray.txt",

@@ -14,12 +14,37 @@ from __future__ import annotations
 
 import os
 import time
+from contextlib import nullcontext
 from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
 
 os.environ.setdefault("SHERPA_USE_FIXTURES", "1")
 
 from sherpa import api  # noqa: E402
 from sherpa import store  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def session_db(monkeypatch):
+    from sherpa.store import db
+
+    conn = MagicMock()
+
+    def execute(sql, params):
+        cursor = MagicMock()
+        row = None
+        if "FROM conversations" in sql:
+            row = {"user_id": "u2" if params[0] == 2 else "u1", "resumable": params[0] == 4}
+        if "FROM chat_turn_runs" in sql and params[0] == 5:
+            row = {"active": True}
+        cursor.fetchone.return_value = row
+        return cursor
+
+    conn.execute.side_effect = execute
+    monkeypatch.setattr(db, "_connect", lambda **kw: nullcontext(conn))
+    return conn
 
 
 def _mk_session_dir(users_dir: Path, uid: str, cid: str, age_days: float | None = None) -> Path:
@@ -38,8 +63,8 @@ def test_sweep_uses_default_retention_when_unset(tmp_path, monkeypatch):
     """初期構成の既定（決定2026-09-19）: `codex_session_retention_days` 未設定は既定30日へ倒れる
     ため、30日を超えたセッションは削除され、内側のセッションは残る。"""
     users_dir = tmp_path / "users"
-    old = _mk_session_dir(users_dir, "u1", "old-conv", age_days=365)
-    fresh = _mk_session_dir(users_dir, "u1", "fresh-conv", age_days=1)
+    old = _mk_session_dir(users_dir, "u1", "1", age_days=365)
+    fresh = _mk_session_dir(users_dir, "u1", "3", age_days=1)
     monkeypatch.setattr(api, "_USERS_DIR", users_dir)
     monkeypatch.setattr(store, "get_system_settings", lambda: {})
 
@@ -64,8 +89,8 @@ def test_sweep_skips_when_retention_explicitly_zero(tmp_path, monkeypatch):
 
 def test_sweep_deletes_directories_older_than_retention(tmp_path, monkeypatch):
     users_dir = tmp_path / "users"
-    old = _mk_session_dir(users_dir, "u1", "old-conv", age_days=10)
-    fresh = _mk_session_dir(users_dir, "u1", "fresh-conv", age_days=0.01)
+    old = _mk_session_dir(users_dir, "u1", "1", age_days=10)
+    fresh = _mk_session_dir(users_dir, "u1", "3", age_days=0.01)
     monkeypatch.setattr(api, "_USERS_DIR", users_dir)
     monkeypatch.setattr(store, "get_system_settings", lambda: {"codex_session_retention_days": 7})
 
@@ -81,7 +106,7 @@ def test_sweep_deletes_child_thread_rollout_under_same_session_dir(tmp_path, mon
     `{cid}/sessions/**/*.jsonl` 配下に書かれる——`{cid}` ディレクトリ丸ごとの `rmtree` は
     個別の回収コードなしで子の分も一括で消す。"""
     users_dir = tmp_path / "users"
-    d = _mk_session_dir(users_dir, "u1", "old-conv", age_days=10)
+    d = _mk_session_dir(users_dir, "u1", "1", age_days=10)
     sessions = d / "sessions" / "2026" / "01" / "01"
     sessions.mkdir(parents=True)
     parent_rollout = sessions / "rollout-PARENT.jsonl"
@@ -105,9 +130,9 @@ def test_sweep_deletes_child_thread_rollout_under_same_session_dir(tmp_path, mon
 
 def test_sweep_across_multiple_users(tmp_path, monkeypatch):
     users_dir = tmp_path / "users"
-    old_u1 = _mk_session_dir(users_dir, "u1", "c1", age_days=10)
-    old_u2 = _mk_session_dir(users_dir, "u2", "c2", age_days=10)
-    fresh_u2 = _mk_session_dir(users_dir, "u2", "c3", age_days=0)
+    old_u1 = _mk_session_dir(users_dir, "u1", "1", age_days=10)
+    old_u2 = _mk_session_dir(users_dir, "u2", "2", age_days=10)
+    fresh_u2 = _mk_session_dir(users_dir, "u2", "3", age_days=0)
     monkeypatch.setattr(api, "_USERS_DIR", users_dir)
     monkeypatch.setattr(store, "get_system_settings", lambda: {"codex_session_retention_days": 1})
 
@@ -213,3 +238,46 @@ def test_sweep_error_in_maintenance_does_not_abort_other_sweeps(monkeypatch):
     api._run_workspace_maintenance()   # 例外を外へ漏らさない
 
     assert called == ["ws", "gc", "ann"]
+
+
+def test_report_and_sweep_protect_sessions(tmp_path, monkeypatch, session_db):
+    from sherpa import retention
+
+    users = tmp_path / "users"
+    paths = [_mk_session_dir(users, "u1", cid, 31) for cid in ("1", "2", "4", "5", "stray")]
+    ws = users / "u1" / "workspace"
+    (ws / "files").mkdir()
+    (ws / "files" / "private").write_bytes(b"private")
+    (ws / ".codex-sessions" / "6").symlink_to(ws / "files")
+    (users / "u3").mkdir()
+    (users / "u3" / "workspace").symlink_to(ws)
+    args = users, tmp_path / "derived", tmp_path / "run"
+    result = retention.report(*args, 30, session_db)
+    assert result["dry_run"] and all(p.exists() for p in paths)
+    assert set(result["groups"]["会話"]) == {"削除候補", "会話番号不正・経路不明", "実行中・待機中", "再開可能", "所有者不明"}
+    assert result["groups"]["会話"]["削除候補"] == {"count": 1, "files": 1, "bytes": 6}
+    assert not any("FOR UPDATE" in call.args[0] or "advisory" in call.args[0]
+                   for call in session_db.execute.call_args_list)
+    for days, reason in ((0, "無期限"), (None, "設定不明")):
+        assert retention.report(*args, days, None)["groups"]["会話"][reason]["count"] == 5
+
+    monkeypatch.setattr(api, "_USERS_DIR", users)
+    monkeypatch.setattr(store, "get_system_settings", dict)
+    assert api._sweep_expired_codex_sessions()["deleted"] == 1
+    assert not paths[0].exists() and all(p.exists() for p in paths[1:])
+    assert (ws / "files" / "private").read_bytes() == b"private"
+
+
+def test_session_lookup_failure_is_not_permission_to_delete(tmp_path, monkeypatch, session_db):
+    from sherpa import retention
+
+    users = tmp_path / "users"
+    path = _mk_session_dir(users, "u1", "1", 31)
+    monkeypatch.setattr(api, "_USERS_DIR", users)
+    monkeypatch.setattr(store, "get_system_settings", dict)
+    session_db.execute.side_effect = OSError()
+    inv = retention.Inventory()
+    inv.sessions(path.parent.parent, 30, session_db)
+    assert inv.groups["会話"]["会話状態不明"]["count"] == 1
+    assert api._sweep_expired_codex_sessions() == {"deleted": 0, "failed": 1}
+    assert path.exists()

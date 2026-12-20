@@ -17,6 +17,8 @@ usage() {
           ./sherpactl trace <会話ID[,ID…]> | --since 日付 [--until 日付] [--format text] [--mask] [--mask-models] [-o 出力] [-h]
   diag    解析用のログ回収バンドルを作る（OSの一時領域・機密は含めない）
           ./sherpactl diag [--days N] [--out ファイル] [--dry-run] [-h]
+  retention  会話・一時作業・ログ・キャッシュの容量と削除候補を確認（削除なし）
+          ./sherpactl retention [--dry-run]
   checks  管理画面と同じ動作確認（引数なしで一覧）
           ./sherpactl checks --port PORT [--history | 確認ID… [--include-paid]]
   doctor  導入先の統合セットアップ検査（読み取り専用）
@@ -97,10 +99,13 @@ case "$tool" in
   diag)
     exec "$ROOT/scripts/diag.sh" "$@"
     ;;
-  checks)
+  retention|checks)
     cd "$ROOT"
     py="${PYTHON_BIN:-$ROOT/.venv/bin/python}"
     if [ ! -x "$py" ] && [ -z "${PYTHON_BIN:-}" ]; then py=python3; fi
+    if [ "$tool" = retention ]; then
+      exec "$py" -B -m sherpa.retention "$@"
+    fi
     exec "$py" -m sherpa.ops_checks "$@"
     ;;
   doctor)

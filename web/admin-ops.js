@@ -98,7 +98,7 @@
     }
     await refresh();
   }
-  const paths = {api:'Web アプリ', mcp:'検索・読み取り（MCP）', ingest:'取り込みワーカー', codex:'Codex', worker:'ワーカー'};
+  const paths = {api:'Web アプリ', mcp:'検索・読み取り（MCP）', ingest:'取り込みワーカー', codex:'Codex', worker:'ワーカー', tools:'Codex の作業環境'};
   function report(run, selected) {
     const results = run.results.filter(r => selected.has(r.id));
     const save = button('選択結果を JSON で保存', () => {

@@ -58,6 +58,31 @@ class PlanRow:
                      for ref in _split_refs(v))
 
     @property
+    def document_paths(self) -> tuple[str, ...]:
+        """ページ・セルなどの位置は台帳に残し、出典欄には原本の相対パスを渡す。"""
+        paths = []
+        for sub in self.subs:
+            kind, value = _split_sub(sub)
+            if kind != "spec_doc":
+                continue
+            for ref in re.split(r"[;；]", value):
+                path, _, position = ref.strip().strip("`").partition(":")
+                path = path.strip().strip("`").strip()
+                if re.search(r"[,、，・·\s][^,、，・·\s:]+\.[A-Za-z][A-Za-z0-9]{0,15}`?\s*:", position):
+                    continue
+                if path and position.strip() and not path.startswith("/") and ".." not in path.split("/"):
+                    paths.append(path)
+        return tuple(paths)
+
+    @property
+    def missing_evidence(self) -> str:
+        if "source" in self.needs and not self.sources:
+            return _NO_SOURCE_PHRASE
+        if "spec_doc" in self.needs and not self.document_paths:
+            return "資料の根拠（パス:位置）が記載されていないため未確認として扱います"
+        return ""
+
+    @property
     def reason(self) -> tuple[str, str] | None:
         for s in self.subs:
             k, v = _split_sub(s)
@@ -82,8 +107,15 @@ class Plan:
 
 def _split_refs(value: str) -> list[str]:
     """`source` の値をセミコロン（; ；）で分け、`パス:行`（行は 12・12-34・カンマ区切りの複数）として読めた参照だけを返す。"""
-    return [ref for ref in (seg.strip() for seg in re.split(r"[;；]", value))
-            if _REF_RE.search(ref.strip("`")) and _path_of(ref)]
+    result = []
+    for seg in re.split(r"[;；]", value):
+        ref = seg.strip()
+        if not _REF_RE.search(ref.strip("`")):
+            continue
+        path = _path_of(ref)
+        if path and not re.search(r":\d+(?:-\d+)?`?[,、，・·\s]", path):
+            result.append(ref)
+    return result
 
 
 def _split_sub(s: str) -> tuple[str, str]:
@@ -120,11 +152,17 @@ def _parse_row(m: re.Match, subs: list[str], normalizations: list | None = None)
                                "normalized": f"- [{mark}] " + " · ".join(fields)})
     ok = (len(fields) == 4 and all(fields[:3]) and _ID_RE.fullmatch(fields[0])
           and _NEEDS_RE.match(fields[3]))
-    needs = tuple(t.strip() for t in re.split(r"[,、，]", re.sub(r"^要\s*[:：]\s*", "", fields[3]))
-                  if t.strip()) if len(fields) == 4 else ()
+    needs = []
+    if len(fields) == 4:
+        for item in re.split(r"[,、，]", re.sub(r"^要\s*[:：]\s*", "", fields[3])):
+            words = item.split()
+            if all(word in investigation_ledger.EVIDENCE_KINDS for word in words):
+                needs.extend(words)
+            else:
+                needs.append(item.strip())
     row = PlanRow(id=fields[0] if fields else "", mark=mark,
                   kind=fields[1] if len(fields) > 1 else "",
-                  subject=fields[2] if len(fields) > 2 else "", needs=needs,
+                  subject=fields[2] if len(fields) > 2 else "", needs=tuple(needs),
                   subs=tuple(subs), malformed=not bool(ok))
     return replace(row, malformed=True) if mark == "-" and row.reason is None else row
 
@@ -212,7 +250,7 @@ def read_plan(investigation_dir: Path | None) -> Plan | None:
 # ---- 計画書 → 回答 ----
 
 def unconfirmed_items(plan: Plan) -> list[dict]:
-    """未確認の一覧（`{"item","reason"}`）。未着手・打ち切り・済でも「要: source」に `- source:` が無い行。理由行の文は転記する（言い換えない）。"""
+    """未確認の一覧（`{"item","reason"}`）。未着手・打ち切り・済でも必要な根拠が無い行。理由行の文は転記する（言い換えない）。"""
     return _unconfirmed_rows(plan.rows)
 
 
@@ -233,8 +271,8 @@ def _unconfirmed_rows(rows) -> list[dict]:
                 word, detail = rs
                 phrase = _REASON_PHRASES[word]
                 out.append({"item": name, "id": r.id, "reason": f"{phrase}: {detail}" if detail else phrase})
-        elif r.mark == "x" and "source" in r.needs and not r.sources:
-            out.append({"item": name, "id": r.id, "reason": _NO_SOURCE_PHRASE})
+        elif r.mark == "x" and (missing := r.missing_evidence):
+            out.append({"item": name, "id": r.id, "reason": missing})
     return out
 
 
@@ -348,7 +386,7 @@ def _conclusion_line(line: str, text: str, ids: set[str], unknown: set[str]) -> 
 
 def plan_gaps(plan: Plan) -> tuple[list[dict], list[dict]]:
     """計画書の目録の未完了を2種に分ける。戻り値＝（計画書の記載の不備, 確認できなかった項目）。各要素は `{"item","id","reason"}`。
-    不備＝書式不正の行・済なのに読める source 行が無い行。確認できなかった＝未着手・打ち切り（範囲外・読めない・無い）。"""
+    不備＝書式不正の行・済なのに必要な根拠が読めない行。確認できなかった＝未着手・打ち切り（範囲外・読めない・無い）。"""
     fmt, unverified = [], []
     for r in plan.rows:
         name = r.subject or r.id
@@ -360,8 +398,9 @@ def plan_gaps(plan: Plan) -> tuple[list[dict], list[dict]]:
             word, detail = r.reason
             phrase = _REASON_PHRASES[word]
             unverified.append({"item": name, "id": r.id, "reason": f"{phrase}: {detail}" if detail else phrase})
-        elif r.mark == "x" and "source" in r.needs and not r.sources:
-            fmt.append({"item": name, "id": r.id, "reason": "済の印ですが、根拠の行（パス:行）が読み取れません"})
+        elif r.mark == "x" and (missing := r.missing_evidence):
+            reason = "済の印ですが、根拠の行（パス:行）が読み取れません" if missing == _NO_SOURCE_PHRASE else missing
+            fmt.append({"item": name, "id": r.id, "reason": reason})
     return fmt, unverified
 
 
@@ -403,7 +442,7 @@ def _block_ranges(block: list[str]) -> dict[str, set[str]]:
 
 
 def _plan_refs(plan: Plan) -> dict[str, list[str]]:
-    """計画書の source 行の参照を（パス → 行範囲の並び）にまとめる。"""
+    """計画書の source・spec_doc 行の参照を（パス → 行範囲の並び）にまとめる。"""
     refs: dict[str, list[str]] = {}
     for r in plan.rows:
         for s in r.sources:
@@ -412,6 +451,8 @@ def _plan_refs(plan: Plan) -> dict[str, list[str]]:
             for rng in re.sub(r"\s+", "", m.group(0)[1:]).split(","):
                 if rng not in lines:
                     lines.append(rng)
+        for path in r.document_paths:
+            refs.setdefault(path, [])
     return refs
 
 
@@ -432,7 +473,7 @@ def conclusion_text(st) -> str:
 
 
 def compose_with_model_answer(plan: Plan, model_answer: str) -> tuple[str, dict]:
-    """モデルの回答を本文にそのまま残し、計画書の source 行にだけある参照を「参照した資料:」に追記する。
+    """モデルの回答を本文にそのまま残し、計画書の source・spec_doc 行にだけある参照を「参照した資料:」に追記する。
     順序は 本文 → 「参照した資料:」（モデルの参照行 → 計画書にだけある参照）。戻り値＝（組んだ本文, 記録用の要約）。
     設計: docs/design/codex.md「評価用の計画書では誰が完了を決めるか」"""
     refs = _plan_refs(plan)
@@ -442,7 +483,9 @@ def compose_with_model_answer(plan: Plan, model_answer: str) -> tuple[str, dict]
     added = []
     for p, ranges in refs.items():
         new = [x for x in ranges if x not in known.get(p, set())]
-        if new:
+        if not ranges and p not in known:
+            added.append(f"- {p}")
+        elif new:
             added.append(f"- {p}:{', '.join(new)}")
     parts = [body]
     if block or added:
@@ -477,14 +520,7 @@ def compose_answer(plan: Plan, fallback_body: str = "") -> str:
     conclusion = "\n".join(_conclusion_line(line, text, ids, unknown)
                            for line, text in _conclusion(plan, fallback_body)).strip()
     parts = [conclusion] if conclusion else []
-    refs: dict[str, list[str]] = {}
-    for r in plan.rows:
-        for s in r.sources:
-            m = _REF_RE.search(s.strip("`"))
-            lines = refs.setdefault(_path_of(s), [])
-            for rng in re.sub(r"\s+", "", m.group(0)[1:]).split(","):
-                if rng not in lines:
-                    lines.append(rng)
+    refs = _plan_refs(plan)
     for p in _extract_refs(fallback_body or ""):
         if p:
             refs.setdefault(p, [])

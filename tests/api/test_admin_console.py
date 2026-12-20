@@ -117,6 +117,9 @@ def test_answer_incidents_exclude_stops_private_and_deleted_and_show_only_tool_c
     question = store.add_message(conv["id"], "user", "停止した質問")
     store.audit(uid, "chat.turn", "conversation", f"conv:{conv['id']}",
                 detail={"message_id_user": question["id"], "message_id_assistant": None, "stopped": True, "personal": False})
+    for case in ("private", "deleted"):
+        hidden = c.get(f"/admin/answers?fmt=route&query=A-{ids[case]}")
+        assert hidden.status_code == 200 and set(hidden.json()) == {"error"}
     stop_url = "/admin/answers?state=stopped_by_user&user=" + uid
     stopped = c.get(stop_url).json()
     assert {r["message_id"] for r in stopped["items"]} == {ids["stop"], ids["stopped_old"]}
@@ -307,9 +310,13 @@ def test_answer_route_is_numbered_and_paths_are_rechecked(user_factory, monkeypa
     assert seen[0]["answer_route"]["documents"][1]["ranks"] == [1]
     assert "app/" not in str(seen) and "internal term" not in str(seen)
     assert "app/" not in str(inv._get(first.json()["id"]))
+    detail = f"/admin/answers?fmt=route&query=A-{mid}"
+    assert "app/other.py" in admin.get(detail).text
+    assert "internal term" not in admin.get(detail).text
     assert "app/other.py" in admin.get(path).text
     monkeypatch.setattr(ops_trace.doc_reach, "doc_reachable", lambda path, world: False)
     assert "app/" not in admin.get(path).text
+    assert "app/" not in admin.get(detail).text
     bad = {**body, "question": "回答 A-999999991", "investigation": first.json()["id"], "revision": 1}
     assert admin.post(base, json=bad).status_code == 200
     assert "error" in seen[-1]["answer_route"]

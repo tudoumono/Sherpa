@@ -79,8 +79,13 @@ def _run_original_reader(name: str, args: dict, world: str, sp, layer, deadline:
         if not result.get("error"):
             docs.add(doc_id)
         return (result, docs, cites, cards)
-    from ....original_read import base as original_read_base, xlsx, word, slides, pdf_text
+    from ....original_read import base as original_read_base, diagram, xlsx, word, slides, pdf_text
+    drawing = None
     with original_read_base.call_deadline(deadline):
+        if name in ("xlsx_range", "pptx_slides") and args.get("diagram") is True:
+            def hint(image_id, digest):
+                return image_input.asset_hint(world, _resolved_doc_id, image_id, digest)
+            drawing = diagram.Diagram(hint if image_input.mcp_image_input() else None)
         if name == "xlsx_sheets":
             result = xlsx.xlsx_sheets(f)
         elif name == "xlsx_range":
@@ -95,7 +100,7 @@ def _run_original_reader(name: str, args: dict, world: str, sp, layer, deadline:
                 kwargs["max_rows"] = args["max_rows"]
             if args.get("max_cols") is not None:
                 kwargs["max_cols"] = args["max_cols"]
-            result = xlsx.xlsx_range(f, sheet, **kwargs)
+            result = xlsx.xlsx_range(f, sheet, diagram=drawing, **kwargs)
         elif name == "docx_paragraphs":
             kwargs = {"clean": base._redact}
             if args.get("start") is not None:
@@ -111,7 +116,7 @@ def _run_original_reader(name: str, args: dict, world: str, sp, layer, deadline:
             kwargs = {"clean": base._redact}
             if args.get("pages"):
                 kwargs["pages"] = str(args["pages"])
-            result = slides.pptx_slides(f, **kwargs)
+            result = slides.pptx_slides(f, diagram=drawing, **kwargs)
         else:  # pdf_pages
             kwargs = {"clean": base._redact}
             if args.get("pages"):
@@ -124,7 +129,15 @@ def _run_original_reader(name: str, args: dict, world: str, sp, layer, deadline:
         raise grep_tool.GrepDeadlineExceeded("読み取りがデッドラインを超えました")
     result = base._redact_deep(result)
     if not (isinstance(result, dict) and result.get("error")):
+        if drawing is not None:
+            result["diagram"] = {"partial": True, "notice": "図は予算内で未確認。範囲を絞って再確認。"}
         result = reader_finish._finish_reader_result(name, result, doc_id, tr_max_bytes)
+        if drawing is not None and not result.get("error") and not result.get("byte_clipped"):
+            with_diagram = {**result, "diagram": base._redact_deep(drawing.result())}
+            if name == "xlsx_range" and drawing.shapes and not result.get("locator"):
+                with_diagram.update(doc_id=doc_id, locator=f"{result['sheet']}!{result['range']}")
+            if base._result_byte_size(with_diagram) <= tr_max_bytes:
+                result = with_diagram
         if not result.get("error"):
             docs.add(doc_id)  # 成功時だけ出典（sources）に載せる
     return (result, docs, cites, cards)

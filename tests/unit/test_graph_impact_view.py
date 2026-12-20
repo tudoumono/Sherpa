@@ -107,6 +107,31 @@ def test_the_extra_edges_are_capped_and_the_rest_is_counted(graph, monkeypatch):
     assert res["edges_omitted"] == 20 - graph_impact_view.EXTRA_EDGES_PER_ITEM * len(res["impact"])
 
 
+def test_edges_share_a_route_index_only_when_all_evidence_is_equal():
+    edge = {**_SHARED, "from": "m1", "to": "c0", "confirm": "conditional", "assumption": ["条件A"],
+            "sources": [{"file": "top/spec.md", "line": 2}]}
+    variants = [edge, {**edge, "assumption": ["条件B"]}, {**edge, "confirm": "confirmed"},
+                {**edge, "sources": [{"file": "top/spec.md", "line": 3}]}, {**edge, "sources_overflow_count": 1},
+                {**edge, "rule": "別の規則"}, {**edge, "from": "c0", "to": "m1"}]
+    equal = {**dict(reversed(edge.items())), "sources": [{"line": 2, "file": "top/spec.md"}]}
+    result = {"impact": [{"_edges": variants}], "flow_candidates": [{"_edges": [equal]}]}
+    graph_impact_view.apply_table(result, "c0", [])
+    assert result["edges"] == variants
+    assert result["impact"][0]["route"] == list(range(len(variants)))
+    assert result["flow_candidates"][0]["route"] == [0]
+
+
+def test_extra_edges_match_structure_but_keep_different_conditions_and_direction():
+    edge = {**_SHARED, "from": "m1", "to": "c0", "confirm": "conditional", "assumption": ["条件A"]}
+    route = {**edge, "via": "COPY", "sources": [{"file": "top/spec.md"}]}
+    reverse = {**edge, "from": "c0", "to": "m1"}
+    other = {**edge, "assumption": ["条件B"]}
+    result = {"impact": [{"_edges": [route]}]}
+    graph_impact_view.apply_table(result, "c0", [edge, reverse, reverse, other, {**edge, "confirm": "confirmed"}])
+    assert result["edges"] == [route, reverse, other]
+    assert result["edges_omitted"] == 1 and result["impact"][0]["route"] == [0]
+
+
 def test_related_documents_are_one_row_per_document(graph):
     res = _run()
     assert res["related_documents"] == [{"canonical_id": "d1", "name": "設計", "path": "docs/設計.md", "mentions": [

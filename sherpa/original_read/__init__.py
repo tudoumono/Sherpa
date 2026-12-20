@@ -21,4 +21,4 @@ PDF のしおり（`pdf_outline`）は中身ではなく目次の情報で、PDF
   （追い出し後も明示 close しない）。
 """
 
-__all__ = ["base", "guard", "head", "page_spec", "pdf_outline", "pdf_text", "slides", "word", "xlsx"]
+__all__ = ["base", "diagram", "guard", "head", "page_spec", "pdf_outline", "pdf_text", "slides", "word", "xlsx"]

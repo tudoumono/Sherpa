@@ -396,8 +396,9 @@ def test_wrong_token_and_unboundable_requests_are_refused(tmp_path, up):
 
 
 # 固定版の Codex の `codex debug models` の slug。守ること: scripts/install/codex-version.env の版を上げるとき、同じ版で作り直す。
-CODEX_CATALOG_VERSION = "0.162.1"
+CODEX_CATALOG_VERSION = "0.177.4"
 CODEX_CATALOG_MODELS = {
+    "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra",
     "gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna",
     "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
     "gpt-daybreak-blue-latest", "gpt-daybreak-red-latest", "gpt-5.5", "codex-auto-review",

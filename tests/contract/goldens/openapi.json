@@ -10853,7 +10853,8 @@
               "enum": [
                 "json",
                 "csv",
-                "jsonl"
+                "jsonl",
+                "route"
               ],
               "title": "Fmt",
               "type": "string"

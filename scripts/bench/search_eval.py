@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """検索の比べ: 評価セット（eval/search-v1）の問いを ES（BM25／BM25＋ベクトル）と grep に流し、正解の資料が上位 k 件に入る割合を出す。
 
-経路: `bm25`＝`sherpa.es.search.search(vector=False)`・`hybrid`＝同じく `vector=True`（BM25 と kNN の RRF）・
+経路: `vector`＝kNN 単独・`bm25`＝`sherpa.es.search.search(vector=False)`・`hybrid`＝同じく `vector=True`（BM25 と kNN の RRF）・
 `grep`＝`sherpa.grep_tool.grep_search`（問いの `grep` の語・製品の grep の道具と同じく OCR の平文も歩く）。資料フォルダは `search_eval_ingest.py ingest` で取り込んだもの
 （作業場所の `search_eval_state.json`）。採点は資料の単位で上位 5／10／20 件（`chunk_terms` のある問いは箇所も）。
 出力: `--out` に `<名前>.json`（設定・問いごとの順位と上位の資料・集計）と `<名前>.md`（表）。`compare` は 2 つの JSON の差を並べる。
 実行: `python scripts/bench/search_eval.py run --state <作業場所> --route bm25,grep --out <置き場>`
+保存済みの3経路を並べる: `python scripts/bench/search_replay.py grep.json bm25.json hybrid.json --out 比較`
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ QUESTIONS = ROOT / "eval" / "search-v1" / "questions.jsonl"
 STATE_NAME = "search_eval_state.json"
 KS = (5, 10, 20)
 ES_K_MAX = 50   # sherpa.es.search の断片の数の上限（これを超える --k は受け付けない）
-ROUTES = ("bm25", "hybrid", "grep")
+ROUTES = ("bm25", "hybrid", "grep", "vector")
 KIND_LABEL = {"phrase": "業務の言い回し", "ident": "識別子", "long": "長文・表", "image": "画像の中の文字", "shape": "図形の文字"}
 
 
@@ -43,16 +44,32 @@ def first_rank(ranked: list[str], gold: set[str]) -> int | None:
     return next((i for i, d in enumerate(ranked, 1) if d in gold), None)
 
 
+def _location_ranks(hits: list[dict], ranked: list[str], gold: set[str], terms: list[str]) -> tuple[int | None, int | None]:
+    """正解の資料の1断片に語が全部そろう最初のヒットについて、資料の順位と断片の順位を返す。"""
+    for i, h in enumerate(hits, 1):
+        texts = h.get("fragments", [h.get("text") or ""])
+        if h.get("doc_id") in gold and any(all(t in text for t in terms) for text in texts):
+            return ranked.index(h["doc_id"]) + 1, i
+    return None, None
+
+
 def location_rank(hits: list[dict], gold: set[str], terms: list[str]) -> int | None:
     """正解の資料のヒットのうち、本文に `terms` が全部ある最初のヒットの資料の順位。無ければ None。"""
+    return _location_ranks(hits, ranked_docs(hits), gold, terms)[0]
+
+
+def rank_hits(q: dict, hits: list[dict]) -> dict:
+    """1問の資料と箇所の順位を記録する。本文は保存しない。"""
+    gold = {g["path"] for g in q["gold"]}
     ranked = ranked_docs(hits)
-    for h in hits:
-        if h.get("doc_id") in gold and all(t in (h.get("text") or "") for t in terms):
-            return ranked.index(h["doc_id"]) + 1
-    return None
+    row = {"id": q["id"], "kind": q["kind"], "variant": q.get("variant"), "rank": first_rank(ranked, gold),
+           "top": ranked[:20], "docs": len(ranked), "hits": len(hits)}
+    if q.get("chunk_terms"):
+        row["loc_rank"], row["loc_hit_rank"] = _location_ranks(hits, ranked, gold, q["chunk_terms"])
+    return row
 
 
-def _rates(ranks: list[int | None], ks=KS) -> dict:
+def rates(ranks: list[int | None], ks=KS) -> dict:
     n = len(ranks)
     return {"n": n, **{f"top{k}": (sum(1 for r in ranks if r is not None and r <= k) / n if n else None) for k in ks}}
 
@@ -61,9 +78,9 @@ def score(rows: list[dict], ks=KS) -> dict:
     """問いごとの行（`kind`・`rank`・`loc_rank`・`docs`）から、全体・種類ごと・箇所の上位 k 件の割合と、資料が 20 件に届かなかった問いの数を出す。"""
     kinds = sorted({r["kind"] for r in rows}, key=lambda k: list(KIND_LABEL).index(k) if k in KIND_LABEL else 99)
     loc = [r for r in rows if "loc_rank" in r]
-    return {"overall": _rates([r["rank"] for r in rows], ks),
-            "by_kind": {k: _rates([r["rank"] for r in rows if r["kind"] == k], ks) for k in kinds},
-            "location": _rates([r["loc_rank"] for r in loc], ks),
+    return {"overall": rates([r["rank"] for r in rows], ks),
+            "by_kind": {k: rates([r["rank"] for r in rows if r["kind"] == k], ks) for k in kinds},
+            "location": rates([r["loc_rank"] for r in loc], ks),
             "short_lists": sum(1 for r in rows if isinstance(r.get("docs"), int) and r["docs"] < max(ks))}
 
 
@@ -185,7 +202,7 @@ def load_questions(path: Path = QUESTIONS) -> list[dict]:
 def _prepare(state: dict, repo: Path, embed: str) -> None:
     """製品のコードを import する前に、取り込んだ資料フォルダの DB・派生物・OCR の平文（観測の置き場）を向く環境にする。`embed=fake` は埋め込みを偽物にする。
     観測の置き場を持たない古い状態のファイルでは、警告して OCR の平文なしで流す。"""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     import ingest_load_check as ilc
     os.environ["SHERPA_PG_DSN"] = ilc._dsn(state["db"])
     os.environ["SHERPA_DERIVED_DIR"] = state["derived"]
@@ -203,13 +220,27 @@ def _prepare(state: dict, repo: Path, embed: str) -> None:
 def _with_chunk_text(world: str, hits: list[dict]) -> list[dict]:
     """ES のヒットの本文（ハイライトの断片）を、断片の本文の全体に差し替える（箇所の採点が断片の切れ目で外れないように）。"""
     from sherpa.es import reading
-    ids = [h["chunk_id"] for h in hits if h.get("chunk_id")]
+    groups = [[cid for cid in [h.get("chunk_id"), *h.get("row_group_chunk_ids", [])] if cid] for h in hits]
+    ids = list(dict.fromkeys((h["doc_id"], cid) for h, group in zip(hits, groups, strict=True) for cid in group))
     if not ids:
         return hits
-    res = reading.index_req(world, "POST", "/_search", {"size": len(ids), "_source": ["chunk_id", "text"],
-                                                       "query": {"terms": {"chunk_id": ids}}})
-    full = {s["chunk_id"]: s.get("text") or "" for s in (h.get("_source") or {} for h in res.get("hits", {}).get("hits", []))}
-    return [{**h, "text": full.get(h.get("chunk_id"), h.get("text"))} for h in hits]
+    full = {}
+    for start in range(0, len(ids), 500):
+        batch = ids[start:start + 500]
+        by_doc = {}
+        for doc, cid in batch:
+            by_doc.setdefault(doc, []).append(cid)
+        clauses = [{"bool": {"filter": [{"term": {"doc_id": doc}}, {"terms": {"chunk_id": chunks}}]}}
+                   for doc, chunks in by_doc.items()]
+        res = reading.index_req(world, "POST", "/_search", {
+            "size": len(batch), "_source": ["doc_id", "chunk_id", "text"],
+            "query": {"bool": {"should": clauses, "minimum_should_match": 1}},
+        })
+        for row in res["hits"]["hits"]:
+            src = row["_source"]
+            full[src["doc_id"], src["chunk_id"]] = src.get("text") or ""
+    return [dict(h, fragments=[full[h["doc_id"], cid] for cid in group]) if group else h
+            for h, group in zip(hits, groups, strict=True)]
 
 
 def _ocr_kw(grep_search, state: dict) -> dict:
@@ -226,7 +257,11 @@ def _search(route: str, q: dict, state: dict, k: int, max_hits: int) -> tuple[li
     if route == "grep":
         with worlds.pin_world_root(world, Path(state["corpus"])):
             return grep_tool.grep_search(q["grep"], world, max_hits=max_hits, scope_paths=scope_sel.ALL, **_ocr_kw(grep_tool.grep_search, state)), None
-    hits, reason = search.search(world, q.get("query") or q["question"], scope_paths=scope_sel.ALL, k=k, vector=(route == "hybrid"))
+    query = q.get("query") or q["question"]
+    if route == "vector":
+        hits, reason = search.search_knn_only(world, query, scope_paths=scope_sel.ALL, k=k)
+    else:
+        hits, reason = search.search(world, query, scope_paths=scope_sel.ALL, k=k, vector=(route == "hybrid"))
     return (_with_chunk_text(world, hits) if q.get("chunk_terms") else hits), reason
 
 
@@ -236,12 +271,8 @@ def run_route(route: str, questions: list[dict], state: dict, k: int, max_hits: 
     for q in questions:
         t0 = time.monotonic()
         hits, reason = _search(route, q, state, k, max_hits)
-        gold = {g["path"] for g in q["gold"]}
-        ranked = ranked_docs(hits)
-        row = {"id": q["id"], "kind": q["kind"], "variant": q.get("variant"), "rank": first_rank(ranked, gold),
-               "top": ranked[:20], "docs": len(ranked), "hits": len(hits), "sec": round(time.monotonic() - t0, 3)}
-        if q.get("chunk_terms"):
-            row["loc_rank"] = location_rank(hits, gold, q["chunk_terms"])
+        row = rank_hits(q, hits)
+        row["sec"] = round(time.monotonic() - t0, 3)
         if reason:
             row["reason"] = reason
         rows.append(row)
@@ -275,8 +306,8 @@ def cmd_run(args) -> int:
         print(f"[NG ] --route は {','.join(ROUTES)} から選んでください")
         return 2
     embed = args.embed or state["embed"]
-    if "hybrid" in routes and embed == "none":
-        print("[NG ] 埋め込みなしで取り込んだ資料フォルダでは hybrid を流せません")
+    if {"hybrid", "vector"}.intersection(routes) and embed == "none":
+        print("[NG ] 埋め込みなしで取り込んだ資料フォルダでは hybrid・vector を流せません")
         return 2
     _prepare(state, repo, embed)
     qpath = Path(args.questions)
@@ -320,7 +351,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="問いを流して採点する")
     r.add_argument("--state", required=True, help="search_eval_ingest.py ingest の作業場所")
-    r.add_argument("--route", default="bm25,grep", help="bm25,hybrid,grep のどれか（カンマ区切り）")
+    r.add_argument("--route", default="bm25,grep", help="bm25,hybrid,grep,vector のどれか（カンマ区切り）")
     r.add_argument("--embed", choices=("fake", "system", "none"),
                    help="問いの埋め込み（既定は取り込みと同じ。fake＝偽物・system＝DB の埋め込みの設定のまま）")
     r.add_argument("--k", type=int, default=50, help=f"ES から取る断片の数（1〜{ES_K_MAX}）")

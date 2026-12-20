@@ -181,11 +181,10 @@ def test_codex_bin_dir_requires_full_pinned_package_or_explicit_path(tmp_path, m
         (pkg / rel).write_text("")
         (pkg / rel).chmod(0o755)
     got, why = ae.codex_bin_dir(None, tmp_path)
-    assert got is None and "codex-resources/zsh/bin/zsh" in why and "make codex-install" in why
-    zsh = pkg / "codex-resources" / "zsh" / "bin" / "zsh"
-    zsh.parent.mkdir(parents=True)
-    zsh.write_text("")
-    zsh.chmod(0o755)
+    assert got is None and "bin/codex-exec-server" in why and "make codex-install" in why
+    exec_server = pkg / "bin" / "codex-exec-server"
+    exec_server.write_text("")
+    exec_server.chmod(0o755)
     assert ae.codex_bin_dir(None, tmp_path) == (pkg / "bin", None)
     assert ae.codex_bin_dir("path", tmp_path) == (None, None)
 
@@ -491,3 +490,34 @@ def test_direct_calls_match_item_completed_by_call_id_and_shell_stays_shell(tmp_
     tools, shell = aem.call_stats(calls)
     assert {k: v["calls"] for k, v in tools.items()} == {"read_doc": 1}
     assert shell["calls"] == 1 and aem.code_stats(calls)["calls"] == 0
+
+
+def test_skill_read_output_is_not_a_directory_listing():
+    payload = {"type": "function_call", "name": "exec_command",
+               "arguments": json.dumps({"cmd": "cat .agents/skills/investigate-spec/SKILL.md"})}
+    assert not aem._is_listing(payload)
+    assert aem._output_texts({"type": "function_call_output", "output": [{"text": "仕様調査"}]}) == ["仕様調査"]
+
+
+def test_dialog_counts_previous_positions_only_in_same_conversation():
+    import pytest
+
+    dialog = _load("answer_eval_dialog")
+    hit = {"tool": "read_around", "status": "ok", "facts": {"read": ["a"], "got": [{"doc": "a", "r": "1-3"}]}}
+    turns = []
+    calls = {}
+    for qid, cid, count in (("a", 1, 1), ("b", 1, 2), ("c", 2, 1)):
+        rec = {"tools": count, "shell": 0, "input_all": count * 150, "rounds_all": count,
+               "bad_lines": 0, "sherpa": {"read_around": count}}
+        turns.append({"qid": qid, "status": "answer", "conversation_id": cid, "times": {"final": 1},
+                      "reconcile": {"record": rec, "mismatches": []},
+                      "metrics": {"completion": "complete", "tool_calls_total": 1, "api_rounds_total": 1,
+                                  "input_tokens": 150, "cached_input_tokens": 75, "output_tokens": 10,
+                                  "compactions_total": 0}})
+        calls[qid] = [hit]
+    rows = dialog.measure(turns, calls)
+    assert [r["repeat"] for r in rows] == [0, 1, 0]
+    assert sum(r["input_tokens"] for r in rows) == 450
+    turns[1]["metrics"]["input_tokens"] = 300
+    with pytest.raises(ValueError, match="input_tokens"):
+        dialog.measure(turns, calls)

@@ -407,7 +407,7 @@ def _codex_local_complete() -> bool:
     """`scripts/lib/run-common.sh` の `sherpa_codex_local_complete` と同じ判定（固定版の Codex 一式がそろっているか）。"""
     t = ROOT / "tools" / "codex"
     need = [t / "bin" / "codex", t / "bin" / "codex-code-mode-host", t / "codex-path" / "rg",
-            t / "codex-resources" / "zsh" / "bin" / "zsh"]
+            t / "bin" / "codex-exec-server"]
     if sys.platform.startswith("linux"):
         need.append(t / "codex-resources" / "bwrap")
     return all(os.access(p, os.X_OK) for p in need)
