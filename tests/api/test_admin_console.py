@@ -213,13 +213,14 @@ def test_published_method_visibility_and_worker_recheck(user_factory):
         response = member.get("/chat/methods")
         assert response.status_code == 200 and "restricted" not in response.text and addr not in response.text
         option, = response.json()
-        selected, current = chat_methods.for_worker(uid, option["id"], False)
+        queued = {**store.get_settings(uid), "method_id": option["id"]}
+        selected, current = chat_methods.for_worker(uid, queued, False)
         assert selected["ollama_url"] == addr
         assert current["model_catalog"]["ollama"]["codex"]["default"] == "sample"
         profiles[0]["audience"] = "admin"
         store.set_system_settings("admin", {"ai_registry": {addr: {"name": "検証用", "models": profiles}}})
         with pytest.raises(HTTPException) as exc:
-            chat_methods.for_worker(uid, option["id"], False)
+            chat_methods.for_worker(uid, queued, False)
         assert exc.value.status_code in (403, 409)
         assert member.get("/chat/methods").json() == []
     finally:

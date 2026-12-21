@@ -57,30 +57,26 @@ def _cap(*rows):
 def test_first_decision_captures_simple_users_and_changes_only_them():
     review = _review()
     captured = _cap(("u1", "simple", ""), ("u2", "simple", "ollama"))
-    new, updates = external.plan_decision(review, captured, {"u1": ["simple", ""], "u2": ["simple", "ollama"]}, external.APPROVE)
+    new, updates = external.plan_decision(review, captured, external.APPROVE)
     assert updates == [("u1", "", ""), ("u2", "", "")]
     assert new["state"] == es.APPROVED
     assert [e["before"] for e in new["simple_users"]] == [["simple", ""], ["simple", "ollama"]]
 
 
 def test_second_run_changes_nothing():
-    first, _ = external.plan_decision(_review(), _cap(("u1", "simple", "")), {"u1": ["simple", ""]}, external.APPROVE)
+    first, _ = external.plan_decision(_review(), _cap(("u1", "simple", "")), external.APPROVE)
     first["decided_at"] = "x"
-    again, updates = external.plan_decision(first, [], {"u1": ["", ""]}, external.APPROVE)
+    again, updates = external.plan_decision(first, [], external.APPROVE)
     assert updates == []
     assert again["simple_users"] == first["simple_users"]
 
 
-def test_redecision_uses_the_same_people_and_skips_users_who_changed_later():
-    first, _ = external.plan_decision(_review(), _cap(("u1", "simple", ""), ("u2", "simple", "")),
-                                      {"u1": ["simple", ""], "u2": ["simple", ""]}, external.APPROVE)
+def test_redecision_never_rewrites_migrated_users():
+    first, _ = external.plan_decision(_review(), _cap(("u1", "simple", ""), ("u2", "simple", "")), external.APPROVE)
     first["decided_at"] = "x"
-    # u2 は本人が Codex（OpenAI）を選び直した。u3 は承認の後に簡易を選んだが、対象は選び直さない
-    current = {"u1": ["", ""], "u2": ["codex", "openai"]}
-    new, updates = external.plan_decision(first, [], current, external.KEEP_LOCAL)
-    assert updates == [("u1", "", "ollama")]
-    assert [e["user_id"] for e in new["simple_users"]] == ["u1", "u2"]
-    assert new["simple_users"][1]["skipped"] is True
+    new, updates = external.plan_decision(first, _cap(("u3", "simple", "")), external.KEEP_LOCAL)
+    assert updates == []
+    assert new["simple_users"] == first["simple_users"]
     assert new["state"] == es.LOCAL
 
 
@@ -112,7 +108,9 @@ def test_auth_counts_if_either_record_says_so():
 
 @pytest.mark.parametrize("argv", [
     ["external", "--approve-cloud"],
-    ["external", "--keep-local", "--by", "admin"],
+    ["external", "--keep-local"],
+    ["external", "--revoke"],
+    ["external", "--approve-cloud", "--by", "admin", "--model", "test"],
     ["external", "--approve-cloud", "--keep-local", "--by", "admin"],
 ])
 def test_missing_arguments_exit_2_before_touching_the_db(argv, monkeypatch, tmp_path):
@@ -146,3 +144,11 @@ def test_after_reads_in_one_snapshot(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError):
         commands.after(common.Report(), root=tmp_path, env_file=env, record_path=rec)
     assert seen["isolation_level"] == IsolationLevel.REPEATABLE_READ
+
+
+def test_skipped_history_distinguishes_missing_field_from_explicit_no_conversion():
+    entry = {"user_id": "u1", "before": ["simple", ""], "skipped": True}
+    review = {"state": es.APPROVED, "routes": ["simple"], "simple_users": [entry]}
+    assert es.normalize(review)["broken"]
+    entry["set"] = None
+    assert es.normalize(review)["state"] == es.APPROVED

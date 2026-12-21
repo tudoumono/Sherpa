@@ -250,7 +250,7 @@ def _plan_send(user_id, settings, sys_settings, provider, *, web_search, tools_a
     settings, sys_settings, tools_availability = _prepare_turn_settings(
         user_id, settings, sys_settings, web_search, tools_availability, personal_only)
     extension = settings.pop("_chat_extension", None)
-    settings, verdict = external_send_review.review_turn(settings, sys_settings, personal_only=personal_only)
+    settings, verdict = external_send_review.review_turn(settings, sys_settings, personal_only=personal_only, user_id=user_id)
     plan = {"settings": settings, "sys_settings": sys_settings, "tools_availability": tools_availability,
             "target": send_target.current(settings, sys_settings), "provider": None, "held": None}
     if verdict == external_send_review.HOLD:

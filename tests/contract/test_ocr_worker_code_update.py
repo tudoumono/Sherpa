@@ -1,4 +1,4 @@
-"""OCR ワーカーのコードが、閉域（ベースイメージ無し）でも更新される契約（静的検査）。"""
+"""OCR ワーカーのコードが、閉域（ベースイメージ無し）でも更新される契約。"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,29 +12,22 @@ def _read(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
-def test_no_base_branch_rebuilds_overlay_instead_of_reusing_stale_image():
-    up = _read("scripts/ocr/ocr-up.sh")
-    start = up.index("ベースイメージが無く")
-    branch = up[start:up.index("\nelse\n", start)]
-    assert "docker build" in branch and "Dockerfile.overlay" in branch
-    assert "SHERPA_APP_VERSION" in branch
-    assert "up -d --scale ocr-worker=\"$OCR_WORKERS\" ocr-worker" in branch
-    # 通常経路（ベースあり）は従来どおりフルビルド
-    assert "up -d --build --scale ocr-worker=\"$OCR_WORKERS\" ocr-worker" in up
+def test_code_is_mounted_read_only_without_mounting_the_project():
+    import yaml
 
-
-def test_overlay_replaces_sherpa_tree_and_labels_version():
-    ov = _read("docker/ocr/Dockerfile.overlay")
-    assert "rm -rf /app/sherpa" in ov and "COPY sherpa /app/sherpa" in ov
-    assert ov.index("rm -rf /app/sherpa") < ov.index("COPY sherpa")
-    assert "sherpa.code-version" in ov
+    service = yaml.safe_load(_read("docker/ocr/compose.version.yml"))["services"]["ocr-worker"]
+    assert service["volumes"] == [{"type": "bind", "source": "./sherpa", "target": "/app/sherpa",
+                                   "read_only": True, "bind": {"create_host_path": False}}]
+    assert "build" not in service
+    assert "sherpa.code-version" in service["labels"]
+    assert "sherpa.code-digest" in service["labels"]
+    assert service["environment"]["PYTHONPYCACHEPREFIX"].startswith("/tmp/")
 
 
 def test_worker_code_version_is_visible_in_status():
-    assert "sherpa.code-version" in _read("docker/ocr/compose.version.yml")
-    assert "compose.version.yml" in _read("scripts/ocr/ocr-up.sh")
     status = _read("scripts/status.sh")
     assert "ワーカーのコードが古い" in status and "make up" in status
+    assert "ps -q ocr-worker" in status and "sherpa.code-digest" in status
 
 
 def test_fetch_ocr_models_preflights_shared_libs_on_linux_only():
@@ -54,11 +47,11 @@ def test_failed_code_update_is_not_swallowed_and_status_compares_commit():
     start = _read("scripts/start.sh")
     assert "ocr-up.sh || true" not in start and "ocr_up_rc" in start
     status = _read("scripts/status.sh")
-    assert "rev-parse --short HEAD" in status and "_cmp_img" in status
+    assert "rev-parse --short HEAD" in status and "_app_ver" in status
 
 
-def _run_overlay_with_fake_docker(tmp_path: Path, base_platform: str, extra_env: dict[str, str] | None = None) -> list[str]:
-    """偽の docker で載せ替え経路を最後まで流し、docker の呼び出し行を返す。"""
+def _run_with_fake_docker(tmp_path: Path, base_platform: str, extra_env: dict[str, str] | None = None) -> list[str]:
+    """偽の docker で起動経路を最後まで流し、docker の呼び出し行を返す。"""
     import os
     import subprocess
 
@@ -67,10 +60,12 @@ def _run_overlay_with_fake_docker(tmp_path: Path, base_platform: str, extra_env:
     fake.parent.mkdir()
     write_fake(fake,
         "#!/bin/sh\n"
-        'echo "ARGS $* COMPOSE_FILE=${COMPOSE_FILE:-}" >> "$FAKE_DOCKER_LOG"\n'
+        'echo "ARGS $* IMAGE=${SHERPA_OCR_RUNTIME_IMAGE:-} DIGEST=${SHERPA_OCR_CODE_DIGEST:-} COMPOSE_FILE=${COMPOSE_FILE:-}" >> "$FAKE_DOCKER_LOG"\n'
         '[ "$1" = info ] && [ -n "${FAKE_DOCKER_MEM:-}" ] && echo "$FAKE_DOCKER_MEM"\n'
         'if [ "$1 $2" = "image inspect" ]; then\n'
         '  case "$*" in\n'
+        '    *sherpa.overlay*-base) [ "${FAKE_BASE_MISSING:-}" != 1 ] || exit 1; echo "sha256:base $FAKE_BASE_PLATFORM"; exit 0 ;;\n'
+        '    *sherpa.overlay*) echo "sha256:original $FAKE_BASE_PLATFORM ${FAKE_OVERLAY:-}"; exit 0 ;;\n'
         '    *python:3.12-slim-bookworm*) exit 1 ;;\n'
         '    *"{{.Os}}/{{.Architecture}}"*) echo "$FAKE_BASE_PLATFORM"; exit 0 ;;\n'
         "    *) exit 0 ;;\n"
@@ -88,20 +83,26 @@ def _run_overlay_with_fake_docker(tmp_path: Path, base_platform: str, extra_env:
         "SHERPA_OCR_WORLD_ROOT": str(tmp_path / "world"),
         "SHERPA_OBSERVATION_DIR": str(tmp_path / "obs"),
         "SHERPA_OCR_ENABLED": "1",
+        **_empty_dotenv(tmp_path),
         **(extra_env or {}),
     }
     subprocess.run(["bash", str(ROOT / "scripts/ocr/ocr-up.sh")], env=env, check=True, capture_output=True)
     return log.read_text(encoding="utf-8").splitlines()
 
 
-def test_overlay_build_takes_platform_from_base_image_and_compose_keeps_version_file(tmp_path):
-    lines = _run_overlay_with_fake_docker(tmp_path, "linux/amd64")
-    build = [ln for ln in lines if ln.startswith("ARGS build ")]
-    assert len(build) == 1 and "--platform linux/amd64" in build[0]
-    up = [ln for ln in lines if "up -d" in ln]
-    assert len(up) == 1 and "compose.version.yml" in up[0] and "--build" not in up[0]
+def test_installed_ocr_starts_without_retag_or_rebuild(tmp_path):
+    lines = _run_with_fake_docker(tmp_path, "linux/amd64")
+    assert not any(ln.startswith(("ARGS build ", "ARGS tag ", "ARGS rmi ", "ARGS pull ")) or " build " in ln for ln in lines)
+    up, = [ln for ln in lines if "up -d" in ln]
+    assert "compose.version.yml" in up and "--no-build --pull never" in up
+    assert "IMAGE=sherpa/ocr-worker:paddleocr-3.7.0-cpu " in up
 
 
+def test_legacy_overlay_uses_the_same_base_as_the_installer(tmp_path):
+    lines = _run_with_fake_docker(tmp_path, "linux/amd64", {"FAKE_OVERLAY": '"1"'})
+    up, = [ln for ln in lines if "up -d" in ln]
+    assert "IMAGE=sherpa/ocr-worker:paddleocr-3.7.0-cpu-base " in up
+    assert not any(" build " in ln or " tag " in ln or " rmi " in ln for ln in lines)
 
 
 def _empty_dotenv(tmp_path: Path) -> dict[str, str]:
@@ -115,23 +116,29 @@ def test_ocr_up_scales_workers_to_the_resolved_count_and_defaults_to_one(tmp_pat
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     no_dotenv = _empty_dotenv(tmp_path)
-    ups = [ln for ln in _run_overlay_with_fake_docker(tmp_path / "a", "linux/amd64", no_dotenv) if "up -d" in ln]
+    ups = [ln for ln in _run_with_fake_docker(tmp_path / "a", "linux/amd64", no_dotenv) if "up -d" in ln]
     assert len(ups) == 1 and "--scale ocr-worker=1 " in ups[0]
     resolved = {**no_dotenv, "SHERPA_NEO4J_HEAP_RESOLVED": "1228m", "SHERPA_OCR_WORKERS_RESOLVED": "3"}
-    ups = [ln for ln in _run_overlay_with_fake_docker(tmp_path / "b", "linux/amd64", resolved) if "up -d" in ln]
+    ups = [ln for ln in _run_with_fake_docker(tmp_path / "b", "linux/amd64", resolved) if "up -d" in ln]
     assert len(ups) == 1 and "--scale ocr-worker=3 " in ups[0]
 
 
 def test_ocr_up_reduces_requested_workers_to_what_the_memory_allows(tmp_path):
     # Docker の VM が 8GB（ホストより小さい macOS の Docker Desktop を想定）なら、4 本の希望でも 1 本に減る。
     env = {**_empty_dotenv(tmp_path), "SHERPA_OCR_WORKERS": "4", "FAKE_DOCKER_MEM": str(8 * 1024 ** 3)}
-    ups = [ln for ln in _run_overlay_with_fake_docker(tmp_path, "linux/amd64", env) if "up -d" in ln]
+    ups = [ln for ln in _run_with_fake_docker(tmp_path, "linux/amd64", env) if "up -d" in ln]
     assert len(ups) == 1 and "--scale ocr-worker=1 " in ups[0]
 
 
-def test_overlay_platform_follows_base_image_architecture(tmp_path):
-    lines = _run_overlay_with_fake_docker(tmp_path, "linux/arm64")
-    assert any("--platform linux/arm64" in ln for ln in lines if ln.startswith("ARGS build "))
+def test_legacy_overlay_without_original_never_starts(tmp_path):
+    import subprocess
+
+    import pytest
+
+    with pytest.raises(subprocess.CalledProcessError):
+        _run_with_fake_docker(tmp_path, "linux/amd64", {"FAKE_OVERLAY": '"1"', "FAKE_BASE_MISSING": "1"})
+    log = (tmp_path / "docker.log").read_text()
+    assert " up -d " not in log and " build " not in log
 
 
 def test_ocr_worker_runs_as_amd64_via_version_compose():
@@ -166,6 +173,7 @@ def _run_stale_arch(tmp_path: Path, *, pull_ok: bool, build_ok: bool):
         "      *python:3.12-slim-bookworm*)\n"
         '        [ -f "$S/base" ] || exit 1\n'
         '        case "$*" in *Architecture*) echo linux/amd64 ;; esac; exit 0 ;;\n'
+        '      *sherpa.overlay*) echo "$(cat "$S/id") $(cat "$S/plat")"; exit 0 ;;\n'
         '      *"{{.Id}}"*) tr -d "\\n" < "$S/id"; echo; exit 0 ;;\n'
         '      *Architecture*) tr -d "\\n" < "$S/plat"; echo; exit 0 ;;\n'
         "    esac; exit 0 ;;\n"
@@ -178,6 +186,7 @@ def _run_stale_arch(tmp_path: Path, *, pull_ok: bool, build_ok: bool):
         "PATH": f"{fake.parent}:{os.environ['PATH']}",
         "FAKE_DOCKER_LOG": str(log),
         "FAKE_STATE": str(state),
+        **_empty_dotenv(tmp_path),
         "FAKE_PULL_OK": "1" if pull_ok else "0",
         "FAKE_BUILD_OK": "1" if build_ok else "0",
         "SHERPA_OCR_MODEL_CACHE": str(tmp_path / "models"),
@@ -214,7 +223,7 @@ def test_stale_arch_image_kept_when_rebuild_fails(tmp_path):
 
 
 def test_matching_arch_keeps_existing_flow_without_removal(tmp_path):
-    lines = _run_overlay_with_fake_docker(tmp_path, "linux/amd64")
+    lines = _run_with_fake_docker(tmp_path, "linux/amd64")
     assert not any(ln.startswith(("ARGS rmi", "ARGS pull")) for ln in lines)
 
 

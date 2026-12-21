@@ -113,13 +113,13 @@ def update_settings(user_id="admin", **fields) -> dict:
         row = c.execute(
             "INSERT INTO user_settings (user_id, agent, ollama_url, codex_model_provider, updated_at) "
             "VALUES (%s,%s,%s,%s, now()) "
-            "ON CONFLICT (user_id) DO UPDATE SET agent=EXCLUDED.agent, "
+            "ON CONFLICT (user_id) DO UPDATE SET agent=CASE WHEN %s THEN EXCLUDED.agent ELSE user_settings.agent END, "
             "ollama_url=CASE WHEN %s THEN EXCLUDED.ollama_url ELSE user_settings.ollama_url END, "
             "codex_model_provider=CASE WHEN %s THEN EXCLUDED.codex_model_provider "
             "ELSE user_settings.codex_model_provider END, updated_at=now() "
-            "RETURNING ollama_url, codex_model_provider",
+            "RETURNING agent, ollama_url, codex_model_provider",
             (user_id, merged["agent"], merged["ollama_url"], merged["codex_model_provider"],
-             "ollama_url" in upd, "codex_model_provider" in upd)).fetchone()
+             "agent" in upd, "ollama_url" in upd, "codex_model_provider" in upd)).fetchone()
     return {**merged, **row}
 
 

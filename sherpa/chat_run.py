@@ -12,7 +12,7 @@ from sherpa import answer_shape, keys, scope_sel, send_target, store
 from sherpa import stop_kind as stop_kind_mod
 from sherpa.chat_service import _save_investigation_record, stream_message
 from sherpa.runtime_deps import _USERS_DIR, neo4j_session
-from sherpa.store import chat_runs
+from sherpa.store import chat_runs, external_send
 
 _log = logging.getLogger("sherpa")
 
@@ -178,7 +178,7 @@ def _turn_run_fn(message: str, world: str, uid: str,
 
 
 def _without_keys(snapshot: dict | None) -> dict | None:
-    return None if snapshot is None else {k: v for k, v in snapshot.items() if k not in _KEY_SETTING_FIELDS}
+    return None if snapshot is None else {k: v for k, v in snapshot.items() if k not in _KEY_SETTING_FIELDS and k != external_send.KEY}
 
 
 def turn_request(message: str, world: str, uid: str,
@@ -204,7 +204,7 @@ def turn_request(message: str, world: str, uid: str,
 
 def run_fn_factory_from_request(request: dict):
     """依頼の中身から実行の本体を作る（回答のワーカーが取り出した行の `request` から呼ぶ）。
-    ① 鍵の欄だけを読み直して設定の写しに足す ② 頭脳は渡さず（`provider=None`）、`stream_message` が受付と同じ関数で作り直す。
+    ① 鍵と移行時の送信確認を読み直して設定の写しに足す ② 頭脳は渡さず（`provider=None`）、`stream_message` が受付と同じ関数で作り直す。
     設計: docs/design/chat.md「1ターンの流れ」
     """
     def make_run(conversation_id: int):
@@ -212,11 +212,11 @@ def run_fn_factory_from_request(request: dict):
         if settings and settings.get("method_id"):
             from sherpa import chat_methods
             settings, sys_settings = chat_methods.for_worker(
-                request["uid"], settings["method_id"], not (request["scope_all"] or request["scope_paths"]))
+                request["uid"], settings, not (request["scope_all"] or request["scope_paths"]))
         elif settings is not None or sys_settings is not None:
             endpoint_fields = {"openai_endpoint_kind", "openai_base_url", "openai_auth_header"}
             user_keys, system_keys = store.get_key_settings(
-                request["uid"], _KEY_SETTING_FIELDS | endpoint_fields | {keys.KEY_TARGET_FIELD, "ai_registry", "codex_image_input"})
+                request["uid"], _KEY_SETTING_FIELDS | endpoint_fields | {external_send.KEY, keys.KEY_TARGET_FIELD, "ai_registry", "codex_image_input"})
             if sys_settings is not None and system_keys.get("openai_api_key"):
                 target = keys.central_key_target(system_keys)
                 if not keys.key_usable_for(target, sys_settings):

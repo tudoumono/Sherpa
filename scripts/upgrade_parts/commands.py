@@ -69,10 +69,10 @@ def external(rep: common.Report, args, *, root: Path, env_file: Path) -> int:
     env = common.load_env(env_file)
     box = common.box_name(root, env)
     print(f"つなぐ箱: {box}")
-    if (args.approve_cloud or args.keep_local or args.convert_simple) and not args.by:
+    if (args.approve_cloud or args.keep_local or args.revoke or args.convert_simple) and not args.by:
         raise common.UsageError("--by <管理者の ID> が要ります")
-    if args.keep_local and not args.model:
-        raise common.UsageError("--keep-local には --model <Ollama のモデル名> が要ります")
+    if args.model is not None and (not args.keep_local or not args.model.strip()):
+        raise common.UsageError("--model <Ollama のモデル名> は --keep-local と一緒に指定してください")
     try:
         if args.facts:
             record = common.read_record(args.facts)
@@ -89,21 +89,22 @@ def external(rep: common.Report, args, *, root: Path, env_file: Path) -> int:
                 rep.put("E-2", common.ASK, "簡易回答の利用者", f"{new['simple_count']} 人（送り先は変わらない。"
                         "external --convert-simple --by <管理者の ID> で「自動」へ戻す。戻すまでは確認待ちで止まる）")
             return common.EXIT_OK
-        if args.approve_cloud or args.keep_local or args.convert_simple:
-            if args.keep_local:
+        if args.approve_cloud or args.keep_local or args.revoke or args.convert_simple:
+            if args.keep_local and args.model:
                 _keep_local_ready(env, args.model)
-            decision = ext.KEEP_LOCAL if args.keep_local else (ext.CONVERT if args.convert_simple else ext.APPROVE)
+            decision = ext.KEEP_LOCAL if args.keep_local else ext.APPROVE
+            if args.revoke or args.convert_simple:
+                decision = ext.REVOKE if args.revoke else ext.CONVERT
             with common.connect(write=True) as conn:
                 new, n = ext.apply_decision(conn, decision, args.by, model=args.model)
-            rep.put("E-1", common.OK, "決定", f"状態 {new['state']}・設定を変えた人 {n}・"
-                    f"本人が変えていたので変えなかった人 {sum(1 for e in new['simple_users'] if e.get('skipped'))}")
+            rep.put("E-1", common.OK, "決定", f"状態 {new['state']}・設定を変えた人 {n}")
             return common.EXIT_OK
     except ext.Refused as e:
         rep.put("E-1", common.NG, "止めました（何も変えていません）", str(e))
         return common.EXIT_NG
     with common.connect() as conn:
         ext.show(rep, conn, None)
-    return common.EXIT_OK
+    return common.EXIT_NG if rep.failed() else common.EXIT_OK
 
 
 def _keep_local_ready(env: dict, model: str) -> None:

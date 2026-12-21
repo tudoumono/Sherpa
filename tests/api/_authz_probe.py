@@ -62,6 +62,7 @@ _JSON_BODY: dict[tuple[str, str], dict] = {
     ("PATCH", "/admin/investigations/{investigation}"): {"title":"確認","revision":1},
     ("POST", "/admin/ops/checks"): {"ids":["invalid"]},
     ("PUT", "/admin/ai"): {"revision":"x","connections":{}},
+    ("PUT", "/admin/ai/external-review"): {"revision":"x","action":"approve","confirmed":True},
     ("POST", "/admin/ai/use"): {"revision":"x","connection":"cloud","model":"example","purpose":"check"},
     ("POST", "/admin/ai/models"): {"revision":"x","connection":"cloud","approved":False},
     ("POST", "/auth/change-password"): {

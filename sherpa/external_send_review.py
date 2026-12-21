@@ -54,19 +54,24 @@ def decide(review: dict | None, routes: set[str], target: str | None) -> str:
     return HOLD
 
 
-def _apply(settings: dict | None, system_settings: dict | None, routes: set[str]) -> tuple[dict, str]:
+def _apply(settings: dict | None, system_settings: dict | None, routes: set[str], *, user_id=None) -> tuple[dict, str]:
     s = dict(settings or {})
-    verdict = decide(state(system_settings), routes, send_target.current(s, system_settings))
+    review = state(system_settings)
+    # 簡易回答から自動へ変換した人だけは、移行前の経路が残る間も確認する。
+    if review and user_id and es.ROUTE_UNSELECTED in routes and es.ROUTE_SIMPLE in review["routes"]:
+        if any(e["user_id"] == user_id and e.get("set") for e in review.get("simple_users", [])):
+            review = {**review, "routes": [*review["routes"], es.ROUTE_UNSELECTED]}
+    verdict = decide(review, routes, send_target.current(s, system_settings))
     if verdict == LOCAL:
         s["codex_model_provider"] = "ollama"
     return s, verdict
 
 
-def review_turn(settings: dict | None, system_settings: dict | None, *, personal_only: bool) -> tuple[dict, str]:
+def review_turn(settings: dict | None, system_settings: dict | None, *, personal_only: bool, user_id: str | None = None) -> tuple[dict, str]:
     """チャットの質問の判定。返り値は（その質問に使う設定の写し, 判定）。LOCAL のときだけ写しの接続先を Ollama にする。"""
     if not ollama_transition.permits(settings, system_settings):
         return dict(settings), HOLD
-    return _apply(settings, system_settings, turn_routes(settings, personal_only=personal_only))
+    return _apply(settings, system_settings, turn_routes(settings, personal_only=personal_only), user_id=user_id)
 
 
 def review_job(settings: dict, system_settings: dict | None) -> dict:

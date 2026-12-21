@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, StrictBool
 
 from sherpa import ai_targets, chat_methods, image_input, keys, llm, model_catalog, ops_approval, store
 from sherpa.publication import references
+from sherpa.store.external_decisions import target_revision
 from sherpa.store.settings import SettingsChangedError
 
 from . import base, probes, settings, settings_check
@@ -243,7 +244,7 @@ def get_ai(request: Request):
     kind, url, _, _ = settings_view._effective_openai_endpoint(s)
     connections = registry(s)
     return {"templates": s.get(_TEMPLATES, []), **_ops_summary(s),
-            **method_assignments.summary(s, connections), "revision": _revision(s),
+            **method_assignments.summary(s, connections), "revision": _revision(s), "target_revision": target_revision(s),
             "cloud_endpoint": {"kind": kind, "base_url": url,
                                "assignable": kind in ("openai", "azure") and bool(keys.openai_key_target(s))},
             "connections": connections, "indices": indices, "uses": _uses(s, indices) + references.published_uses(),

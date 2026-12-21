@@ -156,6 +156,84 @@ def test_missing_image_is_none(docker):
     assert pkg_tool._measure_docker_image("img:1", "sha256:aa") is None
 
 
+OCR_IMAGE = "sherpa/ocr-worker:paddleocr-3.7.0-cpu"
+OCR_DOCKER = textwrap.dedent("""\
+    #!/bin/sh
+    case "$1" in
+      image)
+        case "$5" in
+          *-base) image="$BASE" ;;
+          *) image="$ORIGINAL" ;;
+        esac
+        [ -n "$image" ] || exit 1
+        case "$4" in
+          *sherpa.overlay*) printf '%s\\n' "$image" ;;
+          *) echo "${image%% *}" ;;
+        esac ;;
+      save)
+        case "$2" in
+          *-base) cat "$FAKE_TAR" ;;
+          *) exit 1 ;;
+        esac ;;
+      *) exit 1 ;;
+    esac
+    """)
+
+
+@pytest.fixture
+def ocr_docker(docker, monkeypatch):
+    write_fake(docker / "docker", OCR_DOCKER)
+    want = _tar(docker / "base.tar", b'{"config": 1}', "blobs/sha256/{hex}", OCR_IMAGE + "-base")
+    monkeypatch.setenv("FAKE_TAR", str(docker / "base.tar"))
+    monkeypatch.setenv("ORIGINAL", 'sha256:overlay linux/amd64 "1"')
+    monkeypatch.setenv("BASE", f"{want} linux/amd64")
+    return want
+
+
+def _ocr_check(root, want, *, ref=OCR_IMAGE, recorded=None, full=False):
+    entry = f"docker_image/{ref}"
+    (root / "PACKAGE-INFO").write_text(f"fp.linux_x86_64.{entry}={want}\n")
+    record = root / "record"
+    record.write_text(f"fp.{entry}={recorded or want}\n")
+    out = root / "measured"
+    args = ["fp-full"] if full else ["fp-app", "--record", str(record)]
+    rc = pkg_tool.main([*args, "--root", str(root), "--platform", "linux_x86_64", "--out", str(out)])
+    if rc == 0:
+        assert f"fp.{entry}={want}\n" in out.read_text()
+    return rc
+
+
+def test_app_measures_legacy_ocr_base_for_original_package_entry(docker, ocr_docker, monkeypatch):
+    monkeypatch.delenv("FAKE_TAR")
+    assert _ocr_check(docker, ocr_docker) == 0
+    assert _ocr_check(docker, ocr_docker, ref="docker.io/" + OCR_IMAGE) == 0
+    assert _ocr_check(docker, ocr_docker, recorded="sha256:other") == 1
+    assert _ocr_check(docker, ocr_docker, full=True) == 1
+    assert _ocr_check(docker, ocr_docker, ref="other/" + OCR_IMAGE) == 1
+
+
+def test_ocr_base_config_must_match_when_image_id_differs(docker, ocr_docker, monkeypatch):
+    monkeypatch.setenv("BASE", "sha256:manifest linux/amd64")
+    assert _ocr_check(docker, ocr_docker) == 0
+    _tar(docker / "base.tar", b'{"config": 2}', "blobs/sha256/{hex}", OCR_IMAGE + "-base")
+    assert _ocr_check(docker, ocr_docker) == 1
+
+
+@pytest.mark.parametrize("field,value", [
+    ("BASE", ""), ("BASE", '{want} linux/amd64 "1"'), ("BASE", "{want} linux/arm64"),
+    ("ORIGINAL", ""), ("ORIGINAL", 'sha256:old linux/amd64 "11"'), ("ORIGINAL", "sha256:old linux/amd64"),
+])
+def test_ocr_update_refuses_unusable_base_or_unrelated_mismatch(docker, ocr_docker, monkeypatch, field, value):
+    monkeypatch.setenv(field, value.format(want=ocr_docker))
+    assert _ocr_check(docker, ocr_docker) == 1
+
+
+def test_current_ocr_image_without_overlay_uses_its_own_identity(docker, ocr_docker, monkeypatch):
+    monkeypatch.setenv("ORIGINAL", f"{ocr_docker} linux/amd64")
+    monkeypatch.setenv("BASE", "")
+    assert _ocr_check(docker, ocr_docker) == 0
+
+
 def test_config_whose_content_hash_differs_from_its_name_is_none(docker, monkeypatch):
     with tarfile.open(docker / "bad.tar", "w") as tf:
         for name, data in (("blobs/sha256/" + "0" * 64, b"tampered"),

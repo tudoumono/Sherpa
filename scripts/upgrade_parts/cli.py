@@ -16,7 +16,8 @@ USAGE = """使い方: upgrade_check.py <命令> [オプション]
   external                                  経路ごとの当たる人数・今の状態を出すだけ
   external --facts <記録>                   旧の事実で当たらない経路を外す
   external --approve-cloud --by <管理者の ID> 外部への送信を承認する
-  external --keep-local --model <名> --by <管理者の ID>  Ollama で続ける
+  external --revoke --by <管理者の ID> 外部送信の承認を撤回する
+  external --keep-local [--model <名>] --by <管理者の ID>  Ollama で続ける
   external --convert-simple --by <管理者の ID>  簡易回答の経路が当たらないとき、簡易回答の利用者を「自動」へ戻す
   ready --start / ready [--world <資料フォルダ>]  更新の前に控え、更新の後に次へ進んでよいかを見る
   code                                      これから起こす版の DB の定義を見る（DB につながない）
@@ -45,6 +46,7 @@ def parser() -> argparse.ArgumentParser:
     g = e.add_mutually_exclusive_group()
     g.add_argument("--facts")
     g.add_argument("--approve-cloud", action="store_true")
+    g.add_argument("--revoke", action="store_true")
     g.add_argument("--keep-local", action="store_true")
     g.add_argument("--convert-simple", action="store_true")
     e.add_argument("--model")

@@ -473,3 +473,31 @@ def test_provider_whose_target_differs_from_recorded_target_is_not_run(world):
     msg = next(e["message"] for e in events if e.get("type") == "answer")
     assert world["calls"] == [] and msg["content"] == CS.TARGET_MISMATCH_MESSAGE
     assert world["conv"].questions()[-1]["sent_to"] == send_target.UNSENT
+
+
+@pytest.mark.parametrize("skipped", [False, True])
+def test_migrated_simple_user_is_still_protected_after_revoke_when_unselected_was_excluded(world, skipped):
+    review = _review(es.PENDING, [es.ROUTE_SIMPLE])
+    review["simple_users"] = [{"user_id": "u1", "before": ["simple", ""], "set": ["", ""], "skipped": skipped}]
+    world["conv"] = _Conv(UNSELECTED, _sys(AZURE, review))
+    assert _ask(world)["content"] == HELD_MESSAGE and not world["calls"]
+    world["conv"] = _Conv(UNSELECTED, _sys(AZURE, {**review, "simple_users": []}))
+    _ask(world)
+    assert [call["to"] for call in world["calls"]] == ["azure"]
+
+
+def test_queued_question_reloads_decision_before_running(world, monkeypatch):
+    from sherpa import chat_run
+
+    pending = _review(es.PENDING, [es.ROUTE_PERSONAL_ONLY])
+    world["conv"] = _Conv(OWN_CODEX, _sys(AZURE, pending))
+    queued = chat_run.turn_request("確認", "v1", "u1", [], True, settings=OWN_CODEX,
+                                   sys_settings=_sys(AZURE, _review(es.APPROVED)))
+    assert es.KEY not in queued["sys_settings"]
+    queued["sys_settings"][es.KEY] = _review(es.APPROVED)
+    monkeypatch.setattr(store, "get_key_settings", lambda uid, fields: (
+        {}, {es.KEY: pending} if es.KEY in fields else {}))
+    events = []
+    chat_run.run_fn_factory_from_request(queued)(1)(threading.Event(), events.append)
+    assert not world["calls"]
+    assert any(e.get("type") == "answer" and e["message"]["content"] == HELD_MESSAGE for e in events)

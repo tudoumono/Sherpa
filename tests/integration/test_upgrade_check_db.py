@@ -11,7 +11,7 @@ import pytest
 from psycopg.types.json import Json
 
 from scripts.upgrade_parts import baseline, common, external
-from sherpa.store import db
+from sherpa.store import db, external_decisions
 from sherpa.store import external_send as es
 from sherpa.store.audit import _audit_insert
 
@@ -139,7 +139,7 @@ def _settings(target):
                          "ORDER BY user_id").fetchall()
 
 
-def test_decision_changes_only_simple_users_and_redecides_the_same_people(dsn):
+def test_decision_changes_only_simple_users_and_never_rewrites_them(dsn):
     with pytest.raises(external.Refused), common.connect(write=True) as conn:
         external.apply_decision(conn, external.APPROVE, "u-plain")
     with common.connect(write=True) as conn:
@@ -156,9 +156,9 @@ def test_decision_changes_only_simple_users_and_redecides_the_same_people(dsn):
         c.execute("INSERT INTO user_settings (user_id, agent) VALUES ('u-plain', 'simple')")
     with common.connect(write=True) as conn:
         _new, n = external.apply_decision(conn, external.KEEP_LOCAL, "admin", model="local-model:1")
-    assert n == 1
+    assert n == 0
     rows = {r[0]: r for r in _settings(dsn)}
-    assert rows["u-simple"][1:3] == ("", "ollama")
+    assert rows["u-simple"][1:3] == ("", "")
     assert rows["u-moved"][1:3] == ("codex", "openai")
     assert rows["u-plain"][1] == "simple"
     with common.connect() as conn:
@@ -170,7 +170,7 @@ def test_decision_rolls_back_on_failure(dsn, monkeypatch):
 
     def boom(*a, **k):
         raise RuntimeError("書けない")
-    monkeypatch.setattr(external, "save_review", boom)
+    monkeypatch.setattr(external_decisions, "save_review", boom)
     with pytest.raises(RuntimeError), common.connect(write=True) as conn:
         external.apply_decision(conn, external.APPROVE, "admin")
     assert _settings(dsn) == before_rows
@@ -296,3 +296,19 @@ def test_records_pass_from_live_to_stopped_to_after(dsn, tmp_path, monkeypatch, 
         external.apply_facts(conn, record, now=common.now_utc(), auth_now=False, sandbox_now=True)
     rep = common.Report()
     assert commands.after(rep, root=common.ROOT, env_file=new_env, record_path=stopped) == common.EXIT_OK, rep.lines
+
+
+def test_broken_migration_history_blocks_both_interfaces(dsn, tmp_path):
+    from scripts.upgrade_parts import cli
+
+    env = tmp_path / "sample.env"
+    env.write_text("COMPOSE_PROJECT_NAME=sample-box\n")
+    with common.connect(write=True) as conn:
+        value = external.read_review(conn)
+        value.update(routes=["simple"], state="approved", simple_migrated=True, simple_users={})
+        external.save_review(conn, value, "admin")
+    with common.connect() as conn:
+        view = external.preview(conn)
+        assert view["broken"] and view["state"] == "pending" and not view["actions"]
+        assert view["routes"] == list(es.ROUTES)
+    assert cli.main(["--root", str(tmp_path), "--env", str(env), "external"]) == common.EXIT_NG

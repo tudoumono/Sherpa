@@ -230,3 +230,114 @@ def test_target_round_trip_expires_grant_and_audits_without_sensitive_values(set
     events = store.list_audit(actor=uid, action="admin.ops.revoked")
     assert len(events) == 3 and all(row["detail"]["change"] == "revoked" for row in events)
     assert saved["openai_api_key"] not in str(store.list_audit(actor=uid))
+
+
+_REVIEW = _AI + "/external-review"
+
+
+def _change(client, review, action, confirmed=True):
+    return client.put(_REVIEW, json={"action": action, "confirmed": confirmed, "revision": review["revision"]})
+
+
+def test_migration_review_is_independent_and_uses_the_same_decision_as_cli(setup, user_factory, tmp_path):
+    from scripts.upgrade_parts import cli, common, external
+
+    client, uid, calls = setup
+    member, other = _login(user_factory, "user")
+    assert _use(client, "ops_approve").status_code == 200
+    old = client.get(_REVIEW).json()
+    assert old["state"] == "pending"
+    assert member.get(_REVIEW).status_code == 403
+    assert _change(member, old, "approve").status_code == 403
+    assert _change(client, old, "approve", confirmed=False).status_code == 422
+    store.update_settings(other, agent="simple")
+    assert _change(client, old, "approve").status_code == 409
+    review = client.get(_REVIEW).json()
+    assert review["simple_count"] >= 1 and other not in json.dumps(review)
+    before = store._read_system_settings_fresh()
+    result = _change(client, review, "approve")
+    assert result.status_code == 200
+    approved = result.json()
+    assert approved["state"] == "approved" and approved["decided_by"] == uid
+    assert datetime.fromisoformat(approved["decided_at"]).tzinfo
+    assert approved["simple_count"] == 0 and "simple_users" not in approved and "origin" not in approved
+    assert not store.get_settings(other)["agent"]
+    with common.connect() as conn:
+        assert external.preview(conn) == approved
+    env = tmp_path / "sample.env"
+    env.write_text("COMPOSE_PROJECT_NAME=sample-box\n")
+    command = ["--root", str(tmp_path), "--env", str(env), "external"]
+    assert cli.main(command + ["--revoke", "--by", uid]) == 0
+    assert _change(client, approved, "keep_local").status_code == 409
+    pending = client.get(_REVIEW).json()
+    assert pending["state"] == "pending"
+    assert _change(client, pending, "keep_local").json()["state"] == "local"
+    assert not store.get_settings(other)["codex_model_provider"]
+    assert cli.main(command + ["--approve-cloud", "--by", uid]) == 0
+    current = client.get(_REVIEW).json()
+    assert _change(client, current, "revoke").json()["state"] == "pending"
+    after = store._read_system_settings_fresh()
+    assert {k: v for k, v in after.items() if k != external_send.KEY} == {
+        k: v for k, v in before.items() if k != external_send.KEY}
+    assert client.get(_AI).json()["ops_status"]["approved"] and not calls
+    rows = store.list_audit(action="upgrade.external_send_decided", limit=5)
+    assert [r["detail"]["action"] for r in rows] == ["revoke", "approve", "keep_local", "revoke", "approve"]
+    assert all(r["actor_user_id"] == uid and other not in json.dumps(r["detail"]) for r in rows)
+
+
+def test_review_missing_and_corrupt_values_are_distinct(setup):
+    client, uid, _ = setup
+    store.set_system_settings(uid, {external_send.KEY: None})
+    fresh = client.get(_REVIEW).json()
+    assert fresh["state"] == "not_required" and not fresh["actions"]
+    assert external_send.KEY not in store._read_system_settings_fresh()
+    store.set_system_settings(uid, {external_send.KEY: {"routes": ["unknown"], "state": "approved"}})
+    broken = client.get(_REVIEW).json()
+    assert broken["state"] == "pending" and broken["broken"] and not broken["actions"]
+    assert _change(client, broken, "approve").status_code == 409
+
+
+def test_organization_decision_does_not_override_global_block(setup):
+    client, _, calls = setup
+    assert _use(client, "ops_approve").status_code == 200
+    previous = llm.openai_endpoint_seed_blocked_reason()
+    llm.set_openai_endpoint_seed_blocked("test")
+    try:
+        assert _change(client, client.get(_REVIEW).json(), "approve").status_code == 200
+        with pytest.raises(llm.PreflightRejected):
+            llm.assert_openai_io_allowed()
+        assert not client.get(_AI).json()["ops_status"]["available"] and not calls
+    finally:
+        llm.set_openai_endpoint_seed_blocked(previous)
+
+
+def test_approval_refuses_a_new_chat_default_after_confirmation(setup):
+    client, uid, _ = setup
+    old = client.get(_REVIEW).json()
+    current = store._read_system_settings_fresh()
+    assert old["target_revision"] == client.get(_AI).json()["target_revision"]
+    key = chat_methods.DEFAULT_KEY
+    try:
+        store.set_system_settings(uid, {key: chat_methods.binding(current, "cloud", "review")})
+        assert _change(client, old, "approve").status_code == 409
+        assert client.get(_REVIEW).json()["state"] == "pending"
+    finally:
+        store.set_system_settings(uid, {key: current.get(key)})
+
+
+def test_queued_method_checks_previous_route_even_if_user_selected_codex_after_revoke(setup):
+    from sherpa import chat_run
+
+    client, uid, _ = setup
+    store.update_settings(uid, agent="simple")
+    store.set_system_settings(uid, {external_send.KEY: {"state": "pending", "routes": ["simple"]}})
+    approved = _change(client, client.get(_REVIEW).json(), "approve").json()
+    system = store._read_system_settings_fresh()
+    token = next(m["id"] for m in chat_methods.options(system, "admin") if m["provider"] == "openai")
+    selected, snapshot = chat_methods.resolve(system, store.get_settings(uid), "admin", token, False, uid)
+    queued = chat_run.turn_request("確認", "test", uid, ["sample"], False, settings=selected, sys_settings=snapshot)
+    assert _change(client, approved, "revoke").status_code == 200
+    store.update_settings(uid, agent="codex")
+    with pytest.raises(HTTPException) as exc:
+        chat_run.run_fn_factory_from_request(queued)(1)
+    assert exc.value.status_code == 403

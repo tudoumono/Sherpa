@@ -74,6 +74,7 @@ def test_external_send_local_decision_does_not_silently_substitute_selected_meth
     with pytest.raises(HTTPException) as error:
         chat_methods.resolve(system, {"agent": "codex"}, "user", token, True)
     assert error.value.status_code == 403
+    assert "社内AI" in error.value.detail
 
 
 def test_return_to_default_never_attaches_a_published_method(monkeypatch):

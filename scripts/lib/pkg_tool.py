@@ -620,11 +620,37 @@ def _docker_config_member(manifest: list[dict], ref: str) -> str:
     return manifest[0].get("Config", "").lstrip("./") if manifest else ""
 
 
-def _measure_docker_image(ref: str, expected: str = "") -> str | None:
+_OCR_IMAGE = "sherpa/ocr-worker:paddleocr-3.7.0-cpu"
+
+
+def ocr_runtime_image(docker: list[str], ref: str = _OCR_IMAGE) -> tuple[str, str] | None:
+    """OCR ワーカーの起動とアプリ更新の照合で使うイメージの名前と ID を得る。"""
+    fmt = ('{{.Id}} {{.Os}}/{{.Architecture}} '
+           '{{if .Config.Labels}}{{with index .Config.Labels "sherpa.overlay"}}{{json .}}{{end}}{{end}}')
+    for candidate in (ref, ref + "-base"):
+        out = run_text([*docker, "image", "inspect", "--format", fmt, candidate])
+        fields = out.split() if out else []
+        if len(fields) < 2 or fields[1] != "linux/amd64":
+            return None
+        if candidate == ref and fields[2:] == ['"1"']:
+            continue
+        if len(fields) != 2:
+            return None
+        return candidate, fields[0]
+    return None
+
+
+def _measure_docker_image(ref: str, expected: str = "", *, app_update: bool = False) -> str | None:
     """① inspect の .Id が期待値と同じならそれを返す ② 違えば docker save の Config の digest を返す。"""
     docker = shlex.split(os.environ.get("SHERPA_DOCKER", "docker"))
-    out = run_text([*docker, "image", "inspect", "--format", "{{.Id}}", ref])
-    image_id = out.strip() if out else ""
+    if app_update and ref in (_OCR_IMAGE, "docker.io/" + _OCR_IMAGE):
+        inspected = ocr_runtime_image(docker, ref)
+        if not inspected:
+            return None
+        ref, image_id = inspected
+    else:
+        out = run_text([*docker, "image", "inspect", "--format", "{{.Id}}", ref])
+        image_id = out.strip() if out else ""
     if not image_id:
         return None
     if image_id == expected:
@@ -653,10 +679,11 @@ SIMPLE_MEASURES: dict[str, Callable[[Path, bool, str], str | None]] = {
 }
 
 
-def measure_component(root: Path, platform: str, prev: bool, name: str, expected: str) -> str | None:
+def measure_component(root: Path, platform: str, prev: bool, name: str, expected: str, *,
+                      app_update: bool = False) -> str | None:
     try:
         if name.startswith("docker_image/"):
-            return _measure_docker_image(name[len("docker_image/"):], expected)
+            return _measure_docker_image(name[len("docker_image/"):], expected, app_update=app_update)
         if name == "chromium_available":
             return "yes" if _measure_chromium(root, prev, platform) else None
         if name in NODE_PACKAGES or name == "node_lock":
@@ -721,8 +748,10 @@ def record_fingerprint(record: dict[str, str]) -> dict[str, str]:
     return {k[3:]: v for k, v in record.items() if k.startswith("fp.")}
 
 
-def measure_expected(root: Path, platform: str, prev: bool, expected: dict[str, str]) -> dict[str, str | None]:
-    return {name: measure_component(root, platform, prev, name, want) for name, want in expected.items()}
+def measure_expected(root: Path, platform: str, prev: bool, expected: dict[str, str], *,
+                     app_update: bool = False) -> dict[str, str | None]:
+    return {name: measure_component(root, platform, prev, name, want, app_update=app_update)
+            for name, want in expected.items()}
 
 
 def write_fp_lines(out: Path, measured: dict[str, str | None]) -> None:
@@ -869,7 +898,7 @@ def cmd_fp_app(args: argparse.Namespace) -> int:
         print("前回の成功したインストールの記録がありません（初回導入にはフルのパッケージが必要です）。", file=sys.stderr)
         return 1
     recorded = {k: v for k, v in record_fingerprint(read_kv(record_path)).items()}
-    measured = measure_expected(root, args.platform, args.prev, expected)
+    measured = measure_expected(root, args.platform, args.prev, expected, app_update=True)
     bad = mismatches(expected, {k: recorded.get(k) for k in expected}, "前回の記録")
     bad += mismatches(expected, measured, "今の環境")
     if bad:

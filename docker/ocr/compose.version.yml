@@ -1,9 +1,17 @@
-# ocr-worker のイメージへ「焼いたコードの版」を表示用ラベルとして付け、実行する CPU を amd64 に固定する（scripts/ocr/ocr-up.sh が重ねて使う）。
-# paddlepaddle の wheel が linux/amd64 にしか無いため、arm64 ホストでもエミュレーションで amd64 を動かす。
-# 固定測定に束縛される docker-compose.yml 本体は変えない。
+# Paddle の依存は amd64。コードの版は起動したコンテナに付ける。
 services:
   ocr-worker:
     platform: linux/amd64
-    build:
-      labels:
-        sherpa.code-version: ${SHERPA_APP_VERSION:-unknown}
+    image: ${SHERPA_OCR_RUNTIME_IMAGE:-sherpa/ocr-worker:paddleocr-3.7.0-cpu}
+    labels:
+      sherpa.code-version: ${SHERPA_APP_VERSION:-unknown}
+      sherpa.code-digest: ${SHERPA_OCR_CODE_DIGEST:-unknown}
+    environment:
+      PYTHONPYCACHEPREFIX: /tmp/ocr-pycache
+    volumes:
+      - type: bind
+        source: ./sherpa
+        target: /app/sherpa
+        read_only: true
+        bind:
+          create_host_path: false

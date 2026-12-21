@@ -102,9 +102,9 @@ def snapshot(provider, settings, system):
     return result
 
 
-def check_default(system, user, personal_only):
+def check_default(system, user, personal_only, uid=None):
     """旧個人設定や組織の送信先指定で管理者専用モデルを使わない。"""
-    effective, verdict = external_send_review.review_turn(user, system, personal_only=personal_only)
+    effective, verdict = external_send_review.review_turn(user, system, personal_only=personal_only, user_id=uid)
     if verdict != external_send_review.HOLD:
         target = ai_targets.codex_target(effective, system)
         models = [m for addr, entry in system["ai_registry"].items()
@@ -118,7 +118,15 @@ def check_local_destination(user, system, selected=None):
         raise HTTPException(409, ollama_transition.MESSAGE)
 
 
-def resolve(system, user, role, token, personal_only):
+def _check_review(settings, system, personal_only, uid):
+    _, verdict = external_send_review.review_turn(settings, system, personal_only=personal_only, user_id=uid)
+    if verdict == external_send_review.LOCAL:
+        raise HTTPException(403, "社内AIで継続する設定です。社内AIを使う調べ方を選び直してください。")
+    if verdict != external_send_review.PASS:
+        raise HTTPException(403, "外部送信の設定により、この調べ方では送信できません。")
+
+
+def resolve(system, user, role, token, personal_only, uid=None):
     from .routers.extras import ai_registry
 
     for addr, item in _published(system, role):
@@ -138,9 +146,7 @@ def resolve(system, user, role, token, personal_only):
         target = ai_targets.codex_target(selected, pending)
         if (target.base or "cloud", target.model) != (addr, item["model"]):
             raise HTTPException(409, _UNAVAILABLE)
-        _, verdict = external_send_review.review_turn(selected, pending, personal_only=personal_only)
-        if verdict != external_send_review.PASS:
-            raise HTTPException(403, "外部送信の設定により、この調べ方では送信できません。")
+        _check_review(selected, pending, personal_only, uid)
         return selected, pending
     raise HTTPException(409, _UNAVAILABLE)
 
@@ -168,9 +174,14 @@ def _worker_user(uid):
 
 def check_queued_default(uid, system, settings, personal_only):
     if _worker_user(uid)["role"] != "admin":
-        check_default(system, settings, personal_only)
+        check_default(system, settings, personal_only, uid)
 
 
-def for_worker(uid, token, personal_only):
+def for_worker(uid, queued, personal_only):
     user = _worker_user(uid)
-    return resolve(store._read_system_settings_fresh(), store.get_settings(uid), user["role"], token, personal_only)
+    selected, system = resolve(store._read_system_settings_fresh(), store.get_settings(uid), user["role"],
+                               queued["method_id"], personal_only, uid)
+    # 受付時に確認が必要だった経路は、その後の個人設定の変更で外さない。
+    original = {**selected, "agent": queued.get("agent")}
+    _check_review(original, system, personal_only, uid)
+    return selected, system

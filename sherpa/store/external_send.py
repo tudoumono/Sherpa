@@ -74,11 +74,36 @@ def initial_value(conn) -> dict:
             "decided_by": None, "decided_at": None, "simple_users": []}
 
 
+def _migration_valid(value: dict) -> bool:
+    if "simple_migrated" in value and not isinstance(value["simple_migrated"], bool):
+        return False
+    if value.get("simple_migrated") and "simple_users" not in value:
+        return False
+    entries = value.get("simple_users", [])
+    if not isinstance(entries, list):
+        return False
+    for item in entries:
+        if not isinstance(item, dict) or not isinstance(item.get("user_id"), str) or not item["user_id"]:
+            return False
+        before = item.get("before")
+        if not isinstance(before, list) or len(before) != 2 or not all(isinstance(x, str) for x in before):
+            return False
+        if not isinstance(item.get("skipped", False), bool):
+            return False
+        if "set" not in item:
+            return False
+        if item.get("skipped") and item["set"] is None:
+            continue
+        if item.get("set") not in (["", ""], ["", "ollama"]):
+            return False
+    return True
+
+
 def normalize(value) -> dict | None:
     """保存値を読む。値が無ければ None（確認は要らない）。形・状態・経路の名前のどれかが壊れていれば、4 経路とも承認待ちとして返す。"""
     if value is None:
         return None
     if not isinstance(value, dict) or value.get("state") not in STATES or not isinstance(value.get("routes"), list) \
-            or any(r not in ROUTES for r in value["routes"]):
+            or any(r not in ROUTES for r in value["routes"]) or not _migration_valid(value):
         return {"state": PENDING, "routes": list(ROUTES), "facts_applied": False, "broken": True}
     return dict(value)

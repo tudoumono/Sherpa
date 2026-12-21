@@ -416,24 +416,23 @@ if [ -n "$MB_CPU_NOTE" ]; then
   echo "  注意: ${MB_CPU_NOTE}。"
 fi
 
-# OCRイメージのコードが現在のアプリと違うときだけ、案内へ注意を足す。
+# 起動した各コンテナが読み込んだ版を確認する。
 ocr_code_note=""
-_ocr_img_ver="$(docker image inspect -f '{{index .Config.Labels "sherpa.code-version"}}' sherpa/ocr-worker:paddleocr-3.7.0-cpu 2>/dev/null || true)"
 _app_ver="$(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || true)"
-if [ -n "$_ocr_img_ver" ] && [ "$_ocr_img_ver" != "<no value>" ]; then
-  _app_commit="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || true)"
-  _cmp_img="${_ocr_img_ver%%+*}"; _cmp_app="${_app_ver%%+*}"
-  if [ "$_ocr_img_ver" != "$_cmp_img" ]; then
-    case "$_app_ver" in
-      *+*) _cmp_img="$_ocr_img_ver"; _cmp_app="$_app_ver" ;;
-      *) [ -n "$_app_commit" ] && { _cmp_img="$_ocr_img_ver"; _cmp_app="$_app_ver+$_app_commit"; } ;;
-    esac
-  fi
-  if [ "$_cmp_img" != "$_cmp_app" ]; then
-    ocr_code_note="ワーカーのコードが古い: ${_ocr_img_ver}（アプリは ${_app_ver}） → make up"
-  fi
-elif docker image inspect sherpa/ocr-worker:paddleocr-3.7.0-cpu >/dev/null 2>&1; then
-  ocr_code_note="ワーカーのコードの版が不明です → make up"
+_app_commit="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || true)"
+case "$_app_ver" in *+*) ;; *) [ -n "$_app_commit" ] && _app_ver="$_app_ver+$_app_commit" ;; esac
+_ocr_ids="$(sherpa_compose --profile ocr ps -q ocr-worker 2>/dev/null || true)"
+if [ -n "$_ocr_ids" ]; then
+  _ocr_python="${PYTHON_BIN:-python3}"
+  if [ -x "$ROOT/.venv/bin/python" ]; then _ocr_python="$ROOT/.venv/bin/python"; fi
+  _digest="$("$_ocr_python" "$ROOT/scripts/ocr/ocr_runtime.py" digest 2>/dev/null || true)"
+  for _cid in $_ocr_ids; do
+    _actual="$(docker inspect -f '{{index .Config.Labels "sherpa.code-version"}} {{index .Config.Labels "sherpa.code-digest"}}' "$_cid" 2>/dev/null || true)"
+    if [ -z "$_digest" ] || [ "$_actual" != "$_app_ver $_digest" ]; then
+      ocr_code_note="ワーカーのコードが古いか、版が不明です（アプリは ${_app_ver}） → make up"
+      break
+    fi
+  done
 fi
 
 echo ""

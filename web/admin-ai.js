@@ -290,10 +290,12 @@
     try {
       const [s, a] = await Promise.all([api('/admin/settings'), page === 'chat-options' ? null : api('/admin/ai')]);
       const body = page === 'connections' ? connections(s, a) : page === 'profiles' ? profiles(s, a) :
-        page === 'model-settings' ? choices(s, a) + indices(a) :
+        page === 'model-settings' ? choices(s, a) +
+          panel('旧版からの移行に伴う送信先の確認', '<div data-external-review aria-live="polite"></div>') + indices(a) :
         tuning(s, page === 'vector-settings') + (a ? indices(a) : '');
       view.innerHTML = `<div role="status">${saved ? '保存しました。' : ''}</div>${body}`;
       delete view.dataset.unsaved;
+      if (page === 'model-settings') bindAdminExternalReview({ view, api, esc, targets: a.target_revision });
       const methods = page === 'model-settings' && assignments(view, a);
       const updateCandidates = page === 'profiles' && bindCandidates(view, a, lists);
       if (page === 'profiles' || page === 'model-settings') watchChecks(view, a);

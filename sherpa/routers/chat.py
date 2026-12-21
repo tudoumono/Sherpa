@@ -109,7 +109,7 @@ def _prepare_agentic_snapshot(uid: str, web_search: bool, personal_only: bool = 
     sys_settings = store._read_system_settings_fresh()
     method_id = method_id or chat_methods.default_token(sys_settings, settings)
     if method_id:
-        settings, sys_settings = chat_methods.resolve(sys_settings, settings, role, method_id, personal_only)
+        settings, sys_settings = chat_methods.resolve(sys_settings, settings, role, method_id, personal_only, uid)
     else:
         chat_methods.check_local_destination(settings, sys_settings)
     provider = get_provider(settings, system_settings=sys_settings)
@@ -191,7 +191,7 @@ def _start_question(req, u, w):
     _provider, settings, sys_settings, tools_availability = _prepare_agentic_snapshot(
         uid, req.web_search, personal_only, **({"method_id": req.method_id, "role": u["role"]} if req.method_id else {}))
     if not req.method_id and u.get("role") != "admin" and (sys_settings or {}).get("ai_registry"):
-        chat_methods.check_default(sys_settings, settings, personal_only)
+        chat_methods.check_default(sys_settings, settings, personal_only, uid)
     if not personal_only:
         _validate_tools_availability(req.tools, availability=tools_availability)  # 明示ON指定の不達ツールは 422（ツール名つき）。
 
