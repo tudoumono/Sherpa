@@ -9,6 +9,7 @@ import urllib.request
 from typing import Literal
 
 from fastapi import HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictBool
 
 from sherpa import ai_targets, chat_methods, image_input, keys, llm, model_catalog, ops_assistant, store
@@ -108,8 +109,7 @@ def registry(s):
     for addr, provider, use in (("cloud", "codex", "codex"), ("cloud", "openai", "embed"),
                                 (local, "ollama", "codex"), (embed, "ollama", "embed")):
         cell = model_catalog.catalog_entry(provider, use, s)
-        default = (model_catalog.codex_model("ollama" if addr != "cloud" else "openai", s)
-                   if use == "codex" else model_catalog.resolve_model(provider, use, None, s))
+        default = model_catalog.resolve_model(provider, use, None, s)
         models = result[addr]["models"]
         for name in dict.fromkeys([*cell["allowed"], default]):
             if not name:
@@ -136,7 +136,10 @@ def _uses(s, indices):
     if choice:
         refs.append((choice["connection"], choice["model"], "chat", "運用アシスタント"))
     for addr, provider in (("cloud", "openai"), (local, "ollama")):
-        refs.append((addr, model_catalog.codex_model(provider, s), "chat", "チャット（提供元の既定）"))
+        name = model_catalog.codex_model(provider, s)
+        inherited = provider == "ollama" and model_catalog.codex_model_provider_key(provider, s) != "ollama"
+        label = "旧設定で参照するモデル名（Ollama は未指定）" if inherited else "接続先の標準モデル（Codex）"
+        refs.append((addr, name, "chat", label))
         vlm = s.get("vlm") or {}
         if vlm.get("provider") == provider and vlm.get("model"):
             refs.append((addr, vlm["model"], "image", "取り込みの画像認識"))
@@ -350,9 +353,11 @@ def _check_plan(s, addr, model):
     return ids, pending
 
 
-@base.extras_router.post("/admin/ai/use")
-def use_model(req: Choice, request: Request):
+@base.extras_router.post("/admin/ai/use", responses={202: {"description": "モデルの動作確認を受け付けました"}})
+def use_model(req: Choice, request: Request, background: bool = False):
     user = _admin(request)
+    if background and req.purpose != "check":
+        raise HTTPException(422, "バックグラウンドで実行できるのは動作確認だけです。")
     s = _current(req.revision)
     addr = req.connection
     connections = registry(s)
@@ -380,7 +385,7 @@ def use_model(req: Choice, request: Request):
         if req.draft or not model or not model[req.purpose]:
             raise HTTPException(422, "この用途には登録されていません。")
         return _save(user, s, selection(s, addr, req.model, req.purpose))
-    from sherpa.ops_checks import Busy, run_model_checks
+    from sherpa import ops_background, ops_checks
     if req.draft:
         if req.draft.name != req.model:
             raise HTTPException(422, "確認対象のモデル名が一致しません。")
@@ -390,13 +395,22 @@ def use_model(req: Choice, request: Request):
     else:
         raise HTTPException(422, "登録モデルを確認してください。")
     ids, pending = _check_plan(s, addr, candidate)
-    try:
-        run = run_model_checks(ids, pending, True, user["uid"], run_settings=store.get_system_run_settings())
+    uid = user["uid"]
+
+    def record(run):
         if candidate.chat:
             from . import method_assignments
-            method_assignments.record(s, addr, candidate, ids, run, user["uid"])
+            method_assignments.record(s, addr, candidate, ids, run, uid)
+
+    try:
+        if background:
+            run = ops_background.start_checks(ids, True, uid, settings=pending, model=candidate.name,
+                                              connection=connections[addr]["name"], on_complete=record)
+            return JSONResponse(run, status_code=202)
+        run = ops_checks.run_model_checks(ids, pending, True, uid, run_settings=store.get_system_run_settings())
+        record(run)
         return run
-    except Busy:
+    except ops_checks.Busy:
         raise HTTPException(409, "別の動作確認が実行中です。")
 
 

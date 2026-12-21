@@ -218,3 +218,38 @@ def test_highlight_only_items_that_differ_from_default(page, web_base_url, tab, 
         expect(page.locator("#rag-llm-render")).not_to_be_checked()
         expect(page.locator("#rag-llm-render-status")).to_contain_text("固定中")
     expect(page.locator(selector)).to_have_class(cls)
+
+
+@pytest.mark.slow
+def test_log_settings_prevent_early_deletion_without_confirmation(page, web_base_url):
+    records = _admin(page, web_base_url, tab="logs")
+    expect(page.locator("#logs-rows")).to_contain_text("api.log")
+    expect(page.locator("#log-retention-days")).to_have_attribute("placeholder", "30")
+    page.locator("#log-total-mb").fill("20")
+    page.locator("#save").click()
+    expect(page.locator("#msg")).to_contain_text("分割サイズ")
+    page.locator("#log-max-mb").fill("10")
+    page.locator("#log-retention-days").fill("7")
+    page.once("dialog", lambda d: d.dismiss())
+    page.locator("#save").click()
+    expect(page.locator("#msg")).to_contain_text("取り消しました")
+    assert not records["admin_settings_put"]
+    page.once("dialog", lambda d: d.accept())
+    with page.expect_request(lambda r: r.method == "PUT" and r.url.endswith("/admin/settings")) as request:
+        _save_ok(page)
+    assert "x-slouch-logs-before" in request.value.headers
+    assert _last_put(records) == {"log_total_mb": 20, "log_max_mb": 10, "log_retention_days": 7}
+    page.locator('[data-reset-tab="logs"]').click()
+    _save_ok(page)
+    assert _last_put(records) == {"log_total_mb": None, "log_max_mb": None, "log_retention_days": None}
+
+
+@pytest.mark.slow
+def test_log_settings_remain_editable_when_status_unavailable(page, web_base_url):
+    records = _admin(page, web_base_url)
+    page.route("**/admin/log-status", lambda route: route.fulfill(status=503, json={"detail": "unavailable"}))
+    page.locator("#tab-btn-logs").click()
+    expect(page.locator("#logs-total")).to_contain_text("取得できません")
+    page.locator("#log-usage-retention-days").fill("60")
+    _save_ok(page)
+    assert _last_put(records) == {"log_usage_retention_days": 60}

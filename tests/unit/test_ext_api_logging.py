@@ -316,3 +316,19 @@ def test_attach_request_id_filter_survives_concurrent_getlogger_calls():
             _restore_logger_dict_entries(ancestor_snapshot)          # 祖先 PlaceHolder の後始末
 
     assert errors == [], f"並行 getLogger() 実行中に例外: {errors}"
+
+
+def test_external_operation_log_rejects_control_characters(caplog):
+    from sherpa.ext.middleware import ExtRequestMiddleware
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 404, "headers": []})
+
+    async def send(message):
+        pass
+
+    scope = {"type": "http", "path": "/ext/v1/test\n2026-01-01 00:00:00,000 ERROR x: forged", "method": "GET"}
+    with caplog.at_level(logging.INFO, logger="sherpa.operations"):
+        asyncio.run(ExtRequestMiddleware(app)(scope, None, send))
+    lines = [r.getMessage() for r in caplog.records if r.name == "sherpa.operations"]
+    assert len(lines) == 1 and len(lines[0].splitlines()) == 1

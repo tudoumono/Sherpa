@@ -422,3 +422,17 @@ def test_acc_elapsed_stale_value_is_not_reused_by_unrelated_record(monkeypatch, 
         metering.record("graph_ask", "bedrock", "claude", {"input_tokens": 1}, calls=1)
     msg = caplog.records[0].message
     assert "elapsed=" not in msg
+
+
+def test_usage_line_survives_database_failure(monkeypatch, caplog):
+    import logging
+    from sherpa.store import usage_events
+
+    def fail(**kw):
+        raise OSError("unavailable")
+
+    monkeypatch.setattr(usage_events, "add_usage_event", fail)
+    with caplog.at_level(logging.INFO, logger="sherpa.usage"):
+        _real_record("embed", "local", "model", {"input_tokens": 23})
+    lines = [r.getMessage() for r in caplog.records if r.name == "sherpa.usage"]
+    assert len(lines) == 1 and "in=23" in lines[0]

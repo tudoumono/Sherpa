@@ -120,11 +120,9 @@ def test_legacy_files_reserve_libreoffice_temp_by_largest_file():
     assert none["tmp"] == de._TMP_BASE_BYTES
 
 
-def test_logs_are_limited_by_remaining_room_under_the_total_cap(monkeypatch):
-    from sherpa import log_setup
-    nearly_full = log_setup._TOTAL_MAX_BYTES - 5 * MB
-    assert de._logs_need(100_000, nearly_full) == 5 * MB
-    assert de._logs_need(10, 0) == de._LOG_BASE_BYTES + 10 * de._LOG_PER_FILE_BYTES
+def test_logs_include_compression_space_and_writes_before_cleanup():
+    assert de._logs_need(100_000, 100 * MB) == 100 * MB + 100_000 * de._LOG_PER_FILE_BYTES
+    assert de._logs_need(10, 5 * MB) == 5 * MB + 10 * de._LOG_PER_FILE_BYTES
 
 
 # ---- 原本を数える ----

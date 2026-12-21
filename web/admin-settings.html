@@ -52,6 +52,7 @@ if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="
         <button class="tab-btn" type="button" role="tab" data-tab="ingest" aria-selected="false" id="tab-btn-ingest" aria-controls="tabpanel-ingest" tabindex="-1">取り込み<span class="tab-dot" title="未保存の変更" aria-label="未保存の変更" id="tab-dot-ingest" hidden></span></button>
         <button class="tab-btn" type="button" role="tab" data-tab="extkeys" aria-selected="false" id="tab-btn-extkeys" aria-controls="tabpanel-extkeys" tabindex="-1">外部連携<span class="tab-dot" title="未保存の変更" aria-label="未保存の変更" id="tab-dot-extkeys" hidden></span></button>
         <div class="tab-group-title tab-group-operations" role="presentation">運用・管理</div>
+        <button class="tab-btn" type="button" role="tab" data-tab="logs" aria-selected="false" id="tab-btn-logs" aria-controls="tabpanel-logs" tabindex="-1">ログ管理<span class="tab-dot" title="未保存の変更" aria-label="未保存の変更" id="tab-dot-logs" hidden></span></button>
         <button class="tab-btn" type="button" role="tab" data-tab="users" aria-selected="false" id="tab-btn-users" title="利用者の追加・無効化・権限の変更。" aria-controls="tabpanel-users" tabindex="-1">ユーザー管理</button>
         <button class="tab-btn" type="button" role="tab" data-tab="usage-page" aria-selected="false" id="tab-btn-usage-page" title="利用の傾向・トークンの集計。" aria-controls="tabpanel-usage-page" tabindex="-1">利用統計</button>
         <button class="tab-btn" type="button" role="tab" data-tab="feedback" aria-selected="false" id="tab-btn-feedback" title="利用者が回答に付けた 👍👎・理由・一言。" aria-controls="tabpanel-feedback" tabindex="-1">回答への評価</button>
@@ -558,6 +559,28 @@ if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="
         </div>
       </div>
 
+      <div class="tabpanel" id="tabpanel-logs" data-tabpanel="logs" role="tabpanel" aria-labelledby="tab-btn-logs" tabindex="0" hidden>
+        <div class="card sec">
+          <div class="card-head"><span class="title">保存日数と容量</span></div>
+          <div class="body">
+            <p class="hint">保存後、約30秒ごとの点検でアプリのログファイルに反映します。空欄で保存すると既定に戻ります。データベースの監査ログと利用実績には影響しません。</p>
+            <div id="logs-fields"></div>
+            <p class="hint">合計が上限を超えると、保存期間内でも退避したファイルを古い順に削除します。書き込み中のファイルは残ります。</p>
+            <div class="sec-actions"><button type="button" class="btn-ghost" data-reset-tab="logs">既定に戻す</button>
+              <span class="tres muted" id="tab-reset-res-logs"></span></div>
+          </div>
+        </div>
+        <div class="card sec">
+          <div class="card-head"><span class="title">ログの保存状況</span><button type="button" class="btn-ghost" id="logs-refresh">更新</button></div>
+          <div class="body">
+            <div id="logs-total" role="status"></div>
+            <div id="logs-warnings" class="danger" role="alert"></div>
+            <div class="logs-scroll"><table><thead><tr><th>ログ</th><th>使用量</th><th>最古のファイルの更新日時</th><th>最後の分割</th></tr></thead>
+              <tbody id="logs-rows"></tbody></table></div>
+          </div>
+        </div>
+      </div>
+
       <!-- ===== 埋め込みタブ: ユーザー管理／利用統計／監査ログ／システム状態 ===== -->
       <!-- 各ページを ?embed=1 で埋め込む（当該ページ側が自分のトップバー/ナビを隠す）。初回選択時に data-src → src で遅延ロードする。 -->
       <div class="tabpanel tabpanel-embed" id="tabpanel-users" data-tabpanel="users" role="tabpanel" aria-labelledby="tab-btn-users" tabindex="0" hidden>
@@ -655,6 +678,7 @@ if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="
 <script src="admin-settings-invalid.js"></script>
 <script src="admin-settings-ocr.js"></script>
 <script src="admin-settings.js"></script>
+<script src="admin-settings-logs.js"></script>
 <script src="admin-settings-save.js"></script>
 <script src="admin-settings-reset.js"></script>
 <script src="admin-settings-endpoint.js"></script>

@@ -5,7 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from sherpa import log_setup, retention
+from sherpa import log_maintenance, retention
+from sherpa.log_settings import effective
 
 
 def test_retention_cli_without_database(tmp_path):
@@ -39,27 +40,27 @@ def test_retention_cli_without_database(tmp_path):
     assert subprocess.run([cmd, "retention", "--apply"], env=env, capture_output=True, timeout=15, check=False).returncode == 2
 
 
-def test_log_candidates_match_pruning(tmp_path, monkeypatch):
-    monkeypatch.setattr(log_setup, "_LOG_KEEP", 1)
-    monkeypatch.setattr(log_setup, "_TOTAL_MAX_BYTES", 1)
-    for name in ("api.log", "api-20260101-000001.log", "api-20260101-000002.log",
-                 "usage-20260101-000001.log", "audit-20260101-000001.log"):
-        (tmp_path / name).write_bytes(b"123")
+def test_log_candidates_match_pruning(tmp_path):
+    policy = effective({"log_retention_days": 1})
+    for name in ("api.log", "api-20260101-000001.log", "usage-20260101-000001.log", "audit-20260101-000001.log"):
+        path = tmp_path / name
+        path.write_bytes(b"123")
+        os.utime(path, (1, 1))
     (tmp_path / "api-20260101-000003.log").symlink_to(tmp_path / "api.log")
     (tmp_path / "api-20260101-000004.log").hardlink_to(tmp_path / "usage-20260101-000001.log")
     inv = retention.Inventory()
-    inv.logs(tmp_path)
-    assert inv.groups["ログ"]["削除候補（世代数）"]["bytes"] == 3
-    assert inv.groups["ログ"]["削除候補（容量）"]["bytes"] == 3
-    assert len(list(tmp_path.iterdir())) == 7
-    log_setup._prune_family(tmp_path / "api.log", 1)
+    inv.logs(tmp_path, policy)
+    assert inv.groups["ログ"]["削除候補（期限）"]["bytes"] == 3
+    assert inv.groups["ログ"]["管理外"]["bytes"] == 3
+    assert len(list(tmp_path.iterdir())) == 6
+    log_maintenance._prune(tmp_path, policy, inv.now)
     assert not (tmp_path / "api-20260101-000001.log").exists()
-    log_setup.prune_run_dir_total(tmp_path)
-    assert not (tmp_path / "api-20260101-000002.log").exists()
     assert len(list(tmp_path.iterdir())) == 5
 
 
 def test_log_pruning_rejects_linked_ancestor(tmp_path):
+    import pytest
+
     root = tmp_path / "root"
     run = root / "run"
     run.mkdir(parents=True)
@@ -67,18 +68,6 @@ def test_log_pruning_rejects_linked_ancestor(tmp_path):
     archive.write_bytes(b"keep")
     link = tmp_path / "link"
     link.symlink_to(root)
-    log_setup.prune_run_dir_total(link / "run", limit=0)
-    log_setup._prune_family(link / "run" / "api.log", 0)
+    with pytest.raises(OSError):
+        log_maintenance.maintain(link / "run", {})
     assert archive.read_bytes() == b"keep"
-
-
-def test_protected_logs_do_not_displace_other_archives(tmp_path, monkeypatch):
-    monkeypatch.setattr(log_setup, "_TOTAL_MAX_BYTES", 10)
-    archive = tmp_path / "api-20260101-000001.log"
-    archive.write_bytes(b"log")
-    (tmp_path / "usage-20260101-000001.log").write_bytes(b"x" * 20)
-    inv = retention.Inventory()
-    inv.logs(tmp_path)
-    assert inv.groups["ログ"]["保持範囲内"]["bytes"] == 3
-    log_setup.prune_run_dir_total(tmp_path)
-    assert archive.read_bytes() == b"log"

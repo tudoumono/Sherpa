@@ -410,14 +410,6 @@ healthz_ok() {
   curl -fsS --max-time "${SHERPA_HEALTH_CURL_TIMEOUT:-3}" "$HEALTH_URL" >/dev/null 2>&1
 }
 
-# ---------------------------------------------------------------------------
-# 起動時ログローテーション（LOG-2・2026-09-03）: 起動のたびに run/caddy ログを空へ切り詰める
-# （旧 `: > "$LOG"`）と、前回の障害調査ができない。既存ログが非空ならタイムスタンプ付きへ退避して
-# から空で作り直し、同ファミリー（退避ファイル）の保持数（既定10）超過分だけ
-# 古い順に削除する。命名規約は `<stem>-YYYYmmdd-HHMMSS[-N]<拡張子>`——Python 側
-# （`sherpa/log_setup.py::rotate_and_prune`・サブシステム専用ログの退避）と揃えている。
-# ---------------------------------------------------------------------------
-
 sherpa_log_dir_safe() {
   local path="$1"
   while [ -n "$path" ] && [ "$path" != / ]; do
@@ -438,96 +430,10 @@ sherpa_single_log() {
   fi
 }
 
-# $1=ログファイル、$2=保持数（省略時 10）。呼び出し側が事前に mkdir -p している前提（start.sh は RUN_DIR を作成済み）。
-sherpa_rotate_log() {
-  local log="$1" dir base stem suffix ts archived n
-  dir="$(dirname "$log")"
-  [ ! -L "$log" ] && sherpa_log_dir_safe "$dir" || return 1
-  if [ -e "$log" ]; then sherpa_single_log "$log" || return 1; fi
-  mkdir -p "$dir"
-  if [ -s "$log" ]; then
-    base="$(basename "$log")"
-    case "$base" in
-      *.*) suffix=".${base##*.}"; stem="${base%.*}" ;;
-      *) suffix=""; stem="$base" ;;
-    esac
-    ts="$(date +%Y%m%d-%H%M%S)"
-    archived="$dir/${stem}-${ts}${suffix}"
-    n=2
-    while [ -e "$archived" ] || [ -L "$archived" ]; do
-      archived="$dir/${stem}-${ts}-${n}${suffix}"
-      n=$((n + 1))
-    done
-    mv "$log" "$archived"
+sherpa_log_tail() {
+  if sherpa_log_dir_safe "${1%/*}" && sherpa_single_log "$1"; then
+    tail -n 20 "$1" >&2 || true
   fi
-  : > "$log"
-  sherpa_prune_log_family "$log" "${2:-10}"
-  sherpa_prune_run_dir_total "$dir"
-}
-
-# $1=ログのフォルダ、$2=上限バイト（省略時 2GiB・sherpa/log_setup.py の _TOTAL_MAX_BYTES と揃える）。
-# 監査・利用実績を除くフォルダ直下の *.log の合計が上限を超えていたら、退避済み（<名前>-YYYYmmdd-HHMMSS[-N].log）を古い順に消す。
-# 今書いているログとログ以外のファイルは消さない。
-sherpa_prune_run_dir_total() {
-  local dir="$1" limit="${2:-2147483648}" total=0 f sz line
-  sherpa_log_dir_safe "$dir" || return 0
-  for f in "$dir"/*.log; do
-    case "${f##*/}" in usage-*|usage.*|audit-*|audit.*) continue ;; esac
-    sherpa_single_log "$f" || continue
-    sz="$(wc -c < "$f" | tr -d ' ')"
-    total=$(( total + sz ))
-  done
-  [ "$total" -gt "$limit" ] || return 0
-  while IFS= read -r line; do
-    [ "$total" -gt "$limit" ] || break
-    f="$dir/${line#* }"
-    sherpa_single_log "$f" || continue
-    sz="$(wc -c < "$f" | tr -d ' ')"
-    rm -f -- "$f" && total=$(( total - sz ))
-  done < <(
-    for f in "$dir"/*.log; do
-      sherpa_single_log "$f" || continue
-      if [[ "${f##*/}" =~ ^(api|ingest-worker|answer-worker|mcp|caddy|convert|libreoffice|embed|codex)-([0-9]{8}-[0-9]{6})(-[0-9]+)?[.]log$ ]]; then
-        printf '%s %s\n' "${BASH_REMATCH[2]}" "${f##*/}"
-      fi
-    done | sort
-  )
-}
-
-# $1=ログファイル、$2=保持数（省略時 10）。同ファミリーの退避ファイル（$1 と同じ dir・stem・拡張子で、退避の命名規約に
-# 厳密一致するものだけ＝無関係ファイルを消さないガード）を保持数超過分だけ古い順に削除する。
-sherpa_prune_log_family() {
-  local log="$1" dir base stem suffix keep f files=() count excess i
-  keep="${2:-10}"
-  case "$keep" in ''|*[!0-9]*) keep=10 ;; esac
-  dir="$(dirname "$log")"
-  base="$(basename "$log")"
-  sherpa_log_dir_safe "$dir" || return 0
-  case "$base" in
-    api.log|ingest-worker.log|answer-worker.log|mcp.log|caddy.log|convert.log|libreoffice.log|embed.log|codex.log) ;;
-    *) return 0 ;;
-  esac
-  case "$base" in
-    *.*) suffix=".${base##*.}"; stem="${base%.*}" ;;
-    *) suffix=""; stem="$base" ;;
-  esac
-  # 緩い glob（同 dir・同 stem・同拡張子）で候補を集めてから、退避ファイル名の厳密パターンで
-  # 絞り込む（glob 展開は名前順＝タイムスタンプ順に揃うため、絞り込み後も古い順を保つ）。
-  for f in "$dir"/"$stem"-*"$suffix"; do
-    sherpa_single_log "$f" || continue
-    local tail="${f##*/}"
-    tail="${tail#"$stem"-}"
-    if [[ "${tail%"$suffix"}" =~ ^[0-9]{8}-[0-9]{6}(-[0-9]+)?$ ]]; then files+=("$f"); fi
-  done
-  count="${#files[@]}"
-  excess=$(( count - keep ))
-  [ "$excess" -gt 0 ] || return 0
-  i=0
-  for f in "${files[@]}"; do
-    i=$((i + 1))
-    [ "$i" -le "$excess" ] || break
-    rm -f -- "$f"
-  done
 }
 
 # 取り込みワーカー（Python）が RUN_DIR/ingest_children/<pid> に置く子プロセスの控え（sherpa/ingest/child_registry.py）を読み、

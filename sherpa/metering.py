@@ -92,7 +92,7 @@ def record(kind, provider, model, usage, *, user_id=None, world=None, calls=1,
     `usage` が None なら全トークン列を None にする（報告不能マーカー）。辞書なら欠落サブフィールドは 0 に補正する。
     `provider`/`model`/`user_id`/`world` は `_clamp_str` で長さ上限（既定256字）を掛ける。
     `connect_timeout`/`statement_timeout_ms` は `add_usage_event()` の INSERT へ転送する。
-    DB 記録に成功したら `log_usage_line` で `sherpa.usage` ロガーへ INFO 1行を出す。例外は一切外へ出さない。
+    DB 記録の前に `log_usage_line` で `sherpa.usage` ロガーへ INFO 1行を出す。例外は一切外へ出さない。
     """
     elapsed = acc_elapsed()  # 常に1回消費する（suppress 中でもスコープの取り残しを後続の `record()` へ持ち越さない）
     if getattr(_local, "suppress", False):  # suppress() 中は読み取り専用経路からの記録禁止
@@ -106,6 +106,7 @@ def record(kind, provider, model, usage, *, user_id=None, world=None, calls=1,
         prov_c, model_c, world_c = _clamp_str(provider), _clamp_str(model), _clamp_str(world)
         elapsed_ms_val = (round(elapsed_ms) if elapsed_ms is not None
                          else (round(elapsed * 1000) if elapsed is not None else None))
+        log_usage_line(kind, prov_c, model_c, tokens, calls, world_c, elapsed)
         _ue.add_usage_event(kind=kind, provider=prov_c, model=model_c,
                             input_tokens=tokens["input_tokens"],
                             cached_input_tokens=tokens["cached_input_tokens"],
@@ -115,7 +116,6 @@ def record(kind, provider, model, usage, *, user_id=None, world=None, calls=1,
                             calls=calls, user_id=_clamp_str(user_id), world=world_c,
                             elapsed_ms=elapsed_ms_val, conversation_id=conversation_id, meta=meta,
                             connect_timeout=connect_timeout, statement_timeout_ms=statement_timeout_ms)
-        log_usage_line(kind, prov_c, model_c, tokens, calls, world_c, elapsed)
     except Exception as e:
         # 生の例外・traceback は出さず、`_log_masked_exception`（マスク済みの型＋メッセージ）経由で WARNING に残す
         from .ingest.graph_extract import _log_masked_exception

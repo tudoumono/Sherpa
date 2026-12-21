@@ -5,11 +5,16 @@ API が頼み（`connectivity_request.json`）を書き、ワーカーが心拍�
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import logging
+import os
+import stat
+import tempfile
 import threading
 import time
 import uuid
+from contextlib import ExitStack
 from pathlib import Path
 
 from . import worker_state
@@ -45,7 +50,41 @@ def _read(path: Path) -> dict | None:
     return d if isinstance(d, dict) else None
 
 
-def write_request(include_paid: bool, *, ids: list[str] | None = None) -> str | None:
+def _hold_request(request: Path, rid: str, stack: ExitStack) -> None:
+    """Web が返事を待っている間だけ、依頼 ID を書いたファイルをロックする。"""
+    request.parent.mkdir(parents=True, exist_ok=True)
+    owner = request.with_suffix(".lock")
+    temp = stack.enter_context(tempfile.NamedTemporaryFile(dir=request.parent, delete=False))
+    try:
+        temp.write(rid.encode("ascii"))
+        temp.flush()
+        fcntl.flock(temp, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        os.replace(temp.name, owner)
+    except OSError:
+        Path(temp.name).unlink(missing_ok=True)
+        raise
+
+
+def _waiting(rid: str) -> bool:
+    paths = _paths()
+    if paths is None:
+        return False
+    owner = paths[0].with_name("connectivity_selected.lock")
+    try:
+        fd = os.open(owner, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(fd).st_mode) or stream.read(33) != rid.encode("ascii"):
+                return False
+            try:
+                fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+    except (OSError, UnicodeError):
+        return False
+    return False
+
+
+def write_request(include_paid: bool, *, ids: list[str] | None = None, waiter: ExitStack | None = None) -> str | None:
     """頼みを書いて識別子を返す。置き場が無い・書けないときは None。"""
     from .. import json_io
     paths = _paths()
@@ -54,8 +93,10 @@ def write_request(include_paid: bool, *, ids: list[str] | None = None) -> str | 
     rid = uuid.uuid4().hex
     try:
         request = paths[0] if ids is None else paths[0].with_name("connectivity_selected.json")
+        if ids is not None and waiter is not None:
+            _hold_request(request, rid, waiter)
         json_io.write_text_atomic(request, json.dumps(
-            {"id": rid, "include_paid": bool(include_paid), "at": _now(), "ids": ids}))
+            {"id": rid, "include_paid": bool(include_paid), "at": _now(), "ids": ids, "waiting": waiter is not None}))
     except OSError:
         return None
     return rid
@@ -72,7 +113,7 @@ def read_result(rid: str) -> list[dict] | None:
 
 def request_and_wait(include_paid: bool, *, ids: list[str] | None = None, wait_s: float | None = None, sleep=time.sleep) -> list[dict]:
     """取り込みワーカーへ確認を頼み、結果を待って返す。ワーカーが動いていなければすぐ、返事が無ければ時間切れで「確かめきれなかった」。"""
-    from .. import connectivity
+    from .. import connectivity, ops_stop
     from . import worker_status
 
     def _incomplete(reason: str) -> list[dict]:
@@ -84,18 +125,24 @@ def request_and_wait(include_paid: bool, *, ids: list[str] | None = None, wait_s
         return _incomplete("取り込みの係の状態を読めない")
     if not alive:
         return _incomplete("取り込みの係が動いていない")
-    rid = write_request(include_paid, ids=ids) if ids is not None else write_request(include_paid)
-    if rid is None:
-        return _incomplete("取り込みの係と連絡する場所に書けない")
-    limit = wait_limit_s() if wait_s is None else wait_s
-    deadline = time.monotonic() + limit
-    while True:
-        rows = read_result(rid)
-        if rows is not None:
-            return rows
-        if time.monotonic() >= deadline:
-            return _incomplete("取り込みの係から返事が無い")
-        sleep(POLL_S)
+    with ExitStack() as stack:
+        if ids is not None and ops_stop.stopping():
+            return _incomplete("停止中")
+        rid = write_request(include_paid, ids=ids, waiter=stack) if ids is not None else write_request(include_paid)
+        if rid is None:
+            return _incomplete("取り込みの係と連絡する場所に書けない")
+        limit = wait_limit_s() if wait_s is None else wait_s
+        deadline = time.monotonic() + limit
+        while True:
+            rows = read_result(rid)
+            if rows is not None:
+                return rows
+            if ids is not None and ops_stop.stopping():
+                return _incomplete("停止中")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return _incomplete("取り込みの係から返事が無い")
+            sleep(min(POLL_S, remaining))
 
 
 STOP_WAIT_S = 35.0           # ワーカーが終わるとき、流している確認を待つ上限
@@ -139,7 +186,12 @@ class Relay:
         rid, at = req.get("id"), req.get("at")
         if not isinstance(rid, str) or not isinstance(at, (int, float)) or _now() - at > REQUEST_TTL_S:
             return
-        self._thread = threading.Thread(target=self._run, args=(rid, bool(req.get("include_paid")), req.get("ids")),
+        ids = req.get("ids")
+        if request == selected and not isinstance(ids, list):
+            return
+        paid = bool(req.get("include_paid"))
+        guarded = ids is not None and (paid or req.get("waiting") is not False)
+        self._thread = threading.Thread(target=self._run, args=(rid, paid, ids, guarded),
                                         daemon=True, name="sherpa-ingest-connectivity")
         self._thread.start()
 
@@ -148,11 +200,13 @@ class Relay:
         if self._thread is not None and self._thread.is_alive():
             self._thread.join(timeout)
 
-    def _run(self, rid: str, include_paid: bool, ids: list[str] | None = None) -> None:
+    def _run(self, rid: str, include_paid: bool, ids: list[str] | None = None, guarded: bool = False) -> None:
         from .. import connectivity, json_io, proxy_bypass
         try:
             proxy_bypass.apply()
             kwargs = {"ids": ids} if ids is not None else {}
+            if guarded and not _waiting(rid):
+                return
             rows = connectivity.run_checks(include_paid, path="ingest", **kwargs)
         except Exception:
             _log.warning("つながりの確認（取り込みの係）に失敗しました", exc_info=True)

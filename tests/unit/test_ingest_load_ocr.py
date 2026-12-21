@@ -599,3 +599,18 @@ def test_ocr_terms_are_counted_in_the_plain_text_tree(tmp_path):
     (tmp_path / "a" / "y.pdf.ocr.md").write_text("# 原本: a/y.pdf QZOCRMARK\n## 画像 p\n別の文字\n", encoding="utf-8")
     assert P.ocr_text_distinct(tmp_path, "QZOCRMARK") == 1
     assert P.ocr_text_distinct(tmp_path / "none", "QZOCRMARK") == 0
+
+
+def test_substages_cross_compressed_log_boundary(tmp_path, monkeypatch):
+    import gzip
+    from datetime import datetime
+    monkeypatch.setitem(sys.modules, "ingest_load_probe", P)
+    folder = tmp_path / "run"
+    folder.mkdir()
+    started = _log("00,000", "ソースを解析しています を始めます run_id=42")
+    ended = _log("02,000", "ソースを解析しています が終わりました run_id=42")
+    (folder / "convert-20261212-100001.log.gz").write_bytes(gzip.compress(started.encode()))
+    (folder / "convert.log").write_text(ended)
+    scenario = types.SimpleNamespace(wall_t0=datetime(2026, 12, 12, 10).timestamp(), t0=0)
+    result = C._substages({"workdir": tmp_path}, scenario, {"end": 3}, {})
+    assert result["wanted"]["graph_defs"] == 2.0

@@ -10,12 +10,14 @@ import re
 import shlex
 import statistics
 import sys
+from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.bench.codex_logs import log_head
 from scripts.reports import conversation_trace as ct  # noqa: E402
 from scripts.reports import trace_commands
 from scripts.reports import turn_timeline as tt  # noqa: E402
@@ -346,18 +348,20 @@ def code_stats(calls) -> dict:
 # 道具の呼び出しの記録（codex.log）・窓口
 # ---------------------------------------------------------------------------
 
-def parse_tool_log(text: str, conversation_id: int) -> dict:
+def parse_tool_log(text: str | Iterable[str], conversation_id: int) -> dict:
     """codex.log の `tool_call conv=<番号> …` の行（1 呼び出し 1 行）から、道具ごとの回数・時間・同じ引数の繰り返し・失敗の種類を数える。
     検索語・範囲・資料（`query=` 以降）は読まない。"""
     by_tool: dict = {}
     rows = 0
     mark = f"tool_call conv={conversation_id} "
-    for line in text.splitlines():
-        at = line.find(mark)
+    for line in text.splitlines() if isinstance(text, str) else text:
+        if mark not in line:
+            continue
+        head = log_head(line)
+        at = head.find(mark)
         if at < 0:
             continue
-        head = re.split(r" (?:query|range|doc|docs_omitted)=", line[at:], maxsplit=1)[0]
-        kv = dict(_LOG_KV.findall(head))
+        kv = dict(_LOG_KV.findall(head[at:]))
         rows += 1
         t = by_tool.setdefault(kv.get("tool", "?"), {"calls": 0, "ms_sum": 0, "ms_max": 0, "repeats": 0,
                                                      "errors": {}, "roles": {}})

@@ -5,6 +5,7 @@ import os
 import shutil
 import threading
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -175,15 +176,30 @@ class Measuring(Exception):
     pass
 
 
-def _size(path: Path) -> int | None:
+def disk_targets() -> dict[str, Path]:
+    return {"解析結果": worlds.derived_dir("sample").parent,
+            "OCR 観測記録": worlds.observation_base_dir(), "ログ・稼働記録": log_setup.run_dir()}
+
+
+def ensure_disk_idle() -> None:
+    if any(w["state"] == "running" for w in worker_status.live_workers()):
+        raise Measuring("取り込みが終わってから計測してください")
+
+
+def measure_disk_target(path: Path, cancelled: Callable[[], bool]) -> int | None:
+    """1区分の合計を返す。中止・読取失敗時は途中の容量を返さない。"""
     try:
-        if not path.is_dir() or path.is_symlink():
+        if path.is_symlink() or not path.is_dir():
             return None
         size = 0
         stack = [path]
         while stack:
+            if cancelled():
+                return None
             with os.scandir(stack.pop()) as items:
                 for item in items:
+                    if cancelled():
+                        return None
                     if item.is_dir(follow_symlinks=False):
                         stack.append(item.path)
                     elif item.is_file(follow_symlinks=False):
@@ -197,11 +213,9 @@ def disk_usage():
     if not _disk_lock.acquire(blocking=False):
         raise Measuring("別の計測が進行中です")
     try:
-        if any(w["state"] == "running" for w in worker_status.live_workers()):
-            raise Measuring("取り込みが終わってから計測してください")
-        roots = {"解析結果": worlds.derived_dir("sample").parent,
-                 "OCR 観測記録": worlds.observation_base_dir(), "ログ・稼働記録": log_setup.run_dir()}
-        items = [{"label": label, "bytes": _size(root)} for label, root in roots.items()]
+        ensure_disk_idle()
+        items = [{"label": label, "bytes": measure_disk_target(root, lambda: False)}
+                 for label, root in disk_targets().items()]
         return {"items": items, "at": datetime.now(UTC).isoformat()}
     finally:
         _disk_lock.release()

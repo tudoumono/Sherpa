@@ -135,6 +135,14 @@ class WebhookAllowlistInfo(BaseModel):
     effective: list[str]
 
 
+class LogSettingInfo(BaseModel):
+    configured: int | None
+    effective: int
+    default: int
+    min: int
+    max: int
+
+
 class CodexSessionRetentionInfo(BaseModel):
     """`configured`=管理者が保存した生値（未設定なら null）、`effective`=実効値、`default`=未設定時の既定日数（`0` は明示設定時のみ「無制限」）。"""
     configured: int | None
@@ -229,6 +237,7 @@ class AdminSettingsView(BaseModel):
     vlm: VlmInfo
     ollama_allowlist: OllamaAllowlistInfo
     webhook_allowlist: WebhookAllowlistInfo
+    logs: dict[str, LogSettingInfo]
     codex_session_retention_days: CodexSessionRetentionInfo
     depth_profile: DepthProfileAdminInfo
     chat_max_turns: ChatMaxTurnsAdminInfo

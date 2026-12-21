@@ -165,13 +165,13 @@ def _embed_failure_reason(failure, dim, timeout_s=None) -> str:
     return "つながらない"
 
 
-def resolve_embed(sys_s: dict):
+def resolve_embed(sys_s: dict, *, probe: bool = True):
     """埋め込みの解決結果（`ai_targets.Target`）。使わない構成は「流さない」、設定が成立しないときは失敗にする。"""
     from . import ai_targets, embeddings
     if os.environ.get("SHERPA_DISABLE_EMBED"):
         raise _Skip("埋め込みを使わない設定になっている")
     try:
-        target = ai_targets.embed_target(sys_s, probe=True)
+        target = ai_targets.embed_target(sys_s, probe=probe)
     except Exception:
         raise _Ng("埋め込みの設定を解決できない")
     if target is None:

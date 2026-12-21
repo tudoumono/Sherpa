@@ -12,7 +12,6 @@ import threading
 from pathlib import Path
 
 import pytest
-
 from _fake_bin import write_fake
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -86,7 +85,7 @@ def _app(tmp_path: Path) -> tuple[Path, dict]:
     run = tmp_path / "run"
     run.mkdir()
     env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "SHERPA_ENV_FILE": str(root / ".env"),
-           "RUN_DIR": str(run), "APP_PID_FILE": str(run / "app.pid"),
+           "PYTHONPATH": str(ROOT), "RUN_DIR": str(run), "APP_PID_FILE": str(run / "app.pid"),
            "APP_PROC_NEEDLE": "sleep", "WORKER_PID_FILE": str(run / "worker.pid"), "WORKER_PROC_NEEDLE": "sleep",
            "ANSWER_PID_FILE": str(run / "answer.pid"), "ANSWER_PROC_NEEDLE": "sleep"}
     return root, env
@@ -100,13 +99,13 @@ def test_start_uses_a_window_running_outside_and_stops_on_something_else(tmp_pat
         for name in ("app.pid", "worker.pid", "answer.pid"):
             (tmp_path / "run" / name).write_text(str(alive.pid), encoding="utf-8")
         env["SHERPA_MCP_HTTP_PORT"] = str(listener(window=True))
-        r = subprocess.run(["bash", "scripts/start.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["bash", "scripts/start.sh"], check=False, cwd=root, env=env, capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, r.stdout + r.stderr
         assert "管理の外で動いているもの" in r.stdout and "既に起動しています" in r.stdout
         assert not (tmp_path / "run" / "mcp.pid").exists()
 
         env["SHERPA_MCP_HTTP_PORT"] = str(listener(window=False))
-        r = subprocess.run(["bash", "scripts/start.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["bash", "scripts/start.sh"], check=False, cwd=root, env=env, capture_output=True, text=True, timeout=60)
         assert r.returncode == 1, r.stdout + r.stderr
         assert "道具のサーバーでない別のものが使っています" in r.stderr
         assert not (tmp_path / "run" / "mcp.pid").exists()
@@ -125,7 +124,7 @@ def test_start_starts_only_the_missing_answer_worker_while_the_app_runs(tmp_path
         for name in ("app.pid", "worker.pid"):
             (tmp_path / "run" / name).write_text(str(alive.pid), encoding="utf-8")
         env["SHERPA_MCP_HTTP_PORT"] = str(listener(window=True))
-        r = subprocess.run(["bash", "scripts/start.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["bash", "scripts/start.sh"], check=False, cwd=root, env=env, capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, r.stdout + r.stderr
         assert "回答のワーカーを起動しました（アプリは起動済みのまま）" in r.stdout
         started = int((tmp_path / "run" / "answer.pid").read_text(encoding="utf-8"))

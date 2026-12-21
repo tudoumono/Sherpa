@@ -65,7 +65,8 @@ from sherpa.ingest import graph_extract, world_neo4j  # noqa: E402
 from sherpa.store import db as db_mod  # noqa: E402
 from sherpa.store.settings import _URL_SETTINGS_KEYS  # noqa: E402
 
-from scripts.reports import log_report; from scripts.doctor_parts import runner  # noqa: E402
+from scripts.reports import log_files, log_report  # noqa: E402
+from scripts.doctor_parts import runner  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 伏せ字・ハッシュの共通部品
@@ -451,7 +452,13 @@ def _mask_path_fields(text: str) -> str:
         # `file=%s: %s`・`path=%s: %s` の例外欄も含めて行末まで伏せる（例外文に対象パスが再掲されるため分離しない＝
         # 失敗理由の可読性より漏えい防止を優先する受容記録）。
         return m.group(1) + f"<path:{_hash_id(value.strip())}>"
-    return (_PATH_FIELD_RE if _NOTE_FORMAT_RE.match(text) else _PATH_FIELD_EOL_RE).sub(_field, text)
+    if not _NOTE_FORMAT_RE.match(text):
+        return _PATH_FIELD_EOL_RE.sub(_field, text)
+    # 資料名の一部を識別子と誤認しても元の値は出さない。
+    run = re.search(r" run_id=([0-9]{1,20})$", text)
+    if run:
+        return _PATH_FIELD_RE.sub(_field, text[:run.start()]) + " run_id=" + _hash_id(run[1])
+    return _PATH_FIELD_RE.sub(_field, text)
 
 
 def _mask_paren_paths(text: str) -> str:
@@ -601,11 +608,11 @@ def _mask_secret_patterns(text: str) -> str:
 # 行末が名前の札（＋マスクが残す末尾の句読点）で終わる＝次のヘッダ無し行は名前の続きでありうる。
 _NAME_END_RE = re.compile(
     r"<path:[0-9a-f]{12}>[" + re.escape(_PATH_TRAIL_PUNCT) + r"]*"
-    r"(?:\s*（" + _SPAN_NOTE_ITEM + r"(?:・" + _SPAN_NOTE_ITEM + r")*）)*\s*$")   # 末尾の計測注記が付いていても名前の終わり
+    r"(?:\s*（" + _SPAN_NOTE_ITEM + r"(?:・" + _SPAN_NOTE_ITEM + r")*）)*(?: run_id=[0-9a-f]{12})?\s*$")
 
 
 class _LogLineMasker:
-    """ログ本文を 1 行ずつマスクする状態付きの呼び出し（1 ファイル＝1 インスタンス）。
+    """ログ本文を 1 行ずつマスクする状態付きの呼び出し（1 種類＝1 インスタンス）。
     名前に改行が含まれると、欄の値の後半がヘッダ無しの継続行として次行に現れる。直前行が名前の札で
     終わっていて、継続行が traceback（`Traceback…`/`  File "…"`）でなければ、継続行全体を同じ名前の
     続きとみなして 1 つの札にする。traceback は通常のマスクだけ掛けて残す（性能解析の根拠）。
@@ -1145,79 +1152,23 @@ def build_versions_snapshot() -> dict:
 # logs/ + log_report.txt
 # ---------------------------------------------------------------------------
 
-_ROTATED_TS_RE = re.compile(r"-(\d{8})-(\d{6})(?:-\d+)?\.log$")
-
-
-def _log_file_within_days(path: Path, days: int, now: datetime) -> bool:
-    m = _ROTATED_TS_RE.search(path.name)
-    if not m:
-        return True   # 現行ファイルは常に含める
-    try:
-        ts = datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
-    except ValueError:
-        return True
-    return (now - ts).days <= days
-
-
 def build_logs_bundle(log_dir: Path, days: int, max_mb: float) -> list:
-    """`(arcpath, masked_bytes)` の list。世代 × ログ種別を新しい順に走査し、`max_mb` を
-    超えた時点で以降（＝より古いもの）を打ち切る（新しい順に残す契約）。"""
-    names = log_report._default_names(log_dir)
-    now = datetime.now()
-    paths = []
-    for name in names:
-        for p in log_report.list_generations(log_dir, name, include_rotated=True):
-            if _log_file_within_days(p, days, now):
-                paths.append(p)
-
-    def _mtime(p: Path) -> float:
-        try:
-            return p.stat().st_mtime
-        except OSError:
-            return 0.0
-    paths.sort(key=_mtime, reverse=True)
-
-    out = []
-    total = 0
-    cap = int(max_mb * 1024 * 1024)
-    skipped = []
-    for p in paths:
-        try:
-            raw_lines = p.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
-        except OSError as e:
-            out.append((f"logs/{p.name}.error.json", _json_bytes({"error": type(e).__name__})))
-            continue
-        redactor = redact_keys.KeyBlockRedactor(_LogLineMasker())   # 1ファイル=1使い捨てインスタンス（継続行の状態も持つ）
-        data = "".join(redactor(line) for line in raw_lines).encode("utf-8")
-        if total + len(data) > cap:
-            skipped.append(p.name)            # 上限超え＝この世代は載せない（より小さい過去世代は続けて見る）
-            continue
-        out.append((f"logs/{p.name}", data))
-        total += len(data)
-    if skipped:
-        # 「ログが無い」と「サイズ上限で打ち切った」を区別できるように記録する（ファイル名は固定の世代名のみ）
-        out.append(("logs/truncated.json", _json_bytes({"skipped_files": skipped, "max_log_mb": max_mb})))
-    return out
+    return log_files.collect_logs(log_dir, days, max_mb, lambda inside: redact_keys.KeyBlockRedactor(log_files.protect_prefix(_LogLineMasker(), _LOG_HEADER_RE), inside))
 
 
 def build_log_report_text(masked_logs: list) -> str:
-    """集計レポートは**マスク済みのログ本文**から作る（生ログから作ると資料名の一部が集計文言に残る）。"""
-    truncated = [data for arcpath, data in masked_logs if arcpath == "logs/truncated.json"]
-    if not any(arcpath.endswith(".log") for arcpath, _d in masked_logs):
-        if truncated:
-            n = len(json.loads(truncated[0].decode("utf-8")).get("skipped_files") or [])
-            return f"ログはサイズ上限（--max-log-mb）で打ち切られました（{n} 本）。\n"
-        return "ログがありません。\n"
+    """集計レポートは伏せ字処理後のログ本文だけから作る。"""
+    notices = log_files.collection_notices(masked_logs)
     with tempfile.TemporaryDirectory() as td:
-        tdir = Path(td)
+        tdir = Path(td).resolve()
         for arcpath, data in masked_logs:
             name = Path(arcpath).name
             if name.endswith(".log"):
                 (tdir / name).write_bytes(data)
-        names = log_report._default_names(tdir)
+        names = log_files.default_names(tdir)
         if not names:
-            return "ログがありません。\n"
-        return _mask_text(log_report.render_report(tdir, names, True)) + "\n"
+            return notices or "ログがありません。\n"
+        return notices + _mask_text(log_report.render_report(tdir, names, True)) + "\n"
 
 
 # ---------------------------------------------------------------------------

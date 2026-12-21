@@ -185,7 +185,7 @@ function resetExtKeysTab() {
 
 const _TAB_RESET_HANDLERS = {
   provider: resetProviderTab, research: resetResearchTab, chat: resetChatTab, models: resetModelsTab,
-  ingest: resetIngestTab, extkeys: resetExtKeysTab,
+  ingest: resetIngestTab, extkeys: resetExtKeysTab, logs: logSettings.reset,
 };
 document.querySelectorAll('[data-reset-tab]').forEach((b) => {
   const handler = _TAB_RESET_HANDLERS[b.dataset.resetTab];

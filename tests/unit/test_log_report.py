@@ -1,6 +1,7 @@
 """`scripts/reports/log_report.py`（`scripts/logs.sh -r` の実体）の単体テスト。"""
 from __future__ import annotations
 
+import gzip
 from datetime import datetime, timedelta
 
 import scripts.reports.log_report as lr
@@ -96,6 +97,16 @@ def test_list_generations_and_has_rotated(tmp_path):
     assert [p.name for p in lr.list_generations(tmp_path, "convert", include_rotated=False)] == ["convert.log"]
 
 
+def test_report_compressed_only_and_same_second_order(tmp_path):
+    for num in (10, 2):
+        path = tmp_path / f"usage-20260101-000000-{num}.log.gz"
+        path.write_bytes(gzip.compress((_l("10:00:00,000", "kind=embed in=12 calls=1") + "\n").encode()))
+    assert [p.name for p in lr.list_generations(tmp_path, "usage", True)] == [
+        "usage-20260101-000000-2.log.gz", "usage-20260101-000000-10.log.gz"]
+    assert "kind=embed" not in lr.render_report(tmp_path, ["usage"], False)
+    assert "kind=embed: in=24" in lr.render_report(tmp_path, ["usage"], True)
+
+
 # ---- scripts/logs.sh と make logs の語・短縮 ----
 
 @pytest.mark.slow
@@ -113,6 +124,11 @@ def test_logs_words_aliases_help_and_unknown_names(tmp_path):
         return subprocess.run(["bash", str(root / "scripts" / "logs.sh"), *args], cwd=root,
                               env={**env, **extra}, capture_output=True, text=True, timeout=120)
 
+    line = _l("10:00:00,000", "kind=embed in=15 calls=1") + "\n"
+    (tmp_path / "usage-20260101-000000-2.log.gz").write_bytes(gzip.compress(line.encode()))
+    (tmp_path / "convert-20260101-000000-2.log").write_text("archived\n")
+    assert "kind=embed: in=15" in logs("-r", "-A", "usage").stdout
+    assert "archived" not in logs("-l", "-x", "api").stdout
     # 短縮（c=convert・e=embed・app=api）と複数名・n=行数が解決される（-l は追わずに一覧）
     r = logs("-l", "c", "e", "n=3")
     assert r.returncode == 0, r.stderr
@@ -138,3 +154,25 @@ def test_logs_words_aliases_help_and_unknown_names(tmp_path):
         m = subprocess.run(["make", "-n", *goals], cwd=root, capture_output=True, text=True, timeout=60)
         assert m.returncode != 0 and "指定できない語" in m.stderr, m.stderr
         assert "nuke.sh" not in m.stdout and "start.sh" not in m.stdout and "stop.sh" not in m.stdout
+
+
+def test_replicated_errors_are_counted_once_even_when_originals_expire(tmp_path):
+    row = "2026-09-04 10:00:01,000 ERROR sherpa.example: failure\n"
+    (tmp_path / "api.log").write_text(row)
+    (tmp_path / "errors.log").write_text(row * 2)
+    (tmp_path / "convert.log").write_text(row)
+    for order in [["api", "errors", "convert"], ["errors", "convert", "api"]]:
+        report = lr.render_report(tmp_path, order, True)
+        assert "2件" in report and "3件" not in report
+
+
+def test_convert_follows_each_run_across_rotations_and_ignores_metadata():
+    start = "MD化を開始します: "
+    old = [_l("09:00:00,000", start + "one file.docx（RSS 3.2G） run_id=1"),
+           _l("09:00:01,000", start + "two.xls run_id=2 request_id=req-1")]
+    new = [_l("09:00:05,000", start + "three.docx run_id=1"),
+           _l("09:00:09,000", start + "four.xls run_id=2"),
+           _l("10:00:10,000", start + "next.xls（RSS 1.0G） run_id=3")]
+    result = lr.analyze_convert([old, new])
+    assert result["entries"] == [{"file": "one file.docx", "seconds": 5}, {"file": "two.xls", "seconds": 8}]
+    assert result["unfinished"] == "next.xls"

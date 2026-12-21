@@ -56,11 +56,13 @@ def _run_turn(row: dict):
         proxy_bypass.apply()
         from contextlib import nullcontext
 
+        from . import log_setup
         from .publication.answers import execution
         request = row["request"]
         personal_only = (request.get("candidate") is None and request.get("personal")
                          and request.get("scope_all") is False and request.get("scope_paths") == [])
-        with nullcontext() if personal_only else execution(request["world"], request.get("candidate"), row["user_id"]):
+        access = nullcontext() if personal_only else execution(request["world"], request.get("candidate"), row["user_id"])
+        with log_setup.operation("回答処理", turn_id=row.get("turn_id"), conv=row["conversation_ref"]), access:
             chat_run.run_fn_factory_from_request(request)(row["conversation_ref"])(stop_event, emit)
     return run
 
@@ -139,7 +141,7 @@ def run(stop: threading.Event, *, worker_id: str | None = None) -> bool:
     liveness = _start(worker_id, version, stop)
     if liveness is None:
         return False
-    _log.info("回答のワーカーを開始しました: worker=%s 版=%s", worker_id, version)
+    logging.getLogger("sherpa.operations").info("回答のワーカーを開始しました: worker=%s 版=%s", worker_id, version)
     beat_stop = threading.Event()
     lost = threading.Event()
 

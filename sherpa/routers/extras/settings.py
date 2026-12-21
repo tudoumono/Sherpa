@@ -7,7 +7,7 @@ import json
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool, StrictFloat, StrictInt
 
-from sherpa import mcp_view_record, store, workspace_limits
+from sherpa import log_settings, mcp_view_record, store, workspace_limits
 from sherpa.routers import embed_tuning, provider_defaults
 from sherpa.store.key_policy import ImpactChanged, Permission
 from sherpa.publication import references
@@ -20,6 +20,11 @@ class _ModelCatalogCellReq(BaseModel):
     """`SystemSettingsReq.model_catalog[provider][usage]` の 1 セル（allowed/default）。"""
     allowed: list[str] = []
     default: str = ""
+
+
+def _log_field(key: str):
+    low, high = log_settings.LIMITS[key]
+    return Field(default=None, ge=low, le=high)
 
 
 class SystemSettingsReq(BaseModel):
@@ -37,6 +42,11 @@ class SystemSettingsReq(BaseModel):
     # 会話ごとの Codex resume セッション（workspace/.codex-sessions/{cid}）の保持日数。未設定(None)は `CODEX_SESSION_RETENTION_DAYS_DEFAULT`（30日）、明示的な 0 は「無制限」。null は未設定へ戻す。
     # `StrictInt` で bool/文字列からの暗黙変換を拒否する（`codex_web_search` に `StrictBool` を使うのと同じ理由）。
     codex_session_retention_days: StrictInt | None = None
+    log_retention_days: StrictInt | None = _log_field("log_retention_days")
+    log_error_retention_days: StrictInt | None = _log_field("log_error_retention_days")
+    log_usage_retention_days: StrictInt | None = _log_field("log_usage_retention_days")
+    log_max_mb: StrictInt | None = _log_field("log_max_mb")
+    log_total_mb: StrictInt | None = _log_field("log_total_mb")
     # クラウド AI プロバイダの中央設定。`cloud_provider` は openai だけ選べる（既定 openai・gemini/bedrock は 422）。`openai_api_key` は中央で保管する資格情報（`sherpa.keys.resolve_api_key` が唯一の真実源）で、個人設定（`user_settings`）とは別物。`ollama_url` は中央の既定値（個人設定の ollama_url が優先）。
     cloud_provider: str | None = None
     personal_api_keys_allowed: StrictBool | None = None
@@ -137,6 +147,7 @@ def _validated_ingest_and_access_updates(provided: dict) -> dict:
     if "user_api_keys_daily_quota_default" in provided:
         # StrictInt・範囲（1〜1,000,000）は pydantic Field が型検証済み。
         updates["user_api_keys_daily_quota_default"] = provided["user_api_keys_daily_quota_default"]
+    updates.update({key: provided[key] for key in log_settings.DEFAULTS if key in provided})
     updates.update(provider_defaults.validated(provided))
     return updates
 
@@ -242,12 +253,33 @@ def _save_settings_updates(u: dict, updates: dict, expected=None, impact_token=N
     except ImpactChanged:
         raise HTTPException(409, "対象が変わりました。影響を再確認してください。")
     except SettingsChangedError:
+        if log_settings.DEFAULTS.keys() & updates.keys():
+            raise HTTPException(409, "全体設定が更新されています。再読み込みして保存内容を確認してください。")
         raise HTTPException(409, "通知の許可先が更新されています。再読み込みしてください。")
     except store.OpenAIEndpointSettingsConflict as e:
         _reject_settings_conflict(u, updates, e)
     except Exception:
         base._log.critical("system_settings.updated failed (fail-closed) – keys=%s", list(updates))
         raise HTTPException(500, "全体設定の保存中にエラーが発生しました")
+
+
+def _log_settings_before(request: Request, updates: dict) -> dict:
+    """変更前のログ設定全体と照合して、容量の組み合わせを検証する。"""
+    previous = request.headers.get("x-slouch-logs-before")
+    if previous is None:
+        before = log_settings.configured(store.get_system_settings())
+    else:
+        try:
+            before = json.loads(previous)
+        except ValueError:
+            raise HTTPException(422, "変更前のログ設定を確認してください。")
+        if (not isinstance(before, dict) or before != log_settings.configured(before)
+                or any(v is not None and type(v) is not int for v in before.values())):
+            raise HTTPException(422, "変更前のログ設定を確認してください。")
+    after = {key: updates.get(key, before[key]) or default for key, default in log_settings.DEFAULTS.items()}
+    if after["log_max_mb"] > after["log_total_mb"]:
+        raise HTTPException(422, "ログの分割サイズは合計の容量上限以下にしてください。")
+    return before
 
 
 @base.extras_router.put("/admin/settings", tags=["管理者:全体設定"])
@@ -289,6 +321,8 @@ def admin_settings_put(req: SystemSettingsReq, request: Request):
                 if hosts is not None and (not isinstance(hosts, list) or not all(isinstance(h, str) for h in hosts)):
                     raise HTTPException(422, "変更前の許可先を確認してください。")
                 expected = {"webhook_allowlist": hosts}
+        if log_settings.DEFAULTS.keys() & updates.keys():
+            expected = {**(expected or {}), **_log_settings_before(request, updates)}
         with references.protect(updates):
             _save_settings_updates(u, updates, expected, req.impact_token)
     return settings_view._admin_settings_view()

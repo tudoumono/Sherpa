@@ -24,6 +24,12 @@ from mock_validation import (
 
 
 def admin_settings(state, route, request, method, path, query):
+    if method == "GET" and path == "/admin/log-status":
+        if state.current_user.get("role") != "admin":
+            return _json(route, {"detail": "管理者権限が必要です"}, status=403)
+        return _json(route, {"files": [{"name": "api.log", "bytes": 1048576, "oldest": None, "last_rotation": None}],
+                             "total_bytes": 1048576, "last_error": None, "last_error_at": None,
+                             "early_deletion_at": None, "over_limit": False})
     if method == "GET" and path == "/admin/settings":
         if state.current_user.get("role") != "admin":
             return _json(route, {"detail": "管理者権限が必要です"}, status=403)
@@ -272,6 +278,10 @@ def _apply_models(view, body):
         mode = view["codex_mode"]
         mode["configured"] = _val
         mode["effective"] = _val if _val is not None else mode["default"]
+    for key, info in view.get("logs", {}).items():
+        if key in body:
+            info["configured"] = body[key]
+            info["effective"] = body[key] if body[key] is not None else info["default"]
     if "codex_session_retention_days" in body:
         value = body["codex_session_retention_days"]
         retention = view["codex_session_retention_days"]

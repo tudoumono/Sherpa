@@ -15,10 +15,8 @@
     calls=.. elapsed=..s world=..` 形式の行を kind 別に集計する。
   - 全対象ログ横断のエラー/警告要約（メッセージ先頭60字で正規化してグループ化）。
 
-世代（ローテーション）: 既定は現行 `*.log` のみ。`--all` を指定すると `log_setup.rotate_and_prune`
-が退避した過去世代（`<stem>-YYYYmmdd-HHMMSS[-N].log`）も古い→新しい順に連結して集計する——ただし
-世代の境界は「再起動」とみなし、境界をまたぐ所要秒は数えない（世代ごとに独立して計算し、各世代の
-最後の未閉区間は次の世代へ持ち越さない）。
+既定は現行ログだけを読み、--all で退避済みのログ（圧縮済みを含む）を古い順に集計する。
+取り込みの識別子がある場合は同じ取り込みの中で所要秒を推定する。
 
 このファイルの集計ロジック（`analyze_convert`/`analyze_embed`/`parse_usage_line`/`summarize_errors`
 等）は純関数——`tests/unit/test_log_report.py` が文字列リテラルの小さな fixture で固定する。
@@ -26,11 +24,20 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import statistics
 import sys
 from datetime import datetime
 from pathlib import Path
+
+if __package__:
+    from . import log_files
+else:
+    import log_files
+
+list_generations = log_files.list_generations
+has_rotated_generations = log_files.has_rotated_generations
 
 # ---- 行パース ----------------------------------------------------------------------------------
 
@@ -51,82 +58,61 @@ def parse_log_line(line: str) -> dict | None:
     return {"ts": ts, "level": m.group("level"), "name": m.group("name"), "msg": m.group("msg")}
 
 
-def parse_lines(raw_lines: list) -> list:
-    """複数行 -> パースできた行だけの list（形式外は読み飛ばす＝黙って無視。トレースバックの
-    継続行等がここで落ちるのは意図どおり——エラー要約は先頭行のメッセージで足りる）。"""
-    out = []
+def _records(raw_lines):
     for line in raw_lines:
-        rec = parse_log_line(line)
+        rec = line if isinstance(line, dict) else parse_log_line(line)
         if rec is not None:
-            out.append(rec)
-    return out
+            yield rec
 
 
-# ---- 世代（ローテーション）の発見 ----------------------------------------------------------------
-
-_ROTATED_RE_TEMPLATE = r"^{stem}-\d{{8}}-\d{{6}}(?:-\d+)?\.log$"
-
-
-def list_generations(log_dir: Path, name: str, include_rotated: bool) -> list:
-    """`name`（拡張子なし）の世代ファイルを古い→新しい順に返す（`log_setup.rotate_and_prune` の
-    命名規約 `<stem>-YYYYmmdd-HHMMSS[-N].log` に厳密一致するものだけ・現行 `<name>.log` は常に最後）。
-    `include_rotated=False` なら現行のみ（無ければ空 list）。"""
-    current = log_dir / f"{name}.log"
-    if not include_rotated:
-        return [current] if current.exists() else []
-    pattern = re.compile(_ROTATED_RE_TEMPLATE.format(stem=re.escape(name)))
-    rotated = sorted((p for p in log_dir.glob(f"{name}-*.log") if pattern.match(p.name)), key=lambda p: p.name)
-    out = list(rotated)
-    if current.exists():
-        out.append(current)
-    return out
-
-
-def has_rotated_generations(log_dir: Path, name: str) -> bool:
-    """既定モード（`--all` 無し）の末尾通知用: 退避済みの過去世代が実在するか。"""
-    pattern = re.compile(_ROTATED_RE_TEMPLATE.format(stem=re.escape(name)))
-    return any(pattern.match(p.name) for p in log_dir.glob(f"{name}-*.log"))
-
-
-def _read_lines(path: Path) -> list:
+def _read_lines(path, name, groups, notices, copies):
     try:
-        return path.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return []
+        for line in log_files.read_lines(path):
+            rec = parse_log_line(line)
+            if rec is None:
+                continue
+            if _is_error_like(rec):
+                if rec["level"] in {"ERROR", "CRITICAL"} and copies is not None:
+                    key = hashlib.blake2s(line.rstrip().encode(), digest_size=16).digest()
+                    counts = copies.setdefault(key, {})
+                    highest = max(counts.values(), default=0)
+                    counts[name] = counts.get(name, 0) + 1
+                    if counts[name] <= highest:
+                        groups[normalize_error_message(rec["msg"])]["sources"].add(name)
+                        yield rec
+                        continue
+                _add_error(groups, rec, name)
+            yield rec
+    except log_files.READ_ERRORS:
+        notices.append(f"※ {path.name} は読み取りを中断しました。")
 
 
 # ---- convert.log ----------------------------------------------------------------------------
 
-_CONVERT_START_RE = re.compile(r"^MD化を開始します: (?P<rel>.+)$")
+_CONVERT_START_RE = re.compile(
+    r"^MD化を開始します: (?P<rel>.+?)(?:（RSS [0-9]+\.[0-9]+G）)?"
+    r"(?: run_id=(?P<run>[a-zA-Z0-9_-]{1,128}))?(?: request_id=[a-zA-Z0-9_-]{1,128})?$")
 
 
 def analyze_convert(generations: list) -> dict:
-    """`generations`: 世代ごとの生行 list（`list[list[str]]`・古い→新しい順）。
-
-    「MD化を開始します: rel」の開始時刻の差分で1ファイルぶんの所要秒を推定する（次の開始行との差・
-    世代内で完結——境界をまたいで対にしない＝再起動を「所要時間」に数えない）。各世代の最後の
-    開始行は「実行中/不明」として `unfinished` に持ち越す（最後の世代の値が最終結果に残る）。
-
-    戻り値: `{"entries": [{"file","seconds"}], "count", "total_seconds", "avg", "median",
-    "top_slow": [...上位10件...], "unfinished": rel|None}`。開始行が1行も無ければ全て空/None。
-    """
+    """同じ取り込みの連続する開始時刻から所要秒を推定する。識別子のない旧ログは世代内に限る。"""
     entries: list = []
+    previous = {}
     unfinished = None
     for gen_lines in generations:
-        starts = []
-        for rec in parse_lines(gen_lines):
+        previous.pop(None, None)
+        for rec in _records(gen_lines):
             m = _CONVERT_START_RE.match(rec["msg"])
-            if m:
-                starts.append((rec["ts"], m.group("rel")))
-        unfinished = None
-        for i in range(len(starts) - 1):
-            ts0, rel0 = starts[i]
-            ts1, _rel1 = starts[i + 1]
-            secs = (ts1 - ts0).total_seconds()
-            if secs >= 0:   # 負＝時計異常等（通常は起きない）・数えない
-                entries.append({"file": rel0, "seconds": secs})
-        if starts:
-            unfinished = starts[-1][1]
+            if not m:
+                continue
+            run = m.group("run")
+            if run in previous:
+                started, name = previous[run]
+                secs = (rec["ts"] - started).total_seconds()
+                if secs >= 0:
+                    entries.append({"file": name, "seconds": secs})
+            unfinished = m.group("rel")
+            previous[run] = rec["ts"], unfinished
     count = len(entries)
     total = sum(e["seconds"] for e in entries)
     top_slow = sorted(entries, key=lambda e: -e["seconds"])[:10]
@@ -150,13 +136,11 @@ def analyze_embed(generations: list) -> dict:
     戻り値: `{"<world>": {"first_n","last_n","last_m","minutes","chunks_per_min","last_ts"}}`。
     スループットは world 内の最初と最後の進捗行から算出（`(last_n-first_n)/経過分`）。経過0分/
     進捗行1件のみは `chunks_per_min` を None にする（0除算・無意味な瞬間値を避ける）。
-    世代境界はスループット計算に影響しない——world ごとに **全世代を通した**最初/最後の行を使う
-    （embed はプロセス再起動をまたいでも同じ world の続きを処理しうるため、convert のような
-    「境界で打ち切る」制約はここでは付けない＝素直に「観測できた範囲全体」のスループットを出す）。
+    埋め込みは全世代を通した最初と最後の進捗行を使う。
     """
     by_world: dict = {}
     for gen_lines in generations:
-        for rec in parse_lines(gen_lines):
+        for rec in _records(gen_lines):
             m = _EMBED_PROGRESS_RE.search(rec["msg"])
             if not m:
                 continue
@@ -222,7 +206,7 @@ def analyze_usage(generations: list) -> dict:
     トークン欄は報告不能（None）だった行を無視して合算する（`?` を0として扱うと過小評価するため）。"""
     by_kind: dict = {}
     for gen_lines in generations:
-        for rec in parse_lines(gen_lines):
+        for rec in _records(gen_lines):
             u = parse_usage_line(rec["msg"])
             if u is None:
                 continue
@@ -263,13 +247,21 @@ def summarize_errors(records: list, top: int = 10) -> list:
     for r in records:
         if not _is_error_like(r):
             continue
-        key = normalize_error_message(r["msg"])
-        g = groups.setdefault(key, {"key": key, "count": 0, "first": r["ts"], "last": r["ts"], "sources": set()})
-        g["count"] += 1
-        g["first"] = min(g["first"], r["ts"])
-        g["last"] = max(g["last"], r["ts"])
-        if r.get("source"):
-            g["sources"].add(r["source"])
+        _add_error(groups, r, r.get("source"))
+    return _top_groups(groups, top)
+
+
+def _add_error(groups, r, source):
+    key = normalize_error_message(r["msg"])
+    g = groups.setdefault(key, {"key": key, "count": 0, "first": r["ts"], "last": r["ts"], "sources": set()})
+    g["count"] += 1
+    g["first"] = min(g["first"], r["ts"])
+    g["last"] = max(g["last"], r["ts"])
+    if source:
+        g["sources"].add(source)
+
+
+def _top_groups(groups, top):
     ordered = sorted(groups.values(), key=lambda g: -g["count"])[:top]
     for g in ordered:
         g["sources"] = sorted(g["sources"])
@@ -284,24 +276,27 @@ def _fmt_secs(v: float | None) -> str:
 
 def render_report(log_dir: Path, names: list, include_rotated: bool) -> str:
     out = []
-    all_records = []   # エラー要約用（対象ログ全て・全世代）
+    groups = {}
+    notices = []
+    copies = {} if len(names) > 1 else None
     rotated_skipped = []   # --all 無し・かつ過去世代が実在する名前（末尾通知用）
 
     for name in names:
         gens_paths = list_generations(log_dir, name, include_rotated)
-        gen_lines = [_read_lines(p) for p in gens_paths]
-        for gl in gen_lines:
-            for rec in parse_lines(gl):
-                all_records.append({**rec, "source": name})
+        gen_lines = [_read_lines(p, name, groups, notices, copies) for p in gens_paths]
+        if name not in {"convert", "embed", "usage"}:
+            for lines in gen_lines:
+                for _ in lines:
+                    pass
         if not include_rotated and has_rotated_generations(log_dir, name):
             rotated_skipped.append(name)
 
         if name == "convert" and gen_lines:
             r = analyze_convert(gen_lines)
             out.append("== 変換（convert.log） ==")
-            if r["count"] == 0:
+            if not r["unfinished"]:
                 out.append("  変換の開始行がありません。")
-            else:
+            elif r["count"]:
                 out.append(f"  件数: {r['count']}  合計: {_fmt_secs(r['total_seconds'])}秒"
                            f"  平均: {_fmt_secs(r['avg'])}秒  中央値: {_fmt_secs(r['median'])}秒")
                 if r["total_seconds"] and r["total_seconds"] > 0:
@@ -309,8 +304,8 @@ def render_report(log_dir: Path, names: list, include_rotated: bool) -> str:
                 out.append("  遅い順トップ10:")
                 for e in r["top_slow"]:
                     out.append(f"    {_fmt_secs(e['seconds'])}秒  {e['file']}")
-                if r["unfinished"]:
-                    out.append(f"  実行中/不明: {r['unfinished']}")
+            if r["unfinished"]:
+                out.append(f"  実行中/不明: {r['unfinished']}")
             out.append("")
 
         if name == "embed" and gen_lines:
@@ -338,7 +333,7 @@ def render_report(log_dir: Path, names: list, include_rotated: bool) -> str:
             out.append("")
 
     out.append("== エラー/警告の要約（全対象ログ横断・トップ10） ==")
-    err_groups = summarize_errors(all_records)
+    err_groups = _top_groups(groups, 10)
     if not err_groups:
         out.append("  該当行がありません。")
     else:
@@ -347,26 +342,23 @@ def render_report(log_dir: Path, names: list, include_rotated: bool) -> str:
             out.append(f"        初回 {g['first']}  最終 {g['last']}")
     out.append("")
 
+    out.extend(notices)
     if rotated_skipped:
         out.append(f"※ 退避された過去世代があります（{', '.join(rotated_skipped)}）: -A/--all で含めて集計できます。")
 
     return "\n".join(out)
 
 
-def _default_names(log_dir: Path) -> list:
-    return sorted(p.stem for p in log_dir.glob("*.log") if not re.search(r"-\d{8}-\d{6}(?:-\d+)?$", p.stem))
-
-
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="アプリ系ログ（data/run/*.log）の集計レポート（追わずに終了）。")
     ap.add_argument("--log-dir", required=True, help="対象ディレクトリ（例: data/run）")
     ap.add_argument("--all", "-A", action="store_true", dest="all_gens",
-                    help="退避済みの過去世代（*.log.1 相当）も連結して集計する")
+                    help="退避済みの過去世代（圧縮済みも含む）も連結して集計する")
     ap.add_argument("names", nargs="*", help="対象の名前（例: convert embed usage）。省略時は log-dir 内の全 *.log")
     args = ap.parse_args(argv)
 
     log_dir = Path(args.log_dir)
-    names = args.names or _default_names(log_dir)
+    names = args.names or log_files.default_names(log_dir)
     if not names:
         print(f"ログがありません: {log_dir}/*.log", file=sys.stderr)
         return 1

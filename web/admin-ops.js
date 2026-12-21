@@ -18,8 +18,10 @@
   };
   const pct = n => n == null ? '未計測' : n + ' %';
   const stamp = t => new Date(t).toLocaleString('ja-JP');
-  const status = row => {
-    const node = h('strong', {ok:'正常', ng:'失敗', incomplete:'未確認', skipped:'対象外'}[row.status] || '未確認');
+  const status = (row, worker = false) => {
+    const workerLabel = {ok:'正常', ng:'異常', incomplete:'未確認', skipped:'対象外'}[row.status];
+    const node = h('strong', worker ? workerLabel || '未確認' : background.resultLabel(row.status));
+    if (!worker) node.dataset.outcome = row.status;
     node.dataset.state = row.status;
     return node;
   };
@@ -36,6 +38,8 @@
     }
     return res.json();
   }
+  const background = createAdminBackground({ request, h, button, bytes, stamp, status, table });
+
   function panel(root) {
     const view = h('div', '取得中…');
     view.className = 'admin-ops';
@@ -70,17 +74,17 @@
   }
   async function resources(root) {
     const view = panel(root), content = h('div'), message = h('p'), disk = h('div');
+    const error = h('p');
     const measure = button('ディスクの内訳を計測', async () => {
       if (!confirm('解析結果・OCR・稼働記録を走査します。資料が多いと数分かかる場合があります。開始しますか？')) return;
-      measure.disabled = true;
-      disk.textContent = '計測中…';
+      error.textContent = '計測を依頼しています…';
       try {
-        const d = await request('disk');
-        disk.replaceChildren(table(['対象', '使用量', '計測日時'], d.items.map(r => [r.label, bytes(r.bytes), stamp(d.at)])));
-      } catch (err) { disk.textContent = err.message; }
-      finally { measure.disabled = false; }
+        await background.start('disk', () => request('disk', {}));
+        error.textContent = '';
+      } catch (err) { error.textContent = err.message; }
     });
-    view.replaceChildren(message, content, h('h3', 'Slouch のディスク使用量'), measure, disk);
+    view.replaceChildren(message, content, h('h3', 'Slouch のディスク使用量'), measure, error, disk);
+    background.watch('disk', disk, busy => { measure.disabled = busy; });
     async function refresh() {
       if (!view.isConnected || !root.contains(view)) return;
       try {
@@ -92,7 +96,7 @@
           h('small', '検出できたホストプロセスの合計です。共有メモリは重複を含みます。コンテナや別サーバーは含みません。'),
           table(['プロセス', 'PID', 'メモリ', 'CPU', 'スワップ'], d.processes.map(p =>
             [p.label, p.pid, bytes(p.memory_used), pct(p.cpu_pct), bytes(p.swap_used)])),
-          h('h3', 'ワーカーの状態'), table(['対象','判定','稼働状況'], d.workers.map(w => [w.label, status(w), w.reason])));
+          h('h3', 'ワーカーの状態'), table(['対象','判定','稼働状況'], d.workers.map(w => [w.label, status(w, true), w.reason])));
       } catch (err) { message.textContent = err.message; content.replaceChildren(); }
       if (view.isConnected) setTimeout(refresh, 30000);
     }
@@ -113,7 +117,12 @@
     const scope=run.conditions.source==='model'?'モデル登録での確認':'システムの動作確認';
     const values=Object.entries(labels).filter(([k])=>run.conditions[k]!=null).map(([k,title])=>
       [title,typeof run.conditions[k]==='boolean'?(run.conditions[k]?'有効':'無効'):String(run.conditions[k])]);
-    return h('details', h('summary', marker + '　' + stamp(run.started_at) + '　' + results.length + ' 件　' + run.run_id),
+    const state = { cancelled: '中止', interrupted: '中断', failed: '失敗' }[run.state];
+    const outcome = background.summary(results);
+    const badge = h('strong', outcome.text);
+    badge.dataset.outcome = outcome.tone;
+    const summary = [marker, state, run.connection, run.model, stamp(run.started_at), run.run_id];
+    return h('details', h('summary', badge, '　', summary.filter(Boolean).join('　')), run.error || '',
       h('p',scope+' ・ '+(run.conditions.include_paid?'有料経路を許可':'有料経路を除外')),
       h('details',h('summary','実行時の設定'),table(['項目','記録された値'],values)),
       table(['確認 ID','接続先','結果','所要時間','失敗段階','詳細'], results.map(r =>
@@ -136,22 +145,31 @@
       if(chosen.some(c=>c.id==='codex.codex_tools'))note.push('本番の資料一覧を取得し、設定中の回答モデルに渡すことがあります。');
       if(chosen.some(c=>c.may_charge))note.push(paid.checked?'外部 AI への送信と料金が発生する場合があります。':'有料の確認は除きます。');
       if(!confirm(note.join('\n')))return;
-      run.disabled = paid.disabled = true;
-      message.textContent = '確認中…';
-      render();
+      message.textContent = '確認を依頼しています…';
       try {
-        const record = await request('checks', {ids:[...selected], include_paid:paid.checked});
-        for (const previous of data.history) {
-          if (previous.conditions.revision) previous.settings_changed = previous.conditions.revision !== record.conditions.revision;
-        }
-        data.history.unshift(record);
-        message.textContent = '確認が終了しました。実行履歴から詳細を確認できます。';
+        const body = {ids:[...selected], include_paid:paid.checked};
+        await background.start('system', () => request('checks?background=true', body));
+        message.textContent = '';
+        progress.scrollIntoView({ block: 'nearest' });
       } catch (err) { message.textContent = err.message; }
-      finally { run.disabled = paid.disabled = false; render(); }
     });
+    function toggle(busy) {
+      if (run.disabled === busy) return;
+      run.disabled = paid.disabled = busy;
+      for (const btn of [...shortcuts.children, ...tabs]) btn.disabled = busy;
+      render();
+    }
+    async function reload() {
+      try {
+        data.history = (await request('checks')).history;
+        render();
+      } catch (err) {
+        message.textContent = '履歴を更新できませんでした。' + err.message;
+      }
+    }
     function renderHistory() {
       const ids = selected.size ? selected : new Set(data.checks.map(c => c.id));
-      history.replaceChildren(...data.history.filter(r => r.results.some(x => ids.has(x.id))).slice(0, 30).map(r => report(r, ids)));
+      history.replaceChildren(...data.history.filter(r => !selected.size || r.results.some(x => ids.has(x.id))).slice(0, 30).map(r => report(r, ids)));
     }
     function render() {
       const list = data.checks.filter(item => item.group === tab);
@@ -169,7 +187,7 @@
           : last.settings_changed === null ? '旧記録・設定未照合' : status(result);
         return [box, paths[c.path], h('div', c.label, h('small', c.id)),
           [c.may_charge && '有料の場合あり', c.temporary_write && '一時書込・削除'].filter(Boolean).join('・') || '—',
-          box.checked && run.disabled ? '確認中…' : result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), result.reason || '') : '未実行'];
+          result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), result.reason || '') : '未実行'];
       })));
       renderHistory();
     }
@@ -197,9 +215,11 @@
     }
     const shortcuts=h('div',button('AI 送信なしの項目を実行',()=>batch(false)),button('すべて実行',()=>batch(true)));
     shortcuts.className='adm-row';
-    view.replaceChildren(shortcuts,h('nav', ...tabs), description, h('p', '前回の記録は実行時点の結果です。設定変更後は再確認してください。'),
+    const progress = h('div');
+    view.replaceChildren(progress, shortcuts,h('nav', ...tabs), description, h('p', '前回の記録は実行時点の結果です。設定変更後は再確認してください。'),
       rows, h('label', paid, ' 有料の経路を含める　'), run, message, h('h3', '実行履歴（直近30回・選択項目で絞り込み）'), history);
     tabs[0].click();
+    background.watch('system', progress, toggle, reload);
   }
-  window.AdminOps = {resources, checks};
+  window.AdminOps = {resources, checks, background};
 })();

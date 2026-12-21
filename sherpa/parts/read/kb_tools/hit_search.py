@@ -5,7 +5,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .... import citations, grep_ocr, grep_tool, path_rules; from ....es import search
+from .... import citations, grep_ocr, grep_tool, mcp_context, path_rules; from ....es import search
 from ....ingest import text_kind
 from . import base, hit_state, parent_return
 
@@ -149,7 +149,10 @@ def _es_fetch(args: dict, world: str, sp, layer, deadline: float | None, max_hit
     from .... import documents  # ES ヒットは現資料フォルダに実在する doc だけ採用
     # 古い ES 索引由来の 404／別内容リンクを引用／出典に出さない。実在の確認は返ったヒットの doc_id だけに行う（木は歩かない）
     documents.existing_rels(world, (), deadline=deadline)  # 期限切れなら ES に問い合わせず ScopeWalkDeadlineExceeded
-    es_hits, degrade_reason, mode_used = _es_raw_hits(args, world, sp_es, layer, q, used_max_hits)
+    try:
+        es_hits, degrade_reason, mode_used = _es_raw_hits(args, world, sp_es, layer, q, used_max_hits)
+    except mcp_context.CheckEmbeddingBlocked as exc:
+        return {"hits": [], "error": str(exc)}
     # 上限到達は実在チェック・秘匿名除外の前（生ヒット数）で判定する
     cap_reached = len(es_hits) >= used_max_hits
     excluded = {"not_current": 0, "unreadable": 0, "withheld": 0}

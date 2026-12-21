@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import contextvars
+import hashlib
+import json
 from contextlib import contextmanager
 import os
 import sys
@@ -17,9 +19,25 @@ from typing import Mapping
 from . import mcp_same_call, mcp_view_record, scope_sel
 
 CALL_LOG_DIR_ENV = "SHERPA_MCP_CALL_LOG_DIR"
+CHECK_PAID_ENV = "SHERPA_MCP_CHECK_PAID"
+CHECK_EMBED_ENV = "SHERPA_MCP_CHECK_EMBED"
 PERSONAL_TOOLSET = "personal"
 
 _TRUE_WORDS = ("1", "true", "yes", "on")
+
+
+class CheckEmbeddingBlocked(Exception):
+    """確認を許可された接続先と道具の埋め込み設定が合わない。"""
+
+
+def check_embed_id(ec: dict) -> str:
+    """接続先とモデルの一致を照合する。認証情報や接続先そのものは道具の文脈に渡さない。"""
+    from . import llm
+    endpoint = ec.get("url")
+    if ec["provider"] == "openai":
+        endpoint = llm.openai_url("embeddings", system_settings=ec.get("system_settings", {}))
+    data = json.dumps([ec["provider"], ec["model"], endpoint])
+    return hashlib.sha256(data.encode()).hexdigest()
 
 
 class McpContext:

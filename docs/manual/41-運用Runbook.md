@@ -187,7 +187,7 @@ systemd は `systemctl show -p MainPID --value sherpa-mcp.service`）の合計�
   ホスト名・`.env` の値は出ず、資料フォルダは大きい順に W1, W2… と表示されます。「ゴミ候補」は消せるかもしれないものを数えただけです。
 - **確認**: `df -h`（ホスト全体）／`docker system df`（イメージ・ボリューム）／`du -sh data/*`（アプリ側の内訳）。
 - **よくある解消先**（安全な順）:
-  1. `data/run/api.log` の肥大 → `: > data/run/api.log`（稼働中でも安全に空にできます）。
+  1. 「運用・分析」→「ログ管理」で使用量と直近のエラーを確認します。必要な退避ログを別の場所にコピーしてから、保存日数と合計の上限を見直します。調査中のログを手で空にすると記録を失います。
   2. 使っていない Docker イメージ → `docker image prune`（**volume prune は実行しない**＝pg/neo4j/es のデータが消えます）。
   3. `data/derived/{world}/`（Office→MD の写し `md/`・RAG 正本 `rag/`・中間表現 `ir/`）は再生成可能ですが、直接消すより空きを確保してから「資料を取り込む」で
      作り直す方が安全。**`data/derived/{world}/semantic/` は消さない**: 埋め込みのキャッシュ（`embed_cache.i8.sqlite3` など）がここにあり、消すと全文の意味検索のベクトルを外部の API で作り直すことになります（費用と時間がかかる）。中の旧い意味レイヤのファイル（`concepts.json`・`l_extract.json` 等）だけは消しても支障ありません。
@@ -393,6 +393,9 @@ Slouch が使う Codex CLI の版は `scripts/install/codex-version.env` で固�
 | ログ | 場所 | 中身 |
 |------|------|------|
 | アプリ（run ログ） | `RUN_DIR/api.log` | アプリ全体の標準出力/標準エラー（起動処理・各リクエストの警告以上・uvicorn のアクセスログ等）。画面が定期的に確かめる問い合わせ（`/healthz`・`/notifications`・`/health/summary`・`/chat/turns/running`・`/ingest/workers`・`/worlds/<ID>/status`）の成功の行は残さない（失敗は残す） |
+| 回答ワーカー | `RUN_DIR/answer-worker.log` | 回答の実行、起動や停止、処理の失敗 |
+| 道具のサーバー | `RUN_DIR/mcp.log` | 道具の呼び出しを受けるサーバーの出力 |
+| エラー | `RUN_DIR/errors.log` | アプリと Web サーバー（`sherpa`・`uvicorn.error`）の ERROR 以上の記録の写し |
 | Caddy（LAN 公開時のみ） | `RUN_DIR/caddy.log` | リバースプロキシ/HTTPS のログ |
 | LibreOffice 変換 | `RUN_DIR/libreoffice.log` | 旧形式 Office（.doc/.xls/.ppt）変換の詳細（`legacy_backend`＝libreoffice／office_com 両方。置き場は `RUN_DIR` で変更可） |
 | MD 変換（取り込み） | `RUN_DIR/convert.log` | 取り込み（資料フォルダスキャン→MD化→索引）の進行ログの詳細 |
@@ -401,9 +404,7 @@ Slouch が使う Codex CLI の版は `scripts/install/codex-version.env` で固�
 | 取り込みワーカー | `RUN_DIR/ingest-worker.log` | 取り込みワーカーの起動・異常終了・処理の警告（`./sherpactl logs ingest-worker`）。pid は `RUN_DIR/ingest-worker.pid` |
 | Codex 実行 | `./sherpactl logs codex`（`RUN_DIR/codex.log`） | Codex CLI 実行1回ごとの開始/終了サマリ（構成・深さ・イベント種別件数・MCP 呼出数・子スレッド数・使用トークン・エラーコード・所要時間。**stderr と失敗本文は保存しない**＝資料名・本文・環境変数値が残るため）。文脈枠超過（`context_window_exceeded`）等の原因切り分けに使う |
 
-**専用ログへ書いた行は `RUN_DIR/api.log`（run ログ）へ重ねません**——`./sherpactl logs`（`make l`）で全ログを並べたときに
-同じ行が二重に見えないようにするためです。ERROR 以上だけは専用ログと run ログの両方に残ります。WARNING（資料 1 件ごとの失敗・
-一部だけ外した画像・埋め込みの書き込み失敗など）は専用ログにだけ残るので、障害調査は `./sherpactl logs err`
+変換などの専用ログの INFO と WARNING は各ファイルにだけ残ります。ERROR 以上は各プロセスの標準エラーと `errors.log` にも記録します。警告や、標準エラーへ直接書かれたメッセージも含めて調べるときは、`./sherpactl logs err`
 （全ログの ERROR・WARN 行）か、`convert`／`embed` を指定して見ます。
 
 取り込みで読み取れなかった資料 1 件は、理由が分かる日本語の 1 行（資料の場所つき・Traceback なし）で `convert.log` に出ます。
@@ -461,6 +462,9 @@ Docker ストア（PostgreSQL/Neo4j/Elasticsearch/OCR）のログを1画面に�
 |---|---|
 | `api` | アプリ全般（Web リクエスト・エラー。全行に時刻付き） |
 | `ingest-worker` | 取り込みワーカー（Web とは別のプロセス）の起動・異常終了・処理の警告 |
+| `answer-worker` | 回答ワーカー |
+| `mcp` | 道具のサーバー |
+| `errors` | アプリと Web サーバーの ERROR 以上の記録 |
 | `caddy` | HTTPS の受け口（LAN 公開で Caddy を使うとき） |
 | `convert` | 資料取り込みの MD 化（1ファイルごとの開始/完了・秒数・メモリ） |
 | `libreoffice` | 旧形式 Office（.doc/.xls/.ppt）の前段変換 |
@@ -469,7 +473,7 @@ Docker ストア（PostgreSQL/Neo4j/Elasticsearch/OCR）のログを1画面に�
 | `codex` | Codex CLI 実行1回ごとの開始/終了サマリ |
 | `postgres` / `neo4j` / `elasticsearch` / `ocr-worker` | Docker ストア側（別名: `pg`・`es`・`ocr`） |
 
-`api-20260904-193821` のような日時付きの名前は**退避された過去世代**です（下の「起動時の退避」参照）。
+`api-20260904-193821` のような日時付きの名前は**退避された過去世代**です（下の「ログの分割と圧縮」参照）。
 その環境で指定できる名前の一覧（各名前の説明・短縮つき）は `./sherpactl logs -h` が実物から生成して表示します。知らない名前を指定したときも同じ一覧を出して止まります。
 
 **語・オプション（どう見るか）**
@@ -484,7 +488,7 @@ Docker ストア（PostgreSQL/Neo4j/Elasticsearch/OCR）のログを1画面に�
 | — | `-x 名前` | 指定した名前を除外（複数回可） |
 | — | `-l` | 追わずに、一覧と各ログの末尾だけ表示して終了 |
 | `report`（`r`） | `-r` | 追わずに**集計レポート**（ファイル別の変換所要秒 Top10・埋め込みスループット・用途別トークン・エラーのまとめ） |
-| — | `-r -A` | 集計に退避された過去世代も連結（再起動をまたいだ全期間を見る） |
+| — | `-r -A` | 保存中の退避ログも集計（圧縮済みを含む） |
 | `help`（`h`） | `-h` | ヘルプ（その環境で使える名前一覧と短縮＋下の用途別レシピ入り） |
 
 名前の短縮: `c`=convert・`e`=embed・`lo`=libreoffice・`u`=usage・`cx`=codex・`app`=api・`pg`=postgres・`es`=elasticsearch・`neo`=neo4j・`ocr`=ocr-worker。
@@ -508,39 +512,23 @@ Docker ストア（PostgreSQL/Neo4j/Elasticsearch/OCR）のログを1画面に�
 
 make の書き方（`make logs convert embed`・`make logs err`・`make l c e m`・`NAME=convert,embed`・`MEM=1`・`REPORT=1`・`N=500`）も使えます。`make l` の `l` は `logs` の短縮で、**小文字のエル**です（`|`＝パイプではありません。`make | err` と打つと「err というコマンドは無い」と言われます）。迷ったら `make logs …` と書いてください。`-g`・`-x` のような `-` で始まる指定は make に取られるため、`./sherpactl logs …` で使います。
 
-### 起動時の退避（ローテーション）
+### ログの分割と圧縮
 
-上記5種のログはいずれも、**起動のたびに上書きしません**。前回の内容が残っていれば
-`<ファイル名>-YYYYmmdd-HHMMSS.log`（同一秒で衝突する場合は `-2`/`-3`…を付加）へ退避してから、
-空のファイルで書き始めます。前回起動の障害調査は退避されたファイルを見てください
-（`ls -t data/run/api-*.log | head` で新しい順に一覧できます）。
+同じ日に再起動しても、分割サイズに達するまでは同じファイルに追記します。日付が変わったときや、次の記録を加えると分割サイズ（既定 50 MB）を超えるときは、空でないファイルを `api-YYYYmmdd-HHMMSS.log` のような名前に変更します。同じ秒に複数回分割した場合は `-2`、`-3` と連番が付きます。長い記録は 1 件で分割サイズを超えることがあります。
 
-退避ファイルは無限には残りません。同じファイル（例: `api.log`）由来の退避ファイル数が
-10 を超えたら、最古のものから自動で削除します。
-
-### 動いている間の退避（大きさ）
-
-起動し直さなくても、ログ 1 つが **50MB** を超えたら同じ名前規則で退避して、新しいファイルに書き続けます（同じく 10 世代）。
-退避するのは、そのログを書いている側です。
-
-| ログ | 退避するもの |
-|------|------|
-| `api.log` | アプリ（30 秒ごとに大きさを確かめる。アプリの標準出力・標準エラーをそのまま受けているため、ファイルを複写して空にする形で退避する） |
-| `ingest-worker.log` | 取り込みワーカー（同上） |
-| `convert.log`・`libreoffice.log`・`embed.log`・`usage.log`・`codex.log` | 書いている側が 200 行書くごとに確かめる |
-
-`api.log` と `ingest-worker.log` は、複写して空にする間に書かれた行が 1 行ほど前後することがあります。
-大きさは設定で変えられません（`SHERPA_LOG_MAX_MB` は廃止しました）。
+Web アプリは起動後、約 30 秒ごとに点検します。日付が古いファイルや分割サイズを超えたファイルは、次の書き込みがなくても退避します。保存する退避ログは `.log.gz` に圧縮します。`./sherpactl logs -r -A` で圧縮済みの分も集計できます。
 
 ### ログ全体の上限
 
-`RUN_DIR` の `*.log` の合計が **2GB** を超えたら、退避済み（日時付き）のログを古い順に消します。確かめるのは、退避を行うとき（起動時と大きさでの退避）です。
-今書いているログ・pid・状態ファイルなど、ログ以外のファイルは消しません。
-上の 10 世代の保持と合わせて、先に当たった方が効きます。ディスク逼迫時は、古い退避ファイルを手で削除してください。
+「システム管理」→「運用・分析」→「ログ管理」で変更できます。既定では通常ログを 30 日、エラーログを 90 日、AI 利用量ログを 30 日保存します。**アプリの更新後は、最初の点検から既存のログにも適用されます。** 長期保管が必要なログは更新前にアクセスを制限した別の場所にコピーしてください。
 
-実装: シェル起動経路（run/caddy ログ）は `scripts/lib/run-common.sh::sherpa_rotate_log`・`sherpa_prune_run_dir_total`、
-サブシステム別ログ（Python 側）は `sherpa/log_setup.py::rotate_and_prune`・`copytruncate_rotate`・`prune_run_dir_total`。命名規約・保持数の
-意味論は両者で揃えています。
+1. 各ファイルの最終更新から保存日数を過ぎた退避ログを削除します。
+2. 管理対象の現行ログと退避ログの合計が上限（既定 2,048 MB）を超えていれば、保存期間内でも退避ログを古い順に削除します。現行ログだけで上限を超える場合も、古いものから退避して処理します。
+
+点検までの書き込みや圧縮用の一時ファイルで、使用量が上限を超えることがあります。Web アプリ停止中やデータベースから設定を取得できないときは、自動削除が進みません。監査ログと利用実績のデータベース、Docker のログ、systemd が受け取る標準出力・標準エラーはこの設定の対象外です。
+
+- **記録を探せないとき**は「ログの保存状況」で「更新」を押し、最古のファイルの更新日時と、容量上限による期限前の削除日時を確認します。直近のエラーがあれば、該当時刻のディスクの空きと `RUN_DIR` の書き込み権限、データベースの接続状況を確認します。
+- **端末で点検するとき**は `./sherpactl retention` で容量と削除候補を確認します。削除は行いません。候補は現在の容量で見積もるため、圧縮後の実際の削除結果と異なることがあります。
 
 ### 会話の流れを時刻順に書き出す（./sherpactl trace）
 
@@ -826,7 +814,7 @@ grep -E '^(COMPOSE_PROJECT_NAME|SHERPA_COMPOSE_PROJECT)=' <設定ファイル>
 
 - `make status` が全緑か。
 - `df -h` の空き（ES の watermark に近づいていないか）。
-- `ls -lh data/run/api.log`（肥大していたら空にする）。
+- 「ログ管理」で容量超過、期限前の削除、書き込みや圧縮の失敗が起きていないか。
 - `ls "$SHERPA_BACKUP_DIR"`（未設定なら `ls data/backups/`）— バックアップが**今日も増えているか**（取れているつもりで止まっているのが最悪パターン）。
 - 取り込み一覧に「※ …失敗しました」の注意が出ていないか（[20-管理-取り込み](20-管理-取り込み.md)）。
 

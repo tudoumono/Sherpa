@@ -20,3 +20,17 @@
 
 .admin-ops { overflow-x:auto; }
 .admin-ops nav { flex-wrap:wrap; margin:14px 0; }
+#admin-background:not(:empty){display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+#admin-background a{background:var(--accent-weak);color:var(--accent-ink)}
+.ops-progress{margin:12px 0;max-width:100%;box-sizing:border-box}
+.ops-progress progress{width:100%;accent-color:var(--accent)}
+.ops-progress button{margin-inline-start:12px}
+.ops-progress table{margin-bottom:0}
+#console [data-outcome]:not(:empty),#console .ai-chat-default{display:inline-block;padding:3px 9px;border-radius:6px;font-weight:650;line-height:1.5;font-size:14px}
+#console [data-outcome=ok]{background:var(--ok-bg);color:var(--ok)}
+#console [data-outcome=ng]{background:var(--danger-bg);color:var(--danger)}
+#console [data-outcome=incomplete]{background:var(--warn-bg);color:var(--warn)}
+#console [data-outcome=skipped]{background:var(--surface-2);color:var(--ink-2)}
+#console [data-outcome=running],.ai-chat-default{background:var(--accent-weak);color:var(--accent-ink)}
+#console .ops-progress [role=alert]:not(:empty){color:var(--danger);font-weight:600;margin-top:8px}
+.ops-progress tr:has([data-outcome=ng]){background:color-mix(in srgb,var(--danger-bg) 40%,transparent)}

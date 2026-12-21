@@ -53,3 +53,15 @@ def notifications_list(request: Request):
     """
     u = base._current_user(request)
     return {"notifications": notifications.list_notifications(is_admin=u.get("role") == "admin", uid=u["uid"])}
+
+
+@base.extras_router.get("/admin/log-status", tags=["管理者:全体設定"])
+def admin_log_status(request: Request):
+    """管理対象ログの容量と保存状況を返す。"""
+    from sherpa import log_maintenance, log_setup, store
+
+    base._require_admin(base._current_user(request))
+    try:
+        return log_maintenance.status(log_setup.run_dir(), store.get_system_settings())
+    except OSError as exc:
+        raise HTTPException(503, "ログの保存状況を取得できません。") from exc

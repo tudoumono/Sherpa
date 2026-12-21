@@ -32,6 +32,7 @@ const createAdminAIActions = ({ api, option }) => {
       output.textContent = '確認中…';
       await api('/admin/settings/openai-endpoint-test', { ...patch,
         openai_base_url: patch.openai_base_url || '', openai_api_version: patch.openai_api_version || '' });
+      output.dataset.outcome = 'ok';
       output.textContent = '接続できました。設定は保存していません。';
       return;
     }
@@ -47,6 +48,7 @@ const createAdminAIActions = ({ api, option }) => {
     if (!confirm(url + ' のモデル一覧を確認しますか？')) return;
     output.textContent = '確認中…';
     const result = await api('/admin/settings/ollama-test', { ollama_url: url });
+    output.dataset.outcome = 'ok';
     output.textContent = '接続できました。モデル ' + result.models.length + '件。設定は保存していません。';
   }
 
@@ -55,6 +57,7 @@ const createAdminAIActions = ({ api, option }) => {
     output.textContent = '確認中…';
     const result = await api('/admin/ai/models', { revision, connection: addr, approved: true });
     if (button === 'probe') {
+      output.dataset.outcome = 'ok';
       output.textContent = conn.name + ' に接続できました。';
       return;
     }
@@ -90,13 +93,15 @@ const createAdminAIActions = ({ api, option }) => {
       ' を使用します。以降の処理でこの接続先に資料が送信される場合があります。' +
       (action === 'embed' ? '索引の再作成が必要になる場合があります。' : '')))) return;
     output.textContent = check ? '動作確認中…' : '保存中…';
-    const result = await api('/admin/ai/use', { revision, connection: addr, model: item?.name || model, draft: item, approved: true,
-      purpose: check ? 'check' : action });
+    const body = { revision, connection: addr, model: item?.name || model, draft: item, approved: true,
+      purpose: check ? 'check' : action };
     if (check) {
-      output.textContent = item.name + '\n' + result.results.map(r => [r.path === 'codex' ? 'Codex' : 'API', r.label, r.route, r.host, ({ok:'成功',ng:'失敗',skipped:'未実施',incomplete:'未完了'})[r.status],
-        r.reason, r.note, r.elapsed_ms + 'ms'].filter(Boolean).join(' ・ ')).join('\n');
+      await AdminOps.background.start('model', () => api('/admin/ai/use?background=true', body));
+      output.textContent = '';
+      view.querySelector('.ops-progress')?.scrollIntoView({ block: 'nearest' });
       return;
     }
+    await api('/admin/ai/use', body);
     return true;
   }
 

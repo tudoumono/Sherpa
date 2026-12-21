@@ -101,10 +101,20 @@ def _run_group(path, items, paid, uid, settings, run_settings):
                "paid": row.get("paid", False), "failed_stage": cid if status in ("ng", "incomplete") else None}
 
 
-def run_checks(ids: list[str], include_paid: bool, uid: str, *, settings=None, run_settings=None):
+def validate_model_ids(ids):
+    if not set(ids) <= _MODEL_IDS:
+        raise ValueError("モデルの確認項目を選び直してください")
+
+
+def select_items(ids):
     selected = [item for item in catalog() if item["id"] in ids]
     if not selected or len(selected) != len(set(ids)):
         raise ValueError("確認項目を選び直してください")
+    return selected
+
+
+def run_checks(ids: list[str], include_paid: bool, uid: str, *, settings=None, run_settings=None):
+    selected = select_items(ids)
     if not running.acquire(blocking=False):
         raise Busy()
     try:
@@ -128,8 +138,7 @@ def run_checks(ids: list[str], include_paid: bool, uid: str, *, settings=None, r
 
 
 def run_model_checks(ids: list[str], settings: dict, include_paid: bool, uid: str, *, run_settings=None):
-    if not set(ids) <= _MODEL_IDS:
-        raise ValueError("モデルの確認項目を選び直してください")
+    validate_model_ids(ids)
     return run_checks(ids, include_paid, uid, settings=settings, run_settings=run_settings)
 
 

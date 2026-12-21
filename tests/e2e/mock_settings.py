@@ -33,6 +33,12 @@ _CHAT_EXAMPLES_DEFAULT = (
 # S1（2026-07-08-設定分離とUI整備.md）: GET /admin/settings の既定応答（全体設定の現行値＋実効値）。
 # admin-settings.html の描画・保存 e2e 用。configured=None＝未設定（既定/env に従う）状態。
 SYSTEM_SETTINGS_VIEW = {
+    "logs": {
+        key: {"configured": None, "effective": default, "default": default, "min": low, "max": high}
+        for key, default, low, high in [
+            ("log_retention_days", 30, 1, 3650), ("log_error_retention_days", 90, 1, 3650),
+            ("log_usage_retention_days", 30, 1, 3650), ("log_max_mb", 50, 1, 1024), ("log_total_mb", 2048, 10, 1048576)]
+    },
     # クラウド AI プロバイダの中央設定。既定は openai・個人キー許可 OFF（既定 false）・キーは未設定。
     "cloud": {
         "provider": "openai",

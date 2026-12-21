@@ -47,11 +47,11 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
     const rows = items.map((m,i) => {
       const x = assigned[i];
       const result = a.checks?.[x.addr]?.[x.name];
-      const check = ({ok:'成功',ng:'失敗',skipped:'未実施',incomplete:'未完了'})[result] || '未実施';
+      const check = AdminOps.background.resultLabel(result);
       return `<tr class="${selected === i ? 'chosen' : ''}">
         <td><strong>${esc(m.label)}</strong><small>${esc(m.description)}</small></td>
         <td>${esc(x.name)}<small>${esc(a.connections[x.addr].name)} ・ ${esc(destination(x.addr))}</small></td>
-        <td>${check}</td>
+        <td><strong data-check-row="${i}" data-outcome="${esc(result || 'skipped')}">${check}</strong></td>
         <td><input type="radio" value="${i}" name="default-model" aria-label="${esc(m.label)} を既定にする" ${selected === i ? 'checked' : ''}></td>
         <td><button type="button" data-change="${i}" aria-label="${esc(m.label)} のAIを変更" ${items.length < 2 ? 'disabled' : ''}>AIを変更</button></td></tr>`;
     }).join('');
@@ -188,10 +188,11 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
     }
     const destination = addr => addr === 'cloud' ? a.cloud_endpoint.base_url : addr;
     const target = x => a.connections[x.addr].name + '（' + destination(x.addr) + '） / ' + x.name;
-    const current = items.findIndex(x => x.addr === a.chat_default?.[0] && x.name === a.chat_default?.[1]);
+    const current = a.chat_default_legacy ? -1 : items.findIndex(x => x.addr === a.chat_default?.[0] && x.name === a.chat_default?.[1]);
     const proposal = current < 0 && (a.suggest_standard ?? !a.chat_default) ? items.findIndex(x => x.label === '標準') : -1;
-    const old = current >= 0 ? items[current].label + ' ・ ' + target(items[current]) :
-      a.chat_default ? destination(a.chat_default[0]) + ' / ' + a.chat_default[1] : '未設定';
+    const fallback = a.chat_default ? destination(a.chat_default[0]) + ' / ' + a.chat_default[1] : '未設定';
+    const old = a.chat_default_legacy ? 'Ollama の旧設定 ・ ' + fallback :
+      current >= 0 ? items[current].label + ' ・ ' + target(items[current]) : fallback;
     const state = {
       root, items, assigned: [...items], selected: current >= 0 ? current : proposal,
       a, destination, target, old, proposal, help,
@@ -220,7 +221,16 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
       if (!e.target.hasAttribute('data-change')) return;
       changeModel(state, Number(e.target.dataset.change), update);
     };
-    return { dirty: state.dirty, apply: next => confirmChanges(state, next) };
+    function updateChecks(checks) {
+      a.checks = checks;
+      for (const cell of root.querySelectorAll('[data-check-row]')) {
+        const x = state.assigned[Number(cell.dataset.checkRow)];
+        const result = checks?.[x.addr]?.[x.name];
+        cell.dataset.outcome = result || 'skipped';
+        cell.textContent = AdminOps.background.resultLabel(result);
+      }
+    }
+    return { dirty: state.dirty, apply: next => confirmChanges(state, next), updateChecks };
   }
 
   return { choices, indices, assignments };

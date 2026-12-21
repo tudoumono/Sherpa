@@ -215,6 +215,9 @@ _REJECTED_BODIES = [
     {"codex_session_retention_days": -1}, {"codex_session_retention_days": 1.5},
     {"codex_session_retention_days": "abc"}, {"codex_session_retention_days": True},
     {"codex_session_retention_days": False}, {"codex_session_retention_days": "14"},
+    {"log_retention_days": 0}, {"log_error_retention_days": 3651}, {"log_usage_retention_days": "14"},
+    {"log_max_mb": True}, {"log_total_mb": 9}, {"log_total_mb": 49}, {"log_max_mb": 1025},
+    {"log_total_mb": 1048577}, {"log_max_mb": 11, "log_total_mb": 10},
     # cloud_provider: 閉じた/未知のプロバイダは選べない
     {"cloud_provider": "gemini"}, {"cloud_provider": "bedrock"}, {"cloud_provider": "GEMINI"},
     {"cloud_provider": " bedrock "}, {"cloud_provider": "not-a-real-provider"},
@@ -341,6 +344,11 @@ _ROUNDTRIPS = [
     ("embed_provider", "ollama", ("embed_provider",), "auto"),
     ("codex_mode", "plain", ("codex_mode",), "standard"),
     ("codex_session_retention_days", 14, ("codex_session_retention_days",), 30),
+    ("log_retention_days", 14, ("logs", "log_retention_days"), 30),
+    ("log_error_retention_days", 365, ("logs", "log_error_retention_days"), 90),
+    ("log_usage_retention_days", 60, ("logs", "log_usage_retention_days"), 30),
+    ("log_max_mb", 1, ("logs", "log_max_mb"), 50),
+    ("log_total_mb", 500, ("logs", "log_total_mb"), 2048),
     ("codex_session_retention_days", 0, ("codex_session_retention_days",), 30),   # 0＝明示的に無制限
 ]
 

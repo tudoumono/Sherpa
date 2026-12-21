@@ -6,7 +6,7 @@ import json
 
 from fastapi import HTTPException
 
-from sherpa import ai_targets, chat_methods, store
+from sherpa import ai_targets, chat_methods, model_catalog, store
 
 _ACTION = "admin.model.check"
 
@@ -64,6 +64,7 @@ def summary(system, connections):
             if signature in history:
                 checks.setdefault(addr, {})[model["name"]] = history[signature]
     saved = system.get(chat_methods.DEFAULT_KEY)
+    legacy = False
     if saved:
         pair = saved["connection"], saved["model"]
         try:
@@ -74,5 +75,9 @@ def summary(system, connections):
     else:
         target = ai_targets.codex_target({}, system)
         pair = target.base or "cloud", target.model
-    return {"chat_default": pair, "checks": checks,
+        if target.base and model_catalog.codex_model_provider_key("ollama", system) != "ollama":
+            legacy = True
+            if target.model == model_catalog.hardcoded_fallback("codex", "codex"):
+                pair = None
+    return {"chat_default": pair, "chat_default_legacy": legacy, "checks": checks,
             "suggest_standard": not saved and not system.get("codex_default_model_provider")}

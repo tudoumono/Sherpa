@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from .. import embeddings, es_priority, path_rules, scope_sel
+from .. import embeddings, es_priority, mcp_context, path_rules, scope_sel
 from .. import layer as layer_mod
 from ..scope_infer import ancestor_scopes
 from .. import es_publish
@@ -82,6 +82,12 @@ def _search_embed_timeout_s(system_settings: dict | None = None) -> float:
 
 def _embed_query(q: str, ec: dict, world: str):
     """検索の質問 1 件の埋め込み。総期限（`_search_embed_timeout_s`）内に取れなければ None。`es_priority.prioritized` の中では同じ質問を 1 回しか埋め込まない。"""
+    context = mcp_context.current()
+    if ec.get("provider") == "openai" and context.get(mcp_context.CHECK_PAID_ENV, "1") != "1":
+        raise mcp_context.CheckEmbeddingBlocked("paid_embedding_blocked")
+    expected = context.get(mcp_context.CHECK_EMBED_ENV)
+    if expected and expected != mcp_context.check_embed_id(ec):
+        raise mcp_context.CheckEmbeddingBlocked("embedding_target_changed")
     return es_priority.embed_memo(q, ec, world, lambda: embeddings.embed([q], ec, world=world, deadline_s=ec.get("search_deadline_s", _search_embed_timeout_s())))
 
 

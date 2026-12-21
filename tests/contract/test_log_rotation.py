@@ -1,104 +1,127 @@
-"""起動時ログローテーション（`sherpa_rotate_log`・scripts/lib/run-common.sh）の受け入れテスト。"""
+"""標準出力・標準エラーの受け取りとログ退避の契約。"""
 from __future__ import annotations
 
-import re
+import os
+import signal
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
 
-from _fake_bin import write_fake
+from sherpa import log_files
 
 pytestmark = pytest.mark.contract
 
 ROOT = Path(__file__).resolve().parents[2]
-COMMON = ROOT / "scripts" / "lib/run-common.sh"
 
 
-def _run_rotate(log: Path, *, keep: str | None = None, extra_bin: Path | None = None) -> subprocess.CompletedProcess:
-    """`extra_bin` を PATH の先頭へ足す（`date` をフェイクに差し替えるため）。"""
-    keep_arg = f' "{keep}"' if keep is not None else ""
-    script = f'ROOT="{ROOT}"; . "{COMMON}"; sherpa_rotate_log "{log}"{keep_arg}'
-    path = f"{extra_bin}:/usr/bin:/bin" if extra_bin is not None else "/usr/bin:/bin"
-    return subprocess.run(["bash", "-c", script], env={"PATH": path}, capture_output=True, text=True, timeout=30)
+def _launch(path: Path, *command: str) -> subprocess.Popen:
+    return subprocess.Popen(
+        [sys.executable, "-m", "sherpa.log_stream", str(path), *command],
+        cwd=ROOT, start_new_session=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
 
 
-def _archives(tmp_path: Path, stem: str = "api", suffix: str = ".log") -> list[Path]:
-    # 退避命名規約（api-YYYYmmdd-HHMMSS.log）に厳密一致するものだけを数える
-    pattern = re.compile(rf"^{re.escape(stem)}-\d{{8}}-\d{{6}}(?:-\d+)?{re.escape(suffix)}$")
-    return sorted(p for p in tmp_path.iterdir() if pattern.match(p.name))
+def _wait_for(path: Path, expected: bytes) -> None:
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            if path.read_bytes() == expected:
+                return
+        except FileNotFoundError:
+            pass
+        if time.monotonic() > deadline:
+            pytest.fail(f"{path.name} の末尾まで書かれませんでした")
+        time.sleep(0.01)
 
 
-def test_empty_or_missing_log_is_not_archived_and_nonempty_is_archived_and_truncated(tmp_path: Path):
+def test_restart_keeps_history_and_delivers_both_streams_in_order(tmp_path):
+    log = tmp_path / "ingest-worker.log"
+    log.write_bytes(b"before\n")
+    with _launch(log, "bash", "-c", 'echo $$; echo err >&2; printf tail') as worker:
+        assert worker.wait(timeout=5) == 0, worker.stderr.read()
+    _wait_for(log, f"before\n{worker.pid}\nerr\ntail".encode())
+
+
+def test_short_lived_writer_rotates_at_configured_size_without_losing_a_line(tmp_path):
+    log = tmp_path / "caddy.log"
+    log_files.publish(tmp_path, {"log_max_mb": 1})
+    initial = b"x" * (1024 * 1024 - 3) + b"\n"
+    log.write_bytes(initial)
+    with _launch(log, "bash", "-c", "echo a; echo b >&2; echo c") as worker:
+        assert worker.wait(timeout=5) == 0, worker.stderr.read()
+    _wait_for(log, b"b\nc\n")
+    archive, = tmp_path.glob("caddy-*.log")
+    assert archive.read_bytes() == initial + b"a\n"
+
+
+def test_new_day_rotates_before_first_write(tmp_path):
+    log = tmp_path / "mcp.log"
+    log.write_bytes(b"yesterday\n")
+    yesterday = time.time() - 86400 * 2
+    os.utime(log, (yesterday, yesterday))
+    with _launch(log, "bash", "-c", "echo today") as proc:
+        assert proc.wait(timeout=5) == 0, proc.stderr.read()
+    _wait_for(log, b"today\n")
+    archive, = tmp_path.glob("mcp-*.log")
+    assert archive.read_bytes() == b"yesterday\n"
+
+
+@pytest.mark.parametrize("link", ["hard", "soft", "parent"])
+def test_reader_rejects_links_before_starting_service(tmp_path, link):
     log = tmp_path / "api.log"
-    r = _run_rotate(log)
-    assert r.returncode == 0, r.stderr
-    assert log.exists() and log.read_text() == "" and _archives(tmp_path) == []   # 起動 1 回目は空のログを作るだけ
-    log.write_text("run 1 の内容\n", encoding="utf-8")
-    assert _run_rotate(log, keep="not-a-number").returncode == 0   # 保持数が数値でなければ既定へ
-    assert log.read_text() == ""
-    archives = _archives(tmp_path)
-    assert len(archives) == 1 and archives[0].read_text(encoding="utf-8") == "run 1 の内容\n"
+    original = tmp_path / "original"
+    original.write_bytes(b"private\n")
+    if link == "hard":
+        log.hardlink_to(original)
+    elif link == "soft":
+        log.symlink_to(original)
+    else:
+        directory = tmp_path / "alias"
+        directory.symlink_to(tmp_path, target_is_directory=True)
+        log.write_bytes(original.read_bytes())
+        log = directory / log.name
+    marker = tmp_path / "started"
+    with _launch(log, "bash", "-c", 'touch "$0"; echo bad', str(marker)) as proc:
+        assert proc.wait(timeout=5) != 0
+        assert b"private" not in proc.stderr.read()
+    assert log.read_bytes() == original.read_bytes() == b"private\n"
+    assert not marker.exists()
 
 
-def test_keep_count_prunes_oldest_first_and_families_are_independent(tmp_path: Path):
+def test_write_error_does_not_kill_the_service(tmp_path):
+    log = tmp_path / "answer-worker.log"
+    with _launch(log, "bash", "-c", 'echo ready; read -r _; echo problem; read -r _; echo done') as proc:
+        _wait_for(log, b"ready\n")
+        log.rename(tmp_path / "old.log")
+        log.symlink_to(tmp_path / "old.log")
+        proc.stdin.write(b"\n")
+        proc.stdin.flush()
+        _wait_for(tmp_path / ".log-event-write", b"")
+        log.unlink()
+        proc.stdin.write(b"\n")
+        proc.stdin.flush()
+        assert proc.wait(timeout=5) == 0, proc.stderr.read()
+    _wait_for(log, b"done\n")
+    assert (tmp_path / "old.log").read_bytes() == b"ready\n"
+
+
+def test_oversized_line_is_not_cut_across_files(tmp_path):
     log = tmp_path / "api.log"
-    unrelated = tmp_path / "unrelated.txt"
-    unrelated.write_text("keep me", encoding="utf-8")
-    stray = tmp_path / "api-notes.log"   # 命名が緩く似ているが退避パターンには一致しない
-    stray.write_text("keep me too", encoding="utf-8")
-    # 退避名は `date +%Y%m%d-%H%M%S`（秒精度）に依存する——呼び出しごとに単調増加する値を返すフェイクへ差し替える
-    fake_bin = tmp_path / "bin"
-    fake_bin.mkdir()
-    counter_file = tmp_path / "date_counter"
-    fake_date = fake_bin / "date"
-    write_fake(fake_date,
-        "#!/usr/bin/env bash\n"
-        f'n=0; [ -f "{counter_file}" ] && n=$(cat "{counter_file}")\n'
-        "n=$((n + 1))\n"
-        f'echo "$n" > "{counter_file}"\n'
-        'printf "20260101-%06d\\n" "$n"\n')
-    for i in range(4):
-        log.write_text(f"run {i}\n", encoding="utf-8")
-        assert _run_rotate(log, keep="2", extra_bin=fake_bin).returncode == 0
-    archives = _archives(tmp_path)
-    assert sorted(p.read_text(encoding="utf-8") for p in archives) == ["run 2\n", "run 3\n"]   # 最古から削除される
-    assert unrelated.read_text(encoding="utf-8") == "keep me" and stray.read_text(encoding="utf-8") == "keep me too"
-    # 別の stem（caddy）は別ファミリーで、互いの保持数に影響しない
-    caddy = tmp_path / "caddy.log"
-    caddy.write_text("caddy run\n", encoding="utf-8")
-    assert _run_rotate(caddy, keep="1").returncode == 0
-    assert len(_archives(tmp_path, stem="caddy")) == 1 and len(_archives(tmp_path, stem="api")) == 2
+    log_files.publish(tmp_path, {"log_max_mb": 1})
+    data = b"a" * (1024 * 1024 + 10) + b"\n"
+    with _launch(log, "cat") as proc:
+        proc.communicate(data, timeout=5)
+        assert proc.returncode == 0
+    _wait_for(log, data)
 
 
-def test_run_dir_total_limit_removes_oldest_archives_only(tmp_path: Path):
-    (tmp_path / "api.log").write_text("c" * 30, encoding="utf-8")
-    (tmp_path / "api.pid").write_text("1" * 50, encoding="utf-8")
-    for name in ("api-20260101-000001.log", "convert-20260101-000002.log", "api-20260101-000003.log"):
-        (tmp_path / name).write_text("a" * 40, encoding="utf-8")
-    script = f'ROOT="{ROOT}"; . "{COMMON}"; sherpa_prune_run_dir_total "{tmp_path}" 100'
-    r = subprocess.run(["bash", "-c", script], env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=30)
-    assert r.returncode == 0, r.stderr
-    left = sorted(p.name for p in tmp_path.iterdir())
-    assert left == ["api-20260101-000003.log", "api.log", "api.pid"]
-
-
-def test_pruning_preserves_links_and_non_operational_logs(tmp_path):
-    for name in ("usage-20260101-000001.log", "audit-20260101-000001.log", "api-20260101-000001-1x.log"):
-        (tmp_path / name).write_bytes(b"keep")
-    (tmp_path / "api-20260101-000003.log").symlink_to(tmp_path / "audit-20260101-000001.log")
-    (tmp_path / "api-20260101-000004.log").hardlink_to(tmp_path / "usage-20260101-000001.log")
-    script = f'ROOT="{ROOT}"; . "{COMMON}"; sherpa_prune_run_dir_total "{tmp_path}" 1'
-    subprocess.run(["bash", "-c", script], env={"PATH": "/usr/bin:/bin"}, check=True, timeout=10)
-    assert _run_rotate(tmp_path / "api.log", keep="0").returncode == 0
-    assert len(list(tmp_path.iterdir())) == 6
-
-
-def test_protected_log_volume_does_not_evict_operational_history(tmp_path):
-    for name in ("usage-20260101-000001.log", "audit.log"):
-        (tmp_path / name).write_bytes(b"x" * 50)
-    archive = tmp_path / "api-20260101-000001.log"
-    archive.write_bytes(b"log")
-    script = f'ROOT="{ROOT}"; . "{COMMON}"; sherpa_prune_run_dir_total "{tmp_path}" 10'
-    subprocess.run(["bash", "-c", script], env={"PATH": "/usr/bin:/bin"}, check=True, timeout=10)
-    assert archive.read_bytes() == b"log"
+def test_group_stop_flushes_last_line(tmp_path):
+    log = tmp_path / "api.log"
+    with _launch(log, "bash", "-c", "trap 'printf end >&2; exit 0' TERM; echo ready; read -r _") as proc:
+        _wait_for(log, b"ready\n")
+        os.killpg(proc.pid, signal.SIGTERM)
+        assert proc.wait(timeout=5) == 0
+    _wait_for(log, b"ready\nend")

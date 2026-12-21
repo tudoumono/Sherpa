@@ -78,15 +78,19 @@
   }
 
   function profiles(s, a) {
-    return '<a href="/ui/chat.html" target="_blank" rel="noopener">保存済みの調べ方をチャットで試す</a>' +
+    const hint = a.chat_default_legacy ? 'Ollama の専用モデルが未設定です。使用モデル設定でチャットの既定を選んでください。' :
+      'チャットの既定は「使用モデル設定」で変更できます。接続先の標準モデルは、調べ方を指定しない処理に使います。';
+    return `<div><p>${hint}</p><a href="/ui/chat.html" target="_blank" rel="noopener">保存済みの調べ方をチャットで試す</a></div>` +
       Object.entries(a.connections).map(([addr, c]) => {
       const image = a.image[addr === 'cloud' ? 'openai' : 'ollama'];
       const row = m => {
         const refs = a.uses.filter(([id, name]) => id === addr && name === m?.name);
-        const locked = use => refs.some(r => r[2] === use);
+        const primary = m?.chat && !a.chat_default_legacy && a.chat_default?.[0] === addr && a.chat_default[1] === m.name;
+        const locked = use => refs.some(r => r[2] === use) || (primary && use === 'chat');
         return `<form data-action="model" class="ai-row" data-addr="${esc(addr)}" data-model="${esc(m?.name)}">
           <div>${input('model', m ? 'モデル名' : '手入力または取得した候補', m?.name,
-            'required maxlength="128" ' + (refs.length ? 'readonly' : ''))}
+            'required maxlength="128" ' + (refs.length || primary ? 'readonly' : ''))}
+          ${primary ? '<strong class="ai-chat-default">チャットの既定</strong>' : ''}
           <small>${esc(refs.map(r => r[3]).join(' ・ '))}</small></div>
           ${box('chat', 'チャット', m?.chat, locked('chat'))}
           ${box('embed', '埋め込み', m?.embed, locked('embed'))}
@@ -102,14 +106,45 @@
           </details>
           ${submit(m ? '保存' : '登録')}
           <button name="check">動作確認</button>
+          ${m?.chat ? '<small data-saved-check></small>' : ''}
           ${m ? '' : '<button name="fetch" formnovalidate>一覧を取得</button>'}
-          ${m && !refs.length ? '<button name="remove" formnovalidate>登録解除</button>' : ''}
+          ${m && !primary && !refs.length ? '<button name="remove" formnovalidate>登録解除</button>' : ''}
           <output></output></form>`;
       };
       return panel(esc(c.name), `<p>${esc(addr === 'cloud' ? a.cloud_endpoint.kind : addr)}
         ${image ? '' : ' ・ この接続方式の画像送信は無効です。'}</p>${c.models.map(row).join('')}${row(null)}`,
       'Azure はデプロイ名を入力します。動作確認は入力中の値を保存せずに試します。画像は許可を保存してから試してください。チャットは Codex、埋め込みは API を使用します。');
     }).join('');
+  }
+
+  function showChecks(view, checks) {
+    for (const cell of view.querySelectorAll('[data-saved-check]')) {
+      const {addr, model} = cell.closest('form').dataset;
+      const result = checks?.[addr]?.[model];
+      cell.textContent = result ? '保存済みの設定での確認　' + AdminOps.background.resultLabel(result) : '';
+      if (result) cell.dataset.outcome = result;
+      else delete cell.dataset.outcome;
+    }
+  }
+
+  function watchChecks(view, a, methods) {
+    const progress = document.createElement('div');
+    view.firstChild.after(progress);
+    showChecks(view, a.checks);
+    let ticket = 0;
+    AdminOps.background.watch('model', progress, busy => {
+      for (const check of view.querySelectorAll('button[name=check]')) check.disabled = busy;
+    }, async ended => {
+      if (!ended.includes('model')) return;
+      const current = ++ticket;
+      let data;
+      try { data = await api('/admin/ai'); } catch { data = null; }
+      if (current !== ticket || !view.isConnected) return;
+      const checks = data?.revision === a.revision ? data?.checks : null;
+      if (!checks) view.firstChild.textContent = '登録済みモデルの確認結果を更新できません。再読み込みしてください。';
+      showChecks(view, checks);
+      if (methods) methods.updateChecks(checks);
+    });
   }
 
   function bindInputs(view, s, a) {
@@ -129,7 +164,11 @@
     };
     view.oninput = event => {
       const result = event.target.form?.querySelector('output:not([data-impact])');
-      if (result && !result.querySelector('select')) result.textContent = '';
+      if (result && !result.querySelector('select')) {
+        result.textContent = '';
+        delete result.dataset.outcome;
+      }
+      delete status.dataset.outcome;
       if (event.target.name === 'embed_dim') form.querySelector('[data-impact]').textContent = impact();
       view.dataset.unsaved='1';
       status.textContent = '変更中 ・ まだ保存されていません';
@@ -167,6 +206,7 @@
       if (busy) return;
       const f = event.target;
       const output = f.querySelector('output:not([data-impact])') || status;
+      delete output.dataset.outcome;
       busy = true;
       view.setAttribute('aria-busy', 'true');
       f.inert = true;
@@ -174,7 +214,9 @@
         const saved = await submitForm(context, f, event.submitter?.name, output);
         if (saved) await reload();
       } catch (error) {
-        output.textContent = error.message;
+        const checking = ['check','preview','probe','fetch'].includes(event.submitter?.name);
+        output.dataset.outcome = 'ng';
+        output.textContent = (checking ? '確認に失敗しました。' : '') + error.message;
       } finally {
         f.inert = false;
         busy = false;
@@ -196,6 +238,7 @@
       view.innerHTML = `<div role="status">${saved ? '保存しました。' : ''}</div>${body}`;
       delete view.dataset.unsaved;
       const methods = page === 'model-settings' && assignments(view, a);
+      if (page === 'profiles' || page === 'model-settings') watchChecks(view, a, methods);
       const { initial, impact } = bindInputs(view, s, a);
       bindSubmit(view, { view, a, methods, initial, impact }, () => {
         if (root.contains(view)) return open(root, page, true);

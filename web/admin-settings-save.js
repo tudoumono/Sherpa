@@ -50,7 +50,7 @@ function extKeysCodexProviderChanged() {
 }
 
 function collectSettingsPatch(extKeysAllowedNow, codexSessionRetentionDays, embedParallel) {
-  const body = {};
+  const body = logSettings.patch();
   if (armsChanged()) body.arms_enabled = collectArms();   // 触っていない・元に戻していれば送らない
   // 旧形式変換も値が変わったときだけ送る（none も明示的な選択として送る）。
   if (legacyChanged()) { const lb = collectLegacy(); if (lb) body.legacy_backend = lb; }
@@ -110,7 +110,7 @@ async function save() {
   const chatMaxTurnsErrors = validateChatMaxTurnsInputs();
   const agenticBudgetErrors = validateAgenticBudgetInputs();
   const workspaceErrors = validateWorkspaceInputs();
-  const rangeErrors = depthProfileErrors.concat(chatMaxTurnsErrors).concat(agenticBudgetErrors).concat(workspaceErrors);
+  const rangeErrors = depthProfileErrors.concat(chatMaxTurnsErrors).concat(agenticBudgetErrors).concat(workspaceErrors).concat(logSettings.errors());
   const codexSessionRetentionDays = $('codex-session-retention-days');
   if (!codexSessionRetentionDays.checkValidity()) rangeErrors.push('Codex の会話セッションを保存する日数は0以上の整数で指定してください');
   const embedParallel = $('embed-parallel');
@@ -128,11 +128,11 @@ async function save() {
   const body = collectSettingsPatch(extKeysAllowedNow, codexSessionRetentionDays, embedParallel);
   const ocrTurnedOn = body.ocr_enabled === true;   // 切→入のときだけ送られる
   try {
-    if (!await confirmKeyImpact(body)) {
+    if (!logSettings.confirmReduction(body) || !await confirmKeyImpact(body)) {
       $('msg').textContent = '保存を取り消しました';
       return;
     }
-    const view = await api('PUT', '/admin/settings', body, {webhookBefore:_webhookAllowlistBaseline});
+    const view = await api('PUT', '/admin/settings', body, {webhookBefore:_webhookAllowlistBaseline, logsBefore:logSettings.before(body)});
     render(view);
     await loadExtKeys();   // OFF 保存で一括失効された可能性があるため一覧も再取得する
     $('msg').innerHTML = '<span class="ok">✓ 保存しました</span>' + (ocrTurnedOn

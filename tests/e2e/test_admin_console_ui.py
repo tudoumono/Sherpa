@@ -25,6 +25,7 @@ _PAGES = (
     ("usage", "利用統計", "#period-start"),
     ("answers", "回答履歴", "該当する保存済み回答はありません。"),
     ("errors", "障害・警告", "直近30日間の回答の障害（最大500件）と、監査ログの最新500件"),
+    ("logs", "ログ管理", "#tabpanel-logs"),
     ("audit", "監査ログ", "#audit-table"),
 )
 
@@ -38,7 +39,7 @@ def _install_console(page):
     responses = {
         "admin/ai": {"cloud_endpoint": {"kind": "openai", "base_url": "https://api.openai.com/v1", "assignable": True},
                      "connections": {"cloud": {"name": "試験用", "models": []}},
-                     "image": {"openai": True}, "indices": [], "uses": [], "revision": "sample"},
+                     "image": {"openai": True}, "indices": [], "uses": [], "checks": {}, "revision": "sample"},
         "admin/ops/resources": {"at": "2026-01-01T00:00:00Z", "server": {"swap_io": {}}, "app": {},
                                 "processes": [], "workers": [{"id": "answer", "label": "回答", "active": 0,
                                                              "status": "ok", "reason": "待機中"}]},
@@ -57,7 +58,7 @@ def test_admin_switches_all_console_pages(page, web_base_url):
 
     _install_console(page)
     page.goto(f"{web_base_url}/admin.html")
-    expect(page.locator("#sections a")).to_have_count(21)
+    expect(page.locator("#sections a")).to_have_count(len(_PAGES))
     for key, title, content in _PAGES:
         link = page.locator(f'#sections a[href="#{key}"]')
         expect(link).to_have_text(title)
@@ -157,26 +158,125 @@ def test_jobs_filters_current_failures_and_handles_unknown_size(page, web_base_u
     expect(panel).not_to_contain_text("note.doc")
 
 
+def _run(kind, total, results, **fields):
+    return {"run_id": "sample", "kind": kind, "state": "running", "total": total, "results": results,
+            "started_at": "2026-01-01T00:00:00Z", **fields}
+
+
 def test_no_ai_batch_excludes_model_requests(page, web_base_url):
     from playwright.sync_api import expect
 
     _install_console(page)
-    sent = []
-    def checks(route):
-        if route.request.method == "POST":
-            sent.append(route.request.post_data_json)
-            route.fulfill(json={"conditions": {"source": "system"}, "results": []})
-        else:
-            route.fulfill(json={"checks": [
-                {"id": "codex.codex_tools", "label": "資料一覧", "group": "総合", "path": "codex", "may_charge": True},
-                {"id": "api.postgres", "label": "接続確認", "group": "機能別", "path": "api", "may_charge": False},
-            ], "history": []})
-    page.route("**/admin/ops/checks", checks)
+    sent, history = [], []
+    run = _run("system", 1, [{"id": "api.postgres", "label": "接続確認", "status": "ok", "elapsed_ms": 13}],
+               state="completed", conditions={"source": "system"})
+
+    def start(route):
+        sent.append(route.request.post_data_json)
+        history.append(run)
+        route.fulfill(status=202, json=run)
+
+    page.route("**/admin/ops/checks", lambda route: route.fulfill(json={"checks": [
+        {"id": "codex.codex_tools", "label": "資料一覧", "group": "総合", "path": "codex", "may_charge": True},
+        {"id": "api.postgres", "label": "接続確認", "group": "機能別", "path": "api", "may_charge": False},
+    ], "history": history}))
+    page.route("**/admin/ops/checks?background=true", start)
     page.goto(f"{web_base_url}/admin.html#checks")
     page.once("dialog", lambda d: d.accept())
     page.get_by_role("button", name="AI 送信なしの項目を実行").click()
-    expect(page.locator("#screen")).to_contain_text("確認が終了しました")
+    expect(page.locator(".ops-progress")).to_contain_text("成功 1件")
+    expect(page.locator("#screen details > summary").first).to_contain_text("sample")
     assert sent == [{"ids": ["api.postgres"], "include_paid": False}]
+
+
+@pytest.mark.slow
+def test_model_check_survives_switch_and_notifies_without_saving(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    posts = []
+    data = {"system": None, "model": None, "disk": None}
+    first = {"id": "codex.codex", "label": "回答の確認", "status": "ok", "elapsed_ms": 120}
+
+    def start(route):
+        posts.append(route.request.post_data_json)
+        run = _run("model", 2, [first], model="sample-model", connection="試験用", current="道具の確認")
+        data["model"] = run
+        route.fulfill(status=202, json=run)
+
+    page.route("**/admin/ops/background", lambda route: route.fulfill(json=data))
+    page.route("**/admin/ai/use?background=true", start)
+    page.goto(f"{web_base_url}/admin.html#profiles")
+    form = page.locator("form[data-action=model]")
+    form.locator("[name=model]").fill("sample-model")
+    form.locator("[name=chat]").check()
+    prompts = []
+
+    def accept(dialog):
+        prompts.append(dialog.message)
+        dialog.accept()
+
+    page.on("dialog", accept)
+    form.get_by_role("button", name="動作確認").click()
+    progress = page.locator(".ops-progress")
+    expect(progress).to_contain_text("1 / 2 件")
+    page.locator('#sections a[href="#checks"]').click()
+    expect(page.get_by_role("button", name="すべて実行")).to_be_disabled()
+    page.locator('#sections a[href="#profiles"]').click()
+    expect(form.locator("[name=model]")).to_have_value("")
+    expect(progress).to_contain_text("試験用 / sample-model")
+    expect(progress).to_contain_text("回答の確認")
+    expect(progress).to_contain_text("処理中　道具の確認")
+    page.locator('#sections a[href="#resources"]').click()
+    notice = page.locator('#admin-background a[href="#profiles"]')
+    expect(notice).to_contain_text("実行中")
+    data["model"].update(state="completed", current=None, results=[
+        first, {"id": "codex.sample_tools", "label": "道具の確認", "status": "ng", "elapsed_ms": 10, "reason": "応答なし"}])
+    expect(notice).to_contain_text("失敗 1件 ・ 成功 1件（2 / 2 件）")
+    notice.click()
+    expect(progress).to_contain_text("応答なし")
+    expect(progress.locator('[role="status"]')).to_contain_text("失敗 1件 ・ 成功 1件")
+    expect(progress.locator('tbody tr').first).to_contain_text("失敗")
+    expect(form.get_by_role("button", name="動作確認")).to_be_enabled()
+    assert len(posts) == 1 and posts[0]["purpose"] == "check" and posts[0]["approved"]
+    assert "料金" in prompts[0] and "保存していない変更" in prompts[1]
+
+
+@pytest.mark.slow
+def test_disk_scan_restores_partial_results_and_stops_without_rerunning(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    posts = []
+    data = {"system": None, "model": None, "disk": None}
+
+    def start(route):
+        posts.append(route.request.method)
+        data["disk"] = _run("disk", 3, [{"label": "解析結果", "bytes": 2048}], current="OCR 観測記録")
+        route.fulfill(status=202, json=data["disk"])
+
+    def cancel(route):
+        posts.append(route.request.method)
+        data["disk"].update(state="cancelled", current=None)
+        route.fulfill(json=data["disk"])
+
+    page.route("**/admin/ops/background", lambda route: route.fulfill(json=data))
+    page.route("**/admin/ops/disk", start)
+    page.route("**/admin/ops/background/sample/cancel", cancel)
+    page.goto(f"{web_base_url}/admin.html#resources")
+    page.on("dialog", lambda dialog: dialog.accept())
+    measure = page.get_by_role("button", name="ディスクの内訳を計測")
+    measure.click()
+    progress = page.locator(".ops-progress")
+    expect(progress).to_contain_text("1 / 3 件")
+    page.reload()
+    expect(progress).to_contain_text("OCR 観測記録")
+    expect(measure).to_be_disabled()
+    progress.get_by_role("button", name="中止する").click()
+    expect(progress).to_contain_text("中止しました")
+    expect(progress).to_contain_text("2.0 KiB")
+    expect(measure).to_be_enabled()
+    assert posts == ["POST", "POST"]
 
 
 def test_chat_uses_published_id_without_trusting_a_client_model(page, web_base_url):
@@ -411,3 +511,39 @@ def test_history_route_summary_and_details(page, web_base_url):
     route.locator("summary").click()
     for text in ("sample/a.py", "2〜6行", "読み取れなかった", "読み取り未確認"):
         expect(route.get_by_text(text, exact=False)).to_be_visible()
+
+
+@pytest.mark.slow
+def test_model_default_is_scoped_to_connection_and_results_keep_drafts(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    local = "http://localhost:11434"
+    config = {"revision": "sample", "indices": [], "uses": [], "image": {"openai": True, "ollama": True},
+              "cloud_endpoint": {"kind": "openai", "base_url": "https://example.invalid", "assignable": True},
+              "chat_default": ["cloud", "same"], "checks": {"cloud": {"same": "ok"}},
+              "connections": {addr: {"name": name, "models": [
+                  {"name": "same", "label": name, "chat": True, "audience": "all"}]}
+                              for addr, name in (("cloud", "クラウド"), (local, "Ollama"))}}
+    job = _run("model", 1, [], model="same", connection="クラウド")
+    page.route("**/admin/ai", lambda r: r.fulfill(json=config))
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": None, "model": job, "disk": None}))
+    page.goto(f"{web_base_url}/admin.html#profiles")
+    expect(page.locator('.ai-chat-default')).to_have_count(1)
+    expect(page.locator('form[data-addr="cloud"] .ai-chat-default')).to_have_text("チャットの既定")
+    expect(page.locator('[data-saved-check]').first).to_contain_text("成功")
+    page.locator('#sections a[href="#model-settings"]').click()
+    local_choice = page.get_by_role("radio", name="Ollama を既定にする")
+    local_choice.check()
+    config["checks"]["cloud"]["same"] = "ng"
+    job.update(state="completed", results=[{"id": "codex.codex", "label": "応答", "status": "ng", "elapsed_ms": 4}])
+    expect(page.locator(".ai-matrix tbody tr").first).to_contain_text("失敗")
+    expect(local_choice).to_be_checked()
+    expect(page.get_by_role("button", name="変更を確認して保存")).to_be_enabled()
+
+    stale = {**config, "checks": {"cloud": {"same": "ok"}}}
+    page.route("**/admin/ai", lambda r: r.fulfill(json=stale), times=1)
+    page.on("dialog", lambda d: d.accept())
+    page.locator('#sections a[href="#profiles"]').click()
+    expect(page.locator(".ops-progress")).to_contain_text("失敗 1件")
+    expect(page.locator('[data-saved-check]').first).to_contain_text("失敗")

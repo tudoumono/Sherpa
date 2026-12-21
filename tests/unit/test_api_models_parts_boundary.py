@@ -50,7 +50,7 @@ def test_top_level_names_have_exactly_one_home():
     for m in _MODULES:
         for name in _top_level_names(_DIR / f"{m}.py"):
             assert homes.setdefault(name, m) == m, f"{name} が {homes[name]} と {m} の両方にある"
-    assert len(homes) == 140
+    assert len(homes) == 141
     loaded = _loaded()
     for name, owner in homes.items():
         others = [m for m, module in loaded.items() if m != owner and name in vars(module)]
@@ -70,7 +70,7 @@ def test_wire_datetime_is_one_object_everywhere():
 def test_type_hints_of_every_model_resolve():
     """全部のモデルの型注釈が、置き場所のモジュールで実行時に解決でき、モデルの組み立てが済んでいる。"""
     models = _models()
-    assert len(models) == 139
+    assert len(models) == 140
     for cls in models:
         try:
             typing.get_type_hints(cls, include_extras=True)

@@ -20,7 +20,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import es_publish, log_setup, scope_infer, store, worlds; from .es import indices
+from . import es_publish, log_files, log_setup, scope_infer, store, worlds; from .es import indices
 from .ingest import text_kind; from .ingest.derived import base, ocr_routes
 from .ingest.analyzers import registry as analyzer_registry
 from .ingest.archive_extract import archive_kind
@@ -64,7 +64,7 @@ _NEO4J_OTHER_FILE_BYTES = 4 * 1024
 _OCR_IMAGE_BYTES = 24 * 1024
 _OCR_PDF_BYTES_PER_MB = 120 * 1024
 
-# ログ: RUN_DIR のログ全体の上限（log_setup と同じ値）の残りと、取り込み 1 回で増える目安。
+# ログは圧縮用の一時領域と、次の点検までに増える分を見込む。
 _LOG_BASE_BYTES = 50 * 1024 * 1024
 _LOG_PER_FILE_BYTES = 1024
 
@@ -642,9 +642,8 @@ def _family_needs(counts: dict, dim: int) -> dict:
     return need
 
 
-def _logs_need(files: int, current_log_bytes: int) -> float:
-    room = max(0, log_setup._TOTAL_MAX_BYTES - current_log_bytes)
-    return float(min(room, _LOG_BASE_BYTES + _LOG_PER_FILE_BYTES * files))
+def _logs_need(files: int, split_bytes: int) -> float:
+    return float(split_bytes + _LOG_PER_FILE_BYTES * files)
 
 
 def _tmp_need(counts: dict) -> float:
@@ -658,7 +657,7 @@ def _file_total(counts: dict) -> int:
 
 
 def compute_needs(total: dict, delta: dict | None, *, mode: str, dim: int, linked: bool = True,
-                  es_actual: int | None = None, log_bytes: int = 0, settled: bool = False) -> dict:
+                  es_actual: int | None = None, split_bytes: int = _LOG_BASE_BYTES, settled: bool = False) -> dict:
     """置き場ごとの必要量（バイト）。ES は取り込み中の最大（一時的な写しで膨らむ）。`settled=True` なら取り込みが終わって詰めた後。
 
     登録（初回）: 全原本ぶんを 1 組（作りかけを公開へ改名するだけで 2 組にはならない）。
@@ -672,7 +671,7 @@ def compute_needs(total: dict, delta: dict | None, *, mode: str, dim: int, linke
         need = _family_needs(total, dim)
         need["es"] *= peak
         need["neo4j"] += _NEO4J_FIXED_INITIAL
-        need["logs"] = _logs_need(_file_total(total), log_bytes)
+        need["logs"] = _logs_need(_file_total(total), split_bytes)
         need["tmp"] = _tmp_need(total)
         return {k: int(math.ceil(v)) for k, v in need.items()}
     changed = _file_total(delta) + int(delta.get("removed") or 0)
@@ -684,7 +683,7 @@ def compute_needs(total: dict, delta: dict | None, *, mode: str, dim: int, linke
         "es": max(full["es"], float(es_actual or 0)) * peak if changed else 0.0,
         "neo4j": full["neo4j"] + _NEO4J_FIXED_UPDATE if changed else 0.0,
         "ocr": part["ocr"],
-        "logs": _logs_need(changed, log_bytes) if changed else 0.0,
+        "logs": _logs_need(changed, split_bytes) if changed else 0.0,
         "tmp": _tmp_need(delta) if changed else 0.0,
     }
     return {k: int(math.ceil(v)) for k, v in need.items()}
@@ -780,13 +779,6 @@ def place_filesystems(world_id: str) -> dict[str, Fs]:
         "es": es_fs,
         "neo4j": neo_fs,
     }
-
-
-def _log_bytes() -> int:
-    try:
-        return sum(p.stat().st_size for p in log_setup.run_dir().glob("*.log*") if p.is_file())
-    except OSError:
-        return 0
 
 
 def conv_cache_linked(world_id: str, sample: int = 20) -> bool:
@@ -904,11 +896,12 @@ def estimate_now(root: str, world_id: str | None, *, progress=None, deadline: fl
     es_actual = indices.store_bytes(world_id) if world_id else None
     linked = conv_cache_linked(world_id) if world_id else True
     dim, dim_known = _embed_dim(world_id)
+    split_bytes = log_files.read_policy(log_setup.run_dir())["log_max_mb"] * log_files.MIB
     needs = compute_needs(total, delta if world_id else None, mode=mode, dim=dim, linked=linked,
-                          es_actual=es_actual, log_bytes=_log_bytes())
+                          es_actual=es_actual, split_bytes=split_bytes)
     fss = place_filesystems(world_id or "_new")
     settled = compute_needs(total, delta if world_id else None, mode=mode, dim=dim, linked=linked,
-                            es_actual=es_actual, log_bytes=_log_bytes(), settled=True)
+                            es_actual=es_actual, split_bytes=split_bytes, settled=True)
     res = assess(needs, fss, es_settled=settled["es"], es_old=es_actual)
     res["es_settled_bytes"] = settled["es"]
     changed = _file_total(delta) if world_id else None

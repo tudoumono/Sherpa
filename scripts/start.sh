@@ -213,7 +213,6 @@ fi
 # （exec で PID がそのコマンドに引き継がれる＝PID ファイルの pid = 実プロセスの pid）。
 # setsid があれば新セッション化（起動元ターミナルを閉じても止まらない・PID=PGID=SID）。
 # 無い環境（stock macOS 等）では nohup 単独にフォールバックする（RV High-2）。
-# ログは追記モード（>>）で開く（動いている間に sherpa/log_setup.py が複写して空にしても、書き手が元の位置へ書き続けて穴あきにならない）。
 # その場合 group kill（stop.sh の `kill -TERM -$pid`）は失敗し、単独 kill にフォールバックする
 # 既存経路でそのまま正しく動く（exec 連鎖のため pid ファイルの pid = 実プロセスの pid は変わらない）。
 # 戻る前に pid ファイルが書かれるまで待つ（上限 SHERPA_PIDFILE_WAIT 秒・既定 10）。書かれずに終わるか上限を過ぎたら、
@@ -222,11 +221,10 @@ launch_bg() {  # $1=ログファイル  $2=pidファイル  $3...=exec するコ
   local log="$1" pf="$2" bg deadline
   shift 2
   rm -f "$pf"
-  if command -v setsid >/dev/null 2>&1; then
-    setsid bash -c 'echo $$ > "$0"; exec "$@"' "$pf" "$@" >>"$log" 2>&1 < /dev/null &
-  else
-    nohup bash -c 'echo $$ > "$0"; exec "$@"' "$pf" "$@" >>"$log" 2>&1 < /dev/null &
-  fi
+  local detach=setsid
+  if ! command -v setsid >/dev/null 2>&1; then detach=nohup; fi
+  "$detach" "$PYTHON_BIN" -m sherpa.log_stream "$log" \
+    bash -c 'echo $$ > "$0" || exit 1; exec "$@"' "$pf" "$@" > /dev/null < /dev/null &
   bg=$!
   deadline=$(( $(date +%s) + ${SHERPA_PIDFILE_WAIT:-10} ))
   until [ -s "$pf" ]; do
@@ -257,7 +255,6 @@ drop_launched() {  # $1=pidファイル
 
 # 取り込みワーカー（見張りのスクリプト）を起動する。ワーカーは依頼を 1 件処理するたびに終了し、見張りが起動し直す。
 start_worker() {
-  sherpa_rotate_log "$WORKER_LOG"
   echo "取り込みワーカーを起動します（ログ: ${WORKER_LOG#$ROOT/}）..."
   if launch_bg "$WORKER_LOG" "$WORKER_PID_FILE" ./scripts/run-ingest-worker.sh "$MODE"; then
     sleep 2
@@ -267,14 +264,13 @@ start_worker() {
   fi
   echo "" >&2
   echo "✗ 取り込みワーカーの起動に失敗しました。ログの末尾:" >&2
-  tail -n 20 "$WORKER_LOG" >&2 || true
+  sherpa_log_tail "$WORKER_LOG"
   drop_launched "$WORKER_PID_FILE"
   return 1
 }
 
 # 回答のワーカー（チャットの回答を実行する）を起動する。起動の直後に落ちていないかだけ確かめる（受付は心拍で生死を見る）。
 start_answer_worker() {
-  sherpa_rotate_log "$ANSWER_LOG"
   echo "回答のワーカーを起動します（ログ: ${ANSWER_LOG#$ROOT/}）..."
   if launch_bg "$ANSWER_LOG" "$ANSWER_PID_FILE" ./scripts/run-answer-worker.sh "$MODE"; then
     sleep 2
@@ -284,7 +280,7 @@ start_answer_worker() {
   fi
   echo "" >&2
   echo "✗ 回答のワーカーの起動に失敗しました。ログの末尾:" >&2
-  tail -n 20 "$ANSWER_LOG" >&2 || true
+  sherpa_log_tail "$ANSWER_LOG"
   drop_launched "$ANSWER_PID_FILE"
   return 1
 }
@@ -303,12 +299,11 @@ start_mcp() {
       return 1
       ;;
   esac
-  sherpa_rotate_log "$MCP_LOG"
   echo "道具のサーバーを起動します（ログ: ${MCP_LOG#$ROOT/}）..."
   if ! launch_bg "$MCP_LOG" "$MCP_PID_FILE" ./scripts/run-mcp.sh "$MODE"; then
     echo "" >&2
     echo "✗ 道具のサーバーの起動に失敗しました。ログの末尾:" >&2
-    tail -n 20 "$MCP_LOG" >&2 || true
+    sherpa_log_tail "$MCP_LOG"
     return 1
   fi
   deadline=$(( $(date +%s) + ${SHERPA_MCP_WAIT:-30} ))
@@ -316,7 +311,7 @@ start_mcp() {
     if ! live_pid "$MCP_PID_FILE" >/dev/null || [ "$(date +%s)" -ge "$deadline" ]; then
       echo "" >&2
       echo "✗ 道具のサーバーの起動に失敗しました。ログの末尾:" >&2
-      tail -n 20 "$MCP_LOG" >&2 || true
+      sherpa_log_tail "$MCP_LOG"
       if mpid="$(live_pid "$MCP_PID_FILE")"; then
         kill -TERM "-$mpid" 2>/dev/null || kill -TERM "$mpid" 2>/dev/null || true
       fi
@@ -491,13 +486,11 @@ if [ "$answer_running" = 0 ]; then
 fi
 
 # --- アプリをバックグラウンド起動 ---
-# 前回ログが非空なら退避してから空で作り直す（起動のたびに上書きしない・LOG-2）。
-sherpa_rotate_log "$APP_LOG"
 echo "Slouch アプリを起動します（モード: ${MODE}・ログ: ${APP_LOG#$ROOT/}）..."
 if ! launch_bg "$APP_LOG" "$APP_PID_FILE" ./scripts/run-api.sh "$MODE"; then
   echo "" >&2
   echo "✗ アプリの起動に失敗しました。ログの末尾:" >&2
-  tail -n 20 "$APP_LOG" >&2 || true
+  sherpa_log_tail "$APP_LOG"
   exit 1
 fi
 
@@ -509,7 +502,7 @@ until healthz_ok; do
   if ! live_pid "$APP_PID_FILE" >/dev/null; then
     echo "" >&2
     echo "✗ アプリの起動に失敗しました。ログの末尾:" >&2
-    tail -n 20 "$APP_LOG" >&2 || true
+    sherpa_log_tail "$APP_LOG"
     drop_launched "$APP_PID_FILE"
     exit 1
   fi
@@ -527,7 +520,7 @@ until healthz_ok; do
     fi
     rm -f "$APP_PID_FILE"
     echo "  ログ末尾: ${APP_LOG#$ROOT/}" >&2
-    tail -n 20 "$APP_LOG" >&2 || true
+    sherpa_log_tail "$APP_LOG"
     exit 1
   fi
   sleep 1
@@ -559,7 +552,6 @@ if [ "$LAN" = "1" ]; then
       caddy_started=1
     else
       [ -f "$CADDY_PID_FILE" ] && rm -f "$CADDY_PID_FILE"
-      sherpa_rotate_log "$CADDY_LOG"
       echo "Caddy（リバースプロキシ/HTTPS）を起動します（ログ: ${CADDY_LOG#$ROOT/}）..."
       if launch_bg "$CADDY_LOG" "$CADDY_PID_FILE" caddy run --config "$ROOT/deploy/Caddyfile" \
          && sleep 2 && live_pid "$CADDY_PID_FILE" >/dev/null; then

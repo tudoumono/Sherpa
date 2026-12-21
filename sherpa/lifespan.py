@@ -18,7 +18,7 @@ import os
 import threading
 from contextlib import asynccontextmanager
 
-from sherpa import log_setup, outbox_sender, proxy_bypass, store, webhooks
+from sherpa import log_setup, ops_stop, outbox_sender, proxy_bypass, store, webhooks
 from sherpa.ext import audit, request_id
 from sherpa.ext import AUDIT_OUTBOX_KIND
 
@@ -143,10 +143,13 @@ async def lifespan(app):
         from sherpa.ingest import worker_state
         worker_state.mark_web_ready()  # stop.sh が、取り込みを持たない（すぐ止められる）版だと見分ける印
         if not os.environ.get("SHERPA_TEST_DB_ISOLATED"):
+            from sherpa import log_maintenance
+            _maintenance_threads.append(log_maintenance.start(log_setup.run_dir(), _maintenance_stop))
             _maintenance_threads.append(worker_state.start_web_heartbeat(_maintenance_stop))  # 取り込み画面の版の照合
         yield
     finally:
         _maintenance_stop.set()
+        ops_stop.shutdown()
         _flush_chat_writes()
         # 新規の依頼の受付を止める（積み済みの依頼は取り込みワーカーが続ける）
         try:

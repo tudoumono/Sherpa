@@ -13,7 +13,7 @@ import re
 import time
 from pathlib import Path
 
-from . import connectivity, scope_sel
+from . import connectivity, mcp_context, scope_sel
 from .connectivity_base import _Incomplete, _Ng, _Skip, classify, endpoint_of, host_of, resolve_embed
 
 TOTAL_TIMEOUT_S = 90.0
@@ -229,25 +229,39 @@ _EMBED_SKIP = {"embedding_not_configured": "埋め込みは使っていない",
                "vector_feature_mismatch": "索引の埋め込みが今の設定と違う（作り直し待ち）ため流していない"}
 
 
-def _row_embed(s: _Session, paid: bool) -> dict:
-    """窓口のプロセスから埋め込みの接続先へ届くか。質問の埋め込みを作る意味の検索（`es_search` の `vector`）を 1 回呼ぶ。"""
+def _embed_for_check(env: dict):
     from . import store
-    if "es_search" not in s.tools:
-        raise _Skip("全文検索の索引が無いため流していない")
     try:
         sys_s = store.get_system_settings(connect_timeout=2, statement_timeout_ms=2000)
+        ec = resolve_embed(sys_s, probe=False).cfg
+        env[mcp_context.CHECK_EMBED_ENV] = mcp_context.check_embed_id(ec)
+        return ec
+    except (_Skip, _Ng) as exc:
+        return exc
     except Exception:
-        raise _Incomplete("設定を読めなかった（DB に届かない）")
-    ec = resolve_embed(sys_s).cfg
+        return _Incomplete("埋め込みの設定を読めませんでした")
+
+
+def _row_embed(s: _Session, paid: bool) -> dict:
+    """道具側から質問の埋め込みを作る意味の検索を 1 回呼ぶ。"""
+    if "es_search" not in s.tools:
+        raise _Skip("全文検索の索引が無いため流していない")
+    ec = s.embed
+    if isinstance(ec, Exception):
+        raise ec
     provider = ec.get("provider")
     host = s.host(ec.get("url")) if provider == "ollama" else None
     if provider == "openai" and s.host is endpoint_of:
         from . import llm
-        host = endpoint_of(llm.openai_base_url(sys_s))
+        host = endpoint_of(llm.openai_base_url(ec.get("system_settings", {})))
     note = f"{provider} / {ec.get('model')}"
     if provider == "openai" and not paid:
         raise _Skip("有料のため流していない", paid=True, host=host)
     got = s.call("es_search", {"query": _EMBED_QUERY, "mode": "vector"})
+    if got.kind == "embedding_target_changed":
+        raise _Incomplete("確認中に埋め込みの接続先またはモデルが変わりました。再確認してください。")
+    if got.kind == "paid_embedding_blocked":
+        raise _Skip("道具のサーバーでは有料の設定のため流していない", paid=True)
     _fail([("es_search", got)])
     reason = got.body.get("degrade_reason") if isinstance(got.body, dict) else None
     if reason in _EMBED_NG:
@@ -379,7 +393,10 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
     out: list[dict] = []
     server = None
     try:
-        server = _HttpServer(_server_env(), uid)
+        env = _server_env()
+        env[mcp_context.CHECK_PAID_ENV] = "1" if include_paid else "0"
+        embed = _embed_for_check(env) if "tools_embed" in wanted else None
+        server = _HttpServer(env, uid)
         resp = server.rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
                                          "clientInfo": {"name": "connectivity", "version": "0"}},
                           _START_TIMEOUT_S)
@@ -387,6 +404,7 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
             raise _Down("初期化に失敗した")
         server.notify("notifications/initialized")
         s = _Session(server, deadline)
+        s.embed = embed
         if ids is not None:
             s.host = endpoint_of
         for cid, label in ROWS:

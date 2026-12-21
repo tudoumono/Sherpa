@@ -274,13 +274,11 @@ if [ "$(printf '%s' "$out" | json_get end)" = answer ] && printf '%s' "$out" | g
 else
   row 3b "送信 → 回答のワーカー → Codex → 回答" NG "$(printf '%s' "$out" | clip 300)"
 fi
-endline="$(in_ct "grep 'sherpa.codex: end ' $APP/data/run/codex.log | tail -1")"
-callline="$(in_ct "grep 'sherpa.codex: tool_call ' $APP/data/run/codex.log | tail -1")"
-if printf '%s' "$endline" | grep -q 'returncode=0' && printf '%s' "$endline" | grep -q 'mcp_calls=1' \
-   && printf '%s' "$callline" | grep -q 'status=ok'; then
-  row 3c "Codex が道具のサーバーの窓口（HTTP）で道具を呼べた" OK "codex.log: returncode=0 mcp_calls=1・$(printf '%s' "$callline" | grep -o 'tool=[a-z_]* status=[a-z]*')"
+cid="$(printf '%s' "$out" | json_get conversation_id)"
+if [[ "$cid" =~ ^[0-9]+$ ]] && docker exec "$CT" "$APP/.venv/bin/python" "$APP/scripts/bench/codex_logs.py" "$APP/data/run/codex.log" "$cid"; then
+  row 3c "Codex が道具のサーバーの窓口（HTTP）で道具を呼べた" OK "codex.log: returncode=0 mcp_calls=1 status=ok"
 else
-  row 3c "Codex が道具のサーバーの窓口（HTTP）で道具を呼べた" NG "$(printf '%s / %s' "$endline" "$callline" | clip 300)"
+  row 3c "Codex が道具のサーバーの窓口（HTTP）で道具を呼べた" NG "この会話のログで正常終了と道具の成功を確認できませんでした"
 fi
 
 # ---------------------------------------------------------------------------

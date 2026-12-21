@@ -101,3 +101,37 @@ def test_investigation_binding_is_independent_and_never_falls_back():
         ai.ensure_references(current, registry, after, [])
     with pytest.raises(HTTPException):
         ops_assistant.destination({**current, "ai_registry": after})
+
+
+def test_cloud_model_does_not_create_a_local_registration(monkeypatch):
+    from sherpa.routers.extras import method_assignments
+
+    monkeypatch.setattr(ai.store, "list_audit", lambda **kw: [])
+    local = "http://localhost:11434"
+    model = "gpt-5.4"
+    settings = {"ollama_url": local, "codex_default_model_provider": "openai",
+                "model_catalog": {"codex": {"codex": {"allowed": [model], "default": model}}}}
+    registry = ai.registry(settings)
+    assert any(m["name"] == model for m in registry["cloud"]["models"])
+    assert not any(m["name"] == model for m in registry[local]["models"])
+    assert method_assignments.summary(settings, registry)["chat_default"] == ("cloud", model)
+    settings["codex_default_model_provider"] = "ollama"
+    assert method_assignments.summary(settings, registry)["chat_default_legacy"]
+    settings["model_catalog"]["ollama"] = {"codex": {"allowed": ["local-chat"], "default": "local-chat"}}
+    registry = ai.registry(settings)
+    assert [m["name"] for m in registry[local]["models"] if m["chat"]] == ["local-chat"]
+    summary = method_assignments.summary(settings, registry)
+    assert not summary["chat_default_legacy"] and summary["chat_default"] == (local, "local-chat")
+    assert not any(r[0] == local and r[1] == model for r in ai._uses(settings, []))
+
+
+def test_legacy_ollama_reference_protects_an_existing_registration():
+    local = "http://localhost:11434"
+    settings = {"ollama_url": local, "codex_default_model_provider": "ollama"}
+    after = ai.registry(settings)
+    name = ai.model_catalog.hardcoded_fallback("codex", "codex")
+    assert not any(m["name"] == name for m in after[local]["models"])
+    saved = ai.registry(settings)
+    saved[local]["models"].append(ai.Model(name=name, chat=True).model_dump())
+    with pytest.raises(HTTPException, match="旧設定"):
+        ai.ensure_references({**settings, "ai_registry": saved}, saved, after, [])

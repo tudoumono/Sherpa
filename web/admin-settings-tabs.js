@@ -2,7 +2,7 @@
 'use strict';
 
 // ===== タブ切り替え（URL ハッシュで記憶）・未保存タブの丸印 =====
-const TAB_KEYS = ['provider', 'research', 'chat', 'models', 'ingest', 'extkeys'];
+const TAB_KEYS = ['provider', 'research', 'chat', 'models', 'ingest', 'extkeys', 'logs'];
 // 埋め込みタブ（管理系ページを iframe で表示）。保存対象がないため TAB_DIRTY を持たず、切替に未保存確認は挟まない。
 const EMBED_TAB_KEYS = ['users', 'usage-page', 'feedback', 'audit', 'status'];
 const ALL_TAB_KEYS = TAB_KEYS.concat(EMBED_TAB_KEYS);
@@ -26,6 +26,7 @@ function activateTab(tabKey, opts) {
     if (panel) panel.hidden = !active;
   });
   if (EMBED_TAB_KEYS.includes(tabKey)) loadEmbedFrame(tabKey);
+  if (tabKey === 'logs' && _view) logSettings.refresh();
   if (!opts || opts.updateHash !== false) location.hash = tabKey;
 }
 // 埋め込みタブの iframe は遅延ロード: data-src を初回選択時にだけ src へ移す。
@@ -56,6 +57,7 @@ window.addEventListener('hashchange', () => activateTab(location.hash.replace('#
 // タブごとの未保存インジケータ。render() 時点の基準値と今の値が異なるタブだけ丸印を出す
 // （埋め込みデプロイ名欄は物理的に「プロバイダ＋接続先」タブにあるため、そちらで判定する）。
 const TAB_DIRTY = {
+  logs: () => Object.keys(logSettings.patch()).length > 0,
   provider: () => cloudChanged() || ollamaAllowlistChanged() || webhookAllowlistChanged()
     || openaiEndpointChanged() || mcEmbedChanged() || embedProviderChanged() || embedOllamaUrlChanged() || nullPlanActive('provider'),
   research: () => depthProfileChanged()

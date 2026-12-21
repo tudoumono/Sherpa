@@ -129,3 +129,14 @@
   /* 既定から変えた項目だけ強調する（差分表示）。未変更は薄いまま。 */
   .cfg-changed{border-color:var(--accent) !important;
     background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+  #tabpanel-logs{container-type:inline-size}
+  #logs-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:16px 0}
+  @container(max-width:710px){#logs-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @container(max-width:440px){#logs-fields{grid-template-columns:1fr}}
+  .log-field{display:flex;flex-direction:column;gap:4px;font-size:var(--text-label)}
+  .log-field input{min-width:0;width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink)}
+  #logs-refresh{margin-left:auto}
+  #logs-warnings:not(:empty){margin-top:10px}
+  .logs-scroll{overflow:auto;margin-top:12px}
+  .logs-scroll table{width:100%;font-size:var(--text-small);text-align:left;border-collapse:collapse}
+  .logs-scroll :is(th,td){padding:8px;white-space:nowrap;border-bottom:1px solid var(--border)}

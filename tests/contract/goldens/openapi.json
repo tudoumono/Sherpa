@@ -6341,6 +6341,71 @@
             ],
             "title": "Legacy Backend"
           },
+          "log_error_retention_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Error Retention Days"
+          },
+          "log_max_mb": {
+            "anyOf": [
+              {
+                "maximum": 1024.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Max Mb"
+          },
+          "log_retention_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Retention Days"
+          },
+          "log_total_mb": {
+            "anyOf": [
+              {
+                "maximum": 1048576.0,
+                "minimum": 10.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Total Mb"
+          },
+          "log_usage_retention_days": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Log Usage Retention Days"
+          },
           "model_catalog": {
             "anyOf": [
               {
@@ -10531,6 +10596,18 @@
     "/admin/ai/use": {
       "post": {
         "operationId": "use_model_admin_ai_use_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "background",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Background",
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -10549,6 +10626,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "202": {
+            "description": "モデルの動作確認を受け付けました"
           },
           "422": {
             "content": {
@@ -11941,6 +12021,85 @@
         "summary": "Rename"
       }
     },
+    "/admin/log-status": {
+      "get": {
+        "description": "管理対象ログの容量と保存状況を返す。",
+        "operationId": "admin_log_status_admin_log_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Admin Log Status",
+        "tags": [
+          "管理者:全体設定"
+        ]
+      }
+    },
+    "/admin/ops/background": {
+      "get": {
+        "operationId": "background_status_admin_ops_background_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Background Status",
+        "tags": [
+          "管理者:システム"
+        ]
+      }
+    },
+    "/admin/ops/background/{run_id}/cancel": {
+      "post": {
+        "operationId": "cancel_background_admin_ops_background__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Background",
+        "tags": [
+          "管理者:システム"
+        ]
+      }
+    },
     "/admin/ops/checks": {
       "get": {
         "operationId": "checks_admin_ops_checks_get",
@@ -11961,6 +12120,18 @@
       },
       "post": {
         "operationId": "execute_admin_ops_checks_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "background",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Background",
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -11979,6 +12150,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "202": {
+            "description": "動作確認を受け付けました"
           },
           "422": {
             "content": {
@@ -12011,6 +12185,23 @@
           }
         },
         "summary": "Disk",
+        "tags": [
+          "管理者:システム"
+        ]
+      },
+      "post": {
+        "operationId": "measure_disk_admin_ops_disk_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Measure Disk",
         "tags": [
           "管理者:システム"
         ]

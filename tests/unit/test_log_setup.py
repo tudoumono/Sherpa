@@ -1,14 +1,6 @@
-"""sherpa/log_setup.py（LOG-2・サブシステム別ログ分離・2026-09-03）の受け入れテスト。
-
-対象: `configure_logging()` が LibreOffice 変換／MD 変換（取り込み）／LLM 埋め込みの3系統へ専用
-ファイルハンドラを付けること、WARNING 以上は run ログ（"sherpa" ロガー）にも残ること、INFO 以下は
-専用ファイルのみに書かれること、起動時退避（`rotate_and_prune`）が保持数超過分だけを古い順に
-削除すること。`configure_logging()` は既定で pytest 実行中（`SHERPA_TEST_DB_ISOLATED`）は
-実ファイル操作をしない——本ファイルのテストは `force=True` で明示的にその既定を迂回する。
-"""
+"""ログの配線、除外、追跡情報と退避後の書き込み。"""
 from __future__ import annotations
 
-import types
 import io
 import logging
 
@@ -104,11 +96,22 @@ def test_subsystem_info_and_warning_are_not_repeated_in_run_log_but_error_is(tmp
     assert "ワーカー本体の警告" in run_output
 
 
-def test_run_logger_handler_level_is_warning(tmp_path):
+def test_operations_and_errors_are_retained_with_request_id(tmp_path, monkeypatch):
+    from sherpa.ext import request_id
+
+    stderr = io.StringIO()
+    monkeypatch.setattr(log_setup.sys, "stderr", stderr)
     log_setup.configure_logging(force=True, log_dir=tmp_path)
-    handlers = _own_handlers("sherpa")
-    assert len(handlers) == 1
-    assert handlers[0].level == logging.WARNING
+    request_id._attach_request_id_filter()
+    token = request_id._request_id_ctx.set("trace-123")
+    try:
+        logging.getLogger("sherpa.operations").info("worker ready")
+        logging.getLogger("sherpa").error("test failure")
+    finally:
+        request_id._request_id_ctx.reset(token)
+    assert "worker ready request_id=trace-123" in stderr.getvalue()
+    errors = (tmp_path / "errors.log").read_text()
+    assert "test failure request_id=trace-123" in errors and "worker ready" not in errors
 
 
 def test_subsystem_loggers_are_children_of_sherpa_namespace(tmp_path):
@@ -129,7 +132,7 @@ def test_double_registration_guard_does_not_accumulate_handlers(tmp_path):
     for _name, (logger_name, filename) in log_setup._SUBSYSTEM_LOGGERS.items():
         assert len(_own_handlers(logger_name)) == 1
         assert (dir_b / filename).exists()
-    assert len(_own_handlers("sherpa")) == 1
+    assert len(_own_handlers("sherpa")) == 2
 
 
 def test_process_guard_default_call_configures_only_once(tmp_path, monkeypatch):
@@ -140,58 +143,6 @@ def test_process_guard_default_call_configures_only_once(tmp_path, monkeypatch):
     dir_b = tmp_path / "b"
     log_setup.configure_logging(log_dir=dir_b)   # 既に _configured=True なので無視される
     assert not dir_b.exists()
-
-
-# ---- rotate_and_prune(): 起動時退避 ----
-
-def test_rotate_and_prune_archives_nonempty_and_leaves_empty_alone(tmp_path):
-    path = tmp_path / "embed.log"
-    path.write_text("前回の内容\n", encoding="utf-8")
-    log_setup.rotate_and_prune(path, keep=10)
-    assert path.read_text(encoding="utf-8") == ""
-    archives = [p for p in tmp_path.iterdir() if p.name != "embed.log"]
-    assert len(archives) == 1
-    assert archives[0].read_text(encoding="utf-8") == "前回の内容\n"
-
-    # 空/不在のログは退避しない。
-    path2 = tmp_path / "convert.log"
-    log_setup.rotate_and_prune(path2, keep=10)
-    assert path2.exists() and path2.read_text(encoding="utf-8") == ""
-    assert [p for p in tmp_path.iterdir() if p.name not in ("embed.log", "convert.log")] == archives
-
-
-def test_rotate_and_prune_keeps_only_newest_n_and_ignores_unrelated_files(tmp_path, monkeypatch):
-    path = tmp_path / "libreoffice.log"
-    unrelated = tmp_path / "libreoffice-notes.log"
-    unrelated.write_text("触らないで", encoding="utf-8")
-
-    # 退避ファイル名は `log_setup._dt.datetime.now()`（秒精度）に依存する——実時間で1秒以上
-    # sleep して秒境界をまたぐ代わりに、呼び出しごとに1秒進むフェイクへ差し替える（並び順・
-    # 命名規約という検証対象の契約は変えない）。
-    import datetime as _dt_real
-
-    class _FakeDateTime(_dt_real.datetime):
-        _current = _dt_real.datetime(2026, 1, 1, 0, 0, 0)
-
-        @classmethod
-        def now(cls, tz=None):
-            value = cls._current
-            cls._current += _dt_real.timedelta(seconds=1)
-            return value
-
-    # モジュール属性 `_dt` ごと差し替える（`log_setup._dt` は stdlib の datetime モジュールそのもの＝
-    # その中の `datetime` を差し替えるとプロセス全体に波及し、他のテストの aware/naive が食い違う）。
-    monkeypatch.setattr(log_setup, "_dt", types.SimpleNamespace(datetime=_FakeDateTime, timedelta=_dt_real.timedelta))
-
-    for i in range(4):
-        path.write_text(f"run {i}\n", encoding="utf-8")
-        log_setup.rotate_and_prune(path, keep=2)
-
-    archives = sorted(p for p in tmp_path.iterdir() if p.name not in ("libreoffice.log", "libreoffice-notes.log"))
-    assert len(archives) == 2
-    contents = sorted(p.read_text(encoding="utf-8") for p in archives)
-    assert contents == ["run 2\n", "run 3\n"]
-    assert unrelated.read_text(encoding="utf-8") == "触らないで"
 
 
 # ===== access ログの監視ノイズ除去（実利用フィードバック 2026-09-03） =====
@@ -296,7 +247,7 @@ def test_web_start_rotates_none_of_the_workers_logs_and_worker_keeps_writing_to_
     assert "convert.log" in names and not [n for n in names if n.startswith("convert-")]   # 取り込みのログは動かない
     assert not [n for n in names if n.startswith("codex-")]    # codex.log の持ち主は回答のワーカー
     _fresh_logging(tmp_path, "answer")                         # 回答のワーカーの起動
-    assert [p.name for p in tmp_path.glob("codex-*.log")]      # 自分（回答のワーカー）の codex.log だけ退避
+    assert (tmp_path / "codex.log").read_text() == "old codex\n"
     logging.getLogger("sherpa.ingest.convert").info("MD化が完了しました: b.xlsx")
     text = (tmp_path / "convert.log").read_text(encoding="utf-8")
     assert "a.xlsx" in text and "b.xlsx" in text
@@ -317,69 +268,14 @@ def test_polled_screen_requests_are_dropped_on_success_but_errors_and_other_apis
     from sherpa.log_setup import _AccessLogNoiseFilter
     f = _AccessLogNoiseFilter()
     for path in ("/worlds/w1/status", "/worlds/ab-12_c/status?x=1", "/ingest/workers",
-                 "/chat/turns/running", "/health/summary"):
+                 "/chat/turns/running", "/health/summary", "/admin/ops/background"):
         assert f.filter(_access_record(path, 200)) is False, path
         assert f.filter(_access_record(path, 304)) is False, path
         assert f.filter(_access_record(path, 500)) is True, path
         assert f.filter(_access_record(path, 404)) is True, path
     for path in ("/worlds/w1/refresh", "/worlds/w1/status/extra", "/worlds/status", "/ingest/runs",
-                 "/ingest/workers/x", "/worlds"):
+                 "/ingest/workers/x", "/worlds", "/admin/ops/background/123/cancel"):
         assert f.filter(_access_record(path, 200)) is True, path
-
-
-def test_run_log_over_limit_is_archived_while_the_writer_keeps_appending(tmp_path, monkeypatch):
-    monkeypatch.setattr(log_setup, "_MAX_BYTES", 100)
-    log = tmp_path / "api.log"
-    with open(log, "ab") as writer:          # start.sh と同じ追記モードで開いたまま書き続ける書き手
-        writer.write(b"x" * 150 + b"\n")
-        writer.flush()
-        assert log_setup.rotate_run_log_if_large(log) is True
-        writer.write(b"after\n")
-        writer.flush()
-    archives = [p for p in tmp_path.glob("api-*.log")]
-    assert len(archives) == 1 and archives[0].read_bytes() == b"x" * 150 + b"\n"
-    assert log.read_bytes() == b"after\n"    # 空にした後も先頭から書かれ、穴あきにならない
-    assert log_setup.rotate_run_log_if_large(log) is False
-
-
-def test_run_log_rotation_keeps_only_ten_generations(tmp_path, monkeypatch):
-    monkeypatch.setattr(log_setup, "_MAX_BYTES", 10)
-    log = tmp_path / "ingest-worker.log"
-    for i in range(13):
-        (tmp_path / f"ingest-worker-20260101-0000{i:02d}.log").write_text("old", encoding="utf-8")
-    log.write_text("y" * 50, encoding="utf-8")
-    assert log_setup.rotate_run_log_if_large(log) is True
-    assert len(list(tmp_path.glob("ingest-worker-*.log"))) == 10
-
-
-def test_total_limit_removes_oldest_archives_but_not_current_logs_or_other_files(tmp_path):
-    (tmp_path / "api.log").write_text("c" * 30, encoding="utf-8")
-    (tmp_path / "api.pid").write_text("1" * 50, encoding="utf-8")
-    (tmp_path / "ingest_worker_active").write_text("s" * 50, encoding="utf-8")
-    (tmp_path / "notes-20260101-000000.txt").write_text("n" * 50, encoding="utf-8")
-    for name in ("api-20260101-000001.log", "convert-20260101-000002.log", "api-20260101-000003.log"):
-        (tmp_path / name).write_text("a" * 40, encoding="utf-8")
-    log_setup.prune_run_dir_total(tmp_path, limit=100)       # 合計 150 → 古い順に 2 つ消すと 70
-    left = sorted(p.name for p in tmp_path.iterdir())
-    assert "api-20260101-000001.log" not in left and "convert-20260101-000002.log" not in left
-    assert "api-20260101-000003.log" in left
-    assert {"api.log", "api.pid", "ingest_worker_active", "notes-20260101-000000.txt"} <= set(left)
-    log_setup.prune_run_dir_total(tmp_path, limit=1)          # 退避済みが尽きても今のログは消さない
-    assert (tmp_path / "api.log").exists() and not list(tmp_path.glob("api-2026*.log"))
-
-
-def test_the_tool_server_watches_only_its_own_run_log_and_leaves_other_logs_alone(tmp_path, monkeypatch):
-    monkeypatch.delenv("SHERPA_TEST_DB_ISOLATED", raising=False)
-    watched = []
-    monkeypatch.setattr(log_setup, "_start_run_log_watcher", watched.append)
-    others = ("api.log", "answer-worker.log", "ingest-worker.log", "codex.log", "convert.log", "embed.log", "usage.log")
-    for name in others:
-        (tmp_path / name).write_text(f"old {name}\n", encoding="utf-8")
-    log_setup.configure_logging(log_dir=tmp_path, owner="mcp")
-    assert watched == [tmp_path / "mcp.log"]
-    assert sorted(p.name for p in tmp_path.glob("*-*-*.log") if p.name not in others) == []
-    for name in others:
-        assert (tmp_path / name).read_text(encoding="utf-8") == f"old {name}\n", name
 
 
 def test_the_tool_server_sets_up_its_logging_before_it_serves(monkeypatch):
@@ -390,3 +286,45 @@ def test_the_tool_server_sets_up_its_logging_before_it_serves(monkeypatch):
     monkeypatch.setattr(mcp_main, "create_app", lambda port: object())
     mcp_main.main()
     assert order == [("logging", "mcp"), ("serve", True)]
+
+
+def test_log_operation_ids_survive_failure_without_spilling_into_next_call(tmp_path):
+    log_setup.configure_logging(force=True, log_dir=tmp_path)
+    logger = logging.getLogger("sherpa.usage")
+    with pytest.raises(RuntimeError):
+        with log_setup.operation("回答処理", turn_id="abc", conv=10):
+            logger.info("kind=chat")
+            raise RuntimeError
+    with log_setup.operation("取り込み処理", run_id=7):
+        logger.info("kind=embed")
+    first, second = (tmp_path / "usage.log").read_text().splitlines()
+    assert "turn_id=abc conv=10" in first
+    assert "turn_id" not in second and "run_id=7" in second
+
+
+def test_reports_and_masked_diagnostics_follow_real_rotated_logs(tmp_path):
+    from scripts.checks import collect_diagnostics
+    from scripts.reports import log_report
+
+    from sherpa import log_files, log_maintenance, metering
+
+    log_setup.configure_logging(log_dir=tmp_path, force=True)
+    convert = logging.getLogger("sherpa.ingest.convert")
+    for i in range(3):
+        with log_setup.operation("取り込み処理", run_id=42):
+            convert.info("MD化を開始します: 非公開/%s.docx（RSS 1.2G）", i)
+        with log_setup.operation("回答処理", turn_id="abc", conv=11):
+            metering.log_usage_line("chat", "ollama", "sample", {"input_tokens": 7}, 1, None, 1.5)
+        if i < 2:
+            for name in ("convert.log", "usage.log"):
+                log_files.split(tmp_path / name, 0, force=True)
+            log_maintenance.maintain(tmp_path, {})
+    assert len(list(tmp_path.glob("convert-*.log.gz"))) == 2
+    report = log_report.render_report(tmp_path, ["convert", "usage"], True)
+    assert "件数: 2" in report and "非公開/0.docx" in report and "run_id=" not in report
+    assert "kind=chat: in=21" in report and "calls=3" in report
+    bundle = collect_diagnostics.build_logs_bundle(tmp_path, 1, 2)
+    logs = b"".join(data for _, data in bundle).decode()
+    assert "非公開" not in logs and "RSS 1.2G" in logs
+    masked = collect_diagnostics.build_log_report_text(bundle)
+    assert "件数: 2" in masked and "kind=chat: in=21" in masked

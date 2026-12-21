@@ -122,6 +122,11 @@ const sections = [
    "同じ原因と対象の記録をまとめて表示します。"
   ],
   [
+   "logs",
+   "ログ管理",
+   "アプリのログの保存日数と容量を設定し、分割や削除の状況を確認します。"
+  ],
+  [
    "audit",
    "監査ログ",
    "操作の記録を検索し、ファイルに保存できます。"
@@ -227,7 +232,7 @@ async function notices(root){
     finally{for(const el of form.elements)el.disabled=false;}
   };
 }
-const frames={users:'admin-users.html',usage:'usage.html',audit:'audit.html',folders:'ingest.html',
+const frames={logs:'admin-settings.html#logs',users:'admin-users.html',usage:'usage.html',audit:'audit.html',folders:'ingest.html',
   'ingest-settings':'admin-settings.html#ingest',advanced:'admin-settings.html#research',
   policies:'admin-settings.html#chat',integrations:'admin-settings.html#extkeys',feedback:'feedback.html',status:'status.html'};
 function frame(root,id){
@@ -378,6 +383,7 @@ async function init(){
     if(doc)doc.documentElement.dataset.theme=document.documentElement.dataset.theme;
   });
   await openPage();
+  AdminOps.background.init();
 }
 init();
 })();

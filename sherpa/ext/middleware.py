@@ -27,6 +27,15 @@ def _request_id_of(scope) -> str:
     return _resolve_request_id(raw)
 
 
+def _response_headers(message, path, req_id):
+    headers = [(k, v) for k, v in (message.get("headers") or []) if k.lower() != b"x-request-id"]
+    if path.startswith(("/ext/v1/keys", "/ext/v1/admin/keys", "/ext/v1/methods", "/ext/v1/folders",
+                        "/ext/v1/changes", "/ext/v1/doc/status")):
+        headers = [(k, v) for k, v in headers if k.lower() != b"cache-control"]
+        headers.append((b"cache-control", b"private, no-store"))
+    return {**message, "headers": headers + [(b"x-request-id", req_id.encode("ascii"))]}
+
+
 class ExtRequestMiddleware:
     """`/ext/v1/*` にだけ関与する生の ASGI ミドルウェア（`BaseHTTPMiddleware` は使わない。`send` を直接ラップして `http.response.start` にヘッダを差し込む）。
 
@@ -49,6 +58,7 @@ class ExtRequestMiddleware:
 
         method = scope.get("method", "")
         path = scope["path"]
+        log_path = "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in path)
         req_id = _request_id_of(scope)
         state = scope.setdefault("state", {})
         state["request_id"] = req_id
@@ -61,14 +71,7 @@ class ExtRequestMiddleware:
         async def send_wrapper(message):
             """自己生成 500 も含め全ての send を通す唯一の経路。送信失敗は最初の1つだけ記録して re-raise する（握り潰して success 扱いにしない）。"""
             if message["type"] == "http.response.start":
-                # 既存の X-Request-Id（大文字小文字を問わず）を除いてから正準値を1つだけ付ける
-                raw_headers = [(hk, hv) for hk, hv in (message.get("headers") or [])
-                              if hk.lower() != b"x-request-id"]
-                if path.startswith(("/ext/v1/keys", "/ext/v1/admin/keys", "/ext/v1/methods", "/ext/v1/folders",
-                                    "/ext/v1/changes", "/ext/v1/doc/status")):
-                    raw_headers = [(k, v) for k, v in raw_headers if k.lower() != b"cache-control"]
-                    raw_headers.append((b"cache-control", b"private, no-store"))
-                message = {**message, "headers": raw_headers + [(b"x-request-id", req_id.encode("ascii"))]}
+                message = _response_headers(message, path, req_id)
             try:
                 await send(message)
             except Exception as e:
@@ -92,9 +95,9 @@ class ExtRequestMiddleware:
                 # 応答開始後の失敗＝配信失敗（ヘッダは追加できないため再送出のみ）
                 delivery_exc = send_exc[0] if send_exc else e
                 _log.exception("ext_api %s %s -> delivery failed after response start request_id=%s",
-                              method, path, req_id)
+                              method, log_path, req_id)
             else:
-                _log.exception("ext_api %s %s -> unhandled exception request_id=%s", method, path, req_id)
+                _log.exception("ext_api %s %s -> unhandled exception request_id=%s", method, log_path, req_id)
                 try:
                     await send_wrapper({"type": "http.response.start", "status": 500,
                                        "headers": [(b"content-type", b"application/json")]})
@@ -128,8 +131,8 @@ class ExtRequestMiddleware:
                 pending["outcome"] = _OUTCOME_ERROR
                 pending["business_outcome"] = "failed"
             if not cancelled:
-                _log.info("ext_api %s %s -> %s (%.1fms) request_id=%s",
-                         method, path, status_holder["code"], duration_ms, req_id)
+                logging.getLogger("sherpa.operations").info("ext_api %s %s -> %s (%.1fms) request_id=%s",
+                         method, log_path, status_holder["code"], duration_ms, req_id)
             await _write_pending_audit_async(
                 pending, status_holder["code"] or 0, duration_ms, method, path, req_id)
 

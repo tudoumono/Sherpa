@@ -40,6 +40,9 @@ APIRoute [PATCH] /admin/investigations/{investigation} rename
 APIRoute [POST] /admin/investigations send
 APIRoute [GET] /admin/ops/resources resources
 APIRoute [GET] /admin/ops/disk disk
+APIRoute [POST] /admin/ops/disk measure_disk
+APIRoute [GET] /admin/ops/background background_status
+APIRoute [POST] /admin/ops/background/{run_id}/cancel cancel_background
 APIRoute [GET] /admin/ops/checks checks
 APIRoute [POST] /admin/ops/checks execute
 APIRoute [POST] /admin/connectivity/check admin_connectivity_check
@@ -108,6 +111,7 @@ APIRoute [GET] /healthz healthz
 APIRoute [GET] /health/summary health_summary
 APIRoute [GET] /admin/health admin_health
 APIRoute [GET] /notifications notifications_list
+APIRoute [GET] /admin/log-status admin_log_status
 APIRoute [GET] /announcements announcements_list
 APIRoute [POST] /admin/announcements announcement_create
 APIRoute [PATCH] /admin/announcements/{id} announcement_patch
@@ -171,6 +175,8 @@ openapi /admin/investigations
 openapi /admin/investigations/{investigation}
 openapi /admin/ops/resources
 openapi /admin/ops/disk
+openapi /admin/ops/background
+openapi /admin/ops/background/{run_id}/cancel
 openapi /admin/ops/checks
 openapi /admin/connectivity/check
 openapi /admin/path-rules
@@ -229,6 +235,7 @@ openapi /healthz
 openapi /health/summary
 openapi /admin/health
 openapi /notifications
+openapi /admin/log-status
 openapi /announcements
 openapi /admin/announcements
 openapi /admin/announcements/{id}

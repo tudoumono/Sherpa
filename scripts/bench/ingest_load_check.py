@@ -509,10 +509,16 @@ def _substages(ctx: dict, s, res: dict, stages: dict) -> dict:
     import ingest_load_probe as probe
     lo = s.wall_t0 + (res.get("claim") or 0.0) - 1.0
     hi = s.wall_t0 + (res.get("end") or (time.monotonic() - s.t0)) + 1.0
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from scripts.reports import log_files
+    folder = ctx["workdir"] / "run"
+    paths = [p for name in log_files.default_names(folder) for p in log_files.list_generations(folder, name, True)]
+    paths.extend(folder.glob("worker*.log*"))
     lines: list[str] = []
-    for p in sorted((ctx["workdir"] / "run").glob("*.log*")):
-        with contextlib.suppress(OSError):
-            lines += p.read_text(encoding="utf-8", errors="replace").splitlines()
+    for path in paths:
+        with contextlib.suppress(*log_files.READ_ERRORS):
+            lines.extend(line for line in log_files.read_lines(path) if "取り込みの進み具合: " in line)
     lines.sort(key=lambda line: line[:23])
     return probe.substage_table(probe.parse_substages(lines, lo, hi), stages)
 

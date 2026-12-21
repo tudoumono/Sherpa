@@ -3,7 +3,7 @@ scripts/bench/ledger_eval.py	1301
 scripts/bench/ledger_eval.py::Runner.trial	148
 scripts/bench/prepare_self_corpus.py	1064
 scripts/bench/prepare_self_corpus.py::build_questions	108
-scripts/checks/collect_diagnostics.py	1474
+scripts/checks/collect_diagnostics.py	1425
 scripts/checks/collect_diagnostics.py::_mask_path_spans	126
 scripts/reports/conversation_trace.py	1941
 scripts/reports/conversation_trace.py::render_turn	144

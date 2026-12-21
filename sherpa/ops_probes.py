@@ -49,7 +49,8 @@ def verify(kind: str, root: Path, answer: str):
 
 
 def sandbox_check(ctx, paid):
-    from .providers.codex import sandbox
+    from . import ops_stop
+    from .providers.codex import process, sandbox
     if not sandbox._codex_sandbox_enabled():
         raise _Incomplete("サンドボックスが無効です")
     with tempfile.TemporaryDirectory() as folder:
@@ -62,13 +63,21 @@ def sandbox_check(ctx, paid):
                                              direct_read_roots=[str(kb)], system_settings={}, link_auth=False)
         script = ('set -eu; cat "$1/document" > result; cat result; '
                   'if touch "$1/forbidden"; then exit 8; fi')
-        result = subprocess.run(
-            ["codex", "sandbox", "-P", "sherpa-authoring", "-C", str(run), "--",
-             "/bin/bash", "-c", script, "bash", str(kb)],
-            check=False, env=sandbox._codex_clean_env(home, run), capture_output=True, text=True, timeout=20)
+        cmd = ["codex", "sandbox", "-P", "sherpa-authoring", "-C", str(run), "--",
+               "/bin/bash", "-c", script, "bash", str(kb)]
+        if ops_stop.stopping():
+            raise _Incomplete("サーバーを停止しています")
+        with subprocess.Popen(cmd, env=sandbox._codex_clean_env(home, run), stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                              start_new_session=True) as result:
+            try:
+                output, _ = ops_stop.communicate(result, 20)
+            except BaseException:
+                process._killpg(result)
+                raise
         if (kb / "forbidden").exists():
             raise _Ng("読み取り専用資料の場所に書き込めました")
-        if result.returncode or result.stdout != expected or not (run / "result").is_file():
+        if result.returncode or output != expected or not (run / "result").is_file():
             raise _Ng("Bash の実行または資料の読み書きに失敗しました")
         return {"note": "架空資料の読取・作業領域への書込・資料への書込禁止を確認"}
 

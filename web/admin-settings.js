@@ -196,6 +196,7 @@ function render(view) {
   renderChatTab(view);
   renderIngestTab(view);
   renderExtKeysTab(view);
+  logSettings.render(view);
   _nullPlan = [];   // 保存が成功した描画で、既定に戻した予定とその案内を消す
   document.querySelectorAll('[id^="tab-reset-res-"], #chat-examples-reset-res').forEach((el) => {
     el.className = 'tres muted'; el.textContent = '';

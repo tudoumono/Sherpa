@@ -73,13 +73,20 @@ function message(turn){
   const names={route:'検索・読み取り経路',usage:'利用量',ingest:'取り込み・再利用',embedding:'埋め込み実行',audit:'監査',checks:'動作確認',resources:'資源',answer:'回答'};
   if(turn.references?.length||turn.result){
     const details=node('details');
-    details.append(node('summary','参照記録と動作確認の結果'));
+    const result = AdminOps.background.summary(turn.result?.results || []);
+    const summary = node('summary','参照記録と動作確認の結果');
+    if (result.text) {
+      const badge = node('strong',result.text);
+      badge.dataset.outcome = result.tone;
+      summary.append('　',badge);
+    }
+    details.append(summary);
     for(const ref of turn.references||[]){
       if(ref.source==='route'&&!ref.error)el.append(showRoute(ref));
       details.append(node('p',Sherpa.fmtDateTime(ref.at)+'　'+names[ref.source]+(ref.error?'（取得できませんでした）':'')));
     }
     for(const r of turn.result?.results||[]){
-      details.append(node('p',r.id+'　'+r.status+'　'+(r.elapsed_ms==null?'時間未計測':r.elapsed_ms+' ms')+(r.failed_stage?'　失敗段階 '+r.failed_stage:'')));
+      details.append(node('p',r.id+'　'+AdminOps.background.resultLabel(r.status)+'　'+(r.elapsed_ms==null?'時間未計測':r.elapsed_ms+' ms')+(r.failed_stage?'　失敗段階 '+r.failed_stage:'')));
     }
     el.append(details);
   }

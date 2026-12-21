@@ -43,6 +43,8 @@ import answer_eval_metrics as aem  # noqa: E402
 import answer_load_check as alc  # noqa: E402
 import ingest_load_check as ilc  # noqa: E402
 
+from scripts.bench.codex_logs import CodexLog
+
 DB = "sherpa_answer_eval"
 WORLD_PREFIX = "answer-eval-"
 STATE_NAME = "answer_eval_state.json"
@@ -603,11 +605,8 @@ def _collect(ctx: dict, q: dict, cid: int, t_post: float, fol: dict) -> dict:
     gold = [g["path"] for g in q.get("gold") or []]
     event = fol["event"] or {}
     answer = ((event.get("message") or {}).get("answer")) or {}
-    try:
-        log_text, log_missing = (ctx["run_dir"] / "codex.log").read_text(encoding="utf-8", errors="replace"), False
-    except OSError:
-        log_text, log_missing = "", True
-    tool_log = {**aem.parse_tool_log(log_text, cid), "missing": log_missing}
+    log = CodexLog(ctx["run_dir"] / "codex.log")
+    tool_log = {**aem.parse_tool_log(log.lines(), cid), "missing": log.missing}
     end = fol["final"] or time.time()
     window = aem.window_stats(ctx["window"].call_rows(), t_post, end)
     window["over_tool_ms"] = max(0, window["ms_sum"] - sum(v["ms_sum"] for v in tool_log["by_tool"].values()))

@@ -13,7 +13,8 @@ from pathlib import Path
 
 import psycopg
 
-from sherpa import log_setup
+from sherpa import log_files, log_maintenance, log_setup
+from sherpa.log_settings import DEFAULTS, effective
 
 
 def safe_dir(path: Path) -> bool:
@@ -132,38 +133,34 @@ class Inventory:
                 if subdir and path.name in {"semantic", "_legacy_cache", "_conv_cache"}:
                     self.tree(path.name, "公開・待機・構築用に保護", path)
 
-    def logs(self, root):
-        sizes = {p: info.st_size for p, info, directory in self.entries(root)
-                 if not directory and p.suffix == ".log"}
-        families = defaultdict(list)
-        reasons = {}
-        for path in sizes:
-            family = log_setup.archive_family(path)
-            if family:
-                families[family].append(path)
+    def logs(self, root, policy):
+        records = {p: info for p, info, directory in self.entries(root)
+                   if not directory and (p.suffix == ".log" or log_files.family(p))}
+        managed = {p: info for p, info in records.items() if log_files.family(p)}
+        reasons = log_maintenance.plan(managed, policy, self.now) if policy else {}
+        for path, info in records.items():
+            if path not in managed:
+                reason = "管理外"
+            elif path in reasons:
+                reason = f"削除候補（{reasons[path]}）"
+            elif path.name in log_files.MANAGED:
+                reason = "現行"
             else:
-                if log_setup.protected_log(path):
-                    reasons[path] = "利用実績・監査"
-                elif path.name in log_setup.MANAGED_LOGS:
-                    reasons[path] = "現行"
-                else:
-                    reasons[path] = "管理外"
-        remaining = sizes.copy()
-        for paths in families.values():
-            for path in sorted(paths, reverse=True)[log_setup._LOG_KEEP:]:
-                reasons[path] = "削除候補（世代数）"
-                del remaining[path]
-        total = sum(size for p, size in remaining.items() if not log_setup.protected_log(p))
-        for path in log_setup.oldest_archives(remaining):
-            if total <= log_setup._TOTAL_MAX_BYTES:
-                break
-            reasons[path] = "削除候補（容量）"
-            total -= sizes[path]
-        for path, size in sizes.items():
-            row = self.groups["ログ"][reasons.get(path, "保持範囲内")]
+                reason = "保持範囲内" if policy else "設定不明"
+            row = self.groups["ログ"][reason]
             row["count"] += 1
             row["files"] += 1
-            row["bytes"] += size
+            row["bytes"] += info.st_size
+
+
+def _log_policy(conn):
+    if conn is None:
+        return None
+    try:
+        rows = conn.execute("SELECT key, value FROM system_settings WHERE key = ANY(%s)", (list(DEFAULTS),))
+        return effective({r["key"]: r["value"] for r in rows})
+    except psycopg.Error:
+        return None
 
 
 @contextmanager
@@ -196,7 +193,8 @@ def report(users, derived, run, days, conn):
             inv.sessions(user / "workspace", days, conn)
             inv.temporary(user / "workspace", _RUN_DIR_TTL_SECONDS)
     inv.caches(derived)
-    inv.logs(run)
+    policy = _log_policy(conn)
+    inv.logs(run, policy)
     total = candidates = 0
     for reasons in inv.groups.values():
         for reason, row in reasons.items():
@@ -209,10 +207,10 @@ def report(users, derived, run, days, conn):
         "dry_run": True,
         "session_days": days,
         "run_seconds": _RUN_DIR_TTL_SECONDS,
-        "log_rotation_bytes": log_setup._MAX_BYTES,
-        "log_generations": log_setup._LOG_KEEP,
-        "ログの上限対象外": "利用実績・監査ログは自動削除しません。別途、保管容量を確認してください。",
-        "log_total_bytes_limit": log_setup._TOTAL_MAX_BYTES,
+        "log_policy": policy,
+        "log_rotation_bytes": policy["log_max_mb"] * log_files.MIB if policy else None,
+        "log_total_bytes_limit": policy["log_total_mb"] * log_files.MIB if policy else None,
+        "ログ": "削除候補は現在の容量での見積もり。点検時に圧縮してから再判定。設定不明なら削除しません。",
         "対象外": "原本・個人ファイル・監査・利用実績DB。キャッシュは日数で削除しない",
         "容量": "通常ファイルの論理バイト。リンクを除く。会話日数は0で無期限、nullで設定不明",
         "groups": inv.groups,

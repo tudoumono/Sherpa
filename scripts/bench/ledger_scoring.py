@@ -6,13 +6,17 @@
 """
 from __future__ import annotations
 
-import ast
 import collections
 import json
 from pathlib import Path
 import re
 import statistics
 import time
+
+if __package__:
+    from .codex_logs import read_codex_log
+else:
+    from codex_logs import read_codex_log
 
 LIMIT_RE = re.compile(r"usage[_ ]limit|rate[_ ]limit|quota[_ ]exceeded|too many requests|"
                       r"insufficient_quota|利用枠.{0,24}(?:超|上限|達|制限|使い切)|HTTP[/ ](?:\S+ )?429|"
@@ -135,26 +139,6 @@ def read_cli_terminal(session_dir: Path | None) -> dict:
         out["terminal_error"] = out["errors"][-1]
     out["rate_limits"] = parent_rate if parent_rate is not None else any_rate
     return out
-
-
-_END_RE = re.compile(r"sherpa\.codex: end conv=(\d+) .*?returncode=(-?\d+) .*?events=(\{[^}]*\})")
-
-
-def read_codex_log(path: Path | None, conversation_id) -> dict | None:
-    """ランナーのログ末尾の CLI 終了行（終了コードとイベント件数）。無ければ None。"""
-    if path is None or conversation_id is None or not Path(path).is_file():
-        return None
-    found = None
-    with Path(path).open(encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            match = _END_RE.search(line)
-            if match and match.group(1) == str(conversation_id):
-                try:
-                    events = ast.literal_eval(match.group(3))
-                except (ValueError, SyntaxError):
-                    events = {}
-                found = {"returncode": int(match.group(2)), "events": events if isinstance(events, dict) else {}}
-    return found
 
 
 def classify_trial(result: dict, answer: dict | None, cli: dict | None = None, cli_exit: dict | None = None) -> dict:

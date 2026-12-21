@@ -5,6 +5,7 @@ from __future__ import annotations
 from sherpa import (
     chat_examples,
     depth_profile,
+    log_settings,
     mcp_view_record,
     model_catalog,
     required_tools,
@@ -283,6 +284,7 @@ def _admin_settings_view() -> dict:
             "effective": sorted(f"{h}:{p}" for h, p in webhooks._allowlisted_hosts(sysset)),
         },
         # 会話ごとの Codex resume セッションの保持日数。未設定は既定 30 日、明示的な 0 だけが「無制限」（`effective_codex_session_retention_days`・`api._sweep_expired_codex_sessions`）。
+        "logs": log_settings.view(sysset),
         "codex_session_retention_days": {
             "configured": sysset.get("codex_session_retention_days"),  # 生値（未設定=None）。
             "effective": effective_codex_session_retention_days(sysset),

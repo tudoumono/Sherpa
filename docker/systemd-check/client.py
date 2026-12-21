@@ -127,6 +127,7 @@ def main():
             return 1
         out = _stream(cookie, sent["turn_id"], float(sys.argv[5]))
         out["turn_id"] = sent["turn_id"]
+        out["conversation_id"] = sent["conversation_id"]
         print(json.dumps(out, ensure_ascii=False))
         return 0 if out.get("end") == "answer" else 1
     raise SystemExit(f"unknown command: {cmd}")

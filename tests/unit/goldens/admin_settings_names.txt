@@ -130,6 +130,7 @@ legacyChanged
 load
 loadEmbedFrame
 loadOcrStatus
+logSettings
 mcCatalogChanged
 mcCatalogChangedExcludingEmbed
 mcCell

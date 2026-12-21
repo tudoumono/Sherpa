@@ -62,11 +62,6 @@ if [ -z "${PYTHON_BIN:-}" ]; then
   if [ -x "${SHERPA_VENV:-$ROOT/.venv}/bin/python" ]; then PYTHON_BIN="${SHERPA_VENV:-$ROOT/.venv}/bin/python"; else PYTHON_BIN="python3"; fi
 fi
 
-# 取り込みの専用ログ（MD 化・LibreOffice）はこのスクリプトの起動時に退避する（ワーカーは 1 件ごとに起動し直すので、
-# ワーカー自身は退避しない。Web アプリの起動はこれらに触れない）。
-sherpa_rotate_log "$RUN_DIR/convert.log"
-sherpa_rotate_log "$RUN_DIR/libreoffice.log"
-
 NICE="${SHERPA_INGEST_NICE:-10}"
 case "$NICE" in ''|*[!0-9]*) NICE=10 ;; esac
 if [ "$NICE" -gt 19 ]; then NICE=19; fi
@@ -107,7 +102,8 @@ while [ "$stopping" = 0 ]; do
     fails=$(( fails + 1 ))
     delay=$(( 1 << (fails < 6 ? fails : 6) ))
     if [ "$delay" -gt 60 ]; then delay=60; fi
-    echo "取り込みワーカーが異常終了しました（終了コード ${rc}）。${delay} 秒後に起動し直します。" >&2
+    printf '%s,000 ERROR sherpa.ingest.worker: 取り込みワーカーが異常終了しました（終了コード %s）。%s 秒後に起動し直します。\n' \
+      "$(date '+%Y-%m-%d %H:%M:%S')" "$rc" "$delay" >&2
     sleep "$delay" &
     sp=$!
     wait "$sp" || true

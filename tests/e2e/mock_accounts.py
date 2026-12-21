@@ -36,6 +36,10 @@ def health_and_usage(state, route, request, method, path, query):
             return _json(route, {"detail": "管理者権限が必要です"}, status=403)
         return _json(route, {"status": "ok", "checked_at": "2026-07-03T09:00:00+00:00",
                              "ttl_seconds": 15, "components": state.health_components_resp})
+    if method == "GET" and path == "/admin/ops/background":
+        if state.current_user.get("role") != "admin":
+            return _json(route, {"detail": "管理者権限が必要です"}, status=403)
+        return _json(route, {"system": None, "model": None, "disk": None})
     if method == "GET" and path == "/admin/usage/stats":
         state.records["admin_usage_stats"].append(query)
         if state.current_user.get("role") != "admin":

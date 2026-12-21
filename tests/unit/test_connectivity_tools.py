@@ -35,6 +35,8 @@ class _FakeWindow:
             raise ct._Down("応答が無い（時間切れ）")
         self.cfg["calls"].append({"tool": params["name"], "args": params["arguments"]})
         spec = self.cfg["results"].get(params["name"], {"body": {"ok": True}})
+        if callable(spec):
+            spec = spec(self.cfg["env"], params["arguments"])
         return {"result": {"content": [{"type": "text", "text": json.dumps(spec["body"], ensure_ascii=False)}],
                            "isError": bool(spec.get("error"))}}
 
@@ -54,13 +56,14 @@ def fake(monkeypatch):
     opened: list[_FakeWindow] = []
 
     def open_window(env, uid):
+        cfg["env"] = env
         w = _FakeWindow(cfg)
         opened.append(w)
         return w
     monkeypatch.setattr(ct, "_HttpServer", open_window)
     monkeypatch.setattr(ct, "_server_env", lambda: {})
     monkeypatch.setattr(store, "get_system_settings", lambda **k: {})
-    monkeypatch.setattr(ct, "resolve_embed", lambda sys_s: SimpleNamespace(cfg=cfg["embed"]))
+    monkeypatch.setattr(ct, "resolve_embed", lambda sys_s, **kw: SimpleNamespace(cfg=cfg["embed"]))
 
     class F:
         def __init__(self):
@@ -190,6 +193,49 @@ def test_embed_row_on_openai_sends_only_when_paid(fake):
     assert row["status"] == "skipped" and row["paid"] is True and vector not in fake.cfg["calls"]
     row = fake.run(True)["tools_embed"]
     assert row["status"] == "ok" and row["paid"] is True and vector in fake.cfg["calls"]
+
+
+def test_window_rechecks_consent_if_embedding_changes_to_openai(fake, monkeypatch):
+    """Web は Ollama のままでも、道具の側は最新設定で有料の送信を止める。"""
+    from sherpa import embeddings, mcp_context, scope_sel
+    from sherpa.es import base, indices
+    from sherpa.parts.read.kb_tools import dispatch
+    from sherpa.store import mcp_keys
+
+    sent = []
+    monkeypatch.setattr(store, "get_system_run_settings", lambda: {})
+    monkeypatch.setattr(base, "available", lambda: True)
+    monkeypatch.setattr(base, "_req", lambda *a, **kw: {})
+    meta = {"embed_provider": "openai", "embed_model": "m", "dim": 3,
+            "embed_algo": embeddings.EMBEDDING_INPUT_ALGORITHM_ID, "quant": embeddings.ES_VECTOR_QUANT}
+    monkeypatch.setattr(indices, "_index_meta_read", lambda *a: (meta, False))
+    monkeypatch.setattr(embeddings, "cfg", lambda *a, **kw: actual)
+    monkeypatch.setattr(embeddings, "embed", lambda texts, *a, **kw: sent.append(texts))
+
+    def es_call(env, args):
+        with mcp_context.use(mcp_context.McpContext(mcp_keys.context_from_env(env))):
+            body, *_ = dispatch.run_tool("es_search", args, "w", scope_sel.ALL)
+            return {"body": body}
+
+    actual = {"provider": "openai", "model": "m", "dim": 3}
+    fake.cfg["results"]["es_search"] = es_call
+    row = fake.run(False, ids=["tools_embed"])["tools_embed"]
+    assert row["status"] == "skipped" and row["paid"] is True and not sent
+    assert fake.run(True, ids=["tools_embed"])["tools_embed"]["status"] == "incomplete" and not sent
+    original = fake.cfg["embed"]
+    fake.cfg["embed"] = actual
+    fake.run(True, ids=["tools_embed"])
+    assert sent == [[ct._EMBED_QUERY]]
+    es_call({}, {"query": "通常の検索", "mode": "vector"})
+    assert sent[-1] == ["通常の検索"]
+    meta["embed_provider"] = "ollama"
+    fake.cfg["embed"] = original
+    actual.update(provider="ollama", url="http://other:11434")
+    assert fake.run(False, ids=["tools_embed"])["tools_embed"]["status"] == "incomplete"
+    assert sent[-1] == ["通常の検索"]
+    actual["url"] = original["url"]
+    fake.run(False, ids=["tools_embed"])
+    assert sent[-1] == [ct._EMBED_QUERY]
 
 
 def test_embed_row_is_skipped_without_the_search_tool(fake):

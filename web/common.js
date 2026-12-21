@@ -22,6 +22,8 @@ const _sherpaApi = async (method, url, body, opts) => {
   const opt = { method, headers: { 'Content-Type': 'application/json' } };
   if (method === 'PUT' && url === '/admin/settings' && body && 'webhook_allowlist' in body &&
       Object.hasOwn(o,'webhookBefore')) opt.headers['X-Slouch-Webhook-Before'] = JSON.stringify(o.webhookBefore);
+  if (method === 'PUT' && url === '/admin/settings' && o.logsBefore)
+    opt.headers['X-Slouch-Logs-Before'] = JSON.stringify(o.logsBefore);
   if (body !== undefined) opt.body = JSON.stringify(body);
   const controller = o.timeoutMs ? new AbortController() : null;
   if (controller) opt.signal = controller.signal;

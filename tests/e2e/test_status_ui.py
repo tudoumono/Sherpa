@@ -51,6 +51,7 @@ def test_status_page_sends_nothing_on_open_and_checks_only_when_the_button_is_pr
     page.locator("#check-free-btn").click()
     expect(page.locator("#paths")).to_contain_text("画面と回答の受付")
     expect(page.locator("#paths")).to_contain_text("全文検索に書いて引けるか")
+    expect(page.locator("#send-checked-at")).to_contain_text("未実施 1件 ・ 成功 1件")
     assert sent == [{"include_paid": False}]
 
     dialogs, accept = [], {"v": False}

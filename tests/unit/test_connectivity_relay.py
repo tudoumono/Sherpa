@@ -103,6 +103,51 @@ def test_no_reply_times_out_as_incomplete(run_dir, monkeypatch):
     assert (run_dir / "connectivity_request.json").exists()
 
 
+def test_paid_selected_check_requires_live_matching_request(run_dir, boundaries, monkeypatch):
+    monkeypatch.setattr(worker_status, "live_workers", lambda: [{"state": "idle"}])
+    worker = relay.Relay()
+    request = run_dir / "connectivity_selected.json"
+    rows = relay.request_and_wait(True, ids=["embed"], wait_s=0)
+    assert rows and all(row["status"] == "incomplete" for row in rows)
+    stale = request.read_bytes()
+    worker.poll()
+    _drain(worker)
+    assert not boundaries
+
+    def while_waiting(_seconds):
+        current = request.read_bytes()
+        request.write_bytes(stale)
+        worker.poll()
+        _drain(worker)
+        assert not boundaries
+        request.write_bytes(current)
+        worker.poll()
+        _drain(worker)
+
+    rows = relay.request_and_wait(True, ids=["embed"], wait_s=5, sleep=while_waiting)
+    assert [row["id"] for row in rows] == ["embed"]
+    assert boundaries == ["embed"]
+
+
+def test_web_stop_abandons_pending_paid_ingest_check(run_dir, boundaries, monkeypatch):
+    import threading
+
+    from sherpa import ops_stop
+
+    monkeypatch.setattr(worker_status, "live_workers", lambda: [{"state": "idle"}])
+    sent = threading.Event()
+    ops_stop.start("test-ingest-check", lambda: relay.request_and_wait(
+        True, ids=["embed"], wait_s=5, sleep=lambda s: sent.set()))
+    try:
+        assert sent.wait(timeout=2)
+    finally:
+        ops_stop.shutdown()
+    worker = relay.Relay()
+    worker.poll()
+    _drain(worker)
+    assert not boundaries
+
+
 def test_wait_limit_covers_beat_check_and_margin():
     assert relay.wait_limit_s() == relay.worker_state.BEAT_SEC + relay.CHECK_LIMIT_S + relay.WAIT_MARGIN_S
 

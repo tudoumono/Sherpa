@@ -158,7 +158,9 @@ def process_one(worker_id: str, version: str | None, beat: _Beat | None = None) 
         return False
     if beat is not None:
         beat.set_state("running", run_id=claimed.run["id"], world=claimed.run["version"])
-    run_claimed(claimed)
+    from .. import log_setup
+    with log_setup.operation("取り込み処理", run_id=claimed.run["id"]):
+        run_claimed(claimed)
     return True
 
 
@@ -218,7 +220,7 @@ def _metafile_pass() -> bool:
         _log.warning("図全体の描画 pass に失敗しました（次回に再試行）", exc_info=True)
         return False
     if result.get("rendered") or result.get("failed"):
-        _log.info("図全体の描画 pass: %s", result)
+        logging.getLogger("sherpa.operations").info("図全体の描画 pass: %s", result)
         return True
     return False
 
@@ -279,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     liveness = store_workers.hold_liveness_lock(worker_id)
     beat = _Beat(worker_id, version)
     beat.start()
-    _log.info("取り込みワーカーを開始しました: worker=%s 版=%s pid=%s", worker_id, version, os.getpid())
+    logging.getLogger("sherpa.operations").info("取り込みワーカーを開始しました: worker=%s 版=%s pid=%s", worker_id, version, os.getpid())
     try:
         store_workers.purge_old()
         recover_orphans()

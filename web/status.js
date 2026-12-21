@@ -216,7 +216,14 @@ async function runSendCheck(includePaid) {
     }
     const d = await r.json();
     $('paths').innerHTML = (d.paths || []).map(renderPath).join('');
-    $('send-checked-at').textContent = '最終確認: ' + fmtTime(new Date().toISOString());
+    const rows = (d.paths || []).flatMap(path => path.results || []);
+    const labels = {ng:'失敗', incomplete:'未完了', skipped:'未実施', ok:'成功'};
+    const counts = Object.entries(labels).map(([key, label]) => {
+      const n = rows.filter(r => r.status === key).length;
+      return n ? label + ' ' + n + '件' : '';
+    }).filter(Boolean);
+    $('send-checked-at').textContent = '最終確認 ' + fmtTime(new Date().toISOString()) + '　' +
+      (counts.join(' ・ ') || '結果なし');
   } catch (e) {
     showSendFailed((e && e.message) || '通信に失敗しました');
   } finally {

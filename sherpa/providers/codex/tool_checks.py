@@ -7,7 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from ... import path_rules
+from ... import ops_stop, path_rules
 from . import process, sandbox, tool_env
 
 _PLOT = """
@@ -46,10 +46,12 @@ def _run(name: str, root: Path, cli: str) -> tuple[bool, str | None]:
     env = {key: env[key] for key in ("HOME", "CODEX_HOME", "TMPDIR", "LANG")}
     env.update(sandbox.tool_environment().variables(tmp, None))
     cmd = [cli, "sandbox", "-P", "sherpa-authoring", "-C", str(run), "--", "/bin/sh", "-c", _SAMPLES[name]]
+    if ops_stop.stopping():
+        return False, None
     with subprocess.Popen(cmd, env=env, cwd=run, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, start_new_session=True) as proc:
         try:
-            out, _ = proc.communicate(timeout=40 if name in _RENDER else 10)
+            out, _ = ops_stop.communicate(proc, 40 if name in _RENDER else 10)
         except subprocess.TimeoutExpired:
             process._killpg(proc)
             raise

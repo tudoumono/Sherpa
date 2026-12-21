@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import ops_probes, scope_sel
+from . import mcp_context, ops_probes, ops_stop, scope_sel
 from .connectivity_base import _Incomplete, _Ng, _Skip, route_for
 
 if TYPE_CHECKING:
@@ -51,6 +51,8 @@ def _run_codex_once(argv: list, env: dict, cwd: Path, *, prompt: str = "OK と�
                     timeout_s: float = _CODEX_TIMEOUT_S) -> tuple[int | None, str]:
     """`codex exec` を 1 回起こして（返り値, 出力の全文）を返す。上限を超えたらプロセスグループごと止めて返り値 None。"""
     import signal
+    if ops_stop.stopping():
+        return None, ""
     p = subprocess.Popen(argv, env=env, cwd=str(cwd), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, text=True, start_new_session=True)
     def stop() -> None:
@@ -59,7 +61,7 @@ def _run_codex_once(argv: list, env: dict, cwd: Path, *, prompt: str = "OK と�
         except OSError:
             pass
     try:
-        out, err = p.communicate(prompt, timeout=timeout_s)
+        out, err = ops_stop.communicate(p, timeout_s, prompt)
         return p.returncode, (out or "") + "\n" + (err or "")
     except subprocess.TimeoutExpired:
         stop()
@@ -126,7 +128,7 @@ class _CodexRun:
 
 
 def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", timeout_s: float = 0.0,
-                probe: str = "") -> _CodexRun:
+                probe: str = "", include_paid: bool = False) -> _CodexRun:
     """使い捨ての作業フォルダで Codex を 1 回起こす。本物のターンと同じ洗い方の env・設定ファイルの書き方・引数。
     `tools` が真なら本物のターンと同じ道具の登録（台帳なし・質問なし）を足し、道具の呼び出しの記録を確認専用の置き場へ向けて、終わりにまとめて返す。
     道具を足すときは窓口の鍵を作り、作業フォルダを窓口からも書ける置き場（RUN_DIR）に作る。作業フォルダは必ず消し、鍵は必ず閉じる。
@@ -150,6 +152,7 @@ def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", 
         calls_dir = codex_home / "toolcalls"
         if tools:
             extra_env = {"SHERPA_MCP_TOOLSET": "plan", tool_call_log.ENV_DIR: str(calls_dir.resolve()),
+                         mcp_context.CHECK_PAID_ENV: "1" if include_paid else "0",
                          "SHERPA_MCP_TURN_ID": _TOOLS_TURN_ID}
             try:
                 http_turn = mcp_http_turn.open_key({**_mcp_env(_mcp_world(), scope_sel.ALL, True), **extra_env},
@@ -229,7 +232,7 @@ def _check_codex_tools(ctx: _Ctx, paid: bool) -> dict:
     設計: docs/design/operations.md「システム状態とつながりの確認」
     """
     target = _codex_target(ctx, paid)
-    run = _codex_exec(target, tools=True, prompt=_TOOLS_PROMPT, timeout_s=_CODEX_TOOLS_TIMEOUT_S)
+    run = _codex_exec(target, tools=True, prompt=_TOOLS_PROMPT, timeout_s=_CODEX_TOOLS_TIMEOUT_S, include_paid=paid)
     if run.code is None:
         raise target.ng(f"時間切れ（{int(_CODEX_TOOLS_TIMEOUT_S)} 秒）")
     rows = [r for r in run.calls.rows if r.get("tool") == "list_docs"]

@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import gzip
 import json
 import re
 import tarfile
@@ -70,7 +71,7 @@ def _member(tar_path, arcpath):
         return json.loads(tar.extractfile(arcpath).read().decode("utf-8"))
 
 
-def _log_bundle(tmp_path, text, name="app.log"):
+def _log_bundle(tmp_path, text, name="api.log"):
     log_dir = tmp_path / "run"
     log_dir.mkdir(exist_ok=True)
     (log_dir / name).write_text(text, encoding="utf-8")
@@ -539,9 +540,10 @@ def test_mask_text_changes_email_and_keeps_inline_structure():
     "2026-09-16 10:00:00,000 WARNING sherpa.codex_skills: " + _SKILL + "役員\n\n極秘顧客 一覧\n2026-09-16 10:00:01,000 INFO sherpa.x: next line ok",
     "2026-09-16 10:00:00,000 WARNING sherpa.codex_skills: " + _SKILL + "役員)\n\n極秘顧客 一覧\n2026-09-16 10:00:01,000 INFO sherpa.x: next line ok",
     "2026-09-16 10:00:00,000 WARNING sherpa.codex_skills: " + _SKILL + "役員（1.2秒）\n極秘顧客 一覧\n2026-09-16 10:00:01,000 INFO sherpa.x: next line ok",
-], ids=["next-line", "blank-between", "trailing-punct", "metric-note"])
+    "2026-09-16 10:00:00,000 INFO sherpa.ingest.convert: " + _MD + "資料 run_id=123\n極秘顧客 一覧.docx run_id=42\n2026-09-16 10:00:01,000 INFO sherpa.x: next line ok",
+], ids=["next-line", "blank-between", "trailing-punct", "metric-note", "run-id"])
 def test_continuation_line_after_name_field_is_masked_through_log_bundle(tmp_path, text):
-    data = _log_bundle(tmp_path, text + "\n")["logs/app.log"].decode("utf-8")
+    data = _log_bundle(tmp_path, text + "\n")["logs/api.log"].decode("utf-8")
     assert "極秘" not in data and "一覧" not in data and "next line ok" in data
     assert "極秘" not in cd._mask_text(text) and cd._mask_text(text).endswith("next line ok")
 
@@ -571,10 +573,59 @@ def test_path_token_in_log_line_is_hashed_but_wording_stays(tmp_path):
 def test_log_cap_is_reported(tmp_path):
     log_dir = tmp_path / "run"
     log_dir.mkdir()
-    (log_dir / "convert.log").write_text("2026-09-16 10:00:00,000 INFO x: big\n" * 20000, encoding="utf-8")
+    (log_dir / "convert.log").write_text("2026-09-16 10:00:00,000 INFO x: big\n" * 100, encoding="utf-8")
     (log_dir / "embed.log").write_text("2026-09-16 10:00:00,000 INFO x: small\n", encoding="utf-8")
-    names = [a for a, _d in cd.build_logs_bundle(log_dir, 7, 0.1)]
-    assert "logs/embed.log" in names and "logs/convert.log" not in names and "logs/truncated.json" in names
+    entries = dict(cd.build_logs_bundle(log_dir, 7, 0.001))
+    assert "logs/embed.log" in entries and "logs/convert.log" in entries
+    assert sum(len(v) for k, v in entries.items() if k.endswith(".log")) <= 0.001 * 1024 * 1024
+    assert json.loads(entries["logs/truncated.json"])["omitted_prefix_bytes"]["convert.log"] > 0
+    assert "末尾だけ" in cd.build_log_report_text(list(entries.items()))
     entries = cd.build_logs_bundle(log_dir, 7, 0.00001)
     assert [a for a, _d in entries] == ["logs/truncated.json"]
     assert "打ち切られました（2 本）" in cd.build_log_report_text(entries)
+
+
+def test_masked_tail_of_compressed_log_without_current_generation(tmp_path):
+    path = tmp_path / "errors-20260101-123456-2.log.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as stream:
+        stream.write("2026-01-01 12:34:54,000 WARNING sherpa: old\n" * 10)
+        stream.write("-----BEGIN PRIVATE KEY-----\n" + "secret-body\n" * 10 + "-----END PRIVATE KEY-----\n")
+        stream.write("2026-01-01 12:34:55,000 ERROR sherpa: most recent\n")
+    logs = dict(cd.build_logs_bundle(tmp_path, 10000, 128 / 1024**2))
+    data = logs["logs/errors-20260101-123456-2.log"]
+    assert b"secret-body" not in data and b"old" not in data
+    assert data.startswith(b"[REDACTED]\n") and data.endswith(b"most recent\n")
+    assert "most recent" in cd.build_log_report_text(list(logs.items()))
+    assert json.loads(logs["logs/truncated.json"])["omitted_prefix_bytes"][path.name] > 0
+    assert not cd.build_logs_bundle(tmp_path, 1, 1)
+
+
+def test_diagnostics_exclude_audit_unsafe_files_and_report_read_error(tmp_path):
+    (tmp_path / "audit.log").write_text("never")
+    (tmp_path / "audit-20260101-123456.log.gz").write_bytes(gzip.compress(b"never"))
+    (tmp_path / "api.log").symlink_to(tmp_path / "audit.log")
+    (tmp_path / "codex.log").hardlink_to(tmp_path / "audit.log")
+    (tmp_path / "unmanaged.log").write_text("never")
+    (tmp_path / "usage-20260101-123456.log.gz").write_bytes(gzip.compress(b"never\n")[:-2])
+    logs = cd.build_logs_bundle(tmp_path, 10000, 1)
+    assert list(dict(logs)) == ["logs/usage-20260101-123456.log.error.json"]
+    assert b"never" not in logs[0][1]
+    assert "読み取りに失敗" in cd.build_log_report_text(logs)
+
+
+@pytest.mark.parametrize("previous", [True, False])
+def test_diagnostic_continuation_across_rotation(tmp_path, previous):
+    if previous:
+        (tmp_path / "api-20260101-000001.log.gz").write_bytes(gzip.compress(
+            b"2026-01-01 00:00:00,000 WARNING x: sample\n-----BEGIN PRIVATE KEY-----\n"))
+    (tmp_path / "api.log").write_bytes(
+        b"synthetic-private-data\n-----END PRIVATE KEY-----\n2026-01-02 01:02:03,456 INFO x: finished\n")
+    data = dict(cd.build_logs_bundle(tmp_path, 10000, 1))["logs/api.log"]
+    assert b"synthetic-private-data" not in data and b"finished" in data
+
+
+def test_generation_gap_protects_continuation_after_complete_record(tmp_path):
+    (tmp_path / "api-20260101-000001.log").write_text("2026-01-01 00:00:00,000 INFO x: ok\n")
+    (tmp_path / "api.log").write_text("unknown-continuation\n2026-01-02 01:02:03,456 INFO x: normal\n")
+    data = dict(cd.build_logs_bundle(tmp_path, 10000, 1))["logs/api.log"]
+    assert b"unknown-continuation" not in data and b"normal" in data

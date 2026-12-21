@@ -1,0 +1,208 @@
+"""管理画面の非同期処理。単一 Web プロセスで実行し、監査記録から直近の結果を復元する。"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+import uuid
+from datetime import UTC, datetime
+
+from . import ops_checks, ops_resources, ops_stop, store
+from .store.settings import pinned_system_settings
+
+_log = logging.getLogger("sherpa")
+_KINDS = ("system", "model", "disk")
+_guard = threading.Lock()
+_latest: dict[str, dict | None] = {}
+_ERRORS = {"failed": "処理を完了できませんでした。設定と監査記録を確認してください。",
+           "interrupted": "処理が中断されました。完了した項目を確認してください。"}
+
+
+def _now():
+    return datetime.now(UTC).isoformat()
+
+
+def _restore(kind):
+    rows = store.list_audit(action="admin.background." + kind, limit=1)
+    if not rows:
+        return None
+    run = dict(rows[0]["detail"])
+    steps = store.list_audit(action="admin.background.item", resource_id=run["run_id"], limit=run["total"])
+    run["results"] = [row["detail"] for row in reversed(steps)]
+    if run["state"] == "running":
+        run.update(state="interrupted", error=_ERRORS["interrupted"])
+    return run
+
+
+def status():
+    for kind in _KINDS:
+        with _guard:
+            if kind in _latest:
+                continue
+        saved = _restore(kind)
+        with _guard:
+            _latest.setdefault(kind, saved)
+    with _guard:
+        return _latest.copy()
+
+
+def cancel(run_id, uid):
+    with _guard:
+        for kind, run in _latest.items():
+            if run and run["run_id"] == run_id and run["state"] in ("running", "cancelling"):
+                if run["state"] == "cancelling":
+                    return run
+                _latest[kind] = updated = {**run, "state": "cancelling"}
+                break
+        else:
+            return None
+    store.audit(uid, "admin.background.cancel", "background", run_id, detail={"kind": kind})
+    return updated
+
+
+class _Job:
+    """設定や送信先の鍵は公開する実行状態・監査記録に含めない。"""
+
+    def __init__(self, uid, kind, total, **target):
+        self.uid = uid
+        self.kind = kind
+        self.run_id = uuid.uuid4().hex
+        self.start = {"run_id": self.run_id, "kind": kind, "state": "running", "started_at": _now(),
+                      "finished_at": None, "total": total, "current": None, "error": None, **target}
+
+    def _record(self, state):
+        store.audit(self.uid, "admin.background." + self.kind, "background", self.run_id,
+                    detail=state, outcome="failure" if state["state"] == "failed" else "success")
+
+    def launch(self, task, lock):
+        initial = {**self.start, "results": []}
+        self._record(self.start)
+        with _guard:
+            _latest[self.kind] = initial
+        try:
+            ops_stop.start("admin-" + self.kind, self._work, task, lock)
+        except Exception:
+            self._finish("failed")
+            raise
+        return initial
+
+    def cancelled(self):
+        with _guard:
+            return ops_stop.stopping() or _latest[self.kind]["state"] == "cancelling"
+
+    def begin(self, label):
+        with _guard:
+            run = _latest[self.kind]
+            if ops_stop.stopping() or run["state"] == "cancelling":
+                return False
+            _latest[self.kind] = {**run, "current": label}
+            return True
+
+    def append(self, row):
+        store.audit(self.uid, "admin.background.item", "background", self.run_id, detail=row)
+        with _guard:
+            run = _latest[self.kind]
+            _latest[self.kind] = {**run, "results": [*run["results"], row], "current": None}
+
+    def _finish(self, state):
+        final = {**self.start, "state": state, "finished_at": _now(), "error": _ERRORS.get(state)}
+        try:
+            self._record(final)
+        except Exception:
+            _log.error("管理画面の処理の終了を記録できません run_id=%s", self.run_id)
+            final.update(state="failed", error="終了を記録できませんでした。監査記録を確認してください。")
+        with _guard:
+            _latest[self.kind] = {**final, "results": _latest[self.kind]["results"]}
+
+    def _work(self, task, lock):
+        try:
+            try:
+                state = task()
+            except Exception:
+                _log.error("管理画面の処理に失敗しました kind=%s run_id=%s", self.kind, self.run_id)
+                state = "failed"
+            self._finish(state)
+        finally:
+            lock.release()
+
+
+def start_disk(uid):
+    lock = ops_resources._disk_lock
+    if not lock.acquire(blocking=False):
+        raise ops_resources.Measuring("別の計測が進行中です")
+    try:
+        ops_resources.ensure_disk_idle()
+        targets = ops_resources.disk_targets()
+        job = _Job(uid, "disk", len(targets))
+
+        def measure():
+            for label, path in targets.items():
+                if not job.begin(label):
+                    return "interrupted" if ops_stop.stopping() else "cancelled"
+                size = ops_resources.measure_disk_target(path, job.cancelled)
+                if job.cancelled():
+                    return "interrupted" if ops_stop.stopping() else "cancelled"
+                job.append({"label": label, "bytes": size})
+            return "completed"
+
+        return job.launch(measure, lock)
+    except Exception:
+        lock.release()
+        raise
+
+
+def start_checks(ids, include_paid, uid, *, settings=None, model=None, connection=None, on_complete=None):
+    if model is not None:
+        ops_checks.validate_model_ids(ids)
+    selected = ops_checks.select_items(ids)
+    if not ops_checks.running.acquire(blocking=False):
+        raise ops_checks.Busy()
+    try:
+        if model is None:
+            settings = store.get_system_settings()
+            job = _Job(uid, "system", len(selected))
+        else:
+            job = _Job(uid, "model", len(selected), model=model, connection=connection)
+        defaults = store.get_system_run_settings()
+        conditions = {**ops_checks._conditions(settings), "source": job.kind, "include_paid": include_paid}
+        run = {"run_id": job.run_id, "started_at": job.start["started_at"], "conditions": conditions}
+        if model is not None:
+            run.update(model=model, connection=connection)
+        store.audit(uid, "admin.ops.start", "connectivity", job.run_id, detail={**run, "ids": list(dict.fromkeys(ids))})
+
+        def check():
+            with pinned_system_settings(settings):
+                return _check_items(job, run, selected, settings, defaults, on_complete)
+
+        return job.launch(check, ops_checks.running)
+    except Exception:
+        ops_checks.running.release()
+        raise
+
+
+def _check_items(job, run, selected, settings, defaults, on_complete):
+    started = time.monotonic()
+    results = []
+    state = "completed"
+    try:
+        for item in selected:
+            if not job.begin(item["label"]):
+                state = "interrupted" if ops_stop.stopping() else "cancelled"
+                break
+            rows = ops_checks._run_group(item["path"], [item], run["conditions"]["include_paid"],
+                                         job.uid, settings, defaults)
+            row = next(rows)
+            if ops_stop.stopping():
+                state = "interrupted"
+                break
+            job.append(row)
+            results.append(row)
+    except Exception:
+        state = "failed"
+        raise
+    finally:
+        run.update(state=state, total=len(selected), results=results, elapsed_ms=int((time.monotonic() - started) * 1000))
+        store.audit(job.uid, "admin.ops.result", "connectivity", job.run_id, detail=run)
+    if results and on_complete:
+        on_complete(run)
+    return state

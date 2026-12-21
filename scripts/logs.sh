@@ -86,8 +86,28 @@ fi
 # ---- 名前空間の発見（実環境から動的に。docker が引けない環境はアプリ側のみへ fail-soft） ----
 
 APP_FILES=()
-while IFS= read -r f; do [ -n "$f" ] && APP_FILES+=("$f"); done \
-  < <(ls "$LOG_DIR"/*.log 2>/dev/null | grep -v '\.log\.[0-9]*$' || true)
+_ARCHIVE_RE='^(.+)-[0-9]{8}-[0-9]{6}(-[0-9]+)?[.]log([.]gz)?$'
+for f in "$LOG_DIR"/*.log "$LOG_DIR"/*.log.gz; do
+  [ -f "$f" ] && [ ! -L "$f" ] || continue
+  name="${f##*/}"
+  if [[ "$name" =~ $_ARCHIVE_RE ]]; then
+    if [ "$REPORT" = 1 ] && [ "$REPORT_ALL" = 1 ]; then
+      f="$LOG_DIR/${BASH_REMATCH[1]}.log"
+      [ -f "$f" ] && continue
+      duplicate=0
+      for other in ${APP_FILES[@]+"${APP_FILES[@]}"}; do
+        if [ "$other" = "$f" ]; then duplicate=1; break; fi
+      done
+      [ "$duplicate" = 1 ] && continue
+    elif [[ "$name" = *.gz ]]; then
+      continue
+    fi
+  elif [[ "$name" = *.gz ]]; then
+    continue
+  fi
+  case "${f##*/}" in audit.*|audit-*) continue ;; esac
+  APP_FILES+=("$f")
+done
 APP_NAMES=()
 for f in ${APP_FILES[@]+"${APP_FILES[@]}"}; do APP_NAMES+=("$(basename "$f" .log)"); done
 
@@ -118,6 +138,9 @@ _describe_name() {
     embed) echo "埋め込み（ベクトル化）の進行" ;;
     usage) echo "AI 呼び出し 1 回ごとの用途・トークン数・経過秒" ;;
     codex) echo "Codex CLI 実行 1 回ごとの開始/終了サマリ" ;;
+    answer-worker) echo "回答処理" ;;
+    mcp) echo "道具の呼び出し" ;;
+    errors) echo "エラーの記録" ;;
     caddy) echo "HTTPS 受け口（Caddy）" ;;
     postgres) echo "Docker: データベース" ;;
     elasticsearch) echo "Docker: 全文検索" ;;
@@ -132,9 +155,7 @@ _describe_name() {
 _names_lines() {
   local n gens=0 sh label
   for n in ${APP_NAMES[@]+"${APP_NAMES[@]}"}; do
-    case "$n" in
-      *-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]) gens=$((gens + 1)); continue ;;
-    esac
+    if [[ "$n.log" =~ $_ARCHIVE_RE ]]; then gens=$((gens + 1)); continue; fi
     sh="$(_short_of "$n")"; label="${n}${sh:+（${sh}）}"
     printf '  %-22s %s\n' "$label" "$(_describe_name "$n")"
   done
@@ -258,10 +279,7 @@ else
   # 名前を指定しないときは今のログだけ（日時付きの過去世代は名前で指定したときだけ出す）
   SEL_APP=()
   for f in ${APP_FILES[@]+"${APP_FILES[@]}"}; do
-    case "$(basename "$f" .log)" in
-      *-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]) ;;
-      *) SEL_APP+=("$f") ;;
-    esac
+    [[ "${f##*/}" =~ $_ARCHIVE_RE ]] || SEL_APP+=("$f")
   done
   if [ "$DOCKER_AVAILABLE" = 1 ]; then SEL_DOCKER=("${DOCKER_SERVICES[@]}"); else SEL_DOCKER=(); fi
 fi
