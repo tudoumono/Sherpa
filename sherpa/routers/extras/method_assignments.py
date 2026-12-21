@@ -126,9 +126,9 @@ def summary(system, connections):
     else:
         target = ai_targets.codex_target({}, system)
         pair = target.base or "cloud", target.model
-        if target.base and model_catalog.codex_model_provider_key("ollama", system) != "ollama":
+        if target.base and (not target.model or model_catalog.codex_model_provider_key("ollama", system) != "ollama"):
             legacy = True
-            if target.model == model_catalog.hardcoded_fallback("codex", "codex"):
+            if not target.model or target.model == model_catalog.hardcoded_fallback("codex", "codex"):
                 pair = None
     return {"chat_default": pair, "chat_default_legacy": legacy, "checks": checks, "check_failures": failures,
             "check_diagnostics": diagnoses,

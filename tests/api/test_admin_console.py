@@ -540,3 +540,31 @@ def test_method_order_preserves_visibility_default_tokens_and_rename(user_factor
         assert member.get("/chat/methods").json()[0]["label"] == "さらに詳しく"
     finally:
         store.set_system_settings(uid, {k: original.get(k) for k in values})
+
+
+def test_remove_legacy_local_chat_only(user_factory):
+    from sherpa import model_catalog
+
+    admin, uid = login(user_factory, "admin")
+    local, name = "http://localhost:11434", "cloud-demo"
+    row = {"name": name, "chat": True}
+    settings = {"ollama_url": local, "codex_default_model_provider": "ollama", "chat_method_default": None,
+                "model_catalog": {"codex": {"codex": {"allowed": [name], "default": name}}},
+                "ai_registry": {"cloud": {"name": "クラウド", "models": [row]},
+                                local: {"name": "Ollama", "models": [row, {"name": "bge-m3", "embed": True}]}},
+                model_catalog.OLLAMA_INHERITANCE_DISABLED: None}
+    original = store.get_system_settings()
+    try:
+        store.set_system_settings(uid, settings)
+        state = admin.get("/admin/ai").json()
+        assert state["legacy_ollama"] == [local, name]
+        assert not any(ref[:2] == [local, name] for ref in state["uses"])
+        state["connections"][local]["models"].pop(0)
+        payload = {"connections": state["connections"], "revision": state["revision"], "approved": True}
+        assert admin.put("/admin/ai", json=payload).status_code == 200
+        saved = admin.get("/admin/ai").json()
+        assert saved["legacy_ollama"] is None and saved["chat_default"] is None
+        assert [m["name"] for m in saved["connections"][local]["models"]] == ["bge-m3"]
+        assert saved["connections"]["cloud"]["models"][0]["name"] == name
+    finally:
+        store.set_system_settings(uid, {k: original.get(k) for k in settings})

@@ -99,12 +99,14 @@
       const row = m => {
         const refs = a.uses.filter(([id, name]) => id === addr && name === m?.name);
         const primary = m?.chat && !a.chat_default_legacy && a.chat_default?.[0] === addr && a.chat_default[1] === m.name;
+        const inherited = m?.chat && a.legacy_ollama?.[0] === addr && a.legacy_ollama[1] === m.name;
         const locked = use => refs.some(r => r[2] === use) || (primary && use === 'chat');
         return `<form data-action="model" class="ai-row" data-addr="${esc(addr)}" data-model="${esc(m?.name)}">
           <div>${input('model', azure ? 'デプロイ名' : m ? 'モデル名' : '手入力または取得した候補', m?.name,
             'required maxlength="128" ' + (refs.length || primary ? 'readonly' : ''))}
           ${m ? '' : '<div data-candidates hidden></div>'}
           ${primary ? '<strong class="ai-chat-default">チャットの既定</strong>' : ''}
+          ${inherited && !primary ? '<small>旧設定から引き継いだ名前です。Ollama のチャット利用を外してもクラウド側の登録は残ります。</small>' : ''}
           <small>${esc(refs.map(r => r[3]).join(' ・ '))}</small></div>
           ${box('chat', 'チャット', m?.chat, locked('chat') || (m?.image && locked('image')))}
           ${box('embed', '埋め込み', m?.embed, locked('embed'))}

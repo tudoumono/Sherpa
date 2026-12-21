@@ -141,9 +141,12 @@ const createAdminAIActions = ({ api }) => {
     const i = conn.models.findIndex(m => m.name === model);
     const prior = conn.models[i];
     const change = { revision, connections: next, approved: true };
+    if (prior && !item.chat && !item.embed && button !== 'remove') {
+      throw new Error('用途をすべて外す場合は「登録解除」を押してください。');
+    }
     if (button === 'remove') {
       const keep = prior.audience ? '「' + prior.label + '」は未割り当てに戻り、利用者の選択肢から外れます。' : '';
-      if (!confirm(model + ' の登録を解除しますか？ ' + keep + 'モデル本体と履歴は残ります。')) return;
+      if (!confirm(conn.name + ' の ' + model + ' の登録を解除しますか？ ' + keep + 'モデル本体と履歴は残ります。')) return;
       if (prior.audience) releaseMethod(change, a, prior, true);
       conn.models.splice(i, 1);
     } else if (item.audience) {

@@ -125,13 +125,32 @@ def test_cloud_model_does_not_create_a_local_registration(monkeypatch):
     assert not any(r[0] == local and r[1] == model for r in ai._uses(settings, []))
 
 
-def test_legacy_ollama_reference_protects_an_existing_registration():
-    local = "http://localhost:11434"
-    settings = {"ollama_url": local, "codex_default_model_provider": "ollama"}
+@pytest.mark.parametrize("keep_embed", [False, True])
+def test_remove_inherited_ollama_chat_without_changing_cloud_or_embedding(keep_embed):
+    local, name = "http://localhost:11434", "cloud-demo"
+    settings = {"ollama_url": local, "codex_default_model_provider": "ollama", "embed_provider": "ollama",
+                "model_catalog": {"codex": {"codex": {"allowed": [name], "default": name}}}}
+    before = ai.registry(settings)
+    before[local]["models"].append(ai.Model(name=name, chat=True, embed=keep_embed).model_dump())
+    settings["ai_registry"] = before
+    assert ai._legacy_ollama(settings) == (local, name)
+    assert not ai._stop_inheritance(settings, before, before)
     after = ai.registry(settings)
-    name = ai.model_catalog.hardcoded_fallback("codex", "codex")
-    assert not any(m["name"] == name for m in after[local]["models"])
-    saved = ai.registry(settings)
-    saved[local]["models"].append(ai.Model(name=name, chat=True).model_dump())
-    with pytest.raises(HTTPException, match="旧設定"):
-        ai.ensure_references({**settings, "ai_registry": saved}, saved, after, [])
+    if keep_embed:
+        after[local]["models"][-1]["chat"] = False
+    else:
+        after[local]["models"].pop()
+    ai.ensure_references(settings, before, after, [])
+    updated = {**settings, "ai_registry": after, **ai._stop_inheritance(settings, before, after)}
+    assert not ai.model_catalog.codex_model("ollama", updated)
+    assert not ai.ops_approval.summary(updated)[1]["available"]
+    assert ai.model_catalog.codex_model("openai", updated) == name
+    assert ai.registry(updated)["cloud"] == before["cloud"]
+    assert ai_targets.embed_target(updated) == ai_targets.embed_target(settings)
+    explicit = {**updated, **ai.selection(updated, local, name, "chat")}
+    assert ai.model_catalog.codex_model("ollama", explicit) == name
+    with pytest.raises(HTTPException, match="標準モデル"):
+        ai.ensure_references(explicit, before, after, [])
+    if not keep_embed:
+        with pytest.raises(HTTPException, match="検索索引"):
+            ai.ensure_references(settings, before, after, [{"provider": "ollama", "model": name}])

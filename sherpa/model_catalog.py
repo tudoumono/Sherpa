@@ -49,7 +49,7 @@ _DEFAULT_CATALOG: dict[str, dict[str, dict[str, object]]] = {
         # 埋め込みの次元はモデルごとに実測で決まる（`embeddings.ollama_embed_dim`）。モデルを変えたら索引は作り直しになる。
         "embed": {"allowed": ["bge-m3", "nomic-embed-text"], "default": "bge-m3"},
         "render": {"allowed": ["qwen2.5"], "default": "qwen2.5"},
-        # Ollama で答えるときの Codex のモデル。空なら codex/codex を使う（`codex_model`）。
+        # Ollama で答えるときの Codex のモデル。旧設定では空なら codex/codex を使う（`codex_model`）。
         "codex": {"allowed": [], "default": ""},
     },
     "codex": {
@@ -57,6 +57,7 @@ _DEFAULT_CATALOG: dict[str, dict[str, dict[str, object]]] = {
     },
 }
 
+OLLAMA_INHERITANCE_DISABLED = "ollama_codex_inheritance_disabled"
 _CATALOG_KEY = "model_catalog"
 # env→system_settings の「一度だけ」シード（`store.seed_system_settings_once`）。
 _CATALOG_SEED_MARKER_KEY = "model_catalog_seed_version"
@@ -147,8 +148,9 @@ def resolve_model(provider: str, usage: str, user_settings: dict | None,
 
 
 def codex_model_provider_key(provider: str, system_settings: dict | None = None) -> str:
-    """接続先 `provider`（openai か ollama）の Codex の回答のモデル名を引く欄の提供元。Ollama は ollama/codex の既定が空でなければ ollama、それ以外は codex。"""
-    if provider == "ollama" and str(catalog_entry("ollama", "codex", system_settings).get("default") or "").strip():
+    """接続先 `provider`（openai か ollama）の Codex の回答のモデル名を引く欄の提供元。Ollama の旧設定を解除した後は専用欄だけを使う。"""
+    if provider == "ollama" and ((system_settings or {}).get(OLLAMA_INHERITANCE_DISABLED)
+                                 or str(catalog_entry("ollama", "codex", system_settings).get("default") or "").strip()):
         return "ollama"
     return "codex"
 

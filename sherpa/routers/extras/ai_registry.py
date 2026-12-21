@@ -21,7 +21,8 @@ from . import base, connection_removal, probes, settings, settings_check
 
 _KEY = "ai_registry"
 _TEMPLATES = "chat_method_templates"
-_TRACKED = (_KEY, _TEMPLATES, ops_approval.MODEL_KEY, ops_approval.APPROVAL_KEY, chat_methods.DEFAULT_KEY,
+_TRACKED = (_KEY, _TEMPLATES, model_catalog.OLLAMA_INHERITANCE_DISABLED,
+            ops_approval.MODEL_KEY, ops_approval.APPROVAL_KEY, chat_methods.DEFAULT_KEY,
             "arms_enabled", "cloud_connection_removed", chat_methods.ORDER_KEY,
             "model_catalog", "ollama_url", "ollama_embed_url", "embed_provider", "codex_default_model_provider", "cloud_provider", "openai_endpoint_kind", "openai_base_url",
             "openai_auth_header", "openai_api_version", "vlm", "codex_image_input", "embed_dim")
@@ -134,6 +135,26 @@ def _indices(s):
     return embed_tuning.indices(s)
 
 
+def _legacy_ollama(s):
+    if model_catalog.codex_model_provider_key("ollama", s) == "ollama":
+        return None
+    name = model_catalog.codex_model("ollama", s)
+    return (_addresses(s)[0], name) if name else None
+
+
+def _stop_inheritance(s, before, after):
+    pair = _legacy_ollama(s)
+    if pair:
+        addr, name = pair
+
+        def registered(connections):
+            return any(m["name"] == name and m.get("chat") for m in connections.get(addr, {}).get("models", []))
+
+        if registered(before) and not registered(after):
+            return {model_catalog.OLLAMA_INHERITANCE_DISABLED: True}
+    return {}
+
+
 def _uses(s, indices):
     local, embed = _addresses(s)
     refs = []
@@ -142,9 +163,8 @@ def _uses(s, indices):
         refs.append((choice[0], choice[1], "chat", "運用アシスタント"))
     for addr, provider in (("cloud", "openai"), (local, "ollama")):
         name = model_catalog.codex_model(provider, s)
-        inherited = provider == "ollama" and model_catalog.codex_model_provider_key(provider, s) != "ollama"
-        label = "旧設定で参照するモデル名（Ollama は未指定）" if inherited else "接続先の標準モデル（Codex）"
-        refs.append((addr, name, "chat", label))
+        if name and (provider != "ollama" or model_catalog.codex_model_provider_key(provider, s) == "ollama"):
+            refs.append((addr, name, "chat", "接続先の標準モデル（Codex）"))
         vlm = s.get("vlm") or {}
         if vlm.get("provider") == provider and vlm.get("model"):
             refs.append((addr, vlm["model"], "image", "取り込みの画像認識"))
@@ -259,7 +279,7 @@ def get_ai(request: Request):
             "cloud_endpoint": {"kind": kind, "base_url": url,
                                "assignable": kind in ("openai", "azure") and bool(keys.openai_key_target(s))},
             "connections": connections, "indices": indices, "uses": uses, "removals": removals,
-            "local": _addresses(s)[0], "embed": [target.base or "cloud", target.model] if target else None,
+            "legacy_ollama": _legacy_ollama(s), "local": _addresses(s)[0], "embed": [target.base or "cloud", target.model] if target else None,
             "image": {p: image_input.codex_image_input({"codex_image_input": s.get("codex_image_input")}, ollama=p == "ollama") for p in ("openai", "ollama")}}
 
 
@@ -316,6 +336,7 @@ def register(req: Registry, request: Request):
         labels = {m["label"] for conn in before.values() for m in conn["models"] if m.get("audience")}
         return _save(user, s, _pending_templates(req, s, labels))
     default = ai_targets.codex_target({}, s)
+    legacy = _legacy_ollama(s)
     endpoints = set()
     labels = set()
     seen = set()
@@ -341,6 +362,7 @@ def register(req: Registry, request: Request):
                     raise HTTPException(422, "調べ方にはチャットと重複しない表示名を指定してください。")
                 labels.add(m.label)
             if (not s.get(chat_methods.DEFAULT_KEY) and not req.chat_default
+                    and (m.chat or (addr, m.name) != legacy)
                     and (chat_methods.endpoint_id(default.base), default.model) == (identity, m.name)
                     and m.audience != "all"):
                 old = before.get(addr, {}).get("models", [])
@@ -362,7 +384,7 @@ def register(req: Registry, request: Request):
                     raise HTTPException(422, "外部利用を許可する送信先を確認してください。")
                 model["external_target"] = target
     ensure_references(s, before, after, _indices(s))
-    return _save(user, s, {_KEY: after, **_pending_templates(req, s, labels),
+    return _save(user, s, {_KEY: after, **_stop_inheritance(s, before, after), **_pending_templates(req, s, labels),
                            **method_assignments.assignment(s, after, req)})
 
 

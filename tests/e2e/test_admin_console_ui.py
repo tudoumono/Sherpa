@@ -774,3 +774,34 @@ def test_resource_revisit_reuses_sample_but_keeps_manual_and_periodic_refresh(pa
     expect(screen).to_contain_text("表示中の値は")
     expect(screen).to_contain_text("CPU 3 %")
     assert len(calls) == 4
+
+
+def test_legacy_local_chat_can_be_removed_separately(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    local, name = "http://localhost:11434", "cloud-demo"
+    row = {"name": name, "chat": True}
+    config = {"revision": "sample", "legacy_ollama": [local, name], "chat_default_legacy": True,
+              "chat_default": [local, name], "image": {}, "cloud_endpoint": {"kind": "openai", "base_url": ""},
+              "uses": [["cloud", name, "chat", "接続先の標準モデル（Codex）"], [local, "embed-demo", "embed", "埋め込み"]],
+              "connections": {"cloud": {"name": "クラウド", "models": [row]},
+                              local: {"name": "Ollama", "models": [row, {"name": "embed-demo", "embed": True}]}}}
+
+    def registry(route):
+        if route.request.method == "PUT":
+            config["connections"] = route.request.post_data_json["connections"]
+            return route.fulfill(json={"ok": True})
+        route.fulfill(json=config)
+
+    page.route("**/admin/ai", registry)
+    page.on("dialog", lambda d: d.accept())
+    page.goto(f"{web_base_url}/admin.html#profiles")
+    old = page.locator(f'form[data-addr="{local}"][data-model="{name}"]')
+    expect(old.locator('[name="chat"]')).to_be_enabled()
+    page.get_by_role("button", name="登録解除").click()
+    expect(old).to_have_count(0)
+    page.reload()
+    expect(page.locator('form[data-addr="cloud"][data-model="cloud-demo"] [name="chat"]')).to_be_disabled()
+    expect(page.locator('form[data-model="embed-demo"] [name="embed"]')).to_be_disabled()
+    expect(old).to_have_count(0)

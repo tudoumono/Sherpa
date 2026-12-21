@@ -80,6 +80,8 @@ def _resolve(settings, status):
     external = addr == "cloud"
     kind = llm.openai_endpoint_kind(settings) if external else "ollama"
     status.update(external=external, kind=kind, model=model)
+    if not model:
+        raise HTTPException(409, _CHOOSE)
     if external:
         if kind not in {"openai", "azure"}:
             raise HTTPException(409, "運用調査の接続先を確認してください。")
