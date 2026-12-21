@@ -13,7 +13,7 @@ from sherpa import store
 from sherpa.deps import _current_user, _require_admin
 from sherpa.grep_tool import valid_world
 
-from . import manifest, state
+from . import manifest, progress, state
 
 router = APIRouter(prefix="/admin/publication", tags=["管理者:検索データの公開"])
 
@@ -82,15 +82,19 @@ def _snapshot(data, *, verify=False):
     live, standby = data["live"], data["standby"]
     previous = state.files(world, live)
     sig, items, access = manifest.scan(world, None if verify else previous)
+    progress.report("公開中の検索データを確認中")
     settings = runtime.settings(world)
     active = _diff(previous, items)
     public = _slot(world, live)
     if not data["busy"] and live["status"] == "ready":
         public["source_recheck_needed"] = recheck.needed(world, live, previous, items, sig, access)
     del previous
+    if standby:
+        progress.report("待機中の検索データを確認中")
     changes = _diff(state.files(world, standby), items) if standby else active
     other = _slot(world, standby)
     blocked = _blocked(standby, other, sig, access, changes)
+    progress.report("差分と空き容量を確認中")
     token = manifest.digest([data["revision"], sig, access, manifest.digest(items), settings,
                              live["id"], standby and standby["id"], blocked,
                              other and [other.get(k) for k in ("errors", "missing", "documents")]])
@@ -104,6 +108,20 @@ def _snapshot(data, *, verify=False):
 @router.get("/{world}")
 def status(world: str, request: Request):
     _admin(request, world)
+    view = request.query_params.get("view", "full")
+    if view == "summary":
+        from .overview import summary
+        return summary(world)
+    task = "status:" + request.query_params.get("check", "")[:64]
+    if view == "progress":
+        return {"message": progress.message(world, task)}
+    if view != "full":
+        raise HTTPException(400, "確認方法を選択してください。")
+    with progress.track(world, task):
+        return _status(world)
+
+
+def _status(world):
     data = state.ensure(world)
     if data["busy"]:
         try:

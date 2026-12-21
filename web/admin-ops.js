@@ -48,7 +48,7 @@
     }
     return list;
   }
-  function diagnostic(row, endpoints = false, expand = true) {
+  function diagnostic(row, endpoints = false, expand = true, recovery = null) {
     const text = [row.reason, row.note, ...(endpoints ? [row.host, row.route] : [])].filter(Boolean).join(' ・ ');
     if (!row.stages?.length) return text || (endpoints ? '—' : '');
     const stop = row.stages.find(step => step.status === 'ng') ||
@@ -71,6 +71,7 @@
       }
       box.append(info);
     }
+    if (recovery) details.append(recovery);
     box.append(details);
     return box;
   }
@@ -315,9 +316,11 @@
         const result = last?.results.find(x => x.id === c.id);
         const past = !last ? '未実行' : last.settings_changed === true ? '設定変更前・再確認してください'
           : last.settings_changed === null ? '旧記録・設定未照合' : status(result);
+        const repair = c.id === 'mcp.tools_es' && last && data.source_recheck?.run_id === last.run_id
+          ? sourceRecheckControl(data.source_recheck) : null;
         return [box, paths[c.path], h('div', c.label, h('small', c.id)),
           [c.may_charge && '有料の場合あり', c.temporary_write && '一時書込・削除'].filter(Boolean).join('・') || '—',
-          c.enabled === false ? '無効・確認対象外' : result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), diagnostic(result, false, tab !== '機能別')) : '未実行'];
+          c.enabled === false ? '無効・確認対象外' : result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), diagnostic(result, false, tab !== '機能別', repair)) : '未実行'];
       }
       const headers = ['選択','実行元','確認項目','送信・書き込み','前回の記録'];
       if (tab === '機能別') {

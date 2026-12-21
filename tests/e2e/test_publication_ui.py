@@ -1,4 +1,5 @@
 """管理画面の公開操作。サーバーの確認値をそのまま渡し、公開先と待機側を混同しない。"""
+import pytest
 from playwright.sync_api import expect
 
 from mock_api import install_api_mocks
@@ -28,7 +29,7 @@ def _setup(page, **updates):
                 state["mode"] = req["mode"]
         route.fulfill(json=state)
 
-    page.route("**/admin/publication/w1", handle)
+    page.route("**/admin/publication/w1*", handle)
     return sent
 
 
@@ -188,3 +189,44 @@ def test_both_mismatches_show_order(page, web_base_url):
     page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
     expect(page.locator("[data-recovery] button")).to_have_text(["原本を再照合", "グラフのみ再構築"])
     expect(page.locator("[data-recovery]")).to_contain_text("先に原本を再照合")
+
+
+@pytest.mark.slow
+def test_overview_defers_full_scan_and_shows_live_progress(page, web_base_url):
+    _setup(page)
+    requests = []
+    page.on("request", lambda r: requests.append(r.url))
+    pending = []
+
+    def handle(route):
+        if "view=progress" in route.request.url:
+            route.fulfill(json={"message": "原本を確認中　1,200 / 5,000 件　経過 1分20秒　最終更新 2秒前"})
+        else:
+            pending.append(route)
+
+    page.route("**/admin/publication/w1?check=*", handle)
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    expect(page.locator("#embed-cost")).to_contain_text("Ollama")
+    assert not any("/ingest/preview" in r or "/admin/publication/w1?check=" in r for r in requests)
+    page.locator("#tabbtn-publication").click()
+    expect(page.locator("#tab-publication")).to_contain_text("1,200 / 5,000 件")
+    page.locator("#tabbtn-overview").click()
+    page.locator("#tabbtn-publication").click()
+    assert len(pending) == 1
+    pending[0].fulfill(status=503, json={"detail": "一時停止"})
+    expect(page.locator("#tab-publication")).to_contain_text("一時停止")
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_important_removal_from_summary_requires_confirmation(page, web_base_url, legacy):
+    sent = _setup(page, live_changes={"major": True, "deleted": ["sample.txt"]})
+    if legacy:
+        page.route("**/admin/publication/w1?view=summary", lambda r: r.fulfill(json=dict(
+            world="w1", live=None, busy=False, mode="important")))
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    expect(page.locator("#currentcard .publication")).to_contain_text("重要な変更のみ確認")
+    prompts = []
+    page.once("dialog", lambda d: (prompts.append(d.message), d.dismiss()))
+    page.locator('[data-refresh="w1"]').click()
+    expect(page.locator("#tab-publication table")).to_be_visible()
+    assert "削除 1 件" in prompts[0] and not sent

@@ -66,7 +66,10 @@ def checks(request: Request):
     for item in items:
         if item["path"] == "tools":
             item["enabled"] = item["id"].split(".", 1)[1] not in disabled
-    return {"checks": items, "history": ops_checks.history()}
+    from sherpa.publication import recheck_diagnostics
+
+    history = ops_checks.history()
+    return {"checks": items, "history": history, "source_recheck": recheck_diagnostics.offer(history)}
 
 
 class ToolSwitch(BaseModel):

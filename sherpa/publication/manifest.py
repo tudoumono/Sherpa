@@ -9,6 +9,8 @@ from pathlib import PurePosixPath
 from sherpa import path_rules, safe_open
 from sherpa.ingest import source_scan
 
+from . import progress
+
 
 def _error(code, text):
     from fastapi import HTTPException
@@ -45,19 +47,22 @@ def _hash(root, rel, expected):
 
 
 def scan(world, cached=None):
-    snapshot = source_scan.world_state(world)
+    snapshot = source_scan.world_state(world, progress=progress.counter("原本の一覧を確認中"))
     sig, files = snapshot
     if not sig or files is None or not snapshot.scan.walk.complete or any(
             None in item for item in files.values()):
         raise _error(409, "原本を確認できません。読み取り権限と接続を確認してください。")
     root = snapshot.scan.walk.root
     try:
-        for rel, value in files.items():
+        progress.report("原本を確認中", 0, len(files))
+        for n, (rel, value) in enumerate(files.items(), 1):
             previous = cached.get(rel) if cached else None
             if previous and len(previous) == 4 and previous[:3] == value:
                 value.append(previous[3])
             else:
                 value.append(_hash(root, rel, value))
+            if not previous or n % 500 == 0 or n == len(files):
+                progress.report("原本を確認中", n, len(files))
         access = reading_conditions(world, root)
     except OSError as exc:
         raise _error(409, "原本の読み取りに失敗しました。") from exc

@@ -53,7 +53,7 @@ def _public(world):
     return binding.bind(world, record["live"]) if record else nullcontext()
 
 
-def _es_sample(world, path, stages):
+def _es_sample(world, path, stages, info):
     from . import documents, es_priority, path_rules, scope_sel
     from .es import search
     from .ingest import text_kind
@@ -65,6 +65,7 @@ def _es_sample(world, path, stages):
     with sources.checking(world):
         excluded = sources.excluded(world)
         if excluded is None:
+            info["source_unavailable"] = True
             stages.append(_stage("照合する資料", "incomplete", sources.unavailable_reason(world)))
             return
     search._exclude_stale(filters, excluded)
@@ -89,10 +90,10 @@ def _es_sample(world, path, stages):
     stages.append(_stage("照合する資料", "incomplete", "最大8件の候補から検索可能な原本を確認できません。資料の配置、除外設定と再取り込みの要否を確認してください。"))
 
 
-def _es(world, stages):
-    info = base._req("GET", "/", timeout=_TIMEOUT)
+def _es(world, stages, info):
+    server = base._req("GET", "/", timeout=_TIMEOUT)
     stages.append(_stage("接続", "ok", "HTTP 応答がありました。"))
-    if not isinstance(info, dict) or not isinstance(info.get("version"), dict):
+    if not isinstance(server, dict) or not isinstance(server.get("version"), dict):
         stages.append(_stage("認証・応答", "ng", "Elasticsearch の応答を確認できません。接続先を確認してください。"))
         stages.append(_stage("全文索引", "incomplete", "索引の有無は未確認です。"))
         return
@@ -111,7 +112,7 @@ def _es(world, stages):
             stages.append(_stage("全文索引", "incomplete", "検索結果が不完全なためデータの有無は未確認です。"))
         elif hits:
             stages.append(_stage("全文索引", "ok", "対象の索引に検索データがあります。"))
-            return _es_sample(world, path, stages)
+            return _es_sample(world, path, stages, info)
         else:
             stages.append(_stage("全文索引", "ng", "対象の索引はありますが空です。取り込みと公開状況を確認してください。"))
 
@@ -166,12 +167,14 @@ def _neo4j(world, stages):
 
 def inspect_storage(kind: str, world: str) -> dict:
     """対象の公開データを確認し、診断表示と内部用の起点名を分けて返す。"""
-    check = {"neo4j": _neo4j, "elasticsearch": _es}[kind]
+    if kind not in {"elasticsearch", "neo4j"}:
+        raise KeyError(kind)
+    info = {}
     stages = []
     seed = None
     try:
-        seed = check(world, stages)
+        seed = _es(world, stages, info) if kind == "elasticsearch" else _neo4j(world, stages)
     except Exception as exc:
         _failed(stages, kind, exc)
     stages[0]["label"] = ("Neo4j" if kind == "neo4j" else "Elasticsearch") + " への接続"
-    return {"stages": stages, "seed": seed}
+    return {"stages": stages, "seed": seed, **info}

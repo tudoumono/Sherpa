@@ -12,9 +12,10 @@ def test_source_recheck_confirm_poll_and_resume():
     node = shutil.which("node")
     if not node:
         pytest.skip("node が見つからない")
-    actions = Path(__file__).resolve().parents[2] / "web" / "ingest-recovery.js"
+    actions = Path(__file__).resolve().parents[2] / "web" / "source-recheck.js"
     script = actions.read_text(encoding="utf-8") + """
 const assert = require('node:assert/strict');
+const Sherpa = {api};
 const out = {};
 const row = {querySelector: selector => selector === '.nm' ? {textContent:'資料'} : out};
 const button = {isConnected:true, dataset:{sourceRecheck:'a b'}, closest:() => row};

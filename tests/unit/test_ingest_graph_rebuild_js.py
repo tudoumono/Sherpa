@@ -13,7 +13,8 @@ def test_graph_rebuild_poll_and_resume():
     if not node:
         pytest.skip("node が見つからない")
     actions = Path(__file__).resolve().parents[2] / "web" / "ingest-recovery.js"
-    script = actions.read_text(encoding="utf-8") + """
+    shared = actions.with_name("source-recheck.js").read_text(encoding="utf-8")
+    script = shared + actions.read_text(encoding="utf-8") + """
 const assert = require('node:assert/strict');
 const out = {};
 const button = {isConnected: true, dataset: {graphRebuild: 'a b'},

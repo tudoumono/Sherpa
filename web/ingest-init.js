@@ -48,8 +48,17 @@ async function reloadStatusSection(_preferredWorldId) {
   if (f) f.style.display = 'none';
   $('version').value = ws[0] ? ws[0].world_id : '';
   showCurPath();
+  if (embeddedFolders && !$('tab-overview').hidden) {
+    _pv = null;
+    return;
+  }
   await load();
 }
+
+document.getElementById('tabarea').addEventListener('click', event => {
+  const tab = event.target.closest('[data-tab]')?.dataset.tab;
+  if (embeddedFolders && ['status', 'rules', 'setup'].includes(tab) && !_pv) load();
+});
 
 // ---- 上段一覧＋下段セレクタの同時再同期（fetchWorldsShared() を共有＝/worlds 取得は1回） ----
 // 取り込みに関する注意は、状態ごとの結果と合わせて画面上部の1か所へまとめる。

@@ -18,6 +18,8 @@ def _merge(row, storage):
         stage = row.get("failed_stage") or "MCP"
         search = [{"label": "MCP の検索", "status": "incomplete",
                    "detail": f"{stage} で停止しました。道具の確認結果と MCP の稼働状況を確認してください。"}]
+    if storage.get("recheck_ref"):
+        row["recheck_ref"] = storage["recheck_ref"]
     row["stages"] = stages + search
     row["elapsed_ms"] = (row.get("elapsed_ms") or 0) + storage["elapsed_ms"]
     failed = next((s for s in stages if s["status"] == "ng"), None)
@@ -41,6 +43,9 @@ def run(ids, paid, uid):
             for cid in wanted:
                 started = time.monotonic()
                 data = search_diagnostics.inspect_storage(_STORES[cid], world)
+                if cid == "tools_es" and data.get("source_unavailable") and live:
+                    from .publication import recheck_diagnostics
+                    data["recheck_ref"] = recheck_diagnostics.inspect(world, publication, data["stages"])
                 data["elapsed_ms"] = int((time.monotonic() - started) * 1000)
                 storage[cid] = data
             seed = storage.get("tools_graph", {}).get("seed")

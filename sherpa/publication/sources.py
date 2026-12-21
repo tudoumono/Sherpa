@@ -76,7 +76,9 @@ def _excluded(world, slot):
     if slot.get("status") != "ready":
         return None, "検索データの公開が完了していません。登録フォルダで公開状態を確認してください。"
     if not slot.get("sig") or not slot.get("access"):
-        return None, "公開時の原本または読み取り条件の記録がありません。移行元の公開記録を確認してください。"
+        missing = [label for key, label in (("sig", "原本の識別情報"), ("access", "読み取り条件"))
+                   if not slot.get(key)]
+        return None, "公開時の" + "と".join(missing) + "の記録がありません。"
     try:
         root = worlds.world_dir(world)
         if not root:

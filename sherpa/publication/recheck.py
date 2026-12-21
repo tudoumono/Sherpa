@@ -13,7 +13,7 @@ from sherpa.es import indices
 from sherpa.ingest import resolve_settings, source_scan
 from sherpa.store import replace_rows
 
-from . import binding, manifest, state
+from . import binding, manifest, progress, state
 
 _log = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -29,7 +29,7 @@ def _token(world, data, access):
     return manifest.digest([world, live["slot"], live["id"], live.get("sig"), access, data["revision"]])
 
 
-def _context(world, data):
+def current_context(world, data):
     if not data or not data.get("live"):
         raise Blocked("公開時の記録がないため再照合できません。検索データの公開状態を確認してください。")
     live = data["live"]
@@ -44,7 +44,7 @@ def _context(world, data):
 def latest(world):
     data = state.read(world)
     try:
-        context = _context(world, data)
+        context = current_context(world, data)
     except Blocked as exc:
         return dict(status="idle", token="", message=str(exc))
     except Exception:
@@ -52,13 +52,16 @@ def latest(world):
     with _lock:
         saved = _results.get(world)
     if saved and (saved[0] == context["token"] or saved[1]["status"] in {"queued", "running"}):
-        return {**context, **saved[1]}
+        view = {**context, **saved[1]}
+        if view["status"] == "running":
+            view["message"] = progress.message(world, "recheck") or view["message"]
+        return view
     return dict(context, status="idle", message="")
 
 
 def start(world, actor, token, tasks):
     try:
-        view = _context(world, state.read(world))
+        view = current_context(world, state.read(world))
     except Blocked as exc:
         raise HTTPException(409, str(exc)) from None
     except Exception:
@@ -71,14 +74,18 @@ def start(world, actor, token, tasks):
             raise HTTPException(409, "この登録フォルダは再照合中です。")
         store.audit(actor, "publication.recheck_start", "world", world)
         queued = dict(status="queued", message="原本の再照合を受け付けました。")
-        _results[world] = (token, queued)
+        _results[world] = (token, queued, manifest.digest(token))
         tasks.add_task(_run, world, actor, token)
     return {**view, **queued}
 
 
-def _match(previous, files):
+def check_hashes(previous):
     if not previous or any(not isinstance(v, list) or len(v) != 4 or not v[3] for v in previous.values()):
         raise Blocked("公開時の原本のハッシュが不足しています。日時とサイズだけでは照合できないため変更していません。")
+
+
+def _match(previous, files):
+    check_hashes(previous)
     added = len(files.keys() - previous.keys())
     removed = len(previous.keys() - files.keys())
     changed = sum(previous[k][2:] != files[k][2:] for k in previous.keys() & files.keys())
@@ -98,7 +105,13 @@ def needed(world, live, previous, files, sig, access):
     return sig == expected or manifest.matches_settings(previous, resolve_settings.signature_of(world), expected)
 
 
-def _check_index(world, live):
+def check_settings(world, live, previous):
+    expected = live.get("verified_source_sig", live["sig"])
+    if not manifest.matches_settings(previous, resolve_settings.signature_of(world), expected):
+        raise Blocked("公開時と解析機能の版や解決設定が異なるため、原本の再照合だけでは復旧できません。")
+
+
+def check_index(world, live):
     row = store.get_world_status_row(world)
     if not row or not live.get("sig") or row.get("last_sig") != live["sig"] or resolve_settings.pending(row):
         raise Blocked("取り込み記録と公開先が一致しないか、未反映の解決設定があります。")
@@ -111,7 +124,7 @@ def _check_index(world, live):
 
 
 def _confirm(world, data, token):
-    if data["busy"] or data["live"]["status"] != "ready" or _context(world, data)["token"] != token:
+    if data["busy"] or data["live"]["status"] != "ready" or current_context(world, data)["token"] != token:
         raise Blocked("公開中の検索データまたは読み取り条件が変更されました。最新の状態で確認してください。")
 
 
@@ -124,31 +137,45 @@ def _verify_and_save(c, world, data, actor, token, stages):
     previous = state.files(world, live)
     # 復元先では日時とサイズが一致しても、保存済みのハッシュを流用しない。
     sig, files, access = manifest.scan(world)
+    progress.report("内容と解析設定を照合中", len(files))
     _match(previous, files)
-    expected = live.get("verified_source_sig", live["sig"])
-    if not manifest.matches_settings(previous, resolve_settings.signature_of(world), expected):
-        raise Blocked("公開時と解析機能の版や解決設定が異なるため、原本の再照合だけでは復旧できません。")
+    check_settings(world, live, previous)
     if _token(world, data, access) != token:
         raise Blocked("照合中に登録フォルダまたは読み取り条件が変更されました。")
     stages.append(dict(label="原本の照合", status="ok", detail=f"{len(files)} 件の相対パスと内容が一致しました。"))
-    _check_index(world, live)
+    progress.report("全文索引を確認中")
+    check_index(world, live)
     stages.append(dict(label="全文索引", status="ok", detail="公開時の索引の印と件数が一致しました。"))
-    final = source_scan.world_state(world)
+    final = source_scan.world_state(world, progress=progress.counter("照合中の原本変更を確認中"))
     if not final.scan or not final.scan.walk.complete or final[0] != sig:
         raise Blocked("照合中に原本が変わりました。記録は変更していません。")
     _confirm(world, data, token)
     # sig は既存の ES と取り込み台帳の照合用。復元先の読み取りに使う署名だけを分ける。
     live.update(verified_source_sig=sig, access=access, id=str(uuid4()), verified_at=state.now())
+    progress.report("照合結果を保存中", len(files))
     state.save(c, data, actor, "recheck", target=live, items=files)
     return len(files)
 
 
 def _publish(world, token, result):
     with _lock:
-        _results[world] = (token, result)
+        saved = _results.get(world)
+        origin = saved[2] if saved and saved[1]["status"] in {"queued", "running"} else manifest.digest(token)
+        _results[world] = (token, dict(result), origin)
+
+
+def matches_job(world, token, reference):
+    with _lock:
+        saved = _results.get(world)
+        return bool(saved and saved[0] == token and saved[2] == reference)
 
 
 def _run(world, actor, token):
+    with progress.track(world, "recheck"):
+        _execute(world, actor, token)
+
+
+def _execute(world, actor, token):
     stages = []
     result = dict(status="running", message="原本の内容を照合しています。")
     _publish(world, token, result)
@@ -161,6 +188,7 @@ def _run(world, actor, token):
             with binding.exclusive(world, live["slot"]), binding.bind(world, live), store.world_lock(world, timeout_ms=3000):
                 count = _verify_and_save(c, world, data, actor, token, stages)
             result = dict(status="running", verified=True, files=count, message="MCP で全文検索を確認しています。")
+            progress.report("MCP で全文検索を確認中")
             token = _token(world, data, live["access"])
             _publish(world, token, result)
             with binding.bind(world, live):

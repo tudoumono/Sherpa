@@ -9,7 +9,7 @@
     refresh:'待機中の差分を再取り込み', switch:'こちらに切り替える', delete:'削除'};
   const summary = document.createElement('div');
   summary.className = 'publication';
-  let current, request = 0, timer, saving = false;
+  let folder, checking, current, request = 0, timer, saving = false;
   const url = world => '/admin/publication/' + encodeURIComponent(world);
   const text = v => esc(String(v ?? '—'));
   const count = v => v == null ? '—' : text(Number(v).toLocaleString('ja-JP'));
@@ -174,7 +174,7 @@
 
   async function save(action) {
     const s = current;
-    if (!s || saving || !confirm(explain(action,s))) return;
+    if (!s || s.summary || saving || !confirm(explain(action,s))) return;
     clearTimeout(timer);
     saving = true;
     panel.querySelectorAll('button, select').forEach(el => { el.disabled = true; });
@@ -194,7 +194,47 @@
     }
   }
 
-  async function load(world, message='') {
+  function overview(s) {
+    current = {...s, summary:true};
+    showEmbedCost(s.world, s.live);
+    showRecovery(s.world, s.live, s.busy);
+    const live = s.live;
+    const detail = live ? '公開中　データ' + text(live.slot) + '　' + text(label(live)) : '公開記録なし';
+    summary.innerHTML = `<div class="pub-row">${text(modes[s.mode])}　${detail}
+      <button type="button" class="btn-ghost mini">検索データの公開</button></div>
+      <p>原本と索引の照合は ${link('checks','動作確認')} の「Elasticsearch・全文検索」で確認できます。</p>`;
+    if (live?.graph_format_mismatch === null) summary.append('グラフの保存形式は未確認です。');
+    summary.querySelector('button').onclick = () => $('tabbtn-publication').click();
+  }
+
+  async function fullStatus(world, id) {
+    const check = crypto.getRandomValues(new Uint32Array(3)).join('-');
+    const endpoint = url(world) + '?check=' + check;
+    const line = document.createElement('p');
+    line.setAttribute('role','status');
+    line.textContent = '公開状態の確認を依頼中…';
+    panel.replaceChildren(line);
+    const active = () => id === request && line.isConnected;
+    async function poll() {
+      if (!active()) return;
+      try {
+        const result = await api('GET',endpoint+'&view=progress',undefined,{timeoutMs:6000});
+        line.textContent = result.message || '確認結果を待っています。実行状況は未確認です。';
+      } catch {
+        line.textContent = '進捗を取得できません。通信状態を確認してください。再接続中…';
+      }
+      if (active()) setTimeout(poll, 2500);
+    }
+    checking = world;
+    setTimeout(poll, 800);
+    try {
+      return await api('GET',endpoint);
+    } finally {
+      if (id === request) checking = null;
+    }
+  }
+
+  async function load(world, message='', quick=false) {
     const id = ++request;
     clearTimeout(timer);
     try {
@@ -203,15 +243,12 @@
         if (id === request) panel.textContent = '登録フォルダを設定すると公開方法を選択できます。';
         return;
       }
-      const data = await api('GET',url(world));
-      if (!settings && !message && !data.busy && current &&
-          JSON.stringify(current) === JSON.stringify(data)) {
-        if (id === request) {
-          showEmbedCost(world, data.live);
-          showRecovery(world, data.live, data.busy);
-        }
+      if (quick) {
+        const data = await api('GET',url(world)+'?view=summary',undefined,{timeoutMs:12000});
+        if (id === request) overview(data);
         return;
       }
+      const data = await fullStatus(world, id);
       if (id === request) render(data,message);
     } catch (e) {
       if (id !== request) return;
@@ -220,7 +257,7 @@
         showEmbedCost(world, null);
         showRecovery(world, null);
       }
-      summary.textContent = '';
+      summary.textContent = quick ? '公開記録を取得できません。「検索データの公開」で確認してください。' : '';
       panel.innerHTML = note(message + ' 公開状態を確認できません。' + e.message) +
         '<button class="btn-ghost" type="button" data-pub="reload">再読み込み</button>';
     }
@@ -239,6 +276,9 @@
   panel.addEventListener('submit', search);
   $('currentcard').append(summary);
   document.addEventListener('publication-folder', event => {
+    folder = event.detail;
+    if (folder && checking === folder) return;
+    checking = null;
     if (!event.detail) {
       request++;
       current = null;
@@ -251,12 +291,31 @@
       panel.textContent = summary.textContent = '公開状態を確認中…';
     }
     if (location.hash === '#publication') window.IngestTabs.select('publication');
-    load(event.detail);
+    load(folder, '', panel.hidden);
   });
-  $('tabbtn-publication').addEventListener('click', () => { if (!saving && current) load(current.world); });
+  $('tabbtn-publication').addEventListener('click', () => { if (!saving && folder && !checking) load(folder); });
   $('list').addEventListener('click', event => {
     const button = event.target.closest('[data-refresh]');
     if (!button || button.dataset.refresh !== current?.world) return;
+    if (checking) {
+      event.stopImmediatePropagation();
+      window.IngestTabs.select('publication');
+      return;
+    }
+    if (current.summary && ['manual', 'important'].includes(current.mode)) {
+      event.stopImmediatePropagation();
+      window.IngestTabs.select('publication');
+      load(folder).then(() => {
+        if (current?.world !== button.dataset.refresh || current.summary || current.busy || !button.isConnected) return;
+        if (current.mode === 'manual' || (current.mode === 'important' && current.live_changes?.major)) {
+          save('update');
+        } else {
+          window.IngestTabs.select('overview');
+          refresh(current.world);
+        }
+      });
+      return;
+    }
     if (current.mode !== 'manual' && !(current.mode === 'important' && current.live_changes?.major)) return;
     event.stopImmediatePropagation();
     window.IngestTabs.select('publication');

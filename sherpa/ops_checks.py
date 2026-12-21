@@ -120,6 +120,7 @@ def _run_group(path, items, paid, uid, settings, run_settings):
         failed_stage = row.get("failed_stage") or next(
             (stage["label"] for stage in stages if stage["status"] in ("ng", "incomplete")), cid)
         yield {"stages": stages,
+               **({"recheck_ref": row["recheck_ref"]} if item["id"] == "mcp.tools_es" and row.get("recheck_ref") else {}),
                "host": host, "id": item["id"], "label": item["label"], "status": status, "path": path,
                "elapsed_ms": row.get("elapsed_ms") or (elapsed if len(items) == 1 else 0),
                "reason": row.get("reason"), "note": note, "route": row.get("route"),

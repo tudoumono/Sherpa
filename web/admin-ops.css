@@ -91,3 +91,5 @@
 @media (max-width:780px) {
   .admin-ops .ops-check-actions:not([hidden]) {top:-12px}
 }
+.ops-source-recheck {padding:12px 0;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.ops-source-recheck [role=status] {white-space:pre-line;margin-top:8px}
