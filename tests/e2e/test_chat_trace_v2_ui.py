@@ -566,3 +566,24 @@ def test_v2_lane_labels_and_badges_stay_single_line_in_narrow_pane(page, web_bas
         box = badges.nth(i).bounding_box()
         assert box is not None and (box["x"] + box["width"]) <= right_edge + 1, (
             f".provider-badge[{i}] がペイン右端からはみ出している: {box} (right_edge={right_edge})")
+
+
+def test_long_tool_details_fit_inside_trace_chips(page, web_base_url):
+    details = ["資料の検索条件と表示項目の確認" * 3, "設計資料/" + "sample_report_" * 9 + ".xlsx", "短い語句"]
+    trace = [{"type": "node", "kind": "tool", "id": f"tool-{i}", "label": label,
+              "detail": f"「{detail}」", "status": "done"}
+             for i, (detail, label) in enumerate(zip(details, ["資料を検索", "見出し構造を確認", "関連資料を確認"]))]
+    _run_trace(page, web_base_url, trace)
+    chips = page.locator("#flow .fchip")
+    expect(chips).to_have_text(details)
+    for width in (260, 360):
+        page.locator("#flow").evaluate("(el, w) => el.style.maxWidth = w + 'px'", width)
+        bounds = chips.evaluate_all("""els => els.map(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const text = range.getBoundingClientRect(), box = el.getBoundingClientRect();
+          return text.top >= box.top && text.bottom <= box.bottom &&
+            text.left >= box.left && text.right <= box.right &&
+            box.right <= el.parentElement.getBoundingClientRect().right + 1;
+        })""")
+        assert bounds == [True, True, True]

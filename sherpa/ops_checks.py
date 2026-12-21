@@ -99,10 +99,11 @@ def _run_group(path, items, paid, uid, settings, run_settings):
         if item["id"] in model_diagnostics.CHECKS and status == "ng":
             code = model_diagnostics.identify(row.get("reason"))
             note = model_diagnostics.GUIDE[code][1]
+        failed_stage = row.get("failed_stage", cid) if path == "mcp" else cid
         yield {"host": host, "id": item["id"], "label": item["label"], "status": status, "path": path,
                "elapsed_ms": row.get("elapsed_ms") or (elapsed if len(items) == 1 else 0),
                "reason": row.get("reason"), "note": note, "route": row.get("route"),
-               "paid": row.get("paid", False), "failed_stage": cid if status in ("ng", "incomplete") else None}
+               "paid": row.get("paid", False), "failed_stage": failed_stage if status in ("ng", "incomplete") else None}
 
 
 def validate_model_ids(ids):

@@ -26,10 +26,13 @@ class _FakeWindow:
         self.cfg, self.closed = cfg, False
 
     def rpc(self, method: str, params: dict, timeout_s: float) -> dict:
+        if self.cfg.get("mode") == method:
+            raise ct._Down("応答待ちで時間切れ")
         if method == "initialize":
             return {"result": {"protocolVersion": "x", "capabilities": {}, "serverInfo": {}}}
         if method == "tools/list":
             return {"result": {"tools": [{"name": n} for n in self.cfg["tools"]]}}
+        self.cfg.setdefault("timeouts", {})[params["name"]] = timeout_s
         if self.cfg.get("mode") == "hang" or (
                 self.cfg.get("mode") == "hang_vector" and params["arguments"].get("mode") == "vector"):
             raise ct._Down("応答が無い（時間切れ）")
@@ -136,9 +139,64 @@ def test_no_documents_skips_the_read_row(fake):
     assert fake.run()["tools_read"]["status"] == "skipped"
 
 
+def test_read_alone_does_not_scan_folders_or_search(fake):
+    fake.cfg["results"]["list_docs"] = {"body": {"docs": [
+        {"rel_path": "old.txt", "state": "unreadable"}, {"rel_path": "sample.pdf", "state": "ready"}]}}
+    assert fake.run(ids=["tools_read"])["tools_read"]["status"] == "ok"
+    assert fake.calls() == ["list_docs", "doc_outline", "read_doc"]
+    assert fake.cfg["calls"][-1]["args"]["doc_id"] == "sample.pdf"
+    assert fake.cfg["timeouts"]["read_doc"] == 60
+    assert fake.cfg["timeouts"]["list_docs"] == 20
+    fake.run(ids=["tools_read"], total_timeout_s=5)
+    assert 0 < fake.cfg["timeouts"]["doc_outline"] <= 5
+
+
+def test_timeout_names_only_the_stopped_tool_and_marks_unstarted_checks(fake):
+    def hang(env, args):
+        raise ct._Down("応答待ちで時間切れ")
+
+    fake.cfg["results"]["doc_outline"] = hang
+    rows = fake.run()
+    assert rows["tools_docs"]["status"] == "ok"
+    assert rows["tools_read"]["status"] == "incomplete"
+    assert "doc_outline" in rows["tools_read"]["reason"] and "未実行" not in rows["tools_read"]["reason"]
+    assert "未実行" in rows["tools_es"]["reason"]
+    assert "read_doc" not in fake.calls() and fake.opened[-1].closed
+    assert SECRET_FILE not in json.dumps(rows, ensure_ascii=False)
+    fake.cfg["results"]["ripgrep_search"] = hang
+    rows = fake.run()
+    assert "ripgrep_search" in rows["tools_read"]["reason"] and "未実行" in rows["tools_read"]["reason"]
+    assert "doc_outline" not in fake.calls()
+
+
 def test_es_row_is_skipped_without_the_tool(fake):
     fake.cfg["tools"].remove("es_search")
     assert fake.run()["tools_es"]["status"] == "skipped"
+
+
+@pytest.mark.parametrize("stage", ["initialize", "tools/list"])
+def test_shared_failure_identifies_the_actual_stage_in_admin_results(fake, stage):
+    from sherpa import ops_checks
+
+    fake.cfg["mode"] = stage
+    items = [{"id": "mcp." + cid, "label": label} for cid, label in ct.ROWS]
+    rows = list(ops_checks._run_group("mcp", items, False, "admin", {}, {}))
+    assert len(rows) == len(items)
+    assert all(row["failed_stage"] == stage for row in rows)
+    assert "未実行" in rows[2]["reason"]
+    assert not fake.calls() and fake.opened[0].closed
+
+
+def test_list_docs_failure_does_not_mask_independent_search(fake):
+    fake.cfg["results"]["list_docs"] = {"error": True, "body": {"error": "tool_busy", "hint": SECRET_BODY}}
+    for ids in (None, ["tools_read", "tools_es"]):
+        rows = fake.run(ids=ids)
+        assert rows["tools_read"]["status"] == "incomplete"
+        assert rows["tools_read"]["failed_stage"] == "list_docs"
+        assert "tool_busy" in rows["tools_read"]["reason"]
+        assert "doc_outline" not in fake.calls()
+        assert rows["tools_es"]["status"] == "ok"
+        assert SECRET_BODY not in json.dumps(rows, ensure_ascii=False)
 
 
 def test_window_that_is_down_leaves_every_row_incomplete(fake):
@@ -287,6 +345,36 @@ def test_checks_go_through_the_window_and_close_the_key(window, monkeypatch):
     assert rows["tools_list"]["status"] == "ok", rows["tools_list"]
     assert rows["tools_docs"]["status"] != "incomplete", rows["tools_docs"]
     assert len(made) == 1 and mcp_keys.lookup_key(made[0]) is None
+    def unavailable(*args, **kwargs):
+        raise RuntimeError(SECRET_BODY)
+
+    monkeypatch.setattr(mcp_keys, "issue_key", unavailable)
+    denied = ct.run_server_checks(ids=["tools_list"])
+    assert denied[0]["failed_stage"] == "鍵の発行" and SECRET_BODY not in str(denied)
     monkeypatch.setenv("SHERPA_MCP_HTTP_PORT", "1")
     down = ct.run_server_checks()
     assert {r["status"] for r in down} == {"incomplete"} and "道具のサーバーが動いていない" in down[0]["reason"]
+
+
+def test_pdf_outside_first_page_is_checked_without_full_scan(fake):
+    fake.cfg["tools"].append("pdf_pages")
+
+    def listing(env, args):
+        if args.get("name_pattern") == ".pdf" and args.get("state") == "ready":
+            return {"body": {"docs": [{"rel_path": "sample.PDF", "state": "ready"}]}}
+        return {"body": {"docs": [{"rel_path": "sample.txt"}], "truncated": True}}
+
+    fake.cfg["results"]["list_docs"] = listing
+    assert fake.run(ids=["tools_office"])["tools_office"]["status"] == "ok"
+    assert fake.calls() == ["list_docs", "list_docs", "pdf_pages"]
+    assert fake.cfg["timeouts"]["pdf_pages"] == 60
+
+
+def test_graph_check_limits_only_the_diagnostic_traversal(fake):
+    fake.cfg["tools"] += ["graph_neighbors", "graph_resolve", "graph_impact"]
+    fake.cfg["results"]["name_lookup"] = {"body": {"matches": [{"name": "demo"}]}}
+    fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [{"canonical_id": "demo"}]}}
+    assert fake.run(ids=["tools_graph"])["tools_graph"]["status"] == "ok"
+    assert fake.calls() == ["list_docs", "name_lookup", "graph_neighbors", "graph_resolve", "graph_impact"]
+    assert fake.cfg["calls"][-1]["args"]["depth"] == 1
+    assert fake.cfg["timeouts"]["graph_neighbors"] == 60

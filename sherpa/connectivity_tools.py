@@ -18,6 +18,9 @@ from .connectivity_base import _Incomplete, _Ng, _Skip, classify, endpoint_of, h
 
 TOTAL_TIMEOUT_S = 90.0
 CALL_TIMEOUT_S = 20.0
+_DOCUMENT_TIMEOUT_S = 60.0
+_DOCUMENT_TOOLS = {"doc_outline", "read_doc", "file_head", "name_lookup", "graph_neighbors",
+                   "graph_resolve", "graph_impact", "pdf_pages"}
 _START_TIMEOUT_S = 20.0
 _GRAPH_START_TRIES = 10
 _EMBED_QUERY = "接続の確認"
@@ -46,9 +49,10 @@ _ERROR_KIND_RE = re.compile(r"^[a-z][a-z0-9_]{2,39}$")
 class _Down(Exception):
     """道具のサーバーが使えなくなった（起動できない・応答が無い・途中で終わった）。以降の行は確かめきれない。"""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, stage: str | None = None):
         super().__init__(reason)
         self.reason = reason
+        self.stage = stage
 
 
 class _HttpServer:
@@ -59,8 +63,10 @@ class _HttpServer:
         try:
             self._turn = mcp_http_turn.open_key(env, user_id=uid, world=env.get("SHERPA_MCP_WORLD", ""),
                                                 ttl_sec=TOTAL_TIMEOUT_S + 600.0)
-        except mcp_http_turn.McpHttpUnreachable:
-            raise _Down("道具のサーバーが動いていない")
+        except mcp_http_turn.McpHttpUnreachable as exc:
+            if exc.__cause__ is not None:
+                raise _Down("MCP には接続できましたが、確認用の鍵を発行できません", "鍵の発行") from exc
+            raise _Down("道具のサーバーが動いていないか、MCP の応答を確認できません", "接続確認") from exc
         self._id = 0
         self._session: str | None = None
         self._version: str | None = None
@@ -80,6 +86,8 @@ class _HttpServer:
             resp = conn.getresponse()
             self._session = resp.getheader("mcp-session-id") or self._session
             if want_id is None:
+                if not 200 <= resp.status < 300:
+                    raise _Down(f"初期化の通知が拒否されました（HTTP {resp.status}）")
                 resp.read()
                 return None
             if resp.status != 200:
@@ -93,8 +101,10 @@ class _HttpServer:
                     if isinstance(data, dict) and data.get("id") == want_id:
                         return data
             raise _Down("応答が無い（途中で終わった）")
+        except TimeoutError:
+            raise _Down(f"応答待ちで時間切れ（上限 {timeout_s:.1f} 秒）")
         except (OSError, http.client.HTTPException):
-            raise _Down("応答が無い（時間切れ）")
+            raise _Down("道具のサーバーとの通信に失敗")
         except ValueError:
             raise _Down("応答を読めない")
         finally:
@@ -103,6 +113,8 @@ class _HttpServer:
     def rpc(self, method: str, params: dict, timeout_s: float) -> dict:
         self._id += 1
         resp = self._post({"jsonrpc": "2.0", "id": self._id, "method": method, "params": params}, timeout_s, self._id)
+        if not isinstance(resp, dict) or resp.get("id") != self._id:
+            raise _Down("MCP の応答を要求と照合できません")
         if method == "initialize" and isinstance(resp.get("result"), dict):
             self._version = resp["result"].get("protocolVersion")
         return resp
@@ -144,12 +156,18 @@ class _Session:
         self.host = host_of
         self.tools: set[str] = set()
         self.docs: list[dict] = []
+        self.docs_error: str | None = None
+        self.more_docs = False
 
     def call(self, name: str, args: dict) -> _Call:
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
-            raise _Down("全体の上限時間で打ち切り")
-        resp = self.server.rpc("tools/call", {"name": name, "arguments": args}, min(CALL_TIMEOUT_S, remaining))
+            raise _Down(f"{name} の開始前に確認全体の上限時間に到達", "全体の制限時間")
+        limit = _DOCUMENT_TIMEOUT_S if name in _DOCUMENT_TOOLS else CALL_TIMEOUT_S
+        try:
+            resp = self.server.rpc("tools/call", {"name": name, "arguments": args}, min(limit, remaining))
+        except _Down as exc:
+            raise _Down(f"{name} で{exc.reason}", name) from exc
         if "error" in resp:
             code = resp["error"].get("code") if isinstance(resp["error"], dict) else None
             return _Call(False, f"rpc_{code}" if isinstance(code, int) else "rpc_error", None)
@@ -184,32 +202,35 @@ def _row_list(s: _Session, paid: bool) -> dict:
     return {"note": f"{len(s.tools)}本"}
 
 
+def _list_docs(s: _Session) -> _Call:
+    listed = s.call("list_docs", {"limit": 50})
+    if listed.ok and isinstance(listed.body, dict) and isinstance(listed.body.get("docs"), list):
+        s.more_docs = bool(listed.body.get("truncated") or listed.body.get("next_offset"))
+        s.docs = [d for d in listed.body["docs"] if isinstance(d, dict) and isinstance(d.get("rel_path"), str)]
+    else:
+        if listed.ok:
+            listed = _Call(False, "bad_shape", None)
+        s.docs_error = f"資料の一覧を取得できません（list_docs・{listed.kind}）"
+    return listed
+
+
 def _row_docs(s: _Session, paid: bool) -> dict:
-    calls = [("list_docs", s.call("list_docs", {"limit": 50})),
+    calls = [("list_docs", _list_docs(s)),
              ("folder_tree", s.call("folder_tree", {"depth": 1})),
              ("ripgrep_search", s.call("ripgrep_search", {"query": "確認"}))]
-    listed = calls[0][1]
-    if listed.ok and isinstance(listed.body, dict) and isinstance(listed.body.get("docs"), list):
-        s.docs = [d for d in listed.body["docs"] if isinstance(d, dict) and isinstance(d.get("rel_path"), str)]
     _fail(calls)
     return {"note": "list_docs・folder_tree・ripgrep_search"}
-
-
-def _pick_doc(s: _Session, wanted) -> dict | None:
-    """一覧から、読める状態（ready）を優先して `wanted(拡張子)` に合う資料を 1 件選ぶ。"""
-    ranked = sorted(s.docs, key=lambda d: d.get("state") != "ready")
-    return next((d for d in ranked if wanted(Path(d["rel_path"]).suffix.lower())), None)
 
 
 def _row_read(s: _Session, paid: bool) -> dict:
     if not s.docs:
         raise _Skip("資料が無いため流していない")
-    text_doc = _pick_doc(s, lambda ext: ext not in _OFFICE_BY_SUFFIX)
-    doc = text_doc or s.docs[0]
+    doc = min(s.docs, key=lambda d: (d.get("state") != "ready",
+                                     Path(d["rel_path"]).suffix.lower() in _OFFICE_BY_SUFFIX))
     did = doc["rel_path"]
     calls = [("doc_outline", s.call("doc_outline", {"doc_id": did})),
              ("read_doc", s.call("read_doc", {"doc_id": did, "start_line": 1}))]
-    if text_doc is not None:
+    if Path(did).suffix.lower() not in _OFFICE_BY_SUFFIX:
         calls.append(("file_head", s.call("file_head", {"doc_id": did, "max_bytes": 200})))
     _fail(calls)
     return {"note": "・".join(n for n, _c in calls)}
@@ -303,13 +324,14 @@ def _row_graph(s: _Session, paid: bool) -> dict:
     if "graph_neighbors" in s.tools:
         calls.append(("graph_neighbors", s.call("graph_neighbors", {"name": name})))
     if "graph_resolve" in s.tools:
-        got = s.call("graph_resolve", {"name": name})
+        got = s.call("graph_resolve", {"name": name, "limit": 1})
         calls.append(("graph_resolve", got))
         cands = got.body.get("candidates") if got.ok and isinstance(got.body, dict) else None
         if isinstance(cands, list) and cands and isinstance(cands[0], dict):
             canonical = cands[0].get("canonical_id")
     if "graph_impact" in s.tools and isinstance(canonical, str):
-        calls.append(("graph_impact", s.call("graph_impact", {"canonical_id": canonical, "limit": 5})))
+        args = {"canonical_id": canonical, "limit": 5, "depth": 1, "flow_depth": 0, "evidence_limit": 0}
+        calls.append(("graph_impact", s.call("graph_impact", args)))
     _fail([(n, c) for n, c in calls if not c.not_found])  # 起点が見つからない応答は、道具が動いて答えた＝失敗にしない
     note = "・".join(n for n, _c in calls)
     not_run = [n for n in wanted if n not in {c for c, _ in calls}]
@@ -318,12 +340,24 @@ def _row_graph(s: _Session, paid: bool) -> dict:
 
 def _row_office(s: _Session, paid: bool) -> dict:
     by_tool: dict[str, str] = {}
-    for d in s.docs:
+    for d in sorted(s.docs, key=lambda d: d.get("state") != "ready"):
         tool = _OFFICE_BY_SUFFIX.get(Path(d["rel_path"]).suffix.lower())
         if tool and tool in s.tools:
             by_tool.setdefault(tool, d["rel_path"])
+    if s.more_docs and "pdf_pages" in s.tools and "pdf_pages" not in by_tool:
+        pdf = s.call("list_docs", {"name_pattern": ".pdf", "state": "ready", "limit": 50})
+        _fail([("list_docs", pdf)])
+        if not isinstance(pdf.body, dict) or not isinstance(pdf.body.get("docs"), list):
+            raise _Incomplete("PDF の候補を確認できません")
+        for item in pdf.body["docs"]:
+            path = item.get("rel_path") if isinstance(item, dict) else None
+            if isinstance(path, str) and path.lower().endswith(".pdf"):
+                by_tool["pdf_pages"] = path
+                break
     if not by_tool:
-        raise _Skip("Office・PDF の資料が無いため流していない")
+        if not s.tools.intersection(_OFFICE_BY_SUFFIX.values()):
+            raise _Skip("Office・PDF を読む道具が利用できません")
+        raise _Skip("確認した候補に読み取り対象の Office・PDF がありません")
     calls = [(tool, s.call(tool, {"doc_id": did})) for tool, did in by_tool.items()]
     _fail(calls)
     return {"note": "・".join(n for n, _c in calls)}
@@ -387,8 +421,9 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
     """
     wanted = {cid for cid, _ in ROWS} if ids is None else set(ids)
     steps = wanted | {"tools_list"}
-    if wanted.intersection({"tools_graph", "tools_office", "tools_read"}):
-        steps.add("tools_docs")
+    need_docs = wanted.intersection({"tools_graph", "tools_office", "tools_read"})
+    active = None
+    stage = "確認の準備"
     deadline = time.monotonic() + total_timeout_s
     out: list[dict] = []
     server = None
@@ -396,30 +431,54 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
         env = _server_env()
         env[mcp_context.CHECK_PAID_ENV] = "1" if include_paid else "0"
         embed = _embed_for_check(env) if "tools_embed" in wanted else None
+        stage = "接続確認"
         server = _HttpServer(env, uid)
+        stage = "initialize"
         resp = server.rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
                                          "clientInfo": {"name": "connectivity", "version": "0"}},
                           _START_TIMEOUT_S)
-        if "error" in resp:
+        if "error" in resp or not isinstance(resp.get("result"), dict):
             raise _Down("初期化に失敗した")
+        stage = "notifications/initialized"
         server.notify("notifications/initialized")
         s = _Session(server, deadline)
         s.embed = embed
         if ids is not None:
             s.host = endpoint_of
         for cid, label in ROWS:
-            if cid in steps:
-                row = _run_row(cid, label, s, include_paid)
-                if cid in wanted:
-                    out.append(row)
-                elif row["status"] != "ok":
-                    raise _Down(row["reason"])
-    except _Down as e:
+            if cid == "tools_docs" and need_docs and cid not in wanted:
+                stage = "list_docs"
+                _list_docs(s)
+            if cid not in steps:
+                continue
+            if cid in need_docs and s.docs_error:
+                out.append({**connectivity._result(cid, label, False), "failed_stage": "list_docs",
+                            "reason": "未実行：" + s.docs_error})
+                continue
+            stage = "tools/list" if cid == "tools_list" else cid
+            active = cid
+            started = time.monotonic()
+            row = _run_row(cid, label, s, include_paid)
+            active = None
+            if cid == "tools_list" and row["status"] != "ok":
+                row["failed_stage"] = stage
+            if cid in wanted:
+                out.append(row)
+            if cid == "tools_list" and row["status"] != "ok" and (not s.tools or cid not in wanted):
+                raise _Down(row["reason"])
+    except Exception as exc:
+        reason = "確認処理でエラーが発生しました"
+        if isinstance(exc, _Down):
+            stage = exc.stage or stage
+            reason = exc.reason
         done = {r["id"] for r in out}
-        out += rows_incomplete(f"確かめきれなかった（{e.reason}）", wanted - done)
-    except Exception:
-        done = {r["id"] for r in out}
-        out += rows_incomplete("確かめきれなかった（道具のサーバーを起こせない）", wanted - done)
+        for row in rows_incomplete(reason, wanted - done):
+            row["failed_stage"] = stage
+            if row["id"] == active:
+                row["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+            else:
+                row["reason"] = f"未実行（{stage} で停止）：{reason}"
+            out.append(row)
     finally:
         if server is not None:
             server.close()

@@ -79,6 +79,27 @@ def _chrome(raw: str | None) -> Path | None:
     return None
 
 
+def _mermaid_browser(raw: str | None) -> Path | None:
+    """Playwright の同じ版の描画専用ブラウザがあれば使う。"""
+    chrome = _chrome(raw)
+    if not chrome or os.environ.get("CHROME_PATH") or os.environ.get("CHROMIUM_PATH"):
+        return chrome
+    for parent in chrome.parents:
+        match = re.fullmatch(r"chromium-(\d+)", parent.name)
+        if not match or parent.parent.name != "ms-playwright":
+            continue
+        folder = parent.parent / f"chromium_headless_shell-{match[1]}"
+        platform = chrome.relative_to(parent).parts[0]
+        if not re.fullmatch(r"chrome-(?:mac(?:-arm64|-x64)?|linux(?:64)?)", platform):
+            continue
+        for name in ("chrome-headless-shell", "headless_shell"):
+            subdir = platform if name == "headless_shell" else platform.replace("chrome-", "chrome-headless-shell-")
+            candidate = folder / subdir / name
+            if _managed(candidate, folder) and candidate.resolve() == candidate:
+                return candidate
+    return chrome
+
+
 def _package_version(name: str) -> str | None:
     path = _MODULES / _PACKAGES[name] / "package.json"
     try:
@@ -97,7 +118,7 @@ class ToolEnv:
     def __init__(self, venv: Path | None, chrome: str | None, *, allow_venv: bool, enabled: bool):
         self.venv = venv
         self.allow_venv = allow_venv
-        self.chrome = _chrome(chrome)
+        self.chrome = _mermaid_browser(chrome)
         self.enabled = enabled
         self.node = _NODE / "node" if _managed(_NODE / "node", _NODE) else system_bin("node")
         self.bins = {name: system_bin(name) for name in ("jq", "mlr", "dot")}
@@ -126,6 +147,8 @@ class ToolEnv:
                 and base.resolve() == base):
             roots.append(base)
         if sys.platform == "darwin":
+            if self.chrome and self.bins["mmdc"]:
+                roots.append(Path("/System/Library/CoreServices/SystemAppearance.bundle"))
             if self.node:
                 roots.append(Path("/System/Library/OpenSSL/openssl.cnf"))
             if self.allow_venv or self.chrome or self.bins["dot"]:
@@ -197,6 +220,10 @@ class ToolEnv:
             raise ValueError("作業用フォルダを確認できません")
         if self.chrome:
             with (tmp / "puppeteer.json").open("x", encoding="utf-8") as out:
-                json.dump({"executablePath": str(self.chrome), "headless": True, "pipe": True}, out)
+                options = {"executablePath": str(self.chrome), "headless": True, "pipe": True}
+                if sys.platform == "darwin" and self.chrome.name in ("chrome-headless-shell", "headless_shell"):
+                    # macOS の作業領域では子プロセス間の Mach ポートを登録できない。
+                    options["args"] = ["--single-process", "--disable-gpu"]
+                json.dump(options, out)
         with (tmp / "capabilities.json").open("x", encoding="utf-8") as out:
             json.dump({"tools": self.rows()}, out, ensure_ascii=False)

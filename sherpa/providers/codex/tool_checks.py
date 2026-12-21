@@ -36,6 +36,24 @@ _SAMPLES = {
 _RENDER = {"dot", "mmdc", "matplotlib"}
 
 
+def _mermaid_failure(stderr: bytes) -> str:
+    """ブラウザの出力は返さず、決まった原因と案内だけを表示する。"""
+    text = stderr.lower()
+    if b"bwrap:" in text and b"namespace" in text:
+        return "Mermaid CLI の起動前に Codex の作業環境を作れませんでした。Linux の名前空間の利用制限を確認してください"
+    if b"no usable sandbox" in text or b"failed to move to new namespace" in text or b"running as root" in text:
+        return "Chromium の起動制限を確認してください。実行ユーザーと OS のサンドボックス設定を確認してください"
+    if b"error while loading shared libraries" in text:
+        return "Chromium の実行に必要な共有ライブラリが不足しています"
+    if b"cannot find module" in text or b"err_module_not_found" in text:
+        return "Mermaid CLI の依存パッケージを確認してください"
+    if b"target closed" in text or b"failed to launch" in text or b"could not find chrome" in text:
+        return "Chromium を起動できないか、描画中に終了しました。Playwright の Chromium の導入と実行権限を確認してください"
+    if b"permission denied" in text or b"eacces" in text:
+        return "Mermaid CLI の実行権限と一時フォルダへの書き込みを確認してください"
+    return "Mermaid CLI で図を作成できませんでした。Node.js と Chromium の導入を確認してください"
+
+
 def _run(name: str, root: Path, cli: str) -> tuple[bool, str | None]:
     run, home = root / "run", root / "home"
     tmp = run / ".tmp"
@@ -48,15 +66,16 @@ def _run(name: str, root: Path, cli: str) -> tuple[bool, str | None]:
     cmd = [cli, "sandbox", "-P", "sherpa-authoring", "-C", str(run), "--", "/bin/sh", "-c", _SAMPLES[name]]
     if ops_stop.stopping():
         return False, None
+    errors = subprocess.PIPE if name == "mmdc" else subprocess.DEVNULL
     with subprocess.Popen(cmd, env=env, cwd=run, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, start_new_session=True) as proc:
+                          stderr=errors, start_new_session=True) as proc:
         try:
-            out, _ = ops_stop.communicate(proc, 40 if name in _RENDER else 10)
+            out, err = ops_stop.communicate(proc, 40 if name in _RENDER else 10)
         except subprocess.TimeoutExpired:
             process._killpg(proc)
             raise
     if proc.returncode:
-        return False, None
+        return False, _mermaid_failure(err or b"") if name == "mmdc" else None
     if name in _RENDER:
         with (run / "chart.png").open("rb") as f:
             if f.read(8) != b"\x89PNG\r\n\x1a\n":
@@ -72,14 +91,14 @@ def _check(row: dict, cli: str | None) -> tuple[str, str]:
         return "incomplete", "管理下の Codex CLI を確認できません"
     try:
         with tempfile.TemporaryDirectory(prefix="slouch-tools-") as tmp:
-            ok, version = _run(row["id"], Path(tmp).resolve(), cli)
+            ok, detail = _run(row["id"], Path(tmp).resolve(), cli)
     except subprocess.TimeoutExpired:
         return "ng", "サンドボックスでの動作確認が時間切れになりました"
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         return "ng", "サンドボックスでの動作確認を完了できませんでした"
     if not ok:
-        return "ng", "サンドボックスで架空データを処理できませんでした"
-    return "ok", "サンドボックスで架空データを処理しました" + (f"（{version}）" if version else "")
+        return "ng", detail or "サンドボックスで架空データを処理できませんでした"
+    return "ok", "サンドボックスで架空データを処理しました" + (f"（{detail}）" if detail else "")
 
 
 def probe(ids: list[str]) -> list[dict]:

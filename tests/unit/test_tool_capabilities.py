@@ -49,3 +49,36 @@ def test_chrome_for_testing_in_playwright_cache(tmp_path, monkeypatch):
     chrome.parent.mkdir(parents=True)
     chrome.touch(mode=0o755)
     assert sandbox._detect_chrome_path() == str(chrome)
+
+
+def test_mermaid_only_uses_same_build_managed_headless_shell(tmp_path, monkeypatch):
+    from sherpa.providers.codex import tool_env
+
+    for name in ("CHROME_PATH", "CHROMIUM_PATH"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(tool_env, "_TOOLS", tmp_path)
+    root = tmp_path / "ms-playwright"
+    chrome = root / "chromium-101/chrome-linux64/chrome"
+    headless = root / "chromium_headless_shell-101/chrome-headless-shell-linux64/chrome-headless-shell"
+    other = root / "chromium_headless_shell-102/chrome-headless-shell-linux64/chrome-headless-shell"
+    for file in (chrome, other):
+        file.parent.mkdir(parents=True)
+        file.touch(mode=0o755)
+    assert tool_env._mermaid_browser(str(chrome)) == chrome
+    headless.parent.mkdir(parents=True)
+    headless.symlink_to(other)
+    assert tool_env._mermaid_browser(str(chrome)) == chrome
+    headless.unlink()
+    headless.touch(mode=0o755)
+    assert tool_env._mermaid_browser(str(chrome)) == headless
+    monkeypatch.setenv("CHROME_PATH", str(chrome))
+    assert tool_env._mermaid_browser(str(chrome)) == chrome
+
+
+def test_mermaid_diagnostics_do_not_include_raw_errors():
+    from sherpa.providers.codex.tool_checks import _mermaid_failure
+
+    before = _mermaid_failure(b"bwrap: No permissions to create a new namespace /private/sample")
+    browser = _mermaid_failure(b"TargetCloseError: Target closed /private/sample")
+    assert "Codex" in before and "Chromium" in browser
+    assert "/private/sample" not in before + browser

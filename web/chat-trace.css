@@ -83,7 +83,7 @@ details.fturn[open]>.fturn-head::before{transform:rotate(90deg)}
 /* .flabel は残り幅を使い（flex:1 1 auto+min-width:0）、CJK は keep-all で折り返す（隣に幅固定のバッジが並んでも1文字ずつ縦積みにならない）。 */
 .flabel{font-weight:600;font-size:var(--text-label);line-height:1.6;color:var(--ink-3);transition:color .3s;
   flex:1 1 auto;min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
-.fdetail{font-size:var(--text-caption);color:var(--ink-3);margin-top:2px}
+.fdetail{overflow-wrap:anywhere;font-size:var(--text-caption);color:var(--ink-3);margin-top:2px}
 /* parent_id によるネスト。親ノードの直下に子ノードを畳み込む。子が無いときは :empty で余白を出さない。 */
 .fchildren:not(:empty){margin-top:10px;padding-left:16px;border-left:2px dotted var(--border)}
 .fstep.done .fnode{background:var(--ok);border-color:var(--ok);color:var(--action-fg)}
@@ -105,7 +105,8 @@ details.fturn[open]>.fturn-head::before{transform:rotate(90deg)}
 .fhead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
 .ftime{margin-left:auto;flex:none;font-size:var(--text-caption);color:var(--ink-3);font-variant-numeric:tabular-nums}
 /* ツールのクエリチップ（.chip 系のミニ版）＋残りテキスト */
-.fchip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:var(--text-caption);
+.fchip{display:inline-block;box-sizing:border-box;max-width:100%;min-height:20px;vertical-align:middle;
+  padding:1px 8px;border-radius:10px;line-height:1.5;white-space:normal;font-size:var(--text-caption);
   font-weight:600;border:1px solid var(--accent);background:var(--accent-weak);color:var(--accent-ink)}
 .frest{margin-left:6px;color:var(--ink-3)}
 /* detail 履歴の開閉（max-height アニメ・caret 回転） */
