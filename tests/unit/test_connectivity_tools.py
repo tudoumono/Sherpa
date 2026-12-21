@@ -113,9 +113,14 @@ def test_results_never_carry_tool_bodies_or_document_names(fake):
     assert SECRET_BODY not in blob and SECRET_FILE not in blob and "ZZ-SECRET" not in blob
 
 
+def _match_graph_start(fake):
+    fake.cfg["results"]["name_lookup"] = {"body": {
+        "name": SECRET_FILE, "matches": [{"rel_path": f"{SECRET_FILE}.txt", "kind": None, "source": "filename"}]}}
+
+
 def test_graph_rows_use_a_name_from_the_tools_and_skip_without_one(fake):
     fake.cfg["tools"] += ["graph_neighbors", "graph_resolve", "graph_impact"]
-    fake.cfg["results"]["name_lookup"] = {"body": {"matches": [{"name": "AAA"}]}}
+    _match_graph_start(fake)
     fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [{"canonical_id": "c1"}]}}
     rows = fake.run()
     assert rows["tools_graph"]["status"] == "ok" and rows["tools_graph"]["note"] == "graph_neighbors・graph_resolve・graph_impact"
@@ -216,7 +221,7 @@ def test_a_call_without_an_answer_leaves_the_remaining_rows_incomplete_and_close
 
 def test_slow_embed_row_runs_last_and_keeps_the_earlier_rows(fake):
     fake.cfg["tools"] += ["graph_neighbors", "pdf_pages"]
-    fake.cfg["results"]["name_lookup"] = {"body": {"matches": [{"name": "AAA"}]}}
+    _match_graph_start(fake)
     fake.cfg["results"]["list_docs"] = {"body": {"count": 2, "docs": [
         {"rel_path": "src/AAA.txt", "state": "ready"}, {"rel_path": "a.pdf", "state": "ready"}]}}
     fake.cfg["mode"] = "hang_vector"
@@ -306,7 +311,7 @@ def test_graph_row_fails_when_the_name_lookup_itself_fails_and_says_which_tool_w
     fake.cfg["results"]["name_lookup"] = {"error": True, "body": {"error": "ledger_unavailable"}}
     row = fake.run()["tools_graph"]
     assert row["status"] == "ng" and "name_lookup" in row["reason"]
-    fake.cfg["results"]["name_lookup"] = {"body": {"matches": [{"name": "AAA"}]}}
+    _match_graph_start(fake)
     fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": []}}
     row = fake.run()["tools_graph"]
     assert row["status"] == "ok" and "graph_impact は起点の候補が無く流していない" in row["note"]
@@ -318,7 +323,8 @@ def test_documents_with_the_same_name_do_not_repeat_the_same_name_lookup(fake):
         {"rel_path": "a/README.md", "state": "ready"}, {"rel_path": "b/README.md", "state": "ready"},
         {"rel_path": "c/readme.md", "state": "ready"}]}}
     fake.cfg["results"]["name_lookup"] = {"body": {"matches": []}}
-    assert fake.run()["tools_graph"]["status"] == "skipped"
+    row = fake.run()["tools_graph"]
+    assert row["status"] == "skipped" and "名前の台帳に一致がない" in row["reason"]
     assert fake.calls().count("name_lookup") == 1   # 表記だけ違う名前も、名前の検索と同じ見方で 1 回にまとめる
 
 
@@ -372,9 +378,11 @@ def test_pdf_outside_first_page_is_checked_without_full_scan(fake):
 
 def test_graph_check_limits_only_the_diagnostic_traversal(fake):
     fake.cfg["tools"] += ["graph_neighbors", "graph_resolve", "graph_impact"]
-    fake.cfg["results"]["name_lookup"] = {"body": {"matches": [{"name": "demo"}]}}
+    _match_graph_start(fake)
     fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [{"canonical_id": "demo"}]}}
     assert fake.run(ids=["tools_graph"])["tools_graph"]["status"] == "ok"
     assert fake.calls() == ["list_docs", "name_lookup", "graph_neighbors", "graph_resolve", "graph_impact"]
+    assert fake.cfg["calls"][-3]["args"]["name"] == SECRET_FILE
+    assert fake.cfg["calls"][-2]["args"]["name"] == SECRET_FILE
     assert fake.cfg["calls"][-1]["args"]["depth"] == 1
     assert fake.cfg["timeouts"]["graph_neighbors"] == 60

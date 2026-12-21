@@ -143,7 +143,7 @@
   }
   const paths = {api:'Web アプリ', mcp:'検索・読み取り（MCP）', ingest:'取り込みワーカー', codex:'Codex', worker:'ワーカー', tools:'Codex の作業環境'};
   function report(run, selected) {
-    const results = run.results.filter(r => selected.has(r.id));
+    const results = selected.size ? run.results.filter(r => selected.has(r.id)) : run.results;
     const save = button('選択結果を JSON で保存', () => {
       Sherpa.downloadBlob(new Blob([JSON.stringify({...run, results}, null, 2)], {type:'application/json'}),
                           'checks-' + run.run_id + '.json');
@@ -192,7 +192,10 @@
         progress.scrollIntoView({ block: 'nearest' });
       } catch (err) { message.textContent = err.message; }
     });
+    let checking = false, saving = false;
     function toggle(busy) {
+      checking = busy;
+      busy = busy || saving;
       if (run.disabled === busy) return;
       run.disabled = paid.disabled = busy;
       for (const btn of [...shortcuts.children, ...tabs]) btn.disabled = busy;
@@ -206,6 +209,30 @@
         message.textContent = '履歴を更新できませんでした。' + err.message;
       }
     }
+    function toolControl(item) {
+      if (typeof item.enabled !== 'boolean') return item.label;
+      const action = item.enabled ? '無効にする' : '有効にする';
+      const control = button(action, async () => {
+        if (!confirm(item.label + ' を' + action + '操作です。全利用者の次の回答と動作確認に反映されます。実行中の処理は続きます。変更しますか？')) return;
+        saving = true;
+        toggle(checking);
+        try {
+          const result = await request('tools', {name:item.id.slice('tools.'.length), enabled:!item.enabled});
+          item.enabled = result.enabled;
+          if (!item.enabled) selected.delete(item.id);
+          message.textContent = item.label + ' を' + (item.enabled ? '有効' : '無効') + 'にしました。';
+        } catch (err) {
+          message.textContent = '変更できませんでした。' + err.message;
+        } finally {
+          saving = false;
+          toggle(checking);
+          render();
+        }
+      });
+      control.disabled = run.disabled;
+      control.setAttribute('aria-label', item.label + 'を' + action);
+      return h('div', item.label, h('div', h('strong', item.enabled ? '有効　' : '無効　'), control));
+    }
     function renderHistory() {
       const ids = selected.size ? selected : new Set(data.checks.map(c => c.id));
       history.replaceChildren(...data.history.filter(r => !selected.size || r.results.some(x => ids.has(x.id))).slice(0, 30).map(r => report(r, ids)));
@@ -217,16 +244,16 @@
         const box = h('input');
         box.type = 'checkbox';
         box.checked = selected.has(c.id);
-        box.disabled = run.disabled;
+        box.disabled = run.disabled || c.enabled === false;
         box.setAttribute('aria-label', c.label);
         box.onchange = () => { if (box.checked) selected.add(c.id); else selected.delete(c.id); run.textContent=selected.size?'選択した '+selected.size+' 件を確認':'選択した項目を確認'; renderHistory(); };
         const last = data.history.find(r => r.conditions.source === 'system' && r.results.some(x => x.id === c.id));
         const result = last?.results.find(x => x.id === c.id);
         const past = !last ? '未実行' : last.settings_changed === true ? '設定変更前・再確認してください'
           : last.settings_changed === null ? '旧記録・設定未照合' : status(result);
-        return [box, paths[c.path], h('div', c.label, h('small', c.id)),
+        return [box, paths[c.path], h('div', toolControl(c), h('small', c.id)),
           [c.may_charge && '有料の場合あり', c.temporary_write && '一時書込・削除'].filter(Boolean).join('・') || '—',
-          result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), result.reason || '') : '未実行'];
+          c.enabled === false ? '無効・確認対象外' : result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), result.reason || '') : '未実行'];
       })));
       renderHistory();
     }
@@ -247,7 +274,7 @@
     function batch(includeAI) {
       if(run.disabled)return;
       selected.clear();
-      for(const item of data.checks)if(includeAI||!item.may_charge)selected.add(item.id);
+      for(const item of data.checks)if(item.enabled!==false&&(includeAI||!item.may_charge))selected.add(item.id);
       paid.checked=includeAI;
       render();
       run.click();
@@ -257,7 +284,12 @@
     const progress = h('div');
     view.replaceChildren(progress, shortcuts,h('nav', ...tabs), description, h('p', '前回の記録は実行時点の結果です。設定変更後は再確認してください。'),
       rows, h('label', paid, ' 有料の経路を含める　'), run, message, h('h3', '実行履歴（直近30回・選択項目で絞り込み）'), history);
-    tabs[0].click();
+    if (tabs.length) tabs[0].click();
+    else {
+      shortcuts.hidden = paid.parentElement.hidden = run.hidden = true;
+      description.textContent = '実行できる確認項目がありません。';
+      renderHistory();
+    }
     background.watch('system', progress, toggle, reload);
   }
   window.AdminOps = {resources, checks, background, measureResources};

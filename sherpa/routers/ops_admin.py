@@ -6,7 +6,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictBool
 
-from sherpa import ops_background, ops_checks, ops_resources
+from sherpa import ops_background, ops_checks, ops_resources, store
+from sherpa.providers.codex import tool_env
 from sherpa.deps import _current_user, _require_admin
 
 router = APIRouter(prefix="/admin/ops", tags=["管理者:システム"])
@@ -60,7 +61,35 @@ def cancel_background(run_id: str, request: Request):
 @router.get("/checks")
 def checks(request: Request):
     _require_admin(_current_user(request))
-    return {"checks": ops_checks.catalog(), "history": ops_checks.history()}
+    disabled = tool_env.disabled_names(store.get_system_settings())
+    items = ops_checks.catalog()
+    for item in items:
+        if item["path"] == "tools":
+            item["enabled"] = item["id"].split(".", 1)[1] not in disabled
+    return {"checks": items, "history": ops_checks.history()}
+
+
+class ToolSwitch(BaseModel):
+    name: str
+    enabled: StrictBool
+
+
+@router.post("/tools")
+def set_tool_enabled(body: ToolSwitch, request: Request):
+    user = _require_admin(_current_user(request))
+    if body.name not in tool_env.LABELS:
+        raise HTTPException(422, "追加の道具を選び直してください")
+
+    def change(previous):
+        disabled = set(previous or [])
+        if body.enabled:
+            disabled.discard(body.name)
+        else:
+            disabled.add(body.name)
+        return sorted(disabled) or None
+
+    store.modify_system_setting(user["uid"], tool_env.DISABLED_KEY, change)
+    return {"enabled": body.enabled}
 
 
 @router.post("/checks", responses={202: {"description": "動作確認を受け付けました"}})

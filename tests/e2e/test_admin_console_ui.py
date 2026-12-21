@@ -240,13 +240,42 @@ def test_no_ai_batch_excludes_model_requests(page, web_base_url):
         {"id": "codex.codex_tools", "label": "資料一覧", "group": "総合", "path": "codex", "may_charge": True},
         {"id": "api.postgres", "label": "接続確認", "group": "機能別", "path": "api", "may_charge": False},
     ], "history": history}))
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": run if history else None}))
     page.route("**/admin/ops/checks?background=true", start)
     page.goto(f"{web_base_url}/admin.html#checks")
     page.once("dialog", lambda d: d.accept())
     page.get_by_role("button", name="AI 送信なしの項目を実行").click()
     expect(page.locator(".ops-progress")).to_contain_text("成功 1件")
+    progress = page.locator(".ops-progress")
+    expect(progress.get_by_role("progressbar")).to_have_count(0)
+    progress.get_by_role("button", name="結果を閉じる").click()
+    expect(progress).to_be_hidden()
+    page.reload()
     expect(page.locator("#screen details > summary").first).to_contain_text("sample")
+    expect(progress).to_be_hidden()
     assert sent == [{"ids": ["api.postgres"], "include_paid": False}]
+
+
+@pytest.mark.slow
+def test_dismiss_finished_notice_keeps_failure_on_checks_page(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    job = _run("system", 1, [])
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": job}))
+    previous = _run("system", 1, [{"id": "api.sample", "status": "ok", "elapsed_ms": 10}],
+                    state="completed", conditions={"source": "system"})
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": [], "history": [previous]}))
+    page.goto(f"{web_base_url}/admin.html#resources")
+    notice = page.locator("#admin-background")
+    expect(notice).to_contain_text("実行中")
+    expect(notice.get_by_role("button")).to_have_count(0)
+    job.update(state="failed", error="確認を開始できませんでした")
+    notice.get_by_role("button", name="システムの動作確認の通知を閉じる").click()
+    expect(notice).to_be_empty()
+    page.locator('#sections a[href="#checks"]').click()
+    expect(page.locator(".ops-progress")).to_contain_text(job["error"])
+    expect(page.locator("#screen details > summary").first).to_contain_text("成功 1件")
 
 
 @pytest.mark.slow
@@ -337,6 +366,10 @@ def test_disk_scan_restores_partial_results_and_stops_without_rerunning(page, we
     expect(progress).to_contain_text("中止しました")
     expect(progress).to_contain_text("2.0 KiB")
     expect(measure).to_be_enabled()
+    progress.get_by_role("button", name="結果を閉じる").click()
+    expect(progress).to_be_hidden()
+    page.get_by_role("button", name="前回の計測結果を表示").click()
+    expect(progress).to_contain_text("2.0 KiB")
     assert posts == ["POST", "POST"]
 
 
@@ -805,3 +838,40 @@ def test_legacy_local_chat_can_be_removed_separately(page, web_base_url):
     expect(page.locator('form[data-addr="cloud"][data-model="cloud-demo"] [name="chat"]')).to_be_disabled()
     expect(page.locator('form[data-model="embed-demo"] [name="embed"]')).to_be_disabled()
     expect(old).to_have_count(0)
+
+
+def test_disabled_tool_is_excluded_from_batch_and_can_be_restored(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    tool = {"id": "tools.mmdc", "label": "Mermaid CLI", "group": "機能別", "path": "tools", "enabled": True}
+    sent = []
+
+    def switch(route):
+        body = route.request.post_data_json
+        assert body["name"] == "mmdc"
+        tool["enabled"] = body["enabled"]
+        route.fulfill(json={"enabled": tool["enabled"]})
+
+    def start(route):
+        sent.append(route.request.post_data_json["ids"])
+        route.fulfill(status=202, json=_run("system", 1, [], state="completed"))
+
+    page.route("**/admin/ops/checks", lambda route: route.fulfill(json={"checks": [
+        tool, {"id": "api.postgres", "label": "DB", "group": "機能別", "path": "api"}], "history": []}))
+    page.route("**/admin/ops/tools", switch)
+    page.route("**/admin/ops/checks?background=true", start)
+    page.goto(f"{web_base_url}/admin.html#checks")
+    page.on("dialog", lambda d: d.accept())
+    box = page.get_by_role("checkbox", name="Mermaid CLI")
+    box.check()
+    page.get_by_role("button", name="Mermaid CLIを無効にする").click()
+    expect(box).to_be_disabled()
+    expect(box).not_to_be_checked()
+    page.reload()
+    expect(box).to_be_disabled()
+    page.get_by_role("button", name="すべて実行").click()
+    expect(page.locator(".ops-progress")).to_be_visible()
+    assert sent == [["api.postgres"]]
+    page.get_by_role("button", name="Mermaid CLIを有効にする").click()
+    expect(box).to_be_enabled()

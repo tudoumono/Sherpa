@@ -11,7 +11,7 @@ from . import base, stores, consumption, cloud_probe, ollama_probe, codex_checks
 _CODEX_ACCESSORY_TOOL_IDS = frozenset({"bwrap", "ripgrep"})
 
 
-def check_required_tools(*, detailed: bool = False) -> list[base.CheckResult]:
+def check_required_tools(*, detailed: bool = False, settings: dict | None = None) -> list[base.CheckResult]:
     """外部の道具の導入状況（管理画面の「必要な道具」と同じ `sherpa.required_tools.snapshot()`）。
     入っていない道具は使う機能が使えないだけなので NG にせず SKIP（入れ方を添える）。"""
     try:
@@ -24,7 +24,7 @@ def check_required_tools(*, detailed: bool = False) -> list[base.CheckResult]:
     ids = [r["id"] for r in rows if "available" in r]
     if detailed and ids:
         from sherpa.providers.codex import tool_checks
-        checks = {r["id"]: r for r in tool_checks.probe(ids)}
+        checks = {r["id"]: r for r in tool_checks.probe(ids, settings=settings)}
     for r in rows:
         label = f"道具: {r['label']}"
         uses = "・".join(r["used_by"])
@@ -95,7 +95,7 @@ def run_all(*, probe_cloud: bool) -> list[base.CheckResult]:
         results.append(codex_checks.check_codex_sandbox(codex_required))
         results.append(codex_checks.check_mcp_http(codex_required))
         results.append(codex_checks.check_answer_worker())
-        results.extend(check_required_tools(detailed=True))
+        results.extend(check_required_tools(detailed=sys_s is not None, settings=sys_s))
 
         return results
 

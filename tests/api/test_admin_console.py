@@ -568,3 +568,60 @@ def test_remove_legacy_local_chat_only(user_factory):
         assert saved["connections"]["cloud"]["models"][0]["name"] == name
     finally:
         store.set_system_settings(uid, {k: original.get(k) for k in settings})
+
+
+def test_tool_switch_admin_only_and_stale_check_skips(user_factory):
+    from sherpa.providers.codex.tool_env import DISABLED_KEY
+
+    admin, uid = login(user_factory, "admin")
+    user, _ = login(user_factory, "user")
+    before = store.get_system_settings().get(DISABLED_KEY)
+    route = "/admin/ops/tools"
+    change = {"name": "mmdc", "enabled": False}
+    assert user.post(route, json=change).status_code == 403
+    assert admin.post(route, json={**change, "name": "unknown"}).status_code == 422
+    try:
+        assert admin.post(route, json=change).json() == {"enabled": False}
+        items = admin.get("/admin/ops/checks").json()["checks"]
+        assert not next(i for i in items if i["id"] == "tools.mmdc")["enabled"]
+        response = admin.post("/admin/ops/checks", json={"ids": ["tools.mmdc"]})
+        assert response.json()["results"][0]["status"] == "skipped"
+        assert admin.post(route, json={**change, "enabled": True}).json() == {"enabled": True}
+        assert "mmdc" not in (store.get_system_settings().get(DISABLED_KEY) or [])
+    finally:
+        store.modify_system_setting(uid, DISABLED_KEY, lambda _: before)
+
+
+def test_assistant_observes_server_and_skips_disabled_tool(user_factory, monkeypatch, tmp_path):
+    from sherpa import log_setup
+    from sherpa.providers.codex.tool_env import DISABLED_KEY
+
+    admin, uid = login(user_factory, "admin")
+    target = {"target": "d"*64, "host": "example.invalid", "kind": "ollama", "model": "demo"}
+    monkeypatch.setattr(inv, "_config", lambda: ({}, target))
+    monkeypatch.setattr(log_setup, "run_dir", lambda: tmp_path)
+    (tmp_path / "errors.log").write_text("TimeoutError: private-example")
+    seen = []
+
+    def ask(settings, destination, payload):
+        seen[:] = payload["observations"]
+        if not seen:
+            return {"reads": [{"read": k} for k in ("server", "errors", "database")]}
+        if len(seen) == 3:
+            return {"reads": [{"read": "tools"}, {"read": "tool_probe", "tool": "mmdc"}]}
+        return {"answer": "確認しました"}
+
+    monkeypatch.setattr(ops_assistant, "ask", ask)
+    before = store.get_system_settings().get(DISABLED_KEY)
+    try:
+        store.modify_system_setting(uid, DISABLED_KEY, lambda _: ["mmdc"])
+        response = admin.post("/admin/investigations", json={"question": "図を作れません", "target": target["target"]})
+        assert response.status_code == 200
+        assert "private-example" not in str(seen)
+        assert "connections" in json.loads(seen[2]["data"])
+        assert json.loads(seen[-1]["data"])["status"] == "skipped"
+        record = admin.get("/admin/investigations/" + str(response.json()["id"])).json()
+        refs = record["turns"][-1]["references"]
+        assert refs[-1]["tool"] == "mmdc" and refs[-1]["status"] == "skipped"
+    finally:
+        store.modify_system_setting(uid, DISABLED_KEY, lambda _: before)

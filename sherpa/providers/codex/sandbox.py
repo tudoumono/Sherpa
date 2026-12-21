@@ -722,6 +722,7 @@ def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
     fs = _filesystem_lines(kb_roots, world, rules, direct_read_roots, sensitive_deny, deny_roots)
     if tool_tmp is not None:
         tools = tool_environment(allow_venv=direct_read_roots != [])
+        blocked = tools.disable(tool_env.disabled_names(system_settings))
         tools.write(tool_tmp)
         lines += ["", "[shell_environment_policy.set]"]
         lines += [f"{key} = {_toml_str(value)}" for key, value in tools.variables(tool_tmp, _codex_bundled_rg_dir()).items()]
@@ -730,6 +731,10 @@ def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
             key = _toml_str(str(path))
             if not any(line.startswith(key + " = ") for line in fs):
                 fs.insert(insert, f'{key} = "read"')
+        for path in blocked:
+            key = _toml_str(str(path))
+            if not any(line.startswith(key + " = ") for line in fs):
+                fs.insert(insert, f'{key} = "deny"')
     lines += fs
     if mcp:
         lines += _mcp_server_lines(mcp_http)

@@ -59,3 +59,36 @@ def test_answer_diagnostics_expose_only_recorded_signals():
     assert item["compaction_rounds"] == [[2]]
     assert item["signals"] == ["resume_restarted", "listing_failed"]
     assert "hidden" not in str(item) and "personal_search" not in str(item)
+
+
+def test_server_diagnostics_log_summary_and_fixed_probes(tmp_path, monkeypatch):
+    from sherpa import ops_diagnostics as diag
+
+    monkeypatch.setattr(diag.log_setup, "run_dir", lambda: tmp_path)
+    log = tmp_path / "errors.log"
+    log.write_text("TimeoutError: private-example\nDeploymentNotFound private-example\n")
+    reader = diag.Diagnostics("tester")
+    summary = reader.read({"read": "errors", "path": "/ignored"})
+    assert summary["matching_lines"]["時間切れ"] == 1
+    assert summary["matching_lines"]["デプロイなし"] == 1
+    assert "private-example" not in str(summary)
+    log.rename(tmp_path / "other")
+    log.symlink_to(tmp_path / "other")
+    assert "error" in reader.read({"read": "errors"})
+    assert "error" in reader.read({"read": "tool_probe", "tool": "shell"})
+
+
+def test_batched_server_reads_and_limit(monkeypatch):
+    reads = []
+
+    def ask(settings, target, payload):
+        if not payload["remaining_reads"]:
+            return {"answer": "終了"}
+        return {"reads": [{"read": name} for name in ("server", "processes", "database")]}
+
+    monkeypatch.setattr(ops_assistant, "ask", ask)
+    assert ops_assistant.investigate({}, "x", "q", [], [], lambda s: reads.append(s["read"])) == ("終了", [])
+    assert len(reads) == 8
+    monkeypatch.setattr(ops_assistant, "ask", lambda *_: {"reads": [{"read": "tools"}, {"read": "shell"}]})
+    with pytest.raises(HTTPException):
+        ops_assistant.investigate({}, "x", "q", [], [], lambda _: pytest.fail("不正な一括要求"))

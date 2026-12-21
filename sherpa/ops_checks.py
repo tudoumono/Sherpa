@@ -37,6 +37,8 @@ def _conditions(settings):
     options = {key: settings.get(key) for key in ("model_catalog", "codex_image_input", "openai_api_version",
                "openai_auth_header", "embed_request_timeout_s", "search_embed_timeout_s", "embed_batch_size",
                "embed_parallel", "ai_registry", "openai_base_url", "ollama_url", "ollama_embed_url")}
+    if disabled := tool_env.disabled_names(settings):
+        options[tool_env.DISABLED_KEY] = sorted(disabled)
     payload = json.dumps([conditions, options], sort_keys=True).encode()
     conditions["revision"] = hashlib.sha256(payload).hexdigest()
     return conditions
@@ -73,7 +75,7 @@ def investigation_checks(items):
 def _group(path, ids, paid, uid, settings, run_settings):
     if path == "tools":
         from .providers.codex import tool_checks
-        return tool_checks.probe(ids)
+        return tool_checks.probe(ids, settings=settings)
     if path == "worker":
         return [ops_resources.worker_check(cid) for cid in ids]
     if path == "mcp":

@@ -5412,6 +5412,24 @@
         "title": "Registry",
         "type": "object"
       },
+      "ReleaseOllamaReq": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmations": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "minProperties": 1,
+            "title": "Confirmations",
+            "type": "object"
+          }
+        },
+        "required": [
+          "confirmations"
+        ],
+        "title": "ReleaseOllamaReq",
+        "type": "object"
+      },
       "Rename": {
         "additionalProperties": false,
         "properties": {
@@ -6730,6 +6748,24 @@
           }
         },
         "title": "SystemSettingsReq",
+        "type": "object"
+      },
+      "ToolSwitch": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "enabled"
+        ],
+        "title": "ToolSwitch",
         "type": "object"
       },
       "Turn": {
@@ -9209,6 +9245,20 @@
               }
             ],
             "title": "Last Login At"
+          },
+          "legacy_ollama": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Ollama"
           },
           "must_change_password": {
             "title": "Must Change Password",
@@ -12360,6 +12410,45 @@
         ]
       }
     },
+    "/admin/ops/tools": {
+      "post": {
+        "operationId": "set_tool_enabled_admin_ops_tools_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Tool Enabled",
+        "tags": [
+          "管理者:システム"
+        ]
+      }
+    },
     "/admin/path-rules": {
       "get": {
         "description": "資料フォルダの優先・除外の設定とフォルダの木を返す（管理者のみ）。\n開いたときに、もう存在しない場所の設定を取り除いて保存し、取り除いた件数を `removed_missing` で返す（定期の走査はしない）。",
@@ -13071,6 +13160,46 @@
           }
         },
         "summary": "Admin Users Import",
+        "tags": [
+          "管理者:ユーザー管理"
+        ]
+      }
+    },
+    "/admin/users/release-ollama": {
+      "post": {
+        "description": "確認した利用者だけを管理者の調べ方に戻す。",
+        "operationId": "release_ollama_admin_users_release_ollama_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseOllamaReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Release Ollama",
         "tags": [
           "管理者:ユーザー管理"
         ]

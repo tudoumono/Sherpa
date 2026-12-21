@@ -46,11 +46,12 @@ async function follow(view,state,refresh,open){
   input.disabled=true;
   if(!state.record)view.chat.inert=true;
   showDestination(send,state);
-  status.textContent='調査中…';
+  const progress=investigationUI.showProgress(status,job.started);
   try{
     const r=await job.request;
     notice.textContent='（調査完了）';
     if(!root.isConnected)return;
+    progress.loading();
     state.savedId=r.id;
     await refresh();
     if(root.isConnected)await open(r.id,true);
@@ -64,6 +65,7 @@ async function follow(view,state,refresh,open){
       if(root.isConnected)refresh().catch(fail);
     }
   }finally{
+    progress.stop();
     job.running=false;
     if(root.isConnected&&!state.savedId)pending=null;
     if(!pending)notice.remove();
@@ -91,7 +93,7 @@ function bindSubmit(view,state,refresh,open){
       d.kind+' / '+d.host+' / '+d.model+' で調査します。続けますか？'))return;
     notice.textContent='（調査中）';
     document.querySelector('#sections a[href="#investigate"]')?.append(notice);
-    pending={info,record,draft:input.value,draftTarget:state.draftTarget,running:true,
+    pending={info,record,draft:input.value,draftTarget:state.draftTarget,running:true,started:performance.now(),
       request:api('POST',endpoint,{question,target:d.target,investigation:record?.id,revision:record?.revision||0,checks:ids,confirm_charge:paid})};
     await follow(view,state,refresh,open);
   }

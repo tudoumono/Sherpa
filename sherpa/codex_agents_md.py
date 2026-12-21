@@ -396,7 +396,7 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
                     ledger_style: str = "json",
                     image_input: bool = True, personal_tools: bool = False, personal_only: bool = False,
                     ollama: bool = False, late_schema: bool = False, authoring_request: bool = False,
-                    skill_index: tuple[str, ...] = ()) -> None:
+                    disabled_tools: tuple[str, ...] = (), skill_index: tuple[str, ...] = ()) -> None:
     """authoring 直下へ AGENTS.md を書く（リクエストごと・冪等・上書き）。呼び出し側で try/except すること（書込失敗でも Codex 実行は継続できる＝fail-open）。
     - `plain`: 真なら `AGENTS_MD_PLAIN` だけを書く（`personal_only` も真なら `AGENTS_MD_PERSONAL`）。
     - `direct_read`／`layer`: ソース確認要件（`_source_verification_paragraph`）の文言を切り替える。
@@ -446,6 +446,8 @@ def write_agents_md(authoring: Path, output_schema: bool = False, direct_read: b
     content = tool_names.qualify_tool_names(content, ollama)
     if ollama and not plain and skill_index:
         content += "\n" + INDEX_HEADER + "\n" + "\n".join(skill_index) + "\n"
+    if disabled_tools:
+        content += "\n管理者が無効にした道具（" + "、".join(disabled_tools) + "）は試行・再試行しない。利用できる手段で続ける。\n"
     target = authoring / "AGENTS.md"
     tmp = authoring / f".AGENTS.md.tmp-{os.urandom(6).hex()}"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)

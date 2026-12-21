@@ -60,6 +60,7 @@ _JSON_BODY: dict[tuple[str, str], dict] = {
     ("POST", "/admin/publication/{world}"): {"action":"mode","token":"x","mode":"important"},
     ("POST", "/admin/investigations"): {"question":"確認","target":"x"*64},
     ("PATCH", "/admin/investigations/{investigation}"): {"title":"確認","revision":1},
+    ("POST", "/admin/ops/tools"): {"name":"unknown","enabled":False},
     ("POST", "/admin/ops/checks"): {"ids":["invalid"]},
     ("PUT", "/admin/ai"): {"revision":"x","connections":{}},
     ("PUT", "/admin/ai/external-review"): {"revision":"x","action":"approve","confirmed":True},
@@ -68,6 +69,7 @@ _JSON_BODY: dict[tuple[str, str], dict] = {
     ("POST", "/admin/ai/connections/remove"): {"revision":"x","connection":"cloud","approved":False},
     ("POST", "/auth/change-password"): {
         "current_password": "x", "new_password": "x", "confirm_password": "x"},
+    ("POST", "/admin/users/release-ollama"): {"confirmations":{"unknown":"invalid"}},
     ("POST", "/admin/users"): {"uid": "probeuser", "password": "x"},
     ("POST", "/admin/announcements"): {"title": "x", "body": "x"},
     ("POST", "/conversations/{cid}/shares"): {

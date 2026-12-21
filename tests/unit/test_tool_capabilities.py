@@ -82,3 +82,61 @@ def test_mermaid_diagnostics_do_not_include_raw_errors():
     browser = _mermaid_failure(b"TargetCloseError: Target closed /private/sample")
     assert "Codex" in before and "Chromium" in browser
     assert "/private/sample" not in before + browser
+
+
+def test_mermaid_browser_failure_prefers_specific_causes():
+    from sherpa.providers.codex.tool_checks import _mermaid_failure
+
+    for detail, message in [
+        (b"No usable sandbox!", "隔離環境"),
+        (b"Running as root without", "root"),
+        (b"spawn /private/sample EACCES", "実行権限"),
+        (b"error while loading shared libraries", "共有ライブラリ"),
+        (b"Could not find Chrome", "導入先"),
+        (b"No space left on device", "空き容量"),
+    ]:
+        reason = _mermaid_failure(b"Failed to launch /private/sample " + detail + b" Target closed")
+        assert message in reason and "/private/sample" not in reason
+
+
+def test_disabled_mermaid_excluded_from_sandbox_and_probe(tmp_path, monkeypatch):
+    from sherpa.providers.codex import tool_checks, tool_env
+
+    modules = tmp_path / "modules"
+    monkeypatch.setattr(tool_env, "_MODULES", modules)
+    for name in ("mmdc", "ast-grep"):
+        path = modules / ".bin" / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text("#!/bin/sh\nexit 1")
+        path.chmod(0o755)
+    settings = {tool_env.DISABLED_KEY: ["mmdc"]}
+    home, tmp = tmp_path / "home", tmp_path / "run" / ".tmp"
+    tmp.mkdir(parents=True)
+    sandbox._write_codex_authoring_config(home, [], "medium", False, "test", None, system_settings=settings,
+                                          direct_read_roots=[], link_auth=False, tool_tmp=tmp)
+    config = tomllib.loads((home / "config.toml").read_text())
+    fs = config["permissions"]["sherpa-authoring"]["filesystem"]
+    assert fs[str(modules / ".bin/mmdc")] == "deny" and fs[str(modules)] == "read"
+    assert "PUPPETEER_EXECUTABLE_PATH" not in config["shell_environment_policy"]["set"]
+    assert not (tmp / "puppeteer.json").exists()
+    names = {r["id"] for r in json.loads((tmp / "capabilities.json").read_text())["tools"]}
+    assert "mmdc" not in names and "ast-grep" in names
+    assert tool_checks.probe(["mmdc"], settings=settings)[0]["status"] == "skipped"
+
+
+def test_disable_covers_alias_and_duplicate_installations(tmp_path, monkeypatch):
+    from sherpa.providers.codex import tool_env
+
+    modules = tmp_path / "modules"
+    folders = [tmp_path / name / "bin" for name in ("one", "two")]
+    monkeypatch.setattr(tool_env, "_SYSTEM", folders)
+    monkeypatch.setattr(tool_env, "_MODULES", modules)
+    for path in [*(d / "jq" for d in folders), folders[1] / "sg", modules / ".bin/ast-grep", modules / ".bin/sg"]:
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text("#!/bin/sh\nexit 1")
+        path.chmod(0o755)
+    env = sandbox.tool_environment()
+    blocked = env.disable({"ast-grep", "jq"})
+    assert all(d / "jq" in blocked for d in folders)
+    assert folders[1] / "sg" in blocked
+    assert modules / ".bin/sg" in blocked and modules / ".bin/ast-grep" in blocked

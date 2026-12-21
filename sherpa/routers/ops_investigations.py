@@ -10,7 +10,7 @@ from fastapi.encoders import jsonable_encoder
 from psycopg.types.json import Json
 from pydantic import BaseModel, ConfigDict, Field
 
-from sherpa import ops_assistant, ops_checks, ops_resources, store
+from sherpa import ops_assistant, ops_checks, ops_diagnostics, ops_resources, store
 from sherpa.deps import _current_user, _require_admin
 from sherpa.parts.read.kb_tools import base as kb_text
 from sherpa.store.audit import _audit_insert
@@ -297,11 +297,14 @@ def send(body: Turn, request: Request):
             result["recent"] = _read({"read":"audit"})[:10]
         try:
             references = []
+            diagnostics = ops_diagnostics.Diagnostics(actor)
 
             def read(spec):
-                data = _read(spec)
+                data = diagnostics.read(spec) if spec["read"] in ops_diagnostics.SOURCES else _read(spec)
                 references.append({"source": spec["read"], "at": datetime.now(_JST).isoformat(),
                                    "error": isinstance(data, dict) and "error" in data})
+                if spec["read"] in ("tool_probe", "mcp_probe") and data.get("id"):
+                    references[-1].update(tool=data["id"], status=data["status"], elapsed_ms=data.get("elapsed_ms"))
                 return data
 
             route = None

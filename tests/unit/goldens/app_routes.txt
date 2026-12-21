@@ -47,6 +47,7 @@ APIRoute [POST] /admin/ops/disk measure_disk
 APIRoute [GET] /admin/ops/background background_status
 APIRoute [POST] /admin/ops/background/{run_id}/cancel cancel_background
 APIRoute [GET] /admin/ops/checks checks
+APIRoute [POST] /admin/ops/tools set_tool_enabled
 APIRoute [POST] /admin/ops/checks execute
 APIRoute [POST] /admin/connectivity/check admin_connectivity_check
 APIRoute [GET] /admin/path-rules admin_path_rules_get
@@ -184,6 +185,7 @@ openapi /admin/ops/disk
 openapi /admin/ops/background
 openapi /admin/ops/background/{run_id}/cancel
 openapi /admin/ops/checks
+openapi /admin/ops/tools
 openapi /admin/connectivity/check
 openapi /admin/path-rules
 openapi /admin/path-rules/files

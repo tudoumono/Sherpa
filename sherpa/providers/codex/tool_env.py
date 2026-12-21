@@ -23,6 +23,13 @@ LABELS = {
 }
 
 
+DISABLED_KEY = "disabled_authoring_tools"
+
+
+def disabled_names(settings: dict | None) -> set[str]:
+    return LABELS.keys() & ((settings or {}).get(DISABLED_KEY) or [])
+
+
 def _managed(path: Path, root: Path) -> bool:
     try:
         return root.resolve() == root and path.resolve(strict=True).is_relative_to(root) and path.is_file() and os.access(path, os.X_OK)
@@ -116,6 +123,7 @@ class ToolEnv:
     """管理下の実行経路だけを使う。資料の閲覧範囲は変更しない。"""
 
     def __init__(self, venv: Path | None, chrome: str | None, *, allow_venv: bool, enabled: bool):
+        self.disabled: set[str] = set()
         self.venv = venv
         self.allow_venv = allow_venv
         self.chrome = _mermaid_browser(chrome)
@@ -125,6 +133,37 @@ class ToolEnv:
         for name in _PACKAGES:
             exe = _MODULES / ".bin" / name
             self.bins[name] = exe if _managed(exe, _MODULES) else None
+
+    def disable(self, names: set[str]) -> list[Path]:
+        """共通の検索パスに残る実行ファイルも、今回の作業環境では読み取らせない。"""
+        blocked = []
+        self.disabled = names
+        for name in sorted(names):
+            if name == "matplotlib":
+                if self.allow_venv and self.venv:
+                    site = self.venv / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
+                    package = site / "matplotlib"
+                    if package.is_dir() and package.resolve() == package:
+                        blocked.append(package)
+                continue
+            self.bins[name] = None
+            aliases = (name, "sg") if name == "ast-grep" else (name,)
+            for directory in _SYSTEM:
+                for alias in aliases:
+                    exe = directory / alias
+                    if _managed(exe, directory.parent):
+                        blocked.append(exe.resolve())
+            if name in _PACKAGES:
+                package = _MODULES / ("@ast-grep" if name == "ast-grep" else _PACKAGES[name])
+                if package.is_dir() and package.resolve() == package:
+                    blocked.append(package)
+                for alias in aliases:
+                    exe = _MODULES / ".bin" / alias
+                    if _managed(exe, _MODULES) and not exe.resolve().is_relative_to(package):
+                        blocked.append(exe.resolve())
+        if "mmdc" in names:
+            self.chrome = None
+        return list(dict.fromkeys(blocked))
 
     def read_roots(self) -> list[Path]:
         roots = []
@@ -190,6 +229,8 @@ class ToolEnv:
     def rows(self) -> list[dict]:
         rows = []
         for name, (label, use, example) in LABELS.items():
+            if name in self.disabled:
+                continue
             installed, version = bool(self.bins.get(name)), None
             how = {"jq": "OS の jq を導入", "mlr": "OS の Miller を導入",
                    "dot": "OS の Graphviz と日本語フォントを導入"}.get(name)

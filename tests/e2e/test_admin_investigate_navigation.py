@@ -36,13 +36,20 @@ def test_investigation_survives_menu_changes(page, web_base_url, outcome):
     investigate = page.locator('#sections a[href="#investigate"]')
     expect(page.locator(".adm-discussion")).to_contain_text("何を調べますか")
     question.fill("処理の状況を教えて")
+    spinner = status.locator(".spinner")
     send.click()
+    expect(spinner).to_be_in_viewport()
+    if outcome == "success":
+        expect(status).to_contain_text("1秒経過")
     expect(status).to_contain_text("調査中")
     answers.click()
     expect(investigate).to_contain_text("調査中")
     expect(page.locator("#screen")).to_contain_text("該当する保存済み回答はありません。")
     investigate.click()
     expect(status).to_contain_text("調査中")
+    expect(spinner).to_be_in_viewport()
+    if outcome == "success":
+        expect(status).not_to_contain_text("0秒経過")
     expect(question).to_be_disabled()
     expect(question).to_have_value("処理の状況を教えて")
     expect(send).to_be_disabled()
@@ -63,9 +70,11 @@ def test_investigation_survives_menu_changes(page, web_base_url, outcome):
         if outcome == "retry_detail":
             retry = page.get_by_role("button", name="結果を再取得")
             expect(retry).to_be_visible()
+            expect(spinner).to_have_count(0)
             expect(send).to_be_disabled()
             retry.click()
         expect(page.locator(".adm-discussion")).to_contain_text("処理は完了しています。")
         expect(question).to_have_value("")
+    expect(spinner).to_have_count(0)
     expect(send).to_be_enabled()
     assert len(posts) == 1

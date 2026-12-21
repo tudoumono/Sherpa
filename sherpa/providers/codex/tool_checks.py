@@ -1,6 +1,7 @@
 """管理者と doctor が明示的に実行する、架空の入力だけの動作確認。"""
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import tempfile
@@ -41,14 +42,24 @@ def _mermaid_failure(stderr: bytes) -> str:
     text = stderr.lower()
     if b"bwrap:" in text and b"namespace" in text:
         return "Mermaid CLI の起動前に Codex の作業環境を作れませんでした。Linux の名前空間の利用制限を確認してください"
-    if b"no usable sandbox" in text or b"failed to move to new namespace" in text or b"running as root" in text:
-        return "Chromium の起動制限を確認してください。実行ユーザーと OS のサンドボックス設定を確認してください"
-    if b"error while loading shared libraries" in text:
-        return "Chromium の実行に必要な共有ライブラリが不足しています"
+    if b"running as root" in text:
+        return "Chromium が管理者（root）での起動を拒否しました。Slouch の実行ユーザーを確認してください"
+    if b"no usable sandbox" in text or b"failed to move to new namespace" in text:
+        return "Chromium の隔離環境を作成できませんでした。Linux の名前空間とサンドボックスの利用制限を確認してください"
+    if b"error while loading shared libraries" in text or b"library not loaded" in text:
+        return "Chromium の実行に必要な共有ライブラリを読み込めませんでした"
     if b"cannot find module" in text or b"err_module_not_found" in text:
         return "Mermaid CLI の依存パッケージを確認してください"
-    if b"target closed" in text or b"failed to launch" in text or b"could not find chrome" in text:
-        return "Chromium を起動できないか、描画中に終了しました。Playwright の Chromium の導入と実行権限を確認してください"
+    if b"could not find chrome" in text or b"browser was not found" in text:
+        return "Chromium の実行ファイルが見つかりません。Slouch の実行ユーザーから見える導入先を確認してください"
+    if b"spawn" in text and b"eacces" in text:
+        return "ブラウザの起動が拒否されました。Chromium の実行権限と導入先の実行制限を確認してください"
+    if b"no space left on device" in text:
+        return "描画に使う一時領域の空き容量が不足しています"
+    if b"failed to launch" in text:
+        return "Chromium の起動に失敗しました。起動を妨げた原因は特定できませんでした"
+    if b"target closed" in text:
+        return "描画が完了する前に Chromium との接続が終了しました。起動時と描画中のどちらで終了したかは不明です"
     if b"permission denied" in text or b"eacces" in text:
         return "Mermaid CLI の実行権限と一時フォルダへの書き込みを確認してください"
     return "Mermaid CLI で図を作成できませんでした。Node.js と Chromium の導入を確認してください"
@@ -60,6 +71,11 @@ def _run(name: str, root: Path, cli: str) -> tuple[bool, str | None]:
     tmp.mkdir(parents=True)
     sandbox._write_codex_authoring_config(home, [], "medium", False, "doctor-check", None,
                                           system_settings={}, link_auth=False, rules=path_rules.EMPTY, tool_tmp=tmp)
+    if name == "mmdc":
+        config = tmp / "puppeteer.json"
+        options = json.loads(config.read_text(encoding="utf-8"))
+        options["dumpio"] = True
+        config.write_text(json.dumps(options), encoding="utf-8")
     env = sandbox._codex_clean_env(home, tmp)
     env = {key: env[key] for key in ("HOME", "CODEX_HOME", "TMPDIR", "LANG")}
     env.update(sandbox.tool_environment().variables(tmp, None))
@@ -101,14 +117,18 @@ def _check(row: dict, cli: str | None) -> tuple[str, str]:
     return "ok", "サンドボックスで架空データを処理しました" + (f"（{detail}）" if detail else "")
 
 
-def probe(ids: list[str]) -> list[dict]:
+def probe(ids: list[str], *, settings: dict | None = None) -> list[dict]:
+    disabled = tool_env.disabled_names(settings)
     cli = tool_env.managed_codex()
     results = []
     for row in sandbox.tool_environment().rows():
         if row["id"] not in ids:
             continue
         start = time.monotonic()
-        status, reason = _check(row, cli)
+        if row["id"] in disabled:
+            status, reason = "skipped", "管理者が無効にしているため実行しません"
+        else:
+            status, reason = _check(row, cli)
         results.append({"id": row["id"], "status": status, "reason": reason,
                         "elapsed_ms": int((time.monotonic() - start) * 1000)})
     return results

@@ -70,7 +70,8 @@ function message(turn){
   top.append(node('b',turn.by||'運用アシスタント'),node('small',Sherpa.fmtDateTime(turn.at)),copy(turn.text));
   el.append(top);
   if(turn.run_id)el.append(node('small','動作確認 ID '+turn.run_id));
-  const names={route:'検索・読み取り経路',usage:'利用量',ingest:'取り込み・再利用',embedding:'埋め込み実行',audit:'監査',checks:'動作確認',resources:'資源',answer:'回答'};
+  const names={server:'サーバー実行環境',processes:'プロセス別の負荷',database:'データベースの接続・待ち',
+    errors:'エラーログの集計',tools:'道具の導入・設定',tool_probe:'道具の実測',mcp_probe:'MCP の実測',route:'検索・読み取り経路',usage:'利用量',ingest:'取り込み・再利用',embedding:'埋め込み実行',audit:'監査',checks:'動作確認',resources:'資源',answer:'回答'};
   if(turn.references?.length||turn.result){
     const details=node('details');
     const result = AdminOps.background.summary(turn.result?.results || []);
@@ -83,7 +84,8 @@ function message(turn){
     details.append(summary);
     for(const ref of turn.references||[]){
       if(ref.source==='route'&&!ref.error)el.append(showRoute(ref));
-      details.append(node('p',Sherpa.fmtDateTime(ref.at)+'　'+names[ref.source]+(ref.error?'（取得できませんでした）':'')));
+      const result=ref.tool?'　'+ref.tool+'　'+AdminOps.background.resultLabel(ref.status)+'　'+ref.elapsed_ms+' ms':'';
+      details.append(node('p',Sherpa.fmtDateTime(ref.at)+'　'+names[ref.source]+result+(ref.error?'（取得できませんでした）':'')));
     }
     for(const r of turn.result?.results||[]){
       details.append(node('p',r.id+'　'+AdminOps.background.resultLabel(r.status)+'　'+(r.elapsed_ms==null?'時間未計測':r.elapsed_ms+' ms')+(r.failed_stage?'　失敗段階 '+r.failed_stage:'')));
@@ -161,14 +163,37 @@ function renderThread(view,rename,r,info,submit){
   }
   chat.scrollTop=chat.scrollHeight;find(view);
 }
+function showProgress(status,started){
+  const row=node('div',null,'adm-investigation-progress');
+  const spinner=node('span',null,'spinner');
+  const label=node('strong','調査中');
+  const elapsed=node('span');
+  spinner.setAttribute('aria-hidden','true');
+  elapsed.setAttribute('aria-hidden','true');
+  row.append(spinner,label,elapsed,node('small','別の管理画面に移っても調査は続きます。'));
+  status.replaceChildren(row);
+  function tick(){
+    const seconds=Math.floor((performance.now()-started)/1000);
+    elapsed.textContent=(seconds>=60?Math.floor(seconds/60)+'分':'')+seconds%60+'秒経過';
+  }
+  tick();
+  const timer=setInterval(()=>{
+    if(!row.isConnected)clearInterval(timer);
+    else tick();
+  },1000);
+  return {
+    loading(){label.textContent='結果を読み込み中';},
+    stop(){clearInterval(timer);row.remove();}
+  };
+}
 function investigationView(root,draft){
   root.innerHTML='<div class="adm-research"><aside hidden class="adm-box"><h2>調査履歴</h2>'+
     '<input type="search" aria-label="調査名と本文" placeholder="調査名と本文"><input aria-label="参加者 ID" placeholder="参加者 ID">'+
     '<section></section></aside><section class="adm-box adm-thread"><div class="adm-row"><h2>新しい調査</h2></div>'+
-    '<small>全管理者で共有します。質問・引用・回答に含まれる名前は調査用のAIに送られる場合があります。個人情報や認証情報は入力しないでください。</small>'+
+    '<small>全管理者で共有します。サーバーの状態を調べ、必要に応じて架空データで道具を試します。質問・引用・回答や診断結果は調査用のAIに送られる場合があります。個人情報や認証情報は入力しないでください。</small>'+
     '<div class="adm-discussion"></div><div class="adm-row adm-find"></div><div class="suggest"></div>'+
-    '<textarea maxlength="4000" rows="3" aria-label="調査内容" placeholder="例　回答 A-123 で候補に出た資料と実際に読んだ資料の違いを調べて"></textarea>'+
-    '<div class="adm-row"><small></small><button type="button" class="adm-btn">送信</button></div><div role="status"></div></section></div>';
+    '<div role="status"></div><textarea maxlength="4000" rows="3" aria-label="調査内容" placeholder="例　回答 A-123 で候補に出た資料と実際に読んだ資料の違いを調べて"></textarea>'+
+    '<div class="adm-row"><small></small><button type="button" class="adm-btn">送信</button></div></section></div>';
   const sel=s=>root.querySelector(s);
   const panel=sel('aside'),input=sel('textarea'),list=sel('aside section'),query=sel('input'),who=sel('input:last-of-type');
   const chat=sel('.adm-discussion'),head=sel('.adm-thread h2'),status=sel('[role=status]'),send=sel('button');
@@ -176,5 +201,5 @@ function investigationView(root,draft){
   const fail=e=>{status.textContent=e.message||'調査を開けませんでした。';};
   return {root,sel,panel,input,list,query,who,chat,head,status,send,fail};
 }
-return {node,button,renderThread,investigationView,showRoute};
+return {node,button,renderThread,investigationView,showRoute,showProgress};
 })();

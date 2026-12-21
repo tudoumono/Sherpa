@@ -12,7 +12,24 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
   const finished = new Set();
   const pending = new Set();
   const warning = h('p');
-  let current, timer, closedModelRun, revision = 0;
+  const closed = new Map();
+  let current, timer, revision = 0;
+
+  for (const kind of Object.keys(latest)) {
+    try {
+      closed.set(kind, sessionStorage.getItem('admin.closed.' + kind));
+    } catch { /* 保存できない場合は画面内だけで保持する。 */ }
+  }
+
+  function setClosed(run, hide) {
+    closed.set(run.kind, hide ? run.run_id : null);
+    try {
+      const key = 'admin.closed.' + run.kind;
+      if (hide) sessionStorage.setItem(key, run.run_id);
+      else sessionStorage.removeItem(key);
+    } catch { /* 保存できない場合も表示を切り替える。 */ }
+    if (current?.kind === run.kind) paint(current.panel, run);
+  }
 
   const labels = {ng: '失敗', incomplete: '未完了', skipped: '未実施', ok: '成功'};
   const resultLabel = (state, failures) => {
@@ -53,7 +70,19 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
       link.dataset.outcome = severity;
       link.href = pages[kind];
       link.className = 'adm-btn';
-      links.push(link);
+      if (active(run)) {
+        links.push(link);
+      } else {
+        const dismiss = button('通知を閉じる', () => {
+          finished.delete(kind);
+          notify();
+        });
+        dismiss.className = 'adm-btn';
+        dismiss.setAttribute('aria-label', titles[kind] + 'の通知を閉じる');
+        const group = h('div', link, dismiss);
+        group.className = 'adm-row';
+        links.push(group);
+      }
     }
     notices.replaceChildren(...links);
     if (warning.textContent) notices.append(warning);
@@ -86,7 +115,9 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
 
   function paint(panel, run) {
     panel.replaceChildren();
-    panel.hidden = !run || (run.kind === 'model' && !active(run) && run.run_id === closedModelRun);
+    const hidden = run && !active(run) && closed.get(run.kind) === run.run_id;
+    if (current.reopen) current.reopen.hidden = !hidden;
+    panel.hidden = !run || hidden;
     if (panel.hidden) return;
     const title = run.kind === 'model' ? run.connection + ' / ' + run.model : titles[run.kind];
     const outcomeInfo = outcome(run);
@@ -95,19 +126,19 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     const heading = h('div', h('h2', title), badge, h('span', count(run)));
     heading.className = 'adm-row';
     heading.setAttribute('role', 'status');
-    if (run.kind === 'model' && !active(run)) {
-      heading.append(button('結果を閉じる', () => {
-        closedModelRun = run.run_id;
-        paint(panel, null);
-      }));
+    panel.append(heading);
+    if (active(run)) {
+      const progress = h('progress');
+      progress.max = run.total;
+      progress.value = run.results.length;
+      progress.setAttribute('aria-label', titles[run.kind] + 'の進捗');
+      panel.append(progress);
+    } else {
+      heading.append(button('結果を閉じる', () => setClosed(run, true)));
     }
-    const progress = h('progress');
-    progress.max = run.total;
-    progress.value = run.results.length;
-    progress.setAttribute('aria-label', titles[run.kind] + 'の進捗');
     const error = h('div', run.error || '');
     error.setAttribute('role', 'alert');
-    panel.append(heading, progress, h('small', '開始 ' + stamp(run.started_at) +
+    panel.append(h('small', '開始 ' + stamp(run.started_at) +
       (run.finished_at ? '　終了 ' + stamp(run.finished_at) : '')));
     if (active(run)) {
       if (run.current) panel.append(h('p', '処理中　' + run.current));
@@ -198,6 +229,10 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     if (!panel.isConnected) return;
     panel.className = 'adm-box admin-ops ops-progress';
     current = { kind, panel, toggle, reload };
+    if (kind === 'disk') {
+      current.reopen = button('前回の計測結果を表示', () => setClosed(latest.disk, false));
+      panel.before(current.reopen);
+    }
     render();
     if (kind === 'model' && latest.model && !active(latest.model)) reload?.(['model']);
     refresh();

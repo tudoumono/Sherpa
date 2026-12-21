@@ -43,6 +43,8 @@
 .adm-research aside :is(input,button){width:100%;margin:5px 0;padding:9px;text-align:left;overflow-wrap:anywhere}
 .adm-research aside small{display:block;color:var(--ink-2)}
 .adm-thread{display:flex;flex:1;min-width:0;flex-direction:column}
+.adm-investigation-progress{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:8px 0;padding:10px 14px;border-radius:9px;background:var(--accent-weak);color:var(--accent-ink);font-variant-numeric:tabular-nums}
+.adm-investigation-progress small{color:var(--ink-2)}
 .adm-thread textarea{width:100%;border-radius:9px;padding:12px;font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--control-border)}
 .adm-thread textarea+.adm-row{justify-content:space-between;margin:8px 0}
 .adm-thread textarea+.adm-row button{background:var(--action-bg,#152a50);color:white}

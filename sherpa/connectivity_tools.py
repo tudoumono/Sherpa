@@ -307,8 +307,8 @@ def _graph_start(s: _Session) -> str | None:
         got = s.call("name_lookup", {"name": stem})
         _fail([("name_lookup", got)])
         matches = got.body.get("matches") if got.ok and isinstance(got.body, dict) else None
-        if isinstance(matches, list) and matches and isinstance(matches[0], dict) and isinstance(matches[0].get("name"), str):
-            return matches[0]["name"]
+        if isinstance(matches, list) and matches and isinstance(matches[0], dict):
+            return stem
     return None
 
 
@@ -318,7 +318,10 @@ def _row_graph(s: _Session, paid: bool) -> dict:
         raise _Skip("つながりの検索の道具が一覧に無いため流していない")
     name = _graph_start(s)
     if name is None:
-        raise _Skip("起点にする名前が無いため流していない")
+        if not s.docs:
+            raise _Skip("確認に使える資料が一覧にないため、つながりの検索は未実施です。")
+        raise _Skip(f"資料一覧の先頭50件から最大{_GRAPH_START_TRIES}種類のファイル名を調べましたが、"
+                    "名前の台帳に一致がないため、つながりの検索は未実施です。")
     calls: list[tuple[str, _Call]] = []
     canonical = None
     if "graph_neighbors" in s.tools:

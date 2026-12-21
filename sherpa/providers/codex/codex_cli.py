@@ -14,7 +14,7 @@ from ... import mcp_guidance
 from ... import answer_kinds, codex_agents_md, codex_skills, image_input, investigation_ledger, mcp_view_record, tool_call_log, tool_names
 from ... import depth_profile as depth_profile_mod
 from ..base import _log, _log_chat_usage, _log_codex, _node, _usage_meta
-from . import fixed_input, late_schema, personal_tools, sandbox
+from . import fixed_input, late_schema, personal_tools, sandbox, tool_env
 from .activity import exec_failure_counts as _codex_exec_failure_counts
 from .activity import summarize_turn as _summarize_codex_activity
 from .process import _CONTEXT_WINDOW_EXCEEDED_CODE
@@ -168,11 +168,12 @@ def write_run_files(self, ctx, st, decision):
             raise RunFilesError(RUN_FILES_FAILED_MESSAGE) from e
         st._answer_notices.append(("skills_unavailable", SKILLS_PARTIAL_NOTICE))
     try:
+        disabled = tuple(sorted(tool_env.disabled_names(self._system_settings)))
         if _plain:
-            codex_agents_md.write_agents_md(run_dir, plain=True, personal_only=st._personal.only, authoring_request=_authoring,
+            codex_agents_md.write_agents_md(run_dir, disabled_tools=disabled, plain=True, personal_only=st._personal.only, authoring_request=_authoring,
                                             ollama=_ollama)
         else:
-            codex_agents_md.write_agents_md(run_dir, output_schema=_schema_on,
+            codex_agents_md.write_agents_md(run_dir, disabled_tools=disabled, output_schema=_schema_on,
                                             direct_read=_direct_read_ok,
                                             output_schema_v2=_schema_v2,
                                             layer=_layer,
