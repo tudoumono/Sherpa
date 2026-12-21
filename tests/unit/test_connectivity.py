@@ -443,14 +443,17 @@ def test_failed_index_write_reports_cleanup_separately(monkeypatch, cleanup):
 
     def request(method, path, *args, **kwargs):
         calls.append(method)
+        if method == "GET":
+            raise urllib.error.HTTPError(path, 404, "missing", {}, io.BytesIO(b'{"error":{"type":"index_not_found_exception"}}'))
         if "_doc/" in path or (cleanup == "ng" and len(calls) == 4):
             raise ConnectionRefusedError(KEY)
         return {}
 
     monkeypatch.setattr(base, "_req", request)
     row, = connectivity.run_checks(path="ingest", ids=["store_roundtrip_es"], settings={})
-    assert calls == ["DELETE", "PUT", "PUT", "DELETE"]
-    assert [s["status"] for s in row["stages"]] == ["ok", "ok", "ng", "skipped", cleanup]
+    assert calls == ["DELETE", "PUT", "PUT", "DELETE"] + (["GET"] if cleanup == "ok" else [])
+    assert [s["status"] for s in row["stages"]] == ["ok", "ok", "ng", "skipped", "skipped", "skipped", cleanup,
+                                                     "ok" if cleanup == "ok" else "skipped"]
     assert KEY not in str(row)
 
 

@@ -5,4 +5,4 @@
 設計: docs/design/interfaces.md「読み取り部品（境界としての切り出し済み・手順②）」、docs/design/codex.md「MCP の道具」
 """
 
-__all__ = ["base", "dispatch", "doc_paths", "hit_state", "reader_finish"]
+__all__ = ["base", "dispatch", "doc_paths", "hit_state", "missing_doc", "reader_finish"]

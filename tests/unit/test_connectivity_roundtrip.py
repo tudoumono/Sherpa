@@ -3,6 +3,7 @@
 """
 from __future__ import annotations
 
+import io
 import json
 import urllib.error
 
@@ -42,6 +43,11 @@ class _FakeEs:
         if any(m == req.get_method() and path.split("?")[0].endswith(tail) for m, tail in self.fail):
             raise urllib.error.HTTPError(req.full_url, 500, "boom", {}, None)
         body = json.loads(req.data) if req.data else None
+        if req.get_method() == "GET":
+            if name in self.indices:
+                return _Resp({name: {}})
+            payload = io.BytesIO(b'{"error":{"type":"index_not_found_exception"}}')
+            raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, payload)
         if req.get_method() == "DELETE":
             if name not in self.indices:
                 raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, None)
@@ -56,9 +62,9 @@ class _FakeEs:
             return _Resp({})
         docs = self.indices[name]["docs"]
         if "knn" in body:
-            return _Resp({"hits": {"hits": [{"_id": i} for i in docs if "embedding" in docs[i]]}})
+            return _Resp({"timed_out": False, "_shards": {"failed": 0}, "hits": {"hits": [{"_id": i} for i in docs if "embedding" in docs[i]]}})
         word = body["query"]["match"]["text"]
-        return _Resp({"hits": {"hits": [{"_id": i} for i, d in docs.items() if word in d.get("text", "")]}})
+        return _Resp({"timed_out": False, "_shards": {"failed": 0}, "hits": {"hits": [{"_id": i, "_source": d} for i, d in docs.items() if word in d.get("text", "")]}})
 
     def check_indices(self):
         return sorted(n for n in self.indices if n.startswith(rt.ES_PREFIX))
@@ -106,7 +112,7 @@ def test_roundtrip_fails_when_the_written_sentence_cannot_be_found(es, monkeypat
 
     def blind(req, timeout=None):
         if req.get_method() == "POST" and req.full_url.endswith("/_search"):
-            return _Resp({"hits": {"hits": []}})
+            return _Resp({"timed_out": False, "_shards": {"failed": 0}, "hits": {"hits": []}})
         return orig(req, timeout)
     monkeypatch.setattr("urllib.request.urlopen", blind)
     with pytest.raises(connectivity._Ng, match="引けなかった"):
@@ -166,6 +172,8 @@ class _FakeNeo4j:
     def __init__(self):
         self.nodes = [("Entity", {"world_id": "sample", "name": "資料のノード"})]
         self.queries, self.fail_on = [], None
+        self.links = []
+        self.keep_nodes = False
 
     def check_nodes(self):
         return [n for n in self.nodes if n[0] == rt.GRAPH_LABEL]
@@ -185,13 +193,30 @@ class _FakeNeo4j:
                 if outer.fail_on and outer.fail_on in query:
                     raise OSError("boom")
                 result = type("R", (), {"consume": lambda self: None, "single": lambda self: None})()
+                nodes = [n for n in outer.check_nodes() if n[1]["path"] == params["p"]]
                 if "DETACH DELETE" in query:
-                    outer.nodes = [n for n in outer.nodes if not (n[0] == rt.GRAPH_LABEL and n[1]["path"] == params["p"])]
+                    if outer.keep_nodes:
+                        return result
+                    outer.nodes = [n for n in outer.nodes if n not in nodes]
+                    outer.links = [(a, b) for a, b in outer.links if a not in nodes and b not in nodes]
                 elif query.startswith("CREATE"):
-                    outer.nodes.append((rt.GRAPH_LABEL, {"path": params["p"], "token": params["t"]}))
+                    for key in ("a", "t"):
+                        outer.nodes.append((rt.GRAPH_LABEL, {"path": params["p"], "token": params[key]}))
+                elif "count(n)" in query:
+                    result.single = lambda: {"remaining": len(nodes)}
                 else:
-                    row = next((n[1] for n in outer.nodes if n[0] == rt.GRAPH_LABEL and n[1]["token"] == params["t"]), None)
-                    result.single = lambda: {"t": row["token"]} if row else None
+                    row = next((n for n in nodes if n[1]["token"] == params["t"]), None)
+                    start = next((n for n in nodes if n[1]["token"] == params.get("a")), None)
+                    if "CREATE (a)-[r:CHECK_LINK]->(n)" in query:
+                        if start and row:
+                            outer.links.append((start, row))
+                            result.single = lambda: {"created": 1}
+                    elif "SET n.token" in query:
+                        if row:
+                            row[1]["token"] = params["new"]
+                            result.single = lambda: {"t": row[1]["token"]}
+                    elif "->" not in query or (start, row) in outer.links:
+                        result.single = lambda: {"t": row[1]["token"]} if row else None
                 return result
 
         class _Driver:
@@ -221,7 +246,7 @@ def test_graph_roundtrip_writes_reads_and_removes_without_touching_entities(neo)
     assert all("Entity" not in q and "SherpaMeta" not in q and "world_id" not in q for q in neo.queries)
 
 
-@pytest.mark.parametrize("fail_on", ["CREATE", "RETURN n.token"])
+@pytest.mark.parametrize("fail_on", ["CREATE", "RETURN n.token", "CREATE (a)-", "]->(n:", "SET n.token", "count(n)"])
 def test_graph_roundtrip_failure_midway_still_removes_the_check_node(neo, fail_on):
     neo.fail_on = fail_on
     with pytest.raises(connectivity._Ng):
@@ -242,3 +267,53 @@ def test_check_index_name_is_not_picked_up_as_a_kb_index():
     """`list_kb_indices` は `sherpa-kb-*` だけを列挙する（孤児の判定もこれに従う）。"""
     from fnmatch import fnmatch
     assert not fnmatch(rt.index_name("ingest", "vector"), "sherpa-kb-*")
+
+
+@pytest.mark.parametrize("failure", ["stale", "remaining", "proxy"])
+def test_es_checks_updated_content_and_index_disappearance(es, monkeypatch, failure):
+    def request(req, timeout=None):
+        if failure == "stale" and req.get_method() == "POST" and "更新" in json.loads(req.data)["query"]["match"]["text"]:
+            return _Resp({"timed_out": False, "_shards": {"failed": 0}, "hits": {"hits": [{"_id": "check", "_source": {"text": "旧文"}}]}})
+        if req.get_method() == "GET":
+            if failure == "remaining":
+                return _Resp({"index": {}})
+            if failure == "proxy":
+                raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, io.BytesIO(b"not found"))
+        return es.urlopen(req, timeout)
+
+    monkeypatch.setattr("urllib.request.urlopen", request)
+    row, = connectivity.run_checks(path="ingest", ids=["store_roundtrip_es"], settings={})
+    assert row["status"] == "ng"
+    assert [s["status"] for s in row["stages"][-3:]] == (
+        ["ng", "ok", "ok"] if failure == "stale" else ["ok", "ok", "ng"])
+    assert es.check_indices() == []
+
+
+def test_graph_traversal_rereads_update_and_checks_cleanup_for_only_its_path(neo):
+    other = (rt.GRAPH_LABEL, {"path": "api", "token": "keep"})
+    neo.nodes.append(other)
+    row, = connectivity.run_checks(path="ingest", ids=["store_roundtrip_graph"], settings={})
+    assert [s["status"] for s in row["stages"]] == ["ok"] * 9
+    assert len([q for q in neo.queries if "->" in q and "RETURN n.token" in q]) == 2
+    assert neo.check_nodes() == [other] and not neo.links
+
+
+def test_graph_rejects_successful_delete_when_nodes_remain(neo):
+    neo.keep_nodes = True
+    row, = connectivity.run_checks(path="ingest", ids=["store_roundtrip_graph"], settings={})
+    assert row["status"] == "ng"
+    assert [s["status"] for s in row["stages"][-2:]] == ["ok", "ng"]
+
+
+@pytest.mark.parametrize("timeout,failed", [(True, 0), (False, 1)])
+def test_matching_document_in_partial_search_is_not_success(es, monkeypatch, timeout, failed):
+    def partial(req, **kw):
+        if req.get_method() == "POST":
+            return _Resp({"timed_out": timeout, "_shards": {"failed": failed},
+                          "hits": {"hits": [{"_id": "check", "_source": {"text": rt._TEXT}}]}})
+        return es.urlopen(req, **kw)
+
+    monkeypatch.setattr("urllib.request.urlopen", partial)
+    with pytest.raises(connectivity._Ng, match="引けなかった"):
+        rt.check_es(_Ctx(), False)
+    assert es.check_indices() == []

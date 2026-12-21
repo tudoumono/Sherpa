@@ -170,3 +170,17 @@ def test_setup_failure_does_not_claim_isolation(monkeypatch, tools):
     with pytest.raises(renderer.MermaidError) as exc:
         renderer.render("flow", _NODES, _EDGES, env=tools)
     assert exc.value.stage == "setup"
+
+
+@pytest.mark.parametrize("error,expected", [
+    (b"sh: exec: /private/sample/mmdc: Permission denied", "Mermaid CLI の起動"),
+    (b"env: node: Permission denied /private/sample", "Node.js の起動"),
+    (b"EPERM: operation not permitted, mkdtemp '/private/sample'", "フォルダの作成"),
+    (b"EACCES: permission denied, open '/private/sample/graph.png'", "描画結果"),
+    (b"EACCES: permission denied, open '/private/sample/browser.json'", "設定ファイル"),
+    (b"EACCES: permission denied, open '/private/sample/node_modules/file'", "依存ファイル"),
+    (b"EACCES: /private/sample\n    at spawn (node:internal)", "特定できません"),
+])
+def test_permission_failure_reports_only_known_operation(error, expected):
+    reason = renderer._mermaid_failure(error)
+    assert expected in reason and "/private/sample" not in reason

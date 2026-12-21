@@ -33,7 +33,9 @@ def es(monkeypatch, reply):
 @pytest.mark.parametrize("count,failed,status", [(1, 0, "ok"), (0, 0, "ng"), (0, 1, "incomplete")])
 def test_index_data(monkeypatch, count, failed, status):
     stages = es(monkeypatch, {"hits": {"total": {"value": count}}, "timed_out": False, "_shards": {"failed": failed}})
-    assert [s["status"] for s in stages] == ["ok", "ok", status]
+    assert [s["status"] for s in stages[:3]] == ["ok", "ok", status]
+    if status == "ok":
+        assert stages[-1]["status"] == "incomplete"
     assert ("空です" in stages[-1]["detail"]) == (not count and not failed)
 
 
@@ -61,11 +63,11 @@ def test_graph_generation_and_seed(monkeypatch, meta, status, other):
     driver = MagicMock()
     monkeypatch.setattr(neo4j.GraphDatabase, "driver", driver)
     run = driver.return_value.__enter__.return_value.session.return_value.__enter__.return_value.run
-    run.return_value.single.side_effect = [meta, other if meta is None else {"name": "private-name"}]
+    run.return_value.single.side_effect = [meta, other if meta is None else {"name": "private-name", "cid": "test-id"}]
     result = sd.inspect_storage("neo4j", "sample")
-    assert result["stages"][2]["status"] == status
+    assert result["stages"][2 if meta is None else 3]["status"] == status
     assert "private-name" not in str(result["stages"])
-    assert result["seed"] == ("private-name" if status == "ok" else None)
+    assert result["seed"] == (("private-name", "test-id") if status == "ok" else None)
     if meta is None:
         assert ("別世代" in result["stages"][2]["detail"]) == bool(other)
     assert "active_generation" in str(run.call_args_list[0].args[0])

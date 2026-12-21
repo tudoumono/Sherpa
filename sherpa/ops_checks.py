@@ -44,6 +44,16 @@ def _conditions(settings):
     return conditions
 
 
+_SEARCH_LABELS = {
+    "elasticsearch": "Elasticsearch への接続と稼働状態",
+    "neo4j": "Neo4j への接続と認証",
+    "store_roundtrip_es": "確認用の文を登録・検索・更新・削除し、消失を確認",
+    "store_roundtrip_graph": "確認用のノードを作り、関係を探索・更新・削除して消失を確認",
+    "tools_es": "公開中の索引と MCP で同じ資料の本文を確認",
+    "tools_graph": "公開中のグラフの保存形式と MCP での起点・影響先を確認",
+}
+
+
 def catalog() -> list[dict]:
     entries = []
     for path in ("api", "mcp", "ingest", "codex", "worker"):
@@ -58,7 +68,7 @@ def catalog() -> list[dict]:
             group = "縮退" if cid.startswith("degrade_") else "総合" if cid == "codex_tools" else "機能別"
             if cid == "codex_tools":
                 row["label"] = "Codex から本番の MCP 窓口で資料一覧を取得"
-            entries.append({"group": group, "id": f"{path}.{cid}", "label": row["label"], "path": path,
+            entries.append({"group": group, "id": f"{path}.{cid}", "label": _SEARCH_LABELS.get(cid, row["label"]), "path": path,
                             "may_charge": cid in {"embed", "tools_embed", "store_roundtrip_vector"} or path == "codex",
                             "temporary_write": cid.startswith("store_roundtrip_")})
     for name, (label, use, _) in tool_env.LABELS.items():

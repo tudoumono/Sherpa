@@ -25,7 +25,7 @@ def _merge(row, storage):
     if failed or (uncertain and row["status"] != "ng"):
         issue = failed or uncertain
         row.update(status=issue["status"], reason=issue["detail"],
-                   failed_stage=row.get("failed_stage") or issue["label"])
+                   failed_stage=issue["label"])
 
 
 def run(ids, paid, uid):
@@ -44,7 +44,10 @@ def run(ids, paid, uid):
                 data["elapsed_ms"] = int((time.monotonic() - started) * 1000)
                 storage[cid] = data
             seed = storage.get("tools_graph", {}).get("seed")
-            rows = connectivity_tools.run_server_checks(paid, uid=uid, ids=ids, world=world, graph_seed=seed)
+            rows = connectivity_tools.run_server_checks(
+                paid, uid=uid, ids=ids, world=world, graph_seed=seed[0] if seed else None,
+                graph_id=seed[1] if seed else None, es_sample=storage.get("tools_es", {}).get("seed"),
+                verify_public=True)
     except Exception:
         reason = "公開中の検索データを確認できませんでした。登録フォルダの公開状態とデータベースの接続を確認してください。"
         rows = connectivity_tools.rows_incomplete(reason, ids)

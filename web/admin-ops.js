@@ -244,12 +244,14 @@
   }
 
   const groups = [
+    ['Elasticsearch ・ 全文検索', ['api.elasticsearch','ingest.elasticsearch','ingest.store_roundtrip_es','mcp.tools_es']],
+    ['Neo4j ・ つながりの検索', ['api.neo4j','ingest.neo4j','ingest.store_roundtrip_graph','mcp.tools_graph']],
+    ['PostgreSQL ・ 会話とユーザーの保存', ['api.postgres','ingest.postgres']],
+    ['意味検索と埋め込み', ['api.embed','ingest.embed','ingest.store_roundtrip_vector','mcp.tools_embed']],
     ['MCP ・ 資料の一覧と読み取り', ['mcp.tools_list','mcp.tools_docs','mcp.tools_read','mcp.tools_office']],
-    ['MCP ・ 全文検索、関係グラフ、意味検索', ['mcp.tools_es','mcp.tools_graph','mcp.tools_embed']],
-    ['回答モデルと Codex', ['codex','api.embed','api.sandbox']],
-    ['データベースと検索サービス', ['api']],
-    ['取り込みとファイル変換', ['ingest']],
-    ['ワーカーの稼働状態', ['worker']],
+    ['回答モデルと画像入力', ['codex','worker.answer']],
+    ['取り込み・ファイル変換・文字認識', ['ingest.convert','worker.ingest','worker.ocr']],
+    ['Codex の作業環境', ['api.sandbox']],
     ['図とグラフの作成', ['tools.dot','tools.mmdc','tools.matplotlib']],
     ['データ処理とコード検索', ['tools']],
   ];
@@ -260,6 +262,7 @@
       const items = [...remaining].filter(c => keys.includes(c.id) || keys.includes(c.path));
       if (!items.length) continue;
       items.forEach(c => remaining.delete(c));
+      items.sort((a,b) => keys.indexOf(a.id) - keys.indexOf(b.id));
       sections.push([label, items]);
     }
     if (remaining.size) sections.push(['その他', [...remaining]]);
@@ -269,6 +272,7 @@
   function checks(view, data, refresh) {
     const message = h('p'), selected = new Set(), rows = h('div'), history = h('div');
     message.setAttribute('role', 'status');
+    const selection = h('div');
     const paid = h('input');
     paid.type = 'checkbox';
     const run = button('選択した項目を確認', async () => {
@@ -318,25 +322,36 @@
       const headers = ['選択','実行元','確認項目','送信・書き込み','前回の記録'];
       if (tab === '機能別') {
         const open = new Map([...rows.querySelectorAll('.ops-group')].map(d => [d.dataset.group, d.open]));
+        function mark(items, only, clear) {
+          if (only) selected.clear();
+          for (const c of items) if (c.enabled !== false) clear ? selected.delete(c.id) : selected.add(c.id);
+          render();
+        }
+        const all = button('機能別をすべて選択', () => mark(list, true, false));
+        const clear = button('選択をすべて解除', () => mark([], true, false));
+        all.disabled = clear.disabled = run.disabled;
+        selection.replaceChildren(all, clear);
         rows.replaceChildren(...checkGroups(list).map(([label, items], index) => {
           const available = items.filter(c => c.enabled !== false);
           const count = h('span');
-          const choose = button('', () => {
-            const all = available.every(c => selected.has(c.id));
-            for (const c of available) all ? selected.delete(c.id) : selected.add(c.id);
-            section.open = true;
-            render();
+          const choose = button('', event => {
+            event.preventDefault();
+            mark(available, false, available.every(c => selected.has(c.id)));
           });
-          choose.disabled = run.disabled || !available.length;
-          const samePath = items.every(c => c.path === items[0].path);
-          const columns = samePath ? headers.filter((_, n) => n !== 1) : headers;
-          const grid = table(columns, items.map(c => {
-            const row = itemRow(c);
-            if (samePath) row.splice(1, 1);
-            return row;
+          const only = button('このグループだけ', event => {
+            event.preventDefault();
+            mark(available, true, false);
+          });
+          choose.disabled = only.disabled = run.disabled || !available.length;
+          const grid = table(['選択','確認項目','前回の記録'], items.map(c => {
+            const [box, origin, , risk, past] = itemRow(c);
+            const info = h('label', c.label, h('small', origin + (risk === '—' ? '' : ' ・ ' + risk)));
+            box.id = 'check-' + c.id;
+            info.htmlFor = box.id;
+            return [box, info, past];
           }));
-          const section = h('details', h('summary', h('strong', label), count), choose, grid);
-          section.className = samePath ? 'ops-group ops-single-path' : 'ops-group';
+          const section = h('details', h('summary', h('strong', label), count, choose, only), grid);
+          section.className = 'ops-group';
           section.dataset.group = label;
           const problems = section.querySelectorAll('tbody > tr > td:last-child > div > [data-outcome="ng"],tbody > tr > td:last-child > div > [data-outcome="incomplete"]').length;
           section.open = open.get(label) ?? (index === 0 || problems > 0);
@@ -344,13 +359,16 @@
             const marked = available.filter(c => selected.has(c.id)).length;
             count.textContent = items.length + '件' + (problems ? '　要確認 ' + problems + '件' : '') + (marked ? '　選択中 ' + marked + '件' : '');
             count.classList.toggle('ops-problem', problems > 0);
-            choose.textContent = marked && marked === available.length ? 'このグループの選択を解除' : 'このグループを選択';
+            choose.textContent = marked && marked === available.length ? '選択解除' : '全選択';
           }
           section.onchange = update;
           update();
           return section;
         }));
-      } else rows.replaceChildren(table(headers, list.map(itemRow)));
+      } else {
+        selection.replaceChildren();
+        rows.replaceChildren(table(headers, list.map(itemRow)));
+      }
       renderHistory();
     }
     let tab = '総合';
@@ -378,11 +396,13 @@
     const shortcuts=h('div',button('AI 送信なしの項目を実行',()=>batch(false)),button('すべて実行',()=>batch(true)));
     shortcuts.className='adm-row';
     const progress = h('div');
+    const actions = h('div', selection, h('label', paid, ' 有料の経路を含める'), run, message);
+    actions.className = 'ops-check-actions';
     view.replaceChildren(progress, shortcuts,h('nav', ...tabs), description, h('p', '前回の記録は実行時点の結果です。設定変更後は再確認してください。'),
-      rows, h('label', paid, ' 有料の経路を含める　'), run, message, h('h3', '実行履歴（直近30回・選択項目で絞り込み）'), history);
+      actions, rows, h('h3', '実行履歴（直近30回・選択項目で絞り込み）'), history);
     if (tabs.length) tabs[0].click();
     else {
-      shortcuts.hidden = paid.parentElement.hidden = run.hidden = true;
+      shortcuts.hidden = actions.hidden = true;
       description.textContent = '実行できる確認項目がありません。';
       renderHistory();
     }

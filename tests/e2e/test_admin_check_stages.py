@@ -56,9 +56,38 @@ def test_check_groups_keep_individual_selection_and_omit_disabled(page, web_base
     expect(groups).to_have_count(2)
     groups.first.get_by_role("checkbox").check()
     groups.last.locator("summary").click()
-    groups.last.get_by_role("button", name="このグループを選択").click()
+    groups.last.get_by_role("button", name="全選択").click()
     expect(groups.last.locator("summary")).to_contain_text("選択中 1件")
     expect(page.get_by_role("button", name="選択した 2 件を確認")).to_be_visible()
     expect(groups.last.get_by_role("checkbox", name="tools.dot")).not_to_be_checked()
-    groups.last.get_by_role("button", name="このグループの選択を解除").click()
+    groups.last.get_by_role("button", name="選択解除").click()
     expect(groups.first.get_by_role("checkbox")).to_be_checked()
+
+
+def test_service_group_selection_is_exact(page, web_base_url):
+    from playwright.sync_api import expect
+    from sherpa import ops_checks
+
+    _install_console(page)
+    items = [i for i in ops_checks.catalog() if i["group"] == "機能別"]
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": None}))
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": items, "history": []}))
+    page.goto(f"{web_base_url}/admin.html#checks")
+    page.set_viewport_size({"width": 1180, "height": 620})
+    groups = page.locator(".ops-group")
+    expect(groups).to_have_count(10)
+    expect(page.locator(".ops-group input")).to_have_count(len(items))
+    page.get_by_role("button", name="機能別をすべて選択").click()
+    expect(page.locator(".ops-group input:checked")).to_have_count(len(items))
+    neo = groups.filter(has_text="Neo4j")
+    neo.get_by_role("button", name="このグループだけ").click()
+    expect(page.locator(".ops-group input:checked")).to_have_count(4)
+    expect(neo.locator("input:checked")).to_have_count(4)
+    groups.last.locator("summary strong").click()
+    groups.last.get_by_role("checkbox").last.scroll_into_view_if_needed()
+    expect(page.get_by_role("button", name="選択した 4 件を確認")).to_be_in_viewport()
+    expect(page.get_by_role("checkbox", name="有料の経路を含める")).to_be_in_viewport()
+    groups.first.get_by_role("button", name="全選択").click()
+    expect(page.locator(".ops-group input:checked")).to_have_count(8)
+    page.get_by_role("button", name="選択をすべて解除").click()
+    expect(page.locator(".ops-group input:checked")).to_have_count(0)

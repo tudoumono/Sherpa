@@ -141,10 +141,10 @@ class _Call:
 
 
 def _kind_of(body) -> str:
-    from .parts.read.kb_tools.missing_doc import INVALID_DOC_MESSAGE
+    from .parts.read.kb_tools import missing_doc
     err = body.get("error") if isinstance(body, dict) else None
     code = body.get("error_code") if isinstance(body, dict) else None
-    if err == INVALID_DOC_MESSAGE:
+    if err == missing_doc.INVALID_DOC_MESSAGE:
         return "invalid_doc"
     if code == "derived_unavailable":
         return code
@@ -166,6 +166,9 @@ class _Session:
         self.list_stage: dict | None = None
         self.more_docs = False
         self.graph_seed: str | None = None
+        self.graph_id: str | None = None
+        self.es_sample: tuple[str, str] | None = None
+        self.verify_public = False
         self.stages: list[dict] = []
 
     def call(self, name: str, args: dict) -> _Call:
@@ -300,7 +303,7 @@ def _search_call(s: _Session, tool: str, args: dict) -> _Call:
         step.update(status="ok", detail="道具は応答しました。指定の起点は該当なしです。")
     elif not got.ok or body.get("error_code") or body.get("degrade_reason") in (
             "es_unavailable", "es_query_failed", "es_query_rejected"):
-        step.update(status="ng", detail="検索に失敗しました。接続状態と公開中のデータを確認してください。")
+        step.update(status="ng", detail=trace.search_failure(body))
         return _Call(False, "search_failed", None)
     elif body.get("too_broad") or body.get("deadline_exceeded") or (
             tool.startswith("graph_") and body.get("coverage") and graph_coverage._has_overload(body["coverage"])):
@@ -327,10 +330,30 @@ def _search_result(s: _Session, note: str) -> dict:
 def _row_es(s: _Session, paid: bool) -> dict:
     if "es_search" not in s.tools:
         reason = "MCP の一覧に es_search がありません。索引の有無と道具の公開設定を確認してください。"
+        if s.verify_public:
+            _stage(s, "全文検索の道具", "incomplete", reason)
+            raise _Incomplete(reason)
         _stage(s, "全文検索の道具", "skipped", reason)
         raise _Skip(reason)
     _stage(s, "全文検索の道具", "ok", "MCP の一覧に es_search があります。")
-    _search_call(s, "es_search", {"query": "確認", "mode": "keyword"})
+    if s.verify_public and not s.es_sample:
+        _stage(s, "MCP で同じ資料を取得", "skipped", "照合する資料を選べないため未実施です。")
+        raise _Skip("公開中の索引と資料を確認してください。")
+    args = {"query": "確認", "mode": "keyword"}
+    if s.es_sample:
+        did, args["query"] = s.es_sample
+        if "/" in did:
+            args["path_prefix"] = did.rsplit("/", 1)[0]
+    got = _search_call(s, "es_search", args)
+    if s.verify_public:
+        label = "MCP で同じ資料を取得"
+        if not s.es_sample or s.stages[-1]["status"] != "ok":
+            _stage(s, label, "skipped", "照合する資料または検索結果がないため未実施です。")
+        elif any(isinstance(h, dict) and h.get("doc_id") == did and isinstance(h.get("text"), str)
+                 and h["text"].strip() for h in got.body["hits"]):
+            _stage(s, label, "ok", "公開中の索引から選んだ資料の本文を取得しました。")
+        else:
+            _stage(s, label, "incomplete", "検索結果に対象資料の本文がありません。検索順位、原本と索引の対応、除外設定を確認してください。")
     return _search_result(s, "es_search")
 
 
@@ -417,6 +440,11 @@ def _row_graph(s: _Session, paid: bool) -> dict:
             _stage(s, _SEARCH_FIELDS[tool][0] + "の道具", "ok", f"MCP の一覧に {tool} があります。")
         else:
             _stage(s, _SEARCH_FIELDS[tool][0] + "の道具", "skipped", f"MCP の一覧に {tool} がありません。")
+    if s.verify_public and not s.graph_seed:
+        _stage(s, "MCP で起点を照合", "skipped", "公開中の起点を確認できないため、実データの検索は未実施です。")
+        raise _Skip("公開中のグラフの状態を確認してください。")
+    if not wanted and s.verify_public:
+        raise _Incomplete("MCP にグラフ検索の道具がありません。")
     if not wanted:
         raise _Skip("つながりの検索の道具が一覧に無いため流していない")
     start = _stage(s, "起点の選択", "incomplete", "名前の台帳を照会できませんでした。")
@@ -438,20 +466,43 @@ def _row_graph(s: _Session, paid: bool) -> dict:
     if "graph_neighbors" in s.tools:
         _search_call(s, "graph_neighbors", {"name": name})
     if "graph_resolve" in s.tools:
-        got = _search_call(s, "graph_resolve", {"name": name, "limit": 1})
+        got = _search_call(s, "graph_resolve", {"name": name, "limit": 10 if s.verify_public else 1})
         cands = got.body.get("candidates") if got.ok and isinstance(got.body, dict) else None
+        if s.verify_public and isinstance(cands, list):
+            cands = [c for c in cands if isinstance(c, dict) and c.get("canonical_id") == s.graph_id]
         if isinstance(cands, list) and cands and isinstance(cands[0], dict):
             canonical = cands[0].get("canonical_id")
+    if s.verify_public:
+        valid = (isinstance(canonical, str) and canonical.strip() and cands[0].get("name") == name
+                 and s.stages[-1]["status"] == "ok")
+        _stage(s, "MCP で起点を照合", "ok" if valid else "incomplete",
+               "公開中のグラフと同じ識別子の起点を取得しました。" if valid else
+               "公開中の起点を取得できません。起点検索の有効状態、公開先と除外設定を確認してください。")
+        if not valid:
+            canonical = None
     note = "・".join(wanted)
     if "graph_impact" in s.tools:
         if isinstance(canonical, str) and canonical:
             args = {"canonical_id": canonical, "limit": 5, "depth": 1, "flow_depth": 0, "evidence_limit": 0}
-            _search_call(s, "graph_impact", args)
+            impact = _search_call(s, "graph_impact", args)
+            if s.verify_public and s.stages[-1]["status"] == "ok":
+                start_node = impact.body.get("start") if isinstance(impact.body, dict) else None
+                if not isinstance(start_node, dict) or start_node.get("canonical_id") != canonical:
+                    _stage(s, "MCP で探索した起点", "incomplete", "影響範囲の応答で同じ起点を確認できません。")
+                elif not impact.body.get("impact"):
+                    _stage(s, "MCP で取得した関係", "incomplete", "起点を取得できましたが、1段先の影響先は0件です。この起点では関係を確認できません。")
+                elif not any(isinstance(item, dict) and isinstance(item.get("canonical_id"), str)
+                             and item["canonical_id"].strip() and item["canonical_id"] != canonical
+                             and type(item.get("distance")) is int and item["distance"] == 1
+                             for item in impact.body["impact"]):
+                    _stage(s, "MCP で取得した関係", "incomplete", "1段先の影響先を識別できません。")
         else:
             _stage(s, "影響範囲の検索", "skipped", "起点の識別子を取得できないため未実施です。")
-            if len(wanted) == 1:
+            if len(wanted) == 1 and not s.verify_public:
                 raise _Skip("起点の候補検索が利用できないため、影響範囲の検索は未実施です。")
             note = "・".join(wanted[:-1]) + "（graph_impact は起点の候補が無く流していない）"
+    elif s.verify_public:
+        _stage(s, "影響範囲の検索", "incomplete", "MCP の一覧に graph_impact がありません。")
     return _search_result(s, note)
 
 
@@ -546,7 +597,9 @@ def _run_row(cid: str, label: str, s: _Session, paid: bool) -> dict:
 
 def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TOTAL_TIMEOUT_S,
                       uid: str = "connectivity", ids: list[str] | None = None,
-                      graph_seed: str | None = None, world: str | None = None) -> list[dict]:
+                      graph_seed: str | None = None, world: str | None = None,
+                      es_sample: tuple[str, str] | None = None, verify_public: bool = False,
+                      graph_id: str | None = None) -> list[dict]:
     """道具のサーバーにつないで行ごとに確認する。つなげない・途中で使えなくなった・上限時間を過ぎたときは、残りの行を「確かめきれなかった」にする。
     `include_paid` が偽なら、有料の送信（OpenAI の埋め込み）をする行は流さない。
     ① 窓口へ鍵をつけてつなぐ・`initialize` ② 行を上から順に流す ③ 鍵を閉じる。
@@ -554,7 +607,7 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
     wanted = {cid for cid, _ in ROWS} if ids is None else set(ids)
     steps = wanted | {"tools_list"}
     need_docs = wanted.intersection({"tools_graph", "tools_office", "tools_read"})
-    if graph_seed:
+    if graph_seed or verify_public:
         need_docs.discard("tools_graph")
     active = None
     shared = None
@@ -578,6 +631,9 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
         server.notify("notifications/initialized")
         s = _Session(server, deadline)
         s.graph_seed = graph_seed
+        s.graph_id = graph_id
+        s.es_sample = es_sample
+        s.verify_public = verify_public
         s.embed = embed
         if ids is not None:
             s.host = endpoint_of

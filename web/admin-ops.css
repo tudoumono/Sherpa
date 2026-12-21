@@ -56,18 +56,38 @@
   .ops-stages li div {grid-column:1/-1}
 }
 #console .admin-ops details.ops-group {border:1px solid var(--border);border-radius:10px;padding:0;margin:10px 0;overflow:auto}
-#console .ops-group > summary {display:list-item;cursor:pointer;color:var(--ink);background:var(--surface-2);padding:14px 16px;text-align:left;font-size:15px}
-.ops-group > summary span {float:right;font-size:13px;color:var(--ink-2)}
+#console .ops-group > summary {display:flex;flex-wrap:wrap;align-items:center;gap:8px;cursor:pointer;color:var(--ink);background:var(--surface-2);padding:12px 16px;text-align:left;font-size:16px}
+.ops-group > summary::before {content:"▸"}
+.ops-group[open] > summary::before {content:"▾"}
+.ops-group > summary strong {flex:1 1 16em}
+.ops-group > summary span {font-size:13px;color:var(--ink-2);margin-right:8px}
 .ops-group > summary .ops-problem {color:var(--danger);font-weight:600}
-.ops-group > button {margin:12px 12px 0}
-.admin-ops .ops-group table {margin-bottom:0}
-.admin-ops .ops-group td:nth-child(2) {width:15%}
-.admin-ops .ops-group td:nth-child(3) {width:29%}
-.admin-ops .ops-group td:nth-child(4) {width:15%}
+#console .ops-group > summary button {font-size:13px;padding:6px 10px}
+.admin-ops .ops-group table {margin:0;table-layout:fixed}
+.admin-ops .ops-group th:first-child {width:4.5em}
+.admin-ops .ops-group th:nth-child(2) {width:43%}
+#console .ops-group td label {display:block;cursor:pointer;font-size:15px;font-weight:600;white-space:normal}
+.ops-group label small {font-weight:400;margin-top:4px}
 @media (max-width:700px) {
-  .ops-group > summary span {float:none;display:block;padding-top:4px}
+  .admin-ops .ops-group :is(td,th) {padding:8px 5px}
+  .admin-ops .ops-group th:first-child {width:3em}
 }
-.admin-ops .ops-single-path td:nth-child(2) {width:32%}
-.admin-ops .ops-single-path td:nth-child(3) {width:15%}
-.admin-ops .ops-single-path td:nth-child(4) {width:auto}
-.admin-ops .ops-group td:first-child {width:4em}
+
+.admin-ops:has(.ops-check-actions) {overflow:visible}
+.admin-ops:has(> .ops-check-actions) > div:not(.ops-check-actions) {overflow-x:auto}
+.admin-ops .ops-check-actions:not([hidden]) {
+  position:sticky;top:-19px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  padding:10px 0;background:var(--surface-2);border-bottom:1px solid var(--border)
+}
+.ops-check-actions > div {display:flex;gap:8px;flex-wrap:wrap;margin-right:auto}
+.ops-check-actions > div:empty,.ops-check-actions > p:empty {display:none}
+.ops-check-actions > p {flex-basis:100%;margin:0}
+.ops-check-actions label {white-space:nowrap}
+#console .ops-check-actions > button {background:#1e5fa5;color:white}
+#console > main:has(.ops-check-actions) {scroll-padding-top:72px}
+@media (max-width:1000px) {
+  #console > main:has(.ops-check-actions) {scroll-padding-top:128px}
+}
+@media (max-width:780px) {
+  .admin-ops .ops-check-actions:not([hidden]) {top:-12px}
+}

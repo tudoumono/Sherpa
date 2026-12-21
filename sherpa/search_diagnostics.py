@@ -1,6 +1,7 @@
 """検索先を読み取りだけで診断する。起点名は内部の検索用にだけ返す。"""
 from __future__ import annotations
 
+import re
 from contextlib import nullcontext
 from urllib.error import HTTPError
 
@@ -39,7 +40,8 @@ def _failed(stages, kind, exc):
         details = "読み取り権限を確認してください。" if auth else "対象の登録フォルダ、公開先と読み取り権限を確認してください。"
         stages.append(_stage("グラフ" if kind == "neo4j" else "全文索引", "incomplete", "データの有無は未確認です。" + details))
     else:
-        stages.append(_stage("起点", "incomplete", "検索に使える起点を確認できません。"))
+        stages.append(_stage("起点" if kind == "neo4j" else "照合する資料", "incomplete",
+                             "検索に使える対象を確認できません。公開状態と読み取り権限を確認してください。"))
 
 
 def _public(world):
@@ -49,6 +51,42 @@ def _public(world):
         return nullcontext()
     record = state.read(world)
     return binding.bind(world, record["live"]) if record else nullcontext()
+
+
+def _es_sample(world, path, stages):
+    from . import documents, es_priority, path_rules, scope_sel
+    from .es import search
+    from .ingest import text_kind
+    from .parts.read.kb_tools import base as kb_base
+    from .publication import sources
+
+    rules = path_rules.rules_for(world)
+    filters = es_priority.scope_filters(rules, scope_sel.ALL)
+    with sources.checking(world):
+        excluded = sources.excluded(world)
+    if excluded is None:
+        stages.append(_stage("照合する資料", "incomplete", "公開時の原本と現在の資料を照合できません。公開状態を確認してください。"))
+        return
+    search._exclude_stale(filters, excluded)
+    filters.append({"exists": {"field": "text"}})
+    query = {"size": 8, "_source": ["doc_id", "text"], "timeout": "2s", "track_total_hits": False,
+             "query": {"bool": {"filter": filters}}}
+    result = base._req("POST", path, query, timeout=_TIMEOUT)
+    if result.get("timed_out") is not False or result["_shards"]["failed"]:
+        stages.append(_stage("照合する資料", "incomplete", "候補の検索が完了しませんでした。"))
+        return
+    for hit in result["hits"]["hits"]:
+        src = hit["_source"]
+        did, text = src.get("doc_id"), src.get("text")
+        if (not isinstance(did, str) or not documents.valid_rel_parts(did) or rules.excluded(did)
+                or rules.derived_of_excluded(did) or text_kind.is_sensitive_doc_id(did)
+                or not isinstance(text, str) or did not in documents.existing_rels(world, [did])):
+            continue
+        terms = re.findall(r"[^\W_]{2,32}", kb_base._redact(text)[:512])
+        if terms:
+            stages.append(_stage("照合する資料", "ok", "原本のある公開資料から検索語を選びました。"))
+            return did, " ".join(terms[:6])
+    stages.append(_stage("照合する資料", "incomplete", "最大8件の候補から検索可能な原本を確認できません。資料の配置、除外設定と再取り込みの要否を確認してください。"))
 
 
 def _es(world, stages):
@@ -73,6 +111,7 @@ def _es(world, stages):
             stages.append(_stage("全文索引", "incomplete", "検索結果が不完全なためデータの有無は未確認です。"))
         elif hits:
             stages.append(_stage("全文索引", "ok", "対象の索引に検索データがあります。"))
+            return _es_sample(world, path, stages)
         else:
             stages.append(_stage("全文索引", "ng", "対象の索引はありますが空です。取り込みと公開状況を確認してください。"))
 
@@ -91,19 +130,24 @@ def _graph_data(session, world, stages):
                   if other else "対象の保存先にノードがありません。移行先とグラフの構築・公開状況を確認してください。")
         stages.append(_stage("グラフ", "ng", detail))
         return
-    if metadata["era"] != graph.GRAPH_SCHEMA_ERA:
-        stages.append(_stage("グラフ", "ng", "データはありますが保存形式が異なります。グラフの再構築を確認してください。"))
-        return
     stages.append(_stage("グラフ", "ok", "対象の公開世代にグラフのノードがあります。"))
+    if metadata["era"] != graph.GRAPH_SCHEMA_ERA:
+        detail = "保存形式の記録がありません。" if not metadata["era"] else "保存形式が現在のアプリと異なります。"
+        stages.append(_stage("グラフの保存形式", "ng", detail + "「登録フォルダ」の「検索データの公開」で対象と再構築の要否を確認してください。"))
+        return
+    stages.append(_stage("グラフの保存形式", "ok", "現在のアプリで読める保存形式です。"))
     scope, path, params = graph.resolve_visibility(world)
     query = (match + "AND coalesce(n.status,'active')='active' AND n.name IS NOT NULL AND trim(n.name) <> '' "
              f"AND {scope} AND {graph.x_node(world, 'n')} "
-             f"WITH n, {path} AS visible_path WHERE {graph._not_sensitive_path('n', path='visible_path')} "
-             "RETURN n.name AS name LIMIT 1")
+             f"WITH gm, n, {path} AS visible_path WHERE {graph._not_sensitive_path('n', path='visible_path')} "
+             "WITH gm, n LIMIT 64 "
+             f"WITH n, EXISTS {{ MATCH (m:Entity {{world_id:$w}})-[e:{graph._IMPACT_REL}]->(n) "
+             f"WHERE {graph._generation_pred('m')} AND {graph._generation_pred('e')} }} AS linked "
+             "RETURN n.name AS name, n.canonical_id AS cid ORDER BY linked DESC LIMIT 1")
     row = session.run(Query(query, timeout=_TIMEOUT), w=w, prefixes=[], **params).single()
-    if row and isinstance(row["name"], str) and row["name"].strip():
+    if row and isinstance(row["name"], str) and row["name"].strip() and row.get("cid"):
         stages.append(_stage("起点", "ok", "グラフ内に検索に使える名前があります。"))
-        return row["name"]
+        return row["name"], row["cid"]
     stages.append(_stage("起点", "incomplete", "検索に使える名前がありません。除外設定と取り込み内容を確認してください。"))
 
 

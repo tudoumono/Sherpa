@@ -93,3 +93,19 @@ def read_error(name, args, body):
             return "bad_shape"
         return None if re.sub(r"(?m)^[0-9]+: ", "", value).strip() else "empty_text"
     return None if isinstance(value, list) else "bad_shape"
+
+
+def search_failure(body):
+    messages = {
+        "es_unavailable": "MCP から全文検索を利用できません。接続先と公開時の原本の照合状態を確認してください。",
+        "es_query_failed": "全文検索の要求が完了しませんでした。索引の公開先、応答時間と分割された索引の状態を確認してください。",
+        "es_query_rejected": "検索要求が拒否されたか、応答を解釈できません。検索権限と索引の形式を確認してください。",
+        "graph_reingest_required": "グラフの保存形式が現在のアプリに対応していません。検索データの再構築を確認してください。",
+        "graph_unavailable": "MCP からグラフを利用できません。接続先と公開中のグラフを確認してください。",
+        **_REASONS,
+    }
+    for key in ("error_code", "degrade_reason", "error"):
+        value = body.get(key)
+        if isinstance(value, str) and value in messages:
+            return messages[value]
+    return "検索に失敗しました。MCP の実行記録と公開中のデータを確認してください。"

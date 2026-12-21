@@ -28,6 +28,31 @@ class MermaidError(RuntimeError):
         super().__init__(message)
 
 
+def _permission_failure(text: bytes) -> str | None:
+    reason = None
+    for line in text.splitlines():
+        if not any(code in line for code in (b"permission denied", b"eacces", b"eperm", b"operation not permitted")):
+            continue
+        if b"failed to launch" not in text and b"target closed" not in text:
+            reason = "描画中に権限エラーが記録されました。拒否された操作は特定できませんでした"
+        if b"spawn " in line:
+            return "ブラウザの起動が拒否されました。Chromium の実行権限と導入先の実行制限を確認してください"
+        if b"mmdc:" in line:
+            return "Mermaid CLI の起動が拒否されました。実行権限と導入先の実行制限を確認してください"
+        if b"env:" in line and b"node" in line:
+            return "Node.js の起動が拒否されました。実行権限と導入先の実行制限を確認してください"
+        if b"mkdtemp" in line or b"mkdir" in line:
+            return "描画用フォルダの作成が拒否されました。一時領域の書き込み権限を確認してください"
+        if b"open " in line:
+            if b"graph.png" in line:
+                return "描画結果のファイルを開けませんでした。一時領域の書き込み権限を確認してください"
+            if any(name in line for name in (b"graph.mmd", b"browser.json", b"config.json")):
+                return "描画の入力または設定ファイルを開けませんでした。一時領域の読み取り権限を確認してください"
+            if b"node_modules/" in line:
+                return "Mermaid CLI の依存ファイルを開けませんでした。導入先の読み取り権限を確認してください"
+    return reason
+
+
 def _mermaid_failure(stderr: bytes) -> str:
     """ブラウザの出力は返さず、決まった原因と案内だけを表示する。"""
     text = stderr.lower()
@@ -45,16 +70,14 @@ def _mermaid_failure(stderr: bytes) -> str:
         return "Mermaid CLI の依存パッケージを確認してください"
     if b"could not find chrome" in text or b"browser was not found" in text:
         return "Chromium の実行ファイルが見つかりません。Slouch の実行ユーザーから見える導入先を確認してください"
-    if b"spawn" in text and b"eacces" in text:
-        return "ブラウザの起動が拒否されました。Chromium の実行権限と導入先の実行制限を確認してください"
     if b"no space left on device" in text:
         return "描画に使う一時領域の空き容量が不足しています"
+    if reason := _permission_failure(text):
+        return reason
     if b"failed to launch" in text:
         return "Chromium の起動に失敗しました。起動を妨げた原因は特定できませんでした"
     if b"target closed" in text:
         return "描画が完了する前に Chromium との接続が終了しました。起動時と描画中のどちらで終了したかは不明です"
-    if b"permission denied" in text or b"eacces" in text:
-        return "Mermaid CLI の実行権限と一時フォルダへの書き込みを確認してください"
     return "Mermaid CLI で図を作成できませんでした。Node.js と Chromium の導入を確認してください"
 
 

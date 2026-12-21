@@ -198,6 +198,8 @@ def test_shared_failure_identifies_the_actual_stage_in_admin_results(fake, stage
     monkeypatch.setattr(sc.search_diagnostics, "inspect_storage", lambda kind, world: {"seed": None, "stages": []})
 
     fake.cfg["mode"] = stage
+    fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [{"name": SECRET_FILE, "canonical_id": "demo"}]}}
+    fake.cfg["results"]["graph_impact"] = {"body": {"start": {"canonical_id": "demo"}, "impact": [{"canonical_id": "other", "distance": 1}]}}
     items = [{"id": "mcp." + cid, "label": label} for cid, label in ct.ROWS]
     rows = list(ops_checks._run_group("mcp", items, False, "admin", {}, {}))
     assert len(rows) == len(items)
@@ -452,12 +454,13 @@ def test_admin_search_checks_keep_storage_and_mcp_results_separate(fake, monkeyp
     def inspect(kind, world):
         assert world == "sample"
         if kind == "neo4j":
-            return {"seed": SECRET_FILE, "stages": [{"label": "グラフ", "status": "ok", "detail": "あり"}]}
+            return {"seed": (SECRET_FILE, "demo"), "stages": [{"label": "グラフ", "status": "ok", "detail": "あり"}]}
         return {"seed": None, "stages": [{"label": "全文索引", "status": "ng", "detail": "索引は空です。"}]}
 
     monkeypatch.setattr(sc.search_diagnostics, "inspect_storage", inspect)
     fake.cfg["tools"] += ["graph_neighbors", "graph_resolve", "graph_impact"]
-    fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [{"canonical_id": "demo"}]}}
+    fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [{"name": SECRET_FILE, "canonical_id": "demo"}]}}
+    fake.cfg["results"]["graph_impact"] = {"body": {"start": {"canonical_id": "demo"}, "impact": [{"canonical_id": "other", "distance": 1}]}}
     items = [{"id": "mcp." + cid, "label": cid} for cid in ("tools_graph", "tools_es")]
     rows = {r["id"]: r for r in ops_checks._run_group("mcp", items, False, "admin", {}, {})}
     graph, es = rows["mcp.tools_graph"], rows["mcp.tools_es"]
@@ -465,7 +468,7 @@ def test_admin_search_checks_keep_storage_and_mcp_results_separate(fake, monkeyp
     assert "graph_impact" in fake.calls() and "list_docs" not in fake.calls()
     assert SECRET_FILE not in json.dumps(rows, ensure_ascii=False)
     assert es["status"] == "ng" and es["reason"] == "索引は空です。"
-    assert es["stages"][-1]["status"] == "ok"
+    assert es["stages"][-1]["status"] == "skipped" and "es_search" not in fake.calls()
 
 
 @pytest.mark.parametrize("kind,expected", [("timeout", "incomplete"), ("row_cap", "incomplete"), ("result_cap", "ok")])
@@ -532,3 +535,35 @@ def test_office_clipped_without_any_slide_is_incomplete(fake):
     row = fake.run(ids=["tools_office"])["tools_office"]
     assert row["status"] == "incomplete" and "PowerPoint" in row["failed_stage"]
     assert "容量上限" in row["stages"][-3]["detail"]
+
+
+@pytest.mark.parametrize("hits,expected", [
+    ([], "incomplete"), ([{"doc_id": "other", "text": SECRET_BODY}], "incomplete"),
+    ([{"doc_id": SECRET_FILE, "text": ""}], "incomplete"),
+    ([{"doc_id": SECRET_FILE, "text": SECRET_BODY}], "ok"),
+])
+def test_public_es_requires_selected_document_text(fake, hits, expected):
+    fake.cfg["results"]["es_search"] = {"body": {"hits": hits}}
+    row = fake.run(ids=["tools_es"], es_sample=(SECRET_FILE, SECRET_BODY), verify_public=True)["tools_es"]
+    assert row["status"] == expected
+    assert fake.cfg["calls"][-1]["args"]["mode"] == "keyword"
+    assert SECRET_FILE not in str(row) and SECRET_BODY not in str(row)
+
+
+@pytest.mark.parametrize("cid,impact", [("wrong", []), ("demo", []), ("demo", [{}])])
+def test_public_graph_needs_matching_node_and_non_empty_impact(fake, cid, impact):
+    fake.cfg["tools"] += ["graph_resolve", "graph_impact"]
+    fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [{"name": SECRET_FILE, "canonical_id": cid}]}}
+    fake.cfg["results"]["graph_impact"] = {"body": {"start": {"canonical_id": "demo"}, "impact": impact}}
+    row = fake.run(ids=["tools_graph"], graph_seed=SECRET_FILE, graph_id="demo", verify_public=True)["tools_graph"]
+    assert row["status"] == "incomplete"
+    assert ("graph_impact" in fake.calls()) == (cid == "demo")
+    assert SECRET_FILE not in str(row)
+
+
+@pytest.mark.parametrize("code", ["es_unavailable", "es_query_failed", "es_query_rejected"])
+def test_es_failure_explains_known_causes_only(fake, code):
+    fake.cfg["results"]["es_search"] = {"body": {"degrade_reason": code, "hits": [], "hint": SECRET_BODY}}
+    row = fake.run(ids=["tools_es"])["tools_es"]
+    assert row["status"] == "ng" and SECRET_BODY not in str(row)
+    assert "検索に失敗しました" not in row["stages"][-1]["detail"]
