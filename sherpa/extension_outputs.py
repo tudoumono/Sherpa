@@ -18,13 +18,19 @@ _OUTPUT_BYTES = 2 * 1024 * 1024
 _DRAFT = "https://json-schema.org/draft/2020-12/schema"
 
 
+class OutputError(ValueError):
+    """利用者に表示できる固定文と位置情報だけで検査結果を伝える。"""
+
+
 def _read(folder: Path, name: str, limit: int) -> bytes:
     try:
         fd = open_file_nofollow_walk(folder, (name,))
         with os.fdopen(fd, "rb") as stream:
             meta = os.fstat(stream.fileno())
-            if not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1 or meta.st_size > limit:
+            if not stat.S_ISREG(meta.st_mode) or meta.st_nlink != 1:
                 raise ValueError
+            if meta.st_size > limit:
+                raise OutputError(f"ファイルが容量の上限（{limit:,} バイト）を超えています。")
             data = stream.read(limit + 1)
             if len(data) > limit or len(data) != meta.st_size:
                 raise ValueError
@@ -36,7 +42,7 @@ def _read(folder: Path, name: str, limit: int) -> bytes:
 def _object(items):
     value = dict(items)
     if len(value) != len(items):
-        raise ValueError
+        raise OutputError("同じ項目名が重複しています。")
     return value
 
 
@@ -129,22 +135,51 @@ def instructions(spec: dict) -> str:
     base = (f"作業ディレクトリ直下に UTF-8 の .{fmt} ファイルを1つだけ作成してください。"
             "上限は2 MiBです。ほかの成果物やリンクは作成しないでください。")
     if fmt == "json":
-        return base + "次の JSON Schema に合わせてください。\n" + json.dumps(spec["schema"], ensure_ascii=False)
+        return (base + "回答本文に JSON を書くだけでは保存されません。"
+                "出力前に根拠を確認し、根拠が足りない場合は内容を捏造しないでください。"
+                "作成後にファイルを読み直し、構文と次の JSON Schema を確認して、誤りがあれば同じファイルを修正してください。\n"
+                + json.dumps(spec["schema"], ensure_ascii=False))
     if fmt == "csv":
         return (base + "カンマ区切りで、次の列名と順番のヘッダーと1行以上のデータを書いてください。"
                 "表計算の数式と解釈される値は使わないでください。\n" + json.dumps(spec["columns"], ensure_ascii=False))
     return base + "Markdown の本文を書いてください。"
 
 
+def _schema_reason(error):
+    reason = {
+        "required": "必須項目がありません。",
+        "type": "値の種類が違います。",
+        "additionalProperties": "指定外の項目があります。",
+        "maximum": "数値が上限を超えています。",
+        "minimum": "数値が下限を下回っています。",
+        "exclusiveMaximum": "数値が指定された境界値以上です。",
+        "exclusiveMinimum": "数値が指定された境界値以下です。",
+        "multipleOf": "数値が指定された値の倍数ではありません。",
+        "uniqueItems": "配列に同じ内容が重複しています。",
+        "minItems": "件数が少なすぎます。",
+        "maxItems": "件数が多すぎます。",
+        "minLength": "文字数が少なすぎます。",
+        "maxLength": "文字数が多すぎます。",
+        "enum": "指定された選択肢にない値があります。",
+        "pattern": "文字列の形式が違います。",
+    }.get(error.validator, "指定された条件を満たしていません。")
+    indices = [f"{part + 1}件目" for part in error.path if isinstance(part, int)]
+    where = f"（配列の{'の'.join(indices[:4])}）" if indices else ""
+    return f"JSON の定義に合いません{where}。{reason}"
+
+
 def _validate(data, spec):
     text = data.decode("utf-8-sig")
-    if not text.strip() or "\x00" in text:
+    if not text.strip():
+        raise OutputError("ファイルが空です。")
+    if spec["format"] != "json" and "\x00" in text:
         raise ValueError
     if spec["format"] == "json":
         from jsonschema import Draft202012Validator
 
-        if not Draft202012Validator(spec["schema"]).is_valid(_json(data)):
-            raise ValueError
+        error = next(Draft202012Validator(spec["schema"]).iter_errors(_json(data)), None)
+        if error is not None:
+            raise OutputError(_schema_reason(error))
     elif spec["format"] == "csv":
         reader = csv.reader(io.StringIO(text, newline=""), strict=True)
         if next(reader, None) != spec["columns"]:
@@ -168,16 +203,26 @@ def validated_file(folder: Path, before: set, spec: dict, limit: int) -> tuple[P
     for path in folder.iterdir():
         if path.name in {".agents", ".tmp", "AGENTS.md"} or path in before:
             continue
-        if candidate is not None or path.is_symlink() or not path.is_file():
-            raise ValueError
+        if candidate is not None:
+            raise OutputError("作業場所に複数の出力があります。ファイルは1つだけ作成してください。")
         candidate = path
-    if not candidate or candidate.suffix.lower() != "." + spec["format"]:
-        raise ValueError
+    if candidate is None:
+        raise OutputError("作業場所の直下にファイルが作成されませんでした。")
+    if candidate.is_symlink() or not candidate.is_file():
+        raise OutputError("フォルダやリンクは保存できません。")
+    if candidate.suffix.lower() != "." + spec["format"]:
+        raise OutputError("ファイルの拡張子が指定と違います。")
     data = _read(folder, candidate.name, min(limit, _OUTPUT_BYTES))
     try:
         _validate(data, spec)
+    except OutputError:
+        raise
+    except UnicodeDecodeError:
+        raise OutputError("ファイルを UTF-8 として読み取れません。") from None
+    except json.JSONDecodeError as exc:
+        raise OutputError(f"{exc.lineno}行目の{exc.colno}列目で JSON の構文に誤りがあります。") from None
     except (ValueError, TypeError, RecursionError, ArithmeticError, csv.Error):
-        raise ValueError("成果物が指定された形式に合いません。") from None
+        raise OutputError("ファイルの内容が指定された形式に合いません。") from None
     return candidate, data
 
 def isolate_failed_attempt(folder: Path, before: set) -> None:

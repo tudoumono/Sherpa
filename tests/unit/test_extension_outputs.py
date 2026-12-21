@@ -119,6 +119,8 @@ def test_author_registers_only_valid_files(tmp_path, monkeypatch, fmt, text):
     if "不足" in text:
         assert not files and not result.get("created_files")
         assert result["completion"] == "failed"
+        assert "配列の1件目" in result["headline"] and "必須項目" in result["headline"]
+        assert "出力済み" not in result["headline"] and "不足" not in result["headline"]
     else:
         assert len(files) == 1 and files[0].read_bytes() == text.encode()
         assert result["created_files"][0]["name"] == files[0].name
@@ -145,7 +147,29 @@ def test_failed_attempt_file_is_not_registered_on_retry(specs):
 
 def test_exponent_retains_integer_precision():
     schema = {"type": "integer", "maximum": 10**23 - 1}
-    with pytest.raises(ValueError):
+    with pytest.raises(outputs.OutputError, match="数値が上限"):
         outputs._validate(b"1e23", {"format": "json", "schema": schema})
     schema["maximum"] = 10**23
     outputs._validate(b"1e23", {"format": "json", "schema": schema})
+
+
+@pytest.mark.parametrize(("files", "reason"), [
+    ({}, "作成されませんでした"),
+    ({"a.json": b"{}", "b.json": b"{}"}, "複数"),
+    ({"private.txt": b"{}"}, "拡張子"),
+    ({"a.json": b'{"x":"a\x00b"}'}, "1行目の8列目"),
+    ({"a.json": b" " * 129}, "容量"),
+    ({"a.json": b""}, "空"),
+    ({"a.json": b"\xff"}, "UTF-8"),
+    ({"a.json": b'{\n"private":}'}, "2行目の11列目"),
+    ({"a.json": b'{"private":1,"private":2}'}, "重複"),
+    ({"a.json": b'{"count":"private"}'}, "値の種類"),
+    ({"a.json": b'{"private":"value"}'}, "必須項目"),
+])
+def test_output_errors_do_not_expose_data(specs, files, reason):
+    folder, defs = specs
+    for name, data in files.items():
+        (folder / name).write_bytes(data)
+    with pytest.raises(outputs.OutputError, match=reason) as caught:
+        outputs.validated_file(folder, set(), defs["json"], 128)
+    assert "private" not in str(caught.value)

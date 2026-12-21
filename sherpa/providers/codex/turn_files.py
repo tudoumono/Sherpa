@@ -78,16 +78,16 @@ def _collect_new_files(st, decision, run_dir, _before_ws_files, codex_created_fi
 
 def register_extension_output(ctx, st, decision, spec):
     """拡張で指定したファイルは正常終了と検証の両方を満たす場合のみ登録する。"""
-    from ...extension_outputs import validated_file
+    from ...extension_outputs import OutputError, validated_file
 
     if not answer_kinds.kind(decision["lens"]).keeps_files or not _completed(ctx, st):
         st._answer_notices.append(("created_files_failed", "処理が完了しなかったためファイルを登録していません。"))
         return
     try:
         path, data = validated_file(st.run_dir, st._before_ws_files, spec, workspace_limits.max_bytes())
-    except (OSError, ValueError):
-        st._answer_notices.append(("created_files_failed",
-            f"{spec['format'].upper()} の成果物がないか、件数・形式・容量が不正なため保存していません。"))
+    except (OSError, ValueError) as exc:
+        reason = str(exc) if isinstance(exc, OutputError) else "ファイルを安全に読み取れません。"
+        st._answer_notices.append(("created_files_failed", f"{spec['format'].upper()} を保存できませんでした。{reason}"))
         return
     if ctx.stop_event is not None and ctx.stop_event.is_set():
         return
