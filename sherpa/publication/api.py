@@ -86,6 +86,8 @@ def _snapshot(data, *, verify=False):
     settings = runtime.settings(world)
     active = _diff(previous, items)
     public = _slot(world, live)
+    if live.get("graph_pending"):
+        public["graph_pending"] = True
     if not data["busy"] and live["status"] == "ready":
         public["source_recheck_needed"] = recheck.needed(world, live, previous, items, sig, access)
     del previous

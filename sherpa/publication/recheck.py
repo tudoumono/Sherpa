@@ -151,7 +151,12 @@ def _verify_and_save(c, world, data, actor, token, stages):
         raise Blocked("照合中に原本が変わりました。記録は変更していません。")
     _confirm(world, data, token)
     # sig は既存の ES と取り込み台帳の照合用。復元先の読み取りに使う署名だけを分ける。
+    stamp = live.get("graph_source")
     live.update(verified_source_sig=sig, access=access, id=str(uuid4()), verified_at=state.now())
+    if stamp and stamp.get("sig") == sig and stamp.get("access") == access:
+        stamp["id"] = live["id"]
+    elif stamp:
+        live["graph_pending"] = True
     progress.report("照合結果を保存中", len(files))
     state.save(c, data, actor, "recheck", target=live, items=files)
     return len(files)

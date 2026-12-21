@@ -1,0 +1,89 @@
+/* 共通の操作部品。画面固有の配置と幅は各画面で指定する。 */
+button {font-family:inherit;cursor:pointer}
+:is(button,a,input,select,textarea,summary,[tabindex]):focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:3px;
+}
+:is(.field,.composer .box,.uc-composer):focus-within {
+  border-color:var(--focus);
+  box-shadow:0 0 0 1px var(--focus);
+}
+
+/* プルダウンはブラウザの選択操作と矢印を維持する。 */
+select {
+  font-family:inherit;
+  font-size:var(--text-body);
+  color:var(--ink);
+  background:var(--surface);
+  border:1px solid var(--control-border);
+  border-radius:var(--radius-sm);
+  min-height:40px;
+  max-width:100%;
+  padding:8px 10px;
+}
+select:not(:disabled):hover {border-color:var(--accent)}
+select:disabled {background:var(--surface-2);color:var(--ink-2);cursor:not-allowed}
+:where(.admin-ai,.adm-row,.publication,.mc-table,.key-tools) select {
+  font-size:var(--text-small);
+  padding:6px 10px;
+}
+.field select {border:none;background:transparent;outline:none}
+
+/* 管理画面などの既存のクラスも同じ部品を使う。 */
+:where(button:not([class],[role=tab],[aria-selected]),.admin-ai button,.admin-ops button),
+.btn-primary,.btn-secondary,.btn-ghost,.adm-btn,.act-btn,.del-btn,:where(button,a).mini {
+  font-family:inherit;
+  font-size:var(--text-label);
+  line-height:1.5;
+  min-height:40px;
+  max-width:100%;
+  padding:6px 12px;
+  background:var(--surface);
+  color:var(--ink-2);
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  text-decoration:none;
+  cursor:pointer;
+}
+.btn-secondary,:is(.btn-ghost,.adm-btn)[href] {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}
+.btn-secondary {color:var(--ink)}
+.btn-primary {min-height:44px;padding:8px 18px}
+.btn-primary,.admin-ai .ai-save,.admin-ops button[aria-pressed=true],
+.admin-ops > button,.ops-check-actions > button,.adm-thread textarea+.adm-row button {
+  background:var(--action-bg);
+  border-color:var(--action-bg);
+  color:var(--action-fg);
+  font-weight:600;
+}
+.btn-primary.cost-caution {background:#965000;border-color:#965000;color:white}
+.del-btn,.act-btn.danger,.btn-ghost.danger,.mini.ek-danger {color:var(--danger);border-color:var(--danger)}
+:is(button,a).mini,.adm-btn,.act-btn,.del-btn,.admin-ai button,.admin-ops button {
+  min-height:36px;
+  padding:5px 10px;
+  font-size:var(--text-small);
+}
+.mini.prev {border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+
+:where(button:not([class],[role=tab],[aria-selected]),.admin-ai button,.admin-ops button,
+       .btn-primary,.btn-secondary,.btn-ghost,.adm-btn,.act-btn,.del-btn,button.mini,a.mini,.sendbtn):hover:not(:disabled) {
+  filter:brightness(.94);
+}
+:where(button:not([class],[role=tab],[aria-selected]),.admin-ai button,.admin-ops button,
+       .btn-primary,.btn-secondary,.btn-ghost,.adm-btn,.act-btn,.del-btn,button.mini,a.mini,.sendbtn):active:not(:disabled) {
+  filter:brightness(.88);
+}
+:where(button:not([class],[role=tab],[aria-selected]),.admin-ai button,.admin-ops button,
+       .btn-primary,.btn-secondary,.btn-ghost,.adm-btn,.act-btn,.del-btn,button.mini):disabled {
+  opacity:.55;
+  cursor:not-allowed;
+}
+@media (prefers-reduced-motion:no-preference) {
+  button,.btn-ghost,.btn-secondary,.adm-btn,.conv-more,select {
+    transition:filter 150ms,background 150ms,border-color 150ms,color 150ms;
+  }
+}

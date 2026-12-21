@@ -43,6 +43,8 @@ def test_recheck_from_es_check(page, web_base_url):
     calls = _open(page, web_base_url, "before")
     button = page.get_by_role("button", name="原本を再照合")
     expect(button).to_have_count(1)
+    detail = page.locator(".ops-group .ops-check-detail")
+    assert detail.bounding_box()["width"] >= page.locator(".ops-group table").bounding_box()["width"] * 0.95
     page.once("dialog", lambda d: d.dismiss())
     button.click()
     expect(button).to_be_enabled()

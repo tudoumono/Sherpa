@@ -205,7 +205,7 @@ def check_analysis_kit(source: Path, kit: Path, fp: dict[str, str]) -> None:
     if "fonts-noto-cjk=" not in fp.get("fonts", ""):
         missing.append("fonts-noto-cjk")
     for name in ("matplotlib", "contourpy", "cycler", "fonttools", "kiwisolver", "pyparsing",
-                 "openpyxl", "python-docx", "python-pptx", "pandas", "pillow", "lxml", "xlsxwriter", "et-xmlfile"):
+                 "openpyxl", "xlrd", "python-docx", "python-pptx", "pandas", "pillow", "lxml", "xlsxwriter", "et-xmlfile"):
         if name not in pins or not any((kit / "wheels").glob(f"{name.replace('-', '_')}-{pins.get(name)}-*.whl")):
             missing.append(name)
     tokens = deb_tokens(kit / "analysis" / "debs")

@@ -200,7 +200,7 @@ echo "=== Slouch バックアップ ==="
 echo "出力先:        $DEST"
 echo "プロジェクト:  $PROJECT"
 echo "ボリューム:    ${VOLUMES[*]}"
-[ ${#MISSING_VOL[@]} -gt 0 ] && echo "  （存在しないため飛ばす: ${MISSING_VOL[*]}）"
+[ ${#MISSING_VOL[@]} -gt 0 ] && echo "  （取得できないボリューム: ${MISSING_VOL[*]}）"
 place_note() {  # $1=置き場 $2=設定に書かれた値
   [ -d "$1" ] && return 0
   if [ -n "$2" ]; then echo '  (設定に書かれた置き場が無い→控えを作らずに止まる)'; else echo '  (無し→まだ使っていない置き場として空で取得)'; fi
@@ -284,10 +284,14 @@ MANIFEST="$DEST/MANIFEST"
 # コンテナ内は root で tar を作る（Postgres 等のデータは 0700・別 uid のため非 root では読めない）。
 # 出来た tar は root 所有になり得るので、自分の uid に chown してから 0600 にする（rootless docker
 # なら最初から自分の所有）。--numeric-owner: 復元先で uid/名前の対応が違っても元の uid をそのまま戻す。
+check_archive() {
+  note "$(basename "$1") の内容を検査中..."
+  "${PYTHON_BIN:-python3}" "$ROOT/scripts/lib/backup_archive.py" "$1" "$2" >/dev/null \
+    || { fail "$(basename "$1") の検査に失敗しました。完成印は付けません。"; exit 1; }
+}
 UID_GID="$(id -u):$(id -g)"
 UNPACKED=()   # 展開した後の大きさ（KiB）。復元が空きを比べるのに使う
 for v in "${VOLUMES[@]}"; do
-  case " ${MISSING_VOL[*]:-} " in *" $v "*) continue ;; esac
   note "ボリューム $v を退避中..."
   _docker run --rm --entrypoint tar -v "$v:/v:ro" -v "$DEST/volumes:/b" "$IMAGE" \
     czf "/b/$v.tar.gz" --numeric-owner -C /v .
@@ -295,6 +299,7 @@ for v in "${VOLUMES[@]}"; do
     _docker run --rm --entrypoint chown -v "$DEST/volumes:/b" "$IMAGE" "$UID_GID" "/b/$v.tar.gz"
   fi
   chmod 600 "$DEST/volumes/$v.tar.gz"
+  check_archive "$DEST/volumes/$v.tar.gz" "${v#"${PROJECT}_"}"
   ok "volumes/$v.tar.gz ($(du -h "$DEST/volumes/$v.tar.gz" | cut -f1))"
   if kb="$(restore_volume_kb "$v")"; then UNPACKED+=("unpacked_kb_${v#"${PROJECT}_"}=$kb"); fi
 done
@@ -319,6 +324,8 @@ elif [ "$WITH_DERIVED" = 1 ]; then
   tar czf "$DEST/derived.tar.gz" --files-from /dev/null
   ok "derived.tar.gz（空）"
 fi
+check_archive "$DEST/users.tar.gz" users
+if [ "$WITH_DERIVED" = 1 ]; then check_archive "$DEST/derived.tar.gz" derived; fi
 if [ -f "$ENV_FILE" ]; then
   cp "$ENV_FILE" "$DEST/env"
   chmod 600 "$DEST/env"
@@ -338,11 +345,21 @@ if [ ${#UNPACKED[@]} -gt 0 ]; then printf '%s\n' "${UNPACKED[@]}" >> "$MANIFEST"
   if [ ${#PAYLOAD_FILES[@]} -gt 0 ]; then sherpa_sha256_files "${PAYLOAD_FILES[@]}"; fi
 ) >> "$MANIFEST"
 # 途中失敗したディレクトリを復元元に使わせない。全 payload の checksum を書き終えた最後にだけ完成印を付ける。
+REQUIRED=(users.tar.gz env "${VOLUMES[@]}")
+if [ "$WITH_DERIVED" = 1 ]; then REQUIRED+=(derived.tar.gz); fi
+for required in "${REQUIRED[@]}"; do
+  case "$required" in users.tar.gz|derived.tar.gz|env) ;; *) required="volumes/$required.tar.gz" ;; esac
+  if ! awk -v file="$required" 'length($1)==64 && $2==file {found=1} END {exit !found}' "$MANIFEST"; then
+    fail "$required の照合記録がありません。完成印は付けません。"
+    exit 1
+  fi
+done
 echo "complete=1" >> "$MANIFEST"
 chmod 600 "$MANIFEST"
 chmod 700 "$DEST/volumes"
 
 echo ""
 ok "バックアップ完了: $DEST"
+echo "  検査は: make backup-check FROM=$DEST"
 echo "  復元は: make restore FROM=$DEST"
 echo "  （復元はストア停止中に行い、現在の内容は復元前にもう一度 make backup で退避することを勧めます）"

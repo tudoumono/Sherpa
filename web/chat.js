@@ -314,7 +314,7 @@ fetch('/world-options').then((r) => r.json()).then((d) => {
   }
   const v = document.querySelector('.verselect');
   if (v && names.length <= 1) v.style.display = 'none';   // 1つ（または未登録）ならセレクタは隠す
-}).catch(() => { }).finally(() => loadScopes());
+}).catch(() => { }).finally(() => loadScopes()).finally(Sherpa.beginLoading());
 // 取込ディレクトリを切替えたら範囲をクリアして読み直す（別ディレクトリに古い範囲を送らない）。選択は端末ローカルに記憶する。
 // 会話復元による自動切替（updateScopeHeader）は change を発火しないため、記憶されるのは利用者の明示選択だけ。
 $('version').addEventListener('change', () => {

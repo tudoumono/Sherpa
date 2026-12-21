@@ -8,13 +8,16 @@ import logging
 import stat
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import psycopg
+from fastapi import HTTPException
 
 from . import corpus_docs, scope_infer, store, worlds
 from .ingest import archive_extract, importance, name_rows, text_kind
+from .publication import binding, state, storage
 from .store import ingest as ingest_store
 
 _log = logging.getLogger("sherpa")
@@ -49,6 +52,8 @@ class _Plan:
     expected: dict
     manifest: dict
     ledger_names: list
+    live: dict | None
+    revision: int | None
 
 
 @dataclass
@@ -66,10 +71,29 @@ _JOBS: dict[str, _Job] = {}
 _LOCK = threading.Lock()
 
 
+@contextmanager
+def _live_ledger(wid: str, plan: _Plan | None = None):
+    """公開先の変更と台帳の読み書きを排他し、走査中に公開先が変わったら書かない。"""
+    try:
+        with state.locked(wid, initialize=False) as (_, data):
+            live = data["live"] if data else None
+            revision = data["revision"] if data else None
+            if data and (data["busy"] or live["status"] != "ready"):
+                raise FileStateError(409, "検索データの公開が完了してからお試しください")
+            if plan and (live != plan.live or revision != plan.revision):
+                raise FileStateError(409, "公開先が変わりました。もう一度ファイル一覧を更新してください")
+            if live and live["slot"] == "B":
+                storage.check_schema(wid)
+            with binding.select(wid, live), store.world_lock(wid, timeout_ms=_LOCK_TIMEOUT_MS):
+                yield live, revision
+    except HTTPException as exc:
+        raise FileStateError(exc.status_code, str(exc.detail)) from exc
+
+
 def _begin(wid: str) -> _Plan:
     """段①: 短いロックで参照先・世代・前回の明細・台帳の名前を読む。押せない状態は `FileStateError`。"""
     try:
-        with store.world_lock(wid, timeout_ms=_LOCK_TIMEOUT_MS):
+        with _live_ledger(wid) as (live, revision):
             row = store.get_world(wid)
             if not row:
                 raise FileStateError(404, "資料フォルダが見つかりません")
@@ -85,7 +109,7 @@ def _begin(wid: str) -> _Plan:
                 raise FileStateError(409, MSG_NO_DETAIL)
             expected = {k: row.get(k) for k in ("root_path", "last_sig", "created_at", "updated_at", "last_synced_at")}
             expected["ledger_stamp"] = store.ledger_stamp(wid)
-            return _Plan(row["root_path"], expected, manifest, store.list_document_names(wid))
+            return _Plan(row["root_path"], expected, manifest, store.list_document_names(wid), live, revision)
     except psycopg.errors.LockNotAvailable as e:
         raise FileStateError(409, MSG_ACTIVE) from e
     except FileStateError:
@@ -172,7 +196,7 @@ def _commit(wid: str, plan: _Plan, found: dict, job: _Job | None = None) -> dict
     `job` を渡すと、現行のジョブのときだけ書く（置き換えられた古いジョブは書かない）。
     """
     try:
-        with store.world_lock(wid, timeout_ms=_LOCK_TIMEOUT_MS):
+        with _live_ledger(wid, plan):
             latest = store.get_latest_run_summary(wid) or {}
             if latest.get("status") in ingest_store.ACTIVE_STATUSES:
                 raise FileStateError(409, MSG_CONFLICT)
@@ -197,7 +221,9 @@ def _commit(wid: str, plan: _Plan, found: dict, job: _Job | None = None) -> dict
 
 def _run(job: _Job, plan: _Plan) -> None:
     try:
-        result = _commit(job.world, plan, _walk(job, plan), job)
+        with binding.select(job.world, plan.live):
+            found = _walk(job, plan)
+        result = _commit(job.world, plan, found, job)
         job.result, job.state = result, "ready"
     except FileStateError as e:
         job.message, job.state = e.message, ("conflict" if e.status == 409 else "failed")

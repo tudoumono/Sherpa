@@ -16,24 +16,36 @@ const jobStatusLabels = {
   ok: '成功', ng: '失敗', skipped: '未実施',
 };
 
-function jobStageText(lines, stages) {
-  const labels = jobStatusLabels;
-  for (const stage of stages || []) {
-    lines.push(`${stage.label}（${labels[stage.status] || stage.status}）${stage.detail || ''}`);
+function recoveryPanel(out, result, graph = false) {
+  const {status, message, stages, nodes, edges, files} = result;
+  const element = (name, ...children) => {
+    const el = document.createElement(name);
+    el.append(...children);
+    return el;
+  };
+  out.textContent = '';
+  out.hidden = status === 'idle';
+  out.dataset.recoveryState = status;
+  if (out.hidden) return;
+  const done = graph ? result.rebuilt : result.verified;
+  const task = graph ? 'グラフ再構築' : '原本の再照合';
+  const mcp = graph ? 'MCP検索' : 'MCP全文検索';
+  const badge = element('span', '（' + (jobStatusLabels[status] || status) + '）');
+  const title = done ? task + '（完了）・' + mcp : task;
+  const head = element('strong', title, badge);
+  out.append(head);
+  if (message) out.append(element('p', message));
+  if (nodes != null && edges != null) out.append(element('small', `ノード ${nodes.toLocaleString()} 件・関係 ${edges.toLocaleString()} 件`));
+  if (files != null) out.append(element('small', `原本 ${files.toLocaleString()} 件`));
+  if (!stages?.length) return;
+  const list = element('ol');
+  for (const stage of stages) {
+    const state = jobStatusLabels[stage.status] || stage.status;
+    const item = element('li', element('b', stage.label), element('span', '（' + state + '）'), element('div', stage.detail || ''));
+    item.dataset.step = stage.status;
+    list.append(item);
   }
-  return lines.join('\n');
-}
-
-function sourceRecheckText(result) {
-  const { status, message, verified, files, stages } = result;
-  if (status === 'idle') return '';
-  const labels = jobStatusLabels;
-  const lines = [verified
-    ? `原本の再照合（完了）・MCP全文検索（${labels[status] || status}）`
-    : `原本の再照合（${labels[status] || status}）`];
-  if (message) lines.push(message);
-  if (files != null) lines.push(`原本 ${files.toLocaleString()} 件`);
-  return jobStageText(lines, stages);
+  out.append(element('details', element('summary', '段階別の確認結果'), list));
 }
 
 function confirmSourceRecheck(row, result) {
@@ -57,7 +69,7 @@ async function watchSourceRecheck(button, start = false) {
   try {
     if (start) {
       out.hidden = false;
-      out.textContent = '公開先と読み取り条件を確認中…';
+      recoveryPanel(out, {status:'running', message:'公開先と読み取り条件を確認中…'});
     }
     let result = await Sherpa.api('GET', url, undefined, {timeoutMs:10000});
     if (!active()) return;
@@ -67,6 +79,7 @@ async function watchSourceRecheck(button, start = false) {
     }
     if (start && button.expectedToken && result.token !== button.expectedToken) {
       out.hidden = false;
+      out.dataset.recoveryState = 'incomplete';
       out.textContent = '公開先または読み取り条件が変わりました。全文検索の動作確認をもう一度実行してください。';
       button.hidden = true;
       return;
@@ -81,13 +94,13 @@ async function watchSourceRecheck(button, start = false) {
     if (result.status === 'idle' && button.tracking) {
       throw new Error('実行記録が見つかりません。動作確認で現在の状態を確認してください。');
     }
-    out.textContent = sourceRecheckText(result);
+    recoveryPanel(out, result);
     if (button.readOnly) button.hidden = true;
-    out.hidden = !out.textContent;
     if (trackRecovery(button, result, () => active() && watchSourceRecheck(button))) return;
   } catch (e) {
     if (!active()) return;
     out.hidden = false;
+    out.dataset.recoveryState = 'incomplete';
     out.textContent = `原本の再照合を確認できません。 ${e.message}`;
     button.hidden = false;
     button.onRetry?.();

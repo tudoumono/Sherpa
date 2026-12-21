@@ -168,6 +168,7 @@ class _Session:
         self.graph_seed: str | None = None
         self.graph_id: str | None = None
         self.es_sample: tuple[str, str] | None = None
+        self.es_probe = False
         self.verify_public = False
         self.stages: list[dict] = []
 
@@ -336,7 +337,7 @@ def _row_es(s: _Session, paid: bool) -> dict:
         _stage(s, "全文検索の道具", "skipped", reason)
         raise _Skip(reason)
     _stage(s, "全文検索の道具", "ok", "MCP の一覧に es_search があります。")
-    if s.verify_public and not s.es_sample:
+    if s.verify_public and not s.es_sample and not s.es_probe:
         _stage(s, "MCP で同じ資料を取得", "skipped", "照合する資料を選べないため未実施です。")
         raise _Skip("公開中の索引と資料を確認してください。")
     args = {"query": "確認", "mode": "keyword"}
@@ -346,14 +347,7 @@ def _row_es(s: _Session, paid: bool) -> dict:
             args["path_prefix"] = did.rsplit("/", 1)[0]
     got = _search_call(s, "es_search", args)
     if s.verify_public:
-        label = "MCP で同じ資料を取得"
-        if not s.es_sample or s.stages[-1]["status"] != "ok":
-            _stage(s, label, "skipped", "照合する資料または検索結果がないため未実施です。")
-        elif any(isinstance(h, dict) and h.get("doc_id") == did and isinstance(h.get("text"), str)
-                 and h["text"].strip() for h in got.body["hits"]):
-            _stage(s, label, "ok", "公開中の索引から選んだ資料の本文を取得しました。")
-        else:
-            _stage(s, label, "incomplete", "検索結果に対象資料の本文がありません。検索順位、原本と索引の対応、除外設定を確認してください。")
+        s.stages.append(trace.es_document(s.stages[-1], s.es_sample, got.body))
     return _search_result(s, "es_search")
 
 
@@ -599,7 +593,8 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
                       uid: str = "connectivity", ids: list[str] | None = None,
                       graph_seed: str | None = None, world: str | None = None,
                       es_sample: tuple[str, str] | None = None, verify_public: bool = False,
-                      graph_id: str | None = None, store_only: bool = False) -> list[dict]:
+                      graph_id: str | None = None, store_only: bool = False,
+                      es_probe: bool = False) -> list[dict]:
     """道具のサーバーにつないで行ごとに確認する。つなげない・途中で使えなくなった・上限時間を過ぎたときは、残りの行を「確かめきれなかった」にする。
     `include_paid` が偽なら、有料の送信（OpenAI の埋め込み）をする行は流さない。
     ① 窓口へ鍵をつけてつなぐ・`initialize` ② 行を上から順に流す ③ 鍵を閉じる。
@@ -642,6 +637,7 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
         s.graph_seed = graph_seed
         s.graph_id = graph_id
         s.es_sample = es_sample
+        s.es_probe = es_probe
         s.verify_public = verify_public
         s.embed = embed
         if ids is not None:

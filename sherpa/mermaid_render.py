@@ -41,6 +41,14 @@ def _permission_failure(text: bytes) -> str | None:
             return "描画中に名前空間またはプロセスの作成が拒否されました。実行環境の隔離設定を確認してください"
         if any(op in line for op in (b"socketpair", b"socket(", b"bind(", b"singletonsocket")):
             return "描画中にソケット操作が拒否されました。Chromium の隔離環境で端末内の通信制限を確認してください"
+        if b"/proc/" in line:
+            return "描画プロセスの情報へのアクセスが拒否されました。隔離環境の /proc の権限を確認してください"
+        if b"kill eperm" in line or b"kill(" in line:
+            return "描画プロセスへのシグナル送信が拒否されました。プロセスの隔離設定を確認してください"
+        if b"crashpad" in line:
+            return "Chromium の障害記録で権限エラーが発生しました。一時領域とプロセスの権限を確認してください"
+        if b"zygote" in line:
+            return "Chromium の子プロセスで権限エラーが発生しました。Linux の隔離設定を確認してください"
         if b"spawn " in line:
             return "ブラウザの起動が拒否されました。Chromium の実行権限と導入先の実行制限を確認してください"
         if b"mmdc:" in line:
@@ -86,6 +94,8 @@ def _mermaid_failure(stderr: bytes) -> str:
         return "Chromium の実行ファイルが見つかりません。Slouch の実行ユーザーから見える導入先を確認してください"
     if b"no space left on device" in text:
         return "描画に使う一時領域の空き容量が不足しています"
+    if b"read-only file system" in text or b"erofs:" in text:
+        return "描画中に読み取り専用の領域への書き込みが拒否されました。作業領域を確認してください"
     if reason := _permission_failure(text):
         return reason
     if b"failed to launch" in text:
@@ -112,8 +122,9 @@ def _source(kind, nodes, edges) -> str:
 def _isolation() -> list[str]:
     if sys.platform == "linux":
         # Chromium を非 root で実行し、親が停止したときは別セッションの子も終了する。
+        # Chromium が参照する /proc と子プロセスの PID 名前空間を一致させる。
         return ["/usr/bin/unshare", "--net", "--map-user=1000", "--map-group=1000",
-                "--pid", "--fork", "--kill-child"]
+                "--pid", "--mount-proc", "--fork", "--kill-child"]
     if sys.platform == "darwin":
         # 通常版 Chromium の一時ソケットの作成だけを許し、外部接続は許可しない。
         profile = ('(version 1)(allow default)(deny network*)'
@@ -132,6 +143,10 @@ def _run(root: Path, env: ToolEnv, stop) -> None:
     variables = {"HOME": str(root), "TMPDIR": str(root), "LANG": "C.UTF-8",
                  "PATH": f"{env.node.parent}:/usr/bin:/bin", "PUPPETEER_SKIP_DOWNLOAD": "true",
                  "XDG_CACHE_HOME": str(root / "cache"), "XDG_CONFIG_HOME": str(root / "config")}
+    if sys.platform == "linux":
+        runtime = root / "runtime"
+        runtime.mkdir(mode=0o700)
+        variables["XDG_RUNTIME_DIR"] = str(runtime)
     with (root / "errors").open("w+b") as errors:
         try:
             proc = subprocess.Popen(argv, env=variables, cwd=root, start_new_session=True,
@@ -162,6 +177,10 @@ def _run(root: Path, env: ToolEnv, stop) -> None:
                 except ProcessLookupError:
                     pass
         if not (root / "started").is_file():
+            errors.seek(0)
+            detail = errors.read(4096).lower()
+            if b"unshare:" in detail and b"mount" in detail and b"/proc" in detail:
+                raise MermaidError("isolation", "描画環境専用の /proc を準備できませんでした。Linux のマウント制限を確認してください")
             raise MermaidError("isolation", _ISOLATION)
         if proc.returncode:
             errors.seek(0)

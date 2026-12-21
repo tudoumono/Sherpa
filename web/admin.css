@@ -21,10 +21,7 @@
 .adm-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px;overflow:auto;overflow-wrap:anywhere}
 .adm-box h2,.adm-row h2{font-size:17px;margin:0 auto 0 0}
 .adm-row{margin-bottom:12px}
-.adm-row :is(input,select),.adm-btn{font:inherit;font-size:14px;max-width:100%;color:var(--ink);border:1px solid var(--control-border);border-radius:7px;background:var(--surface);padding:6px 10px}
-.adm-btn{cursor:pointer;text-decoration:none}
-.adm-btn:hover{background:var(--accent-weak)}
-.adm-btn:disabled{cursor:default;opacity:.55}
+.adm-row input{font-size:var(--text-small);max-width:100%}
 .adm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .adm-grid strong{display:block;font-size:clamp(15px,1.32vw,21px);margin-top:8px}
 .adm-grid meter{width:100%}
@@ -47,7 +44,6 @@
 .adm-investigation-progress small{color:var(--ink-2)}
 .adm-thread textarea{width:100%;border-radius:9px;padding:12px;font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--control-border)}
 .adm-thread textarea+.adm-row{justify-content:space-between;margin:8px 0}
-.adm-thread textarea+.adm-row button{background:var(--action-bg,#152a50);color:white}
 .adm-discussion{flex:1;min-height:100px;overflow:auto;padding:15px}
 .adm-discussion>button{display:block;max-width:100%;margin:12px auto;width:32rem;text-align:left}
 .adm-discussion h3{text-align:center;margin-top:8vh}
@@ -62,4 +58,5 @@
 .adm-hosts{display:block;width:100%;max-width:44rem;margin:10px 0;padding:8px;background:var(--surface);color:var(--ink);border:1px solid var(--control-border);border-radius:6px;font:inherit;resize:vertical}
 .adm-table td{overflow-wrap:anywhere}
 .adm-table td:first-child{max-width:38rem}
-.adm-btn:disabled{opacity:.6;cursor:default}
+.adm-loading{display:flex;align-items:center;gap:10px;color:var(--ink-2);font-size:14px}
+#screen>.adm-loading,.admin-ai>.adm-loading{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px}

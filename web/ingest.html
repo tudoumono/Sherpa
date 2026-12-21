@@ -6,7 +6,9 @@
 <title>Slouch — 資料</title>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="recovery-status.css">
 <link rel="stylesheet" href="publication.css">
+<link rel="stylesheet" href="ingest-overview.css">
 <script>document.documentElement.dataset.theme = localStorage.getItem('sherpa-theme') || 'light';</script>
 <script src="common.js"></script>
 <script>
@@ -34,7 +36,7 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.document
   .embedded #tab-rules .tasks,.embedded #tab-rules .rules-lead,.embedded #tab-rules [data-f="pri"],.embedded #tab-rules [data-f="exc"]{display:none}
   #rule-actions[hidden],#tabbtn-overview[hidden]{display:none}
   #rows .tset{display:grid;gap:4px;font-size:var(--text-small)}
-  #rows select,#file-options select,#build-list select{font:inherit;max-width:100%;padding:5px;border-radius:5px;background:var(--surface);color:var(--ink);border:1px solid var(--control-border)}
+  #rows select,#file-options select,#build-list select{max-width:100%;font-size:var(--text-small)}
   /* セクション見出し（上=資料フォルダ／下=取り込み状況） */
   .section-title{font-size:var(--text-body);font-weight:700;color:var(--ink);margin:0}
   .section-head{display:flex;align-items:flex-end;gap:14px;margin:28px 0 12px}
@@ -46,28 +48,8 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.document
   .folders .formrow{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:6px}
   .folders .chosen{font-size:var(--text-label);color:var(--ink-3,#8b95a3);margin-top:6px;word-break:break-all}
   .folders .chosen b{color:var(--ink,#1f2937)}
-  .folders .row{padding:10px 0;border-bottom:1px solid var(--border,#e3e6ea)}
-  .folders .rowmain{display:flex;align-items:center;gap:12px}
-  .folders .row .nm{font-weight:600}
-  .folders .row .pth{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-    font-size:var(--text-small);color:var(--ink-3,#8b95a3)}
-  .folder-actions{display:grid;grid-template-columns:8em 1fr;gap:5px 12px;padding:12px 0;border-bottom:1px solid var(--border);font-size:var(--text-small)}
-  .folder-actions[hidden]{display:none}
-  .folder-actions b{align-self:center}
-  .folder-actions>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-  .folder-actions p{grid-column:2;margin:0;color:var(--ink-2)}
-  .folder-actions button{white-space:normal}
-  .folder-actions .cost-caution{background:#965000;border-color:#965000;color:white}
-  .folder-actions .cost-caution:hover{background:#743c00}
-  .folder-actions .cost-caution+span{font-weight:600}
-  @media(max-width:700px){.folder-actions{grid-template-columns:1fr}.folder-actions p{grid-column:1}}
-  [data-recovery] .rowstat{white-space:pre-line;overflow-wrap:anywhere}
-  .folders .rowstat{margin-top:6px;font-size:var(--text-small);color:var(--ink-2,#5b6573)}
-  .folders .status-sections{display:grid;gap:7px;margin-top:8px}
-  .folders .status-section{border-left:3px solid var(--border,#e3e6ea);padding-left:9px}
   .folders .status-section b{display:block;color:var(--ink,#1f2937);font-size:var(--text-small)}
   .folders .action-lock-note{margin:6px 0 0;font-size:var(--text-small);color:var(--ink-2,#5b6573)}
-  .folders .mini{font-size:var(--text-small);padding:4px 10px}
   /* 差分チェック結果 */
   .diffout:empty{display:none}
   .diffout{margin-top:10px;border:1px solid var(--border,#e3e6ea);border-radius:10px;padding:10px 12px;background:var(--surface-2,#f1f3f5)}
@@ -101,8 +83,6 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.document
   .picker .pf{padding:12px 16px;border-top:1px solid var(--border,#e3e6ea);display:flex;gap:10px;justify-content:flex-end}
   /* admin ガード: この画面のデータ（`/worlds`・`/ingest/preview`・`/admin/es/search`）は全て admin 限定 API に依存するため、非 admin は access-denied だけ見せる。 */
   #access-denied{display:none;text-align:center;padding:60px 20px;color:var(--ink-3)}
-  .folders .rowmain{flex-wrap:wrap}
-  .folders .row .pth{flex-basis:220px}
   .folders.wide{max-width:none}
   /* タブ（取り込み状況／優先と除外／設定と点検） */
   .tabs{display:flex;gap:4px;border-bottom:2px solid var(--border);margin-top:20px}
@@ -132,7 +112,7 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.document
   #tab-rules .tname{display:flex;gap:6px;align-items:center;min-width:0;word-break:break-all}
   #tab-rules .tname .tog{border:none;background:transparent;cursor:pointer;color:var(--ink-3);font:inherit;padding:0 4px}
   #tab-rules .tset{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:var(--text-small)}
-  #tab-rules .tset select{min-height:32px;border:1px solid var(--control-border);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font:inherit}
+  #tab-rules .tset select{font-size:inherit}
   #tab-rules .tnote{font-size:var(--text-caption);color:var(--ink-3)}
   #tab-rules .side .item{display:flex;gap:6px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--border);font-size:var(--text-small);word-break:break-all}
   #tab-rules .acts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
@@ -198,7 +178,6 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.document
   <!-- 登録中のフォルダ（登録済みのときだけ表示・タブの外に常に出す） -->
   <div class="folders wide">
     <div class="card" id="currentcard" style="margin-top:16px" hidden>
-      <div class="card-head">登録中の資料フォルダ</div>
       <div class="card-body">
       <div id="list"><div class="muted">読み込み中…</div></div>
       <div class="note" id="listmsg"></div>

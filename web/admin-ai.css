@@ -5,11 +5,8 @@
 .admin-ai details {display:inline; margin-left:8px; font-size:13px}
 .admin-ai summary {display:inline-block; cursor:pointer; border-radius:50%; border:1px solid #a4b6c6; width:20px; text-align:center}
 .admin-ai label:not(.ai-check) {display:block; margin:8px 0}
-.admin-ai input:not([type=checkbox]),.admin-ai select,.admin-ai textarea {display:block; box-sizing:border-box; width:min(100%,480px); padding:8px 10px; margin-top:5px; border:1px solid #c7d4e0; border-radius:6px; font:inherit; color:inherit; background:white}
+.admin-ai input:not([type=checkbox]),.admin-ai select,.admin-ai textarea {display:block; width:min(100%,480px); margin-top:5px; font:inherit}
 .admin-ai textarea {width:100%; resize:vertical}
-.admin-ai button {padding:8px 12px; border:1px solid #c2d1df; border-radius:7px; font:inherit; background:#fff; color:#26435a; cursor:pointer}
-.admin-ai .ai-save {background:#155b65; color:white; border-color:#155b65}
-.admin-ai button:hover {filter:brightness(.94)}
 .admin-ai .ai-bar,.admin-ai .ai-row {display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 0; overflow-wrap:anywhere}
 .admin-ai .ai-row + .ai-row {border-top:1px solid #e1e8ee}
 .admin-ai .ai-row > :first-child {flex:1 1 205px; min-width:0}
@@ -36,7 +33,6 @@
 .admin-ai .ai-matrix small {display:block; margin-top:4px}
 .admin-ai .ai-matrix .chosen {background:#edf8f5}
 .admin-ai .ai-matrix input[type=radio] {width:17px; height:17px; accent-color:#155b65}
-.admin-ai button:disabled {cursor:default; opacity:.55}
 .admin-ai .ai-swap {width:min(560px,80vw); border:0; border-radius:12px; padding:22px; color:inherit}
 .admin-ai .ai-swap::backdrop {background:#142c425c}
 .admin-ai .ai-swap select {width:100%}

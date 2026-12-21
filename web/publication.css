@@ -14,9 +14,8 @@
 .publication .pub-warning {padding:10px; border-left:3px solid var(--warn); background:var(--surface)}
 .publication pre {max-height:260px; overflow:auto; white-space:pre-wrap; font:inherit}
 .publication summary {cursor:pointer}
-.publication input,.publication select {padding:7px; font:inherit; border-radius:5px; color:inherit; background:var(--surface); border:1px solid var(--control-border); max-width:100%}
+.publication input,.publication select {max-width:100%}
 .publication a {color:var(--accent-ink)}
-.publication button:disabled {opacity:.55; cursor:not-allowed}
 .publication .pub-comparison {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:16px}
 .publication .pub-comparison article {padding:14px; border:1px solid var(--border); border-radius:var(--radius)}
 .publication .pub-hit {padding:8px 0; border-bottom:1px solid var(--border); white-space:pre-wrap}

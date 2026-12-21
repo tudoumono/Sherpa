@@ -203,7 +203,7 @@ function editFormHTML(item) {
           <input type="checkbox" id="ef-pinned-${item.id}"${item.pinned ? ' checked' : ''}>📌 ピン留めする
         </label>
         <div class="spacer"></div>
-        <button class="btn-primary" data-save="${item.id}" style="height:34px">保存</button>
+        <button class="btn-primary" data-save="${item.id}">保存</button>
         <button class="mini" data-cancel="${item.id}">キャンセル</button>
       </div>
       <div class="pform-err" id="ef-err-${item.id}"></div>
@@ -389,4 +389,4 @@ if (notifList) {
   await loadAnnouncements();
   await loadNotifications();
   _notifTimer = Sherpa.visibilityInterval(loadNotifications, NOTIF_POLL_MS);
-})();
+})().finally(Sherpa.beginLoading());

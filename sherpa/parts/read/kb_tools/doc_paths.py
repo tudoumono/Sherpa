@@ -244,6 +244,10 @@ def _stream_doc_lines(f):
     `encoding_caution`: 符号化が不確実（`quality_of` が "partial"）なら短い注意文、それ以外は `None`（fd のキャッシュを使い、二重 open を避ける）。
     """
     from .... import corpus_docs
+    import io
+    if isinstance(f, io.BytesIO):
+        reader = grep_tool._CappedStreamReader(f, line_max_bytes=base._READ_LINE_MAX_BYTES, encoding="utf-8")
+        return reader, grep_tool._logical_lines(reader, base._READ_AROUND_FILE_CAP_BYTES, encoding="utf-8"), None
     enc, ratio, majority_garbled = text_encoding.detect_fd_quality(f.fileno())
     reader = grep_tool._CappedStreamReader(f, line_max_bytes=base._READ_LINE_MAX_BYTES, encoding=enc)
     caution = corpus_docs.encoding_caution_for_ratio(ratio, majority_garbled)

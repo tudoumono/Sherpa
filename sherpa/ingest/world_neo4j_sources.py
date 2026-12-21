@@ -24,7 +24,7 @@ def _roots(changed):
 
 def graph_withheld(world: str, sp) -> bool:
     """原本の照合不能、または差分の影響が選択範囲全体に及ぶ場合はグラフを使わない。"""
-    from ..publication.sources import excluded
+    from ..publication.sources import graph_excluded as excluded
 
     changed = excluded(world)
     if not changed:

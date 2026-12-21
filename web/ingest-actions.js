@@ -39,6 +39,13 @@ function renderNoticeCenter() {
   el.innerHTML = unique.length
     ? `<b>注意</b><ul style="margin:4px 0 0;padding-left:20px">${unique.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`
     : '';
+  if (unique.length) {
+    const history = document.createElement('a');
+    history.href = 'admin.html#jobs';
+    history.target = '_top';
+    history.textContent = '処理状況を確認';
+    el.append(history);
+  }
   el.hidden = unique.length === 0;
 }
 function _updatePickbtnState() {
@@ -53,14 +60,24 @@ async function loadStat(world_id) {                   // 各行の状況を非�
   const el = document.querySelector(`[data-stat="${world_id}"]`);
   if (!el) return;
   try {
-    const s = await api('GET', `/worlds/${encodeURIComponent(world_id)}/status`);
-    const detailOpen = !!el.querySelector('details.adv[open]');   // 読み直しで詳細（失敗の一覧）を閉じない
+    const s = await api('GET', `/worlds/${encodeURIComponent(world_id)}/status`, undefined, {timeoutMs: 15000});
+    const detailOpen = el.dataset.reopen === '1' || !!el.querySelector('details.adv[open]');   // 読み直しで詳細（失敗の一覧）を閉じない
+    delete el.dataset.reopen;
     el.innerHTML = summaryNote(s, world_id);
     if (detailOpen) { const d = el.querySelector('details.adv'); if (d) d.open = true; }
     setIngestActions(world_id, s.actions);
     _statusAlerts.set(world_id, statusAlertMessages(s));
     renderNoticeCenter();
     const running = s.ingest_active === true;
+    const row = el.closest('[data-wid]');
+    if (row) {
+      if (running) row.dataset.updating = '1';
+      else delete row.dataset.updating;
+      const graph = row.querySelector('[data-graph-rebuild]');
+      if (graph && !graph.dataset.retry && !graph.tracking && graph.graphReady) {
+        graph.disabled = running || !!row.querySelector('[data-source-recheck]');
+      }
+    }
     if (running) _runningWorldIds.add(world_id);
     else if (_runningWorldIds.delete(world_id) && embeddedFolders && $('version').value === world_id) {
       await load();
@@ -127,6 +144,9 @@ let _fileStateBusy = false;
 async function fileState(world_id) {
   if (_fileStateBusy) return;
   _fileStateBusy = true;
+  const row = document.querySelector(`[data-wid="${world_id}"]`);
+  const controls = row?.querySelector('.folder-individual');
+  if (controls) controls.inert = true;
   const out = $('rowdiff'), url = `/worlds/${encodeURIComponent(world_id)}/file-state`;
   $('listmsg').innerHTML = '';
   out.innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>フォルダを確認中...</span></span>';
@@ -153,12 +173,14 @@ async function fileState(world_id) {
     out.innerHTML = `<span class="danger">ファイル一覧を更新できません: ${esc(e.message)}</span>`;
   } finally {
     _fileStateBusy = false;
+    if (controls) controls.inert = false;
   }
 }
 
 // ---- 件数の数え直し（`corpus_docs.scan_report` を明示的にやり直す唯一の実走査）----
 async function recount(world_id) {
   const el = document.querySelector(`[data-stat="${world_id}"]`);
+  if (el) el.dataset.reopen = '1';
   if (el) el.innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>件数を数え直しています...</span></span>';
   try {
     await api('POST', `/worlds/${encodeURIComponent(world_id)}/recount`);

@@ -229,7 +229,7 @@ def _run_read_capped(session, cypher: str, *, world: str, **params) -> list[dict
     """
     from neo4j import Query
     from neo4j.exceptions import Neo4jError
-    from ..publication.sources import excluded
+    from ..publication.sources import graph_excluded as excluded
     from .world_neo4j_sources import filter_read
     cypher = filter_read(cypher, params, excluded(world))
     if cypher is None:

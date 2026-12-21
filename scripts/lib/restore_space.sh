@@ -39,14 +39,6 @@ restore_dir_kb() {  # $1=置き場
   printf '%s\n' "$kb"
 }
 
-# 圧縮ファイルを展開した後の大きさを、中身を読んで数える（中身の合計＋項目ごとに 4 KiB）。
-restore_count_archive_kb() {  # $1=tar.gz $2=項目の数
-  local bytes
-  bytes="$(tar xzOf "$1" | wc -c | tr -d ' ')" || return 1
-  case "$bytes" in ''|*[!0-9]*) return 1 ;; esac
-  printf '%s\n' $(( bytes / 1024 + $2 * 4 + 1 ))
-}
-
 # 箱を 1 つずつ「消す → 作る → 展開する」ときに、途中で要るいちばん大きい空きを出す。
 # 引数は「新しい大きさ 消える大きさ」の組を順に並べたもの。
 restore_peak_kb() {

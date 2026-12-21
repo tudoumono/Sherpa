@@ -53,8 +53,7 @@ async function initIntegrations() {
       $('ek-hook-options').open = true;
     };
     $('download-schema').disabled = true;
-    showSchema();
-    loadExtKeys();
+    await Promise.all([showSchema(), loadExtKeys()]);
   } catch {
     $('unavailable').textContent = '外部連携の設定を取得できませんでした。';
     $('unavailable').hidden = false;
@@ -66,4 +65,4 @@ document.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
   if (event.key === 'Escape') closeExtKeyModal();
 });
-document.addEventListener('DOMContentLoaded', initIntegrations);
+document.addEventListener('DOMContentLoaded', () => initIntegrations().finally(Sherpa.beginLoading()));

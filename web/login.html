@@ -28,14 +28,9 @@
   .login-err{background:var(--danger-bg);color:var(--danger);border-radius:var(--radius-sm);
     font-size:var(--text-small);padding:9px 12px;margin-bottom:14px;display:none}
   .login-err.show{display:block}
-  .login-submit{width:100%;height:40px;border:none;border-radius:var(--radius-sm);background:var(--action-bg);
-    color:var(--action-fg);font-weight:700;font-size:var(--text-body);cursor:pointer;margin-top:4px}
-  .login-submit:hover{filter:brightness(.94)}
-  .login-submit:disabled{opacity:.6;cursor:not-allowed}
   body{height:auto;padding:24px 16px}
   .login-card{width:min(400px,100%);padding:28px}
   .login-title{font-size:var(--text-section)}
-  .login-submit{min-height:44px}
 </style>
 </head>
 <body>
@@ -55,7 +50,7 @@
       <label for="password">パスワード</label>
       <input id="password" name="password" type="password" autocomplete="current-password" placeholder="パスワードを入力" required>
     </div>
-    <button class="login-submit" id="submit" type="submit">ログイン</button>
+    <button class="login-submit btn-primary" style="width:100%" id="submit" type="submit">ログイン</button>
   </form>
 </div>
 <script src="login.js"></script>

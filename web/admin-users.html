@@ -19,8 +19,7 @@
   .filter-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:12px 14px 4px}
   .filter-bar .ff{display:flex;flex-direction:column;gap:3px}
   .filter-bar label{font-size:var(--text-caption);font-weight:600;color:var(--ink-3)}
-  .filter-bar input,.filter-bar select{padding:7px 10px;border:1px solid var(--control-border);border-radius:var(--radius-sm);
-    font-family:inherit;font-size:var(--text-label);background:var(--surface);color:var(--ink);height:36px;box-sizing:border-box}
+  .filter-bar input,.filter-bar select{font-size:var(--text-label)}
   .filter-bar input{width:240px}
   table{width:100%;border-collapse:collapse;font-size:var(--text-label)}
   th{text-align:left;font-size:var(--text-small);font-weight:600;color:var(--ink-3);padding:8px 12px;
@@ -35,18 +34,13 @@
     border-radius:4px;padding:1px 6px}
   .badge-pending{display:inline-block;font-size:var(--text-caption);color:var(--warn);background:var(--warn-bg);
     border-radius:4px;padding:1px 6px}
-  .act-btn{min-height:36px;padding:0 10px;border-radius:6px;border:1px solid var(--border);
-    background:var(--surface-2);font-size:var(--text-small);color:var(--ink-2);cursor:pointer}
-  .act-btn:hover{background:var(--surface);color:var(--ink)}
-  .act-btn.danger{color:var(--danger);border-color:var(--danger)}
   /* 新規ユーザーフォーム */
   .create-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
     padding:20px 22px;margin-bottom:20px}
   .create-card h2{font-size:var(--text-body);font-weight:700;margin:0 0 14px}
   .cform{display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:10px;align-items:end}
   .cform label{display:block;font-size:var(--text-caption);font-weight:600;color:var(--ink-3);margin-bottom:4px}
-  .cform input,.cform select{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--control-border);
-    border-radius:var(--radius-sm);font-family:inherit;font-size:var(--text-label);background:var(--surface);color:var(--ink)}
+  .cform input,.cform select{width:100%;font-size:var(--text-label)}
   .cform-err{font-size:var(--text-small);color:var(--danger);margin-top:8px;min-height:16px}
   #csv-dialog{width:min(860px,90vw);border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--ink);font-size:var(--text-label)}
   #csv-dialog::backdrop{background:rgba(0,0,0,.35)}
@@ -64,8 +58,7 @@
     border:1px solid var(--border);overflow:visible}
   .modal h2{font-size:var(--text-body);font-weight:700;margin:0 0 14px}
   .modal label{display:block;font-size:var(--text-small);font-weight:600;color:var(--ink-2);margin:10px 0 4px}
-  .modal input,.modal select{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--control-border);
-    border-radius:var(--radius-sm);font-family:inherit;font-size:var(--text-label);background:var(--surface);color:var(--ink)}
+  .modal input,.modal select{width:100%;font-size:var(--text-label)}
   .modal-err{font-size:var(--text-small);color:var(--danger);margin-top:6px;min-height:14px}
   .modal-actions{display:flex;gap:10px;margin-top:16px}
   .modal-close{position:absolute;top:12px;right:14px;background:none;border:none;font-size:var(--text-section);
@@ -119,7 +112,7 @@
             <input id="nu-pw" type="password" placeholder="半角の初期パスワード" autocomplete="new-password">
           </div>
           <div>
-            <button class="btn-primary" id="nu-submit" style="height:38px;white-space:nowrap">追加</button>
+            <button class="btn-primary" id="nu-submit" style="white-space:nowrap">追加</button>
           </div>
         </div>
         <div class="cform-err" id="nu-err"></div>

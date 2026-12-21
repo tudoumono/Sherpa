@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 # ===== 資料フォルダ管理（sherpa/routers/world_admin/） =====
@@ -308,7 +308,13 @@ class GraphCheckStage(BaseModel):
     detail: str
 
 
+class GraphRebuildRequest(BaseModel):
+    current_id: str
+    request_id: str | None = Field(default=None, pattern="^[a-f0-9]{32}$")
+
+
 class GraphRebuildResponse(BaseModel):
+    request_id: str | None = None
     status: Literal["idle", "queued", "running", "completed", "failed", "incomplete"]
     message: str
     rebuilt: bool = False

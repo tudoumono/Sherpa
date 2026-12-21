@@ -97,4 +97,4 @@ form.addEventListener('submit', async (e) => {
   } catch (_) {
     show(errEl, 'ログイン状態を確認できません。もう一度ログインしてください。');
   }
-})();
+})().finally(Sherpa.beginLoading());

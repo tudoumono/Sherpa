@@ -1,4 +1,5 @@
 @import url("base.css");
+@import url("controls.css");
 @import url("chat-messages.css");
 @import url("chat-trace.css");
 @import url("chat-controls.css");
@@ -135,19 +136,8 @@ article [data-number] .heading-text{min-width:0;overflow-wrap:anywhere}
 .ingest-steps .step.todo { opacity: .45; }
 .ingest-steps .step-arrow { opacity: .35; }
 
-/* 共通の操作状態とフォーカス */
-:is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--focus);outline-offset:3px}
-:is(.field,.composer .box,.uc-composer):focus-within{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}
-:is(.btn-primary,.sendbtn):hover:not(:disabled){filter:brightness(.94)}
-:is(.btn-primary,.sendbtn):active:not(:disabled){filter:brightness(.88)}
-:is(.btn-secondary,.btn-ghost,.mini):hover:not(:disabled){background:var(--surface-2);border-color:var(--control-border)}
-:is(.btn-secondary,.btn-ghost,.mini):active:not(:disabled){background:var(--accent-weak);color:var(--accent-ink)}
-:is(.btn-primary,.btn-secondary,.btn-ghost,.mini,.conv-more){transition:background 150ms,border-color 150ms,color 150ms}
-:is(.btn-secondary,.btn-ghost,.mini):disabled{opacity:.6;cursor:default}
-:is(.btn-primary,.btn-secondary,.btn-ghost,.mini){line-height:1.5}
 :is(.pathbtn,.linkbtn,.rowdl,.filterchip,.inquiry-details-head,.sctoggle,.segbtn,.copybtn,.fbbtn){min-height:32px}
 .sctoggle{min-width:24px}
-:is(.btn-ghost,.btn-secondary)[href]{display:inline-flex;align-items:center;text-decoration:none}
 .embedded .wrap{width:100%;max-width:none;padding:16px}
 .embedded .pagehead{flex-wrap:wrap}
 .embedded .crumb{display:none}
@@ -214,3 +204,10 @@ article [data-number] .heading-text{min-width:0;overflow-wrap:anywhere}
   #print-root .a-row{display:block}
   #print-root .sources a,#print-root .doc,#print-root .src-name{overflow-wrap:anywhere;word-break:break-all}
 }
+
+.page-loading{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:10000;
+  display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:24px;pointer-events:none;
+  color:var(--ink);background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);
+  font-size:var(--text-label);white-space:nowrap}
+body:has(.adm-loading) .page-loading{display:none}
+@media(prefers-reduced-motion:reduce){.page-loading .spinner{animation:none}}

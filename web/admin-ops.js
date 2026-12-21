@@ -152,7 +152,9 @@
       if (!view.isConnected || !root.contains(view)) return;
       clearTimeout(timer);
       refreshNow.disabled = true;
-      message.textContent = resourceSample ? stamp(resourceSample.data.at) + ' の結果を表示中。更新中…' : '計測中…';
+      message.replaceChildren(adminLoading(resourceSample ?
+        stamp(resourceSample.data.at) + ' の結果を表示中。使用量を更新しています…' :
+        'サーバー全体と Slouch の使用量を計測しています…'));
       try {
         const data = await measureResources();
         if (view.isConnected) render(data);
@@ -223,7 +225,8 @@
     async function refresh() {
       if (!view.isConnected) return;
       const ticket = ++sequence;
-      notice.textContent = snapshot ? '前回の情報を表示中です。最新の状態を確認しています…' : '確認項目を読み込んでいます…';
+      notice.replaceChildren(adminLoading(snapshot ?
+        '前回の情報を表示中です。最新の状態を確認しています…' : '確認項目を読み込んでいます…'));
       try {
         const data = await request('checks');
         if (!view.isConnected || ticket !== sequence) return;
@@ -353,6 +356,17 @@
             info.htmlFor = box.id;
             return [box, info, past];
           }));
+          for (const row of [...grid.tBodies[0].rows]) {
+            const diagnostic = row.querySelector('.ops-diagnostic');
+            if (!diagnostic) continue;
+            const cell = h('td', diagnostic);
+            cell.colSpan = 3;
+            const label = row.querySelector('label');
+            label.id = label.htmlFor + '-label';
+            cell.setAttribute('aria-labelledby', label.id);
+            cell.className = 'ops-check-detail';
+            row.after(h('tr', cell));
+          }
           const section = h('details', h('summary', h('strong', label), count, choose, only), grid);
           section.className = 'ops-group';
           section.dataset.group = label;

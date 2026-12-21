@@ -392,7 +392,7 @@ async function init() {
   renderDoc(currentId());
 }
 
-init().catch(() => {
+init().finally(Sherpa.beginLoading()).catch(() => {
   const nav = document.getElementById('manual-nav');
   if (nav) nav.innerHTML = '<p class="manual-error" style="padding:12px">目次を読み込めませんでした。</p>';
   document.getElementById('doc-title').textContent = '読み込みエラー';

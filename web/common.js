@@ -13,6 +13,93 @@
 // 全ページ共通ユーティリティ（window.Sherpa）。全 HTML で nav.js の直前に読み込む classic script（module 化しない）。
 'use strict';
 
+// 表示用の固定文言だけを渡す。通信先・送信内容は表示しない。
+const _pageLoading = (() => {
+  const pending = new Set();
+  let badge, timer, action;
+
+  function render() {
+    if (!pending.size) {
+      clearTimeout(timer);
+      timer = null;
+      badge?.remove();
+      return;
+    }
+    if (!badge?.isConnected) {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        if (!pending.size) return;
+        badge = document.createElement('div');
+        badge.className = 'page-loading';
+        badge.setAttribute('role', 'status');
+        badge.innerHTML = '<span class="spinner spinner-sm" aria-hidden="true"></span><span></span>';
+        (document.body || document.documentElement).appendChild(badge);
+        render();
+      }, 300);
+      return;
+    }
+    const label = Array.from(pending).at(-1).label;
+    if (badge.lastChild.textContent !== label) badge.lastChild.textContent = label;
+  }
+
+  function begin(label = '読み込んでいます…') {
+    const entry = { label };
+    pending.add(entry);
+    render();
+    return () => {
+      if (pending.delete(entry)) render();
+    };
+  }
+
+  // 操作のイベント処理中に始まった通信だけを対象にし、定期更新は含めない。
+  for (const type of ['click', 'submit', 'change', 'keydown', 'drop']) {
+    document.addEventListener(type, event => {
+      action = event;
+      setTimeout(() => { if (action === event) action = null; }, 0);
+    }, true);
+  }
+  function request(method, url) {
+    if (!action?.eventPhase && document.readyState === 'complete') return;
+    if (url === '/chat/turns' || url === '/chat/turns/running') return;
+    return begin(method === 'GET' ? undefined : '処理しています…');
+  }
+
+  window.addEventListener('pagehide', () => {
+    pending.clear();
+    render();
+  });
+  const finishLoad = begin();
+  window.addEventListener('load', finishLoad, { once: true });
+
+  let finishNavigation;
+  function navigate() {
+    finishNavigation?.();
+    finishNavigation = begin('画面を開いています…');
+  }
+  if (window.navigation) {
+    window.navigation.addEventListener('navigate', event => {
+      if (event.destination.sameDocument || event.downloadRequest !== null) return;
+      const url = new URL(event.destination.url);
+      if (url.origin !== location.origin || !url.pathname.endsWith('.html')) return;
+      navigate();
+      event.signal.addEventListener('abort', finishNavigation, { once: true });
+    });
+    window.navigation.addEventListener('navigateerror', () => finishNavigation?.());
+  } else {
+    window.addEventListener('click', event => {
+      const link = event.target.closest?.('a[href]');
+      if (!link || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey ||
+          event.shiftKey || event.altKey || link.target || link.hasAttribute('download') ||
+          link.origin !== location.origin || !link.pathname.endsWith('.html') ||
+          (link.pathname === location.pathname && link.hash)) return;
+      navigate();
+      setTimeout(finishNavigation, 15000);
+    });
+  }
+  return { begin, request };
+})();
+
 // 全ページ共通ユーティリティ（esc/$/api/getJSON）。nav.js は全 HTML で page script より前に読まれるため、ここに置けば HTML 追加なしで共有できる。
 // opts.timeoutMs（省略可）: 指定すると本文の読了までを含めた締切を設け、fetch()＋json() 全体を Promise.race で締切と競わせる。
 // 締切超過・通信断・本文が不正な JSON のいずれも「書込みが届いたか分からない曖昧な失敗」として err.ambiguous = true を立てて投げる（締切超過は追加で err.timeout = true）。
@@ -62,7 +149,8 @@ const _sherpaApi = async (method, url, body, opts) => {
     return data;
   };
 
-  if (!o.timeoutMs) return run();
+  const finish = _pageLoading.request(method, url);
+  if (!o.timeoutMs) return finish ? run().finally(finish) : run();
   let timer = null;
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => {
@@ -76,6 +164,7 @@ const _sherpaApi = async (method, url, body, opts) => {
     return await Promise.race([run(), deadline]);
   } finally {
     clearTimeout(timer);
+    finish?.();
   }
 };
 // 日時表示の共通ヘルパー。サーバは常に timezone 付き ISO 8601 を返すため、文字列切り出しでは UTC の時刻がそのまま表示される。
@@ -388,6 +477,7 @@ const _comparePath = (a, b) => {
 window.Sherpa = window.Sherpa || {
   $: (id) => document.getElementById(id),
   esc: _sherpaEsc,
+  beginLoading: _pageLoading.begin,
   api: _sherpaApi,
   getJSON: (url) => _sherpaApi('GET', url),
   fmtDateTime: _fmtDateTime,

@@ -50,6 +50,8 @@ def message(world, task):
     elapsed, age = int(now - start), int(now - updated)
     if count is not None:
         phase += f"　{count:,} 件" if total is None else f"　{count:,} / {total:,} 件"
+    if total and count is not None and 0 <= count <= total:
+        phase += f"（この工程の {count * 100 // total}%・残り {total - count:,} 件）"
     text = f"{phase}　経過 {elapsed // 60}分{elapsed % 60}秒　最終更新 {age}秒前"
     if age >= 30:
         text += "（進捗の更新が止まっています）"

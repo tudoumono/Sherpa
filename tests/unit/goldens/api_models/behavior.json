@@ -24,10 +24,10 @@
   "rejects": {"rated": [], "up": [], "down": [], "truncated": [{"type": "bool_parsing", "loc": ["truncated"]}], "max_rows": []}
  },
  "AdminOllamaTestResponse": {
-  "input": {"ok": true, "host": "x", "models": ["x"], "missing": ["x"], "no_tools": ["x"], "detail": "x"},
-  "dump_json_mode": {"ok": true, "host": "x", "models": ["x"], "missing": ["x"], "no_tools": ["x"], "detail": "x"},
-  "dump_json_mode_by_alias": {"ok": true, "host": "x", "models": ["x"], "missing": ["x"], "no_tools": ["x"], "detail": "x"},
-  "dump_json": "{\"ok\":true,\"host\":\"x\",\"models\":[\"x\"],\"missing\":[\"x\"],\"no_tools\":[\"x\"],\"detail\":\"x\"}",
+  "input": {"ok": true, "host": "x", "models": ["x"], "missing": ["x"], "no_tools": ["x"], "detail": "x", "stages": [{"k": "x"}]},
+  "dump_json_mode": {"ok": true, "host": "x", "models": ["x"], "missing": ["x"], "no_tools": ["x"], "detail": "x", "stages": [{"k": "x"}]},
+  "dump_json_mode_by_alias": {"ok": true, "host": "x", "models": ["x"], "missing": ["x"], "no_tools": ["x"], "detail": "x", "stages": [{"k": "x"}]},
+  "dump_json": "{\"ok\":true,\"host\":\"x\",\"models\":[\"x\"],\"missing\":[\"x\"],\"no_tools\":[\"x\"],\"detail\":\"x\",\"stages\":[{\"k\":\"x\"}]}",
   "empty_errors": [{"type": "missing", "loc": ["ok"]}, {"type": "missing", "loc": ["host"]}, {"type": "missing", "loc": ["models"]}, {"type": "missing", "loc": ["missing"]}, {"type": "missing", "loc": ["no_tools"]}, {"type": "missing", "loc": ["detail"]}],
   "rejects": {"ok": [{"type": "bool_parsing", "loc": ["ok"]}], "host": [{"type": "string_type", "loc": ["host"]}], "detail": [{"type": "string_type", "loc": ["detail"]}]}
  },
@@ -473,6 +473,28 @@
   "empty_errors": [{"type": "missing", "loc": ["path"]}, {"type": "missing", "loc": ["parent"]}, {"type": "missing", "loc": ["entries"]}],
   "rejects": {"path": [{"type": "string_type", "loc": ["path"]}], "parent": [{"type": "string_type", "loc": ["parent"]}]}
  },
+ "GraphCheckStage": {
+  "input": {"label": "x", "status": "x", "detail": "x"},
+  "dump_json_mode": {"label": "x", "status": "x", "detail": "x"},
+  "dump_json_mode_by_alias": {"label": "x", "status": "x", "detail": "x"},
+  "dump_json": "{\"label\":\"x\",\"status\":\"x\",\"detail\":\"x\"}",
+  "empty_errors": [{"type": "missing", "loc": ["label"]}, {"type": "missing", "loc": ["status"]}, {"type": "missing", "loc": ["detail"]}],
+  "rejects": {"label": [{"type": "string_type", "loc": ["label"]}], "status": [{"type": "string_type", "loc": ["status"]}], "detail": [{"type": "string_type", "loc": ["detail"]}]}
+ },
+ "GraphRebuildRequest": {
+  "input": {"current_id": "x", "request_id": "x"},
+  "sample_errors": [{"type": "string_pattern_mismatch", "loc": ["request_id"]}],
+  "empty_errors": [{"type": "missing", "loc": ["current_id"]}],
+  "rejects": {"current_id": [{"type": "string_type", "loc": ["current_id"]}, {"type": "string_pattern_mismatch", "loc": ["request_id"]}], "request_id": [{"type": "string_type", "loc": ["request_id"]}]}
+ },
+ "GraphRebuildResponse": {
+  "input": {"request_id": "x", "status": "idle", "message": "x", "rebuilt": true, "nodes": 1, "edges": 1, "stages": [{"label": "x", "status": "x", "detail": "x"}]},
+  "dump_json_mode": {"request_id": "x", "status": "idle", "message": "x", "rebuilt": true, "nodes": 1, "edges": 1, "stages": [{"label": "x", "status": "x", "detail": "x"}]},
+  "dump_json_mode_by_alias": {"request_id": "x", "status": "idle", "message": "x", "rebuilt": true, "nodes": 1, "edges": 1, "stages": [{"label": "x", "status": "x", "detail": "x"}]},
+  "dump_json": "{\"request_id\":\"x\",\"status\":\"idle\",\"message\":\"x\",\"rebuilt\":true,\"nodes\":1,\"edges\":1,\"stages\":[{\"label\":\"x\",\"status\":\"x\",\"detail\":\"x\"}]}",
+  "empty_errors": [{"type": "missing", "loc": ["status"]}, {"type": "missing", "loc": ["message"]}],
+  "rejects": {"request_id": [{"type": "string_type", "loc": ["request_id"]}], "status": [{"type": "literal_error", "loc": ["status"]}], "message": [{"type": "string_type", "loc": ["message"]}], "rebuilt": [{"type": "bool_parsing", "loc": ["rebuilt"]}], "nodes": [], "edges": []}
+ },
  "HealthSummaryResponse": {
   "input": {"status": "x", "checked_at": "x"},
   "dump_json_mode": {"status": "x", "checked_at": "x"},
@@ -730,10 +752,10 @@
   "rejects": {"agent": [{"type": "string_type", "loc": ["agent"]}], "web_search_available": [{"type": "bool_parsing", "loc": ["web_search_available"]}], "openai_key_set": [{"type": "bool_parsing", "loc": ["openai_key_set"]}], "openai_endpoint_kind": [{"type": "string_type", "loc": ["openai_endpoint_kind"]}], "openai_base_url_host": [{"type": "string_type", "loc": ["openai_base_url_host"]}], "ollama_url": [{"type": "string_type", "loc": ["ollama_url"]}], "codex_model_provider": [{"type": "string_type", "loc": ["codex_model_provider"]}], "construct_id": [{"type": "string_type", "loc": ["construct_id"]}], "cloud_provider": [{"type": "string_type", "loc": ["cloud_provider"]}], "personal_api_keys_allowed": [{"type": "bool_parsing", "loc": ["personal_api_keys_allowed"]}], "user_api_keys_allowed": [{"type": "bool_parsing", "loc": ["user_api_keys_allowed"]}], "user_api_keys_daily_quota_default": []}
  },
  "SettingsTestResponse": {
-  "input": {"ok": true, "provider": "x", "model": "x", "detail": "x"},
-  "dump_json_mode": {"ok": true, "provider": "x", "model": "x", "detail": "x"},
-  "dump_json_mode_by_alias": {"ok": true, "provider": "x", "model": "x", "detail": "x"},
-  "dump_json": "{\"ok\":true,\"provider\":\"x\",\"model\":\"x\",\"detail\":\"x\"}",
+  "input": {"ok": true, "provider": "x", "model": "x", "detail": "x", "stages": [{"k": "x"}]},
+  "dump_json_mode": {"ok": true, "provider": "x", "model": "x", "detail": "x", "stages": [{"k": "x"}]},
+  "dump_json_mode_by_alias": {"ok": true, "provider": "x", "model": "x", "detail": "x", "stages": [{"k": "x"}]},
+  "dump_json": "{\"ok\":true,\"provider\":\"x\",\"model\":\"x\",\"detail\":\"x\",\"stages\":[{\"k\":\"x\"}]}",
   "empty_errors": [{"type": "missing", "loc": ["ok"]}, {"type": "missing", "loc": ["provider"]}, {"type": "missing", "loc": ["model"]}, {"type": "missing", "loc": ["detail"]}],
   "rejects": {"ok": [{"type": "bool_parsing", "loc": ["ok"]}], "provider": [{"type": "string_type", "loc": ["provider"]}], "model": [{"type": "string_type", "loc": ["model"]}], "detail": [{"type": "string_type", "loc": ["detail"]}]}
  },
@@ -760,6 +782,22 @@
   "dump_json": "{\"share_id\":1,\"sanitized\":true,\"created_at\":\"2026-01-02T03:04:05+00:00\",\"expires_at\":\"2026-01-02T03:04:05+00:00\",\"revoked_at\":\"2026-01-02T03:04:05+00:00\",\"refreshed_at\":\"2026-01-02T03:04:05+00:00\",\"last_used_at\":\"2026-01-02T03:04:05+00:00\",\"invitees\":[{\"uid\":\"x\",\"name\":\"x\",\"accepted_at\":\"2026-01-02T03:04:05+00:00\"}]}",
   "empty_errors": [{"type": "missing", "loc": ["share_id"]}, {"type": "missing", "loc": ["sanitized"]}, {"type": "missing", "loc": ["created_at"]}, {"type": "missing", "loc": ["expires_at"]}, {"type": "missing", "loc": ["revoked_at"]}, {"type": "missing", "loc": ["refreshed_at"]}, {"type": "missing", "loc": ["last_used_at"]}, {"type": "missing", "loc": ["invitees"]}],
   "rejects": {"share_id": [], "sanitized": [{"type": "bool_parsing", "loc": ["sanitized"]}]}
+ },
+ "SourceRecheckRequest": {
+  "input": {"token": "x"},
+  "dump_json_mode": {"token": "x"},
+  "dump_json_mode_by_alias": {"token": "x"},
+  "dump_json": "{\"token\":\"x\"}",
+  "empty_errors": [{"type": "missing", "loc": ["token"]}],
+  "rejects": {"token": [{"type": "string_type", "loc": ["token"]}]}
+ },
+ "SourceRecheckResponse": {
+  "input": {"status": "idle", "token": "x", "slot": "x", "root_path": "x", "rule_count": 1, "message": "x", "verified": true, "files": 1, "stages": [{"label": "x", "status": "x", "detail": "x"}]},
+  "dump_json_mode": {"status": "idle", "token": "x", "slot": "x", "root_path": "x", "rule_count": 1, "message": "x", "verified": true, "files": 1, "stages": [{"label": "x", "status": "x", "detail": "x"}]},
+  "dump_json_mode_by_alias": {"status": "idle", "token": "x", "slot": "x", "root_path": "x", "rule_count": 1, "message": "x", "verified": true, "files": 1, "stages": [{"label": "x", "status": "x", "detail": "x"}]},
+  "dump_json": "{\"status\":\"idle\",\"token\":\"x\",\"slot\":\"x\",\"root_path\":\"x\",\"rule_count\":1,\"message\":\"x\",\"verified\":true,\"files\":1,\"stages\":[{\"label\":\"x\",\"status\":\"x\",\"detail\":\"x\"}]}",
+  "empty_errors": [{"type": "missing", "loc": ["status"]}, {"type": "missing", "loc": ["token"]}, {"type": "missing", "loc": ["message"]}],
+  "rejects": {"status": [{"type": "literal_error", "loc": ["status"]}], "token": [{"type": "string_type", "loc": ["token"]}], "slot": [{"type": "string_type", "loc": ["slot"]}], "root_path": [{"type": "string_type", "loc": ["root_path"]}], "rule_count": [], "message": [{"type": "string_type", "loc": ["message"]}], "verified": [{"type": "bool_parsing", "loc": ["verified"]}], "files": []}
  },
  "UsageCompletionRow": {
   "input": {"completion": "x", "turns": 1},

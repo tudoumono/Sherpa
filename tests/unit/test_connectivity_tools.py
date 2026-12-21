@@ -628,3 +628,25 @@ def test_es_only_checks_fixed_publication_without_embedding(fake, monkeypatch, s
     else:
         assert not fake.opened
         assert row["stages"][-1]["status"] == "skipped"
+
+
+@pytest.mark.parametrize("body,status", [
+    ({"hits": [{"doc_id": SECRET_FILE, "text": SECRET_BODY}]}, "incomplete"),
+    ({"hits": [], "degrade_reason": "es_unavailable"}, "ng"),
+])
+def test_missing_public_records_still_probe_keyword_but_never_confirm_document(fake, monkeypatch, body, status):
+    from sherpa import ops_search_checks as checks
+
+    monkeypatch.setattr(checks.connectivity, "_mcp_world", lambda: "sample")
+    monkeypatch.setattr(checks.state, "read", lambda world: None)
+    monkeypatch.setattr(checks.search_diagnostics, "inspect_storage", lambda *a: {
+        "source_unavailable": True, "seed": None,
+        "stages": [{"label": "照合する資料", "status": "incomplete", "detail": "未確認"}]})
+    fake.cfg["results"]["es_search"] = {"body": body}
+    row, = checks.run(["tools_es"], False, "admin")
+    assert fake.calls() == ["es_search"]
+    assert fake.cfg["calls"][0]["args"] == {"query": "確認", "mode": "keyword"}
+    assert row["status"] == status
+    assert row["stages"][-2]["status"] == ("ok" if status == "incomplete" else "ng")
+    assert row["stages"][-1]["status"] == "incomplete"
+    assert SECRET_FILE not in str(row) and SECRET_BODY not in str(row)

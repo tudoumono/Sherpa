@@ -109,3 +109,16 @@ def search_failure(body):
         if isinstance(value, str) and value in messages:
             return messages[value]
     return "検索に失敗しました。MCP の実行記録と公開中のデータを確認してください。"
+
+
+def es_document(search, sample, body):
+    label = "MCP で同じ資料を取得"
+    if not sample:
+        search["label"] = "MCP のキーワード検索（確認用の語）"
+        return step(label, "incomplete", "公開時の原本と照合できないため、同じ資料かどうかは未確認です。")
+    if search["status"] != "ok":
+        return step(label, "skipped", "照合する資料または検索結果がないため未実施です。")
+    if any(isinstance(h, dict) and h.get("doc_id") == sample[0] and isinstance(h.get("text"), str)
+           and h["text"].strip() for h in body["hits"]):
+        return step(label, "ok", "公開中の索引から選んだ資料の本文を取得しました。")
+    return step(label, "incomplete", "検索結果に対象資料の本文がありません。検索順位、原本と索引の対応、除外設定を確認してください。")

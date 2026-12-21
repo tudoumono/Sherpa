@@ -7,6 +7,7 @@ from mock_api import install_api_mocks
 
 def _setup(page, **updates):
     install_api_mocks(page)
+    page.route("**/worlds/w1/graph-rebuild", lambda r: r.fulfill(json=dict(status="idle")))
     shared = dict(provider="Ollama", model="sample", dimensions=1024, documents=14, errors=0, missing=0,
                   bytes=2000, cache_bytes=300, status="ready")
     state = dict(world="w1", live=dict(shared, slot="A", id="one"),
@@ -141,8 +142,9 @@ def test_folder_actions_use_live_embedding_and_separate_repairs(page, web_base_u
     expect(page.locator("#embed-cost")).to_contain_text("Azure OpenAI")
     expect(page.locator("[data-refresh].cost-caution")).to_have_count(1)
     expect(page.locator(".folder-actions button")).to_have_text(
-        ["資料を取り込む", "ファイル一覧を更新"])
-    assert not any(url.endswith(("/source-recheck", "/graph-rebuild")) for url in requests)
+        ["資料を取り込む", "ファイル一覧を更新", "グラフのみ再構築"])
+    assert not any(url.endswith("/source-recheck") for url in requests)
+    expect(page.locator("[data-graph-rebuild]")).to_be_enabled()
     expect(page.locator("[data-rag-rules]")).to_have_count(0)
     assert not sent
 
@@ -155,8 +157,8 @@ def test_graph_format_mismatch_only_on_live_slot(page, web_base_url):
     def graph(route):
         if route.request.method == "POST":
             live.update(graph_format_mismatch=False)
-            data.update(status="incomplete", rebuilt=True, message="確認できません", first=True)
-            route.fulfill(status=202, json=dict(status="queued"))
+            data.update(request_id=route.request.post_data_json["request_id"], status="incomplete", rebuilt=True, message="確認できません", first=True)
+            route.fulfill(status=202, json=dict(status="queued", request_id=data["request_id"]))
         elif data.pop("first", False):
             route.fulfill(status=503, json=dict(detail="一時停止"))
         else:
@@ -177,7 +179,31 @@ def test_graph_format_mismatch_only_on_live_slot(page, web_base_url):
     expect(retry).to_be_enabled(timeout=8000)
     retry.click()
     expect(page.locator("[data-graph-status]")).to_contain_text("グラフ再構築（完了）・MCP検索（未確認）", timeout=8000)
-    expect(button).to_have_count(0)
+    expect(button).to_be_enabled()
+    expect(page.locator("#graph-tip")).not_to_contain_text("保存形式が古い")
+
+
+def test_optional_graph_targets_current_slot_only(page, web_base_url):
+    sent = _setup(page, live=dict(slot="B", provider="ollama", id="live-b", status="ready"),
+                  standby=dict(slot="A", id="other"))
+    calls = []
+
+    def graph(route):
+        if route.request.method == "POST":
+            calls.append(route.request.post_data_json)
+        route.fulfill(json=dict(status="completed", rebuilt=True, request_id=calls[0]["request_id"]) if calls else dict(status="idle"))
+
+    page.route("**/worlds/w1/graph-rebuild", graph)
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    expect(page.locator("[data-refresh].cost-caution")).to_have_count(0)
+    button = page.locator("[data-graph-rebuild]")
+    page.once("dialog", lambda d: d.dismiss())
+    button.click()
+    assert not calls
+    page.once("dialog", lambda d: d.accept())
+    button.click()
+    expect(page.locator("[data-graph-status]")).to_contain_text("グラフ再構築（完了）")
+    assert len(calls) == 1 and calls[0]["current_id"] == "live-b" and not sent
 
 
 def test_both_mismatches_show_order(page, web_base_url):
@@ -230,3 +256,43 @@ def test_important_removal_from_summary_requires_confirmation(page, web_base_url
     page.locator('[data-refresh="w1"]').click()
     expect(page.locator("#tab-publication table")).to_be_visible()
     assert "削除 1 件" in prompts[0] and not sent
+
+
+def test_running_graph_shows_current_task_instead_of_actions(page, web_base_url):
+    live = dict(provider="azure", slot="A", id="example", status="ready", graph_format_mismatch=True)
+    _setup(page, live=live)
+    page.route("**/worlds/w1/graph-rebuild", lambda r: r.fulfill(json=dict(
+        status="running", message="ソースを解析しています　320 / 800 件（この工程の 40%・残り 480 件）　経過 1分12秒　最終更新 2秒前")))
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    expect(page.locator('[data-graph-status][data-recovery-state="running"]')).to_contain_text("実行中")
+    expect(page.locator("[data-graph-rebuild]")).to_be_hidden()
+    expect(page.locator('[data-refresh="w1"]')).to_be_visible()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("lost", [False, True])
+def test_graph_retry_never_reuses_previous_success(page, web_base_url, lost):
+    _setup(page)
+    previous = dict(status="completed", rebuilt=True, request_id="0" * 32)
+
+    def graph(route):
+        if route.request.method == "POST":
+            if not lost:
+                route.abort()
+                return
+            previous.clear()
+            previous.update(status="idle")
+            route.fulfill(json=dict(status="queued", request_id=route.request.post_data_json["request_id"]))
+        else:
+            route.fulfill(json=previous)
+
+    page.route("**/worlds/w1/graph-rebuild", graph)
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    button = page.locator("[data-graph-rebuild]")
+    page.once("dialog", lambda d: d.accept())
+    button.click()
+    if not lost:
+        page.get_by_role("button", name="再構築の状況を再確認").click()
+    expect(page.locator("[data-graph-status]")).to_contain_text("今回の実行記録を確認できません", timeout=8000)
+    expect(button).to_be_enabled()
+    expect(button).to_have_text("グラフのみ再構築")

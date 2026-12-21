@@ -16,7 +16,7 @@
  },
  "AdminOllamaTestResponse": {
   "mro": ["AdminOllamaTestResponse", "BaseModel", "object"],
-  "fields": {"ok": {"required": true, "alias": null, "factory": false}, "host": {"required": true, "alias": null, "factory": false}, "models": {"required": true, "alias": null, "factory": false}, "missing": {"required": true, "alias": null, "factory": false}, "no_tools": {"required": true, "alias": null, "factory": false}, "detail": {"required": true, "alias": null, "factory": false}},
+  "fields": {"ok": {"required": true, "alias": null, "factory": false}, "host": {"required": true, "alias": null, "factory": false}, "models": {"required": true, "alias": null, "factory": false}, "missing": {"required": true, "alias": null, "factory": false}, "no_tools": {"required": true, "alias": null, "factory": false}, "detail": {"required": true, "alias": null, "factory": false}, "stages": {"required": false, "alias": null, "factory": false, "default": "None"}},
   "config": {}
  },
  "AdminSettingsView": {
@@ -294,6 +294,21 @@
   "fields": {"path": {"required": true, "alias": null, "factory": false}, "parent": {"required": true, "alias": null, "factory": false}, "entries": {"required": true, "alias": null, "factory": false}},
   "config": {}
  },
+ "GraphCheckStage": {
+  "mro": ["GraphCheckStage", "BaseModel", "object"],
+  "fields": {"label": {"required": true, "alias": null, "factory": false}, "status": {"required": true, "alias": null, "factory": false}, "detail": {"required": true, "alias": null, "factory": false}},
+  "config": {}
+ },
+ "GraphRebuildRequest": {
+  "mro": ["GraphRebuildRequest", "BaseModel", "object"],
+  "fields": {"current_id": {"required": true, "alias": null, "factory": false}, "request_id": {"required": false, "alias": null, "factory": false, "default": "None"}},
+  "config": {}
+ },
+ "GraphRebuildResponse": {
+  "mro": ["GraphRebuildResponse", "BaseModel", "object"],
+  "fields": {"request_id": {"required": false, "alias": null, "factory": false, "default": "None"}, "status": {"required": true, "alias": null, "factory": false}, "message": {"required": true, "alias": null, "factory": false}, "rebuilt": {"required": false, "alias": null, "factory": false, "default": "False"}, "nodes": {"required": false, "alias": null, "factory": false, "default": "None"}, "edges": {"required": false, "alias": null, "factory": false, "default": "None"}, "stages": {"required": false, "alias": null, "factory": false, "default": "[]"}},
+  "config": {}
+ },
  "HealthSummaryResponse": {
   "mro": ["HealthSummaryResponse", "BaseModel", "object"],
   "fields": {"status": {"required": true, "alias": null, "factory": false}, "checked_at": {"required": true, "alias": null, "factory": false}},
@@ -456,7 +471,7 @@
  },
  "SettingsTestResponse": {
   "mro": ["SettingsTestResponse", "BaseModel", "object"],
-  "fields": {"ok": {"required": true, "alias": null, "factory": false}, "provider": {"required": true, "alias": null, "factory": false}, "model": {"required": true, "alias": null, "factory": false}, "detail": {"required": true, "alias": null, "factory": false}},
+  "fields": {"ok": {"required": true, "alias": null, "factory": false}, "provider": {"required": true, "alias": null, "factory": false}, "model": {"required": true, "alias": null, "factory": false}, "detail": {"required": true, "alias": null, "factory": false}, "stages": {"required": false, "alias": null, "factory": false, "default": "None"}},
   "config": {}
  },
  "ShareCreateResponse": {
@@ -472,6 +487,16 @@
  "ShareListItem": {
   "mro": ["ShareListItem", "BaseModel", "object"],
   "fields": {"share_id": {"required": true, "alias": null, "factory": false}, "sanitized": {"required": true, "alias": null, "factory": false}, "created_at": {"required": true, "alias": null, "factory": false}, "expires_at": {"required": true, "alias": null, "factory": false}, "revoked_at": {"required": true, "alias": null, "factory": false}, "refreshed_at": {"required": true, "alias": null, "factory": false}, "last_used_at": {"required": true, "alias": null, "factory": false}, "invitees": {"required": true, "alias": null, "factory": false}},
+  "config": {}
+ },
+ "SourceRecheckRequest": {
+  "mro": ["SourceRecheckRequest", "BaseModel", "object"],
+  "fields": {"token": {"required": true, "alias": null, "factory": false}},
+  "config": {}
+ },
+ "SourceRecheckResponse": {
+  "mro": ["SourceRecheckResponse", "BaseModel", "object"],
+  "fields": {"status": {"required": true, "alias": null, "factory": false}, "token": {"required": true, "alias": null, "factory": false}, "slot": {"required": false, "alias": null, "factory": false, "default": "None"}, "root_path": {"required": false, "alias": null, "factory": false, "default": "None"}, "rule_count": {"required": false, "alias": null, "factory": false, "default": "None"}, "message": {"required": true, "alias": null, "factory": false}, "verified": {"required": false, "alias": null, "factory": false, "default": "False"}, "files": {"required": false, "alias": null, "factory": false, "default": "None"}, "stages": {"required": false, "alias": null, "factory": false, "default": "[]"}},
   "config": {}
  },
  "UsageCompletionRow": {

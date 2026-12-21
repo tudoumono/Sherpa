@@ -275,4 +275,4 @@ async function init() {
   _scheduleNext(init);
 }
 
-init();
+init().finally(Sherpa.beginLoading());

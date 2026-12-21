@@ -1,6 +1,7 @@
 """本文を読む道具（read_around・read_doc・doc_outline）。"""
 from __future__ import annotations
 
+import io
 import os
 import re
 from contextlib import contextmanager
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from .... import mcp_context, redact_keys, search_cache
 from .... import text_encoding
-from . import base, doc_paths, missing_doc
+from . import base, direct_text, doc_paths, missing_doc
 
 
 # doc_outline の見出し検出（ATX 形式・レベル 1〜3 のみ）。構造の当たり付けに要る大枠だけを返し、細部は read_doc／read_around に委ねる。`\s+` を要求して `#!/bin/sh` 等を誤検出しない
@@ -157,7 +158,7 @@ def _run_read_around(args: dict, world: str, sp, layer, deadline: float | None, 
     # 上限は 200 を後退させず、`READ_WINDOW`／`window_cap` が 200 を超えたときだけ追随する（既定・LLM 指定のどちらの値にも適用する）
     window = max(1, min(window, max(200, window_cap or base.READ_WINDOW)))
     # 層外は `_safe_doc_path` に `layer` を渡し、`classify_document` 確定後の判定で拒否する。symlink TOCTOU 対策は `_open_doc_stream` に集約済み
-    f, err = doc_paths._open_doc_stream(world, doc_id, sp, layer)
+    f, err = direct_text.open_text(world, doc_id, sp, layer, deadline)
     if err is not None:
         return (missing_doc.explain(err, world, doc_id, sp, layer, deadline=deadline), docs, cites, cards)
     win = _around_window(f, doc_id, line, window, deadline)
@@ -168,6 +169,8 @@ def _run_read_around(args: dict, world: str, sp, layer, deadline: float | None, 
     full_lines = full_text.split("\n")
     docs.add(doc_paths._ocr_origin(doc_id) or doc_id)  # OCR の平文は原本を読んだ資料にする
     result = _fit_around(win, doc_id, full_text, full_lines, line, window, window_requested, tr_max_bytes)
+    if isinstance(f, io.BytesIO):
+        result["read_source"] = "original"
     return (result, docs, cites, cards)
 
 
@@ -264,7 +267,7 @@ def _run_read_doc(args: dict, world: str, sp, layer, deadline: float | None, win
     except (TypeError, ValueError):
         return ({"error": "start_char は整数で",
                 "error_code": base._READ_INVALID_ARGS_ERROR_CODE}, docs, cites, cards)
-    f, err = doc_paths._open_doc_stream(world, doc_id, sp, layer)
+    f, err = direct_text.open_text(world, doc_id, sp, layer, deadline)
     if err is not None:
         return (missing_doc.explain(err, world, doc_id, sp, layer, deadline=deadline), docs, cites, cards)
     # 1 回のページ幅は read_around と同じ「200 行フロア」（`max(200, window_cap or READ_WINDOW)`）
@@ -296,6 +299,8 @@ def _run_read_doc(args: dict, world: str, sp, layer, deadline: float | None, win
         result["file_truncated"] = True
     if encoding_caution:  # 対象外にしないが符号化の読み取りが不確実な資料の印
         result["encoding_caution"] = encoding_caution
+    if isinstance(f, io.BytesIO):
+        result["read_source"] = "original"
     return (result, docs, cites, cards)
 
 
@@ -306,7 +311,7 @@ def _run_doc_outline(args: dict, world: str, sp, layer, deadline: float | None,
     cites: list = []
     cards: list = []
     doc_id = str(args.get("doc_id") or "")
-    f, err = doc_paths._open_doc_stream(world, doc_id, sp, layer)
+    f, err = direct_text.open_text(world, doc_id, sp, layer, deadline)
     if err is not None:
         return (missing_doc.explain(err, world, doc_id, sp, layer, deadline=deadline), docs, cites, cards)
     all_headings: list = []
@@ -329,6 +334,8 @@ def _run_doc_outline(args: dict, world: str, sp, layer, deadline: float | None,
     file_truncated = reader.truncated or reader.line_overflowed
     docs.add(doc_paths._ocr_origin(doc_id) or doc_id)  # OCR の平文は原本を読んだ資料にする
     result = _fit_outline(doc_id, total, all_headings, file_truncated, tr_max_bytes)
+    if isinstance(f, io.BytesIO):
+        result["read_source"] = "original"
     return (result, docs, cites, cards)
 
 

@@ -18,9 +18,10 @@ def test_word_original_available_when_derived_text_is_missing(monkeypatch, tmp_p
     monkeypatch.setattr(worlds_mod, "derived_rag_dir", lambda w: tmp_path / "rag")
     monkeypatch.setattr(worlds_mod, "derived_md_dir", lambda w: tmp_path / "md")
     for tool in ("read_doc", "doc_outline"):
-        failure, docs, *_ = TD.run_tool(tool, {"doc_id": rel}, world, ["資料"])
-        assert not docs and failure["error_code"] == "derived_unavailable"
-        assert "docx_paragraphs" in failure["notice"]
+        result, docs, *_ = TD.run_tool(tool, {"doc_id": rel}, world, ["資料"])
+        assert docs == {rel} and result["read_source"] == "original"
+        if tool == "read_doc":
+            assert "架空の文書" in result["text"]
         for scope, layer in (([], None), (["他"], None), (scope_sel.ALL, "code")):
             denied, *_ = TD.run_tool(tool, {"doc_id": rel}, world, scope, layer=layer)
             assert "error" in denied and "notice" not in denied

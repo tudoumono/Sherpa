@@ -190,8 +190,7 @@
 .modal-h .spacer{flex:1}
 .modal-b{padding:16px 18px;max-height:62vh;overflow:auto}
 .modal-b label{display:block;font-size:var(--text-small);color:var(--ink-3);margin:12px 0 5px}
-.modal-b select,.modal-b input{width:100%;height:38px;border:1px solid var(--border);border-radius:8px;
-  padding:0 11px;font-family:inherit;font-size:var(--text-body);background:var(--surface);color:var(--ink);outline:none}
+.modal-b select,.modal-b input{width:100%}
 .modal-b textarea{width:100%;border:1px solid var(--border);border-radius:8px;padding:9px 11px;font-family:inherit;
   font-size:var(--text-label);background:var(--surface);color:var(--ink);outline:none;resize:vertical;line-height:1.55;min-height:96px}
 .modal-b textarea:focus{border-color:var(--accent)}

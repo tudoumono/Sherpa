@@ -71,10 +71,10 @@ def _run_capped(session, cypher: str, *, log_world: str, coverage: Coverage | No
     """
     from neo4j import Query   # ドライバーは使う関数の中で読み込む（モジュールの先頭に置かない）
     from neo4j.exceptions import Neo4jError
-    from .publication.sources import excluded
+    from .publication.sources import graph_excluded
     from .publication.binding import storage
     from .ingest.world_neo4j_sources import filter_read
-    cypher = filter_read(cypher, params, excluded(log_world))
+    cypher = filter_read(cypher, params, graph_excluded(log_world))
     if cypher is None:
         return []
     query = Query(cypher, timeout=_NEO4J_QUERY_TIMEOUT_S)

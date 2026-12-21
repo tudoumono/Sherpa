@@ -4,7 +4,7 @@
 .PHONY: help graph-reset-for-downgrade hooks dev-setup start stop restart restart-web restart-worker status ingest-status check-ports up down ps logs l bootstrap install-docker ocr-models ocr-retry ocr-cache-export ocr-cache-import \
         api serve ingest-worker answer-worker prod-check verify-kit verify-extension dist package-full package-app nuke notice notice-check \
         test test-unit test-api test-contract test-slow test-integration test-e2e \
-        test-db-reset screenshots backup restore usage-backfill trace azure-smoke codex-compat mcp-http-live mcp-http-load answer-load ingest-load es-clone-probe ocr-page-live linux-systemd-check doctor upgrade-check sandbox-check \
+        test-db-reset screenshots backup backup-check restore usage-backfill trace azure-smoke codex-compat mcp-http-live mcp-http-load answer-load ingest-load es-clone-probe ocr-page-live linux-systemd-check doctor upgrade-check sandbox-check \
         codex-install codex-version \
         gate-slice gate-plan gate-merge gate-merge-plan gate-release gate-ci gate-durations test-inventory test-durations doc-lint package-build
 
@@ -326,6 +326,10 @@ package-build: notice
 
 backup:            ## データを退避（停止中のストア＋個人領域＋.env → data/backups/<日時>/。ARGS=--stop/--with-derived/--dry-run）
 	./scripts/backup.sh $(ARGS)
+
+backup-check:      ## 控えの内容を検査する（make backup-check FROM=data/backups/<日時>・復元は行わない）
+	@test -n "$(FROM)" || { echo "使い方: make backup-check FROM=data/backups/<日時>"; exit 2; }
+	./scripts/restore.sh --check "$(FROM)"
 
 restore:           ## バックアップから戻す（make restore FROM=data/backups/<日時>・YES=1 で確認省略・既にある箱を置き換えるときは REPLACE=<箱の名前> も要る）
 	@test -n "$(FROM)" || { echo "使い方: make restore FROM=data/backups/<日時>"; exit 2; }

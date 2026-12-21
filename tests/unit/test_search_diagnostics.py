@@ -74,3 +74,36 @@ def test_graph_generation_and_seed(monkeypatch, meta, status, other):
     for call in run.call_args_list:
         assert call.kwargs["w"] == "publication:B:sample"
         assert call.args[0].timeout <= 3
+
+
+def test_missing_records_probe_only_index_without_fetching_documents(monkeypatch):
+    calls = []
+
+    def request(method, path, body=None, **kwargs):
+        if path == "/":
+            return {"version": {"number": "8.0"}}
+        assert method == "POST" and path.endswith("/_search")
+        calls.append(body)
+        return {"hits": {"total": {"value": 1}}, "timed_out": False, "_shards": {"failed": 0}}
+
+    monkeypatch.setattr(sd.base, "_req", request)
+    result = sd.inspect_storage("elasticsearch", "sample")
+    assert result["source_unavailable"] and not result["seed"]
+    assert [b["size"] for b in calls] == [0, 0]
+    assert calls[1]["query"]["bool"]["must"] == [{"match": {"text": "確認"}}]
+    assert [s["status"] for s in result["stages"][-2:]] == ["ok", "incomplete"]
+
+
+@pytest.mark.parametrize("saved, indexed, status", [(None, None, "incomplete"), ("a", "b", "incomplete"), ("a", "a", "ok")])
+def test_absent_manifest_compares_restored_records_without_permitting_recheck(monkeypatch, saved, indexed, status):
+    from sherpa import store
+    from sherpa.publication import recheck_diagnostics
+
+    monkeypatch.setattr(sd.state, "files", lambda *args: None)
+    monkeypatch.setattr(store, "get_world_status_row", lambda *a, **kw: {"last_sig": saved})
+    monkeypatch.setattr(sd.indices, "_index_meta_read", lambda world: ({"content_sig": indexed}, False))
+    stages = []
+    assert recheck_diagnostics.inspect("sample", {"live": {}}, stages) is None
+    by_label = {s["label"]: s["status"] for s in stages}
+    assert by_label["索引の識別情報"] == status
+    assert by_label["原本ごとのハッシュ"] == by_label["再照合の可否"] == "incomplete"

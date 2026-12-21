@@ -17,6 +17,7 @@ class _Check:
         self.record = record
         self.lock = threading.Lock()
         self.result = _PENDING
+        self.graph_result = _PENDING
         self.reason = ""
 
     def excluded(self):
@@ -38,6 +39,18 @@ def checking(world):
         yield
         return
     token = _check.set(_Check(world, record))
+    try:
+        yield
+    finally:
+        _check.reset(token)
+
+
+@contextmanager
+def originals_only(world):
+    """個別のグラフ更新では、公開時と異なる原本に旧派生物を混ぜない。"""
+    check = _Check(world, binding.current(world))
+    check.result = None
+    token = _check.set(check)
     try:
         yield
     finally:
@@ -121,3 +134,22 @@ def derived_roots(world: str):
     if not available(world):
         return None
     return worlds.derived_md_dir(world), worlds.derived_rag_dir(world), worlds.archives_dir(world)
+
+
+def graph_excluded(world):
+    """直接再構築した現行世代の照合結果は Neo4j の読み取りだけに使う。"""
+    check = _check.get()
+    if not check or check.world != world or binding.current(world) is not check.record:
+        return excluded(world)
+    if check.record.get("graph_pending"):
+        return None
+    if not check.record.get("graph_source"):
+        return excluded(world)
+    from . import graph_sources
+    with check.lock:
+        if check.graph_result is _PENDING:
+            try:
+                check.graph_result = frozenset() if graph_sources.matches(world, check.record) else None
+            except Exception:
+                check.graph_result = None
+        return check.graph_result

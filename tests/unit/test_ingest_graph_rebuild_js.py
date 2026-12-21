@@ -16,7 +16,11 @@ def test_graph_rebuild_poll_and_resume():
     shared = actions.with_name("source-recheck.js").read_text(encoding="utf-8")
     script = shared + actions.read_text(encoding="utf-8") + """
 const assert = require('node:assert/strict');
-const out = {};
+const document = { createElement: () => ({
+  dataset: {}, textContent: '',
+  append(...items) { for (const item of items) this.textContent += item.textContent ?? item; },
+}) };
+const out = document.createElement('div');
 const button = {isConnected: true, dataset: {graphRebuild: 'a b'},
   closest: () => ({querySelector: () => out})};
 const calls = [], timers = [];

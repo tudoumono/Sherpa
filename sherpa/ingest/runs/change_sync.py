@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from ... import scope_infer, store, text_encoding, worlds
 from .. import background, human_md_refresh, replace_guard, resolve_settings, substage; from ..derived import refresh, ocr_routes, sigs, arms_state
+from ...publication import binding
 from ...store.replace_rows import ReplaceRow
 from .. import es_reflect
 from . import stage_progress, es_step, graph_reflect, ocr_catchup, full_run, unchanged_sync
@@ -252,7 +253,9 @@ def _sync_impl(world, *, reflect=True, force=False, run_id=None, on_run_id=None,
     row = store.get_world(world)
     prev = row.get("last_sig") if row else None
     replace_row = replace_guard.row_for_run(world, run_id)
+    live = binding.current(world) or {}
     if (not force and prev == sig and replace_guard.nothing_pending(replace_row)
+            and not live.get("graph_source") and not live.get("graph_pending")
             and not _derived_stale(world) and not text_encoding.needs_redetect((row or {}).get("last_scan_report"))):
         # unchanged 分岐の全て（軽量再生成・バックフィル・グラフ/ES 自己修復・マーカー確定）を単一の `store.world_lock` 区間に収める
         # （区間を分けると並行の sync/rebind/delete が割り込み、反映が参照した派生物と世代が食い違う）。

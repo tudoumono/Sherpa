@@ -315,7 +315,7 @@
     const view = document.createElement('div');
     view.className = 'admin-ai';
     root.replaceChildren(view);
-    view.textContent = '設定を読み込んでいます…';
+    view.append(adminLoading('設定を読み込んでいます…'));
     try {
       const [s, a] = await Promise.all([api('/admin/settings'), page === 'chat-options' ? null : api('/admin/ai')]);
       const body = page === 'connections' ? connections(s, a) : page === 'profiles' ? profiles(s, a) :

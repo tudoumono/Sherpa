@@ -547,10 +547,12 @@ def test_status_shows_counts_as_of_and_recount_button(page, web_base_url):
                          "counts_as_of": "2026-09-01T03:12:00+00:00"})
 
     page.route("**/worlds/w1/recount", handle_recount)
-    _route_json(page, "**/worlds/w1/status", {**WORLD_STATUS_RESP, "counts_as_of": "2026-09-01T03:12:00+00:00"})
+    _route_json(page, "**/worlds/w1/status", {**WORLD_STATUS_RESP, "counts_as_of": "2026-09-01T03:12:00+00:00",
+                                              "last_completed_counts": None, "last_completed_at": None})
 
+    stat.locator('details.adv summary').click()
     stat.locator('[data-recount="w1"]').click()
-    expect(stat).to_contain_text("時点")
+    expect(stat.locator("details.adv[open]")).to_contain_text("時点")
     expect(stat).not_to_contain_text("件数はまだ数えていません")
     assert recount_calls == ["POST"]
 

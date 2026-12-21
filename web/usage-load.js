@@ -156,4 +156,4 @@ $('usage-tbody').addEventListener('click', (e) => {
   const view = usageView();
   if (view.periodError) showPeriodError(view);
   if (!view.periodError) await load(view.period);
-})();
+})().finally(Sherpa.beginLoading());

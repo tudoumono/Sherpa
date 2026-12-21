@@ -232,12 +232,15 @@
       if (logoutBtn) logoutBtn.addEventListener('click', async () => {
         if (!confirm('ログアウトしますか？')) return;
         // 401 は既に無効なセッション＝ログアウト済みとして扱う。それ以外の失敗ではログイン画面へ移らない。
+        const finish = Sherpa.beginLoading('ログアウトしています…');
         try {
           const r = await fetch('/auth/logout', { method: 'POST' });
           if (!r.ok && r.status !== 401) throw new Error(String(r.status));
         } catch (_) {
           alert('ログアウトできませんでした。ログイン状態のままです。しばらくしてからもう一度お試しください。');
           return;
+        } finally {
+          finish();
         }
         location.href = '/ui/login.html';
       });
@@ -296,7 +299,7 @@
         // 戻し、再接続・ロール変更で admin 表示が残留しないようにする）。
         _isAdminUser = (u.role === 'admin');
         if (pollHealth) pollHealth();
-      }).catch(() => { /* auth 無効・ネットワーク障害でも問題なし（ドットのポーリングは継続） */ });
+      }).catch(() => { /* auth 無効・ネットワーク障害でも問題なし（ドットのポーリングは継続） */ }).finally(Sherpa.beginLoading());
     }
 
     renderAccount(u) {

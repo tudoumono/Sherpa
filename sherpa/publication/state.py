@@ -88,6 +88,8 @@ def ensure(world):
 def save(c, data, actor, action, *, target=None, items=None, failed=False):
     world = data["world"]
     if items is not None and action != "recheck":
+        target.pop("graph_source", None)
+        target.pop("graph_pending", None)
         target.pop("verified_source_sig", None)
         target.pop("verified_at", None)
     revision = data["revision"]

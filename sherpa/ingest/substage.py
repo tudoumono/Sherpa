@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 import threading
 import time
 from datetime import datetime, timezone
@@ -49,10 +51,23 @@ def _stage_label() -> str:
         return ""
 
 
+_observer = ContextVar("step_observer", default=None)
+
+
+@contextmanager
+def observe(callback):
+    token = _observer.set(callback)
+    try:
+        yield
+    finally:
+        _observer.reset(token)
+
+
 class Step:
     """動いている小さな段 1 つ。`tick(done)` で件数を進め、`end()`（または `with`）で閉じる。"""
 
     def __init__(self, key: str, label: str, total: int | None, logger: logging.Logger, note=None):
+        self.observer = _observer.get()
         self.key = key
         self.note = note
         self.label = label
@@ -79,6 +94,8 @@ class Step:
         if total is not None:
             self.total = total
         if done != self.done:
+            if self.observer and (done % 100 == 0 or done == self.total or time.monotonic() - self.t_act >= 1):
+                self.observer(self.label, done, self.total)
             self.t_act = time.monotonic()
         self.done = done
         now = time.monotonic()
@@ -146,6 +163,8 @@ def begin(key: str, label: str, total: int | None = None, *, logger: logging.Log
         _ensure_heartbeat()
     st.log.info("取り込みの進み具合: %s を始めます%s", label, f"（全 {total} 件）" if total else "")
     _write(st)
+    if st.observer:
+        st.observer(label, 0, total)
     return st
 
 

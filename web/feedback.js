@@ -151,4 +151,4 @@ $('more-btn').addEventListener('click', () => {
     return;
   }
   await load();
-})();
+})().finally(Sherpa.beginLoading());

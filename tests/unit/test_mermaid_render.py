@@ -55,6 +55,9 @@ def test_runs_only_structured_source_in_isolation(monkeypatch, tools, platform, 
 
     def render(argv, root, env, stderr, proc):
         if platform == "linux":
+            assert "--pid" in argv and "--mount-proc" in argv
+            runtime = Path(env["XDG_RUNTIME_DIR"])
+            assert runtime.parent == root and runtime.stat().st_mode & 0o777 == 0o700
             assert argv[0] == "/usr/bin/unshare" and "--net" in argv and "--kill-child" in argv
         else:
             assert argv[0] == "/usr/bin/sandbox-exec" and "(deny network*)" in argv[2]
@@ -187,6 +190,11 @@ def test_permission_failure_reports_only_known_operation(error, expected):
 
 
 @pytest.mark.parametrize("error,expected", [
+    (b"failed to open /proc/1/status: Permission denied", "/proc"),
+    (b"Error: kill EPERM", "シグナル"),
+    (b"crashpad: Permission denied", "障害記録"),
+    (b"zygote: Operation not permitted", "子プロセス"),
+    (b"EROFS: read-only file system, open '/private/sample'", "読み取り専用"),
     (b"socketpair() failed: Operation not permitted", "ソケット"),
     (b"namespace: Permission denied", "名前空間"),
     (b"EACCES: permission denied, scandir '/private/sample/node_modules/pkg'", "依存ファイル"),
@@ -195,3 +203,14 @@ def test_permission_failure_reports_only_known_operation(error, expected):
 def test_permission_operation_is_sanitized(error, expected):
     detail = renderer._mermaid_failure(error)
     assert expected in detail and "/private" not in detail
+
+
+def test_proc_mount_denied_stops_before_rendering(monkeypatch, tools):
+    def fail(argv, root, env, stderr, proc):
+        proc.returncode = 1
+        stderr.write(b"unshare: mount /proc failed: Permission denied /private/sample")
+
+    _fake_process(monkeypatch, fail)
+    with pytest.raises(renderer.MermaidError, match="/proc") as exc:
+        renderer.render("sequence", _NODES, _EDGES, env=tools)
+    assert exc.value.stage == "isolation" and "/private" not in str(exc.value)

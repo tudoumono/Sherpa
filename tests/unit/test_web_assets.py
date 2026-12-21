@@ -74,12 +74,12 @@ _DYNAMIC_IMPORT_RE = re.compile(r"""\bimport\s*\(""")
 _NAV_SHERPA_MEMBER_RE = re.compile(r"^\s*([A-Za-z_$][\w$]*)\s*:", re.M)
 _WINDOW_ASSIGN_RE = re.compile(r"window\.([A-Za-z_$][\w$]*)\s*=(?!=)")
 
-NAV_SHERPA_MEMBERS = {"$", "esc", "api", "getJSON", "fmtDateTime", "downloadBlob", "analyzerLabel", "mdLite",
+NAV_SHERPA_MEMBERS = {"$", "esc", "api", "getJSON", "fmtDateTime", "downloadBlob", "analyzerLabel", "mdLite", "beginLoading",
                       "visibilityInterval",  # POLL-1（性能台帳 QW4）: 非表示タブで止まる setInterval ラッパ
                       "comparePath"}         # 資料の画面の木・表・優先と除外の木の並び
 # 例外は common.js の Sherpa（共通ユーティリティ・フェーズ6 S2 で nav.js から分離）・
 # chat.js の e2e seam __sherpaChatTest・資料の画面のタブ切り替え IngestTabs と優先と除外 RulesTab・回答の種類の一覧 AnswerKinds のみ（危険地雷1・window 公開名 golden 節）。
-WINDOW_ASSIGNMENT_ALLOWLIST = {"AdminOps", "AdminAI", "AdminHistory", "AdminInvestigation",
+WINDOW_ASSIGNMENT_ALLOWLIST = {"adminLoading", "AdminOps", "AdminAI", "AdminHistory", "AdminInvestigation",
                                "Sherpa", "__sherpaChatTest", "IngestTabs", "RulesTab", "AnswerKinds"}
 
 
@@ -234,7 +234,7 @@ def test_script_tag_order_matches_golden():
 
 def test_nav_sherpa_members_match_fixed_set():
     """`window.Sherpa`（common.js の共通ユーティリティ・フェーズ6 S2 で nav.js から分離）の
-    メンバー構成が固定10種のまま変わっていない（9種目= POLL-1 の visibilityInterval・10種目= comparePath）。"""
+    メンバー構成が許可した一覧と一致する。"""
     text = (WEB / "common.js").read_text(encoding="utf-8")
     m = re.search(r"window\.Sherpa\s*=\s*window\.Sherpa\s*\|\|\s*\{(.*?)\n\};", text, re.S)
     assert m, "window.Sherpa の定義が見つからない（common.js の実装が変わった）"

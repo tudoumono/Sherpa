@@ -100,7 +100,7 @@ async function answers(root){
   };
   async function load(){
     const id=++seq;
-    status.textContent='検索中…';target.replaceChildren();
+    status.replaceChildren(adminLoading('回答履歴を検索しています…'));target.replaceChildren();
     try{
       const {items,more,unsaved}=await getJSON(url('json'));
       if(id!==seq)return;

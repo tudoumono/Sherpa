@@ -10,7 +10,7 @@
 #   2. アプリ/ストア停止中を要求（動いていれば止めない・make stop を案内）。展開した後の大きさと置き場ごとの空きを比べ、
 #      足りなければ何も変えずに止まる。最初に消す前に「復元の途中」の印を置き、全部済んだら消す（印がある間は起動を断る）
 #      既にある箱は、名前を打つか REPLACE=<名前> のときだけ消す。複製（同じ機械・別の名前）では元の置き場を使わせない
-#   3. 各ボリューム: docker volume rm → create → tar 展開（バックアップに含まれるものだけ）
+#   3. 各ボリューム: docker volume rm → create → tar 展開（3つすべてを照合）
 #   4. 個人領域: 今のディレクトリを <dir>.before-restore-<日時> へ退避してから展開
 #      （派生物 derived.tar.gz があれば同様）
 #   5. env は**上書きしない**（今の .env と差分があればキー名だけ表示・接続先や鍵は手で判断する）
@@ -38,6 +38,7 @@ fail()  { echo "✗ $*" >&2; }
 usage() {
   cat <<'EOF'
 使い方: scripts/restore.sh <backup_dir>   （YES=1 で確認省略。既にある箱を置き換えるときは REPLACE=<箱の名前> も要る）
+  --check は控えの検査だけを行い、復元先を変更しません。
   <backup_dir> は make backup が作った data/backups/<日時>/（MANIFEST を含む）
 環境変数: COMPOSE_PROJECT_NAME（復元先の箱の名前。起動と同じく、無ければ docker-compose.yml の name）
           SHERPA_COMPOSE_PROJECT（書くなら COMPOSE_PROJECT_NAME と同じ値。食い違えば何もせずに止まる）
@@ -50,10 +51,12 @@ EOF
 
 YES="${YES:-0}"
 REPLACE="${REPLACE:-}"
+CHECK_ONLY=0
 SRC=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
+    --check) CHECK_ONLY=1 ;;
     --yes) YES=1 ;;
     -*) fail "不明な引数: $1"; usage >&2; exit 2 ;;
     *) [ -z "$SRC" ] || { fail "引数が多すぎます"; usage >&2; exit 2; }; SRC="$1" ;;
@@ -84,15 +87,17 @@ effective_dir() {  # $1=変数名 $2=既定。起動と同じ読み方で決め�
   abspath "${v:-$2}"
 }
 
+if [ "$CHECK_ONLY" = 0 ]; then
 # 置き場の実効の値は、台本の中の変数を代入する前に決める（起動時と同じ環境で読むため）
 USERS="$(effective_dir SHERPA_USERS_DIR data/users)" || { fail "復元を中止します（何も変更していません）。"; exit 1; }
 DERIVED="$(effective_dir SHERPA_DERIVED_DIR data/derived)" || { fail "復元を中止します（何も変更していません）。"; exit 1; }
+fi
 SRC="$(abspath "$SRC")"
 MANIFEST="$SRC/MANIFEST"
 [ -d "$SRC" ] || { fail "バックアップディレクトリがありません: $SRC"; exit 1; }
 [ -f "$MANIFEST" ] || { fail "MANIFEST がありません（make backup で作ったディレクトリを指定してください）: $SRC"; exit 1; }
 [ ! -L "$MANIFEST" ] || { fail "MANIFEST は symlink を受け付けません: $MANIFEST"; exit 1; }
-grep -q '^sherpa_backup=1' "$MANIFEST" || { fail "MANIFEST の形式が違います: $MANIFEST"; exit 1; }
+grep -qx 'sherpa_backup=1' "$MANIFEST" || { fail "MANIFEST の形式が違います: $MANIFEST"; exit 1; }
 
 manifest_get() { grep -E "^$1=" "$MANIFEST" | head -1 | cut -d= -f2- || true; }
 
@@ -103,12 +108,12 @@ SRC_PROJECT="$(manifest_get project)"
 [ "$(manifest_get complete)" = 1 ] || {
   fail "バックアップに完成印 complete=1 がありません（取得途中のディレクトリの疑い）: $SRC"; exit 1;
 }
-# 復元先は起動と同じ名前の箱。控えに書かれた元の名前へは落とさない。
-sherpa_project || { fail "復元を中止します（何も変更していません）。"; exit 2; }
-PROJECT="$SHERPA_PROJECT"
-
 # --- 1. sha256 照合（何かを消す前に必ず） ---------------------------------------
 note "MANIFEST の sha256 を照合中..."
+if [ ! -d "$SRC/volumes" ] || [ -L "$SRC/volumes" ]; then
+  fail "PostgreSQL・Neo4j・Elasticsearch の volumes フォルダを確認できません。"
+  exit 1
+fi
 # 連想配列（bash 4+）は使わない（macOS 標準の bash は 3.2）。空白区切りの文字列＋case 照合で代用する。
 # 許可名に空白は含まれないため、空白を含む rel は一致せず拒否される＝fail-closed のままで安全性は変わらない。
 ALLOWED_LIST="env users.tar.gz derived.tar.gz"
@@ -151,6 +156,7 @@ while IFS= read -r line; do
     fail "MANIFEST の復元対象が通常ファイルではありません: $rel"
     exit 1
   fi
+  note "$rel を照合中..."
   actual="$(sherpa_sha256_hex "$payload")"
   if [ "$actual" != "$expected" ]; then
     fail "sha256 が一致しないファイルがあります: $rel"
@@ -182,6 +188,58 @@ while IFS= read -r -d '' payload; do
 done < <(find "$SRC" -mindepth 1 ! -type d -print0)
 ok "sha256 照合OK（$SUM_COUNT ファイル・未登録 payload なし）"
 
+for required in users.tar.gz env "volumes/${SRC_PROJECT}_pg.tar.gz" "volumes/${SRC_PROJECT}_neo4j.tar.gz" "volumes/${SRC_PROJECT}_es.tar.gz"; do
+  if ! is_seen "$required"; then
+    fail "控えに必須の $required がありません。PostgreSQL（pg）・Neo4j・Elasticsearch（es）と個人領域・設定を同じ控えから揃えてください。何も変更していません。"
+    exit 1
+  fi
+done
+
+VOL_TARS=()
+for suffix in pg neo4j es; do
+  f="$SRC/volumes/${SRC_PROJECT}_${suffix}.tar.gz"
+  VOL_TARS+=("$f")
+done
+
+# tar 自体を全件読めることを、volume や現在の個人領域へ触る前に確認する。
+ARCHIVES=(${VOL_TARS[@]+"${VOL_TARS[@]}"})
+[ -f "$SRC/users.tar.gz" ] && ARCHIVES+=("$SRC/users.tar.gz")
+[ -f "$SRC/derived.tar.gz" ] && ARCHIVES+=("$SRC/derived.tar.gz")
+# 同じ 1 回の読みで、展開した後の大きさに使う項目の数も数える。大きさは控えの記録を使い、無ければ中身を数える。
+DOCKER_PAIRS=(); USERS_NEED_KB=0; DERIVED_NEED_KB=0
+for f in ${ARCHIVES[@]+"${ARCHIVES[@]}"}; do
+  case "${f#"$SRC/"}" in
+    users.tar.gz) kind=users ;;
+    derived.tar.gz) kind=derived ;;
+    *) kind="$(basename "$f" .tar.gz)"; kind="${kind#"${SRC_PROJECT}_"}" ;;
+  esac
+  note "${f#"$SRC/"} の内容を検査中..."
+  if ! measured="$("${PYTHON_BIN:-python3}" "$ROOT/scripts/lib/backup_archive.py" "$f" "$kind")"; then
+    fail "検査に失敗しました: ${f#"$SRC/"}。何も変更していません。"
+    exit 1
+  fi
+  kb="$(manifest_get "unpacked_kb_$kind")"
+  case "$kb" in
+    ''|*[!0-9]*)
+      note "控えに展開した後の大きさの記録が無いため、中身を数えています: ${f#"$SRC/"}"
+      kb="$measured" ;;
+  esac
+  case "$kind" in
+    users) USERS_NEED_KB="$kb" ;;
+    derived) DERIVED_NEED_KB="$kb" ;;
+    *) DOCKER_PAIRS+=("$kb") ;;
+  esac
+done
+
+if [ "$CHECK_ONLY" = 1 ]; then
+  ok "控えの検査完了。3つのデータベースと個人領域・設定が揃っています。復元は行っていません。"
+  exit 0
+fi
+
+# 復元先は起動と同じ名前の箱。控えに書かれた元の名前へは落とさない。
+sherpa_project || { fail "復元を中止します（何も変更していません）。"; exit 2; }
+PROJECT="$SHERPA_PROJECT"
+
 # 前の復元が途中で止まっていれば、同じ控えかを確かめる（違う控えは名前の打ち込みが要る）。
 MANIFEST_SHA="$(sherpa_sha256_hex "$MANIFEST")"
 MARKER="$(restore_marker_file "$PROJECT")"
@@ -212,52 +270,6 @@ if [ -n "$REPLACE" ] && [ "$REPLACE" != "$PROJECT" ]; then
   fail "REPLACE=${REPLACE} は復元先の箱の名前（${PROJECT}）と違います。復元を中止します（何も変更していません）。"
   exit 1
 fi
-
-VOL_TARS=()
-for suffix in pg neo4j es; do
-  f="$SRC/volumes/${SRC_PROJECT}_${suffix}.tar.gz"
-  [ -f "$f" ] && VOL_TARS+=("$f")
-done
-
-# tar 自体を全件読めることを、volume や現在の個人領域へ触る前に確認する。
-ARCHIVES=(${VOL_TARS[@]+"${VOL_TARS[@]}"})
-[ -f "$SRC/users.tar.gz" ] && ARCHIVES+=("$SRC/users.tar.gz")
-[ -f "$SRC/derived.tar.gz" ] && ARCHIVES+=("$SRC/derived.tar.gz")
-# 同じ 1 回の読みで、展開した後の大きさに使う項目の数も数える。大きさは控えの記録を使い、無ければ中身を数える。
-DOCKER_PAIRS=(); USERS_NEED_KB=0; DERIVED_NEED_KB=0
-for f in ${ARCHIVES[@]+"${ARCHIVES[@]}"}; do
-  # 一覧全体を shell 変数へ保持しない（大規模 ES volume でメモリを食い尽くさない）。
-  if ! listing="$(tar tzf "$f" | awk '
-      $0 ~ /^\// || $0 == ".." || $0 ~ /^\.\.\// || $0 ~ /\/\.\.\// || $0 ~ /\/\.\.$/ { bad = 1 }
-      END { print NR, bad + 0 }')"; then
-    fail "tar.gz を読み取れません: ${f#"$SRC/"}。復元を中止します（何も変更していません）。"
-    exit 1
-  fi
-  if [ "${listing#* }" != 0 ]; then
-    fail "展開先の外を指す危険な path が tar.gz にあります: ${f#"$SRC/"}"
-    exit 1
-  fi
-  case "${f#"$SRC/"}" in
-    users.tar.gz) kind=users ;;
-    derived.tar.gz) kind=derived ;;
-    *) kind="$(basename "$f" .tar.gz)"; kind="${kind#"${SRC_PROJECT}_"}" ;;
-  esac
-  kb="$(manifest_get "unpacked_kb_$kind")"
-  case "$kb" in
-    ''|*[!0-9]*)
-      note "控えに展開した後の大きさの記録が無いため、中身を数えています: ${f#"$SRC/"}"
-      if ! kb="$(restore_count_archive_kb "$f" "${listing% *}")"; then
-        fail "tar.gz の中身を数えられません: ${f#"$SRC/"}。復元を中止します（何も変更していません）。"
-        exit 1
-      fi
-      ;;
-  esac
-  case "$kind" in
-    users) USERS_NEED_KB="$kb" ;;
-    derived) DERIVED_NEED_KB="$kb" ;;
-    *) DOCKER_PAIRS+=("$kb") ;;
-  esac
-done
 
 # 現在領域の退避先が既にある場合や、repo/backup 自体を包含する広すぎる path は、volume を消す前に拒否する。
 # パスは区切り文字で埋め込まず、別々の引数で渡す（パスに : があっても分かれない）。
@@ -543,6 +555,10 @@ for f in ${VOL_TARS[@]+"${VOL_TARS[@]}"}; do
   CREATED+=("$vol")
   _docker run --rm --entrypoint tar -v "$vol:/v" -v "$SRC/volumes:/b:ro" "$IMAGE" \
     xzf "/b/$(basename "$f")" --numeric-owner -C /v || abort_volumes "箱 ${vol} への展開に失敗しました。"
+  note "$vol の展開結果を照合中..."
+  _docker run --rm --entrypoint tar -v "$vol:/v:ro" -v "$SRC/volumes:/b:ro" "$IMAGE" \
+    dzf "/b/$(basename "$f")" --numeric-owner -C /v >/dev/null 2>&1 \
+    || abort_volumes "箱 ${vol} と控えの照合に失敗しました。"
   FILLED+=("$vol")
   ok "$vol"
 done
@@ -619,4 +635,5 @@ if [ -f "$SRC/env" ]; then
 fi
 
 echo ""
-ok "復元完了。次は make start で起動して確認してください。"
+ok "復元完了。PostgreSQL・Neo4j・Elasticsearch の展開結果を照合しました。"
+note "make start 後に管理画面の動作確認で、全文検索とグラフを MCP から利用できるか確認してください。"

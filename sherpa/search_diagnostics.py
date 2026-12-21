@@ -53,6 +53,22 @@ def _public(world):
     return binding.bind(world, record["live"]) if record else nullcontext()
 
 
+def _keyword_probe(path, filters):
+    """公開記録が不足していても、本文や資料名を取得せずに検索要求を確認する。"""
+    label = "索引のキーワード検索"
+    query = {"bool": {"filter": filters, "must": [{"match": {"text": "確認"}}]}}
+    body = {"size": 0, "track_total_hits": 1, "timeout": "2s", "query": query}
+    try:
+        reply = base._req("POST", path, body, timeout=_TIMEOUT)
+        if reply["timed_out"] is False and reply["_shards"]["failed"] == 0 and "total" in reply["hits"]:
+            return _stage(label, "ok", "確認用の語で検索できました。原本との一致は別に確認します。")
+    except HTTPError as exc:
+        return _stage(label, "ng", f"検索要求が拒否されました（HTTP {exc.code}）。")
+    except Exception:
+        pass
+    return _stage(label, "incomplete", "検索が完了したことを確認できません。")
+
+
 def _es_sample(world, path, stages, info):
     from . import documents, es_priority, path_rules, scope_sel
     from .es import search
@@ -66,6 +82,7 @@ def _es_sample(world, path, stages, info):
         excluded = sources.excluded(world)
         if excluded is None:
             info["source_unavailable"] = True
+            stages.append(_keyword_probe(path, filters))
             stages.append(_stage("照合する資料", "incomplete", sources.unavailable_reason(world)))
             return
     search._exclude_stale(filters, excluded)

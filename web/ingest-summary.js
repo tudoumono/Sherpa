@@ -29,14 +29,15 @@ function summaryText(s, brief = false) {
   }
   // 「一部が化けている（要確認）」は対象外にしない別枠（`partial_extraction_suspected` と同型）。
   if (s.counts_as_of && s.encoding_partial_count) p.push(`一部が化けている（要確認） ${esc(s.encoding_partial_count)} 件`);
-  const summary = brief ? [p[0]] : p;
-  summary.push(`資料どうしの関係 ${esc(s.graph_nodes)} 件`);
+  const summary = brief ? (s.counts_as_of ? [p[0]] : []) : p;
+  if (!brief && s.graph_edges != null) summary.push(`資料どうしの関係 ${esc(s.graph_edges)} 件`);
+  else if (!brief && s.graph_nodes != null) summary.push(`グラフの項目 ${esc(s.graph_nodes)} 件`);
   if (s.es_state === 'reflecting') summary.push('本文検索へ反映中');
   else if (s.es_state === 'failed') {
     summary.push(`本文検索への前回の反映に失敗${s.es_index_kept ? '・現在の検索結果は使えます' : ''}`);
   } else if (s.es_state === 'unavailable') { if (s.indexed > 0) summary.push('本文検索を利用できません'); }
   else if (s.es_state === 'unknown') { if (s.indexed > 0) summary.push('本文検索の状態を確認中'); }
-  else if (s.es_chunks != null) summary.push(`本文検索に登録済み ${esc(s.es_chunks)} 件`);
+  else if (!brief && s.es_chunks != null) summary.push(`本文検索の断片 ${esc(s.es_chunks)} 件`);
   return summary.join(' ／ ');
 }
 
@@ -116,10 +117,14 @@ function partialSuspectedHtml(ps, advice) {
 }
 
 // 失敗一覧／各段の要約／抽出不完全の疑いを1つの折りたたみにまとめ、資料画面の各行の下に出す。
-function ingestDetailHtml(wid, s) {
+function ingestDetailHtml(wid, s, note) {
   const c = s.last_completed_counts;
-  const previous = c ? `<p>${esc(Sherpa.fmtDateTime(c.as_of))} 時点の集計　検索できる資料 ${esc(c.indexed)} 件・読み取り失敗 ${esc(c.office_failed)} 件</p>` : '';
-  const body = previous + `<p>${summaryText(s)}</p>` + stageSummaryHtml(s.stage_summary)
+  const previous = c && c.as_of !== s.counts_as_of
+    ? `<p>前回成功時の集計（${esc(Sherpa.fmtDateTime(c.as_of))} 時点）　検索できる資料 ${esc(c.indexed)} 件・読み取り失敗 ${esc(c.office_failed)} 件</p>` : '';
+  const counts = s.counts_as_of
+    ? `${esc(Sherpa.fmtDateTime(s.counts_as_of))} 時点の集計　確認 ${esc(s.scanned)} 件`
+    : '件数はまだ数えていません';
+  const body = counts + countsAsOfNote(wid) + `<p>${summaryText(s)}</p>${previous}${note}` + stageSummaryHtml(s.stage_summary)
     + failedFilesHtml(wid, s.failed_files, s.failure_reason_catalog, s.running_progress)
     + partialSuspectedHtml(s.partial_extraction_suspected, s.partial_extraction_advice);
   return `<details class="adv"><summary>詳細を表示</summary>${body}</details>`;
@@ -152,48 +157,52 @@ function stepNote(p) {
   const parts = [`いまの作業: ${esc(p.step_label)}`];
   if (counts) parts.push(esc(counts));
   if (!isNaN(started)) parts.push(`経過 ${spanText(now - started)}`);
-  if (!isNaN(updated)) parts.push(`最後に進んだのは ${spanText(now - updated)}前`);
+  if (!isNaN(updated)) parts.push(`最終更新 ${spanText(now - updated)}前`);
   const slow = !isNaN(updated) && now - updated >= INGEST_STEP_SLOW_MS
     ? '<div class="muted">この段は時間がかかることがあります（ログ: make l）</div>' : '';
   return `<div class="muted" style="margin-top:3px">${parts.join('・')}</div>${slow}`;
 }
+function stageMeter(p) {
+  const sub = p.step_label && p.step_total > 0 && p.step_done != null;
+  const [done, total] = sub ? [p.step_done, p.step_total] : [p.done, p.total];
+  const age = Date.now() - Date.parse(p.updated_at);
+  const updated = !p.step_label && Number.isFinite(age) ? '最終更新 ' + spanText(age) + '前' : '';
+  const percent = total > 0 && done != null && done >= 0 && done <= total
+    ? Math.floor(done * 100 / total) : null;
+  if (percent == null) return updated ? '<small>' + updated + '</small>' : '';
+  const label = sub ? '今の作業' : 'この工程';
+  return `<div class="stage-meter"><progress aria-label="${label}" max="${total}" value="${done}"></progress>
+    <small>${label} ${percent}%・残り ${(total - done).toLocaleString()} 件　${updated}</small></div>`;
+}
 function progressNote(s) {
   const p = s && s.running_progress;
-  if (!p) return '';
+  if (!p) return '<span role="status">受付済み・最初の進捗を待っています。</span>';
   // total 不明の段（走査中）は件数のみ「N件確認済み」表示。
-  const remaining = p.total > 0 && p.done != null && p.done <= p.total
-    ? ' 残り ' + (p.total - p.done) + '（' + Math.floor(100 * p.done / p.total) + '%）' : '';
-  const counts = (p.done != null && p.total != null) ? `（${esc(p.done)}/${esc(p.total)}）` + remaining
+  const counts = (p.done != null && p.total != null) ? `（${esc(p.done)}/${esc(p.total)}）`
     : (p.done != null ? `（${esc(p.done)}件確認済み）` : '');
   const idx = INGEST_STAGE_STEPS.findIndex(([k]) => k === p.stage);
   if (idx < 0) {                                   // 未知の段（accepted/deleting 等）＝1行表示
     return `<div class="muted" style="margin-top:3px"><span class="loading-inline" role="status">`
       + `<span class="spinner spinner-sm"></span><span>${esc(p.stage_label)}${counts}</span></span></div>`
-      + stepNote(p);
+      + stepNote(p) + stageMeter(p);
   }
   const steps = INGEST_STAGE_STEPS.map(([k, label], i) => {
     if (i < idx) return `<span class="step done">✓ ${esc(label)}</span>`;
     if (i === idx) return `<span class="step now" role="status"><span class="spinner spinner-sm"></span>${esc(label)}${counts}</span>`;
     return `<span class="step todo">${esc(label)}</span>`;
   }).join('<span class="step-arrow">→</span>');
-  return `<div class="muted ingest-steps" style="margin-top:3px">${steps}</div>${stepNote(p)}`;
+  return `<div class="muted ingest-steps" style="margin-top:3px">${steps}</div>${stepNote(p)}${stageMeter(p)}`;
 }
 
-function lastCompletedHtml(s, wid) {
+function lastCompletedHtml(s) {
   if (!s.last_completed_at) {
     return '<div class="status-section"><b>最後に成功した取り込み</b><span>まだありません</span></div>';
   }
-  const c = s.last_completed_counts;
-  const counts = c
-    ? `確認 ${esc(c.scanned)} 件（${esc(Sherpa.fmtDateTime(c.as_of))} 時点）`
-    : '件数はまだ数えていません';
-  return `<div class="status-section"><b>最後に成功した取り込み</b>`
-    + `<span>${esc(Sherpa.fmtDateTime(s.last_completed_at))} に完了。${counts}</span>`
-    + `${countsAsOfNote(wid)}</div>`;
+  return `<div class="status-section"><b>最後に成功した取り込み</b><span>${esc(Sherpa.fmtDateTime(s.last_completed_at))}</span></div>`;
 }
 
 function availableStateNote(s) {
-  if (!s.counts_as_of) return '使える件数はまだ確認できません。「件数を数え直す」で確認できます。';
+  if (!s.counts_as_of) return '件数は未確認です。「詳細を表示」から数え直せます。';
   if (s.scanned === 0) return '使える資料はまだありません。本文検索と資料どうしの関係の確認はできません。資料を置いて「資料を取り込む」を押してください。';
   if (s.indexed === 0) return '本文検索への登録はまだ終わっていません。文字として読める資料の本文を直接探すことはできます。';
   if (s.es_chunks === 0 || s.es_chunks == null) return '資料の本文を直接探すことはできます。本文検索の結果一覧はまだ準備中です。';
@@ -247,13 +256,14 @@ function summaryNote(s, wid) {
     hints.push('資料どうしの関係はソース資料から確認します。文書だけのフォルダでは 0 件でも、文書は検索できます');
   }
   const note = hints.length ? `<div class="muted" style="margin-top:3px">※ ${hints.join('。')}</div>` : '';
-  const detail = wid ? ingestDetailHtml(wid, s) : '';
+  const detail = wid ? ingestDetailHtml(wid, s, note) : '';
   const availableNote = availableStateNote(s);
   const running = s.ingest_active
     ? `${progressNote(s)}<div class="muted">仕上げが終わるまで、上の完了時点の件数には反映されません。</div>`
-    : '<span>ありません</span>';
-  return `<div class="status-sections">${lastCompletedHtml(s, wid)}`
-    + `<div class="status-section"><b>現在使える状態</b><span>${summaryText(s, true)}</span>`
-    + `${availableNote ? `<div class="muted">${availableNote}</div>` : ''}${note}</div>`
-    + `<div class="status-section"><b>進行中の取り込み</b>${running}</div>${ocrRemainingHtml(s.ocr_remaining)}</div>${detail}`;
+    : '';
+  return `<div class="status-sections"><div class="status-section"><b>現在使える状態</b><span>${summaryText(s, true)}</span>`
+    + `${availableNote ? `<div class="muted">${availableNote}</div>` : ''}</div>`
+    + lastCompletedHtml(s)
+    + (s.ingest_active ? `<div class="status-section active-run"><b>進行中の取り込み</b>${running}</div>` : '')
+    + `${ocrRemainingHtml(s.ocr_remaining)}</div>${detail}`;
 }

@@ -24,9 +24,7 @@
   #vlm-block{margin-top:16px;border-top:1px solid var(--border);padding-top:14px}
   .vlm-field{display:flex;align-items:center;gap:10px;margin-bottom:10px}
   .vlm-field .vlm-l{font-size:var(--text-label);color:var(--ink);min-width:88px}
-  .vlm-field select,.vlm-field input[type=text],.vlm-field textarea{flex:1;max-width:360px;padding:6px 8px;
-    font-size:var(--text-label);font-family:inherit;border:1px solid var(--control-border);border-radius:var(--radius);
-    background:var(--surface);color:var(--ink)}
+  .vlm-field select,.vlm-field input[type=text],.vlm-field textarea{flex:1;max-width:360px;font-size:var(--text-label)}
   .vlm-cloud{display:flex;gap:10px;align-items:flex-start;padding:8px 0}
   .vlm-cloud input[type=checkbox]{margin-top:3px;width:16px;height:16px;flex:none}
   #vlm-key-missing{margin-top:8px}
@@ -60,8 +58,7 @@
   .mc-table th,.mc-table td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle}
   .mc-table th{color:var(--ink-3);font-weight:600;font-size:var(--text-small)}
   .mc-table td.mc-na{color:var(--ink-3)}
-  .mc-table select.mc-default{max-width:200px;padding:5px 7px;font-size:var(--text-small);border:1px solid var(--control-border);
-    border-radius:var(--radius);background:var(--surface);color:var(--ink)}
+  .mc-table select.mc-default{max-width:200px}
   .mc-table td.mc-changed select.mc-default{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
   #mc-modal-textarea{width:100%;min-height:160px}
   .modal-close{background:none;border:none;font-size:var(--text-body);color:var(--ink-3);cursor:pointer;padding:2px 6px;border-radius:6px}
@@ -74,7 +71,6 @@
   .ek-badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:var(--text-caption)}
   .ek-badge.ek-active{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
   .ek-badge.ek-revoked,.ek-badge.ek-expired{background:color-mix(in srgb,var(--ink-3) 16%,transparent);color:var(--ink-3)}
-  .mini.ek-danger{color:var(--danger);border-color:var(--danger)}
   #ek-issue-form label{font-size:var(--text-small);color:var(--ink-3);display:flex;flex-direction:column;gap:3px;margin-bottom:10px}
   #ek-issue-form input,#ek-issue-form textarea{padding:6px 8px;font-size:var(--text-label);font-family:inherit;
     border:1px solid var(--control-border);border-radius:var(--radius);background:var(--surface);color:var(--ink)}

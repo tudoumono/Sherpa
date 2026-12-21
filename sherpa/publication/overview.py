@@ -36,5 +36,7 @@ def summary(world):
     live = {key: slot.get(key) for key in ("slot", "id", "status")}
     live.update({k: slot["settings"].get(k) for k in ("provider", "model", "dimensions")})
     if not data["busy"] and slot["status"] == "ready":
+        if slot.get("graph_pending"):
+            live["graph_pending"] = True
         live["graph_format_mismatch"] = _graph_mismatch(world, slot)
     return dict(world=world, mode=data["mode"], busy=data["busy"], live=live)

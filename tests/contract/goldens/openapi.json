@@ -4589,6 +4589,31 @@
         "title": "GraphCheckStage",
         "type": "object"
       },
+      "GraphRebuildRequest": {
+        "properties": {
+          "current_id": {
+            "title": "Current Id",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "current_id"
+        ],
+        "title": "GraphRebuildRequest",
+        "type": "object"
+      },
       "GraphRebuildResponse": {
         "properties": {
           "edges": {
@@ -4621,6 +4646,17 @@
             "default": false,
             "title": "Rebuilt",
             "type": "boolean"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "stages": {
             "default": [],
@@ -18282,6 +18318,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GraphRebuildRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "content": {

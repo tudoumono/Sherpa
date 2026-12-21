@@ -19,8 +19,7 @@
   .filter-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:16px}
   .filter-bar .ff{display:flex;flex-direction:column;gap:3px}
   .filter-bar label{font-size:var(--text-caption);font-weight:600;color:var(--ink-3)}
-  .filter-bar input,.filter-bar select{padding:7px 10px;border:1px solid var(--control-border);border-radius:var(--radius-sm);
-    font-family:inherit;font-size:var(--text-label);background:var(--surface);color:var(--ink);height:36px;box-sizing:border-box}
+  .filter-bar input,.filter-bar select{font-size:var(--text-label)}
   .filter-bar input{width:150px}
   /* タイムライン テーブル */
   table{width:100%;border-collapse:collapse;font-size:var(--text-label)}
@@ -122,7 +121,7 @@
           <input id="f-to" type="datetime-local">
         </div>
         <div class="ff" style="justify-content:flex-end">
-          <button class="btn-primary" id="search-btn" style="height:36px;padding:0 16px">検索</button>
+          <button class="btn-primary" id="search-btn">検索</button>
         </div>
       </div>
 

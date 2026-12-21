@@ -16,7 +16,11 @@ def test_source_recheck_confirm_poll_and_resume():
     script = actions.read_text(encoding="utf-8") + """
 const assert = require('node:assert/strict');
 const Sherpa = {api};
-const out = {};
+const document = { createElement: () => ({
+  dataset: {}, textContent: '',
+  append(...items) { for (const item of items) this.textContent += item.textContent ?? item; },
+}) };
+const out = document.createElement('div');
 const row = {querySelector: selector => selector === '.nm' ? {textContent:'資料'} : out};
 const button = {isConnected:true, dataset:{sourceRecheck:'a b'}, closest:() => row};
 const calls = [], timers = [], prompts = [];

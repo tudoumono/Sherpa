@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from _fake_bin import write_fake
+from _backup_docker import _STORE_FILES, _fake_docker, _store_archive
 
 pytestmark = pytest.mark.contract
 
@@ -17,112 +17,6 @@ ROOT = Path(__file__).resolve().parents[2]
 BACKUP = ROOT / "scripts" / "backup.sh"
 RESTORE = ROOT / "scripts" / "restore.sh"
 RUN_COMMON = ROOT / "scripts" / "lib/run-common.sh"
-
-FAKE_DOCKER = r"""#!/usr/bin/env bash
-# 偽 docker: 引数を ARGLOG に追記し、サブコマンドごとに決め打ちの応答を返す。
-echo "$*" >> "$ARGLOG"
-case "$1 $2" in
-  "info ") exit 0 ;;
-  "ps --format"|"ps -a")
-    # FAKE_PS_FAIL_FROM=N: N 回目以降の照会を失敗させる
-    if [ -n "${FAKE_PS_FAIL_FROM:-}" ]; then
-      n=$(( $(cat "$ARGLOG.ps" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$ARGLOG.ps"
-      [ "$n" -ge "$FAKE_PS_FAIL_FROM" ] && exit 1
-    fi
-    filter=""; fmt=""
-    for a in "$@"; do case "$a" in volume=*) filter="${a#volume=}" ;; "{{.Names}}"*) fmt="$a" ;; esac; done
-    if [ -z "${FAKE_RUNNING_VOLUME:-}" ] || [ "$filter" = "$FAKE_RUNNING_VOLUME" ]; then
-      for n in ${FAKE_RUNNING:-}; do
-        case "$fmt" in *State*) printf '%s\trunning\n' "$n" ;; *) printf '%s\n' "$n" ;; esac
-      done
-    fi
-    ;;
-  "image ls") printf '%s\n' ${FAKE_IMAGES-postgres:16} ;;
-  "image inspect") echo "sha256:deadbeef" ;;
-  "volume inspect")
-    last=""; fmt=0
-    for a in "$@"; do last="$a"; [ "$a" = "--format" ] && fmt=1; done
-    if [ "$fmt" = 1 ]; then   # 箱の印（作るときに付けた値）を返す
-      [ -n "${FAKE_LABEL_READ_FAIL:-}" ] && exit 1
-      cat "$ARGLOG.labels/$last" 2>/dev/null || echo "<no value>"
-      exit 0
-    fi
-    for m in ${FAKE_MISSING_VOLUME:-}; do
-      if [ "$m" = ALL ] || [ "$m" = "${3:-}" ]; then exit 1; fi
-    done
-    exit 0
-    ;;
-  "volume ls")
-    # 一覧の失敗（1 回目だけ／毎回）と、確認のあとに箱が現れる形を作れる
-    if [ -n "${FAKE_VOLUME_LS_FAIL_ONCE:-}" ] && [ ! -e "$FAKE_VOLUME_LS_FAIL_ONCE" ]; then
-      : > "$FAKE_VOLUME_LS_FAIL_ONCE"; exit 1
-    fi
-    [ -n "${FAKE_VOLUME_LS_FAIL:-}" ] && exit 1
-    if [ -n "${FAKE_APPEAR_LATER:-}" ] && [ ! -e "$FAKE_APPEAR_LATER" ]; then : > "$FAKE_APPEAR_LATER"; exit 0; fi
-    for v in ${FAKE_VOLUMES-sherpa-wftest_pg sherpa-wftest_neo4j sherpa-wftest_es}; do
-      skip=0
-      for m in ${FAKE_MISSING_VOLUME:-}; do
-        if [ "$m" = ALL ] || [ "$m" = "$v" ]; then skip=1; fi
-      done
-      [ "$skip" = 0 ] && echo "$v"
-    done
-    exit 0
-    ;;
-  "volume rm") exit 0 ;;
-  "volume create")
-    # 付けた印を覚える。FAKE_FOREIGN_VOLUME の箱は、別の操作が先に作った箱として別の印を持つ
-    lbl=""; name=""; prev=""
-    for a in "$@"; do [ "$prev" = "--label" ] && lbl="${a#sherpa.restore.id=}"; prev="$a"; name="$a"; done
-    mkdir -p "$ARGLOG.labels"
-    if [ -n "${FAKE_FOREIGN_VOLUME:-}" ] && [ "$name" = "$FAKE_FOREIGN_VOLUME" ]; then lbl="someone-else"; fi
-    printf '%s' "$lbl" > "$ARGLOG.labels/$name"
-    exit 0
-    ;;
-  "run --rm")
-    # 空きと大きさ: FAKE_DF_AVAIL_KB があれば df の答えを、FAKE_DU_KB があれば du の答えを返す。FAKE_XZF_FAIL で展開を失敗させる
-    for a in "$@"; do
-      case "$a" in
-        df) [ -n "${FAKE_DF_AVAIL_KB:-}" ] && printf 'Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/fakevm 99999999 0 %s 0%% /sherpa-space\n' "$FAKE_DF_AVAIL_KB"; exit 0 ;;
-        du) [ -n "${FAKE_DU_KB:-}" ] && printf '%s\t/v\n' "$FAKE_DU_KB"; exit 0 ;;
-        xzf) [ -n "${FAKE_XZF_FAIL:-}" ] && exit 1 ;;
-      esac
-    done
-    # tar czf /b/<vol>.tar.gz … の形なら、-v <dir>:/b の dir に空の tar.gz を置く（chown/xzf は何もしない）
-    host_b=""; prev=""
-    for a in "$@"; do
-      if [ "$prev" = "-v" ]; then case "$a" in *:/b) host_b="${a%:/b}" ;; esac; fi
-      prev="$a"
-    done
-    seen_czf=0
-    for a in "$@"; do
-      case "$a" in czf) seen_czf=1 ;; /b/*.tar.gz) if [ "$seen_czf" = 1 ] && [ -n "$host_b" ]; then : > "$host_b/${a#/b/}"; fi ;; esac
-    done
-    ;;
-  "stop "*) exit 0 ;;
-esac
-exit 0
-"""
-
-
-def _fake_docker(
-    bin_dir: Path,
-    arglog: Path,
-    running: str = "",
-    images: str = "postgres:16",
-    running_volume: str = "",
-    missing_volume: str = "",
-) -> dict[str, str]:
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    d = bin_dir / "docker"
-    write_fake(d, FAKE_DOCKER)
-    env = dict(os.environ)
-    env["PATH"] = f"{bin_dir}:{env['PATH']}"
-    env["ARGLOG"] = str(arglog)
-    env["FAKE_RUNNING"] = running
-    env["FAKE_RUNNING_VOLUME"] = running_volume
-    env["FAKE_MISSING_VOLUME"] = missing_volume
-    env["FAKE_IMAGES"] = images
-    return env
 
 
 def _run(cmd: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[str]:
@@ -243,10 +137,12 @@ def _make_backup_dir(tmp_path: Path, tamper: bool, *, with_volume: bool = True, 
     payload.write_text("restored", encoding="utf-8")
     names = ["users.tar.gz", "env"]
     if with_volume:
-        names.insert(0, f"volumes/{project}_pg.tar.gz")
+        names.extend(f"volumes/{project}_{store}.tar.gz" for store in _STORE_FILES)
     for name in names:
         p = bk / name
-        if name.endswith(".tar.gz"):
+        if name.startswith("volumes/"):
+            _store_archive(p, name.removeprefix(f"volumes/{project}_").removesuffix(".tar.gz"))
+        elif name.endswith(".tar.gz"):
             with tarfile.open(p, "w:gz") as tf:
                 tf.add(payload, arcname="payload.txt")
         else:
@@ -299,10 +195,10 @@ def test_restore_refuses_without_touching_anything(tmp_path: Path, scenario, tam
 
 
 def test_restore_redacts_env_values_when_showing_difference(tmp_path: Path):
-    env = _env_for(tmp_path, dict(os.environ))
+    env = _env_for(tmp_path, _fake_docker(tmp_path / "bin", tmp_path / "args.log", missing_volume="ALL"))
     Path(env["SHERPA_ENV_FILE"]).write_text("OPENAI_API_KEY=current-secret\nSHERPA_PORT=8000\n", encoding="utf-8")
     env["YES"] = "1"
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False)
+    bk = _make_backup_dir(tmp_path, tamper=False)
     r = _run([str(RESTORE), str(bk)], env)
     assert r.returncode == 0, r.stdout + r.stderr
     combined = r.stdout + r.stderr
@@ -423,7 +319,7 @@ def test_restore_over_existing_volumes_refuses_without_the_name(tmp_path: Path, 
                        timeout=60, cwd=ROOT)
     assert r.returncode == rc and needle in r.stdout + r.stderr, r.stdout + r.stderr
     if "REPLACE" not in extra:   # 名前の違う REPLACE は表示の前に止まる
-        assert "消す箱:            sherpa-wftest_pg（消して作り直す）" in r.stdout
+        assert "消す箱:            sherpa-wftest_pg sherpa-wftest_neo4j sherpa-wftest_es（消して作り直す）" in r.stdout
     log = _log(arglog)
     assert "volume rm" not in log and "xzf" not in log
     assert (tmp_path / "users" / "u1.txt").exists() and not list(tmp_path.glob("users.before-restore-*"))
@@ -478,7 +374,7 @@ def test_clone_on_same_machine_refuses_the_original_place(tmp_path: Path, how: s
     elif how == "manifest-via-link":
         (tmp_path / "old-link").symlink_to(users, target_is_directory=True)
         recorded = str(tmp_path / "old-link")
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False, project="sherpa-old", host=_host(),
+    bk = _make_backup_dir(tmp_path, tamper=False, project="sherpa-old", host=_host(),
                           extra=(f"users_dir={recorded}",))
     r = _run([str(RESTORE), str(bk)], {**env, "YES": "1"})
     assert r.returncode == 1 and "控えを取った元の環境（sherpa-old）" in r.stderr, r.stdout + r.stderr
@@ -495,7 +391,7 @@ def test_clone_check_uses_same_file_identity(tmp_path: Path):
     if not other.exists() or not os.path.samefile(users, other):
         pytest.skip("大文字小文字を区別するディスク")
     env["SHERPA_USERS_DIR"] = str(other)
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False, project="sherpa-old", host=_host(),
+    bk = _make_backup_dir(tmp_path, tamper=False, project="sherpa-old", host=_host(),
                           extra=(f"users_dir={users}",))
     r = _run([str(RESTORE), str(bk)], {**env, "YES": "1"})
     assert r.returncode == 1 and "控えを取った元の環境" in r.stderr, r.stdout + r.stderr
@@ -504,7 +400,8 @@ def test_clone_check_uses_same_file_identity(tmp_path: Path):
 def _other_host_clone(tmp_path: Path):
     """別の機械（控えの host が違う）からの複製で、今の個人領域が控えの元の個人領域と同じ実体の形。"""
     env, arglog = _named_env(tmp_path, "COMPOSE_PROJECT_NAME=sherpa-wftest\n")
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False, project="sherpa-old", host="another-machine",
+    env["FAKE_MISSING_VOLUME"] = "ALL"
+    bk = _make_backup_dir(tmp_path, tamper=False, project="sherpa-old", host="another-machine",
                           extra=(f"users_dir={tmp_path / 'users'}", f"derived_dir={tmp_path / 'old-derived'}"))
     return env, arglog, bk
 
@@ -535,7 +432,7 @@ def test_clone_from_other_host_continues_with_the_exact_place_confirmed(tmp_path
                          ids=["other-machine-same-name", "same-name-recovery"])
 def test_original_place_is_fine_for_same_name_recovery(tmp_path: Path, host, project, warned):
     env, _ = _named_env(tmp_path, "COMPOSE_PROJECT_NAME=sherpa-wftest\n", missing_volume="ALL")
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False, project=project, host=host or _host(),
+    bk = _make_backup_dir(tmp_path, tamper=False, project=project, host=host or _host(),
                           extra=(f"users_dir={tmp_path / 'users'}",))
     r = _run([str(RESTORE), str(bk)], {**env, "YES": "1"})
     assert r.returncode == 0, r.stdout + r.stderr
@@ -585,7 +482,7 @@ def test_clone_refuses_shared_derived_place_even_without_derived_archive(tmp_pat
     env, _ = _named_env(tmp_path, "COMPOSE_PROJECT_NAME=sherpa-wftest\n")
     (tmp_path / "derived").mkdir()
     env["SHERPA_DERIVED_DIR"] = str(tmp_path / "derived")
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False, project="sherpa-old", host=_host(),
+    bk = _make_backup_dir(tmp_path, tamper=False, project="sherpa-old", host=_host(),
                           extra=(f"users_dir={tmp_path / 'old-users'}", f"derived_dir={tmp_path / 'derived'}"))
     r = _run([str(RESTORE), str(bk)], {**env, "YES": "1"})
     assert r.returncode == 1 and "派生物 の置き場が、控えを取った元の環境（sherpa-old）の派生物" in r.stderr, r.stderr
@@ -599,7 +496,7 @@ def test_clone_refuses_shared_derived_place_even_without_derived_archive(tmp_pat
 def test_clone_from_old_backup_without_derived_record(tmp_path: Path, host, rc, needle):
     """派生物の置き場の記録が無い古い控えの複製は、host を問わず止め、取り直しを案内する。"""
     env, _ = _named_env(tmp_path, "COMPOSE_PROJECT_NAME=sherpa-wftest\n")
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False, project="sherpa-old",
+    bk = _make_backup_dir(tmp_path, tamper=False, project="sherpa-old",
                           host=_host() if host == "same" else host, extra=(f"users_dir={tmp_path / 'old-users'}",))
     r = _run([str(RESTORE), str(bk)], {**env, "YES": "1"})
     assert r.returncode == rc and needle in r.stderr, r.stdout + r.stderr
@@ -612,7 +509,7 @@ def test_clone_check_handles_colon_in_paths(tmp_path: Path):
     users.mkdir(parents=True)
     (users / "u1.txt").write_text("x", encoding="utf-8")
     env["SHERPA_USERS_DIR"] = str(users)
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False, project="sherpa-old", host=_host(),
+    bk = _make_backup_dir(tmp_path, tamper=False, project="sherpa-old", host=_host(),
                           extra=(f"users_dir={users}", f"derived_dir={tmp_path / 'old-derived'}"))
     r = _run([str(RESTORE), str(bk)], {**env, "YES": "1"})
     assert r.returncode == 1 and "控えを取った元の環境（sherpa-old）の個人領域" in r.stderr, r.stdout + r.stderr
@@ -665,7 +562,7 @@ def test_places_follow_the_same_expansion_as_startup(tmp_path: Path, script):
         r = _run([str(BACKUP), "--dry-run", "--with-derived"], env)
         assert r.returncode == 0 and f"派生物:        {tmp_path / 'derived'}" in r.stdout, r.stdout + r.stderr
         return
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False, project="sherpa-old", host=_host(),
+    bk = _make_backup_dir(tmp_path, tamper=False, project="sherpa-old", host=_host(),
                           extra=(f"users_dir={tmp_path / 'old-users'}", f"derived_dir={tmp_path / 'derived'}"))
     r = _run([str(RESTORE), str(bk)], {**env, "YES": "1"})
     assert r.returncode == 1 and "派生物 の置き場が、控えを取った元の環境（sherpa-old）の派生物" in r.stderr, r.stderr
@@ -727,7 +624,7 @@ def test_clone_with_unknown_backup_host_is_treated_as_same_machine(tmp_path: Pat
     users.mkdir(exist_ok=True)
     (users / "u1.txt").write_text("x", encoding="utf-8")
     env["SHERPA_USERS_DIR"] = str(users)
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False, project="sherpa-old", host="",
+    bk = _make_backup_dir(tmp_path, tamper=False, project="sherpa-old", host="",
                           extra=(f"users_dir={users}", f"derived_dir={tmp_path / 'old-derived'}"))
     r = _run([str(RESTORE), str(bk)], {**env, "YES": "1", "ALLOW_SAME_PLACE": str(users)})
     assert r.returncode == 1, r.stdout + r.stderr
@@ -800,7 +697,7 @@ def test_restore_stops_before_removing_when_docker_space_is_short(tmp_path: Path
 def test_restore_stops_when_the_host_place_is_short(tmp_path: Path):
     env, arglog = _named_env(tmp_path, "COMPOSE_PROJECT_NAME=sherpa-wftest\n")
     _host_df(tmp_path, 1000)
-    bk = _make_backup_dir(tmp_path, tamper=False, with_volume=False, extra=("unpacked_kb_users=2000000",))
+    bk = _make_backup_dir(tmp_path, tamper=False, extra=("unpacked_kb_users=2000000",))
     r = _run([str(RESTORE), str(bk)], {**env, "YES": "1"})
     assert r.returncode == 1 and "空きが足りません" in r.stderr, r.stdout + r.stderr
     assert "個人領域（/dev/fakehost）" in r.stdout

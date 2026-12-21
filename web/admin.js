@@ -240,6 +240,19 @@ async function notices(root){
 const frames={logs:'admin-settings.html#logs',users:'admin-users.html',usage:'usage.html',audit:'audit.html',folders:'ingest.html',
   'ingest-settings':'admin-settings.html#ingest',advanced:'admin-settings.html#research',
   policies:'admin-settings.html#chat',integrations:'admin-settings.html#extkeys',feedback:'feedback.html',status:'status.html'};
+function loading(message){
+  const row=document.createElement('span');
+  row.className='adm-loading';
+  row.setAttribute('role','status');
+  row.innerHTML='<span class="spinner" aria-hidden="true"></span>';
+  row.append(message);
+  setTimeout(()=>{
+    if(row.isConnected)row.append('　時間がかかっています。待っている間も別の画面を開けます。');
+  },5000);
+  return row;
+}
+window.adminLoading=loading;
+
 function frame(root,id){
   const el=document.createElement('iframe');
   const url=new URL(frames[id],location.href);
@@ -247,12 +260,21 @@ function frame(root,id){
   url.searchParams.set('section',id);
   if(id==='folders' && new URLSearchParams(location.search).get('publication')==='1') url.hash='publication';
   el.title=pages.get(id)[0];
+  const pending=loading(el.title+'を読み込んでいます…');
+  const fail=()=>{
+    if(!root.isConnected)return;
+    root.textContent=el.title+'を読み込めませんでした。接続を確認して再読み込みしてください。';
+  };
+  el.onerror=fail;
   el.onload=()=>{
+    if(!pending.isConnected)return;
+    if(!el.contentDocument?.querySelector('.pagehead'))return fail();
+    pending.remove();
     const heading=el.contentDocument?.querySelector(".pagehead h1");
     if(heading)heading.hidden=true;
   };
   el.src=url.href;
-  root.append(el);
+  root.append(pending,el);
 }
 function failurePanel(w,runs){
   const panel=document.createElement('section');
@@ -291,9 +313,13 @@ function failurePanel(w,runs){
 }
 async function jobs(root){
   const [rows,snapshot]=await Promise.all([folders(),AdminOps.measureResources().catch(()=>null)]);
+  if(!root.isConnected)return;
   root.innerHTML=box('資料フォルダ別の処理',table(['名前','状態','処理段階','段階の残り','利用可','確認済み','読み取り失敗','OCR 残り','最終更新'],rows.map(progress),'未登録'),link('folders','ファイル一覧へ'))+
     box('取り込みと OCR の稼働状況',table(['対象','状態'],(snapshot?.workers||[]).filter(w=>['ocr','ingest'].includes(w.id)).map(w=>[w.label,w.reason]),'未確認'),link('resources','リソース'));
+  const history=loading('取り込み履歴を読み込んでいます…');
+  if(!tools.querySelector('.adm-loading'))root.append(history);
   for(const w of rows){
+    if(!root.isConnected)return;
     let runs=[];
     try{
       runs=(await getJSON('/ingest/runs?world='+encodeURIComponent(w.world_id))).runs;
@@ -304,6 +330,7 @@ async function jobs(root){
     }catch{root.insertAdjacentHTML('beforeend',box(w.label||w.world_id,'履歴を取得できませんでした。'));}
     if(w.failed_files?.items?.length)root.append(failurePanel(w,runs));
   }
+  history.remove();
 }
 let timer,current;
 async function openPage(){
@@ -345,13 +372,15 @@ async function openPage(){
     }
     busy=true;
     try{
-      if(!root.childElementCount)root.textContent='読み込み中…';
       const handler=({dashboard,jobs,notifications:notices,...window.AdminOps,...window.AdminAI,...window.AdminHistory,...window.AdminInvestigation})[id];
       if(!handler)throw Error();
-      root.replaceChildren();
-      await handler(root);
+      if(root.childElementCount)tools.querySelector('time')?.replaceChildren(loading(title+'を更新しています…'));
+      const result=handler(root);
+      if(!root.childElementCount)root.replaceChildren(loading(title+'を読み込んでいます…'));
+      await result;
       if(root.isConnected && tools.querySelector('time'))tools.querySelector('time').textContent='最終更新 '+new Date().toLocaleTimeString('ja-JP');
     }catch{
+      if(root.isConnected)tools.querySelector('time')?.replaceChildren();
       root.textContent='読み込めませんでした。接続と管理者権限を確認してください。';
     }finally{busy=false;}
   };

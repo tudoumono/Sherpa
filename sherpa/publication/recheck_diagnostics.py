@@ -23,6 +23,8 @@ def inspect(world, publication, stages):
     label = "原本ごとのハッシュ"
     try:
         previous = state.files(world, live)
+        if not previous:
+            raise recheck.Blocked("公開中のデータに対応するファイル明細がありません。")
         recheck.check_hashes(previous)
         step(label, "ok", f"公開時の原本 {len(previous)} 件すべてに記録があります。")
         if not live.get("sig"):
@@ -45,8 +47,42 @@ def inspect(world, publication, stages):
     except Exception:
         step(label, "incomplete", "記録を確認できません。接続と読み取り権限を確認してください。")
     if label != "再照合の可否":
-        step("再照合の可否", "incomplete", "再照合を開始できません。移行元の記録と復元先を確認してください。")
+        if label == "原本ごとのハッシュ":
+            _check_restore_records(world, step)
+            step("再照合の可否", "incomplete", "移行元の同じ取り込み時点の公開記録とハッシュ付きファイル明細が必要です。"
+                 "現在の原本から作ったハッシュだけでは再照合できません。")
+        else:
+            step("再照合の可否", "incomplete", "再照合を開始できません。移行元の記録と復元先を確認してください。")
     return None
+
+
+def _check_restore_records(world, step):
+    from sherpa import store
+    from sherpa.es import indices
+
+    try:
+        row = store.get_world_status_row(world, connect_timeout=3, statement_timeout_ms=3000)
+        saved = (row or {}).get("last_sig")
+        step("取り込み台帳の識別情報", "ok" if saved else "incomplete",
+             "記録があります。" if saved else "前回の取り込みの識別情報もありません。移行元の取り込み台帳を確認してください。")
+    except Exception:
+        saved = None
+        step("取り込み台帳の識別情報", "incomplete", "台帳を読み取れません。")
+    label = "索引の識別情報"
+    try:
+        meta, failed = indices._index_meta_read(world)
+        sig = (meta or {}).get("content_sig")
+        if not failed:
+            if not sig:
+                step(label, "incomplete", "索引に取り込み時の識別情報がありません。")
+            elif saved and saved != sig:
+                step(label, "incomplete", "取り込み台帳と索引の識別情報が異なります。復元時点を確認してください。")
+            else:
+                step(label, "ok", "取り込み台帳と一致します。" if saved else "索引に記録があります。台帳との一致は未確認です。")
+            return
+    except Exception:
+        pass
+    step(label, "incomplete", "索引の記録を取得できません。")
 
 
 def offer(history):

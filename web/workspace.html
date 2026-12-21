@@ -25,9 +25,6 @@
     padding:7px 10px;border-bottom:2px solid var(--border);white-space:nowrap}
   .file-table td{padding:9px 10px;border-bottom:1px solid var(--border);color:var(--ink);vertical-align:middle}
   .file-table tr:hover td{background:var(--surface-2)}
-  .del-btn{min-height:36px;padding:0 10px;border-radius:6px;border:1px solid var(--danger,#dc2626);
-    background:transparent;font-size:var(--text-small);color:var(--danger,#dc2626);cursor:pointer}
-  .del-btn:hover{background:var(--danger-bg,#fef2f2)}
   /* アップロード進捗 */
   .progress-bar{height:4px;border-radius:2px;background:var(--accent,#1e3a6e);transition:width .2s}
   .progress-wrap{height:4px;background:var(--surface-2);border-radius:2px;margin-top:8px;display:none}
@@ -106,7 +103,7 @@
         <span id="file-count" aria-live="polite" style="font-size:var(--text-small);color:var(--ink-3)"></span>
         <span class="spacer"></span>
         <input type="search" id="filter" placeholder="ファイル名で絞り込み" aria-label="ファイル名で絞り込み">
-        <button class="btn-ghost" style="height:28px;font-size:var(--text-small)" id="refresh-files">更新</button>
+        <button class="btn-ghost mini" id="refresh-files">更新</button>
       </div>
       <div id="file-list">
         <div class="loading" role="status" style="padding:16px 0"><span class="spinner spinner-sm"></span><span>個人ワークスペースを読み込んでいます...</span></div>

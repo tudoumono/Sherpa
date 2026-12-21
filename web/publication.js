@@ -114,7 +114,7 @@
     const off = live && !provider && !live.model;
     const name = {openai:'OpenAI', azure:'Azure OpenAI', custom:'外部接続先'}[provider];
     button.classList.toggle('cost-caution', !local && !off);
-    $('embed-cost').textContent = local ? '埋め込みは Ollama を使用' : off ? '埋め込みの設定なし'
+    button.closest('.folder-update').querySelector('#embed-cost').textContent = local ? 'Ollama で埋め込みを作成します。外部 API の利用料はかかりません。' : off ? '埋め込みの設定なし'
       : name ? name + ' で埋め込みを作ると料金がかかる場合があります'
       : '埋め込みの接続先を確認できません。料金がかかる場合があります';
   }
@@ -132,11 +132,10 @@
     showEmbedCost(s.world, s.live);
     showRecovery(s.world, s.live, s.busy);
     const short = s.free_bytes != null && s.required_bytes > s.free_bytes;
-    summary.innerHTML = `<div class="pub-row">${text(modes[s.mode])}　公開中　データ${text(s.live.slot)}　${text(label(s.live))}
-      <button type="button" class="btn-ghost mini">検索データの公開</button></div>`;
-    summary.querySelector('button').onclick = () => $('tabbtn-publication').click();
+    publicationLine(s);
     panel.innerHTML = `<div class="pub-row"><h2>検索データの公開</h2>${text(modes[s.mode])}
       <button type="button" data-pub="reload" class="btn-ghost mini">再読み込み</button></div>
+      <p>資料の一覧・グラフ・全文検索はまとめて切り替わります。原本のフォルダは共通です。</p>
       <div role="status">${text(message)} ${s.busy?'処理中です。':''} ${link('jobs','処理状況の詳細確認')}</div>
       ${s.failure?note(s.failure):''}
       ${compare(s)}${(s.blocked || []).map(note).join('')}
@@ -198,11 +197,14 @@
     current = {...s, summary:true};
     showEmbedCost(s.world, s.live);
     showRecovery(s.world, s.live, s.busy);
+    publicationLine(s);
+  }
+
+  function publicationLine(s) {
     const live = s.live;
-    const detail = live ? '公開中　データ' + text(live.slot) + '　' + text(label(live)) : '公開記録なし';
-    summary.innerHTML = `<div class="pub-row">${text(modes[s.mode])}　${detail}
-      <button type="button" class="btn-ghost mini">検索データの公開</button></div>
-      <p>原本と索引の照合は ${link('checks','動作確認')} の「Elasticsearch・全文検索」で確認できます。</p>`;
+    const detail = live ? '公開中　データ' + text(live.slot) : '公開記録なし';
+    summary.innerHTML = `<div><b>${detail}</b><span>${text(modes[s.mode])}</span></div>
+      <nav>${link('checks','動作確認')}<button type="button" class="btn-ghost mini">検索データの公開</button></nav>`;
     if (live?.graph_format_mismatch === null) summary.append('グラフの保存形式は未確認です。');
     summary.querySelector('button').onclick = () => $('tabbtn-publication').click();
   }

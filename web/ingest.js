@@ -48,18 +48,23 @@ async function loadList() {
     }
     loadResolveSettings(w.world_id);
     $('list').innerHTML = `<div class="row" data-wid="${esc(w.world_id)}" data-path="${esc(w.root_path)}">`
-      + `<div class="rowmain"><span class="nm">${esc(w.label || w.world_id)}</span>`
+      + `<div class="rowmain"><span class="nm" role="heading" aria-level="2">${esc(w.label || w.world_id)}</span>`
       + `<span class="pth" title="${esc(w.root_path)}">${esc(w.root_path)}</span>`
       + `<button class="btn-ghost mini danger" data-del="${esc(w.world_id)}" title="検索用データのみ削除（元のフォルダ・ファイルは消えません）">登録解除</button></div>`
-      + `<div class="folder-actions"><b>通常の取り込み</b><div>`
-      + `<button class="btn-primary mini cost-caution" aria-describedby="embed-cost" data-refresh="${esc(w.world_id)}" title="変更があったファイルを取り込み直します">資料を取り込む</button>`
-      + `<span id="embed-cost" role="status">接続先を確認中です。埋め込みに料金がかかる場合があります</span></div>`
-      + `<p>一括実行　フォルダ確認 → 資料の読み取り → グラフ作成 → 検索への登録 → 仕上げ</p></div>`
-      + `<div class="folder-actions"><b>一覧のみ</b><div>`
-      + `<button class="btn-ghost mini" data-file-state="${esc(w.world_id)}" title="フォルダの中の増減だけを一覧に反映します（検索の準備はしません）">ファイル一覧を更新</button>`
-      + `<span>ファイルの増減だけを反映します。本文検索やグラフは更新しません。</span></div></div>`
-      + '<div data-recovery></div>'
-      + `<div class="rowstat" data-stat="${esc(w.world_id)}"><span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>状況を確認中...</span></span></div></div>`;
+      + `<div class="rowstat" data-stat="${esc(w.world_id)}"><span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>状況を確認中...</span></span></div>`
+      + '<section class="folder-actions folder-update" aria-label="一括更新">'
+      + '<div><b>まとめて更新する</b><p>このボタンだけで、必要な工程を順番に実行します。</p></div>'
+      + `<button class="btn-primary cost-caution" aria-describedby="embed-cost" data-refresh="${esc(w.world_id)}">資料を取り込む</button>`
+      + '<ol class="ingest-flow" aria-label="取り込みの流れ"><li>フォルダ確認</li><li>資料の読み取り</li><li>グラフ作成</li>'
+      + '<li class="embed-step">本文検索への登録・埋め込み</li><li>仕上げ</li></ol>'
+      + '<p id="embed-cost" role="status">接続先を確認中です。埋め込みに料金がかかる場合があります。</p></section>'
+      + '<section class="folder-individual" aria-label="個別更新"><div class="individual-title"><b>個別に更新する</b>'
+      + '<span>どちらか一つでも実行できます。両方行う場合は 1 → 2 の順です。</span></div>'
+      + '<div class="folder-actions individual-step"><span class="step-no">1</span>'
+      + '<div><b>ファイル一覧</b><p>追加・削除を一覧に反映します。本文検索とグラフは更新しません。</p></div>'
+      + '<span class="no-cost">AI利用料なし</span>'
+      + `<button class="btn-ghost" data-file-state="${esc(w.world_id)}">ファイル一覧を更新</button></div>`
+      + '<div data-recovery><p role="status">グラフの更新先を確認中…</p></div></section></div>';
     loadStat(w.world_id);                               // 入った件数/未対応/グラフ
   } catch (e) {
     $('list').innerHTML = `<div class="danger">登録情報を取得できません: ${esc(e.message)}</div>`;
@@ -165,7 +170,7 @@ function showOptimisticRegisteredRow(worldId, label, path) {
   $('currentcard').hidden = false;
   $('tabarea').hidden = false;
   $('list').innerHTML = `<div class="row" data-wid="${esc(worldId)}" data-path="${esc(path)}">`
-    + `<div class="rowmain"><span class="nm">${esc(label)}</span>`
+    + `<div class="rowmain"><span class="nm" role="heading" aria-level="2">${esc(label)}</span>`
     + `<span class="pth" title="${esc(path)}">${esc(path)}</span></div>`
     + `<div class="rowstat" data-stat="${esc(worldId)}"><span class="loading-inline" role="status">`
     + `<span class="spinner spinner-sm"></span><span>取り込み中…（登録処理を開始しています）</span></span></div></div>`;

@@ -10,6 +10,7 @@ python-multipart>=0.0.7  # FastAPI multipart/form-data（ファイルアップ�
 uvicorn[standard]    # ASGI サーバ
 matplotlib>=3.11,<3.12  # 図表の作成
 openpyxl>=3          # Excel 出力（R7）
+xlrd==2.0.2          # 旧 Excel 原本の保存値を読む
 python-docx>=1.1     # Feature A: Codex が Word 文書（.docx）を生成するためのライブラリ
 python-pptx>=0.6     # Feature A: Codex が PowerPoint（.pptx）を生成するためのライブラリ
 pypdf>=6             # PDF テキスト層抽出（MD化アーム④・同梱既定・2026-07-08 ユーザー指示）

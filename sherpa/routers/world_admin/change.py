@@ -149,12 +149,14 @@ def graph_rebuild_status(wid: str, request: Request):
 
 @base.worlds_router.post("/worlds/{wid}/graph-rebuild", tags=["資料フォルダ(World)管理"],
                          response_model=folders.GraphRebuildResponse, status_code=202)
-def graph_rebuild_start(wid: str, request: Request, background_tasks: BackgroundTasks):
+def graph_rebuild_start(wid: str, request: Request, background_tasks: BackgroundTasks,
+                        req: folders.GraphRebuildRequest | None = None):
     from sherpa.ingest import graph_rebuild
     user = base._require_admin(base._current_user(request))
     if not store.get_world_root(wid):
         raise HTTPException(404, "資料フォルダが見つかりません")
-    return graph_rebuild.start(wid, user["uid"], background_tasks)
+    return graph_rebuild.start(wid, user["uid"], background_tasks,
+                               req.current_id if req else None, req.request_id if req else None)
 
 
 @base.worlds_router.get("/worlds/{wid}/source-recheck", tags=["資料フォルダ(World)管理"],
