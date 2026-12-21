@@ -243,6 +243,29 @@
     await refresh();
   }
 
+  const groups = [
+    ['MCP ・ 資料の一覧と読み取り', ['mcp.tools_list','mcp.tools_docs','mcp.tools_read','mcp.tools_office']],
+    ['MCP ・ 全文検索、関係グラフ、意味検索', ['mcp.tools_es','mcp.tools_graph','mcp.tools_embed']],
+    ['回答モデルと Codex', ['codex','api.embed','api.sandbox']],
+    ['データベースと検索サービス', ['api']],
+    ['取り込みとファイル変換', ['ingest']],
+    ['ワーカーの稼働状態', ['worker']],
+    ['図とグラフの作成', ['tools.dot','tools.mmdc','tools.matplotlib']],
+    ['データ処理とコード検索', ['tools']],
+  ];
+  function checkGroups(list) {
+    const remaining = new Set(list);
+    const sections = [];
+    for (const [label, keys] of groups) {
+      const items = [...remaining].filter(c => keys.includes(c.id) || keys.includes(c.path));
+      if (!items.length) continue;
+      items.forEach(c => remaining.delete(c));
+      sections.push([label, items]);
+    }
+    if (remaining.size) sections.push(['その他', [...remaining]]);
+    return sections;
+  }
+
   function checks(view, data, refresh) {
     const message = h('p'), selected = new Set(), rows = h('div'), history = h('div');
     message.setAttribute('role', 'status');
@@ -277,7 +300,7 @@
     function render() {
       const list = data.checks.filter(item => item.group === tab);
       run.textContent=selected.size?'選択した '+selected.size+' 件を確認':'選択した項目を確認';
-      rows.replaceChildren(table(['選択','実行元','確認項目','送信・書き込み','前回の記録'], list.map(c => {
+      function itemRow(c) {
         const box = h('input');
         box.type = 'checkbox';
         box.checked = selected.has(c.id);
@@ -290,8 +313,44 @@
           : last.settings_changed === null ? '旧記録・設定未照合' : status(result);
         return [box, paths[c.path], h('div', c.label, h('small', c.id)),
           [c.may_charge && '有料の場合あり', c.temporary_write && '一時書込・削除'].filter(Boolean).join('・') || '—',
-          c.enabled === false ? '無効・確認対象外' : result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), diagnostic(result)) : '未実行'];
-      })));
+          c.enabled === false ? '無効・確認対象外' : result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), diagnostic(result, false, tab !== '機能別')) : '未実行'];
+      }
+      const headers = ['選択','実行元','確認項目','送信・書き込み','前回の記録'];
+      if (tab === '機能別') {
+        const open = new Map([...rows.querySelectorAll('.ops-group')].map(d => [d.dataset.group, d.open]));
+        rows.replaceChildren(...checkGroups(list).map(([label, items], index) => {
+          const available = items.filter(c => c.enabled !== false);
+          const count = h('span');
+          const choose = button('', () => {
+            const all = available.every(c => selected.has(c.id));
+            for (const c of available) all ? selected.delete(c.id) : selected.add(c.id);
+            section.open = true;
+            render();
+          });
+          choose.disabled = run.disabled || !available.length;
+          const samePath = items.every(c => c.path === items[0].path);
+          const columns = samePath ? headers.filter((_, n) => n !== 1) : headers;
+          const grid = table(columns, items.map(c => {
+            const row = itemRow(c);
+            if (samePath) row.splice(1, 1);
+            return row;
+          }));
+          const section = h('details', h('summary', h('strong', label), count), choose, grid);
+          section.className = samePath ? 'ops-group ops-single-path' : 'ops-group';
+          section.dataset.group = label;
+          const problems = section.querySelectorAll('tbody > tr > td:last-child > div > [data-outcome="ng"],tbody > tr > td:last-child > div > [data-outcome="incomplete"]').length;
+          section.open = open.get(label) ?? (index === 0 || problems > 0);
+          function update() {
+            const marked = available.filter(c => selected.has(c.id)).length;
+            count.textContent = items.length + '件' + (problems ? '　要確認 ' + problems + '件' : '') + (marked ? '　選択中 ' + marked + '件' : '');
+            count.classList.toggle('ops-problem', problems > 0);
+            choose.textContent = marked && marked === available.length ? 'このグループの選択を解除' : 'このグループを選択';
+          }
+          section.onchange = update;
+          update();
+          return section;
+        }));
+      } else rows.replaceChildren(table(headers, list.map(itemRow)));
       renderHistory();
     }
     let tab = '総合';
@@ -301,7 +360,7 @@
       tab = name;
       description.textContent = {
         '総合':'保存済みのモデルで本番の MCP 窓口から資料一覧を取得できるか確認します。架空資料での回答照合は「機能別」にあります。',
-        '機能別':'MCP の全文検索とつながりの検索では、先頭の資料フォルダの公開データと検索結果を段階別に確認できます。Codex と Bash は Web アプリから起動します。ファイル変換は架空の文書を設定先へ送ります。',
+        '機能別':'MCP は先頭の資料フォルダの公開データからサンプルを確認します。チャットで選んだ全資料の確認ではありません。ファイル変換は架空の文書を設定先へ送ります。',
         '縮退':'確認用の道具が障害を返した後、Codex が架空資料を読み、回答できるかを調べます。稼働中のサービスは停止しません。',
       }[name];
       selected.clear();

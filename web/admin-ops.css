@@ -55,3 +55,19 @@
   .ops-stages li {grid-template-columns:5em 1fr}
   .ops-stages li div {grid-column:1/-1}
 }
+#console .admin-ops details.ops-group {border:1px solid var(--border);border-radius:10px;padding:0;margin:10px 0;overflow:auto}
+#console .ops-group > summary {display:list-item;cursor:pointer;color:var(--ink);background:var(--surface-2);padding:14px 16px;text-align:left;font-size:15px}
+.ops-group > summary span {float:right;font-size:13px;color:var(--ink-2)}
+.ops-group > summary .ops-problem {color:var(--danger);font-weight:600}
+.ops-group > button {margin:12px 12px 0}
+.admin-ops .ops-group table {margin-bottom:0}
+.admin-ops .ops-group td:nth-child(2) {width:15%}
+.admin-ops .ops-group td:nth-child(3) {width:29%}
+.admin-ops .ops-group td:nth-child(4) {width:15%}
+@media (max-width:700px) {
+  .ops-group > summary span {float:none;display:block;padding-top:4px}
+}
+.admin-ops .ops-single-path td:nth-child(2) {width:32%}
+.admin-ops .ops-single-path td:nth-child(3) {width:15%}
+.admin-ops .ops-single-path td:nth-child(4) {width:auto}
+.admin-ops .ops-group td:first-child {width:4em}

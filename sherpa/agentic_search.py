@@ -117,14 +117,14 @@ _PARAMS_READ = {"type": "object", "properties": {
     "window": {"type": "integer", "description": f"前後に読む行数（既定 {READ_WINDOW}）"}},
     "required": ["doc_id", "line"]}
 _PARAMS_READ_DOC = {"type": "object", "properties": {
-    "doc_id": {"type": "string", "description": "list_docs/ripgrep_search 等が返した doc_id（資料の相対パス）"},
+    "doc_id": {"type": "string", "description": "list_docs の rel_path または検索結果の doc_id（フォルダを含む相対パスをそのまま使用）"},
     "start_line": {"type": "integer",
                   "description": "読み始める行（既定1）"},
     "start_char": {"type": "integer",
                   "description": "start_line の行の中の読み始める文字位置（既定0）"}},
     "required": ["doc_id"]}
 _PARAMS_OUTLINE = {"type": "object", "properties": {
-    "doc_id": {"type": "string", "description": "list_docs/ripgrep_search 等が返した doc_id（資料の相対パス）"}},
+    "doc_id": {"type": "string", "description": "list_docs の rel_path または検索結果の doc_id（フォルダを含む相対パスをそのまま使用）"}},
     "required": ["doc_id"]}
 _PARAMS_ASK = {"type": "object", "properties": {
     "prompt": {"type": "string", "description": "ユーザに確認したい短い質問文"},

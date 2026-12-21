@@ -59,6 +59,10 @@ def fake(monkeypatch):
     for tool, key in (("es_search", "hits"), ("graph_neighbors", "neighbors"),
                       ("graph_resolve", "candidates"), ("graph_impact", "impact")):
         cfg["results"][tool] = {"body": {key: []}}
+    for tool, key in (("read_doc", "text"), ("doc_outline", "headings"), ("pdf_pages", "pages"),
+                      ("docx_paragraphs", "paragraphs"), ("xlsx_sheets", "sheets"), ("pptx_slides", "slides")):
+        cfg["results"][tool] = lambda env, args, field=key: {
+            "body": {"doc_id": args["doc_id"], field: SECRET_BODY if field == "text" else []}}
     opened: list[_FakeWindow] = []
 
     def open_window(env, uid):
@@ -388,7 +392,7 @@ def test_pdf_outside_first_page_is_checked_without_full_scan(fake):
 
     fake.cfg["results"]["list_docs"] = listing
     assert fake.run(ids=["tools_office"])["tools_office"]["status"] == "ok"
-    assert fake.calls() == ["list_docs", "list_docs", "pdf_pages"]
+    assert fake.calls() == ["list_docs", "list_docs", "pdf_pages", "doc_outline", "read_doc"]
     assert fake.cfg["timeouts"]["pdf_pages"] == 60
 
 
@@ -486,3 +490,45 @@ def test_vector_response_without_hits_is_not_success(fake):
     fake.cfg["results"]["es_search"] = {"body": {}}
     row = fake.run(ids=["tools_embed"])["tools_embed"]
     assert row["stages"][-1]["status"] == row["status"] == "incomplete"
+
+
+def test_office_checks_use_the_same_full_path_for_original_and_chat(fake):
+    fake.cfg["tools"].append("docx_paragraphs")
+    path = "資料/設計/" + SECRET_FILE + ".docx"
+    fake.cfg["results"]["list_docs"] = lambda env, args: {"body": (
+        {"docs": [{"rel_path": path, "state": "ready"}]} if args.get("name_pattern") == ".docx" else
+        {"docs": [{"rel_path": "example.doc", "state": "ready"}], "truncated": True})}
+    fake.cfg["results"]["read_doc"] = {"body": {"error": SECRET_BODY, "error_code": "derived_unavailable"}}
+    row = fake.run(ids=["tools_office"])["tools_office"]
+    assert row["status"] == "ng" and "Word" in row["failed_stage"]
+    assert fake.calls()[-3:] == ["docx_paragraphs", "doc_outline", "read_doc"]
+    assert all(c["args"]["doc_id"] == path for c in fake.cfg["calls"][-3:])
+    assert [s["status"] for s in row["stages"][-3:]] == ["ok", "ok", "ng"]
+    assert "変換済み本文" in row["stages"][-1]["detail"]
+    assert SECRET_FILE not in str(row) and SECRET_BODY not in str(row)
+
+
+@pytest.mark.parametrize("body", [{}, {"doc_id": "different", "text": "x"},
+                                  {"doc_id": SECRET_FILE + ".txt", "text": "1:  \n2:   "}])
+def test_read_rejects_missing_or_wrong_document(fake, body):
+    fake.cfg["results"]["read_doc"] = {"body": body}
+    assert fake.run(ids=["tools_read"])["tools_read"]["status"] == "ng"
+
+
+def test_repeated_read_requests_fetch_full_response_for_validation(fake):
+    fake.cfg["tools"].append("docx_paragraphs")
+    fake.cfg["results"]["list_docs"] = {"body": {"docs": [{"rel_path": "例.docx", "state": "ready"}]}}
+    replies = iter([{"doc_id": "例.docx", "text": "例"}, {"same_as_call": 1},
+                    {"doc_id": "例.docx", "text": "例"}])
+    fake.cfg["results"]["read_doc"] = lambda env, args: {"body": next(replies)}
+    rows = fake.run(ids=["tools_read", "tools_office"])
+    assert rows["tools_office"]["status"] == "ok" and fake.calls().count("read_doc") == 3
+
+
+def test_office_clipped_without_any_slide_is_incomplete(fake):
+    fake.cfg["tools"].append("pptx_slides")
+    fake.cfg["results"]["list_docs"] = {"body": {"docs": [{"rel_path": "例.pptx", "state": "ready"}]}}
+    fake.cfg["results"]["pptx_slides"] = {"body": {"slides": [], "byte_clipped": True}}
+    row = fake.run(ids=["tools_office"])["tools_office"]
+    assert row["status"] == "incomplete" and "PowerPoint" in row["failed_stage"]
+    assert "容量上限" in row["stages"][-3]["detail"]

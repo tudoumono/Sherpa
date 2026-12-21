@@ -1,6 +1,8 @@
 """MCP の接続手順と各道具の診断。資料名・引数・応答本文を残さない。"""
 from __future__ import annotations
 
+import re
+
 _COMMON = {
     "接続確認": ("MCP への接続", "MCP の窓口から応答がありました。"),
     "鍵の発行": ("確認用の鍵", "確認用の鍵を発行しました。"),
@@ -16,6 +18,10 @@ _TOOLS = {
     "es_search": "意味の検索の呼び出し",
 }
 _REASONS = {
+    "derived_unavailable": "原本のパスは確認できましたが、変換済み本文を開けません。公開中の変換データと読み取り権限を確認してください。",
+    "invalid_doc": "一覧にある相対パスを開けません。原本の配置、読み取り権限、取り込み後の移動や除外設定を確認してください。",
+    "clipped_empty": "応答の容量上限で原本の内容が省略されました。",
+    "empty_text": "本文の先頭に読める文字がありません。変換結果と原本を確認してください。",
     "read_failed": "読み取りに失敗しました。取り込み状態と読み取り権限を確認してください。",
     "tool_busy": "道具が使用中です。時間をおいて再確認してください。",
     "tool_deadline_exceeded": "処理が制限時間を超えました。",
@@ -37,7 +43,8 @@ def response(entry, result):
     if result.ok:
         entry.update(status="ok", detail="道具から正常な応答を受け取りました。")
     else:
-        status = {"paid_embedding_blocked": "skipped", "embedding_target_changed": "incomplete"}.get(result.kind, "ng")
+        status = {"paid_embedding_blocked": "skipped", "embedding_target_changed": "incomplete",
+                  "clipped_empty": "incomplete"}.get(result.kind, "ng")
         entry.update(status=status, detail=_REASONS.get(result.kind, "道具がエラーを返しました。MCP の稼働状況を確認してください。"))
 
 
@@ -65,4 +72,24 @@ def complete(row, shared, calls, *, stopped=False):
         stages.append(step(row["label"], row["status"], row["reason"]))
     row["stages"] = stages
     if row["status"] in ("ng", "incomplete") and not row.get("failed_stage"):
-        row["failed_stage"] = next((s["label"] for s in stages if s["status"] in ("ng", "incomplete")), row["label"])
+        row["failed_stage"] = next((s["label"] for s in stages if s["status"] == row["status"]), row["label"])
+
+
+def read_error(name, args, body):
+    fields = {"doc_outline": "headings", "read_doc": "text", "docx_paragraphs": "paragraphs",
+              "xlsx_sheets": "sheets", "pptx_slides": "slides", "pdf_pages": "pages"}
+    if name not in fields:
+        return None
+    if not isinstance(body, dict):
+        return "bad_shape"
+    if (name not in {"read_doc", "doc_outline"} and body.get("byte_clipped")
+            and body.get(fields[name]) == [] and not (name == "docx_paragraphs" and body.get("tables"))):
+        return "clipped_empty"
+    if body.get("doc_id") != args["doc_id"]:
+        return "bad_shape"
+    value = body.get(fields[name])
+    if name == "read_doc":
+        if not isinstance(value, str):
+            return "bad_shape"
+        return None if re.sub(r"(?m)^[0-9]+: ", "", value).strip() else "empty_text"
+    return None if isinstance(value, list) else "bad_shape"

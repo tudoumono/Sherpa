@@ -41,3 +41,24 @@ def test_saved_model_displays_successful_stages(page, web_base_url):
     details = page.locator('form[data-model="sample"] .ai-diagnosis')
     details.locator("summary").click()
     expect(details.locator(".ops-stages")).to_contain_text("回答を受信しました。")
+
+
+def test_check_groups_keep_individual_selection_and_omit_disabled(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    items = [{"id": name, "label": name, "path": name.split(".")[0], "group": "機能別",
+              "enabled": name != "tools.dot"} for name in ("mcp.tools_read", "tools.mmdc", "tools.dot")]
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": None}))
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": items, "history": []}))
+    page.goto(f"{web_base_url}/admin.html#checks")
+    groups = page.locator(".ops-group")
+    expect(groups).to_have_count(2)
+    groups.first.get_by_role("checkbox").check()
+    groups.last.locator("summary").click()
+    groups.last.get_by_role("button", name="このグループを選択").click()
+    expect(groups.last.locator("summary")).to_contain_text("選択中 1件")
+    expect(page.get_by_role("button", name="選択した 2 件を確認")).to_be_visible()
+    expect(groups.last.get_by_role("checkbox", name="tools.dot")).not_to_be_checked()
+    groups.last.get_by_role("button", name="このグループの選択を解除").click()
+    expect(groups.first.get_by_role("checkbox")).to_be_checked()

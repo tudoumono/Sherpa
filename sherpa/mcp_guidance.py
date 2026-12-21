@@ -111,5 +111,9 @@ def descriptions(defs: list[dict], *, gpt6: bool, local: bool, standard: bool) -
                 desc = (steps if local else goal) + details
             elif name in _HINTS:
                 desc = _HINTS[name][int(local)] + desc
+        if name == "list_docs":
+            desc += "読むときは各 rel_path を省略せず doc_id に渡す。"
+            if any(d["name"] == "docx_paragraphs" for d in defs):
+                desc += "Word の段落と表は docx_paragraphs で原本を確認。"
         result.append(tool_names.qualify_descriptions({**entry, "description": desc}, local))
     return result

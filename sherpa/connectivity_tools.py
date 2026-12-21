@@ -29,20 +29,19 @@ _EMBED_QUERY = "接続の確認"
 ROWS = (
     ("tools_list", "道具の一覧を取れるか"),
     ("tools_docs", "資料の一覧と検索（道具）"),
-    ("tools_read", "資料を読む（道具）"),
+    ("tools_read", "見出しと本文を読む（一覧から1件）"),
     ("tools_es", "全文検索（道具）"),
     ("tools_graph", "つながりの検索（道具）"),
-    ("tools_office", "Office・PDF を読む（道具）"),
+    ("tools_office", "Office・PDF の原本と変換済み本文を読む（形式ごとに1件）"),
     ("tools_embed", "埋め込み（道具の意味での検索）"),
 )
 BASE_TOOLS = ("list_docs", "folder_tree", "name_lookup", "ripgrep_search", "glob_search",
               "doc_outline", "read_doc", "read_around", "file_head")
 _OFFICE_BY_SUFFIX = {
-    ".xlsx": "xlsx_sheets", ".xlsm": "xlsx_sheets", ".xls": "xlsx_sheets",
-    ".docx": "docx_paragraphs", ".doc": "docx_paragraphs",
-    ".pptx": "pptx_slides", ".ppt": "pptx_slides",
-    ".pdf": "pdf_pages",
+    ".xlsx": "xlsx_sheets", ".docx": "docx_paragraphs",
+    ".pptx": "pptx_slides", ".pdf": "pdf_pages",
 }
+_OFFICE_SUFFIXES = set(_OFFICE_BY_SUFFIX) | {".doc", ".xls", ".xlsm", ".ppt"}
 _ERROR_KINDS = {"read_failed", "tool_busy", "bad_shape", "tool_deadline_exceeded", "graph_start_not_found",
                 "embedding_target_changed", "paid_embedding_blocked", "graph_unavailable", "neo4j_unavailable",
                 "ledger_unavailable", "tool_not_found", "invalid_arguments", "access_denied", "not_found"}
@@ -142,8 +141,13 @@ class _Call:
 
 
 def _kind_of(body) -> str:
+    from .parts.read.kb_tools.missing_doc import INVALID_DOC_MESSAGE
     err = body.get("error") if isinstance(body, dict) else None
     code = body.get("error_code") if isinstance(body, dict) else None
+    if err == INVALID_DOC_MESSAGE:
+        return "invalid_doc"
+    if code == "derived_unavailable":
+        return code
     for v in (code, err):
         if isinstance(v, str) and v in _ERROR_KINDS:
             return v
@@ -188,17 +192,24 @@ class _Session:
         return _Call(not failed, _kind_of(body) if failed else None, body)
 
 
-def _calls(s, requests):
+def _calls(s, requests, *, prefix=""):
     planned = [(name, args, trace.call_step(name)) for name, args in requests]
-    s.stages.extend(entry for _, _, entry in planned)
+    for _, _, entry in planned:
+        entry["label"] = prefix + entry["label"]
+        s.stages.append(entry)
     results = []
     for name, args, entry in planned:
         entry.update(status="incomplete", detail="応答を確認できませんでした。")
         try:
             result = s.call(name, args)
+            if (name in {"doc_outline", "read_doc"} and result.ok
+                    and isinstance(result.body, dict) and "same_as_call" in result.body):
+                result = s.call(name, args)
         except _Down as exc:
             entry["detail"] = exc.reason
             raise
+        if result.ok and (issue := trace.read_error(name, args, result.body)):
+            result = _Call(False, issue, None)
         trace.response(entry, result)
         results.append((name, result))
     return results
@@ -207,6 +218,8 @@ def _calls(s, requests):
 def _fail(calls: list[tuple[str, _Call]]) -> None:
     """失敗した道具があれば、名前とエラーの種類だけを理由にして `_Ng` を投げる。"""
     bad = [f"{n}（{c.kind}）" for n, c in calls if not c.ok]
+    if bad and all(c.ok or c.kind == "clipped_empty" for _, c in calls):
+        raise _Incomplete("応答の容量上限で原本の内容が省略されました。")
     if bad:
         raise _Ng("道具がエラーを返した: " + "・".join(bad))
 
@@ -250,10 +263,10 @@ def _row_read(s: _Session, paid: bool) -> dict:
     if not s.docs:
         raise _Skip("資料が無いため流していない")
     doc = min(s.docs, key=lambda d: (d.get("state") != "ready",
-                                     Path(d["rel_path"]).suffix.lower() in _OFFICE_BY_SUFFIX))
+                                     Path(d["rel_path"]).suffix.lower() in _OFFICE_SUFFIXES))
     did = doc["rel_path"]
     requests = [("doc_outline", {"doc_id": did}), ("read_doc", {"doc_id": did, "start_line": 1})]
-    if Path(did).suffix.lower() not in _OFFICE_BY_SUFFIX:
+    if Path(did).suffix.lower() not in _OFFICE_SUFFIXES:
         requests.append(("file_head", {"doc_id": did, "max_bytes": 200}))
     calls = _calls(s, requests)
     _fail(calls)
@@ -383,7 +396,7 @@ def _graph_start(s: _Session) -> str | None:
     """
     from .ingest import name_rows
     stems: dict[str, str] = {}
-    for d in sorted(s.docs, key=lambda d: Path(d["rel_path"]).suffix.lower() in _OFFICE_BY_SUFFIX):
+    for d in sorted(s.docs, key=lambda d: Path(d["rel_path"]).suffix.lower() in _OFFICE_SUFFIXES):
         stem = Path(d["rel_path"]).stem
         stems.setdefault(name_rows.normalize_name(stem), stem)
     for stem in list(stems.values())[:_GRAPH_START_TRIES]:
@@ -448,23 +461,31 @@ def _row_office(s: _Session, paid: bool) -> dict:
         tool = _OFFICE_BY_SUFFIX.get(Path(d["rel_path"]).suffix.lower())
         if tool and tool in s.tools:
             by_tool.setdefault(tool, d["rel_path"])
-    if s.more_docs and "pdf_pages" in s.tools and "pdf_pages" not in by_tool:
-        pdf = _calls(s, [("list_docs", {"name_pattern": ".pdf", "state": "ready", "limit": 50})])[0][1]
-        _fail([("list_docs", pdf)])
-        if not isinstance(pdf.body, dict) or not isinstance(pdf.body.get("docs"), list):
-            raise _Incomplete("PDF の候補を確認できません")
-        for item in pdf.body["docs"]:
+    for suffix, tool in _OFFICE_BY_SUFFIX.items():
+        if not s.more_docs or tool not in s.tools or tool in by_tool:
+            continue
+        listed = _calls(s, [("list_docs", {"name_pattern": suffix, "state": "ready", "limit": 50})],
+                        prefix=suffix + " ・ ")[0][1]
+        _fail([("list_docs", listed)])
+        if not isinstance(listed.body, dict) or not isinstance(listed.body.get("docs"), list):
+            raise _Incomplete("Office・PDF の候補を確認できません")
+        for item in listed.body["docs"]:
             path = item.get("rel_path") if isinstance(item, dict) else None
-            if isinstance(path, str) and path.lower().endswith(".pdf"):
-                by_tool["pdf_pages"] = path
+            if isinstance(path, str) and path.lower().endswith(suffix):
+                by_tool[tool] = path
                 break
     if not by_tool:
         if not s.tools.intersection(_OFFICE_BY_SUFFIX.values()):
             raise _Skip("Office・PDF を読む道具が利用できません")
         raise _Skip("確認した候補に読み取り対象の Office・PDF がありません")
-    calls = _calls(s, [(tool, {"doc_id": did}) for tool, did in by_tool.items()])
+    labels = {"docx_paragraphs": "Word", "xlsx_sheets": "Excel", "pptx_slides": "PowerPoint", "pdf_pages": "PDF"}
+    calls = []
+    for tool, did in by_tool.items():
+        requests = [(tool, {"doc_id": did}), ("doc_outline", {"doc_id": did}),
+                    ("read_doc", {"doc_id": did, "start_line": 1})]
+        calls.extend(_calls(s, requests, prefix=labels[tool] + " ・ "))
     _fail(calls)
-    return {"note": "・".join(n for n, _c in calls)}
+    return {"note": "・".join(by_tool)}
 
 
 _ROW_FNS = {"tools_list": _row_list, "tools_docs": _row_docs, "tools_read": _row_read,

@@ -152,4 +152,16 @@ def invalid_doc_result(world: str, doc_id: str, sp, layer, *, deadline: float | 
 
 def explain(err, world: str, doc_id: str, sp, layer, *, deadline: float | None):
     """読む道具の失敗の結果が「無効、または読み取り対象外」なら `invalid_doc_result` に置き換える（ほかの失敗はそのまま）。"""
-    return invalid_doc_result(world, doc_id, sp, layer, deadline=deadline) if err == {"error": INVALID_DOC_MESSAGE} else err
+    if err != {"error": INVALID_DOC_MESSAGE}:
+        return err
+    readers = {".docx": ("docx_paragraphs", doc_paths._DOCX_KINDS),
+               ".xlsx": ("xlsx_sheets", doc_paths._XLSX_KINDS),
+               ".pptx": ("pptx_slides", doc_paths._PPTX_KINDS),
+               ".pdf": ("pdf_pages", doc_paths._PDF_KINDS)}
+    reader = readers.get(PurePosixPath(doc_id).suffix.lower())
+    if (reader and layer != "code" and (deadline is None or time.monotonic() < deadline)
+            and doc_paths._safe_original_path(world, doc_id, sp, kinds=reader[1])):
+        return {"error": "変換済みの本文を開けません。原本のパスは確認できました。",
+                "error_code": "derived_unavailable",
+                "notice": f"同じ doc_id で {reader[0]} を使って原本を確認してください。"}
+    return invalid_doc_result(world, doc_id, sp, layer, deadline=deadline)
