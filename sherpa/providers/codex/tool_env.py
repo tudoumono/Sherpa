@@ -18,7 +18,7 @@ LABELS = {
     "mlr": ("Miller（mlr）", "CSV の集計", "mlr --csv count sample.csv"),
     "ast-grep": ("ast-grep", "構文の検索", "ast-grep run --lang js --pattern 'f($A)' sample.js"),
     "dot": ("Graphviz（dot）", "日本語の依存関係図", "dot -Tpng sample.dot -o sample.png"),
-    "mmdc": ("Mermaid CLI（mmdc）", "日本語のシーケンス図", "mmdc -p .tmp/puppeteer.json -i sample.mmd -o sample.png"),
+    "mmdc": ("Mermaid CLI（mmdc）", "日本語のシーケンス図", "create-diagram の diagram.py の render で Slouch に描画を依頼"),
     "matplotlib": ("matplotlib", "日本語のグラフ", "python -I sample.py"),
 }
 
@@ -210,8 +210,6 @@ class ToolEnv:
         env = {"PATH": os.pathsep.join(map(str, paths)), "MPLBACKEND": "Agg",
                "MPLCONFIGDIR": str(tmp / "matplotlib"), "XDG_CACHE_HOME": str(tmp / "cache"),
                "PUPPETEER_CACHE_DIR": str(tmp / "puppeteer"), "PUPPETEER_SKIP_DOWNLOAD": "true"}
-        if self.chrome:
-            env["PUPPETEER_EXECUTABLE_PATH"] = str(self.chrome)
         return env
 
     def _python_package(self) -> tuple[bool, str | None]:
@@ -259,12 +257,5 @@ class ToolEnv:
     def write(self, tmp: Path) -> None:
         if tmp.is_symlink():
             raise ValueError("作業用フォルダを確認できません")
-        if self.chrome:
-            with (tmp / "puppeteer.json").open("x", encoding="utf-8") as out:
-                options = {"executablePath": str(self.chrome), "headless": True, "pipe": True}
-                if sys.platform == "darwin" and self.chrome.name in ("chrome-headless-shell", "headless_shell"):
-                    # macOS の作業領域では子プロセス間の Mach ポートを登録できない。
-                    options["args"] = ["--single-process", "--disable-gpu"]
-                json.dump(options, out)
         with (tmp / "capabilities.json").open("x", encoding="utf-8") as out:
             json.dump({"tools": self.rows()}, out, ensure_ascii=False)

@@ -125,6 +125,7 @@ def test_embed_dimension_mismatch_is_ng(monkeypatch):
     row = _embed_ollama_row(monkeypatch, lambda url, headers, body, timeout=90: {"data": [{"embedding": [0.5] * 4}]})
     assert row["status"] == "ng" and "次元が合わない（設定 8・応答 4）" in row["reason"]
     assert row["route"] == "直接"
+    assert [s["status"] for s in row["stages"]] == ["ok", "ok", "ok", "ng"]
 
 
 def _embed_ollama_unmeasured_row(monkeypatch, fake_post):
@@ -267,7 +268,7 @@ def test_codex_failure_reason_names_real_codex_messages(text, expect):
     assert expect in connectivity._codex_failure_reason(text)
 
 
-def _fake_tool_turn(monkeypatch, *, rows=(), answer=True, events=()):
+def _fake_tool_turn(monkeypatch, *, rows=(), answer=True, events=(), code=0):
     """道具ありの Codex の起動の偽物。道具のサーバーが書く呼び出しの記録（rows）と、Codex の実行イベントだけを返す。"""
     def run(argv, env, cwd, **k):
         if not k:
@@ -280,7 +281,7 @@ def _fake_tool_turn(monkeypatch, *, rows=(), answer=True, events=()):
                                     "ts": 1.0 + i, "tool": "list_docs", **r}) + "\n")
         if answer:
             Path(argv[argv.index("-o") + 1]).write_text("3", encoding="utf-8")
-        return 0, "\n".join(json.dumps({"type": "item.completed", "item": e}) for e in events)
+        return code, "\n".join(json.dumps({"type": "item.completed", "item": e}) for e in events)
     monkeypatch.setattr(connectivity, "_run_codex_once", run)
 
 
@@ -407,3 +408,78 @@ def test_codex_model_failure_explains_evidence_without_replaying_output(boundari
     row, = ops_checks._run_group("codex", item, True, "admin", boundaries["sys"], None)
     assert row["status"] == "ng" and label in row["reason"] and hint in row["note"]
     assert KEY not in str(row) and not boundaries["sent"]
+    assert row["stages"][-1]["status"] == "ng"
+    assert "Codex の起動" in [s["label"] for s in row["stages"] if s["status"] == "ok"]
+    if "DeploymentNotFound" in message:
+        assert row["stages"][-1]["label"] == "デプロイの確認"
+        assert row["stages"][-2]["label"] == "通信経路"
+
+
+def test_http_failure_separates_access_from_unreachable(boundaries, monkeypatch):
+    def denied(*args, **kwargs):
+        raise urllib.error.HTTPError(ES_CRED_URL, 403, KEY, {}, None)
+
+    refused, = connectivity.run_checks(ids=["elasticsearch"])
+    assert [s["status"] for s in refused["stages"]] == ["ng", "skipped"]
+    monkeypatch.setattr("urllib.request.urlopen", denied)
+    blocked, = connectivity.run_checks(ids=["elasticsearch"])
+    assert [s["status"] for s in blocked["stages"]] == ["ok", "ng"]
+    assert "403" in blocked["stages"][-1]["detail"]
+    assert KEY not in str(blocked) and ES_CRED_URL not in str(blocked)
+
+
+def test_embedding_auth_failure_leaves_vector_check_unattempted(boundaries):
+    row, = connectivity.run_checks(True, ids=["embed"])
+    assert [s["status"] for s in row["stages"]] == ["ok", "ok", "ng", "skipped"]
+    assert "401" in row["stages"][2]["detail"]
+    assert KEY not in str(row)
+
+
+@pytest.mark.parametrize("cleanup", ["ok", "ng"])
+def test_failed_index_write_reports_cleanup_separately(monkeypatch, cleanup):
+    from sherpa.es import base
+
+    calls = []
+
+    def request(method, path, *args, **kwargs):
+        calls.append(method)
+        if "_doc/" in path or (cleanup == "ng" and len(calls) == 4):
+            raise ConnectionRefusedError(KEY)
+        return {}
+
+    monkeypatch.setattr(base, "_req", request)
+    row, = connectivity.run_checks(path="ingest", ids=["store_roundtrip_es"], settings={})
+    assert calls == ["DELETE", "PUT", "PUT", "DELETE"]
+    assert [s["status"] for s in row["stages"]] == ["ok", "ok", "ng", "skipped", cleanup]
+    assert KEY not in str(row)
+
+
+@pytest.mark.parametrize("code,text,status", [(1, "HTTP 401 Unauthorized", "ng"), (None, "", "incomplete")])
+def test_admin_stops_before_tools_on_ai_error(boundaries, monkeypatch, code, text, status):
+    monkeypatch.setattr(connectivity, "_run_codex_once", lambda *a, **kw: (code, text))
+    row, = connectivity.run_checks(True, path="codex", ids=["codex_tools"])
+    assert row["status"] == status
+    assert row["stages"][-2]["status"] == status
+    assert row["stages"][-1]["status"] == "skipped"
+    assert row["stages"][-1]["label"] == "資料一覧の呼び出し"
+    if code:
+        assert row["stages"][-2]["label"] == "認証"
+
+
+def test_tool_call_before_timeout_still_shows_success(boundaries, monkeypatch):
+    _fake_tool_turn(monkeypatch, rows=[{"status": "ok"}], answer=False, code=None)
+    row, = connectivity.run_checks(True, path="codex", ids=["codex_tools"])
+    assert row["status"] == "incomplete"
+    assert [(s["label"], s["status"]) for s in row["stages"][-2:]] == [
+        ("資料一覧の呼び出し", "ok"), ("Codex の終了", "incomplete")]
+
+
+def test_failed_call_is_recorded_before_subsequent_timeout(boundaries, monkeypatch):
+    from sherpa import ops_checks
+
+    _fake_tool_turn(monkeypatch, rows=[{"status": "error", "error_kind": "read_failed"}], answer=False, code=None)
+    items = ops_checks.select_items(["codex.codex_tools"])
+    row, = ops_checks._run_group("codex", items, True, "admin", boundaries["sys"], None)
+    assert row["failed_stage"] == "資料一覧の呼び出し"
+    assert [(s["label"], s["status"]) for s in row["stages"][-2:]] == [
+        ("資料一覧の呼び出し", "ng"), ("Codex の終了", "incomplete")]

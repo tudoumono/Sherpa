@@ -20,8 +20,10 @@
     const res = await fetch(path, data ? { method, headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data) } : { cache: 'no-store' });
     const body = await res.json();
-    if (!res.ok) throw new Error(typeof body.detail === 'string' ? body.detail : '設定を確認してください（' + res.status + '）');
-    if (body.ok === false) throw new Error(body.detail || '確認できませんでした。');
+    if (!res.ok || body.ok === false) {
+      const message = typeof body.detail === 'string' ? body.detail : '設定を確認してください（' + res.status + '）';
+      throw Object.assign(new Error(message), {stages:body.stages});
+    }
     return body;
   }
 
@@ -196,6 +198,7 @@
       if (!checks) view.firstChild.textContent = '登録済みモデルの確認結果を更新できません。再読み込みしてください。';
       a.checks = checks;
       a.check_failures = checks ? data.check_failures : null;
+      a.check_stages = checks ? data.check_stages : null;
       a.check_diagnostics = checks ? data.check_diagnostics : null;
       showChecks(view, a);
     });
@@ -296,6 +299,10 @@
         const checking = ['check','preview','probe','fetch'].includes(event.submitter?.name);
         output.dataset.outcome = 'ng';
         output.textContent = (checking ? '確認に失敗しました。' : '') + error.message;
+        if (['preview','probe'].includes(event.submitter?.name)) {
+          const stages = error.stages || [{label:'確認の受付', status:'incomplete', detail:'接続確認の結果を取得できませんでした。'}];
+          output.append(AdminOps.diagnostic({status:'ng', stages}));
+        }
       } finally {
         controls.inert = false;
         busy = false;

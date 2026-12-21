@@ -32,6 +32,11 @@ const sections = [
    "登録済みのモデルから用途ごとの既定を選びます。"
   ],
   [
+   "tool-settings",
+   "ツールの有効無効",
+   "追加ツールを全利用者向けに設定し、架空データで動作を確認します。"
+  ],
+  [
    "chat-options",
    "チャット設定",
    "回答の既定値、同時実行数、質問例を設定します。"
@@ -327,7 +332,7 @@ async function openPage(){
   tools.replaceChildren();
   const related={connections:['profiles'],profiles:['connections','model-settings'],
     'model-settings':['profiles','chat-options','vector-settings'],'vector-settings':['model-settings','jobs'],
-    integrations:['notifications'],folders:['jobs'],advanced:['checks'],answers:['errors']};
+    checks:['tool-settings'],'tool-settings':['checks'],integrations:['notifications'],folders:['jobs'],advanced:['checks'],answers:['errors']};
   for(const item of related[id]||[])tools.insertAdjacentHTML('beforeend',link(item,pages.get(item)[0]));
   if(frames[id]){frame(root,id);return;}
   let busy=false;

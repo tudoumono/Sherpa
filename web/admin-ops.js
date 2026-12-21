@@ -31,14 +31,50 @@
   async function request(path, body) {
     const res = await fetch('/admin/ops/' + path, body ? {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
-    } : {cache:'no-store'});
+    } : {cache:'no-store', signal:AbortSignal.timeout(15000)});
     if (!res.ok) {
       const data = await res.json().catch(() => null);
       throw Object.assign(new Error(typeof data?.detail === 'string' ? data.detail : '取得できません（HTTP ' + res.status + '）'), {status: res.status});
     }
     return res.json();
   }
-  const background = createAdminBackground({ request, h, button, bytes, stamp, status, table });
+  function stageList(stages) {
+    const list = h('ol');
+    list.className = 'ops-stages';
+    for (const step of stages) {
+      const line = h('li', status(step), h('strong', step.label), h('div', step.detail));
+      line.dataset.step = step.status;
+      list.append(line);
+    }
+    return list;
+  }
+  function diagnostic(row, endpoints = false, expand = true) {
+    const text = [row.reason, row.note, ...(endpoints ? [row.host, row.route] : [])].filter(Boolean).join(' ・ ');
+    if (!row.stages?.length) return text || (endpoints ? '—' : '');
+    const stop = row.stages.find(step => step.status === 'ng') ||
+      row.stages.find(step => step.status === 'incomplete') ||
+      (row.status === 'skipped' && row.stages.find(step => step.status === 'skipped'));
+    const summary = '段階別の確認結果' + (stop ? '　' + stop.label + 'で' + background.resultLabel(stop.status) : '');
+    const details = h('details', h('summary', summary), stageList(row.stages));
+    details.className = 'ops-diagnostic';
+    details.open = expand && row.status !== 'ok';
+    const box = h('div');
+    if (text) {
+      const info = h('div', text);
+      if (row.stages.some(step => step.detail === row.reason)) {
+        const update = () => {
+          info.textContent = details.open ?
+            [row.note, ...(endpoints ? [row.host, row.route] : [])].filter(Boolean).join(' ・ ') : text;
+        };
+        details.ontoggle = update;
+        update();
+      }
+      box.append(info);
+    }
+    box.append(details);
+    return box;
+  }
+  const background = createAdminBackground({ request, h, button, bytes, stamp, status, table, diagnostic });
 
   function panel(root) {
     const view = h('div', '取得中…');
@@ -153,25 +189,61 @@
       openai_endpoint_kind:'接続方式',openai_base_url:'クラウド接続先',ollama_url:'Ollama',
       ollama_embed_url:'埋め込み用 Ollama',embed_provider:'埋め込み',embed_dim:'次元数',ocr_enabled:'OCR',
       legacy_backend:'旧形式の変換',mcp:'MCP',elasticsearch:'全文検索',neo4j:'関係グラフ'};
-    const scope=run.conditions.source==='model'?'モデル登録での確認':'システムの動作確認';
+    const scope=!run.conditions.source?'実行元の記録なし':run.conditions.source==='model'?'モデル登録での確認':'システムの動作確認';
     const values=Object.entries(labels).filter(([k])=>run.conditions[k]!=null).map(([k,title])=>
       [title,typeof run.conditions[k]==='boolean'?(run.conditions[k]?'有効':'無効'):String(run.conditions[k])]);
     const state = { cancelled: '中止', interrupted: '中断', failed: '失敗' }[run.state];
     const outcome = background.summary(results);
     const badge = h('strong', outcome.text);
     badge.dataset.outcome = outcome.tone;
-    const summary = [marker, state, run.connection, run.model, stamp(run.started_at), run.run_id];
-    return h('details', h('summary', badge, '　', summary.filter(Boolean).join('　')), run.error || '',
-      h('p',scope+' ・ '+(run.conditions.include_paid?'有料経路を許可':'有料経路を除外')),
+    const summary = [marker, state, run.connection, run.model, run.started_at && stamp(run.started_at), run.run_id];
+    const details = h('details', h('summary', badge, '　', summary.filter(Boolean).join('　')));
+    details.addEventListener('toggle', () => {
+      if (!details.open) return;
+      details.append(run.error || '',
+      h('p',scope + (run.conditions.include_paid == null ? '' : run.conditions.include_paid ? ' ・ 有料経路を許可' : ' ・ 有料経路を除外')),
       h('details',h('summary','実行時の設定'),table(['項目','記録された値'],values)),
       table(['確認 ID','接続先','結果','所要時間','失敗段階','詳細'], results.map(r =>
-        [r.id, r.host || '—', status(r), r.elapsed_ms + ' ms', r.failed_stage || '—', [r.reason,r.note,r.route].filter(Boolean).join('・') || '—'])), save);
+        [r.id, r.host || '—', status(r), r.elapsed_ms == null ? '—' : r.elapsed_ms + ' ms', r.failed_stage || '—', diagnostic(r, true)])), save);
+    }, {once:true});
+    return details;
   }
-  async function checks(root) {
-    const view = panel(root);
-    let data;
-    try { data = await request('checks'); }
-    catch (err) { view.textContent = err.message; return; }
+  let snapshot, sequence = 0;
+  async function openChecks(root, build) {
+    const view = panel(root), content = h('div'), notice = h('div');
+    content.className = 'admin-ops';
+    notice.setAttribute('role', 'status');
+    view.replaceChildren(notice, content);
+    let update;
+    function display(data) {
+      if (update) update(data);
+      else update = build(content, data, refresh);
+    }
+    async function refresh() {
+      if (!view.isConnected) return;
+      const ticket = ++sequence;
+      notice.textContent = snapshot ? '前回の情報を表示中です。最新の状態を確認しています…' : '確認項目を読み込んでいます…';
+      try {
+        const data = await request('checks');
+        if (!view.isConnected || ticket !== sequence) return;
+        snapshot = data;
+        display(data);
+        notice.replaceChildren();
+      } catch (err) {
+        if (!view.isConnected || ticket !== sequence) return;
+        if (err.status === 401 || err.status === 403) {
+          snapshot = update = null;
+          content.replaceChildren();
+        }
+        notice.replaceChildren(snapshot ? '更新できませんでした。前回の情報を表示しています。' : '確認項目を取得できませんでした。',
+          button('再取得', refresh));
+      }
+    }
+    if (snapshot) display(snapshot);
+    await refresh();
+  }
+
+  function checks(view, data, refresh) {
     const message = h('p'), selected = new Set(), rows = h('div'), history = h('div');
     message.setAttribute('role', 'status');
     const paid = h('input');
@@ -192,46 +264,11 @@
         progress.scrollIntoView({ block: 'nearest' });
       } catch (err) { message.textContent = err.message; }
     });
-    let checking = false, saving = false;
     function toggle(busy) {
-      checking = busy;
-      busy = busy || saving;
       if (run.disabled === busy) return;
       run.disabled = paid.disabled = busy;
       for (const btn of [...shortcuts.children, ...tabs]) btn.disabled = busy;
       render();
-    }
-    async function reload() {
-      try {
-        data.history = (await request('checks')).history;
-        render();
-      } catch (err) {
-        message.textContent = '履歴を更新できませんでした。' + err.message;
-      }
-    }
-    function toolControl(item) {
-      if (typeof item.enabled !== 'boolean') return item.label;
-      const action = item.enabled ? '無効にする' : '有効にする';
-      const control = button(action, async () => {
-        if (!confirm(item.label + ' を' + action + '操作です。全利用者の次の回答と動作確認に反映されます。実行中の処理は続きます。変更しますか？')) return;
-        saving = true;
-        toggle(checking);
-        try {
-          const result = await request('tools', {name:item.id.slice('tools.'.length), enabled:!item.enabled});
-          item.enabled = result.enabled;
-          if (!item.enabled) selected.delete(item.id);
-          message.textContent = item.label + ' を' + (item.enabled ? '有効' : '無効') + 'にしました。';
-        } catch (err) {
-          message.textContent = '変更できませんでした。' + err.message;
-        } finally {
-          saving = false;
-          toggle(checking);
-          render();
-        }
-      });
-      control.disabled = run.disabled;
-      control.setAttribute('aria-label', item.label + 'を' + action);
-      return h('div', item.label, h('div', h('strong', item.enabled ? '有効　' : '無効　'), control));
     }
     function renderHistory() {
       const ids = selected.size ? selected : new Set(data.checks.map(c => c.id));
@@ -251,9 +288,9 @@
         const result = last?.results.find(x => x.id === c.id);
         const past = !last ? '未実行' : last.settings_changed === true ? '設定変更前・再確認してください'
           : last.settings_changed === null ? '旧記録・設定未照合' : status(result);
-        return [box, paths[c.path], h('div', toolControl(c), h('small', c.id)),
+        return [box, paths[c.path], h('div', c.label, h('small', c.id)),
           [c.may_charge && '有料の場合あり', c.temporary_write && '一時書込・削除'].filter(Boolean).join('・') || '—',
-          c.enabled === false ? '無効・確認対象外' : result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), result.reason || '') : '未実行'];
+          c.enabled === false ? '無効・確認対象外' : result ? h('div', past, h('small', stamp(last.started_at)), h('small', result.host || ''), diagnostic(result)) : '未実行'];
       })));
       renderHistory();
     }
@@ -264,7 +301,7 @@
       tab = name;
       description.textContent = {
         '総合':'保存済みのモデルで本番の MCP 窓口から資料一覧を取得できるか確認します。架空資料での回答照合は「機能別」にあります。',
-        '機能別':'各プロセスから個別に確認します。Codex と Bash は Web アプリから起動します。ファイル変換は架空の文書を設定先へ送ります。',
+        '機能別':'MCP の全文検索とつながりの検索では、先頭の資料フォルダの公開データと検索結果を段階別に確認できます。Codex と Bash は Web アプリから起動します。ファイル変換は架空の文書を設定先へ送ります。',
         '縮退':'確認用の道具が障害を返した後、Codex が架空資料を読み、回答できるかを調べます。稼働中のサービスは停止しません。',
       }[name];
       selected.clear();
@@ -290,7 +327,16 @@
       description.textContent = '実行できる確認項目がありません。';
       renderHistory();
     }
-    background.watch('system', progress, toggle, reload);
+    background.watch('system', progress, toggle, refresh);
+    return latest => {
+      data = latest;
+      for (const id of selected) {
+        if (!data.checks.some(c => c.id === id && c.enabled !== false)) selected.delete(id);
+      }
+      render();
+    };
   }
-  window.AdminOps = {resources, checks, background, measureResources};
+  const toolSettings = createToolSettings({request, h, button, status, stamp, background, diagnostic});
+  window.AdminOps = {stageList, diagnostic, resources, checks:root=>openChecks(root, checks),
+    'tool-settings':root=>openChecks(root, toolSettings), background, measureResources};
 })();

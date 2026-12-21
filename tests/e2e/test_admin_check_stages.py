@@ -1,0 +1,43 @@
+"""段階別の動作確認と履歴の再表示。"""
+from test_admin_console_ui import _install_console, _run
+
+
+def test_tool_stages_survive_close_and_reopen(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    item = {"path": "tools", "group": "機能別", "id": "tools.mmdc", "label": "Mermaid CLI", "enabled": True}
+    failure = "描画用のブラウザが見つかりません。"
+    row = {**item, "status": "ng", "reason": failure, "elapsed_ms": 15, "stages": [
+        {"label": "導入", "status": "ok", "detail": "実行ファイルあり"},
+        {"label": "Chromium", "status": "ng", "detail": failure},
+        {"label": "描画", "status": "skipped", "detail": "確認していません。"}]}
+    job = _run("system", 1, [row], tool_id=item["id"], state="completed", conditions={"source": "system"})
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": job}))
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": [item], "history": [job]}))
+    page.goto(f"{web_base_url}/admin.html#tool-settings")
+    card = page.get_by_role("region", name="Mermaid CLI")
+    expect(card.locator(".ops-stages [data-outcome]")).to_have_text(["成功", "失敗", "未実施"])
+    expect(card.get_by_text(failure, exact=True)).to_have_count(1)
+    card.get_by_role("button", name="結果を閉じる").click()
+    expect(card.locator(".ops-stages")).to_be_hidden()
+    card.locator("summary").click()
+    expect(card.locator(".ops-stages")).to_be_visible()
+    expect(card.get_by_text(failure, exact=True)).to_have_count(1)
+
+
+def test_saved_model_displays_successful_stages(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    config = {"revision": "sample", "uses": [], "image": {"openai": True},
+              "cloud_endpoint": {"kind": "openai", "base_url": "https://example.invalid/v1"},
+              "connections": {"cloud": {"name": "クラウド", "models": [{"name": "sample", "chat": True}]}},
+              "checks": {"cloud": {"sample": "ok"}},
+              "check_stages": {"cloud": {"sample": [{"label": "回答", "stages": [
+                  {"label": "AI の応答", "status": "ok", "detail": "回答を受信しました。"}]}]}}}
+    page.route("**/admin/ai", lambda r: r.fulfill(json=config))
+    page.goto(f"{web_base_url}/admin.html#profiles")
+    details = page.locator('form[data-model="sample"] .ai-diagnosis')
+    details.locator("summary").click()
+    expect(details.locator(".ops-stages")).to_contain_text("回答を受信しました。")

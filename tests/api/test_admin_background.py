@@ -164,3 +164,18 @@ def test_web_shutdown_keeps_completed_items_and_never_starts_the_next_check(auth
     assert calls == ["postgres", "elasticsearch"]
     assert ops_background._restore("system") == run
     assert ops_checks.history(run["run_id"])[0]["state"] == "interrupted"
+
+
+def test_single_tool_check_keeps_target_on_return(auth_disabled, monkeypatch):
+    from sherpa.providers.codex import tool_checks
+
+    monkeypatch.setattr(tool_checks, "_check", lambda row, cli: ("ok", None))
+    admin = TestClient(app)
+    response = admin.post(_CHECKS, json={"ids": ["tools.mmdc"], "include_paid": False})
+    assert response.status_code == 202
+    assert response.json()["tool_id"] == "tools.mmdc"
+    _wait(ops_checks.running)
+    result = admin.get(_STATUS).json()["system"]
+    assert result["state"] == "completed" and result["tool_id"] == "tools.mmdc"
+    assert [row["id"] for row in result["results"]] == ["tools.mmdc"]
+    assert ops_background._restore("system") == result

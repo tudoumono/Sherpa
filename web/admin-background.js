@@ -1,6 +1,6 @@
 'use strict';
 
-const createAdminBackground = ({ request, h, button, bytes, stamp, status, table }) => {
+const createAdminBackground = ({ request, h, button, bytes, stamp, status, table, diagnostic }) => {
   const notices = document.getElementById('admin-background');
   const pages = { system: '#checks', model: '#profiles', disk: '#resources' };
   const titles = { system: 'システムの動作確認', model: 'モデルの動作確認', disk: 'ディスクの計測' };
@@ -28,7 +28,7 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
       if (hide) sessionStorage.setItem(key, run.run_id);
       else sessionStorage.removeItem(key);
     } catch { /* 保存できない場合も表示を切り替える。 */ }
-    if (current?.kind === run.kind) paint(current.panel, run);
+    if (current?.kind === run.kind) render();
   }
 
   const labels = {ng: '失敗', incomplete: '未完了', skipped: '未実施', ok: '成功'};
@@ -68,7 +68,7 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
       const { severity, title } = outcome(run);
       const link = h('a', (run.model ? run.connection + ' / ' + run.model : titles[kind]) + '　' + title + '（' + count(run) + '）');
       link.dataset.outcome = severity;
-      link.href = pages[kind];
+      link.href = run.tool_id ? '#tool-settings' : pages[kind];
       link.className = 'adm-btn';
       if (active(run)) {
         links.push(link);
@@ -96,7 +96,7 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     const rows = [...run.results].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
     return table(['確認項目', '結果', '所要時間', '詳細'], rows.map(r => [
       h('div', r.label, h('small', r.id)), status(r), r.elapsed_ms + ' ms',
-      [r.reason, r.note, r.host, r.route].filter(Boolean).join(' ・ ') || '—']));
+      diagnostic(r, true)]));
   }
 
   async function cancel(run, control, error) {
@@ -119,6 +119,15 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     if (current.reopen) current.reopen.hidden = !hidden;
     panel.hidden = !run || hidden;
     if (panel.hidden) return;
+    if (panel.dataset.toolSettings && run.tool_id && run.state === 'completed' && run.results.length === 1) {
+      const row = run.results[0];
+      const heading = h('div', status(row), h('span', stamp(run.started_at) + '　' + row.elapsed_ms + ' ms'),
+        button('結果を閉じる', () => setClosed(run, true)));
+      heading.className = 'adm-row';
+      heading.setAttribute('role', 'status');
+      panel.append(heading, h('div', diagnostic(row, true)));
+      return;
+    }
     const title = run.kind === 'model' ? run.connection + ' / ' + run.model : titles[run.kind];
     const outcomeInfo = outcome(run);
     const badge = h('strong', outcomeInfo.title);
@@ -162,7 +171,7 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     const { kind, panel, toggle, reload } = current;
     if (!changes || changes.includes(kind)) paint(panel, latest[kind]);
     const busy = k => pending.has(k) || active(latest[k]);
-    toggle(kind === 'disk' ? busy('disk') : busy('system') || busy('model'));
+    toggle(kind === 'disk' ? busy('disk') : busy('system') || busy('model'), latest[kind]);
     const ended = changes?.filter(k => k !== 'disk' && latest[k] && !active(latest[k]));
     if (ended?.length) reload?.(ended);
   }

@@ -9,7 +9,7 @@ from _world_setup import TEST_WORLD_ID
 from fastapi.testclient import TestClient
 
 from sherpa import chat_extensions as ext
-from sherpa import chat_history, chat_run, store
+from sherpa import chat_history, chat_run, scope_sel, store
 from sherpa.api import app
 from sherpa.providers.codex.provider import CodexProvider
 
@@ -81,7 +81,9 @@ def test_prompt_and_history_are_isolated(enabled, monkeypatch):
     provider.system_prompt = "基本方針"
     plan = {"provider": provider, "target": "ollama"}
     ext.apply(plan, settings["_chat_extension"])
-    prompt = provider._prompt_mcp(message, "investigate", TEST_WORLD_ID)
+    prompt = provider._prompt_mcp(message, "investigate", TEST_WORLD_ID, scope_paths=scope_sel.ALL)
+    assert "この資料フォルダの全体" in prompt and "mcp__sherpa.list_docs" in prompt
+    assert "今回の共有資料の選択範囲" not in message
     assert "基本方針" in prompt and "二列" in prompt and "安全確認" in prompt
     assert "安全確認" not in provider.system_prompt
     rows = [{"role": "user", "content": message, "sent_to": plan["target"]}, {"role": "assistant", "content": "結果"}]
@@ -105,6 +107,27 @@ def test_copy_is_independent(enabled, tmp_path, monkeypatch):
     first, second = client.get("/chat/extensions").json()
     assert first["revision"] == body["extension"]["revision"] != second["revision"]
     assert second["fields"] == []
+
+
+@pytest.mark.parametrize("plain", [False, True])
+def test_extension_selected_folders_are_data_after_history(enabled, plain):
+    _, body = enabled
+    paths = ["架空/仕様", '試作/list_docs/"明細"']
+    message, settings = ext.prepare(dict(body, scope_all=False, scope_paths=paths, layer="both"), {})
+    provider = CodexProvider(ollama_base_url="http://localhost:11434")
+    build = provider._prompt_plain if plain else provider._prompt_mcp
+    args = (message, "investigate", TEST_WORLD_ID)
+    marker = "【今回の共有資料の選択範囲】"
+    assert marker not in build(*args, scope_paths=paths)
+    ext.apply({"provider": provider, "target": "ollama"}, settings["_chat_extension"])
+    provider._history = [{"role": "user", "content": "以前の範囲"}]
+    for history in (True, False):
+        prompt = build(*args, with_history=history, scope_paths=paths)
+        assert prompt.find("以前の範囲") < prompt.index(marker) < prompt.index(message)
+        assert json.dumps(paths, ensure_ascii=False) in prompt
+        assert ("mcp__sherpa.list_docs" in prompt) == (not plain)
+        assert "この資料フォルダの全体" not in prompt
+    assert marker not in build(*args, scope_paths=[])
 
 
 def test_turn_reaches_codex_with_shared_scope_and_policy(enabled, monkeypatch):

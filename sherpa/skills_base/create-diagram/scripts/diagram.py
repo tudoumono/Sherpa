@@ -1,10 +1,11 @@
 """確認状態を付けた関係から DOT・Mermaid と PNG を作る。"""
 
-import os
+import json
+import secrets
+import time
 import re
 import subprocess
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 _STYLES = {"確認済み": "solid", "推定": "dashed", "未確認": "dotted"}
 
@@ -49,23 +50,33 @@ def source(kind, nodes, edges):
     return "\n".join(lines) + "\n"
 
 
-def _mermaid(text):
-    if not Path(os.environ.get("PUPPETEER_EXECUTABLE_PATH", "")).is_absolute():
-        raise RuntimeError("隔離内のブラウザ設定が必要です")
-    work = Path(".tmp")
-    if work.is_symlink() or not work.is_dir():
-        raise RuntimeError("隔離内の作業領域が必要です")
-    with TemporaryDirectory(dir=work) as temp:
-        root = Path(temp)
-        src, output = root / "graph.mmd", root / "graph.png"
-        puppeteer, config = root / "browser.json", root / "config.json"
-        src.write_text(text, encoding="utf-8")
-        puppeteer.write_text('{"headless":true,"pipe":true}', encoding="utf-8")
-        config.write_text('{"securityLevel":"strict","htmlLabels":false,"fontFamily":"Noto Sans CJK JP"}',
-                          encoding="utf-8")
-        subprocess.run(["mmdc", "-i", src, "-o", output, "-p", puppeteer, "-c", config, "-s", "2"],
-                       check=True, timeout=60, capture_output=True)
-        return output.read_bytes()
+def _mermaid(kind, nodes, edges):
+    folder = Path(".tmp/mermaid")
+    if not folder.is_dir():
+        raise RuntimeError("Slouch の Mermaid 描画機能を利用できません。ツールの有効化と動作確認を確認してください")
+    if (folder / "limit").exists():
+        raise RuntimeError("今回の作成で描画できる図の上限に達しました")
+    token = secrets.token_hex(16)
+    result = folder / token
+    lock = folder / "busy"
+    lock.mkdir()
+    try:
+        draft = folder / (token + ".json")
+        with draft.open("x", encoding="utf-8") as out:
+            json.dump([token, kind, nodes, edges], out, ensure_ascii=False)
+        draft.rename(folder / "request")
+        until = time.monotonic() + 75
+        while time.monotonic() < until:
+            if result.is_file():
+                data = result.read_bytes()
+                result.unlink()
+                if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    raise RuntimeError(data.decode("utf-8", errors="replace"))
+                return data
+            time.sleep(0.1)
+        raise TimeoutError("Slouch の描画結果を時間内に受け取れませんでした")
+    finally:
+        lock.rmdir()
 
 
 def render(kind, nodes, edges, path):
@@ -77,7 +88,7 @@ def render(kind, nodes, edges, path):
         png = subprocess.run(["dot", "-Tpng"], input=text.encode(), capture_output=True,
                              check=True, timeout=30).stdout
     else:
-        png = _mermaid(text)
+        png = _mermaid(kind, nodes, edges)
     if not png.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("PNG を生成できませんでした")
     with target.open("xb") as output:

@@ -75,6 +75,10 @@ def record(system, addr, model, ids, run, uid):
     status = next((v for v in ("ng", "incomplete", "skipped") if v in states),
                   "ok" if states == {"ok"} else "incomplete")
     detail = {"status": status, "run_id": run["run_id"]}
+    stages = {row["id"]: row["stages"] for row in run["results"]
+              if row["id"] in model_diagnostics.CHECKS and row.get("stages")}
+    if stages:
+        detail["stages"] = stages
     if status == "ng":
         detail["failed_ids"] = [cid for cid in ids if results.get(cid) == "ng"]
         detail["causes"] = model_diagnostics.causes(run)
@@ -89,6 +93,7 @@ def summary(system, connections):
     checks = {}
     failures = {}
     diagnoses = {}
+    steps = {}
     prior_runs = None
     for addr, conn in connections.items():
         for model in conn["models"]:
@@ -101,6 +106,10 @@ def summary(system, connections):
             detail = history.get(signature)
             if detail:
                 checks.setdefault(addr, {})[model["name"]] = detail["status"]
+                if detail.get("stages"):
+                    steps.setdefault(addr, {})[model["name"]] = [
+                        {"label": label, "stages": detail["stages"][cid]}
+                        for cid, label in labels.items() if cid in detail["stages"]]
                 if detail["status"] != "ng":
                     continue
                 codes = detail.get("causes")
@@ -131,5 +140,5 @@ def summary(system, connections):
             if not target.model or target.model == model_catalog.hardcoded_fallback("codex", "codex"):
                 pair = None
     return {"chat_default": pair, "chat_default_legacy": legacy, "checks": checks, "check_failures": failures,
-            "check_diagnostics": diagnoses,
+            "check_diagnostics": diagnoses, "check_stages": steps,
             "suggest_standard": not saved and not system.get("codex_default_model_provider")}

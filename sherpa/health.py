@@ -36,10 +36,12 @@ _logger = logging.getLogger(__name__)
 def _ping_postgres() -> None:
     import psycopg
 
-    from . import store
+    from . import check_steps as steps, store
     # statement_timeout でクエリ側の上限も保証する
     with psycopg.connect(store._dsn(), connect_timeout=max(1, int(_TIMEOUT)),
                           options=f"-c statement_timeout={int(_TIMEOUT * 1000)}") as conn:
+        steps.advance("PostgreSQL に接続しました。")
+        steps.advance("データベースの接続が許可されました。")
         conn.execute("SELECT 1")
 
 

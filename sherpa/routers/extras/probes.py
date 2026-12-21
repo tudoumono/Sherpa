@@ -9,7 +9,7 @@ import urllib.request
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 
-from sherpa import ai_targets, model_catalog, store
+from sherpa import ai_targets, check_steps, model_catalog, store
 from sherpa.routers import ollama_probe
 from sherpa.api_models import system
 
@@ -29,21 +29,24 @@ def openai_model_names(key: str, settings: dict) -> set[str]:
     with llm.urlopen_no_redirect(query, timeout=_ENDPOINT_TEST_TIMEOUT_S) as response:
         raw = response.read(_MODELS_MAX_BYTES + 1)
     if len(raw) > _MODELS_MAX_BYTES:
-        raise ValueError("response too large")
-    data = json.loads(raw)["data"]
+        raise check_steps.InvalidList()
+    try:
+        data = json.loads(raw)["data"]
+    except (ValueError, TypeError, KeyError):
+        raise check_steps.InvalidList() from None
     if not isinstance(data, list):
-        raise ValueError("invalid model list")
+        raise check_steps.InvalidList()
     names = set()
     for entry in data:
         name = entry.get("id") if isinstance(entry, dict) else None
         if not isinstance(name, str) or not name.strip():
-            raise ValueError("invalid model id")
+            raise check_steps.InvalidList()
         if model_catalog.MODEL_NAME_RE.fullmatch(name):
             names.add(name)
     return names
 
 
-def _check_connection(key: str, pending: dict) -> tuple[bool, str]:
+def _check_connection(key: str, pending: dict) -> tuple[bool, str, list]:
     try:
         openai_model_names(key, pending)
     except urllib.error.HTTPError as exc:
@@ -52,10 +55,10 @@ def _check_connection(key: str, pending: dict) -> tuple[bool, str]:
             403: "モデル一覧を取得する権限を確認してください。",
             404: "接続先 URL、API バージョン、モデル一覧の取得に対応しているかを確認してください。",
         }.get(exc.code, "接続先とモデル一覧の取得権限を確認してください。")
-        return False, f"モデル一覧を取得できませんでした（HTTP {exc.code}）。{hint}"
-    except (ValueError, RuntimeError, OSError, KeyError, TypeError, http.client.HTTPException):
-        return False, "モデル一覧を取得できませんでした。接続先 URL と通信環境を確認してください。"
-    return True, "モデル一覧を取得できました。"
+        return False, f"モデル一覧を取得できませんでした（HTTP {exc.code}）。{hint}", check_steps.model_list(exc)
+    except (ValueError, RuntimeError, OSError, KeyError, TypeError, http.client.HTTPException) as exc:
+        return False, "モデル一覧を取得できませんでした。接続先 URL と通信環境を確認してください。", check_steps.model_list(exc)
+    return True, "モデル一覧を取得できました。", check_steps.model_list()
 
 
 class OpenaiEndpointTestReq(BaseModel):
@@ -72,7 +75,7 @@ class OpenaiEndpointTestReq(BaseModel):
 
 
 @base.extras_router.post("/admin/settings/openai-endpoint-test", tags=["管理者:全体設定"],
-                    response_model=system.SettingsTestResponse)
+                    response_model=system.SettingsTestResponse, response_model_exclude_unset=True)
 def admin_openai_endpoint_test(req: OpenaiEndpointTestReq, request: Request):
     """OpenAI 互換 API の接続先（管理画面「接続先」欄）を、保存前の入力中の値でその場だけ試す（admin 専用・1 回だけ最小リクエスト・DB は書かない）。
     `PUT /admin/settings` と同じ検証（種別・URL 妥当性・userinfo 禁止・kind が openai 以外なら base_url 必須）を通信前に行い、不正な入力は 422 で接続しない。
@@ -156,8 +159,8 @@ def admin_openai_endpoint_test(req: OpenaiEndpointTestReq, request: Request):
     if not agent_constructs.is_real_api_key(central_key):
         return {"ok": False, "provider": prov, "model": "", "detail": keys.NO_CENTRAL_KEY_MESSAGE}
     if prov == "connection":
-        ok, detail = _check_connection(central_key, pending)
-        return {"ok": ok, "provider": prov, "model": "", "detail": detail}
+        ok, detail, stages = _check_connection(central_key, pending)
+        return {"ok": ok, "provider": prov, "model": "", "detail": detail, "stages": stages}
     model = model_catalog.resolve_model("openai", "chat", None, system_settings=pending)
     ok, detail = graph_extract._probe({"provider": "openai", "key": central_key, "model": model,
                                       "openai_endpoint_override": pending},
@@ -176,7 +179,7 @@ _OLLAMA_SHOW_MAX_MODELS = 8  # 道具の呼び出しへの対応を確かめる�
 
 
 @base.extras_router.post("/admin/settings/ollama-test", tags=["管理者:全体設定"],
-                    response_model=system.AdminOllamaTestResponse)
+                    response_model=system.AdminOllamaTestResponse, response_model_exclude_unset=True)
 def admin_ollama_test(req: OllamaTestReq, request: Request):
     """ローカル AI（Ollama）の既定接続先を、保存前の入力中の値でその場だけ試す（admin 専用・`/api/tags` を 1 回と、簡易回答・Codex のモデルへ `/api/show` を数回読む・DB は書かない・プロキシを通さず直接つなぐ）。
     実行を監査する（`ollama_endpoint.tested`・記録は host:port のみ）。監査の書き込みに失敗したら接続せず 500 で中断する。
@@ -204,20 +207,23 @@ def admin_ollama_test(req: OllamaTestReq, request: Request):
         base._log.critical("audit write failed for ollama_endpoint.tested (fail-closed) – probe を実行しません")
         raise HTTPException(500, "接続テストの監査記録に失敗したため中断しました")
     # ③ /api/tags を読む
+    received = False
     try:
         with llm.no_proxy_requests(), llm.urlopen_no_redirect(
                 llm.ollama_url(url, "/api/tags", extra_allowed={hp}, system_settings=sys_s),
                 timeout=_ENDPOINT_TEST_TIMEOUT_S) as r:
             raw = r.read(_OLLAMA_TEST_MAX_BYTES + 1)
+        received = True
         if len(raw) > _OLLAMA_TEST_MAX_BYTES:
             raise ValueError("response too large")
         data = _json.loads(raw)
-        listed = (data.get("models") if isinstance(data, dict) else None) or []
-        if not isinstance(data, dict) or not isinstance(listed, list):
+        listed = data.get("models") if isinstance(data, dict) else None
+        if not isinstance(listed, list) or not all(isinstance(m, dict) and isinstance(m.get("name"), str)
+                                                   and m["name"].strip() for m in listed):
             raise TypeError("models is not a list")
     except Exception as e:
         return {"ok": False, "host": host, "models": [], "missing": [], "no_tools": [],
-                "detail": ollama_probe.test_hint(e, hp[1])}
+                "detail": ollama_probe.test_hint(e, hp[1]), "stages": check_steps.model_list(e, received=received)}
     names = sorted({str(m.get("name")) for m in listed if isinstance(m, dict) and m.get("name")})
     if req.purpose:
         return ollama_probe.embed_test_result(url, hp, host, names, sys_s, _ENDPOINT_TEST_TIMEOUT_S, _OLLAMA_TEST_MAX_BYTES)
@@ -259,4 +265,4 @@ def admin_ollama_test(req: OllamaTestReq, request: Request):
         if isinstance(caps, list) and "tools" not in caps:
             no_tools.append(m)
     return {"ok": True, "host": host, "models": names, "missing": missing, "no_tools": sorted(no_tools),
-            "detail": "接続OK"}
+            "detail": "接続OK", "stages": check_steps.model_list()}

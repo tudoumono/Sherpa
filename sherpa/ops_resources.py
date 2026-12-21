@@ -11,6 +11,7 @@ from pathlib import Path
 
 import psycopg
 
+from . import check_steps as steps
 from . import app_version, log_setup, worlds
 from .ingest import ocr_engine, ocr_switch, worker_status
 from .store import chat_runs, ocr_jobs, workers
@@ -45,30 +46,48 @@ def ocr_state(enabled: bool, summary: dict) -> tuple[str, str]:
 
 def _worker(role: str) -> tuple[str, str, int | None]:
     if role == "ocr":
+        steps.begin("OCR 設定", "稼働記録", "ワーカーの応答", "モデルの利用可否")
         enabled = ocr_switch.enabled()
+        if enabled:
+            steps.advance("OCR が有効です。")
         summary = ocr_jobs.worker_availability_summary(ocr_engine.profile_hash()) if enabled else {}
+        if enabled and summary.get("unavailable_reason") != "schema_not_ready":
+            steps.advance("稼働記録を照会できました。")
+            if summary.get("workers"):
+                steps.advance("15分以内の応答があります。")
         return *ocr_state(enabled, summary), None
+    steps.begin("稼働記録", "ワーカーの応答", "版の照合", "処理状況")
     if role == "ingest":
         s = worker_status.snapshot()
+        steps.advance("稼働記録を照会できました。")
+        if s.get("worker_alive"):
+            steps.advance("稼働中のワーカーがあります。")
         if s["message"]:
             return "ng", s["message"], None
+        steps.advance("Web アプリと同じ版です。")
         state = {"idle": "待機中", "running": "実行中", "waiting_version": "版の一致待ち"}.get(s["worker_state"], "応答あり")
         return "ok", f'{state}・受付待ち {s["queued"]} 件・版 {s["worker_version"]}', None
     live = [w for w in workers.list_live("answer") if w["state"] != "stopping"]
+    steps.advance("稼働記録を照会できました。")
+    if live:
+        steps.advance("稼働中のワーカーがあります。")
     if not any(w["app_version"] == app_version.current() for w in live):
         return "ng", "版が一致しません" if live else "応答なし", None
+    steps.advance("Web アプリと同じ版です。")
     n = len(chat_runs.list_running())
     return "ok", f"回答中 {n} 件" if n else "待機中", n
 
 
 def worker_check(role: str) -> dict:
     start = time.monotonic()
-    try:
-        status, reason, active = _worker(role)
-    except (psycopg.Error, OSError, ValueError, RuntimeError, KeyError, TypeError):
-        status, reason, active = "incomplete", "稼働記録を取得できません", None
-    return {"id": role, "label": WORKERS[role], "status": status, "reason": reason, "active": active,
-            "elapsed_ms": int((time.monotonic() - start) * 1000)}
+    row = {"id": role, "label": WORKERS[role]}
+    with steps.capture(row):
+        try:
+            status, reason, active = _worker(role)
+        except (psycopg.Error, OSError, ValueError, RuntimeError, KeyError, TypeError):
+            status, reason, active = "incomplete", "稼働記録を取得できません", None
+        row.update(status=status, reason=reason, active=active, elapsed_ms=int((time.monotonic() - start) * 1000))
+    return row
 
 
 def _kb(path: Path) -> dict:

@@ -724,6 +724,8 @@ def _write_codex_authoring_config(codex_home: Path, kb_roots: list, reason: str,
         tools = tool_environment(allow_venv=direct_read_roots != [])
         blocked = tools.disable(tool_env.disabled_names(system_settings))
         tools.write(tool_tmp)
+        if tools.bins.get("mmdc"):
+            blocked.extend(tools.disable({"mmdc"}))
         lines += ["", "[shell_environment_policy.set]"]
         lines += [f"{key} = {_toml_str(value)}" for key, value in tools.variables(tool_tmp, _codex_bundled_rg_dir()).items()]
         insert = fs.index('":minimal" = "read"') + 1

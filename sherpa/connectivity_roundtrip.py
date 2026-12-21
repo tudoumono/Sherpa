@@ -8,6 +8,7 @@ from __future__ import annotations
 import urllib.error
 import uuid
 
+from . import check_steps as steps
 from .connectivity_base import _DIRECT, _Ng, _Skip, _embed_failure_reason, classify, host_of, resolve_embed, route_for
 
 ES_PREFIX = "sherpa-check"
@@ -17,6 +18,18 @@ _EMBED_DEADLINE_S = 15
 _DOC_ID = "check"
 _TEXT = "接続確認 書いて引けるかの確認用の文"
 _TEXT_QUERY = "接続確認"
+
+EMBED_STEPS = ("埋め込みの設定", "埋め込み先への接続", "埋め込みの要求", "ベクトルの確認")
+_ES_STEPS = ("Elasticsearch への接続と前回分の削除", "確認用の索引作成", "文の書き込み", "書いた文の検索", "索引の削除")
+
+
+def embed_response(vecs, failure):
+    """HTTP エラーの応答、応答内容の不備、通信失敗を区別する。"""
+    if vecs or (failure and failure.kind in ("dimension", "invalid")):
+        steps.advance("埋め込み先から応答がありました。")
+        steps.advance("埋め込みの処理結果を受け取りました。")
+    elif failure and failure.status:
+        steps.advance("接続先から HTTP 応答がありました。")
 
 
 def index_name(path: str, kind: str) -> str:
@@ -43,12 +56,17 @@ def _es_cycle(path: str, kind: str, mapping: dict, doc: dict, query: dict, *, no
     stage, err, found = "確認専用の索引を用意できなかった", None, False
     try:
         _es_delete(name)
+        steps.advance("接続先に前回の確認用の索引は残っていません。")
         base._req("PUT", "/" + name, mapping, timeout=_TIMEOUT)
+        steps.advance("確認用の索引を作成しました。")
         stage = "書けなかった"
         base._req("PUT", f"/{name}/_doc/{_DOC_ID}?refresh=true", doc, timeout=_TIMEOUT)
+        steps.advance("確認用の文を保存しました。")
         stage = "引けなかった"
         res = base._req("POST", f"/{name}/_search", query, timeout=_TIMEOUT)
         found = any(h.get("_id") == _DOC_ID for h in ((res.get("hits") or {}).get("hits") or []))
+        if found:
+            steps.advance("書いた文を検索できました。")
     except Exception as e:
         err = _Ng(f"{stage}（{classify(e)}）", route=route, host=host, paid=paid)
     finally:
@@ -57,9 +75,12 @@ def _es_cycle(path: str, kind: str, mapping: dict, doc: dict, query: dict, *, no
             leftover = False
         except Exception:
             leftover = True
+    left = "確認専用の索引を消せなかった（残っている可能性）"
+    if not found:
+        steps.record("索引の削除", "ng" if leftover else "ok", left if leftover else "確認用の索引は残っていません。")
     if leftover:
-        left = "確認専用の索引を消せなかった（残っている可能性）"
-        raise _Ng(f"{err.reason}・{left}" if err is not None else left, route=route, host=host, paid=paid)
+        cause = err.reason if err else "" if found else "書いた文を引けなかった"
+        raise _Ng(f"{cause}・{left}" if cause else left, route=route, host=host, paid=paid)
     if err is not None:
         raise err
     if not found:
@@ -73,6 +94,7 @@ def _es_cycle(path: str, kind: str, mapping: dict, doc: dict, query: dict, *, no
 def check_es(ctx, paid: bool) -> dict:
     """語の一致の検索: 確認専用の索引（本物と同じ日本語の解析）に 1 文を書き、語で引く。"""
     from .es import indices
+    steps.begin(*_ES_STEPS)
     return _es_cycle(ctx.path, "text", indices._mapping(None, "kuromoji"),
                      {"doc_id": _DOC_ID, "text": _TEXT},
                      {"query": {"match": {"text": _TEXT_QUERY}}, "size": 1})
@@ -81,11 +103,13 @@ def check_es(ctx, paid: bool) -> dict:
 def check_vector(ctx, paid: bool) -> dict:
     """意味での検索: 今の埋め込みの設定で 1 文をベクトルにし、その次元の確認専用の索引に書いて kNN で引く。OpenAI の埋め込みは有料。"""
     from . import embeddings; from .es import base, indices
+    steps.begin(*EMBED_STEPS, *_ES_STEPS)
     sys_s = ctx.need()
     ec = resolve_embed(sys_s).cfg
     provider = ec.get("provider")
     is_paid = provider == "openai"
     url = base._url()
+    steps.advance("埋め込みの設定を取得しました。")
     if is_paid and not paid:
         raise _Skip("有料のため流していない", paid=True, route=route_for(url, "http"), host=host_of(url))
     deadline_s = max(_EMBED_DEADLINE_S, embeddings.request_timeout(ec))
@@ -94,6 +118,7 @@ def check_vector(ctx, paid: bool) -> dict:
         vecs, failure = embeddings.reach_with_failure([_TEXT], ec, deadline_s=deadline_s)
     else:
         vecs, failure = embeddings.embed_with_failure([_TEXT], ec, deadline_s=deadline_s)
+    embed_response(vecs, failure)
     if not vecs or not hasattr(vecs[0], "__len__") or not len(vecs[0]):
         raise _Ng("文をベクトルにできなかった: " + _embed_failure_reason(failure, ec.get("dim")),
                   route=route_for(url, "http"), host=host_of(url), paid=is_paid)
@@ -102,6 +127,7 @@ def check_vector(ctx, paid: bool) -> dict:
     if qb is None:
         raise _Ng("応答のベクトルが正しくない（数でない値・すべて 0 など）",
                   route=route_for(url, "http"), host=host_of(url), paid=is_paid)
+    steps.advance("確認用のベクトルを用意しました。")
     return _es_cycle(ctx.path, "vector", indices._mapping(dim, "kuromoji"),
                      {"doc_id": _DOC_ID, "text": _TEXT, "embedding": qb},
                      {"knn": {"field": "embedding", "query_vector": qb, "k": 1, "num_candidates": 10}, "size": 1},
@@ -113,6 +139,7 @@ def check_graph(ctx, paid: bool) -> dict:
     from neo4j import GraphDatabase
 
     from .ingest import world_neo4j
+    steps.begin("Neo4j への接続と前回分の削除", "ノードの書き込み", "書いたノードの読み取り", "ノードの削除")
     env = world_neo4j._env()
     host = host_of(env["uri"])
     token = uuid.uuid4().hex
@@ -126,22 +153,30 @@ def check_graph(ctx, paid: bool) -> dict:
                 try:
                     stage = "前回の残りを片付けられなかった"
                     session.run(drop, p=ctx.path).consume()
+                    steps.advance("接続先に前回の確認用ノードは残っていません。")
                     stage = "書けなかった"
                     session.run(f"CREATE (n:{GRAPH_LABEL} {{path:$p, token:$t}})", p=ctx.path, t=token).consume()
+                    steps.advance("確認用のノードを作成しました。")
                     stage = "読めなかった"
                     row = session.run(f"MATCH (n:{GRAPH_LABEL} {{path:$p, token:$t}}) RETURN n.token AS t",
                                       p=ctx.path, t=token).single()
                     found = bool(row) and row["t"] == token
+                    if found:
+                        steps.advance("書いたノードを読み取れました。")
                 finally:
                     try:
                         session.run(drop, p=ctx.path).consume()
                     except Exception:
                         leftover = True
+                    if not found:
+                        steps.record("ノードの削除", "ng" if leftover else "ok",
+                                     "確認用のノードが残った可能性があります。" if leftover else "確認用のノードは残っていません。")
     except Exception as e:
         err = _Ng(f"{stage}（{classify(e)}）", route=_DIRECT, host=host)
     if leftover:
         left = "確認専用のノードを消せなかった（残っている可能性）"
-        raise _Ng(f"{err.reason}・{left}" if err is not None else left, route=_DIRECT, host=host)
+        cause = err.reason if err else "" if found else "書いたノードを読めなかった"
+        raise _Ng(f"{cause}・{left}" if cause else left, route=_DIRECT, host=host)
     if err is not None:
         raise err
     if not found:

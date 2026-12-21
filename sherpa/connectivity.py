@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 
-from . import connectivity_codex, connectivity_roundtrip, diagnostic_checks, model_diagnostics, ops_probes
+from . import check_steps, connectivity_codex, connectivity_roundtrip, diagnostic_checks, model_diagnostics, ops_probes
 from .connectivity_base import (  # noqa: F401  確認の共通部品（他の部品・試験がここから引く）
     _DIRECT, _PROXY, _Incomplete, _Ng, _Skip, _embed_failure_reason, classify, endpoint_of, host_of, resolve_embed, route_for,
 )
@@ -67,7 +67,9 @@ class _Ctx:
 
 
 def _check_postgres(ctx: _Ctx, paid: bool) -> dict:
-    from . import health, store
+    from . import check_steps as steps, health, store
+
+    steps.begin("PostgreSQL への接続", "認証", "確認用の問い合わせ")
     host = None
     try:
         import psycopg.conninfo
@@ -81,34 +83,56 @@ def _check_postgres(ctx: _Ctx, paid: bool) -> dict:
     try:
         health._ping_postgres()
     except Exception as e:
-        raise _Ng(classify(e), route=_DIRECT, host=host)
+        reason = classify(e)
+        if reason == "認証に失敗":
+            steps.advance("PostgreSQL から応答がありました。")
+        raise _Ng(reason, route=_DIRECT, host=host)
     return {"route": _DIRECT, "host": host}
 
 
 def _check_elasticsearch(ctx: _Ctx, paid: bool) -> dict:
+    import json
+    import urllib.error
+
+    from . import check_steps as steps
     from .es import base as es_base
+
+    steps.begin("Elasticsearch への接続", "稼働状態の取得")
     url = es_base._url()
     route, host = route_for(url, "http"), ctx.host(url)
     try:
         diagnostic_checks.ping_es(_ES_TIMEOUT, url=url)
+        steps.advance("Elasticsearch から応答がありました。")
     except Exception as e:
+        if isinstance(e, (urllib.error.HTTPError, json.JSONDecodeError)):
+            steps.advance("接続先から HTTP 応答がありました。")
+        if isinstance(e, json.JSONDecodeError):
+            raise _Ng("Elasticsearch の応答形式が正しくありません", route=route, host=host)
         raise _Ng(classify(e), route=route, host=host)
     return {"route": route, "host": host}
 
 
 def _check_neo4j(ctx: _Ctx, paid: bool) -> dict:
-    from . import health
+    from . import check_steps as steps, health
     from .ingest import world_neo4j
+
+    steps.begin("Neo4j への接続", "認証・応答")
     host = ctx.host(world_neo4j.default_neo4j_uri())
     try:
         health._ping_neo4j()
+        steps.advance("Neo4j から応答がありました。")
     except Exception as e:
-        raise _Ng(classify(e), route=_DIRECT, host=host)
+        reason = classify(e)
+        if reason == "認証に失敗":
+            steps.advance("Neo4j から応答がありました。")
+        raise _Ng(reason, route=_DIRECT, host=host)
     return {"route": _DIRECT, "host": host}
 
 
 def _check_embed(ctx: _Ctx, paid: bool) -> dict:
-    from . import embeddings, llm
+    from . import check_steps as steps, embeddings, llm
+
+    steps.begin(*connectivity_roundtrip.EMBED_STEPS)
     sys_s = ctx.need()
     ec = resolve_embed(sys_s).cfg
     provider = ec.get("provider")
@@ -122,18 +146,21 @@ def _check_embed(ctx: _Ctx, paid: bool) -> dict:
             host, route = None, None
     dim = ec.get("dim")
     note = f"{provider} / {ec.get('model')} / " + (f"{dim}次元" if dim is not None else "次元は未測定")
+    steps.advance("埋め込みの設定を取得しました。")
     if provider == "openai" and not paid:
         raise _Skip("有料のため流していない", paid=True, route=route, host=host)
     timeout_s = embeddings.request_timeout(ec)
     deadline_s = max(_EMBED_DEADLINE_S, timeout_s)   # 次元の測定も本番の送信も、管理画面で決めた 1 回の待ち時間まで待つ
     if dim is None:  # 次元を測れていない Ollama: 接続先へ問い合わせ、応答の次元を表示する（次元の不一致は判定しない）
         vecs, failure = embeddings.reach_with_failure(["接続の確認"], ec, deadline_s=deadline_s)
+        connectivity_roundtrip.embed_response(vecs, failure)
         if not vecs or not hasattr(vecs[0], "__len__") or not len(vecs[0]):
             raise _Ng("次元を測れなかった: " + _embed_failure_reason(failure, None, timeout_s), route=route, host=host)
         embeddings.remember_ollama_dim(ec["url"], ec["model"], len(vecs[0]))
         note += f"（応答 {len(vecs[0])}次元）"
         return {"route": route, "host": host, "note": note, "paid": False}
     vecs, failure = embeddings.embed_with_failure(["接続の確認"], ec, deadline_s=deadline_s)
+    connectivity_roundtrip.embed_response(vecs, failure)
     if not vecs:
         reason = _embed_failure_reason(failure, dim, timeout_s)
         if provider == "openai" and failure and failure.status:
@@ -152,6 +179,8 @@ def _check_embed(ctx: _Ctx, paid: bool) -> dict:
 
 
 def _probe(ctx, paid, kind):
+    connectivity_codex._plan("AI の応答", "画像の数字の照合" if kind == "image" else "確認用の道具の呼び出し",
+                             *([] if kind == "image" else ["回答の照合"]))
     target = connectivity_codex._codex_target(ctx, paid)
     if kind == "image":
         from . import image_input
@@ -161,7 +190,7 @@ def _probe(ctx, paid, kind):
                         route=target.route, host=target.host)
     run = connectivity_codex._codex_exec(target, probe=kind, timeout_s=connectivity_codex._CODEX_TOOLS_TIMEOUT_S)
     if run.code is None:
-        raise target.ng("時間切れ")
+        raise target.deadline(connectivity_codex._CODEX_TOOLS_TIMEOUT_S)
     if run.code != 0 or not run.answered:
         raise target.ng(connectivity_codex._codex_failure_reason(run.text))
     return {"route": target.route, "host": target.host, "note": target.note, "paid": target.is_paid}
@@ -229,25 +258,28 @@ def run_checks(include_paid: bool = False, *, path: str = "api", ids: list[str] 
             continue
         r = _result(cid, label, paid)
         t0 = time.monotonic()
-        try:
-            got = fn(ctx, include_paid)
-            r["status"] = "ok"
-            for k in ("route", "host", "note"):
-                if got.get(k) is not None:
-                    r[k] = got[k]
-            if "paid" in got:
-                r["paid"] = bool(got["paid"])
-        except _Skip as s:
-            r.update(status="skipped", reason=s.reason, route=s.route, host=s.host)
-            r["paid"] = bool(s.paid or paid)
-        except _Incomplete as s:
-            r.update(status="incomplete", reason=str(s))
-        except _Ng as s:
-            r.update(status="ng", reason=s.reason, route=s.route, host=s.host)
-            if s.paid is not None:
-                r["paid"] = s.paid
-        except Exception as e:
-            r.update(status="ng", reason=classify(e))
+        with check_steps.capture(r):
+            try:
+                got = fn(ctx, include_paid)
+                r["status"] = "ok"
+                for k in ("route", "host", "note"):
+                    if got.get(k) is not None:
+                        r[k] = got[k]
+                if "paid" in got:
+                    r["paid"] = bool(got["paid"])
+            except _Skip as s:
+                r.update(status="skipped", reason=s.reason, route=s.route, host=s.host)
+                r["paid"] = bool(s.paid or paid)
+            except _Incomplete as s:
+                r.update(status="incomplete", reason=str(s))
+            except _Ng as s:
+                # 旧一括 API の時間切れは従来の失敗判定を維持する。
+                timed_out = ids is not None and isinstance(s, connectivity_codex.CheckDeadline)
+                r.update(status="incomplete" if timed_out else "ng", reason=s.reason, route=s.route, host=s.host)
+                if s.paid is not None:
+                    r["paid"] = s.paid
+            except Exception as e:
+                r.update(status="ng", reason=classify(e))
         if ids is not None and cid.startswith("store_roundtrip_") and r["host"]:
             from .es import base
             from .ingest import world_neo4j

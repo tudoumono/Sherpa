@@ -10,6 +10,7 @@ _PAGES = (
     ("connections", "接続先登録", "クラウドの接続先を保存"),
     ("profiles", "モデル登録", "一覧を取得"),
     ("model-settings", "使用モデル設定", "調べ方とAIの割り当て"),
+    ("tool-settings", "ツールの有効無効", "全利用者の次の回答"),
     ("chat-options", "チャット設定", "思考の強さ"),
     ("vector-settings", "ベクトル設定", "検索時の総待ち時間"),
     ("folders", "登録フォルダ", "#currentcard"),
@@ -864,14 +865,131 @@ def test_disabled_tool_is_excluded_from_batch_and_can_be_restored(page, web_base
     page.goto(f"{web_base_url}/admin.html#checks")
     page.on("dialog", lambda d: d.accept())
     box = page.get_by_role("checkbox", name="Mermaid CLI")
-    box.check()
-    page.get_by_role("button", name="Mermaid CLIを無効にする").click()
-    expect(box).to_be_disabled()
-    expect(box).not_to_be_checked()
+    expect(box).to_be_enabled()
+    expect(page.get_by_role("button", name="無効にする")).to_have_count(0)
+    page.locator('#sections a[href="#tool-settings"]').click()
+    card = page.get_by_role("region", name="Mermaid CLI")
+    card.get_by_role("button", name="無効にする").click()
+    expect(card.get_by_role("button", name="動作確認")).to_be_disabled()
     page.reload()
+    expect(card.get_by_role("button", name="動作確認")).to_be_disabled()
+    page.locator('#sections a[href="#checks"]').click()
     expect(box).to_be_disabled()
     page.get_by_role("button", name="すべて実行").click()
     expect(page.locator(".ops-progress")).to_be_visible()
     assert sent == [["api.postgres"]]
-    page.get_by_role("button", name="Mermaid CLIを有効にする").click()
-    expect(box).to_be_enabled()
+    page.locator('#sections a[href="#tool-settings"]').click()
+    card.get_by_role("button", name="有効にする").click()
+    expect(card.get_by_role("button", name="動作確認")).to_be_enabled()
+
+
+@pytest.mark.slow
+def test_tool_check_returns_to_its_row_and_keeps_failure(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    jobs = {"system": None}
+    sent, history = [], []
+    tools = [{"path": "tools", "group": "機能別", "id": "tools." + name, "label": name, "enabled": True}
+             for name in ("mmdc", "dot")]
+
+    def start(route):
+        sent.append(route.request.post_data_json)
+        jobs["system"] = _run("system", 1, [], tool_id="tools.mmdc", current="mmdc")
+        route.fulfill(status=202, json=jobs["system"])
+
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json=jobs))
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": tools, "history": history}))
+    page.route("**/admin/ops/checks?background=true", start)
+    page.goto(f"{web_base_url}/admin.html#tool-settings")
+    card = page.get_by_role("region", name="mmdc")
+    card.get_by_role("button", name="動作確認").click()
+    expect(card.get_by_role("progressbar")).to_be_visible()
+    expect(page.get_by_role("region", name="dot").get_by_role("button", name="動作確認")).to_be_disabled()
+    page.locator('#sections a[href="#resources"]').click()
+    link = page.locator('#admin-background a[href="#tool-settings"]')
+    expect(link).to_contain_text("実行中")
+    result = {"id": "tools.mmdc", "label": "mmdc", "status": "ng", "elapsed_ms": 12, "reason": "描画失敗"}
+    jobs["system"].update(state="completed", current=None, results=[result])
+    history.append({**jobs["system"], "conditions": {"source": "system"}})
+    expect(link).to_contain_text("失敗")
+    link.click()
+    expect(card.get_by_text("描画失敗", exact=True)).to_have_count(1)
+    expect(card).not_to_contain_text("前回の確認")
+    expect(card.get_by_text("失敗", exact=True)).to_have_css("white-space", "nowrap")
+    card.get_by_role("button", name="結果を閉じる").click()
+    expect(card).to_contain_text("前回の確認")
+    expect(card.get_by_text("描画失敗", exact=True)).to_be_visible()
+    expect(page.get_by_role("region", name="dot")).not_to_contain_text("描画失敗")
+    assert sent == [{"ids": ["tools.mmdc"], "include_paid": False}]
+
+
+def test_checks_revisit_can_run_while_history_refresh_is_stalled(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    sent, held = [], []
+    check = {"id": "api.postgres", "label": "DB", "group": "機能別", "path": "api"}
+    history = []
+
+    def start(route):
+        sent.append(route.request.post_data_json)
+        job = _run("system", 1, [{"id": check["id"], "label": "DB", "status": "ok", "elapsed_ms": 10}],
+                   state="completed", conditions={"source": "system"}, run_id=str(len(sent)))
+        history.append(job)
+        route.fulfill(status=202, json=job)
+
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": [check], "history": history}))
+    page.route("**/admin/ops/checks?background=true", start)
+    page.goto(f"{web_base_url}/admin.html#checks")
+    page.on("dialog", lambda d: d.accept())
+    run = page.get_by_role("button", name="すべて実行")
+    run.click()
+    expect(page.locator("#screen details > summary").first).to_contain_text("成功")
+    page.locator('#sections a[href="#resources"]').click()
+    page.route("**/admin/ops/checks", lambda r: held.append(r), times=1)
+    page.locator('#sections a[href="#checks"]').click()
+    expect(run).to_be_enabled()
+    run.click()
+    expect(page.locator("#screen details > summary")).to_have_count(2)
+    held[0].fulfill(json={"checks": [], "history": []})
+    expect(run).to_be_enabled()
+    assert len(sent) == 2
+
+
+def test_search_failure_stages_in_progress_and_history(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    row = {"id": "mcp.tools_graph", "label": "つながりの検索", "status": "ng", "elapsed_ms": 10,
+           "stages": [{"label": "Neo4j への接続", "status": "ok", "detail": "応答あり"},
+                      {"label": "グラフ", "status": "ng", "detail": "公開世代にノードがありません。"}]}
+    job = _run("system", 1, [row], state="completed", conditions={"source": "system"})
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": job}))
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": [], "history": [job]}))
+    page.goto(f"{web_base_url}/admin.html#checks")
+    expect(page.locator(".ops-progress .ops-stages")).to_contain_text("公開世代にノード")
+    page.locator(".ops-progress").get_by_role("button", name="結果を閉じる").click()
+    page.locator("#screen details > summary").filter(has_text="sample").first.click()
+    expect(page.locator("#screen .ops-stages:visible")).to_contain_text("Neo4j への接続")
+
+
+@pytest.mark.slow
+def test_batch_completion_remains_visible_on_tool_settings(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    job = _run("system", 1, [])
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": job}))
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": [], "history": []}))
+    page.goto(f"{web_base_url}/admin.html#checks")
+    expect(page.get_by_role("progressbar")).to_be_visible()
+    page.locator('#sections a[href="#tool-settings"]').click()
+    panel = page.locator(".ops-progress")
+    expect(panel.get_by_role("progressbar")).to_be_visible()
+    job.update(state="completed", results=[{"id": "api.sample", "status": "ng", "elapsed_ms": 12,
+                                          "label": "接続確認", "reason": "接続失敗"}])
+    expect(panel).to_contain_text("接続失敗")
+    expect(panel).to_be_visible()
+    panel.get_by_role("button", name="結果を閉じる").click()
+    expect(panel).to_be_hidden()

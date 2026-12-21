@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import check_steps as steps
 from . import mcp_context, model_diagnostics, ops_probes, ops_stop, scope_sel
 from .connectivity_base import _Incomplete, _Ng, _Skip, route_for
 
@@ -49,6 +50,10 @@ def _run_codex_once(argv: list, env: dict, cwd: Path, *, prompt: str = "OK と�
         raise
 
 
+class CheckDeadline(_Ng):
+    """確認側の制限時間で停止し、実行結果が確定していない。"""
+
+
 class _CodexTarget:
     """Codex の確認が使う、本物のターンと同じ選び方の提供元・宛先・有料か。"""
 
@@ -56,8 +61,16 @@ class _CodexTarget:
         self.provider, self.user_s, self.sys_s = provider, user_s, sys_s
         self.is_paid, self.route, self.host, self.note = is_paid, route, host, note
 
+    def deadline(self, seconds):
+        return CheckDeadline(f"時間切れ（{int(seconds)} 秒）", route=self.route, host=self.host, paid=self.is_paid)
+
     def ng(self, reason: str) -> _Ng:
         return _Ng(reason, route=self.route, host=self.host, paid=self.is_paid)
+
+
+def _plan(*checks):
+    steps.begin("設定の読み込み", "Codex CLI の導入", "サンドボックス", "モデルの選択",
+                "送信条件", "実行の準備", "Codex の起動", *checks)
 
 
 def _codex_target(ctx: _Ctx, paid: bool) -> _CodexTarget:
@@ -70,10 +83,13 @@ def _codex_target(ctx: _Ctx, paid: bool) -> _CodexTarget:
     from .providers.codex import sandbox
     from .providers.codex.provider import CodexProvider
     sys_s = ctx.need()
+    steps.advance("システム設定を取得しました。")
     if not shutil.which("codex"):
         raise _Ng("Codex CLI が見つからない")
+    steps.advance("実行可能な Codex CLI が見つかりました。")
     if not sandbox._codex_sandbox_enabled():
         raise _Incomplete("サンドボックスを使わない設定のため、本物と同じ起動で確かめられない")
+    steps.advance("隔離実行が有効です。")
     defaults = ctx.run_settings if ctx.run_settings is not None else store.get_system_run_settings()
     user_s = {**defaults, "agent": "codex"}
     provider = _select_provider(user_s, sys_s)
@@ -90,6 +106,7 @@ def _codex_target(ctx: _Ctx, paid: bool) -> _CodexTarget:
             host, route = ctx.host(url), route_for(url, "https")
     except Exception:
         host = route = None
+    steps.advance("使用するモデルと接続方式を決定しました。")
     if is_paid and not paid:
         raise _Skip("有料のため流していない", paid=True, route=route, host=host)
     note = f"{ai_targets.codex_target(user_s, sys_s).provider} / {provider.model}"
@@ -115,6 +132,7 @@ def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", 
     from .providers.codex.mcp import _mcp_env
     provider = target.provider
     base = provider._ollama_base_url
+    steps.advance("今回の確認で送信できる設定です。")
     shared = None
     if tools:
         shared = log_setup.run_dir()
@@ -153,6 +171,7 @@ def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", 
         env = sandbox._codex_clean_env(codex_home, tmp, openai_api_key=provider._openai_api_key)
         if http_turn is not None:
             env[mcp_http_turn.KEY_ENV] = http_turn.key
+        steps.advance("確認用の作業領域と実行設定を準備しました。")
         try:
             if tools or probe:
                 code, text = _run_codex_once(argv, env, run_dir, prompt=prompt, timeout_s=timeout_s)
@@ -160,9 +179,13 @@ def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", 
                 code, text = _run_codex_once(argv, env, run_dir)
         except OSError:
             raise target.ng("Codex を起動できなかった")
+        if code is not None or not ops_stop.stopping():
+            steps.advance("Codex のプロセスを起動しました。")
         try:
             answer = last.read_text(encoding="utf-8").strip()
             answered = bool(answer)
+            if code == 0 and answered and not tools:
+                steps.advance("回答を受信しました。")
             if probe and code == 0 and answered:
                 try:
                     ops_probes.verify(probe, root, answer)
@@ -182,10 +205,11 @@ def _check_codex(ctx: _Ctx, paid: bool) -> dict:
     """回答を作る Codex CLI を、本物のターンと同じ起動（`_codex_exec`・道具なし）で最小の 1 往復を流す。
     システムの設定で流す。OpenAI 系は有料（`paid` のときだけ）。Ollama は無料で流す。
     """
+    _plan("AI の応答")
     target = _codex_target(ctx, paid)
     run = _codex_exec(target)
     if run.code is None:
-        raise target.ng("時間切れ（90 秒）")
+        raise target.deadline(_CODEX_TIMEOUT_S)
     if run.code != 0 or not run.answered:
         raise target.ng(_codex_failure_reason(run.text))
     return {"route": target.route, "host": target.host, "note": target.note, "paid": target.is_paid}
@@ -210,18 +234,32 @@ def _check_codex_tools(ctx: _Ctx, paid: bool) -> dict:
     道具のサーバーが書く呼び出しの記録（なければ Codex の実行イベント）で判定する。
     設計: docs/design/operations.md「システム状態とつながりの確認」
     """
+    _plan("AI の応答", "資料一覧の呼び出し")
     target = _codex_target(ctx, paid)
     run = _codex_exec(target, tools=True, prompt=_TOOLS_PROMPT, timeout_s=_CODEX_TOOLS_TIMEOUT_S, include_paid=paid)
-    if run.code is None:
-        raise target.ng(f"時間切れ（{int(_CODEX_TOOLS_TIMEOUT_S)} 秒）")
     rows = [r for r in run.calls.rows if r.get("tool") == "list_docs"]
+    called = any(i.get("tool") == "list_docs" for i in _mcp_events(run.text))
+    if rows or called:
+        steps.advance("資料一覧の呼び出しを確認しました。")
+    elif run.code == 0 and run.answered:
+        steps.advance("回答を受信しました。")
     good = [r for r in rows if r.get("status") in ("ok", "truncated")]
+    if run.code is None:
+        if good:
+            steps.advance("資料一覧を取得しました。")
+        elif rows:
+            steps.record("資料一覧の呼び出し", "ng", "道具がエラーを返しました。")
+        elif called:
+            steps.record("資料一覧の呼び出し", "incomplete", "呼び出し後の結果を確認できませんでした。")
+        if rows or called:
+            steps.begin("Codex の終了")
+        raise target.deadline(_CODEX_TOOLS_TIMEOUT_S)
     if good:
         return {"route": target.route, "host": target.host, "note": target.note, "paid": target.is_paid}
     if rows:
         kind = rows[-1].get("error_kind")
         raise target.ng("道具がエラーを返した" + (f"（{kind}）" if isinstance(kind, str) else ""))
-    if any(i.get("tool") == "list_docs" for i in _mcp_events(run.text)):
+    if called:
         raise target.ng("道具のサーバーを起こせなかった、または呼び出しに失敗した（呼び出しの記録が無い）")
     if run.code != 0 or not run.answered:
         raise target.ng(_codex_failure_reason(run.text))

@@ -117,7 +117,14 @@ def request_and_wait(include_paid: bool, *, ids: list[str] | None = None, wait_s
     from . import worker_status
 
     def _incomplete(reason: str) -> list[dict]:
-        return connectivity.incomplete_rows("ingest", f"確かめきれなかった（{reason}）")
+        rows = connectivity.incomplete_rows("ingest", f"確かめきれなかった（{reason}）")
+        if ids is not None:
+            rows = [dict(item, status="incomplete", reason=reason)
+                    for item in connectivity.selected_checks("ingest") if item["id"] in ids]
+        for row in rows:
+            row["stages"] = [{"label": "取り込みワーカーとの連絡", "status": "incomplete", "detail": reason},
+                             {"label": row["label"], "status": "incomplete", "detail": "実行結果を取得できませんでした。"}]
+        return rows
 
     try:
         alive = bool(worker_status.live_workers())

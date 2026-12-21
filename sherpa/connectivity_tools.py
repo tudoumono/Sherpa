@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import http.client
 import json
-import re
 import time
 from pathlib import Path
 
-from . import connectivity, mcp_context, scope_sel
+from . import connectivity, graph_coverage, mcp_context, scope_sel
+from . import mcp_check_stages as trace
 from .connectivity_base import _Incomplete, _Ng, _Skip, classify, endpoint_of, host_of, resolve_embed
 
 TOTAL_TIMEOUT_S = 90.0
@@ -43,7 +43,9 @@ _OFFICE_BY_SUFFIX = {
     ".pptx": "pptx_slides", ".ppt": "pptx_slides",
     ".pdf": "pdf_pages",
 }
-_ERROR_KIND_RE = re.compile(r"^[a-z][a-z0-9_]{2,39}$")
+_ERROR_KINDS = {"read_failed", "tool_busy", "bad_shape", "tool_deadline_exceeded", "graph_start_not_found",
+                "embedding_target_changed", "paid_embedding_blocked", "graph_unavailable", "neo4j_unavailable",
+                "ledger_unavailable", "tool_not_found", "invalid_arguments", "access_denied", "not_found"}
 
 
 class _Down(Exception):
@@ -143,7 +145,7 @@ def _kind_of(body) -> str:
     err = body.get("error") if isinstance(body, dict) else None
     code = body.get("error_code") if isinstance(body, dict) else None
     for v in (code, err):
-        if isinstance(v, str) and _ERROR_KIND_RE.match(v):
+        if isinstance(v, str) and v in _ERROR_KINDS:
             return v
     return "other"
 
@@ -157,7 +159,10 @@ class _Session:
         self.tools: set[str] = set()
         self.docs: list[dict] = []
         self.docs_error: str | None = None
+        self.list_stage: dict | None = None
         self.more_docs = False
+        self.graph_seed: str | None = None
+        self.stages: list[dict] = []
 
     def call(self, name: str, args: dict) -> _Call:
         remaining = self.deadline - time.monotonic()
@@ -183,6 +188,22 @@ class _Session:
         return _Call(not failed, _kind_of(body) if failed else None, body)
 
 
+def _calls(s, requests):
+    planned = [(name, args, trace.call_step(name)) for name, args in requests]
+    s.stages.extend(entry for _, _, entry in planned)
+    results = []
+    for name, args, entry in planned:
+        entry.update(status="incomplete", detail="応答を確認できませんでした。")
+        try:
+            result = s.call(name, args)
+        except _Down as exc:
+            entry["detail"] = exc.reason
+            raise
+        trace.response(entry, result)
+        results.append((name, result))
+    return results
+
+
 def _fail(calls: list[tuple[str, _Call]]) -> None:
     """失敗した道具があれば、名前とエラーの種類だけを理由にして `_Ng` を投げる。"""
     bad = [f"{n}（{c.kind}）" for n, c in calls if not c.ok]
@@ -203,21 +224,24 @@ def _row_list(s: _Session, paid: bool) -> dict:
 
 
 def _list_docs(s: _Session) -> _Call:
-    listed = s.call("list_docs", {"limit": 50})
+    try:
+        listed = _calls(s, [("list_docs", {"limit": 50})])[0][1]
+    finally:
+        s.list_stage = s.stages[-1]
     if listed.ok and isinstance(listed.body, dict) and isinstance(listed.body.get("docs"), list):
         s.more_docs = bool(listed.body.get("truncated") or listed.body.get("next_offset"))
         s.docs = [d for d in listed.body["docs"] if isinstance(d, dict) and isinstance(d.get("rel_path"), str)]
     else:
         if listed.ok:
             listed = _Call(False, "bad_shape", None)
+        trace.response(s.list_stage, listed)
         s.docs_error = f"資料の一覧を取得できません（list_docs・{listed.kind}）"
     return listed
 
 
 def _row_docs(s: _Session, paid: bool) -> dict:
-    calls = [("list_docs", _list_docs(s)),
-             ("folder_tree", s.call("folder_tree", {"depth": 1})),
-             ("ripgrep_search", s.call("ripgrep_search", {"query": "確認"}))]
+    calls = [("list_docs", _list_docs(s))]
+    calls.extend(_calls(s, [("folder_tree", {"depth": 1}), ("ripgrep_search", {"query": "確認"})]))
     _fail(calls)
     return {"note": "list_docs・folder_tree・ripgrep_search"}
 
@@ -228,19 +252,73 @@ def _row_read(s: _Session, paid: bool) -> dict:
     doc = min(s.docs, key=lambda d: (d.get("state") != "ready",
                                      Path(d["rel_path"]).suffix.lower() in _OFFICE_BY_SUFFIX))
     did = doc["rel_path"]
-    calls = [("doc_outline", s.call("doc_outline", {"doc_id": did})),
-             ("read_doc", s.call("read_doc", {"doc_id": did, "start_line": 1}))]
+    requests = [("doc_outline", {"doc_id": did}), ("read_doc", {"doc_id": did, "start_line": 1})]
     if Path(did).suffix.lower() not in _OFFICE_BY_SUFFIX:
-        calls.append(("file_head", s.call("file_head", {"doc_id": did, "max_bytes": 200})))
+        requests.append(("file_head", {"doc_id": did, "max_bytes": 200}))
+    calls = _calls(s, requests)
     _fail(calls)
     return {"note": "・".join(n for n, _c in calls)}
 
 
+_SEARCH_FIELDS = {
+    "es_search": ("全文検索", "hits"),
+    "graph_neighbors": ("近傍の検索", "neighbors"),
+    "graph_resolve": ("起点の候補検索", "candidates"),
+    "graph_impact": ("影響範囲の検索", "impact"),
+}
+
+
+def _stage(s: _Session, label: str, status: str, detail: str) -> dict:
+    entry = {"label": label, "status": status, "detail": detail}
+    s.stages.append(entry)
+    return entry
+
+
+def _search_call(s: _Session, tool: str, args: dict) -> _Call:
+    label, field = _SEARCH_FIELDS[tool]
+    step = _stage(s, label, "incomplete", "道具の応答を確認できません。MCP の稼働状況を確認してください。")
+    try:
+        got = s.call(tool, args)
+    except _Down as exc:
+        step["detail"] = exc.reason
+        raise
+    body = got.body if isinstance(got.body, dict) else {}
+    if got.not_found:
+        step.update(status="ok", detail="道具は応答しました。指定の起点は該当なしです。")
+    elif not got.ok or body.get("error_code") or body.get("degrade_reason") in (
+            "es_unavailable", "es_query_failed", "es_query_rejected"):
+        step.update(status="ng", detail="検索に失敗しました。接続状態と公開中のデータを確認してください。")
+        return _Call(False, "search_failed", None)
+    elif body.get("too_broad") or body.get("deadline_exceeded") or (
+            tool.startswith("graph_") and body.get("coverage") and graph_coverage._has_overload(body["coverage"])):
+        step.update(detail="対象が多いか制限時間に達したため、検索を終えられませんでした。")
+    elif not isinstance(body.get(field), list):
+        step.update(detail="道具の応答に検索結果の一覧がありません。MCP の版を確認してください。")
+    else:
+        size = len(body[field])
+        step.update(status="ok", detail=f"検索結果を{size}件取得しました。" if size else
+                    "検索は正常に終了しました。今回の条件では該当なしです。")
+    return got
+
+
+def _search_result(s: _Session, note: str) -> dict:
+    for step in s.stages:
+        if step["status"] == "ng":
+            raise _Ng(step["label"] + "：" + step["detail"])
+    for step in s.stages:
+        if step["status"] == "incomplete":
+            raise _Incomplete(step["label"] + "：" + step["detail"])
+    return {"note": note}
+
+
 def _row_es(s: _Session, paid: bool) -> dict:
     if "es_search" not in s.tools:
-        raise _Skip("全文検索の索引が無いため流していない")
-    _fail([("es_search", s.call("es_search", {"query": "確認", "mode": "keyword"}))])
-    return {"note": "es_search"}
+        reason = "MCP の一覧に es_search がありません。索引の有無と道具の公開設定を確認してください。"
+        _stage(s, "全文検索の道具", "skipped", reason)
+        raise _Skip(reason)
+    _stage(s, "全文検索の道具", "ok", "MCP の一覧に es_search があります。")
+    _search_call(s, "es_search", {"query": "確認", "mode": "keyword"})
+    return _search_result(s, "es_search")
 
 
 # 意味の検索の縮退の理由 → 行の結果。ここに無い理由（ES が使えない など）は全文検索の行が受け持つ。
@@ -266,7 +344,8 @@ def _embed_for_check(env: dict):
 def _row_embed(s: _Session, paid: bool) -> dict:
     """道具側から質問の埋め込みを作る意味の検索を 1 回呼ぶ。"""
     if "es_search" not in s.tools:
-        raise _Skip("全文検索の索引が無いため流していない")
+        raise _Skip("MCP の一覧に es_search がないため、意味の検索は未実施です。")
+    _stage(s, "意味の検索の道具", "ok", "MCP の一覧に es_search があります。")
     ec = s.embed
     if isinstance(ec, Exception):
         raise ec
@@ -278,7 +357,8 @@ def _row_embed(s: _Session, paid: bool) -> dict:
     note = f"{provider} / {ec.get('model')}"
     if provider == "openai" and not paid:
         raise _Skip("有料のため流していない", paid=True, host=host)
-    got = s.call("es_search", {"query": _EMBED_QUERY, "mode": "vector"})
+    _stage(s, "埋め込みの設定", "ok", "送信先を特定し、実行条件を確認しました。")
+    got = _calls(s, [("es_search", {"query": _EMBED_QUERY, "mode": "vector"})])[0][1]
     if got.kind == "embedding_target_changed":
         raise _Incomplete("確認中に埋め込みの接続先またはモデルが変わりました。再確認してください。")
     if got.kind == "paid_embedding_blocked":
@@ -290,7 +370,10 @@ def _row_embed(s: _Session, paid: bool) -> dict:
     if reason in _EMBED_SKIP:
         raise _Skip(_EMBED_SKIP[reason], host=host)
     if reason:
-        raise _Incomplete(f"確かめきれなかった（意味の検索が使えない: {reason}）")
+        raise _Incomplete("意味の検索を確認できません。全文検索の状態と索引を確認してください。")
+    if not isinstance(got.body, dict) or not isinstance(got.body.get("hits"), list):
+        raise _Incomplete("意味の検索結果の一覧がありません。MCP の応答形式を確認してください。")
+    _stage(s, "意味の検索", "ok", "検索機能の制限は報告されていません。")
     return {"note": note, "host": host, "paid": provider == "openai"}
 
 
@@ -305,7 +388,8 @@ def _graph_start(s: _Session) -> str | None:
         stems.setdefault(name_rows.normalize_name(stem), stem)
     for stem in list(stems.values())[:_GRAPH_START_TRIES]:
         got = s.call("name_lookup", {"name": stem})
-        _fail([("name_lookup", got)])
+        if not got.ok:
+            raise _Ng("name_lookup で名前の台帳を照会できませんでした。")
         matches = got.body.get("matches") if got.ok and isinstance(got.body, dict) else None
         if isinstance(matches, list) and matches and isinstance(matches[0], dict):
             return stem
@@ -313,32 +397,49 @@ def _graph_start(s: _Session) -> str | None:
 
 
 def _row_graph(s: _Session, paid: bool) -> dict:
-    wanted = [n for n in ("graph_neighbors", "graph_resolve", "graph_impact") if n in s.tools]
+    wanted = []
+    for tool in ("graph_neighbors", "graph_resolve", "graph_impact"):
+        if tool in s.tools:
+            wanted.append(tool)
+            _stage(s, _SEARCH_FIELDS[tool][0] + "の道具", "ok", f"MCP の一覧に {tool} があります。")
+        else:
+            _stage(s, _SEARCH_FIELDS[tool][0] + "の道具", "skipped", f"MCP の一覧に {tool} がありません。")
     if not wanted:
         raise _Skip("つながりの検索の道具が一覧に無いため流していない")
-    name = _graph_start(s)
-    if name is None:
-        if not s.docs:
-            raise _Skip("確認に使える資料が一覧にないため、つながりの検索は未実施です。")
-        raise _Skip(f"資料一覧の先頭50件から最大{_GRAPH_START_TRIES}種類のファイル名を調べましたが、"
-                    "名前の台帳に一致がないため、つながりの検索は未実施です。")
-    calls: list[tuple[str, _Call]] = []
+    start = _stage(s, "起点の選択", "incomplete", "名前の台帳を照会できませんでした。")
+    try:
+        name = s.graph_seed or _graph_start(s)
+    except _Down as exc:
+        start.update(detail=exc.reason)
+        raise
+    except _Ng as exc:
+        start.update(status="ng", detail=exc.reason)
+        raise
+    if not name:
+        reason = ("確認に使える資料が一覧にありません。" if not s.docs else
+                  f"資料一覧の先頭50件から最大{_GRAPH_START_TRIES}種類のファイル名を調べましたが、名前の台帳に一致がないため、起点を選べません。")
+        start.update(status="skipped", detail=reason)
+        raise _Skip(reason + "検索は未実施です。グラフの有無はデータの確認結果を参照してください。")
+    start.update(status="ok", detail="公開中のグラフから選びました。" if s.graph_seed else "名前の台帳から選びました。")
     canonical = None
     if "graph_neighbors" in s.tools:
-        calls.append(("graph_neighbors", s.call("graph_neighbors", {"name": name})))
+        _search_call(s, "graph_neighbors", {"name": name})
     if "graph_resolve" in s.tools:
-        got = s.call("graph_resolve", {"name": name, "limit": 1})
-        calls.append(("graph_resolve", got))
+        got = _search_call(s, "graph_resolve", {"name": name, "limit": 1})
         cands = got.body.get("candidates") if got.ok and isinstance(got.body, dict) else None
         if isinstance(cands, list) and cands and isinstance(cands[0], dict):
             canonical = cands[0].get("canonical_id")
-    if "graph_impact" in s.tools and isinstance(canonical, str):
-        args = {"canonical_id": canonical, "limit": 5, "depth": 1, "flow_depth": 0, "evidence_limit": 0}
-        calls.append(("graph_impact", s.call("graph_impact", args)))
-    _fail([(n, c) for n, c in calls if not c.not_found])  # 起点が見つからない応答は、道具が動いて答えた＝失敗にしない
-    note = "・".join(n for n, _c in calls)
-    not_run = [n for n in wanted if n not in {c for c, _ in calls}]
-    return {"note": note + (f"（{'・'.join(not_run)} は起点の候補が無く流していない）" if not_run else "")}
+    note = "・".join(wanted)
+    if "graph_impact" in s.tools:
+        if isinstance(canonical, str) and canonical:
+            args = {"canonical_id": canonical, "limit": 5, "depth": 1, "flow_depth": 0, "evidence_limit": 0}
+            _search_call(s, "graph_impact", args)
+        else:
+            _stage(s, "影響範囲の検索", "skipped", "起点の識別子を取得できないため未実施です。")
+            if len(wanted) == 1:
+                raise _Skip("起点の候補検索が利用できないため、影響範囲の検索は未実施です。")
+            note = "・".join(wanted[:-1]) + "（graph_impact は起点の候補が無く流していない）"
+    return _search_result(s, note)
 
 
 def _row_office(s: _Session, paid: bool) -> dict:
@@ -348,7 +449,7 @@ def _row_office(s: _Session, paid: bool) -> dict:
         if tool and tool in s.tools:
             by_tool.setdefault(tool, d["rel_path"])
     if s.more_docs and "pdf_pages" in s.tools and "pdf_pages" not in by_tool:
-        pdf = s.call("list_docs", {"name_pattern": ".pdf", "state": "ready", "limit": 50})
+        pdf = _calls(s, [("list_docs", {"name_pattern": ".pdf", "state": "ready", "limit": 50})])[0][1]
         _fail([("list_docs", pdf)])
         if not isinstance(pdf.body, dict) or not isinstance(pdf.body.get("docs"), list):
             raise _Incomplete("PDF の候補を確認できません")
@@ -361,7 +462,7 @@ def _row_office(s: _Session, paid: bool) -> dict:
         if not s.tools.intersection(_OFFICE_BY_SUFFIX.values()):
             raise _Skip("Office・PDF を読む道具が利用できません")
         raise _Skip("確認した候補に読み取り対象の Office・PDF がありません")
-    calls = [(tool, s.call(tool, {"doc_id": did})) for tool, did in by_tool.items()]
+    calls = _calls(s, [(tool, {"doc_id": did}) for tool, did in by_tool.items()])
     _fail(calls)
     return {"note": "・".join(n for n, _c in calls)}
 
@@ -370,12 +471,12 @@ _ROW_FNS = {"tools_list": _row_list, "tools_docs": _row_docs, "tools_read": _row
             "tools_es": _row_es, "tools_embed": _row_embed, "tools_graph": _row_graph, "tools_office": _row_office}
 
 
-def _server_env() -> dict:
+def _server_env(world: str | None = None) -> dict:
     """本物のターンが窓口の鍵の文脈にするのと同じ env（`_mcp_env`）。台帳・質問を出さず（`plan`・質問の無効化）、
     呼び出しの記録・読取の記録・台帳の置き場は渡さない。
     """
     from .providers.codex.mcp import _mcp_env
-    env = _mcp_env(connectivity._mcp_world(), scope_sel.ALL, True)
+    env = _mcp_env(connectivity._mcp_world() if world is None else world, scope_sel.ALL, True)
     env["SHERPA_MCP_TOOLSET"] = "plan"
     return env
 
@@ -394,6 +495,8 @@ def rows_incomplete(reason: str, ids=None) -> list[dict]:
 def _run_row(cid: str, label: str, s: _Session, paid: bool) -> dict:
     """行 1 つを流して結果の行にする。道具のサーバーが使えなくなったら `_Down` をそのまま出す。"""
     r = connectivity._result(cid, label, False)
+    needs_list = cid in ("tools_read", "tools_office") or (cid == "tools_graph" and not s.graph_seed)
+    s.stages = [s.list_stage] if needs_list and s.list_stage else []
     t0 = time.monotonic()
     try:
         got = _ROW_FNS[cid](s, paid)
@@ -412,12 +515,17 @@ def _run_row(cid: str, label: str, s: _Session, paid: bool) -> dict:
         raise
     except Exception as e:
         r.update(status="ng", reason=classify(e))
+    if cid == "tools_list" and r["status"] != "ok":
+        r["stages"] = trace.common("tools/list", r["reason"], r["status"])
+    else:
+        trace.complete(r, trace.common(), s.stages)
     r["elapsed_ms"] = int((time.monotonic() - t0) * 1000)
     return r
 
 
 def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TOTAL_TIMEOUT_S,
-                      uid: str = "connectivity", ids: list[str] | None = None) -> list[dict]:
+                      uid: str = "connectivity", ids: list[str] | None = None,
+                      graph_seed: str | None = None, world: str | None = None) -> list[dict]:
     """道具のサーバーにつないで行ごとに確認する。つなげない・途中で使えなくなった・上限時間を過ぎたときは、残りの行を「確かめきれなかった」にする。
     `include_paid` が偽なら、有料の送信（OpenAI の埋め込み）をする行は流さない。
     ① 窓口へ鍵をつけてつなぐ・`initialize` ② 行を上から順に流す ③ 鍵を閉じる。
@@ -425,13 +533,16 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
     wanted = {cid for cid, _ in ROWS} if ids is None else set(ids)
     steps = wanted | {"tools_list"}
     need_docs = wanted.intersection({"tools_graph", "tools_office", "tools_read"})
+    if graph_seed:
+        need_docs.discard("tools_graph")
     active = None
+    shared = None
     stage = "確認の準備"
     deadline = time.monotonic() + total_timeout_s
     out: list[dict] = []
     server = None
     try:
-        env = _server_env()
+        env = _server_env() if world is None else _server_env(world)
         env[mcp_context.CHECK_PAID_ENV] = "1" if include_paid else "0"
         embed = _embed_for_check(env) if "tools_embed" in wanted else None
         stage = "接続確認"
@@ -445,24 +556,29 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
         stage = "notifications/initialized"
         server.notify("notifications/initialized")
         s = _Session(server, deadline)
+        s.graph_seed = graph_seed
         s.embed = embed
         if ids is not None:
             s.host = endpoint_of
         for cid, label in ROWS:
             if cid == "tools_docs" and need_docs and cid not in wanted:
                 stage = "list_docs"
+                s.stages = []
                 _list_docs(s)
             if cid not in steps:
                 continue
             if cid in need_docs and s.docs_error:
                 out.append({**connectivity._result(cid, label, False), "failed_stage": "list_docs",
                             "reason": "未実行：" + s.docs_error})
+                trace.complete(out[-1], shared, [s.list_stage], stopped=True)
                 continue
             stage = "tools/list" if cid == "tools_list" else cid
             active = cid
             started = time.monotonic()
             row = _run_row(cid, label, s, include_paid)
             active = None
+            if cid == "tools_list":
+                shared = row["stages"]
             if cid == "tools_list" and row["status"] != "ok":
                 row["failed_stage"] = stage
             if cid in wanted:
@@ -478,9 +594,14 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
         for row in rows_incomplete(reason, wanted - done):
             row["failed_stage"] = stage
             if row["id"] == active:
+                trace.complete(row, shared or trace.common(stage, reason), s.stages)
                 row["elapsed_ms"] = int((time.monotonic() - started) * 1000)
             else:
                 row["reason"] = f"未実行（{stage} で停止）：{reason}"
+                prefix = shared or trace.common(stage, reason)
+                if shared and stage != "tools/list":
+                    prefix = [*shared, trace.step(stage, "incomplete", reason)]
+                trace.complete(row, prefix, [], stopped=True)
             out.append(row)
     finally:
         if server is not None:

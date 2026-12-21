@@ -31,6 +31,7 @@ class ConnectivityResult(BaseModel):
     reason: str | None = None
     paid: bool = False
     note: str | None = None
+    stages: list[dict[str, str]] | None = None
 
 
 class ConnectivityPath(BaseModel):

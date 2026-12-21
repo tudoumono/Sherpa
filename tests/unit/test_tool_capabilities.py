@@ -140,3 +140,31 @@ def test_disable_covers_alias_and_duplicate_installations(tmp_path, monkeypatch)
     assert all(d / "jq" in blocked for d in folders)
     assert folders[1] / "sg" in blocked
     assert modules / ".bin/sg" in blocked and modules / ".bin/ast-grep" in blocked
+
+
+def test_mermaid_probe_distinguishes_missing_browser_from_drawing_failure(tmp_path, monkeypatch):
+    from sherpa.providers.codex import tool_checks, tool_env
+
+    modules = tmp_path / "modules"
+    monkeypatch.setattr(tool_env, "_MODULES", modules)
+    monkeypatch.setattr(tool_env, "_NODE", tmp_path)
+    for exe in (modules / ".bin/mmdc", tmp_path / "node"):
+        exe.parent.mkdir(exist_ok=True, parents=True)
+        exe.touch(mode=0o755)
+    monkeypatch.setenv("CHROME_PATH", str(tmp_path / "node"))
+    result = tool_checks.probe(["mmdc"])[0]
+    stages = result["stages"]
+    assert [step["status"] for step in stages] == ["ok", "ok", "ng"] + ["skipped"] * 5
+    assert stages[2]["label"] == "Chromium"
+    assert str(tmp_path) not in str(result)
+
+
+def test_disabled_tools_skip_each_stage():
+    from sherpa.providers.codex import tool_checks, tool_env
+
+    names = list(tool_env.LABELS)
+    rows = tool_checks.probe(names, settings={tool_env.DISABLED_KEY: names})
+    assert len(rows) == len(names)
+    for row in rows:
+        assert row["stages"][0]["label"] == "利用設定"
+        assert all(step["status"] == "skipped" for step in row["stages"])

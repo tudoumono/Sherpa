@@ -1,0 +1,166 @@
+"""構造化された関係を、ネットワークを遮断した環境で PNG に変換する。"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from importlib import import_module
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
+
+from PIL import Image
+
+if TYPE_CHECKING:
+    from .providers.codex.tool_env import ToolEnv
+
+_MAX_BYTES = 16 * 1024 * 1024
+_ISOLATION = "描画用のネットワーク隔離を開始できませんでした。実行環境の権限を確認してください"
+
+
+class MermaidError(RuntimeError):
+    def __init__(self, stage: str, message: str):
+        self.stage = stage
+        super().__init__(message)
+
+
+def _mermaid_failure(stderr: bytes) -> str:
+    """ブラウザの出力は返さず、決まった原因と案内だけを表示する。"""
+    text = stderr.lower()
+    if b"bwrap:" in text and b"namespace" in text:
+        return "Mermaid CLI の起動前に Codex の作業環境を作れませんでした。Linux の名前空間の利用制限を確認してください"
+    if b"failed to bind()" in text and b"singletonsocket" in text:
+        return "Chromium が端末内の一時ソケットを作れませんでした。作業環境の通信制限を確認してください"
+    if b"running as root" in text:
+        return "Chromium が管理者（root）での起動を拒否しました。Slouch の実行ユーザーを確認してください"
+    if b"no usable sandbox" in text or b"failed to move to new namespace" in text:
+        return "Chromium の隔離環境を作成できませんでした。Linux の名前空間とサンドボックスの利用制限を確認してください"
+    if b"error while loading shared libraries" in text or b"library not loaded" in text:
+        return "Chromium の実行に必要な共有ライブラリを読み込めませんでした"
+    if b"cannot find module" in text or b"err_module_not_found" in text:
+        return "Mermaid CLI の依存パッケージを確認してください"
+    if b"could not find chrome" in text or b"browser was not found" in text:
+        return "Chromium の実行ファイルが見つかりません。Slouch の実行ユーザーから見える導入先を確認してください"
+    if b"spawn" in text and b"eacces" in text:
+        return "ブラウザの起動が拒否されました。Chromium の実行権限と導入先の実行制限を確認してください"
+    if b"no space left on device" in text:
+        return "描画に使う一時領域の空き容量が不足しています"
+    if b"failed to launch" in text:
+        return "Chromium の起動に失敗しました。起動を妨げた原因は特定できませんでした"
+    if b"target closed" in text:
+        return "描画が完了する前に Chromium との接続が終了しました。起動時と描画中のどちらで終了したかは不明です"
+    if b"permission denied" in text or b"eacces" in text:
+        return "Mermaid CLI の実行権限と一時フォルダへの書き込みを確認してください"
+    return "Mermaid CLI で図を作成できませんでした。Node.js と Chromium の導入を確認してください"
+
+
+def _source(kind, nodes, edges) -> str:
+    if (kind not in ("sequence", "flow") or not isinstance(nodes, (list, tuple))
+            or not isinstance(edges, (list, tuple)) or len(edges) > 120
+            or any(not isinstance(edge, (list, tuple)) or len(edge) != 4 for edge in edges)):
+        raise MermaidError("input", "図の種類と要素、接続の一覧を確認してください")
+    try:
+        diagram = import_module(".skills_base.create-diagram.scripts.diagram", __package__)
+        return diagram.source(kind, nodes, edges)
+    except (TypeError, ValueError):
+        raise MermaidError("input", "要素の数、名称、接続先と確認状態を確認してください") from None
+    except ImportError:
+        raise MermaidError("setup", "図の作成に必要なスクリプトが見つかりません") from None
+
+
+def _isolation() -> list[str]:
+    if sys.platform == "linux":
+        # Chromium を非 root で実行し、親が停止したときは別セッションの子も終了する。
+        return ["/usr/bin/unshare", "--net", "--map-user=1000", "--map-group=1000",
+                "--pid", "--fork", "--kill-child"]
+    if sys.platform == "darwin":
+        # 通常版 Chromium の一時ソケットの作成だけを許し、外部接続は許可しない。
+        profile = ('(version 1)(allow default)(deny network*)'
+                   '(allow network-bind (local unix-socket (regex '
+                   '#"^(/private)?/var/folders/[^/]+/[^/]+/T/(com[.]google[.]chrome[.]for[.]testing|org[.]chromium[.]Chromium)'
+                   '[.][a-zA-Z0-9]+/SingletonSocket$")))')
+        return ["/usr/bin/sandbox-exec", "-p", profile]
+    raise MermaidError("isolation", _ISOLATION)
+
+
+def _run(root: Path, env: ToolEnv, stop) -> None:
+    argv = [*_isolation(), "/bin/sh", "-c",
+            'ulimit -t 45 && ulimit -f 32768 && : > started && exec "$@"', "sh",
+            str(env.bins["mmdc"]), "-i", "graph.mmd", "-o", "graph.png", "-p", "browser.json",
+            "-c", "config.json", "-s", "2"]
+    variables = {"HOME": str(root), "TMPDIR": str(root), "LANG": "C.UTF-8",
+                 "PATH": f"{env.node.parent}:/usr/bin:/bin", "PUPPETEER_SKIP_DOWNLOAD": "true",
+                 "XDG_CACHE_HOME": str(root / "cache"), "XDG_CONFIG_HOME": str(root / "config")}
+    with (root / "errors").open("w+b") as errors:
+        try:
+            proc = subprocess.Popen(argv, env=variables, cwd=root, start_new_session=True,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errors)
+        except OSError:
+            raise MermaidError("isolation", _ISOLATION) from None
+        with proc:
+            try:
+                deadline = time.monotonic() + 60
+                while stop is not None:
+                    if stop.is_set():
+                        raise MermaidError("cancel", "図の作成を中止しました")
+                    try:
+                        proc.wait(timeout=0.2)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if time.monotonic() >= deadline:
+                            raise
+                else:
+                    proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                raise MermaidError("render" if (root / "started").is_file() else "isolation",
+                                   "図の作成が制限時間を超えました") from None
+            finally:
+                try:
+                    if proc.returncode is None:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+        if not (root / "started").is_file():
+            raise MermaidError("isolation", _ISOLATION)
+        if proc.returncode:
+            errors.seek(0)
+            raise MermaidError("render", _mermaid_failure(errors.read(65536)))
+
+
+def _png(path: Path) -> bytes:
+    try:
+        if not path.is_symlink() and path.is_file() and path.stat().st_size <= _MAX_BYTES:
+            with path.open("rb") as output:
+                data = output.read(_MAX_BYTES + 1)
+            with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
+                if len(data) <= _MAX_BYTES and image.width * image.height <= 24_000_000:
+                    image.verify()
+                    return data
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        pass
+    raise MermaidError("output", "指定サイズ内の有効な PNG 画像を確認できませんでした")
+
+
+def render(kind, nodes, edges, *, env: ToolEnv, stop=None) -> bytes:
+    text = _source(kind, nodes, edges)
+    if ("mmdc" in env.disabled or not all(path and path.is_absolute()
+                                         for path in (env.bins.get("mmdc"), env.node, env.chrome))):
+        raise MermaidError("setup", "Mermaid CLI、Node.js、Chromium の導入と利用設定を確認してください")
+    try:
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            browser = {"executablePath": str(env.chrome), "headless": True, "pipe": True, "dumpio": True}
+            if sys.platform == "darwin":
+                browser["args"] = ["--single-process", "--disable-gpu"]
+            config = {"securityLevel": "strict", "htmlLabels": False, "fontFamily": "Noto Sans CJK JP"}
+            (root / "graph.mmd").write_text(text, encoding="utf-8")
+            (root / "browser.json").write_text(json.dumps(browser), encoding="utf-8")
+            (root / "config.json").write_text(json.dumps(config), encoding="utf-8")
+            _run(root, env, stop)
+            return _png(root / "graph.png")
+    except OSError:
+        raise MermaidError("setup", "描画に使う一時領域の権限と空き容量を確認してください") from None

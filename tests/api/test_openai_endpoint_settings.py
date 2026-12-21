@@ -165,6 +165,7 @@ def test_connection_preview_does_not_expose_upstream_error_or_require_model(monk
     })
     assert r.status_code == 200 and not r.json()["ok"]
     assert str(status) in r.json()["detail"] and hint in r.json()["detail"]
+    assert [s["status"] for s in r.json()["stages"]] == ["ok", "ok", "ng", "skipped"]
     assert all(s not in r.text for s in ("DeploymentNotFound", "sample-input", "preview.example.com", "デプロイ名"))
 
 

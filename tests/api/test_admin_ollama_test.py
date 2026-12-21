@@ -267,3 +267,12 @@ def test_central_test_survives_a_broken_saved_ollama_url(monkeypatch, admin_clie
     _patch_sys_settings(monkeypatch, {"ollama_url": "broken", "embed_provider": "ollama"})
     body = admin_client.post(_URL, json={"ollama_url": _LAN}).json()
     assert body["ok"] is True and "bge-m3" not in body["missing"]   # 判定できない保存値では埋め込みの分を数えない
+
+
+@pytest.mark.parametrize("invalid", [{}, {"models": None}, {"models": [{}]}])
+def test_model_list_must_be_present_and_valid(monkeypatch, admin_client, invalid):
+    _patch_sys_settings(monkeypatch, {})
+    monkeypatch.setattr("sherpa.llm.urlopen_no_redirect", lambda *a, **k: _Resp(json.dumps(invalid).encode()))
+    body = admin_client.post(_URL, json={"ollama_url": _LAN}).json()
+    assert not body["ok"]
+    assert [s["status"] for s in body["stages"]] == ["ok", "ok", "ng"]

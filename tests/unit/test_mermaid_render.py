@@ -1,0 +1,172 @@
+"""ネットワーク隔離と、描画プロセスとの入出力を検査する。"""
+import json
+import signal
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from PIL import Image
+
+from sherpa import mermaid_render as renderer
+
+_NODES = ["受付", "倉庫"]
+_EDGES = [[0, 1, "出荷", "確認済み"]]
+
+
+@pytest.fixture
+def tools(monkeypatch):
+    monkeypatch.setattr(renderer.sys, "platform", "linux")
+    monkeypatch.setenv("NODE_OPTIONS", "--invalid")
+    monkeypatch.setattr(subprocess, "Popen", MagicMock(side_effect=AssertionError))
+    return SimpleNamespace(disabled=set(), node=Path("/tools/node"), chrome=Path("/tools/chrome"),
+                           bins={"mmdc": Path("/tools/mmdc")})
+
+
+@pytest.mark.parametrize("kind,nodes,edges", [
+    ("dot", _NODES, _EDGES), ("flow", ["file:///data"], _EDGES),
+    ("sequence", ["受付\nlinks", "倉庫"], _EDGES), ("flow", _NODES, [[0, 1, "https://site", "推定"]]),
+    ("sequence", _NODES, [[False, 1, "出荷", "確認済み"]]), ("flow", _NODES, _EDGES * 121),
+    ("flow", _NODES, [[0, 1, "出荷", []]]), ("flow", {"受付": 1, "倉庫": 2}, _EDGES),
+])
+def test_invalid_input_never_runs(kind, nodes, edges, tools):
+    with pytest.raises(renderer.MermaidError) as exc:
+        renderer.render(kind, nodes, edges, env=tools)
+    assert exc.value.stage == "input"
+
+
+def _fake_process(monkeypatch, action):
+    process = MagicMock(pid=123, returncode=0)
+    kill = MagicMock()
+    monkeypatch.setattr(renderer.os, "killpg", kill)
+
+    def launch(argv, *, cwd, env, stderr, **kwargs):
+        action(argv, cwd, env, stderr, process)
+        return process
+
+    monkeypatch.setattr(subprocess, "Popen", launch)
+    return kill
+
+
+@pytest.mark.parametrize("platform,kind", [("linux", "flow"), ("darwin", "sequence")])
+def test_runs_only_structured_source_in_isolation(monkeypatch, tools, platform, kind):
+    monkeypatch.setattr(renderer.sys, "platform", platform)
+
+    def render(argv, root, env, stderr, proc):
+        if platform == "linux":
+            assert argv[0] == "/usr/bin/unshare" and "--net" in argv and "--kill-child" in argv
+        else:
+            assert argv[0] == "/usr/bin/sandbox-exec" and "(deny network*)" in argv[2]
+        assert "/tools/mmdc" in argv and env["HOME"] == str(root) and "NODE_OPTIONS" not in env
+        assert json.loads((root / "browser.json").read_text())["executablePath"] == "/tools/chrome"
+        assert json.loads((root / "config.json").read_text())["securityLevel"] == "strict"
+        assert "出荷（確認済み）" in (root / "graph.mmd").read_text()
+        (root / "started").touch()
+        Image.new("RGB", (8, 8)).save(root / "graph.png")
+
+    _fake_process(monkeypatch, render)
+    assert renderer.render(kind, _NODES, _EDGES, env=tools).startswith(b"\x89PNG")
+
+
+@pytest.mark.parametrize("failure,stage", [
+    ("isolation", "isolation"), ("browser", "render"), ("timeout", "render"),
+    ("link", "output"), ("broken", "output"), ("large", "output"),
+])
+def test_failure_closed(monkeypatch, tools, failure, stage):
+    def fail(argv, root, env, stderr, proc):
+        if failure == "isolation":
+            raise FileNotFoundError("/private/example")
+        (root / "started").touch()
+        if failure == "timeout":
+            proc.returncode = None
+            proc.wait.side_effect = subprocess.TimeoutExpired(argv, 60)
+        elif failure == "browser":
+            proc.returncode = 1
+            stderr.write(b"Target closed /private/example")
+        elif failure == "link":
+            (root / "graph.png").symlink_to(root / "graph.mmd")
+        elif failure == "large":
+            with (root / "graph.png").open("wb") as out:
+                out.truncate(17 * 1024 * 1024)
+        else:
+            (root / "graph.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    kill = _fake_process(monkeypatch, fail)
+    with pytest.raises(renderer.MermaidError) as exc:
+        renderer.render("sequence", _NODES, _EDGES, env=tools)
+    assert exc.value.stage == stage and "/private" not in str(exc.value)
+    if failure == "timeout":
+        kill.assert_called_once_with(123, signal.SIGKILL)
+    if failure == "browser":
+        assert "接続が終了" in str(exc.value)
+
+
+def test_skill_receives_isolated_png_before_document_creation(tmp_path, monkeypatch, tools):
+    from importlib import import_module
+
+    from sherpa.providers.codex import diagram_bridge, tool_env
+
+    tools.enabled = True
+    monkeypatch.setattr(diagram_bridge.sandbox, "tool_environment", lambda: tools)
+    monkeypatch.chdir(tmp_path)
+    tmp = tmp_path / ".tmp"
+    tmp.mkdir()
+    diagram = import_module("sherpa.skills_base.create-diagram.scripts.diagram")
+    with diagram_bridge.serve(tmp, {tool_env.DISABLED_KEY: ["mmdc"]}):
+        with pytest.raises(RuntimeError, match="利用できません"):
+            diagram.render("sequence", _NODES, _EDGES, "図.png")
+
+    def render(argv, root, env, stderr, proc):
+        (root / "started").touch()
+        Image.new("RGB", (8, 8)).save(root / "graph.png")
+
+    _fake_process(monkeypatch, render)
+    monkeypatch.setattr(diagram_bridge, "_MAX_DIAGRAMS", 2)
+    with diagram_bridge.serve(tmp, {}) as errors:
+        for kind in ("sequence", "flow"):
+            diagram.render(kind, _NODES, _EDGES, kind + ".png")
+            with Image.open(kind + ".png") as image:
+                image.verify()
+        with pytest.raises(RuntimeError, match="上限"):
+            diagram.render("flow", _NODES, _EDGES, "追加.png")
+    assert not errors
+
+
+def test_request_cannot_read_link(tmp_path):
+    import os
+
+    from sherpa.providers.codex import diagram_bridge
+
+    (tmp_path / "sample").write_text('["0123456789abcdef0123456789abcdef", "flow", [], []]')
+    (tmp_path / "request").symlink_to(tmp_path / "sample")
+    directory = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with pytest.raises(OSError):
+            diagram_bridge._receive(directory)
+    finally:
+        os.close(directory)
+
+
+def test_stop_reaps_active_renderer(monkeypatch, tools):
+    from threading import Event
+
+    stop = Event()
+
+    def started(argv, root, env, stderr, proc):
+        (root / "started").touch()
+        proc.returncode = None
+        stop.set()
+
+    kill = _fake_process(monkeypatch, started)
+    with pytest.raises(renderer.MermaidError) as exc:
+        renderer.render("sequence", _NODES, _EDGES, env=tools, stop=stop)
+    assert exc.value.stage == "cancel"
+    kill.assert_called_once_with(123, signal.SIGKILL)
+
+
+def test_setup_failure_does_not_claim_isolation(monkeypatch, tools):
+    monkeypatch.setattr(renderer, "TemporaryDirectory", MagicMock(side_effect=OSError))
+    with pytest.raises(renderer.MermaidError) as exc:
+        renderer.render("flow", _NODES, _EDGES, env=tools)
+    assert exc.value.stage == "setup"

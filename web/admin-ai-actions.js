@@ -30,10 +30,11 @@ const createAdminAIActions = ({ api }) => {
       if (!confirm((patch.openai_base_url || 'https://api.openai.com/v1') +
         ' からモデル一覧を取得して接続を確認します。実行しますか？')) return;
       output.textContent = '確認中…';
-      await api('/admin/settings/openai-endpoint-test', { ...patch, provider: 'connection',
+      const result = await api('/admin/settings/openai-endpoint-test', { ...patch, provider: 'connection',
         openai_base_url: patch.openai_base_url || '', openai_api_version: patch.openai_api_version || '' });
       output.dataset.outcome = 'ok';
       output.textContent = 'モデル一覧を取得できました。設定は保存していません。保存後に「モデル登録」でモデルの動作を確認してください。';
+      if (result.stages) output.append(AdminOps.diagnostic({status:'ok', stages:result.stages}));
       return;
     }
     if (!confirm('中央の接続先を保存します。チャット・埋め込み・画像認識に影響します。送信先の変更後は、クラウドの調べ方の外部利用許可と運用アシスタントを再設定してください。' +
@@ -50,6 +51,7 @@ const createAdminAIActions = ({ api }) => {
     const result = await api('/admin/settings/ollama-test', { ollama_url: url });
     output.dataset.outcome = 'ok';
     output.textContent = '接続できました。モデル ' + result.models.length + '件。設定は保存していません。';
+    if (result.stages) output.append(AdminOps.diagnostic({status:'ok', stages:result.stages}));
   }
 
   async function fetchModels({ conn, addr, a, output, revision, button, f, updateCandidates }) {
@@ -59,6 +61,7 @@ const createAdminAIActions = ({ api }) => {
     if (button === 'probe') {
       output.dataset.outcome = 'ok';
       output.textContent = conn.name + ' に接続できました。';
+      if (result.stages) output.append(AdminOps.diagnostic({status:'ok', stages:result.stages}));
       return;
     }
     updateCandidates(f, result.models);

@@ -56,6 +56,9 @@ def fake(monkeypatch):
            "embed": {"provider": "ollama", "model": "m", "url": "http://embed-host:11434"}}
     docs = [{"rel_path": f"{SECRET_FILE}.txt", "doctype": "text", "state": "ready"}]
     cfg["results"]["list_docs"] = {"body": {"count": 1, "docs": docs}}
+    for tool, key in (("es_search", "hits"), ("graph_neighbors", "neighbors"),
+                      ("graph_resolve", "candidates"), ("graph_impact", "impact")):
+        cfg["results"][tool] = {"body": {key: []}}
     opened: list[_FakeWindow] = []
 
     def open_window(env, uid):
@@ -64,7 +67,7 @@ def fake(monkeypatch):
         opened.append(w)
         return w
     monkeypatch.setattr(ct, "_HttpServer", open_window)
-    monkeypatch.setattr(ct, "_server_env", lambda: {})
+    monkeypatch.setattr(ct, "_server_env", lambda world=None: {})
     monkeypatch.setattr(store, "get_system_settings", lambda **k: {})
     monkeypatch.setattr(ct, "resolve_embed", lambda sys_s, **kw: SimpleNamespace(cfg=cfg["embed"]))
 
@@ -166,6 +169,9 @@ def test_timeout_names_only_the_stopped_tool_and_marks_unstarted_checks(fake):
     assert rows["tools_read"]["status"] == "incomplete"
     assert "doc_outline" in rows["tools_read"]["reason"] and "未実行" not in rows["tools_read"]["reason"]
     assert "未実行" in rows["tools_es"]["reason"]
+    steps = rows["tools_read"]["stages"]
+    assert [step["status"] for step in steps[-4:]] == ["ok", "incomplete", "skipped", "skipped"]
+    assert "doc_outline" in steps[-3]["label"] and "時間切れ" in steps[-3]["detail"]
     assert "read_doc" not in fake.calls() and fake.opened[-1].closed
     assert SECRET_FILE not in json.dumps(rows, ensure_ascii=False)
     fake.cfg["results"]["ripgrep_search"] = hang
@@ -180,14 +186,24 @@ def test_es_row_is_skipped_without_the_tool(fake):
 
 
 @pytest.mark.parametrize("stage", ["initialize", "tools/list"])
-def test_shared_failure_identifies_the_actual_stage_in_admin_results(fake, stage):
-    from sherpa import ops_checks
+def test_shared_failure_identifies_the_actual_stage_in_admin_results(fake, stage, monkeypatch):
+    from sherpa import ops_checks, ops_search_checks as sc
+
+    monkeypatch.setattr(sc.connectivity, "_mcp_world", lambda: "sample")
+    monkeypatch.setattr(sc.state, "read", lambda world: None)
+    monkeypatch.setattr(sc.search_diagnostics, "inspect_storage", lambda kind, world: {"seed": None, "stages": []})
 
     fake.cfg["mode"] = stage
     items = [{"id": "mcp." + cid, "label": label} for cid, label in ct.ROWS]
     rows = list(ops_checks._run_group("mcp", items, False, "admin", {}, {}))
     assert len(rows) == len(items)
     assert all(row["failed_stage"] == stage for row in rows)
+    index = 2 if stage == "initialize" else 4
+    for row in rows:
+        steps = row["stages"]
+        assert all(s["status"] == "ok" for s in steps[:index])
+        assert steps[index]["status"] == "incomplete"
+        assert all(s["status"] == "skipped" for s in steps[index + 1:])
     assert "未実行" in rows[2]["reason"]
     assert not fake.calls() and fake.opened[0].closed
 
@@ -386,3 +402,87 @@ def test_graph_check_limits_only_the_diagnostic_traversal(fake):
     assert fake.cfg["calls"][-2]["args"]["name"] == SECRET_FILE
     assert fake.cfg["calls"][-1]["args"]["depth"] == 1
     assert fake.cfg["timeouts"]["graph_neighbors"] == 60
+
+
+def test_graph_diagnostic_uses_public_seed_without_sampling_documents(fake, monkeypatch):
+    worlds = []
+    monkeypatch.setattr(ct, "_server_env", lambda world: worlds.append(world) or {})
+    fake.cfg["tools"] += ["graph_neighbors", "graph_resolve", "graph_impact"]
+    row = fake.run(ids=["tools_graph"], world="example", graph_seed=SECRET_FILE)["tools_graph"]
+    assert worlds == ["example"]
+    assert fake.calls() == ["graph_neighbors", "graph_resolve"]
+    assert fake.cfg["calls"][0]["args"] == {"name": SECRET_FILE}
+    assert row["status"] == "ok" and row["stages"][-1]["status"] == "skipped"
+    assert "該当なし" in row["stages"][-2]["detail"]
+    assert SECRET_FILE not in json.dumps(row, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("tool,body", [
+    ("graph_neighbors", {"neighbors": [], "error_code": "graph_unavailable"}),
+    ("es_search", {"hits": [], "degrade_reason": "es_query_failed"}),
+])
+def test_search_error_is_not_a_successful_empty_response(fake, tool, body):
+    fake.cfg["tools"].append("graph_neighbors")
+    fake.cfg["results"][tool] = {"body": {**body, "hint": SECRET_BODY}}
+    key = "tools_graph" if tool == "graph_neighbors" else "tools_es"
+    row = fake.run(ids=[key], graph_seed=SECRET_FILE)[key]
+    assert row["status"] == row["stages"][-1]["status"] == "ng"
+    assert row["stages"][0]["status"] == "ok"
+    assert SECRET_BODY not in json.dumps(row, ensure_ascii=False)
+
+
+def test_search_timeout_keeps_completed_stages(fake):
+    fake.cfg["mode"] = "hang"
+    row = fake.run(ids=["tools_es"])["tools_es"]
+    assert row["status"] == "incomplete"
+    assert [step["status"] for step in row["stages"]] == ["ok"] * 6 + ["incomplete"]
+    assert "時間切れ" in row["stages"][-1]["detail"]
+
+
+def test_admin_search_checks_keep_storage_and_mcp_results_separate(fake, monkeypatch):
+    from sherpa import ops_checks, ops_search_checks as sc
+
+    monkeypatch.setattr(sc.connectivity, "_mcp_world", lambda: "sample")
+    monkeypatch.setattr(sc.state, "read", lambda world: None)
+
+    def inspect(kind, world):
+        assert world == "sample"
+        if kind == "neo4j":
+            return {"seed": SECRET_FILE, "stages": [{"label": "グラフ", "status": "ok", "detail": "あり"}]}
+        return {"seed": None, "stages": [{"label": "全文索引", "status": "ng", "detail": "索引は空です。"}]}
+
+    monkeypatch.setattr(sc.search_diagnostics, "inspect_storage", inspect)
+    fake.cfg["tools"] += ["graph_neighbors", "graph_resolve", "graph_impact"]
+    fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [{"canonical_id": "demo"}]}}
+    items = [{"id": "mcp." + cid, "label": cid} for cid in ("tools_graph", "tools_es")]
+    rows = {r["id"]: r for r in ops_checks._run_group("mcp", items, False, "admin", {}, {})}
+    graph, es = rows["mcp.tools_graph"], rows["mcp.tools_es"]
+    assert graph["status"] == "ok" and graph["stages"][0]["label"] == "グラフ"
+    assert "graph_impact" in fake.calls() and "list_docs" not in fake.calls()
+    assert SECRET_FILE not in json.dumps(rows, ensure_ascii=False)
+    assert es["status"] == "ng" and es["reason"] == "索引は空です。"
+    assert es["stages"][-1]["status"] == "ok"
+
+
+@pytest.mark.parametrize("kind,expected", [("timeout", "incomplete"), ("row_cap", "incomplete"), ("result_cap", "ok")])
+def test_graph_diagnostic_distinguishes_overload_from_limited_probe(fake, kind, expected):
+    fake.cfg["tools"].append("graph_resolve")
+    fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [], "coverage": {"limits": [{"kind": kind}]}}}
+    row = fake.run(ids=["tools_graph"], graph_seed=SECRET_FILE)["tools_graph"]
+    assert row["status"] == row["stages"][-1]["status"] == expected
+
+
+def test_mcp_stages_never_echo_unrecognized_error_codes(fake):
+    fake.cfg["results"]["read_doc"] = {"error": True, "body": {"error": "my_private_value"}}
+    fake.cfg["results"]["es_search"] = {"body": {"hits": [], "degrade_reason": "my_private_value"}}
+    rows = fake.run()
+    assert all(row["stages"] for row in rows.values())
+    assert "my_private_value" not in json.dumps(rows)
+    assert [s["status"] for s in rows["tools_read"]["stages"][-3:]] == ["ok", "ng", "ok"]
+    assert rows["tools_embed"]["stages"][-1]["status"] == "incomplete"
+
+
+def test_vector_response_without_hits_is_not_success(fake):
+    fake.cfg["results"]["es_search"] = {"body": {}}
+    row = fake.run(ids=["tools_embed"])["tools_embed"]
+    assert row["stages"][-1]["status"] == row["status"] == "incomplete"

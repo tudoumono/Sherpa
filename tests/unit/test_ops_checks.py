@@ -211,3 +211,22 @@ def test_history_cli_only_reads_admin_api(monkeypatch, capsys):
     with pytest.raises(SystemExit) as error:
         ops_checks.main()
     assert error.value.code == 2 and len(calls) == 1
+
+
+def test_worker_heartbeat_and_version_are_separate(monkeypatch):
+    from sherpa import ops_resources
+
+    monkeypatch.setattr(ops_resources.workers, "list_live", lambda role: [{"state": "idle", "app_version": "other"}])
+    result = ops_resources.worker_check("answer")
+    assert [s["status"] for s in result["stages"]] == ["ok", "ok", "ng", "skipped"]
+    assert result["stages"][2]["label"] == "版の照合"
+
+
+def test_history_with_legacy_result_without_conditions(monkeypatch):
+    from sherpa import store
+
+    monkeypatch.setattr(store, "get_system_settings", lambda: {})
+    monkeypatch.setattr(store, "list_audit", lambda **kw: [{"resource_id": "historic", "detail": {
+        "results": [{"id": "api.embed", "status": "ok"}]}}])
+    run, = ops_checks.history()
+    assert run["run_id"] == "historic" and run["conditions"] == {} and run["settings_changed"] is None

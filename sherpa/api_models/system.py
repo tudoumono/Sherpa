@@ -62,11 +62,12 @@ class SettingsResponse(BaseModel):
 
 
 class SettingsTestResponse(BaseModel):
-    """接続テスト結果（POST /admin/settings/openai-endpoint-test）。全分岐で同じ4キー。"""
+    """接続テスト結果（POST /admin/settings/openai-endpoint-test）。接続確認では段階別の結果を含む。"""
     ok: bool
     provider: str
     model: str
     detail: str | None
+    stages: list[dict[str, str]] | None = None
 
 
 class AdminOllamaTestResponse(BaseModel):
@@ -81,3 +82,4 @@ class AdminOllamaTestResponse(BaseModel):
     # 道具の呼び出しが要る用途のモデルのうち、接続先が「対応していない」と答えたもの
     no_tools: list[str]
     detail: str
+    stages: list[dict[str, str]] | None = None

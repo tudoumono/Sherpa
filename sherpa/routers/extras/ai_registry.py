@@ -455,6 +455,7 @@ def use_model(req: Choice, request: Request, background: bool = False):
 
 @base.extras_router.post("/admin/ai/models")
 def discover(req: Discovery, request: Request):
+    from sherpa import check_steps
     user = _admin(request)
     s = _current(req.revision)
     if not req.approved or req.connection not in registry(s):
@@ -468,7 +469,9 @@ def discover(req: Discovery, request: Request):
             raise HTTPException(422, "接続先の中央キーを確認してください。")
         names = probes.openai_model_names(key, s)
     except urllib.error.HTTPError as exc:
-        raise HTTPException(422, f"モデル一覧の取得に失敗しました（HTTP {exc.code}）。接続先・権限を確認してください。")
-    except (ValueError, RuntimeError, OSError, KeyError, TypeError, http.client.HTTPException):
-        raise HTTPException(422, "一覧を取得できません。接続先を確認するかモデル名を手入力してください。")
-    return {"ok": True, "models": sorted(names)}
+        detail = f"モデル一覧の取得に失敗しました（HTTP {exc.code}）。接続先・権限を確認してください。"
+        return JSONResponse({"detail": detail, "stages": check_steps.model_list(exc)}, status_code=422)
+    except (ValueError, RuntimeError, OSError, KeyError, TypeError, http.client.HTTPException) as exc:
+        detail = "一覧を取得できません。接続先を確認するかモデル名を手入力してください。"
+        return JSONResponse({"detail": detail, "stages": check_steps.model_list(exc)}, status_code=422)
+    return {"ok": True, "models": sorted(names), "stages": check_steps.model_list()}

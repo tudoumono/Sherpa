@@ -179,6 +179,7 @@ def apply(plan: dict, extension: tuple[str, str, dict | None]) -> None:
         from .extension_outputs import instructions
         prompt += "\n\n" + instructions(output)
         provider._extension_output = output
+    provider._uses_chat_extension = True
     provider.system_prompt = (provider.system_prompt or "") + "\n\n【今回の作業指示】\n" + prompt
 
 

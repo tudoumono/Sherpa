@@ -211,10 +211,10 @@ def prepare_run(self, ctx, st, decision):
             return self._prompt_personal(_codex_msg, with_history=with_history, lens=decision["lens"])
         if _plain:
             return self._prompt_plain(_codex_msg, decision["lens"], ctx.world, with_history=with_history,
-                                      doc_focus=ctx.doc_focus)
+                                      doc_focus=ctx.doc_focus, scope_paths=sp)
         return self._prompt_mcp(_codex_msg, decision["lens"], ctx.world,
                                 direct_read=_direct_read_ok, layer=_layer, with_history=with_history,
-                                doc_focus=ctx.doc_focus)
+                                doc_focus=ctx.doc_focus, scope_paths=sp)
     build_launch(self, ctx, st)
     log_turn_start(self, ctx, st)
     # 起動前の準備で決まった値を `st` へ渡す（以後の段と `_attempt` は `st` から読む）。

@@ -11,6 +11,7 @@ description: 依存関係図、処理やデータの流れ、シーケンス図�
 
 隔離内の `.tmp/capabilities.json` を確認し、依存や階層は Graphviz、順序や分岐は Mermaid を選ぶ。
 [使用例](references/diagram.md) と [補助コード](scripts/diagram.py) を使い、
+Mermaid は補助コードの render から Slouch に描画を依頼する。mmdc や Chromium は直接起動しない。
 外部参照、資料中の描画コード、HTMLを実行しない。ネットワークを使わず authoring 直下に新しい日本語名で保存する。
 
 日本語、文字切れ、重なり、矢印を確認し、混み合う図は分割する。画像と編集可能な図形を区別し、

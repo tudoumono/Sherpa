@@ -67,12 +67,14 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
   }
 
   function diagnosticDetails(a, addr, name) {
-    const rows = a.check_diagnostics?.[addr]?.[name];
-    if (a.checks?.[addr]?.[name] !== 'ng' || !rows?.length) return '';
+    const rows = a.check_diagnostics?.[addr]?.[name] || [];
+    const checks = a.check_stages?.[addr]?.[name] || [];
+    if (!checks.length && !rows.length) return '';
+    const steps = checks.map(check => '<h4>' + esc(check.label) + '</h4>' + AdminOps.stageList(check.stages).outerHTML).join('');
     const target = addr === 'cloud' && a.cloud_endpoint.kind === 'azure' ?
       '<div>確認時の接続先　' + esc(a.cloud_endpoint.base_url) + '<br>指定したデプロイ名　<strong>' + esc(name) + '</strong></div>' : '';
-    return '<details class="ai-diagnosis"><summary>' + esc(rows[0].title) +
-      (rows.length > 1 ? ' ほか' : '') + ' ・ 詳細</summary>' + target +
+    return '<details class="ai-diagnosis"><summary>' + esc(rows[0]?.title || '段階別の確認結果') +
+      (rows.length > 1 ? ' ほか' : '') + ' ・ 詳細</summary>' + target + steps +
       rows.map(row => '<p><b>' + esc(row.checks) + '　' + esc(row.title) + '</b><br>' + esc(row.hint) + '</p>').join('') +
       '</details>';
   }

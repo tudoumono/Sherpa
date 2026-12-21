@@ -11,7 +11,7 @@ import time
 import uuid
 from datetime import UTC, datetime
 
-from . import app_version, connectivity, connectivity_tools, model_diagnostics, ops_resources, store
+from . import check_steps, app_version, connectivity, connectivity_tools, model_diagnostics, ops_resources, store
 from .connectivity_base import endpoint_of
 from .es import base
 from .ingest import connectivity_relay, world_neo4j
@@ -79,7 +79,8 @@ def _group(path, ids, paid, uid, settings, run_settings):
     if path == "worker":
         return [ops_resources.worker_check(cid) for cid in ids]
     if path == "mcp":
-        return connectivity_tools.run_server_checks(paid, uid=uid, ids=ids)
+        from . import ops_search_checks
+        return ops_search_checks.run(ids, paid, uid)
     if path == "ingest":
         return connectivity_relay.request_and_wait(paid, ids=ids)
     return connectivity.run_checks(paid, path=path, ids=ids, settings=settings, run_settings=run_settings)
@@ -101,8 +102,15 @@ def _run_group(path, items, paid, uid, settings, run_settings):
         if item["id"] in model_diagnostics.CHECKS and status == "ng":
             code = model_diagnostics.identify(row.get("reason"))
             note = model_diagnostics.GUIDE[code][1]
-        failed_stage = row.get("failed_stage", cid) if path == "mcp" else cid
-        yield {"host": host, "id": item["id"], "label": item["label"], "status": status, "path": path,
+        stages = row.get("stages", [])
+        if not stages and path == "ingest":
+            stages = [check_steps.step(item["label"], status, row.get("reason") or "実行元に段階別の記録がありません。")]
+        if path == "ingest" and row.get("stages") and stages[0]["label"] != "取り込みワーカーとの連絡":
+            stages = [check_steps.step("取り込みワーカーとの連絡", "ok", "確認結果を受け取りました。"), *stages]
+        failed_stage = row.get("failed_stage") or next(
+            (stage["label"] for stage in stages if stage["status"] in ("ng", "incomplete")), cid)
+        yield {"stages": stages,
+               "host": host, "id": item["id"], "label": item["label"], "status": status, "path": path,
                "elapsed_ms": row.get("elapsed_ms") or (elapsed if len(items) == 1 else 0),
                "reason": row.get("reason"), "note": note, "route": row.get("route"),
                "paid": row.get("paid", False), "failed_stage": failed_stage if status in ("ng", "incomplete") else None}
@@ -153,8 +161,10 @@ def history(run_id: str | None = None):
     current = _conditions(store.get_system_settings())["revision"]
     runs = []
     for row in store.list_audit(action="admin.ops.result", resource_id=run_id, limit=30):
-        run = row["detail"]
-        revision = run["conditions"].get("revision")
+        run = dict(row["detail"])
+        run.setdefault("run_id", row.get("resource_id"))
+        run.setdefault("started_at", row.get("created_at"))
+        revision = run.setdefault("conditions", {}).get("revision")
         results = run["results"]
         if not revision:
             results = [{**r, "id": "codex.sample_tools"} if r["id"] == "codex.codex_tools" else r for r in results]

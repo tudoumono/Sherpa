@@ -160,7 +160,8 @@ def start_checks(ids, include_paid, uid, *, settings=None, model=None, connectio
     try:
         if model is None:
             settings = store.get_system_settings()
-            job = _Job(uid, "system", len(selected))
+            target = {"tool_id": selected[0]["id"]} if len(selected) == 1 and selected[0]["path"] == "tools" else {}
+            job = _Job(uid, "system", len(selected), **target)
         else:
             job = _Job(uid, "model", len(selected), model=model, connection=connection)
         defaults = store.get_system_run_settings()
