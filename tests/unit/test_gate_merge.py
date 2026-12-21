@@ -167,3 +167,14 @@ def test_over_the_time_budget_the_result_is_remembered_but_the_gate_is_red(repo,
     root, _state = repo
     monkeypatch.setattr(gate_merge, "_BUDGET_SEC", 0)
     assert gate_merge.main([]) == 1 and gate_merge.verified_commit(root) == _git(root, "rev-parse", "HEAD")
+
+
+def test_measurement_ignores_previous_coverage_without_advancing_it(repo):
+    root, state = repo
+    assert gate_merge.main(["--measure", "serial"]) == 0
+    assert state["ran"] == _ALL and not gate_merge.verified_commit(root)
+    assert gate_merge.main([]) == 0
+    verified = gate_merge.verified_commit(root)
+    _commit(root, "文書", **{"README.md": "new\n"})
+    assert gate_merge.main(["--measure", "serial"]) == 0
+    assert state["ran"] == _ALL and gate_merge.verified_commit(root) == verified

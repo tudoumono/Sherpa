@@ -35,11 +35,12 @@ _ROUTES = [
     ("POST", "/ext/v1/admin/keys/{key_id}/rotate"),
     ("POST", "/ext/v1/keys/{key_id}/rotate"),
     ("POST", "/ext/v1/admin/keys/{key_id}/migrate"),
-    ("GET", "/admin/ai"), ("PUT", "/admin/ai"),
+    ("GET", "/admin/ai"), ("POST", "/admin/ai/connections/remove"), ("PUT", "/admin/ai"),
     ("POST", "/admin/ai/use"), ("POST", "/admin/ai/models"),
 ]
 _UUID = "123e4567-e89b-12d3-a456-426614174000"
 _BODIES = {("PUT", "/admin/ai"): {"revision": "x", "connections": {}},
+           ("POST", "/admin/ai/connections/remove"): {"revision":"x", "connection":"cloud", "approved":False},
            ("POST", "/admin/ai/use"): {"revision":"x", "connection":"cloud", "model":"example", "purpose":"check"},
            ("POST", "/admin/ai/models"): {"revision":"x", "connection":"cloud", "approved":False},
            ("POST", "/admin/announcements"): {"title": "t", "body": "b"}, ("PATCH", "/admin/announcements/{id}"): {},
@@ -93,7 +94,7 @@ def test_top_level_names_have_exactly_one_home():
                 continue
             for name in names:
                 assert homes.setdefault(name, m) == m, f"{name} が {homes[name]} と {m} の両方で定義されている"
-    assert len(homes) == 135
+    assert len(homes) == 145
     loaded = {m: _part(m) for m in _MODULES}
     for name, owner in homes.items():
         others = [m for m, module in loaded.items() if m != owner and name in vars(module)]
@@ -161,7 +162,7 @@ def test_type_hints_of_the_parts_resolve_at_runtime():
                 except Exception as e:
                     pytest.fail(f"{m}.{label}: {e!r}")
                 checked += 1
-    assert checked == 119
+    assert checked == 127
     models = _request_models()
     assert len(models) == 18
     assert all(cls.__pydantic_complete__ for cls in models)

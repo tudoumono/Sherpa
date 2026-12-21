@@ -6,8 +6,10 @@
 from __future__ import annotations
 
 import gc
+import multiprocessing
 import shutil
 import tracemalloc
+from concurrent.futures import ProcessPoolExecutor
 
 import pytest
 
@@ -64,11 +66,18 @@ def _peak_bytes(monkeypatch, tmp_path, n: int) -> int:
     return peak
 
 
+def _measure_peaks(tmp_path):
+    with pytest.MonkeyPatch.context() as patch:
+        _peak_bytes(patch, tmp_path, 2)
+        return {n: _peak_bytes(patch, tmp_path, n) for n in (1, 10, 50)}
+
+
 @pytest.mark.slow
-def test_replacing_many_documents_holds_about_one_document_of_text_at_a_time(monkeypatch, tmp_path):
+def test_replacing_many_documents_holds_about_one_document_of_text_at_a_time(tmp_path):
     """1・10・50 件のどれでもピークは 1 文書の 8 倍（読んでいる 1 文書と、送り手が持ち越す・送っている途中の断片）に収まり、
     10 件から 50 件に増やしても 1 文書分も増えない（遅く読み込むモジュールは先に 2 件で 1 回流して読み込んでおく）。"""
-    _peak_bytes(monkeypatch, tmp_path, 2)
-    peaks = {n: _peak_bytes(monkeypatch, tmp_path, n) for n in (1, 10, 50)}
+    # tracemalloc は同じプロセスの全スレッドを測るため、新しいプロセスで測定する。
+    with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as pool:
+        peaks = pool.submit(_measure_peaks, tmp_path).result()
     assert max(peaks.values()) < 8 * DOC_BYTES, peaks
     assert peaks[50] - peaks[10] < DOC_BYTES, peaks

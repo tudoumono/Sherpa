@@ -306,7 +306,7 @@ def _part_name(cmd: list[str]) -> str:
     return "+".join(suites) + (f"（{cmd[cmd.index('-m', 3) + 1]}）" if "-m" in cmd[3:] else "")
 
 
-def run(root: Path, commands: list[list[str]], record: RunRecord) -> RunRecord:
+def run(root: Path, commands: list[list[str]], record: RunRecord, *, split: bool = False) -> RunRecord:
     """コマンドを順に流して記録する。最初に出た非ゼロを終了コードにし、後のスイートも流す。"""
     env = {**os.environ, "SHERPA_USE_FIXTURES": "1", "PYTEST_ADDOPTS": ""}     # 外からの指定で、試験を絞ったり途中で止めたりさせない
     failed: set[str] = set()
@@ -316,9 +316,16 @@ def run(root: Path, commands: list[list[str]], record: RunRecord) -> RunRecord:
     with tempfile.TemporaryDirectory(prefix="sherpa-gate-") as tmp:
         for i, cmd in enumerate(commands):
             report, started = Path(tmp) / f"{i}.xml", time.monotonic()
-            codes.append(subprocess.run([*cmd, f"--junitxml={report}"], cwd=root, env=env).returncode)
+            if split and cmd[3:5] == ["tests/unit", "tests/contract"]:
+                from scripts.ci import gate_shards
+                codes.append(gate_shards.run(root, cmd, env, report))
+            else:
+                codes.append(subprocess.run([*cmd, f"--junitxml={report}"], cwd=root, env=env).returncode)
             try:
-                total, skipped, outages, bad, over, _seconds = _read_junit(report, root)
+                total, skipped, outages, bad, over, seconds = _read_junit(report, root)
+                if split:
+                    for path, elapsed in sorted(seconds.items(), key=lambda pair: -pair[1])[:10]:
+                        print(f"  {elapsed:.2f} 秒 {path}", flush=True)
             except (OSError, ET.ParseError):
                 total, skipped, outages, bad, over = 0, 0, 0, {"(結果なし)"}, set()
                 codes[-1] = codes[-1] if codes[-1] not in (0, 5) else 2     # 何を確かめたか分からない回を成功にしない

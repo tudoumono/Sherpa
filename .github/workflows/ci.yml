@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, slow]
+        part: [0, 1, 2, slow-0, slow-1]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -59,7 +59,7 @@ jobs:
           ruff check .
 
       - name: Run fast tests (300 seconds per parallel job)
-        if: matrix.part != 'slow'
+        if: matrix.part != 'slow-0' && matrix.part != 'slow-1'
         shell: bash
         env:
           CI_PART: ${{ matrix.part }}
@@ -68,8 +68,10 @@ jobs:
           gate_run_unit_contract_budgeted python -p scripts.ci.ci_partition --ci-part "$CI_PART" --durations=20
 
       - name: Run slow tests
-        if: matrix.part == 'slow'
-        run: make test-slow
+        if: matrix.part == 'slow-0' || matrix.part == 'slow-1'
+        env:
+          CI_PART: ${{ matrix.part }}
+        run: python -m pytest tests/unit tests/contract -m slow -q -p scripts.ci.ci_partition --ci-part "$CI_PART" --durations=20
 
   gate-ci:
     runs-on: ubuntu-latest

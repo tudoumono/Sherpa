@@ -75,7 +75,7 @@ def test_emf_plus_dual_text_is_not_doubled():
     b"\x01\x00\x00\x00" + b"\x00" * 36 + b" EMF" + b"\xff" * 64,         # 記録の大きさが壊れた EMF
     mb.wmf([mb.wmf_textout(b"cut", 0, 0)])[:40],                         # 途中で切れた WMF
     mb.emf([mb.emf_exttextout_w("cut", 0, 0)])[:140],                    # 途中で切れた EMF
-    os.urandom(4096),
+    pytest.param(os.urandom(4096), id="random-4096-bytes"),
 ])
 def test_malformed_input_never_raises_and_reports_a_reason(data):
     content = metafile_text.extract(data)

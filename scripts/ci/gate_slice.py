@@ -61,7 +61,8 @@ _CONFIG_KEY_FILES = {
 }
 # 試験の動かし方・依存の版・試験の選び方そのもの。どの試験にも効きうる（Makefile と .env.example は、読んでいる試験を逆引きで選ぶ）。
 _INFRA_FILES = {"pyproject.toml", "scripts/ci/gate_slice.py", "scripts/ci/gate_refs.py", "scripts/ci/gate_run.py",
-                "scripts/ci/gate_table.py", "scripts/ci/gate_merge.py"}
+                "scripts/ci/gate_table.py", "scripts/ci/gate_merge.py", "scripts/ci/ci_partition.py",
+                "scripts/ci/gate_shards.py", "scripts/ci/gate_pair.py", "scripts/ci/gate_inventory.py"}
 _INFRA_GLOB_RE = re.compile(r"^(requirements|constraints)[^/]*\.txt$")
 
 # world 系（取り込み・スコープ・グラフ投入）の変更は integration 領域必須スイートの対象。

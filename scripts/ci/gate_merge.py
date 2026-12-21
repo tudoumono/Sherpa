@@ -51,7 +51,7 @@ def _remember(root: Path, commit: str) -> str:
     return ref
 
 
-def make_plan(root: Path, asked: str) -> Plan:
+def make_plan(root: Path, asked: str, full: bool = False) -> Plan:
     """始まりを決め、単体・契約の全件（slow 以外）＋関係する slow＋変更の領域のスイートの全件を並べる。
     `asked`（手で指定した始まり）の回は、前の検収との間の変更を見ていないことがあるので、成功しても検収済みと覚えない。"""
     if asked and not gate_run.is_commit(root, asked):
@@ -65,11 +65,14 @@ def make_plan(root: Path, asked: str) -> Plan:
     pytest = [sys.executable, "-m", "pytest"]
     commands = [[*pytest, "tests/unit", "tests/contract", "-m", "not slow", "-q"]]
     all_slow = [*pytest, "tests/unit", "tests/contract", "-m", "slow", "-q"]
-    if not base:
-        return Plan("", reason, records, [*commands, all_slow, *([*pytest, f"tests/{s}", "-q"] for s in _SUITES)])
-    result, _files = gate_slice.select_for(root, base, RefIndex(root))
-    if result.retirement_violation:
-        raise SystemExit(f"NG: {result.retirement_reason}")
+    if base:
+        result, _files = gate_slice.select_for(root, base, RefIndex(root))
+        if result.retirement_violation:
+            raise SystemExit(f"NG: {result.retirement_reason}")
+    if not base or full:
+        if full:
+            reason, records = "全件を計測（検収済みとは覚えない）", False
+        return Plan(base, reason, records, [*commands, all_slow, *([*pytest, f"tests/{s}", "-q"] for s in _SUITES)])
     slow = gate_slice.slow_files(root, result.related)
     if result.escalated and not result.not_slow_dirs:
         commands.append(all_slow)
@@ -96,12 +99,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="", help="対象の始まり（既定: 前に成功した合流のゲートのコミット）")
     parser.add_argument("--dry-run", action="store_true", help="流すものだけ表示する")
+    parser.add_argument("--measure", choices=("serial", "split"), help="検収記録を進めず全件を計測する")
     args = parser.parse_args(argv)
     root = Path(gate_run.git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
 
     # ① 確かめるコミットを固定し、何を流すかを決める
     head = gate_run.git(root, "rev-parse", "HEAD").strip()
-    plan = make_plan(root, args.base)
+    plan = make_plan(root, args.base, bool(args.measure))
     print(f"合流のゲート: {plan.reason}")
     for command in plan.commands:
         print("  " + " ".join(command[3:])[:200])
@@ -120,7 +124,11 @@ def main(argv: list[str] | None = None) -> int:
     with held:
         sys.stdout.flush()
         clean = _static_checks(root)
-        record = gate_run.run(root, plan.commands, gate_run.new_record(root, plan.base or head, set()))
+        record = gate_run.new_record(root, plan.base or head, set())
+        if args.measure == "split":
+            record = gate_run.run(root, plan.commands, record, split=True)
+        else:
+            record = gate_run.run(root, plan.commands, record)
     # 印 slow だけは、この OS で動かない試験しか選ばれないことがあるので、全部飛ばした回を許す（0 件は許さない）。
     idle = [p.name for p in record.parts if not p.tests or (p.tests == p.skipped and not p.name.endswith("（slow）"))]
     lost = [f"{p.name} {p.outages} 件" for p in record.parts if p.outages]

@@ -31,6 +31,8 @@ APIRoute [GET] /admin/usage/stats admin_usage_stats
 APIRoute [GET] /admin/usage/export admin_usage_export
 APIRoute [POST] /admin/usage/quality-runs admin_usage_quality_run_create
 APIRoute [GET] /admin/improvement-log/export admin_improvement_log_export
+APIRoute [GET] /admin/ai/external-review external_review
+APIRoute [PUT] /admin/ai/external-review change_external_review
 APIRoute [GET] /admin/answers answers
 APIRoute [GET] /admin/feedback/summary admin_feedback_summary
 APIRoute [GET] /admin/feedback/items admin_feedback_items
@@ -133,6 +135,7 @@ APIRoute [POST] /ext/v1/admin/keys/{key_id}/rotate admin_rotate
 APIRoute [POST] /ext/v1/keys/{key_id}/rotate self_rotate
 APIRoute [POST] /ext/v1/admin/keys/{key_id}/migrate migrate_key
 APIRoute [GET] /admin/ai get_ai
+APIRoute [POST] /admin/ai/connections/remove remove_connection
 APIRoute [PUT] /admin/ai register
 APIRoute [POST] /admin/ai/use use_model
 APIRoute [POST] /admin/ai/models discover
@@ -168,6 +171,7 @@ openapi /admin/usage/stats
 openapi /admin/usage/export
 openapi /admin/usage/quality-runs
 openapi /admin/improvement-log/export
+openapi /admin/ai/external-review
 openapi /admin/answers
 openapi /admin/feedback/summary
 openapi /admin/feedback/items
@@ -253,6 +257,7 @@ openapi /ext/v1/admin/keys/{key_id}/rotate
 openapi /ext/v1/keys/{key_id}/rotate
 openapi /ext/v1/admin/keys/{key_id}/migrate
 openapi /admin/ai
+openapi /admin/ai/connections/remove
 openapi /admin/ai/use
 openapi /admin/ai/models
 openapi /admin/publication/{world}

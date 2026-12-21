@@ -77,7 +77,9 @@ def test_status_shows_overall_server_rows_and_final_guidance(tmp_path):
     assert "使っていない" in next(line for line in lines if "Caddy" in line)
     assert "取り込み中:" not in result.stdout
     assert lines.index("=== 案内 ===") > lines.index("=== メモリの割り振り ===")
-    assert "全部を起動: make start" in lines[-2]
+    assert "全部を起動: make start" in lines[-3]
+    assert "OCRワーカーを起動: make up" in lines[-2]
+    assert "ワーカーのコードが古いか、版が不明です" in lines[-1] and "make up" in lines[-1]
 
     descriptions = {
         "PostgreSQL": "動いています",

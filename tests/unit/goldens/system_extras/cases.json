@@ -26,6 +26,7 @@
    [["POST"], "/ext/v1/keys/{key_id}/rotate", "self_rotate", ["外部連携API"], null, null, [], []],
    [["POST"], "/ext/v1/admin/keys/{key_id}/migrate", "migrate_key", ["管理者:外部APIキー"], null, null, [], []],
    [["GET"], "/admin/ai", "get_ai", [], null, null, [], []],
+   [["POST"], "/admin/ai/connections/remove", "remove_connection", [], null, null, [], []],
    [["PUT"], "/admin/ai", "register", [], null, null, [], []],
    [["POST"], "/admin/ai/use", "use_model", [], null, null, ["202"], ["background"]],
    [["POST"], "/admin/ai/models", "discover", [], null, null, [], []]

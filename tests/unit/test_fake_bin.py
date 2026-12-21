@@ -15,7 +15,8 @@ _PY = ('import os, sys\nprint(sys.argv[0], len(sys.argv), sys.argv[1], sys.stdin
 
 
 @pytest.mark.parametrize("shebang,body", [("#!/bin/sh", _SH), ("#!/bin/bash", _SH), ("#!/usr/bin/env bash", _SH),
-                                          ("#!/usr/bin/env python3", _PY), (f"#!{sys.executable}", _PY)])
+                                          ("#!/usr/bin/env python3", _PY),
+                                          pytest.param(f"#!{sys.executable}", _PY, id="current-python")])
 def test_the_fake_behaves_like_the_script_itself(tmp_path, shebang, body):
     results = []
     for kind in ("plain", "fake"):
