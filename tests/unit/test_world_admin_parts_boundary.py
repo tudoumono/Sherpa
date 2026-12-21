@@ -32,10 +32,12 @@ _ROUTES = {
         ("PUT", "/worlds/{wid}/resolve-settings"), ("POST", "/worlds/{wid}/rebind"), ("POST", "/worlds/{wid}/refresh"),
         ("POST", "/worlds/{wid}/rag_regenerate_rules"), ("POST", "/worlds/{wid}/reconvert"), ("DELETE", "/worlds/{wid}"),
         ("GET", "/worlds/{wid}/graph-rebuild"), ("POST", "/worlds/{wid}/graph-rebuild"),
+        ("GET", "/worlds/{wid}/source-recheck"), ("POST", "/worlds/{wid}/source-recheck"),
     ],
     "ingest_runs_router": [("POST", "/ingest/rerun"), ("GET", "/ingest/workers"), ("GET", "/ingest/runs")],
 }
-_BODIES = {("POST", "/worlds"): {"path": "/x"}, ("POST", "/worlds/diff"): {"path": "/x"},
+_BODIES = {("POST", "/worlds/{wid}/source-recheck"): {"token": "test"},
+           ("POST", "/worlds"): {"path": "/x"}, ("POST", "/worlds/diff"): {"path": "/x"},
            ("POST", "/worlds/disk-estimate"): {}, ("PUT", "/worlds/{wid}/resolve-settings"): {},
            ("POST", "/worlds/{wid}/rebind"): {"path": "/x"}, ("POST", "/worlds/{wid}/reconvert"): {"rel": "a"},
            ("POST", "/ingest/rerun"): {}}
@@ -92,7 +94,7 @@ def test_top_level_names_have_exactly_one_home():
                 continue
             for name in names:
                 assert homes.setdefault(name, m) == m, f"{name} が {homes[name]} と {m} の両方で定義されている"
-    assert len(homes) == 66
+    assert len(homes) == 68
     loaded = {m: _part(m) for m in _MODULES}
     for name, owner in homes.items():
         others = [m for m, module in loaded.items() if m != owner and name in vars(module)]
@@ -203,7 +205,7 @@ def test_type_hints_of_the_parts_resolve_at_runtime():
                 except Exception as e:
                     pytest.fail(f"{m}.{label}: {e!r}")
                 checked += 1
-    assert checked == 48   # 関数 41・クラス 7
+    assert checked == 50   # 関数 43・クラス 7
     models = _request_models()
     assert len(models) == 7
     assert all(cls.__pydantic_complete__ for cls in models)

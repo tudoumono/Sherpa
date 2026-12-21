@@ -598,3 +598,33 @@ def test_graph_only_uses_code_layer_and_fixed_publication(fake, monkeypatch, see
         assert fake.calls() == ["graph_resolve", "graph_impact"]
     else:
         assert not fake.opened
+
+
+@pytest.mark.parametrize("storage_status", ["ok", "ng", "incomplete"])
+def test_es_only_checks_fixed_publication_without_embedding(fake, monkeypatch, storage_status):
+    from sherpa import ops_search_checks as checks
+    from sherpa.publication import binding
+
+    def inspect(kind, world):
+        assert (kind, world) == ("elasticsearch", "example")
+        seed = (SECRET_FILE, SECRET_BODY) if storage_status == "ok" else None
+        return {"seed": seed, "stages": [{"label": "全文索引", "status": storage_status, "detail": "確認"}]}
+
+    monkeypatch.setattr(checks.search_diagnostics, "inspect_storage", inspect)
+    monkeypatch.setattr(ct, "_server_env", lambda *a: pytest.fail("一般診断の環境を構築した"))
+    monkeypatch.setattr(ct, "resolve_embed", lambda *a, **kw: pytest.fail("埋め込み設定を解決した"))
+    fake.cfg["results"]["es_search"] = {"body": {"hits": [{"doc_id": SECRET_FILE, "text": SECRET_BODY}]}}
+    with binding.select("example", {"id": "private-slot"}):
+        row = checks.verify_es_only("example", "tester")
+    assert row["status"] == storage_status
+    assert all(value not in str(row) for value in (SECRET_FILE, SECRET_BODY, "private-slot"))
+    if storage_status == "ok":
+        env = fake.cfg["env"]
+        assert env["SHERPA_MCP_PUBLICATION"] == "private-slot"
+        assert env["SHERPA_MCP_WORLD"] == "example"
+        assert env.get("SHERPA_MCP_LAYER") != "code"
+        assert env[ct.mcp_context.CHECK_PAID_ENV] == "0"
+        assert fake.cfg["calls"] == [{"tool": "es_search", "args": {"query": SECRET_BODY, "mode": "keyword"}}]
+    else:
+        assert not fake.opened
+        assert row["stages"][-1]["status"] == "skipped"

@@ -315,3 +315,19 @@ class GraphRebuildResponse(BaseModel):
     nodes: int | None = None
     edges: int | None = None
     stages: list[GraphCheckStage] = []
+
+
+class SourceRecheckRequest(BaseModel):
+    token: str
+
+
+class SourceRecheckResponse(BaseModel):
+    status: Literal["idle", "queued", "running", "completed", "failed", "incomplete"]
+    token: str
+    slot: str | None = None
+    root_path: str | None = None
+    rule_count: int | None = None
+    message: str
+    verified: bool = False
+    files: int | None = None
+    stages: list[GraphCheckStage] = []

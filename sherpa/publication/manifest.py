@@ -23,6 +23,17 @@ def digest(value):
     return result.hexdigest()
 
 
+def reading_conditions(world, root, rules=None):
+    st = root.stat()
+    return digest([str(root.resolve()), st.st_dev, st.st_ino, path_rules.snapshot_env(world, rules)])
+
+
+def matches_settings(previous, resolve, expected):
+    """公開時のファイル明細に今の解析設定を適用し、当時の署名を再現できるか確かめる。"""
+    old = sorted((name, *values[:3]) for name, values in previous.items())
+    return not any(None in item for item in old) and source_scan._sig(old, resolve) == expected
+
+
 def _hash(root, rel, expected):
     fd = safe_open.open_file_nofollow_walk(root, PurePosixPath(rel).parts)
     with os.fdopen(fd, "rb") as stream:
@@ -47,10 +58,9 @@ def scan(world, cached=None):
                 value.append(previous[3])
             else:
                 value.append(_hash(root, rel, value))
-        st = root.stat()
+        access = reading_conditions(world, root)
     except OSError as exc:
         raise _error(409, "原本の読み取りに失敗しました。") from exc
-    access = digest([str(root.resolve()), st.st_dev, st.st_ino, path_rules.snapshot_env(world)])
     return sig, files, access
 
 

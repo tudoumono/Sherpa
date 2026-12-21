@@ -155,3 +155,23 @@ def graph_rebuild_start(wid: str, request: Request, background_tasks: Background
     if not store.get_world_root(wid):
         raise HTTPException(404, "資料フォルダが見つかりません")
     return graph_rebuild.start(wid, user["uid"], background_tasks)
+
+
+@base.worlds_router.get("/worlds/{wid}/source-recheck", tags=["資料フォルダ(World)管理"],
+                        response_model=folders.SourceRecheckResponse)
+def source_recheck_status(wid: str, request: Request):
+    from sherpa.publication import recheck
+    base._require_admin(base._current_user(request))
+    if not base.valid_world(wid) or not store.get_world_root(wid):
+        raise HTTPException(404, "資料フォルダが見つかりません")
+    return recheck.latest(wid)
+
+
+@base.worlds_router.post("/worlds/{wid}/source-recheck", tags=["資料フォルダ(World)管理"],
+                         response_model=folders.SourceRecheckResponse, status_code=202)
+def source_recheck_start(wid: str, req: folders.SourceRecheckRequest, request: Request, background_tasks: BackgroundTasks):
+    from sherpa.publication import recheck
+    user = base._require_admin(base._current_user(request))
+    if not base.valid_world(wid) or not store.get_world_root(wid):
+        raise HTTPException(404, "資料フォルダが見つかりません")
+    return recheck.start(wid, user["uid"], req.token, background_tasks)

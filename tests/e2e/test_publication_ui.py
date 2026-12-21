@@ -94,3 +94,33 @@ def test_mode_is_saved_in_ingest_settings(page, web_base_url):
     page.locator('[data-pub="mode"]').click()
     expect(page.locator("#publication-mode")).to_contain_text("公開方法を保存しました")
     assert sent == [{"action": "mode", "mode": "manual", "token": "confirmation"}]
+
+
+def test_recheck_originals_without_starting_ingest(page, web_base_url):
+    other = _setup(page)
+    calls = []
+    data = dict(status="idle", message="", token="first", slot="A", root_path="/sample", rule_count=1)
+
+    def recheck(route):
+        if route.request.method == "POST":
+            calls.append(route.request.post_data_json)
+            data.update(status="completed", verified=True, files=3, message="同じ資料を取得しました。")
+            route.fulfill(status=202, json={**data, "status": "queued", "verified": False})
+        else:
+            route.fulfill(json=data)
+
+    page.route("**/worlds/w1/source-recheck", recheck)
+    page.route("**/worlds/w1/graph-rebuild", lambda r: r.fulfill(json={"status": "idle"}))
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    button = page.get_by_role("button", name="復元した原本を再照合")
+    expect(button).to_be_enabled()
+    page.once("dialog", lambda d: d.dismiss())
+    button.click()
+    expect(button).to_be_enabled()
+    assert not calls
+    data.update(token="latest")
+    page.once("dialog", lambda d: d.accept())
+    button.click()
+    out = page.locator("[data-recheck-status]")
+    expect(out).to_contain_text("原本の再照合（完了）・MCP全文検索（完了）", timeout=8000)
+    assert calls == [{"token": "latest"}] and not other

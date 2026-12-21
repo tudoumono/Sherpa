@@ -66,7 +66,7 @@ def _blocked(slot, view, sig, access, changes):
     reasons = list(view.get("blocked") or [])
     if slot["status"] != "ready" or view["status"] == "failed":
         reasons.append("構築が完了していません。")
-    if slot["sig"] != sig or access != slot.get("access") or any(changes["counts"].values()):
+    if slot.get("verified_source_sig", slot["sig"]) != sig or access != slot.get("access") or any(changes["counts"].values()):
         reasons.append("原本または読み取り条件が変わりました。差分を取り込んでください。")
     if view.get("missing"):
         reasons.append("ベクトル未作成の資料があります。")

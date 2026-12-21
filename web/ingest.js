@@ -53,11 +53,14 @@ async function loadList() {
       + `<button class="btn-ghost mini" data-file-state="${esc(w.world_id)}" title="フォルダの中の増減だけを一覧に反映します（検索の準備はしません）">ファイル一覧を更新</button>`
       + `<button class="btn-primary mini" data-refresh="${esc(w.world_id)}" title="変更があったファイルを取り込み直します">資料を取り込む</button>`
       + `<button class="btn-ghost mini" data-graph-rebuild="${esc(w.world_id)}" disabled>グラフのみ再構築</button>`
+      + `<button class="btn-ghost mini" data-source-recheck="${esc(w.world_id)}" disabled>復元した原本を再照合</button>`
       + `<button class="btn-ghost mini" data-rag-rules="${esc(w.world_id)}" title="AI が読みやすく整えた検索用データを、AI を使わない元の形へ戻します">AIで整える前の形に戻す</button>`
       + `<button class="btn-ghost mini danger" data-del="${esc(w.world_id)}" title="検索用データのみ削除（元のフォルダ・ファイルは消えません）">登録解除</button></div>`
       + `<div class="rowstat" data-graph-status role="status" style="white-space:pre-line;overflow-wrap:anywhere" hidden></div>`
+      + `<div class="rowstat" data-recheck-status role="status" style="white-space:pre-line;overflow-wrap:anywhere" hidden></div>`
       + `<div class="rowstat" data-stat="${esc(w.world_id)}"><span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>状況を確認中...</span></span></div></div>`;
     watchGraphRebuild($('list').querySelector('[data-graph-rebuild]'));
+    watchSourceRecheck($('list').querySelector('[data-source-recheck]'));
     loadStat(w.world_id);                               // 入った件数/未対応/グラフ
   } catch (e) {
     $('list').innerHTML = `<div class="danger">登録情報を取得できません: ${esc(e.message)}</div>`;
@@ -271,9 +274,13 @@ document.addEventListener('publication-changed', event => {
   const out = button.closest('[data-wid]').querySelector('[data-graph-status]');
   out.hidden = true;
   out.textContent = '';
+  button.closest('[data-wid]').querySelector('[data-recheck-status]').hidden = true;
   watchGraphRebuild(button);
+  watchSourceRecheck($('list').querySelector('[data-source-recheck]'));
 });
 $('list').addEventListener('click', (e) => {
+  const recheck = e.target.closest('[data-source-recheck]');
+  if (recheck && !recheck.disabled) return watchSourceRecheck(recheck, !recheck.dataset.retry);
   const graph = e.target.closest('[data-graph-rebuild]');
   if (graph && !graph.disabled) {
     if (graph.dataset.retry) return watchGraphRebuild(graph);

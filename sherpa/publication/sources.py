@@ -67,11 +67,11 @@ def unavailable_reason(world: str) -> str:
 
 
 def _excluded(world, slot):
-    from sherpa import path_rules, worlds
+    from sherpa import worlds
     from sherpa.ingest import resolve_settings, source_scan
     from . import state
 
-    from .manifest import digest
+    from .manifest import reading_conditions
 
     if slot.get("status") != "ready":
         return None, "検索データの公開が完了していません。登録フォルダで公開状態を確認してください。"
@@ -81,8 +81,7 @@ def _excluded(world, slot):
         root = worlds.world_dir(world)
         if not root:
             return None, "登録フォルダを開けません。参照先と読み取り権限を確認してください。"
-        st = root.stat()
-        access = digest([str(root.resolve()), st.st_dev, st.st_ino, path_rules.snapshot_env(world)])
+        access = reading_conditions(world, root)
         if access != slot["access"]:
             return None, "公開時とフォルダの場所・識別情報または除外設定が異なります。復元先と除外設定を確認してください。"
         with worlds.pin_world_root(world, root):
@@ -90,22 +89,21 @@ def _excluded(world, slot):
             if not scan.walk.complete:
                 return None, "原本の一覧を最後まで取得できません。フォルダの接続と読み取り権限を確認してください。"
             resolve = resolve_settings.signature_of(world)
-            if source_scan._sig(scan.parts, resolve) == slot["sig"]:
+            expected = slot.get("verified_source_sig", slot["sig"])
+            if source_scan._sig(scan.parts, resolve) == expected:
                 return frozenset(), ""
             previous = state.files(world, slot)
             if not previous:
                 return None, "原本の状態が変わり、公開時のファイル一覧がないため個別に照合できません。"
-            return _difference(previous, scan.parts, resolve, slot["sig"])
+            return _difference(previous, scan.parts, resolve, expected)
     except Exception:
         return None, "原本の照合中にエラーが発生しました。フォルダの読み取り権限と台帳への接続を確認してください。"
 
 
 def _difference(previous, parts, resolve, expected):
-    from sherpa.ingest import source_scan
+    from .manifest import matches_settings
 
-    # 同じ設定で公開時の署名が再現できる場合だけ、ファイルごとの除外を許す。
-    old = sorted((name, *values[:3]) for name, values in previous.items())
-    if any(None in item for item in old) or source_scan._sig(old, resolve) != expected:
+    if not matches_settings(previous, resolve, expected):
         return None, "現在の解析設定で公開時の記録を再現できません。解析機能の版とフォルダの解決設定を確認してください。"
     unchanged = {name for name, *stats in parts
                  if name in previous and previous[name][:3] == stats}

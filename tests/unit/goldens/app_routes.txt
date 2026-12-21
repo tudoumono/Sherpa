@@ -109,6 +109,8 @@ APIRoute [POST] /worlds/{wid}/reconvert world_reconvert
 APIRoute [DELETE] /worlds/{wid} world_delete
 APIRoute [GET] /worlds/{wid}/graph-rebuild graph_rebuild_status
 APIRoute [POST] /worlds/{wid}/graph-rebuild graph_rebuild_start
+APIRoute [GET] /worlds/{wid}/source-recheck source_recheck_status
+APIRoute [POST] /worlds/{wid}/source-recheck source_recheck_start
 APIRoute [POST] /ingest/rerun ingest_rerun
 APIRoute [GET] /ingest/workers ingest_workers_status
 APIRoute [GET] /ingest/runs ingest_runs_list
@@ -238,6 +240,7 @@ openapi /worlds/{wid}/rag_regenerate_rules
 openapi /worlds/{wid}/reconvert
 openapi /worlds/{wid}
 openapi /worlds/{wid}/graph-rebuild
+openapi /worlds/{wid}/source-recheck
 openapi /ingest/rerun
 openapi /ingest/workers
 openapi /ingest/runs
