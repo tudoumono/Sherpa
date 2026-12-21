@@ -19,6 +19,7 @@ class UserRow(BaseModel):
     status: str
     must_change_password: bool
     last_login_at: base.WireDateTime | None
+    legacy_ollama: dict[str, str] | None = None
 
 
 class AdminUsersListResponse(BaseModel):

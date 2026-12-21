@@ -23,6 +23,7 @@ APIRoute [POST] /auth/change-password auth_change_password
 APIRoute [GET] /admin/users admin_users_list
 APIRoute [POST] /admin/users admin_user_create
 APIRoute [POST] /admin/users/import admin_users_import
+APIRoute [POST] /admin/users/release-ollama release_ollama
 APIRoute [PATCH] /admin/users/{uid} admin_user_patch
 APIRoute [GET] /admin/audit admin_audit_list
 APIRoute [GET] /admin/audit/verify admin_audit_verify
@@ -163,6 +164,7 @@ openapi /auth/logout
 openapi /auth/change-password
 openapi /admin/users
 openapi /admin/users/import
+openapi /admin/users/release-ollama
 openapi /admin/users/{uid}
 openapi /admin/audit
 openapi /admin/audit/verify

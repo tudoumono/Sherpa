@@ -90,10 +90,10 @@
   "rejects": {"ok": [{"type": "bool_parsing", "loc": ["ok"]}], "uid": [{"type": "string_type", "loc": ["uid"]}], "audit_recorded": [{"type": "bool_parsing", "loc": ["audit_recorded"]}]}
  },
  "AdminUsersListResponse": {
-  "input": {"users": [{"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05Z"}]},
-  "dump_json_mode": {"users": [{"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05+00:00"}]},
-  "dump_json_mode_by_alias": {"users": [{"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05+00:00"}]},
-  "dump_json": "{\"users\":[{\"uid\":\"x\",\"email\":\"x\",\"display_name\":\"x\",\"role\":\"x\",\"status\":\"x\",\"must_change_password\":true,\"last_login_at\":\"2026-01-02T03:04:05+00:00\"}]}",
+  "input": {"users": [{"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05Z", "legacy_ollama": {"k": "x"}}]},
+  "dump_json_mode": {"users": [{"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05+00:00", "legacy_ollama": {"k": "x"}}]},
+  "dump_json_mode_by_alias": {"users": [{"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05+00:00", "legacy_ollama": {"k": "x"}}]},
+  "dump_json": "{\"users\":[{\"uid\":\"x\",\"email\":\"x\",\"display_name\":\"x\",\"role\":\"x\",\"status\":\"x\",\"must_change_password\":true,\"last_login_at\":\"2026-01-02T03:04:05+00:00\",\"legacy_ollama\":{\"k\":\"x\"}}]}",
   "empty_errors": [{"type": "missing", "loc": ["users"]}],
   "rejects": {}
  },
@@ -1092,10 +1092,10 @@
   "rejects": {"knowledge_turns": [], "zero_hit_turns": [], "rate": [{"type": "float_parsing", "loc": ["rate"]}]}
  },
  "UserRow": {
-  "input": {"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05Z"},
-  "dump_json_mode": {"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05+00:00"},
-  "dump_json_mode_by_alias": {"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05+00:00"},
-  "dump_json": "{\"uid\":\"x\",\"email\":\"x\",\"display_name\":\"x\",\"role\":\"x\",\"status\":\"x\",\"must_change_password\":true,\"last_login_at\":\"2026-01-02T03:04:05+00:00\"}",
+  "input": {"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05Z", "legacy_ollama": {"k": "x"}},
+  "dump_json_mode": {"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05+00:00", "legacy_ollama": {"k": "x"}},
+  "dump_json_mode_by_alias": {"uid": "x", "email": "x", "display_name": "x", "role": "x", "status": "x", "must_change_password": true, "last_login_at": "2026-01-02T03:04:05+00:00", "legacy_ollama": {"k": "x"}},
+  "dump_json": "{\"uid\":\"x\",\"email\":\"x\",\"display_name\":\"x\",\"role\":\"x\",\"status\":\"x\",\"must_change_password\":true,\"last_login_at\":\"2026-01-02T03:04:05+00:00\",\"legacy_ollama\":{\"k\":\"x\"}}",
   "empty_errors": [{"type": "missing", "loc": ["uid"]}, {"type": "missing", "loc": ["email"]}, {"type": "missing", "loc": ["display_name"]}, {"type": "missing", "loc": ["role"]}, {"type": "missing", "loc": ["status"]}, {"type": "missing", "loc": ["must_change_password"]}, {"type": "missing", "loc": ["last_login_at"]}],
   "rejects": {"uid": [{"type": "string_type", "loc": ["uid"]}], "email": [{"type": "string_type", "loc": ["email"]}], "display_name": [{"type": "string_type", "loc": ["display_name"]}], "role": [{"type": "string_type", "loc": ["role"]}], "status": [{"type": "string_type", "loc": ["status"]}], "must_change_password": [{"type": "bool_parsing", "loc": ["must_change_password"]}]}
  },

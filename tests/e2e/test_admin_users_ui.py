@@ -300,3 +300,39 @@ def test_csv_preview_only_applies_selected_user(page, web_base_url):
     assert received[1].count(b'name="selected"') == 1
     assert b'name="selected"\r\n\r\nsecond' in received[1]
     assert b'name="revision"\r\n\r\npreview-1' in received[1]
+
+
+def test_release_visible_legacy_users(page, web_base_url):
+    install_api_mocks(page)
+    rows = [_extra_user(uid, uid, status) for uid, status in (("one", "active"), ("two", "active"), ("other", "disabled"))]
+    for row in rows:
+        row["legacy_ollama"] = {"previous": "http://localhost:11439", "confirmation": row["uid"],
+                                "provider": "azure", "model": "demo", "method": "標準", "destination": "https://example.com"}
+    sent, prompts = [], []
+
+    def release(route):
+        sent.append(route.request.post_data_json["confirmations"])
+        for row in rows:
+            if row["uid"] in sent[-1]:
+                del row["legacy_ollama"]
+        route.fulfill(json={"released": len(sent[-1])})
+
+    def confirm(dialog):
+        prompts.append(dialog.message)
+        dialog.dismiss() if len(prompts) == 1 else dialog.accept()
+
+    page.on("dialog", confirm)
+    page.route("**/admin/users", lambda r: r.fulfill(json={"users": rows}))
+    page.route("**/admin/users/release-ollama", release)
+    page.goto(f"{web_base_url}/admin-users.html")
+    batch = page.locator("#release-visible")
+    expect(batch).to_contain_text("2人")
+    batch.click()
+    assert not sent and "Azure OpenAI" in prompts[0] and "other" not in prompts[0]
+    batch.click()
+    expect(page.locator("[data-release]")).to_have_count(0)
+    assert sent == [{"one": "one", "two": "two"}]
+    page.locator("#f-status").select_option("all")
+    page.get_by_role("button", name="旧Ollama設定を解除", exact=True).click()
+    expect(page.locator("[data-release]")).to_have_count(0)
+    assert sent[-1] == {"other": "other"}

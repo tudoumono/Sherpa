@@ -175,3 +175,91 @@ def test_legacy_target_requires_admin_confirmation_and_preserves_local_provider(
     current = store.get_settings(uid)
     assert current["ollama_url"] == "" and current["codex_model_provider"] == "ollama"
     assert keys.resolve_ollama_url(current) == addr
+
+
+def test_admin_releases_old_endpoints_atomically_to_chat_default():
+    from fastapi import HTTPException
+    from sherpa import chat_methods
+
+    _try_init()
+    admin, first, second = [prefix + _sfx() for prefix in ("admin", "first", "second")]
+    _mk_user(admin, "test-admin", role="admin")
+    for uid in (first, second):
+        _mk_user(uid, "test-local")
+        store.update_settings(uid, ollama_url="http://localhost:11439", codex_model_provider="ollama")
+    client, member = _login(admin, "test-admin"), _login(first, "test-local")
+    path = "/admin/users/release-ollama"
+
+    def plans():
+        return {u["uid"]: u.get("legacy_ollama") for u in client.get("/admin/users").json()["users"]}
+
+    def payload():
+        snapshot = plans()
+        return {"confirmations": {uid: snapshot[uid]["confirmation"] for uid in (first, second)}}
+
+    assert "confirmation" not in plans()[first]
+    assert member.get("/admin/users").status_code == 403
+    addr = "http://sample.internal:11435"
+    model = {"name": "demo", "label": "標準", "chat": True, "audience": "all"}
+    config = {"ai_registry": {addr: {"models": [model]}},
+              chat_methods.DEFAULT_KEY: chat_methods.binding({}, addr, "demo")}
+    store.set_system_settings(admin, config)
+    assert plans()[first]["previous"] == "http://localhost:11439"
+    with pytest.raises(HTTPException, match="移行"):
+        chat_methods.resolve(config, store.get_settings(first), "user", chat_methods.default_token(config, {}), False)
+    old = payload()
+    assert member.post(path, json=old).status_code == 403
+    store.update_settings(second, ollama_url="http://localhost:11438")
+    assert client.post(path, json=old).status_code == 409
+    assert store.get_settings(first)["ollama_url"]
+    assert not store.list_audit(actor=admin, action="settings.ollama_released")
+    old = payload()
+    model["label"] = "変更後"
+    store.set_system_settings(admin, config)
+    assert client.post(path, json=old).status_code == 409
+    latest = payload()
+    assert client.post(path, json=latest).json() == {"released": 2}
+    assert client.post(path, json=latest).status_code == 409
+    assert plans()[first] is None and plans()[second] is None
+    for uid in (first, second):
+        settings = store.get_settings(uid)
+        assert settings["ollama_url"] == settings["codex_model_provider"] == ""
+    methods = member.get("/chat/methods").json()
+    assert methods[0]["default"] and methods[0]["label"] == "変更後"
+    selected, _ = chat_methods.for_worker(first, {"method_id": methods[0]["id"]}, False)
+    assert selected["ollama_url"] == addr
+    logs = store.list_audit(actor=admin, action="settings.ollama_released")
+    assert {r["resource_id"] for r in logs} == {first, second} and "localhost" not in str(logs)
+
+
+@pytest.mark.parametrize("provider", ["openai", "azure"])
+def test_release_to_cloud_does_not_override_external_review(provider):
+    from fastapi import HTTPException
+    from sherpa import chat_methods
+
+    _try_init()
+    admin, uid = "admin" + _sfx(), "local" + _sfx()
+    _mk_user(admin, "test-admin", role="admin")
+    _mk_user(uid, "test-local")
+    client = _login(admin, "test-admin")
+    store.update_settings(uid, ollama_url="http://localhost:11439/?hidden=sample", codex_model_provider="ollama")
+    config = {"openai_endpoint_kind": provider, "external_send_review": {"state": "pending", "routes": ["unselected"]},
+              "ai_registry": {"cloud": {"models": [{"name": "demo", "label": "標準", "chat": True, "audience": "all"}]}}}
+    if provider == "azure":
+        config["openai_base_url"] = "https://res.openai.azure.com/openai/v1"
+    config[chat_methods.DEFAULT_KEY] = chat_methods.binding(config, "cloud", "demo")
+    store.set_system_settings(admin, config)
+    row = next(u for u in client.get("/admin/users").json()["users"] if u["uid"] == uid)
+    assert "hidden" not in str(row)
+    plan = row["legacy_ollama"]
+    assert plan["provider"] == provider
+    assert client.post("/admin/users/release-ollama", json={"confirmations": {uid: plan["confirmation"]}}).is_success
+    settings, system = store.get_settings(uid), store.get_system_settings()
+    assert system["external_send_review"] == config["external_send_review"]
+    token = chat_methods.default_token(system, settings)
+    assert token
+    with pytest.raises(HTTPException, match="外部送信"):
+        chat_methods.resolve(system, settings, "user", token, False, uid)
+    approved = {**system, "external_send_review": {"state": "approved", "routes": ["unselected"]}}
+    selected, _ = chat_methods.resolve(approved, settings, "user", token, False, uid)
+    assert selected["method_id"] == token and selected["ollama_url"] is None

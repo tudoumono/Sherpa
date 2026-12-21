@@ -681,7 +681,7 @@
  },
  "UserRow": {
   "mro": ["UserRow", "BaseModel", "object"],
-  "fields": {"uid": {"required": true, "alias": null, "factory": false}, "email": {"required": true, "alias": null, "factory": false}, "display_name": {"required": true, "alias": null, "factory": false}, "role": {"required": true, "alias": null, "factory": false}, "status": {"required": true, "alias": null, "factory": false}, "must_change_password": {"required": true, "alias": null, "factory": false}, "last_login_at": {"required": true, "alias": null, "factory": false}},
+  "fields": {"uid": {"required": true, "alias": null, "factory": false}, "email": {"required": true, "alias": null, "factory": false}, "display_name": {"required": true, "alias": null, "factory": false}, "role": {"required": true, "alias": null, "factory": false}, "status": {"required": true, "alias": null, "factory": false}, "must_change_password": {"required": true, "alias": null, "factory": false}, "last_login_at": {"required": true, "alias": null, "factory": false}, "legacy_ollama": {"required": false, "alias": null, "factory": false, "default": "None"}},
   "config": {}
  },
  "UserSuggestItem": {

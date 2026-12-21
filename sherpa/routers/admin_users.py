@@ -16,9 +16,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from sherpa import auth, store
+from sherpa import auth, ollama_transition, store
 from sherpa.api_models import admin
 from sherpa.deps import _current_user, _require_admin, _validate_new_password, ensure_workspace
 from sherpa.schemas_admin_users import (
@@ -55,11 +55,18 @@ class UserPatchReq(BaseModel):
     display_name: str | None = None
 
 
-@router.get("/admin/users", tags=["管理者:ユーザー管理"], response_model=admin.AdminUsersListResponse)
+@router.get("/admin/users", tags=["管理者:ユーザー管理"], response_model=admin.AdminUsersListResponse,
+            response_model_exclude_unset=True)
 def admin_users_list(request: Request):
     """ユーザー一覧を返す（管理者のみ）。"""
-    _require_admin(_current_user(request))
-    return {"users": store.list_users()}
+    actor = _current_user(request)
+    _require_admin(actor)
+    users = store.list_users()
+    previews = ollama_transition.admin_previews(actor["uid"])
+    for user in users:
+        if user["uid"] in previews:
+            user["legacy_ollama"] = previews[user["uid"]]
+    return {"users": users}
 
 
 @router.post("/admin/users", tags=["管理者:ユーザー管理"], response_model=AdminUserCreateResponse)
@@ -273,6 +280,22 @@ def admin_users_import(request: Request, file: Annotated[UploadFile, File()],
     if mode == "apply":
         result["updated"] = len(updates)
     return result
+
+
+class ReleaseOllamaReq(BaseModel, extra="forbid"):
+    confirmations: dict[str, str] = Field(min_length=1)
+
+
+@router.post("/admin/users/release-ollama", tags=["管理者:ユーザー管理"])
+def release_ollama(req: ReleaseOllamaReq, request: Request):
+    """確認した利用者だけを管理者の調べ方に戻す。"""
+    actor = _current_user(request)
+    _require_admin(actor)
+    try:
+        ollama_transition.use_admin_default(actor["uid"], req.confirmations)
+    except ValueError:
+        raise HTTPException(409, "個人設定または調べ方が変更されました。対象を再確認してください。") from None
+    return {"released": len(req.confirmations)}
 
 
 @router.patch("/admin/users/{uid}", tags=["管理者:ユーザー管理"], response_model=AdminUserPatchResponse)

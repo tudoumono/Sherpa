@@ -70,6 +70,41 @@ function statusLabel(s) {
   return '<span style="color:var(--ok);font-size:var(--text-small)">● 有効</span>';
 }
 
+function legacyOllama(u) {
+  const plan = u.legacy_ollama;
+  if (!plan) return '';
+  const action = plan.confirmation
+    ? `<button class="act-btn" data-release="${esc(u.uid)}">旧Ollama設定を解除</button>`
+    : '<small>「AI設定 → 使用モデル設定」で全員向けのチャットの既定を確認してください。</small>';
+  return `<div style="white-space:normal;overflow-wrap:anywhere">旧Ollama接続先<br>${esc(plan.previous)}<br>${action}</div>`;
+}
+
+async function releaseOllama(btn) {
+  const targets = visibleUsers.filter(u => u.legacy_ollama?.confirmation &&
+    (!btn.dataset.release || btn.dataset.release === u.uid));
+  if (!targets.length) return;
+  const plan = targets[0].legacy_ollama;
+  const provider = { azure: 'Azure OpenAI', openai: 'OpenAI', ollama: 'Ollama' }[plan.provider];
+  const prompt = [
+    targets.length + '人の旧Ollama接続先と個人のAI接続先指定を解除しますか？',
+    ...targets.map(u => u.uid + '　' + u.legacy_ollama.previous),
+    '解除後の既定　' + plan.method + '（' + provider + ' / ' + plan.model + '）',
+    '送信先　' + plan.destination,
+    '次の質問から、選んだ調べ方の接続先に質問や資料が送られます。外部送信の制限は変わりません。',
+  ].join('\n');
+  if (!confirm(prompt)) return;
+  btn.disabled = true;
+  try {
+    const confirmations = Object.fromEntries(targets.map(u => [u.uid, u.legacy_ollama.confirmation]));
+    await api('POST', '/admin/users/release-ollama', { confirmations });
+    toast(targets.length + '人' + ' の旧Ollama設定を解除しました。チャットを再読み込みしてください。', 6000);
+  } catch (e) {
+    toast(String(e), 8000);
+  } finally {
+    await loadUsers();
+  }
+}
+
 function renderUsers(users, total) {
   const tbody = $('user-tbody');
   const empty = $('table-empty');
@@ -104,6 +139,7 @@ function renderUsers(users, total) {
       <td>${last}</td>
       <td style="white-space:nowrap">
         <button class="act-btn" data-edit="${esc(u.uid)}" data-role="${esc(u.role)}" data-status="${esc(u.status)}" data-name="${esc(u.display_name || '')}">編集</button>
+        ${legacyOllama(u)}
       </td>
     </tr>`;
   }).join('');
@@ -127,6 +163,10 @@ function applyFilters() {
       (u.email || '').toLowerCase().includes(q));
   }
   visibleUsers = list;
+  const count = list.filter(u => u.legacy_ollama?.confirmation).length;
+  $('release-visible').hidden = count < 2;
+  $('release-visible').disabled = false;
+  $('release-visible').textContent = '表示中の旧Ollama設定を一括解除（' + count + '人）';
   $('csv-export').disabled = !list.length;
   $('csv-export').textContent = `表示中の ${list.length} 人をCSV出力`;
   renderUsers(list, _allUsers.length);
@@ -144,6 +184,7 @@ function setUsersLoading(message) {
   const empty = $('table-empty');
   const count = $('user-count');
   setFiltersEnabled(false);
+  $('release-visible').hidden = true;
   $('csv-export').disabled = true;
   if (empty) empty.style.display = 'none';
   if (count) count.textContent = '';
@@ -272,8 +313,10 @@ $('edit-submit').addEventListener('click', async () => {
   }
 });
 
-// 委譲クリック: 編集ボタン
+$('release-visible').addEventListener('click', e => releaseOllama(e.currentTarget));
 $('user-tbody').addEventListener('click', (e) => {
+  const release = e.target.closest('[data-release]');
+  if (release) return releaseOllama(release);
   const btn = e.target.closest('[data-edit]');
   if (btn) openEditDialog(btn.dataset.edit, btn.dataset.role, btn.dataset.status, btn.dataset.name);
 });
