@@ -91,3 +91,32 @@ def test_service_group_selection_is_exact(page, web_base_url):
     expect(page.locator(".ops-group input:checked")).to_have_count(8)
     page.get_by_role("button", name="選択をすべて解除").click()
     expect(page.locator(".ops-group input:checked")).to_have_count(0)
+
+
+def test_fold_running_system_results_and_close_when_done(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    item = {"id": "api.postgres", "label": "接続確認", "group": "機能別", "path": "api", "may_charge": False}
+    result = {**item, "status": "ok", "elapsed_ms": 12}
+    run = _run("system", 3, [result], current="確認中", conditions={"source": "system"})
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": run}))
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": [item], "history": []}))
+    page.goto(f"{web_base_url}/admin.html#checks")
+    panel = page.locator(".ops-progress")
+    panel.get_by_role("button", name="結果を折りたたむ").click()
+    expect(panel.locator("table")).to_be_hidden()
+    expect(panel.get_by_role("button", name="結果を閉じる")).to_have_count(0)
+    expect(panel.get_by_role("button", name="中止する")).to_be_visible()
+    run["results"].append(result)
+    expect(panel).to_contain_text("2 / 3 件")
+    expect(panel.locator("table")).to_be_hidden()
+    panel.get_by_role("button", name="結果を開く").click()
+    expect(panel.locator("table")).to_be_visible()
+    panel.get_by_role("button", name="結果を折りたたむ").click()
+    run["results"].append(result)
+    run.update(state="completed", current=None)
+    expect(panel.get_by_role("button", name="結果を閉じる")).to_be_visible()
+    expect(panel.locator("table")).to_be_hidden()
+    panel.get_by_role("button", name="結果を閉じる").click()
+    expect(panel).to_be_hidden()

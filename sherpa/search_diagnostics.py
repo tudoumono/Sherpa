@@ -64,9 +64,9 @@ def _es_sample(world, path, stages):
     filters = es_priority.scope_filters(rules, scope_sel.ALL)
     with sources.checking(world):
         excluded = sources.excluded(world)
-    if excluded is None:
-        stages.append(_stage("照合する資料", "incomplete", "公開時の原本と現在の資料を照合できません。公開状態を確認してください。"))
-        return
+        if excluded is None:
+            stages.append(_stage("照合する資料", "incomplete", sources.unavailable_reason(world)))
+            return
     search._exclude_stale(filters, excluded)
     filters.append({"exists": {"field": "text"}})
     query = {"size": 8, "_source": ["doc_id", "text"], "timeout": "2s", "track_total_hits": False,

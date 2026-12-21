@@ -184,3 +184,14 @@ def test_setup_failure_does_not_claim_isolation(monkeypatch, tools):
 def test_permission_failure_reports_only_known_operation(error, expected):
     reason = renderer._mermaid_failure(error)
     assert expected in reason and "/private/sample" not in reason
+
+
+@pytest.mark.parametrize("error,expected", [
+    (b"socketpair() failed: Operation not permitted", "ソケット"),
+    (b"namespace: Permission denied", "名前空間"),
+    (b"EACCES: permission denied, scandir '/private/sample/node_modules/pkg'", "依存ファイル"),
+    (b"EACCES: permission denied, open '/private/sample'", "ファイルを開く"),
+])
+def test_permission_operation_is_sanitized(error, expected):
+    detail = renderer._mermaid_failure(error)
+    assert expected in detail and "/private" not in detail

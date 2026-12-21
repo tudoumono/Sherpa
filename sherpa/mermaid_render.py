@@ -35,6 +35,12 @@ def _permission_failure(text: bytes) -> str | None:
             continue
         if b"failed to launch" not in text and b"target closed" not in text:
             reason = "描画中に権限エラーが記録されました。拒否された操作は特定できませんでした"
+        if b"chrome-sandbox" in line or b"chrome_sandbox" in line:
+            return "Chromium の隔離用プログラムで権限エラーが発生しました。導入先の所有者と実行権限を確認してください"
+        if any(op in line for op in (b"unshare", b"namespace", b"clone(")):
+            return "描画中に名前空間またはプロセスの作成が拒否されました。実行環境の隔離設定を確認してください"
+        if any(op in line for op in (b"socketpair", b"socket(", b"bind(", b"singletonsocket")):
+            return "描画中にソケット操作が拒否されました。Chromium の隔離環境で端末内の通信制限を確認してください"
         if b"spawn " in line:
             return "ブラウザの起動が拒否されました。Chromium の実行権限と導入先の実行制限を確認してください"
         if b"mmdc:" in line:
@@ -50,6 +56,14 @@ def _permission_failure(text: bytes) -> str | None:
                 return "描画の入力または設定ファイルを開けませんでした。一時領域の読み取り権限を確認してください"
             if b"node_modules/" in line:
                 return "Mermaid CLI の依存ファイルを開けませんでした。導入先の読み取り権限を確認してください"
+        if b"node_modules/" in line and any(op in line for op in (b"stat ", b"access ", b"scandir ", b"readlink ")):
+            return "Mermaid CLI の依存ファイルを参照できません。導入先の読み取り権限を確認してください"
+        if b"eacces" in line or b"eperm" in line:
+            for op, name in ((b"open", "ファイルを開く"), (b"scandir", "フォルダの一覧取得"),
+                             (b"unlink", "一時ファイルの削除"), (b"rename", "ファイル名の変更"),
+                             (b"stat", "ファイル情報の取得"), (b"access", "ファイルへのアクセス")):
+                if b", " + op + b" " in line:
+                    return "描画中に「" + name + "」操作が拒否されました。実行ユーザーの権限を確認してください"
     return reason
 
 

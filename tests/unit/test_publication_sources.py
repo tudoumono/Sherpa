@@ -159,3 +159,12 @@ def test_only_changed_original_is_excluded(original, monkeypatch, mutation):
     files[stable.name][2] += 1
     with sources.checking(WORLD):
         assert sources.excluded(WORLD) is None
+
+
+@pytest.mark.parametrize("value,expected", [(None, "記録がありません"), ("different", "除外設定")])
+def test_inspection_explains_unavailable_original(original, value, expected):
+    _, record = original
+    record["access"] = value
+    with sources.checking(WORLD):
+        assert sources.excluded(WORLD) is None
+        assert expected in sources.unavailable_reason(WORLD)

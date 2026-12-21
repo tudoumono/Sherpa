@@ -13,7 +13,7 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
   const pending = new Set();
   const warning = h('p');
   const closed = new Map();
-  let current, timer, revision = 0;
+  let current, timer, foldedRun, revision = 0;
 
   for (const kind of Object.keys(latest)) {
     try {
@@ -136,17 +136,36 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     heading.className = 'adm-row';
     heading.setAttribute('role', 'status');
     panel.append(heading);
-    if (active(run)) {
+    const foldable = run.kind === 'system' && !panel.dataset.toolSettings;
+    const folded = foldable && foldedRun === run.run_id;
+    if (foldable && (active(run) || folded)) {
+      const toggle = button(folded ? '結果を開く' : '結果を折りたたむ', () => {
+        foldedRun = folded ? null : run.run_id;
+        paint(panel, run);
+        panel.querySelector('button')?.focus({preventScroll: true});
+      });
+      toggle.setAttribute('aria-expanded', String(!folded));
+      heading.append(toggle);
+    }
+    if (active(run) && !folded) {
       const progress = h('progress');
       progress.max = run.total;
       progress.value = run.results.length;
       progress.setAttribute('aria-label', titles[run.kind] + 'の進捗');
       panel.append(progress);
-    } else {
+    } else if (!active(run)) {
       heading.append(button('結果を閉じる', () => setClosed(run, true)));
     }
     const error = h('div', run.error || '');
     error.setAttribute('role', 'alert');
+    if (folded) {
+      if (run.state === 'running') {
+        const stop = button('中止する', () => cancel(run, stop, error));
+        heading.append(stop);
+      }
+      panel.append(error);
+      return;
+    }
     panel.append(h('small', '開始 ' + stamp(run.started_at) +
       (run.finished_at ? '　終了 ' + stamp(run.finished_at) : '')));
     if (active(run)) {
