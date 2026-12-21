@@ -141,7 +141,7 @@ def routes_methods(page) -> None:
 # ===== シーンの共通操作ヘルパー =====
 
 def _scene_inquiry(page):
-    page.wait_for_selector("#turn-method input:checked", state="visible", timeout=15000)
+    page.wait_for_selector("#turn-method:enabled", state="visible", timeout=15000)
     page.wait_for_selector("#scopebtn", state="visible", timeout=10000)
 
 
@@ -208,7 +208,7 @@ def _scene_scope(page):
 
 def _scene_settings(page):
     _scene_inquiry(page)
-    page.get_by_role("radio", name="じっくり").check()
+    page.locator("#turn-method").select_option(label="じっくり")
     page.click("#method-details summary")
     page.wait_for_selector("#method-model", state="visible", timeout=5000)
 

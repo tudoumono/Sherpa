@@ -17,11 +17,12 @@ from sherpa.publication import references
 from sherpa.store.external_decisions import target_revision
 from sherpa.store.settings import SettingsChangedError
 
-from . import base, probes, settings, settings_check
+from . import base, connection_removal, probes, settings, settings_check
 
 _KEY = "ai_registry"
 _TEMPLATES = "chat_method_templates"
 _TRACKED = (_KEY, _TEMPLATES, ops_approval.MODEL_KEY, ops_approval.APPROVAL_KEY, chat_methods.DEFAULT_KEY,
+            "arms_enabled", "cloud_connection_removed", chat_methods.ORDER_KEY,
             "model_catalog", "ollama_url", "ollama_embed_url", "embed_provider", "codex_default_model_provider", "cloud_provider", "openai_endpoint_kind", "openai_base_url",
             "openai_auth_header", "openai_api_version", "vlm", "codex_image_input", "embed_dim")
 
@@ -48,6 +49,7 @@ class MethodTemplate(BaseModel, extra="forbid"):
 
 
 class Registry(BaseModel, extra="forbid"):
+    method_order: list[str] | None = None
     templates: list[MethodTemplate] | None = Field(default=None, max_length=500)
     revision: str
     connections: dict[str, Connection] = Field(max_length=100)
@@ -95,6 +97,8 @@ def _addresses(s):
 def registry(s):
     if _KEY in s:
         result = copy.deepcopy(s[_KEY])
+        if "cloud" not in result and connection_removal.cloud_configured(s):
+            result["cloud"] = {"name": "クラウド", "models": []}
         target = keys.openai_key_target(s)
         for conn in result.values():
             for model in conn["models"]:
@@ -167,7 +171,7 @@ def ensure_references(s, before, after, indices):
         if before[addr]["models"]:
             raise HTTPException(409, "先に接続先のモデル登録を解除してください。")
     for addr in ("cloud", *_addresses(s)):
-        if addr not in after:
+        if addr in before and addr not in after:
             raise HTTPException(409, "使用中の接続先は削除できません。")
     for addr, name, use, label in _uses(s, indices):
         old = next((m for m in before.get(addr, {}).get("models", []) if m["name"] == name), None)
@@ -210,14 +214,17 @@ def selection(s, addr, name, purpose, *, temporary=False):
 
 
 def _save(user, s, updates):
+    from . import method_assignments
+    updates.update(method_assignments.order_update(s, updates))
     settings._refuse_silent_embed_switch(user, updates)
     try:
         with references.protect(updates):
             expected = {k: s.get(k) for k in _TRACKED}
-            if updates.get(ops_approval.APPROVAL_KEY):
+            if updates.get(ops_approval.APPROVAL_KEY) or _KEY in updates:
                 expected.update({k: s.get(k) for k in ("openai_api_key", keys.KEY_TARGET_FIELD)})
             store.set_system_settings(user["uid"], updates, secret_keys=frozenset({
                 _KEY, chat_methods.DEFAULT_KEY, ops_approval.MODEL_KEY, ops_approval.APPROVAL_KEY,
+                "openai_api_key", keys.KEY_TARGET_FIELD, chat_methods.ORDER_KEY,
             }), expected=expected)
     except SettingsChangedError:
         raise HTTPException(409, "設定が変更されました。再読み込みしてください。")
@@ -243,13 +250,30 @@ def get_ai(request: Request):
     from . import method_assignments, settings_view
     kind, url, _, _ = settings_view._effective_openai_endpoint(s)
     connections = registry(s)
-    return {"templates": s.get(_TEMPLATES, []), **_ops_summary(s),
-            **method_assignments.summary(s, connections), "revision": _revision(s), "target_revision": target_revision(s),
+    uses = _uses(s, indices) + references.published_uses()
+    revision = _revision(s)
+    removals = {addr: connection_removal.plan(s, addr, conn, uses, target, revision)
+                for addr, conn in connections.items()}
+    return {"templates": s.get(_TEMPLATES, []), "method_order": s.get(chat_methods.ORDER_KEY, []), **_ops_summary(s),
+            **method_assignments.summary(s, connections), "revision": revision, "target_revision": target_revision(s),
             "cloud_endpoint": {"kind": kind, "base_url": url,
                                "assignable": kind in ("openai", "azure") and bool(keys.openai_key_target(s))},
-            "connections": connections, "indices": indices, "uses": _uses(s, indices) + references.published_uses(),
+            "connections": connections, "indices": indices, "uses": uses, "removals": removals,
             "local": _addresses(s)[0], "embed": [target.base or "cloud", target.model] if target else None,
             "image": {p: image_input.codex_image_input({"codex_image_input": s.get("codex_image_input")}, ollama=p == "ollama") for p in ("openai", "ollama")}}
+
+
+@base.extras_router.post("/admin/ai/connections/remove")
+def remove_connection(req: Discovery, request: Request):
+    user = _admin(request)
+    s = store.get_system_settings()
+    connections = registry(s)
+    addr = req.connection
+    if not req.approved or addr not in connections:
+        raise HTTPException(422, "削除する接続先と確認内容を確認してください。")
+    uses = _uses(s, _indices(s)) + references.published_uses()
+    preview = connection_removal.plan(s, addr, connections[addr], uses, ai_targets.embed_target(s), _revision(s))
+    return _save(user, s, connection_removal.updates(s, connections, addr, preview, req.revision))
 
 
 def _validate_model(m):
@@ -281,10 +305,13 @@ def _pending_templates(req, system, labels):
 
 @base.extras_router.put("/admin/ai")
 def register(req: Registry, request: Request):
+    from . import method_assignments
     user = _admin(request)
     s = _current(req.revision)
     after = req.model_dump()["connections"]
     before = registry(s)
+    if req.method_order is not None:
+        return _save(user, s, method_assignments.validate_order(s, before, req))
     if req.templates is not None and not req.chat_default and after == before:
         labels = {m["label"] for conn in before.values() for m in conn["models"] if m.get("audience")}
         return _save(user, s, _pending_templates(req, s, labels))
@@ -335,7 +362,6 @@ def register(req: Registry, request: Request):
                     raise HTTPException(422, "外部利用を許可する送信先を確認してください。")
                 model["external_target"] = target
     ensure_references(s, before, after, _indices(s))
-    from . import method_assignments
     return _save(user, s, {_KEY: after, **_pending_templates(req, s, labels),
                            **method_assignments.assignment(s, after, req)})
 

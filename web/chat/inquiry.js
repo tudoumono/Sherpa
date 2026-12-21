@@ -8,6 +8,7 @@ import { setRight } from '../chat.js';
 import { DEFAULT_LENS, normalizeLens, lensLabel } from './kinds.js';
 
 const $ = Sherpa.$;
+const picker = $('turn-method');
 let methods = [];
 let selected = null;
 let defaultWebSearch = null;
@@ -41,7 +42,9 @@ export function refreshInquirySummary() {
 
 function selectMethod(method) {
   selected = method;
-  for (const input of $('turn-method').querySelectorAll('input')) input.checked = input.value === method?.id;
+  picker.selectedIndex = methods.indexOf(method);
+  picker.disabled = !methods.length;
+  $('method-description').textContent = method?.description || '';
   $('method-details').hidden = !method?.id;
   $('method-row').querySelector('.brainwrap').hidden = method?.id !== '';
   const provider = { openai: 'OpenAI', azure: 'Azure OpenAI', ollama: 'Ollama' };
@@ -58,34 +61,21 @@ async function loadMethods() {
   const previous = selected;
   loaded = false;
   $('method-reload').disabled = true;
-  $('method-description').textContent = '取得中…';
   methods = [];
-  $('turn-method').replaceChildren();
+  picker.replaceChildren();
   selectMethod(null);
+  $('method-description').textContent = '取得中…';
   try {
     const rows = await Sherpa.api('GET', '/chat/methods', undefined, { timeoutMs: 15000 });
     if (!Array.isArray(rows) || rows.some((m) => !m.id || !m.label || !m.model)) throw new Error();
     methods = rows;
     if (!methods.some((m) => m.default)) methods.unshift({ id: '', label: '既定の設定', default: true });
-    for (const m of methods) {
-      const label = document.createElement('label');
-      label.innerHTML = '<input type="radio" name="method"><b></b><span></span>';
-      const input = label.querySelector('input');
-      input.value = m.id;
-      label.querySelector('b').textContent = m.label;
-      label.querySelector('span').textContent = m.description || '';
-      input.addEventListener('change', () => {
-        reselect = false;
-        $('method-description').textContent = '';
-        selectMethod(m);
-      });
-      $('turn-method').append(label);
-    }
+    for (const m of methods) picker.add(new Option(m.label, m.id));
     loaded = true;
-    if (previous) selectMethod(methods.find((m) => m.id === previous.id && m.label === previous.label));
-    else if (!reselect) selectDefault();
+    if (previous || reselect) selectMethod(methods.find((m) => m.id === previous?.id && m.label === previous?.label));
+    else selectDefault();
     reselect = !selected;
-    $('method-description').textContent = selected ? '' : '調べ方が変わりました。選び直してください。';
+    if (reselect) $('method-description').textContent = '調べ方が変わりました。選び直してください。';
   } catch {
     if (previous) reselect = true;
     $('method-description').textContent = '調べ方を取得できません。再取得してください。';
@@ -106,12 +96,16 @@ export function methodForSend() {
 export function rejectMethod() {
   reselect = true;
   methods = [];
-  $('turn-method').replaceChildren();
+  picker.replaceChildren();
   selectMethod(null);
   $('method-description').textContent = '調べ方を再取得し、設定を確認してください。';
   methodForSend();
 }
 
+picker.addEventListener('change', () => {
+  reselect = false;
+  selectMethod(methods[picker.selectedIndex]);
+});
 $('method-reload').addEventListener('click', loadMethods);
 $('lens-seg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-lens]'); if (!b) return;

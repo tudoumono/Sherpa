@@ -97,6 +97,8 @@ def test_cloud_preview_checks_connection_without_a_model_or_save(page, web_base_
     button = form.get_by_role("button", name="保存前に接続確認")
     button.click()
     expect(form.locator("output")).to_contain_text("設定は保存していません")
+    box = button.bounding_box()
+    assert form.locator("output").bounding_box()["y"] >= box["y"] + box["height"]
     expect(form.locator("output")).to_contain_text("モデル登録")
     assert url in prompts[0] and "モデル一覧" in prompts[0] and "sample-input" not in prompts[0]
     assert calls[0]["provider"] == "connection" and calls[0]["openai_base_url"] == url
@@ -105,6 +107,29 @@ def test_cloud_preview_checks_connection_without_a_model_or_save(page, web_base_
     expect(form.locator("output")).to_contain_text("HTTP 404")
     expect(form.locator("output")).not_to_contain_text("デプロイ名")
     assert not saves
+
+
+def test_registered_connection_feedback_stays_below_its_button(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.route("**/admin/ai/models", lambda route: route.fulfill(json={"models": []}))
+    page.goto(f"{web_base_url}/admin.html#connections")
+    form = page.locator('form[data-action="edit"][data-addr="cloud"]')
+    button = form.get_by_role("button", name="接続確認", exact=True)
+    result = form.locator("output")
+    status = page.locator(".admin-ai > [role=status]")
+    button.click()
+    expect(result).to_contain_text("接続できました")
+    box = button.bounding_box()
+    assert result.bounding_box()["y"] >= box["y"] + box["height"]
+    expect(status).to_be_empty()
+
+    page.route("**/admin/ai/models", lambda route: route.fulfill(status=403, json={"detail": "認証エラー"}))
+    button.click()
+    expect(result).to_contain_text("確認に失敗しました。認証エラー")
+    expect(status).to_be_empty()
 
 
 def test_member_cannot_open_console_by_direct_link(page, web_base_url):
@@ -323,8 +348,8 @@ def test_chat_uses_published_id_without_trusting_a_client_model(page, web_base_u
     page.route("**/chat/methods", lambda r: r.fulfill(json=[
         {"label": "選択用", "description": "手短に確認", "id": token, "model":"sample", "provider":"ollama"}]))
     page.goto(f"{web_base_url}/chat.html")
-    page.get_by_role("radio", name="選択用 手短に確認").check()
-    expect(page.locator("#turn-method")).to_contain_text("手短に確認")
+    page.get_by_role("combobox", name="調べ方").select_option(label="選択用")
+    expect(page.locator("#method-description")).to_have_text("手短に確認")
     page.locator("#method-details summary").click()
     expect(page.locator("#method-model")).to_contain_text("Ollama / sample")
     page.locator("#input").fill("確認してください")
@@ -515,10 +540,11 @@ def test_external_method_checkbox_requires_public_chat(page, web_base_url):
     _install_console(page)
     page.goto(f"{web_base_url}/admin.html#profiles")
     form = page.locator('form[data-action="model"]').first
+    expect(form.locator("details summary")).to_be_hidden()
+    form.locator('[name="chat"]').check()
     form.locator("details summary").click()
     external = form.get_by_label("外部アプリからの選択を許可")
     expect(external).to_be_disabled()
-    form.locator('[name="chat"]').check()
     form.locator('[name="audience"]').select_option("all")
     expect(external).to_be_enabled()
     external.check()
@@ -606,6 +632,28 @@ def test_model_default_is_scoped_to_connection_and_results_keep_drafts(page, web
     expect(page.get_by_role("button", name="結果を閉じる")).to_be_visible()
 
 
+def test_azure_diagnosis_identifies_the_saved_deployment_even_while_editing(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    endpoint = "https://sample.example.com/openai/v1"
+    config = {"revision": "sample", "uses": [], "image": {"openai": True},
+              "cloud_endpoint": {"kind": "azure", "base_url": endpoint},
+              "connections": {"cloud": {"name": "クラウド", "models": [{"name": "sample-east", "chat": True}]}},
+              "checks": {"cloud": {"sample-east": "ng"}},
+              "check_diagnostics": {"cloud": {"sample-east": [
+                  {"checks": "回答・道具・画像", "title": "DeploymentNotFound", "hint": "デプロイ名を確認"}]}}}
+    page.route("**/admin/ai", lambda route: route.fulfill(json=config))
+    page.goto(f"{web_base_url}/admin.html#profiles")
+    row = page.locator('form[data-model="sample-east"]')
+    row.get_by_label("デプロイ名", exact=True).fill("sample-west")
+    details = row.locator(".ai-diagnosis")
+    details.locator("summary").click()
+    expect(details).to_contain_text(endpoint)
+    expect(details).to_contain_text("sample-east")
+    expect(details).not_to_contain_text("sample-west")
+
+
 @pytest.mark.slow
 def test_model_lists_stay_separate_across_save_and_remove(page, web_base_url):
     from playwright.sync_api import expect
@@ -641,7 +689,10 @@ def test_model_lists_stay_separate_across_save_and_remove(page, web_base_url):
         form.get_by_role("button", name="一覧を取得").click()
         expect(form.get_by_label("取得した候補", exact=True)).to_be_visible()
     assert not prompts
+    expect(cloud).to_contain_text("候補はモデル名")
+    expect(other).not_to_contain_text("デプロイ名")
     candidates.select_option("a")
+    expect(cloud.get_by_label("デプロイ名", exact=True)).to_have_value("a")
     cloud.locator('[name="chat"]').check()
     cloud.get_by_role("button", name="登録", exact=True).click()
     expect(candidates.locator("option")).to_have_text(["候補を選択（1件）", "b"])
@@ -657,3 +708,69 @@ def test_model_lists_stay_separate_across_save_and_remove(page, web_base_url):
     cloud.get_by_role("button", name="一覧を取得").click()
     expect(cloud.locator("output")).to_contain_text("取得失敗")
     expect(candidates.locator("option")).to_have_text(["候補を選択（1件）", "new"])
+
+
+def test_remove_connection_shows_impact_and_blocks_active_rows(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    local = "http://localhost:11439"
+    config = {"cloud_endpoint": {"kind": "azure", "base_url": "https://sample.example.com/openai/v1"},
+              "connections": {"cloud": {"name": "試験用", "models": []}, local: {"name": "社内", "models": []}},
+              "removals": {"cloud": {"revision": "test", "message": "中央 API キーを削除します。"},
+                           local: {"reason": "埋め込みに別の接続先を選んでください。"}}}
+    calls, prompts = [], []
+
+    def remove(route):
+        calls.append(route.request.post_data_json)
+        del config["connections"]["cloud"]
+        route.fulfill(json={"ok": True})
+
+    page.route("**/admin/ai", lambda route: route.fulfill(json=config))
+    page.route("**/admin/ai/connections/remove", remove)
+    page.goto(f"{web_base_url}/admin.html#connections")
+    row = page.locator(f'form[data-addr="{local}"]')
+    expect(row.get_by_role("button", name="削除")).to_be_disabled()
+    expect(row).to_contain_text("埋め込みに別の接続先")
+    delete = page.locator('form[data-addr="cloud"]').get_by_role("button", name="削除")
+    page.once("dialog", lambda d: (prompts.append(d.message), d.dismiss()))
+    delete.click()
+    assert "中央 API キー" in prompts[0] and "sample.example.com" in prompts[0] and not calls
+    page.once("dialog", lambda d: d.accept())
+    delete.click()
+    expect(delete).to_have_count(0)
+    assert calls == [{"connection": "cloud", "revision": "test", "approved": True}]
+
+
+def test_resource_revisit_reuses_sample_but_keeps_manual_and_periodic_refresh(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    calls = []
+
+    def sample(route):
+        calls.append(True)
+        if len(calls) == 4:
+            return route.fulfill(status=503, json={"detail": "計測失敗"})
+        route.fulfill(json={"at": "2026-01-01T00:00:00Z", "server": {"swap_io": {}},
+                            "app": {"cpu_pct": len(calls)}, "processes": [], "workers": []})
+
+    page.clock.install()
+    page.route("**/admin/ops/resources", sample)
+    page.goto(f"{web_base_url}/admin.html#resources")
+    screen = page.locator("#screen")
+    expect(screen).to_contain_text("CPU 1 %")
+    page.locator('#sections a[href="#connections"]').click()
+    expect(screen).to_contain_text("クラウドの接続先を保存")
+    page.locator('#sections a[href="#resources"]').click()
+    expect(screen).to_contain_text("CPU 1 %")
+    refresh = screen.get_by_role("button", name="今すぐ更新")
+    refresh.click()
+    expect(screen).to_contain_text("CPU 2 %")
+    page.clock.fast_forward(31000)
+    expect(screen).to_contain_text("CPU 3 %")
+    refresh.click()
+    expect(screen).to_contain_text("計測失敗")
+    expect(screen).to_contain_text("表示中の値は")
+    expect(screen).to_contain_text("CPU 3 %")
+    assert len(calls) == 4

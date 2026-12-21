@@ -34,7 +34,7 @@
     } : {cache:'no-store'});
     if (!res.ok) {
       const data = await res.json().catch(() => null);
-      throw new Error(typeof data?.detail === 'string' ? data.detail : '取得できません（HTTP ' + res.status + '）');
+      throw Object.assign(new Error(typeof data?.detail === 'string' ? data.detail : '取得できません（HTTP ' + res.status + '）'), {status: res.status});
     }
     return res.json();
   }
@@ -72,6 +72,19 @@
     }
     return cards;
   }
+  let resourceSample, resourceRequest;
+  const sampleInterval = 30000;
+
+  function measureResources() {
+    if (!resourceRequest) {
+      resourceRequest = request('resources').then(data => {
+        resourceSample = { data, received: Date.now() };
+        return data;
+      }).finally(() => { resourceRequest = null; });
+    }
+    return resourceRequest;
+  }
+
   async function resources(root) {
     const view = panel(root), content = h('div'), message = h('p'), disk = h('div');
     const error = h('p');
@@ -83,22 +96,48 @@
         error.textContent = '';
       } catch (err) { error.textContent = err.message; }
     });
-    view.replaceChildren(message, content, h('h3', 'Slouch のディスク使用量'), measure, error, disk);
+    let timer;
+    const refreshNow = button('今すぐ更新', refresh);
+    view.replaceChildren(refreshNow, message, content, h('h3', 'Slouch のディスク使用量'), measure, error, disk);
     background.watch('disk', disk, busy => { measure.disabled = busy; });
+    function render(d) {
+      const a = d.app;
+      message.textContent = stamp(d.at) + ' 計測　30秒ごとに更新';
+      content.replaceChildren(h('h3', 'サーバー全体'), serverCards(d.server),
+        h('small', 'ディスクは稼働記録を置くファイルシステムの使用量です。'),
+        h('h3', 'Slouch の使用量'), h('p', 'CPU ' + pct(a.cpu_pct) + '　メモリ ' + bytes(a.memory_used) + '　スワップ ' + bytes(a.swap_used)),
+        h('small', '検出できたホストプロセスの合計です。共有メモリは重複を含みます。コンテナや別サーバーは含みません。'),
+        table(['プロセス', 'PID', 'メモリ', 'CPU', 'スワップ'], d.processes.map(p =>
+          [p.label, p.pid, bytes(p.memory_used), pct(p.cpu_pct), bytes(p.swap_used)])),
+        h('h3', 'ワーカーの状態'), table(['対象','判定','稼働状況'], d.workers.map(w => [w.label, status(w, true), w.reason])));
+    }
     async function refresh() {
       if (!view.isConnected || !root.contains(view)) return;
+      clearTimeout(timer);
+      refreshNow.disabled = true;
+      message.textContent = resourceSample ? stamp(resourceSample.data.at) + ' の結果を表示中。更新中…' : '計測中…';
       try {
-        const d = await request('resources'), a = d.app;
-        message.textContent = stamp(d.at) + ' 計測　30秒ごとに更新';
-        content.replaceChildren(h('h3', 'サーバー全体'), serverCards(d.server),
-          h('small', 'ディスクは稼働記録を置くファイルシステムの使用量です。'),
-          h('h3', 'Slouch の使用量'), h('p', 'CPU ' + pct(a.cpu_pct) + '　メモリ ' + bytes(a.memory_used) + '　スワップ ' + bytes(a.swap_used)),
-          h('small', '検出できたホストプロセスの合計です。共有メモリは重複を含みます。コンテナや別サーバーは含みません。'),
-          table(['プロセス', 'PID', 'メモリ', 'CPU', 'スワップ'], d.processes.map(p =>
-            [p.label, p.pid, bytes(p.memory_used), pct(p.cpu_pct), bytes(p.swap_used)])),
-          h('h3', 'ワーカーの状態'), table(['対象','判定','稼働状況'], d.workers.map(w => [w.label, status(w, true), w.reason])));
-      } catch (err) { message.textContent = err.message; content.replaceChildren(); }
-      if (view.isConnected) setTimeout(refresh, 30000);
+        const data = await measureResources();
+        if (view.isConnected) render(data);
+      } catch (err) {
+        if (err.status === 401 || err.status === 403) {
+          resourceSample = null;
+          content.replaceChildren();
+        }
+        message.textContent = err.message + (resourceSample ?
+          '　表示中の値は ' + stamp(resourceSample.data.at) + ' の計測結果です。' : '');
+      } finally {
+        refreshNow.disabled = false;
+        if (view.isConnected) timer = setTimeout(refresh, sampleInterval);
+      }
+    }
+    if (resourceSample) {
+      render(resourceSample.data);
+      const remaining = sampleInterval - (Date.now() - resourceSample.received);
+      if (!resourceRequest && remaining > 0 && remaining <= sampleInterval) {
+        timer = setTimeout(refresh, remaining);
+        return;
+      }
     }
     await refresh();
   }
@@ -221,5 +260,5 @@
     tabs[0].click();
     background.watch('system', progress, toggle, reload);
   }
-  window.AdminOps = {resources, checks, background};
+  window.AdminOps = {resources, checks, background, measureResources};
 })();

@@ -131,6 +131,7 @@ POLICY: dict[tuple[str, str], str] = {
     ("PUT", "/admin/ai/external-review"): "admin",
     ("POST", "/admin/ai/use"): "admin",
     ("POST", "/admin/ai/models"): "admin",
+    ("POST", "/admin/ai/connections/remove"): "admin",
     ("GET", "/admin/feedback/summary"): "admin",
     ("GET", "/admin/feedback/items"): "admin",
     ("GET", "/admin/settings"): "admin",
@@ -270,6 +271,7 @@ DENY_ONLY: set[tuple[str, str]] = {
     ("PUT", "/admin/ai/external-review"),
     ("POST", "/admin/ai/use"),
     ("POST", "/admin/ai/models"),
+    ("POST", "/admin/ai/connections/remove"),
     # SC-6e: ES/Neo4j への実接続を試みる（`agentic_search.tool_availability()`）ため、
     # 許可側 probe の所要時間・結果がテスト環境の外部到達性に左右される（本テストは認可判定の
     # 固定が目的で、可用性判定の実測は tests/api/test_scope_mc.py 側が担う）。
@@ -408,7 +410,7 @@ def test_policy_covers_all_routes():
     # admin=システム状態の「実際に送って確かめる」（POST /admin/connectivity/check）1件追加で47。
     # admin=資料の優先と除外（GET/PUT /admin/path-rules・GET /admin/path-rules/files）3件追加で50。
     # admin=ファイルの状態を更新（POST /worlds/{wid}/file-state）1件・ビルドの定義の印（GET/PUT /admin/build-marks）2件・取り込み run の確認（GET /ingest/runs/mark）1件追加で54。
-    assert len(ADMIN_ROUTES) == 78
+    assert len(ADMIN_ROUTES) == 79
     # ext_key=旧6＋Codex ジョブ API 4本（受付・状態・結果・取消・`C-EXT-CODEXJOB-*`）で10。
     # 簡易チャットの POST /ext/v1/answer の撤去（回答は Codex のジョブへ統一）で9。
     assert len(EXT_KEY_ROUTES) == 13

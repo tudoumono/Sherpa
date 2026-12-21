@@ -448,3 +448,95 @@ def test_external_method_requires_explicit_admin_grant_on_public_chat(user_facto
         assert admin.put("/admin/ai", json=payload).status_code == 409
     finally:
         store.set_system_settings(uid, saved)
+
+
+def test_remove_connections_guard_usage_credentials_and_reregistration(user_factory):
+    import secrets
+
+    from sherpa import keys
+    from sherpa.providers import _codex_openai_compat_block_reason
+
+    admin, uid = login(user_factory, "admin")
+    member, _ = login(user_factory, "user")
+    local, embed = "http://localhost:11437", "http://localhost:11438"
+    endpoint = "/admin/ai/connections/remove"
+    before = store.get_system_settings()
+    secret = secrets.token_hex(24)
+    values = {"openai_endpoint_kind": "azure", "openai_base_url": "https://sample.example.com/openai/v1",
+              "openai_auth_header": "api-key", "openai_api_key": secret,
+              "ollama_url": local, "ollama_embed_url": embed, "embed_provider": "ollama",
+              "vlm": {"provider": "ollama"}, "arms_enabled": ["vision"],
+              "ai_registry": {addr: {"name": name, "models": [{"name": "test", "chat": True}]}
+                              for addr, name in (("cloud", "クラウド"), (local, "社内"), (embed, "検索"))}}
+    protected = frozenset({"openai_api_key", "ai_registry"})
+    restore = {key: before.get(key) for key in (*values, "cloud_connection_removed", "openai_api_version")}
+    try:
+        store.set_system_settings(uid, values, secret_keys=protected)
+        state = admin.get("/admin/ai").json()
+        assert "視覚" in state["removals"][local]["reason"]
+        assert "埋め込み" in state["removals"][embed]["reason"]
+        payload = dict(connection="cloud", revision=state["removals"]["cloud"]["revision"], approved=True)
+        assert member.post(endpoint, json=payload).status_code == 403
+        assert admin.post(endpoint, json={**payload, "approved": False}).status_code == 422
+        assert admin.post(endpoint, json={**payload, "connection": local}).status_code == 409
+        replacement = secrets.token_hex(24)
+        store.set_system_settings(uid, {"openai_api_key": replacement}, secret_keys=protected)
+        assert admin.post(endpoint, json=payload).status_code == 409
+        assert store.get_system_settings()["openai_api_key"] == replacement
+        payload["revision"] = admin.get("/admin/ai").json()["removals"]["cloud"]["revision"]
+        assert admin.post(endpoint, json=payload).status_code == 200
+        current = store.get_system_settings()
+        assert not any(current.get(k) for k in ("openai_base_url", "openai_api_key", keys.KEY_TARGET_FIELD))
+        assert "削除" in _codex_openai_compat_block_reason({}, system_settings=current)
+        assert "cloud" not in admin.get("/admin/ai").json()["connections"]
+        assert admin.post(endpoint, json=payload).status_code != 200
+        assert admin.put("/admin/settings", json={"openai_endpoint_kind": "openai"}).status_code == 200
+        assert not store.get_system_settings().get("cloud_connection_removed")
+        store.set_system_settings(uid, {"arms_enabled": ["ooxml"]})
+        state = admin.get("/admin/ai").json()
+        assert state["connections"]["cloud"]["models"] == []
+        payload.update(connection=local, revision=state["removals"][local]["revision"])
+        assert admin.post(endpoint, json=payload).status_code == 200
+        saved = admin.get("/admin/ai").json()
+        assert set(saved["connections"]) == {embed, "cloud"}
+        assert store.get_system_settings()["ollama_embed_url"] == embed
+        audit = str(store.list_audit(actor=uid))
+        assert secret not in audit and replacement not in audit
+    finally:
+        store.set_system_settings(uid, restore, secret_keys=protected)
+
+
+def test_method_order_preserves_visibility_default_tokens_and_rename(user_factory):
+    from sherpa import chat_methods
+
+    admin, uid = login(user_factory, "admin")
+    member, _ = login(user_factory, "user")
+    original = store.get_system_settings()
+    a, b = "http://localhost:11437", "http://localhost:11438"
+    rows = {addr: {"name": label, "models": [{"name": "sample", "chat": True, "audience": "all", "label": label}]}
+            for addr, label in ((a, "標準"), (b, "詳細"))}
+    rows[a]["models"].append({"name": "other", "chat": True, "audience": "admin", "label": "管理用"})
+    values = {"ai_registry": rows, chat_methods.DEFAULT_KEY: chat_methods.binding(original, a, "sample"),
+              "chat_method_templates": [{"label": "未使用", "description": ""}], chat_methods.ORDER_KEY: None}
+    try:
+        store.set_system_settings(uid, values)
+        state = admin.get("/admin/ai").json()
+        before = member.get("/chat/methods").json()
+        order = ["管理用", "詳細", "未使用", "標準"]
+        data = dict(method_order=order, connections={}, revision=state["revision"], approved=True)
+        assert member.put("/admin/ai", json=data).status_code == 403
+        assert admin.put("/admin/ai", json={**data, "method_order": order[:3] + ["詳細"]}).status_code == 422
+        assert admin.put("/admin/ai", json=data).status_code == 200
+        assert admin.put("/admin/ai", json=data).status_code == 409
+        assert store.get_system_settings()["ai_registry"] == rows
+        assert [m["label"] for m in admin.get("/chat/methods").json()] == ["管理用", "詳細", "標準"]
+        after = member.get("/chat/methods").json()
+        assert [m["label"] for m in after] == ["詳細", "標準"]
+        assert {m["id"] for m in after} == {m["id"] for m in before}
+        assert after[1]["default"] and not after[0]["default"]
+        state = admin.get("/admin/ai").json()
+        state["connections"][b]["models"][0]["label"] = "さらに詳しく"
+        assert admin.put("/admin/ai", json={"connections": state["connections"], "revision": state["revision"]}).status_code == 200
+        assert member.get("/chat/methods").json()[0]["label"] == "さらに詳しく"
+    finally:
+        store.set_system_settings(uid, {k: original.get(k) for k in values})

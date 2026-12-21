@@ -154,6 +154,9 @@ def openai_key_target_updates(current: dict, updates: dict) -> dict:
 def _bind_openai_key_target(conn, updates: dict) -> None:
     """中央キーと、そのキーを向けた接続先の印を同じ保存で書く（`openai_key_target_updates` の判定）。"""
     updates.update(openai_key_target_updates(_system_settings_snapshot(conn, _openai_key_target_names()), updates))
+    if updates.get("openai_endpoint_kind") or updates.get("openai_api_key"):
+        if _system_settings_snapshot(conn, ["cloud_connection_removed"])["cloud_connection_removed"]:
+            updates["cloud_connection_removed"] = None
 
 
 def _write_openai_key_with_target(conn, key, target, uid, *, insert_unless: str | None = None) -> bool:

@@ -11,6 +11,36 @@ from sherpa import ai_targets, chat_methods, model_catalog, model_diagnostics, s
 _ACTION = "admin.model.check"
 
 
+def _labels(connections, templates):
+    labels = {(addr, m["name"]): m["label"] for addr, conn in connections.items()
+              for m in conn["models"] if m.get("audience") and m.get("label")}
+    labels.update({(None, i): t["label"] for i, t in enumerate(templates)})
+    return labels
+
+
+def order_update(system, updates):
+    """表示名を変えた場合は元の位置を保ち、新しい調べ方は末尾に置く。"""
+    key = chat_methods.ORDER_KEY
+    if not system.get(key) or not {"ai_registry", "chat_method_templates"}.intersection(updates):
+        return {}
+    after = {**system, **updates}
+    before = _labels(system.get("ai_registry", {}), system.get("chat_method_templates", []))
+    current = _labels(after.get("ai_registry", {}), after.get("chat_method_templates", []))
+    names = set(current.values())
+    added = names - set(before.values())
+    renamed = {name: current[k] for k, name in before.items() if name not in names and current.get(k) in added}
+    order = [renamed.get(name, name) for name in system[key] if name in names or name in renamed]
+    return {key: list(dict.fromkeys([*order, *current.values()]))}
+
+
+def validate_order(system, connections, req):
+    labels = _labels(connections, system.get("chat_method_templates", []))
+    if (not req.approved or req.chat_default or req.connections or req.templates is not None
+            or len(req.method_order) != len(labels) or set(req.method_order) != set(labels.values())):
+        raise HTTPException(422, "現在の調べ方を重複なく並べてください。")
+    return {chat_methods.ORDER_KEY: req.method_order}
+
+
 def assignment(system, after, req):
     previous = system.get(chat_methods.DEFAULT_KEY)
     pair = req.chat_default

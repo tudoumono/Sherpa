@@ -21,7 +21,10 @@ def _open_methods(page, web_base_url, **overrides):
     def respond(route):
         if route.request.method == "PUT":
             writes.append(route.request.post_data_json)
-            config.update(writes[-1])
+            if "method_order" in writes[-1]:
+                config["method_order"] = writes[-1]["method_order"]
+            else:
+                config.update(writes[-1])
             return route.fulfill(json={"ok": True})
         route.fulfill(json=config)
 
@@ -121,6 +124,28 @@ def test_edit_waits_for_unsaved_default(page, web_base_url):
     assert not writes
 
 
+def test_embedding_only_model_has_no_method_and_keeps_unassigned_template(page, web_base_url):
+    from playwright.sync_api import expect
+
+    writes = _open_methods(page, web_base_url, suggest_standard=False)
+    page.locator('#sections a[href="#profiles"]').click()
+    form = page.locator('form[data-model="sample"]')
+    expect(form.locator(".ai-method")).to_be_visible()
+    form.get_by_label("チャット", exact=True).uncheck()
+    expect(form.locator(".ai-method")).to_be_hidden()
+    expect(form.get_by_label("画像送信")).to_be_disabled()
+    page.once("dialog", lambda d: d.accept())
+    form.get_by_role("button", name="保存", exact=True).click()
+    expect(form.locator("input[name=chat]")).not_to_be_checked()
+    expect(page.locator(".admin-ai > [role=status]")).to_have_text("保存しました。")
+    expect(form.locator(".ai-method")).to_be_hidden()
+    item = writes[-1]["connections"][_LOCAL]["models"][0]
+    assert item["embed"] and not any(item[k] for k in ("chat", "image", "external", "audience", "label", "description"))
+    assert writes[-1]["templates"][-1] == {"label": "標準", "description": "元の説明"}
+    form.get_by_label("チャット", exact=True).check()
+    expect(form.locator(".ai-method")).to_be_visible()
+
+
 @pytest.mark.slow
 def test_profiles_share_pending_methods_with_assignments(page, web_base_url):
     from playwright.sync_api import expect
@@ -132,6 +157,7 @@ def test_profiles_share_pending_methods_with_assignments(page, web_base_url):
     page.locator('#sections a[href="#profiles"]').click()
     form = page.locator('form[data-action="model"]').first
     form.locator('[name="model"]').fill("demo")
+    form.get_by_label("チャット", exact=True).check()
     form.locator("summary").click()
     form.get_by_label("未割り当ての調べ方").select_option(label="確認")
     expect(form.get_by_label("利用者向けの説明")).to_have_value(method["description"])
@@ -212,3 +238,24 @@ def test_check_assignment_uses_displayed_model_and_keeps_unsaved_swap(page, web_
     expect(row).to_contain_text("extra")
     expect(page.get_by_role("button", name="変更を確認して保存")).to_be_enabled()
     assert not writes
+
+
+def test_reorder_methods_does_not_save_proposed_default(page, web_base_url):
+    from playwright.sync_api import expect
+
+    other = {**_MODEL, "name": "extra", "label": "追加"}
+    writes = _open_methods(page, web_base_url, connections={_LOCAL: {"name": "社内", "models": [_MODEL, other]}})
+    button = page.get_by_role("button", name="調べ方の表示順を変更")
+    button.click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_role("button", name="標準 を上へ")).to_be_disabled()
+    dialog.get_by_role("button", name="追加 を上へ").click()
+    expect(dialog.locator("li").first).to_contain_text("追加")
+    dialog.get_by_role("button", name="キャンセル").click()
+    assert not writes
+    button.click()
+    dialog.get_by_role("button", name="標準 を下へ").click()
+    dialog.get_by_role("button", name="表示順を保存").click()
+    expect(page.locator(".ai-matrix tbody tr").first).to_contain_text("追加")
+    assert writes == [{"connections": {}, "method_order": ["追加", "標準", "別の候補"],
+                       "revision": "test", "approved": True}]

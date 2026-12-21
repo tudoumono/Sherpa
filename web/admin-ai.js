@@ -53,6 +53,12 @@
 
   function connections(s, a) {
     const e = { ...s.openai_endpoint.effective, ...a.cloud_endpoint };
+    const remove = addr => {
+      const plan = a.removals?.[addr];
+      if (!plan) return '';
+      return '<button name="remove" formnovalidate' + (plan.reason ? ' disabled' : '') + '>削除</button>' +
+        (plan.reason ? '<small class="ai-remove-reason">' + esc(plan.reason) + '</small>' : '');
+    };
     const cloud = e.kind === 'custom' ? '<p>旧接続先を使用中です。移行までは保存値を維持します。</p>' :
       `<form data-action="cloud"><label>種類<select name="kind">${option('openai', 'OpenAI', e.kind)}
       ${option('azure', 'Azure OpenAI', e.kind)}</select></label>
@@ -70,9 +76,8 @@
         ${input('name', '表示名', c.name, 'required maxlength="80"')}
         <span>${esc(addr === 'cloud' ? e.base_url : addr)}<br>${c.models.length}モデル</span>
         ${submit('名前を保存')}<button name="probe">接続確認</button>
-        ${addr !== 'cloud' && addr !== a.local && addr !== s.embed_provider.ollama_embed_url_effective && !c.models.length ?
-          '<button name="remove">削除</button>' : ''}</form>`).join(''),
-      '登録モデルと使用先のない Ollama は削除できます。モデルの一覧はモデル登録で取得します。') +
+        ${remove(addr)}<output></output></form>`).join('') || '<p>登録済みの接続先はありません。</p>',
+      '削除する前に、解除される設定を確認できます。使用中の接続先は、先に割り当てを変更してください。') +
       panel('Ollama を追加', `<form data-action="add" class="ai-row">${input('name', '表示名', '', 'required maxlength="80"')}
         ${input('url', '接続先 URL', '', 'required type="url" placeholder="http://localhost:11434"')}<button name="preview" formnovalidate>保存前に接続確認</button>${submit('登録')}<output></output></form>`);
   }
@@ -89,20 +94,22 @@
     return `<div><p>${hint}</p><a href="/ui/chat.html" target="_blank" rel="noopener">保存済みの調べ方をチャットで試す</a></div>` +
       Object.entries(a.connections).map(([addr, c]) => {
       const image = a.image[addr === 'cloud' ? 'openai' : 'ollama'];
+        const azure = addr === 'cloud' && a.cloud_endpoint.kind === 'azure';
+        const guide = azure ? '<p>この接続先に登録した Azure のデプロイ名を入力してください。一覧のモデル名と異なる場合は、デプロイ名を手入力します。</p>' : '';
       const row = m => {
         const refs = a.uses.filter(([id, name]) => id === addr && name === m?.name);
         const primary = m?.chat && !a.chat_default_legacy && a.chat_default?.[0] === addr && a.chat_default[1] === m.name;
         const locked = use => refs.some(r => r[2] === use) || (primary && use === 'chat');
         return `<form data-action="model" class="ai-row" data-addr="${esc(addr)}" data-model="${esc(m?.name)}">
-          <div>${input('model', m ? 'モデル名' : '手入力または取得した候補', m?.name,
+          <div>${input('model', azure ? 'デプロイ名' : m ? 'モデル名' : '手入力または取得した候補', m?.name,
             'required maxlength="128" ' + (refs.length || primary ? 'readonly' : ''))}
           ${m ? '' : '<div data-candidates hidden></div>'}
           ${primary ? '<strong class="ai-chat-default">チャットの既定</strong>' : ''}
           <small>${esc(refs.map(r => r[3]).join(' ・ '))}</small></div>
-          ${box('chat', 'チャット', m?.chat, locked('chat'))}
+          ${box('chat', 'チャット', m?.chat, locked('chat') || (m?.image && locked('image')))}
           ${box('embed', '埋め込み', m?.embed, locked('embed'))}
-          ${box('image', '画像送信', m?.image, !image || locked('image'))}
-          <details class="ai-method"><summary>調べ方の公開設定（${m?.audience === 'all' ? '全員' : m?.audience === 'admin' ? '管理者のみ' : '未設定'}）</summary>
+          ${box('image', '画像送信', m?.chat && m.image, !image || locked('image') || !m?.chat)}
+          <details class="ai-method" ${m?.chat ? '' : 'hidden'}><summary>調べ方の公開設定（${m?.audience === 'all' ? '全員' : m?.audience === 'admin' ? '管理者のみ' : '未設定'}）</summary>
             ${templatePicker(a, m)}
             <label>公開範囲<select name="audience"><option value="" ${!m?.audience ? 'selected' : ''} ${refs.some(r => r[3] === '運用アシスタント') || primary && m.audience ? 'disabled' : ''}>候補に表示しない</option>
               ${option('admin', '管理者のみ', m?.audience)}${option('all', '全員', m?.audience)}</select></label>
@@ -122,8 +129,8 @@
       };
       const target = addr === 'cloud' ? a.cloud_endpoint.kind + ' ・ ' + a.cloud_endpoint.base_url : addr;
       return panel(esc(c.name), `<p>${esc(target)}
-        ${image ? '' : ' ・ この接続方式の画像送信は無効です。'}</p>${c.models.map(row).join('')}${row(null)}`,
-      'Azure はデプロイ名を入力します。動作確認は入力中の値を保存せずに試します。画像は許可を保存してから試してください。チャットは Codex、埋め込みは API を使用します。');
+        ${image ? '' : ' ・ この接続方式の画像送信は無効です。'}</p>${guide}${c.models.map(row).join('')}${row(null)}`,
+      '動作確認は入力中の値を保存せずに試します。画像は許可を保存してから試してください。チャットは Codex、埋め込みは API を使用します。');
     }).join('');
   }
 
@@ -135,6 +142,9 @@
       const field = form.querySelector('[data-candidates]');
       field.innerHTML = '<select aria-label="取得した候補"><option value="">候補を選択（' +
         available.length + '件）</option>' + available.map(name => option(name, name)).join('') + '</select>';
+      if (form.dataset.addr === 'cloud' && a.cloud_endpoint.kind === 'azure') {
+        field.insertAdjacentHTML('beforeend', '<small>候補はモデル名です。選択後に Azure のデプロイ名と照合してください。</small>');
+      }
       field.hidden = false;
       field.firstChild.onchange = event => {
         form.elements.model.value = event.target.value;
@@ -232,6 +242,16 @@
         status.textContent = '接続先を変更したため、入力中のキーを消去しました。新しいキーを入力してください。';
       }
       const row = event.target.form;
+      if (row?.dataset.action === 'model' && event.target.name === 'chat') {
+        row.querySelector('.ai-method').hidden = !event.target.checked;
+        const {addr, model} = row.dataset;
+        const locked = a.uses.some(([id, name, use]) => id === addr && name === model && use === 'image');
+        const image = row.elements.image;
+        if (!locked) {
+          image.disabled = !event.target.checked || !a.image[addr === 'cloud' ? 'openai' : 'ollama'];
+          if (!event.target.checked) image.checked = false;
+        }
+      }
       if (row?.dataset.action === 'model' && event.target.name === 'template') selectTemplate(row, a);
       if (row?.dataset.action === 'model' && ['chat', 'audience', 'model', 'label', 'template'].includes(event.target.name)) {
         const external = row.elements.external;

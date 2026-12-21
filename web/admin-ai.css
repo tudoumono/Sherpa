@@ -14,12 +14,15 @@
 .admin-ai .ai-row + .ai-row {border-top:1px solid #e1e8ee}
 .admin-ai .ai-row > :first-child {flex:1 1 205px; min-width:0}
 .admin-ai .ai-row span {flex:1 1 180px}
+.admin-ai .ai-remove-reason {flex-basis:100%}
 .admin-ai .ai-row b,.admin-ai [role=status] {color:#155b65}
 .admin-ai output:not(:empty) {flex-basis:100%; white-space:pre-wrap; color:#394f69}
+.admin-ai form[data-action="cloud"] output:not(:empty) {display:block; margin-top:12px}
 .admin-ai [role=status]:empty,.admin-ai output:empty {display:none}
 .admin-ai[aria-busy] {cursor:progress}
 .admin-ai[aria-busy] button {pointer-events:none; opacity:.65}
 .admin-ai .ai-method {margin:0; max-width:100%}
+.admin-ai .ai-method[hidden] {display:none}
 .admin-ai .ai-method summary {width:auto; border:0; color:#155b65; text-decoration:underline}
 .admin-ai .ai-method[open] {flex-basis:100%}
 .admin-ai .ai-diagnosis {display:block; flex-basis:100%; margin:0; white-space:normal; max-width:46em}

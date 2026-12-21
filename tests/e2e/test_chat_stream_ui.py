@@ -100,7 +100,7 @@ def test_chat_send_start_post_timeout_resets_sending_and_allows_resend(page, web
     pending: dict = {}
     page.route("**/chat/turns", lambda route: pending.__setitem__("route", route))
     page.goto(f"{web_base_url}/chat.html")
-    expect(page.locator("#turn-method input:checked")).to_have_count(1)
+    expect(page.locator("#turn-method option:checked")).to_have_count(1)
     page.clock.install()
     _send(page, Q_IMPACT, key="Enter")
     _wait_until(lambda: "route" in pending, page=page, message="開始 POST が届かなかった")

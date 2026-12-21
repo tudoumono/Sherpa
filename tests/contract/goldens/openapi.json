@@ -5371,6 +5371,20 @@
             "title": "Connections",
             "type": "object"
           },
+          "method_order": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method Order"
+          },
           "revision": {
             "title": "Revision",
             "type": "string"
@@ -10589,6 +10603,42 @@
           }
         },
         "summary": "Register"
+      }
+    },
+    "/admin/ai/connections/remove": {
+      "post": {
+        "operationId": "remove_connection_admin_ai_connections_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Discovery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Connection"
       }
     },
     "/admin/ai/external-review": {

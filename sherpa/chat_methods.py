@@ -48,6 +48,7 @@ def _published(system, role, *, external=False):
 
 
 DEFAULT_KEY = "chat_method_default"
+ORDER_KEY = "chat_method_order"
 
 
 def binding(system, addr, name):
@@ -81,8 +82,10 @@ def can_search_web(system, provider):
 
 def options(system, role, user=None):
     default = default_token(system, user or {})
-    return [{**item, "default": item["id"] == default, "web_search": can_search_web(system, item["provider"])}
+    rows = [{**item, "default": item["id"] == default, "web_search": can_search_web(system, item["provider"])}
             for _, item in _published(system, role)]
+    rank = {name: i for i, name in enumerate(system.get(ORDER_KEY, []))}
+    return sorted(rows, key=lambda item: rank.get(item["label"], len(rank)))
 
 
 def snapshot(provider, settings, system):

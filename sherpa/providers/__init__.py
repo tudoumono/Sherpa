@@ -51,6 +51,8 @@ def _codex_openai_compat_block_reason(s: dict, *, explicit_openai_api_key: str |
     from .codex.sandbox import _codex_sandbox_enabled
     # 接続先の判定を含め、この判定全体を1回のスナップショット（`sys_s`）だけで行う。
     sys_s = system_settings if system_settings is not None else _store.get_system_settings()
+    if sys_s.get("cloud_connection_removed") and not explicit_openai_api_key:
+        return "クラウド接続先は削除されています。接続先登録で設定してください。"
     from sherpa import keys as _keys
     # 接続先の判定は種別の分岐より前に `keys.openai_key_target` だけで行う。
     if _keys.openai_key_target(sys_s) is None:

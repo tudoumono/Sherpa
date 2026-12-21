@@ -216,7 +216,8 @@ def run_fn_factory_from_request(request: dict):
         elif settings is not None or sys_settings is not None:
             endpoint_fields = {"openai_endpoint_kind", "openai_base_url", "openai_auth_header"}
             user_keys, system_keys = store.get_key_settings(
-                request["uid"], _KEY_SETTING_FIELDS | endpoint_fields | {external_send.KEY, keys.KEY_TARGET_FIELD, "ai_registry", "codex_image_input"})
+                request["uid"], _KEY_SETTING_FIELDS | endpoint_fields | {external_send.KEY, keys.KEY_TARGET_FIELD,
+                                                                        "ai_registry", "codex_image_input", "cloud_connection_removed"})
             if sys_settings is not None and system_keys.get("openai_api_key"):
                 target = keys.central_key_target(system_keys)
                 if not keys.key_usable_for(target, sys_settings):

@@ -169,10 +169,12 @@
         </div>
         <div id="extension-panel" hidden></div>
         <fieldset class="methods" id="method-row">
-          <legend>調べ方</legend>
-          <div id="turn-method"></div>
+          <legend id="method-label">調べ方</legend>
+          <div class="method-picker">
+            <select id="turn-method" aria-labelledby="method-label" aria-describedby="method-description" disabled></select>
+            <button type="button" class="btn-ghost" id="method-reload">再取得</button>
+          </div>
           <span id="method-description" role="status">取得中…</span>
-          <button type="button" class="btn-ghost" id="method-reload">再取得</button>
           <details id="method-details" hidden><summary>使用するモデル</summary><small id="method-model"></small></details>
           <span class="brainwrap" hidden>
             <button class="badge-brain" id="brainbadge" title="利用するAI・実行環境を選ぶ">🧠 <b id="brain-label">…</b> <small id="brain-model"></small> ▾</button>

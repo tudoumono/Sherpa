@@ -21,10 +21,9 @@
 #websearchtoggle {align-self:start}
 .methods {margin:0;padding:0;border:0;min-width:0}
 .methods legend {font-size:13px;font-weight:600;padding:0 0 6px}
-.methods>div {display:grid;gap:4px;max-height:28vh;overflow:auto}
-.methods label {display:grid;grid-template-columns:16px minmax(58px,auto) 1fr;align-items:center;gap:7px;border-radius:8px;padding:8px;border:1px solid var(--border);cursor:pointer;font-size:13px;overflow-wrap:anywhere}
-.methods label:has(:checked) {background:var(--accent-weak);border-color:var(--accent-ink);color:var(--accent-ink)}
-.methods input {accent-color:var(--accent-ink);margin:0}
+.method-picker {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+#turn-method {width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--control-border);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;padding:7px 9px;text-overflow:ellipsis}
+#method-description:not(:empty) {display:block;margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere}
 .methods span,.methods details {font-size:12px;color:var(--ink-2);line-height:1.45}
 .methods summary {cursor:pointer;margin-top:6px;width:fit-content}
 .methods small {font-size:12px;overflow-wrap:anywhere}
@@ -42,8 +41,7 @@
 #exportbtn {white-space:nowrap}
 @media(max-height:780px) {
   #inquiry-body {gap:7px}
-  .methods label {padding:5px}
-  .methods>div {max-height:21vh}
+  #turn-method {padding-block:5px}
 }
 .app.drawer .right {position:fixed;inset:52px 0 0 auto;width:min(100vw,360px);z-index:35;box-shadow:var(--shadow-lg)}
 .app.drawer #rightopen {display:none}

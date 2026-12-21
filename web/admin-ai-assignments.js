@@ -69,8 +69,10 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
   function diagnosticDetails(a, addr, name) {
     const rows = a.check_diagnostics?.[addr]?.[name];
     if (a.checks?.[addr]?.[name] !== 'ng' || !rows?.length) return '';
+    const target = addr === 'cloud' && a.cloud_endpoint.kind === 'azure' ?
+      '<div>確認時の接続先　' + esc(a.cloud_endpoint.base_url) + '<br>指定したデプロイ名　<strong>' + esc(name) + '</strong></div>' : '';
     return '<details class="ai-diagnosis"><summary>' + esc(rows[0].title) +
-      (rows.length > 1 ? ' ほか' : '') + ' ・ 詳細</summary>' +
+      (rows.length > 1 ? ' ほか' : '') + ' ・ 詳細</summary>' + target +
       rows.map(row => '<p><b>' + esc(row.checks) + '　' + esc(row.title) + '</b><br>' + esc(row.hint) + '</p>').join('') +
       '</details>';
   }
@@ -164,6 +166,62 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
     templateDialog(root, item, { published: a });
   }
 
+  function ordered(a, items) {
+    const rank = new Map((a.method_order || []).map((label, i) => [label, i]));
+    return items.sort((x, y) => (rank.get(x.label) ?? rank.size) - (rank.get(y.label) ?? rank.size));
+  }
+
+  function orderControl(view, root, a) {
+    const items = Object.values(a.connections).flatMap(c => c.models.filter(m => m.audience && m.label));
+    items.push(...(a.templates || []));
+    if (items.length < 2) return;
+    ordered(a, items);
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.textContent = '調べ方の表示順を変更';
+    root.before(edit);
+    edit.onclick = () => {
+      if (view.dataset.unsaved) {
+        view.firstChild.textContent = '割り当てや既定の変更を保存するか、取り消してから並べ替えてください。';
+        return;
+      }
+      const dialog = document.createElement('dialog');
+      dialog.className = 'ai-swap';
+      dialog.innerHTML = '<form data-action="order"><h3>調べ方の表示順</h3>' +
+        '<p>チャットには、利用できる調べ方だけがこの順に並びます。既定の調べ方や公開範囲は変わりません。</p>' +
+        '<ol></ol><div class="ai-bar"><button type="button">キャンセル</button>' +
+        submit('表示順を保存') + '</div><output></output></form>';
+      root.before(dialog);
+      const form = dialog.querySelector('form');
+      const list = form.querySelector('ol');
+      const rows = [...items];
+      function show() {
+        list.innerHTML = rows.map((m, i) => '<li><div class="ai-row"><strong>' + esc(m.label) +
+          '</strong><small>' + (m.audience === 'all' ? '全員' : m.audience ? '管理者のみ' : '未割り当て') +
+          '</small>' + [-1, 1].map(step => {
+            const label = step < 0 ? '上へ' : '下へ';
+            return `<button type="button" data-step="${step}" aria-label="${esc(m.label)} を${label}" ${rows[i + step] ? '' : 'disabled'}>${label}</button>`;
+          }).join('') + '</div></li>').join('');
+        form.methodOrder = rows.map(m => m.label);
+        form.querySelector('.ai-save').disabled = rows.every((m, i) => items[i] === m);
+      }
+      list.onclick = e => {
+        const step = Number(e.target.dataset.step);
+        if (!step) return;
+        const i = [...list.children].indexOf(e.target.closest('li'));
+        const j = i + step;
+        [rows[i], rows[j]] = [rows[j], rows[i]];
+        show();
+        list.children[j].querySelector('button[data-step="' + (rows[j + step] ? step : -step) + '"]').focus();
+      };
+      show();
+      form.querySelector('.ai-bar button').onclick = () => dialog.close();
+      dialog.oncancel = e => { if (form.inert) e.preventDefault(); };
+      dialog.onclose = () => dialog.remove();
+      dialog.showModal();
+    };
+  }
+
   function templates(view, a) {
     const root = view.querySelector('[data-templates]');
     const pending = a.templates || [];
@@ -174,13 +232,13 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
       .filter(m => m.chat && m.label && (m.audience === 'admin' ||
         (m.audience === 'all' && addr === 'cloud' && !a.cloud_endpoint?.assignable)))
       .map(m => ({ ...m, addr })));
-    const other = restricted.map((m, i) => `<div class="ai-row">
+    const other = ordered(a, restricted).map((m, i) => `<div class="ai-row">
       <div><strong>${esc(m.label)}</strong><br><small>${esc(m.description)}</small></div>
       <span>${esc(a.connections[m.addr].name)} ・ ${esc(m.name)}</span>
       <span>${m.audience === 'admin' ? '管理者のみ' : '接続先の設定を確認してください'}</span>
       ${m.addr !== 'cloud' || a.cloud_endpoint?.assignable ? checkForm(a, m) : '<a href="#connections">接続先登録へ</a>'}
       <button type="button" data-other="${i}" aria-label="${esc(m.label)} を編集">編集</button></div>`).join('');
-    const rows = pending.map((m, i) => `<div class="ai-row">
+    const rows = ordered(a, pending.map((m, i) => ({...m, i}))).map(({i, ...m}) => `<div class="ai-row">
       <div><strong>${esc(m.label)}</strong><br><small>${esc(m.description)}</small></div>
       <span>未割り当て</span>
       <button data-assign="${i}" aria-label="${esc(m.label)} のAIを割り当て" ${choices.length ? '' : 'disabled'}>AIを割り当て</button>
@@ -247,9 +305,11 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
   function assignments(view, a) {
     templates(view, a);
     const root = view.querySelector('[data-methods]');
+    orderControl(view, root, a);
     const items = Object.entries(a.connections).flatMap(([addr, c]) => c.models
       .filter(m => m.chat && m.audience === 'all' && m.label && (addr !== 'cloud' || a.cloud_endpoint?.assignable))
       .map(m => ({addr, name:m.name, label:m.label, description:m.description || ''})));
+    ordered(a, items);
     const help = '<a href="#profiles">モデル登録</a>でチャットを許可し、公開範囲を「全員」にしてください。';
     if (!items.length) {
       root.innerHTML = a.templates?.length ? '' : help;

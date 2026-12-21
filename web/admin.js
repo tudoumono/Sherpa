@@ -163,7 +163,7 @@ function progress(w){
     [p?.stage_label,p?.step_label].filter(Boolean).join(' ・ ')||'—',remaining,w.indexed,w.scanned,w.failed_files?.total??w.office_failed,o?.enabled===false?'停止中':left,w.last_synced_at];
 }
 async function dashboard(root){
-  const results=await Promise.allSettled([getJSON('/admin/health'),getJSON('/admin/ops/resources'),folders()]);
+  const results=await Promise.allSettled([getJSON('/admin/health'),AdminOps.measureResources(),folders()]);
   if(!root.isConnected)return;
   const [health,r,worlds]=results.map(x=>x.value);
   const services=health?.components||[];
@@ -285,7 +285,7 @@ function failurePanel(w,runs){
   return panel;
 }
 async function jobs(root){
-  const [rows,snapshot]=await Promise.all([folders(),getJSON('/admin/ops/resources').catch(()=>null)]);
+  const [rows,snapshot]=await Promise.all([folders(),AdminOps.measureResources().catch(()=>null)]);
   root.innerHTML=box('資料フォルダ別の処理',table(['名前','状態','処理段階','段階の残り','利用可','確認済み','読み取り失敗','OCR 残り','最終更新'],rows.map(progress),'未登録'),link('folders','ファイル一覧へ'))+
     box('取り込みと OCR の稼働状況',table(['対象','状態'],(snapshot?.workers||[]).filter(w=>['ocr','ingest'].includes(w.id)).map(w=>[w.label,w.reason]),'未確認'),link('resources','リソース'));
   for(const w of rows){
@@ -305,7 +305,7 @@ async function openPage(){
   const id=pages.has(location.hash.slice(1))?location.hash.slice(1):'dashboard';
   if(current===id)return;
   const previous=document.getElementById('screen');
-  if(previous.querySelector('[aria-busy="true"]')){history.replaceState(null,'','#'+current);return;}
+  if(previous.querySelector('[aria-busy="true"]:not(.adm-thread textarea)')){history.replaceState(null,'','#'+current);return;}
   if((previous.querySelector('[data-unsaved]')||previous.querySelector('iframe')?.contentDocument?.querySelector('.tab-dot:not([hidden])'))&&
       !confirm('保存していない変更を破棄しますか？')){
     history.replaceState(null,'','#'+current);return;
@@ -376,7 +376,7 @@ async function init(){
   document.getElementById('console').hidden=false;
   window.addEventListener('hashchange',openPage);
   window.addEventListener('beforeunload',e=>{
-    if(document.querySelector('#screen [data-unsaved], #screen [aria-busy="true"]'))e.preventDefault();
+    if(window.AdminInvestigation?.isBusy()||document.querySelector('#screen [data-unsaved], #screen [aria-busy="true"]'))e.preventDefault();
   });
   document.addEventListener('sherpa-themechange',()=>{
     const doc=document.querySelector('#screen iframe')?.contentDocument;

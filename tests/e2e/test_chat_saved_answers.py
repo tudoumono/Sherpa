@@ -89,7 +89,7 @@ def test_third_generated_action_and_method_sent_independently(page, web_base_url
     expect(page.locator("#scopelabel")).to_have_text("全体")
     page.get_by_role("button", name="追加の作成").click()
     expect(page.locator("#lens-seg [data-lens]")).to_have_count(3)
-    expect(page.get_by_role("radio", name="カスタム")).to_be_checked()
+    expect(page.locator("#turn-method")).to_have_value("d"*64)
     page.locator("#input").fill("成果物を作成してください")
     with page.expect_request("**/chat/turns", timeout=3000) as request:
         page.locator("#send").click()
@@ -120,10 +120,12 @@ def test_method_default_and_change_clear_unavailable_web_search(page, web_base_u
         {"id": "b"*64, "label": "仕様確認", "model": "b", "provider": "openai", "web_search": True, "default": True},
     ]))
     page.goto(f"{web_base_url}/chat.html")
-    expect(page.get_by_role("radio", name="仕様確認")).to_be_checked(timeout=1500)
+    picker = page.get_by_role("combobox", name="調べ方")
+    expect(picker).to_have_value("b"*64, timeout=1500)
+    expect(picker.locator("option")).to_have_text(["短い確認", "仕様確認"])
     expect(page.locator("#scopelabel")).to_have_text("全体")
     page.locator("#websearchtoggle").click()
-    page.get_by_role("radio", name="短い確認").check()
+    picker.select_option(label="短い確認")
     expect(page.locator("#websearchtoggle")).to_be_hidden()
     page.locator("#input").fill("確認してください")
     page.locator("#send").click()
@@ -142,8 +144,33 @@ def test_method_load_error_blocks_send_until_retry(page, web_base_url):
     expect(page.locator("#input")).to_have_value("質問")
     assert not records["turn_starts"]
     page.locator("#method-reload").click()
-    expect(page.locator("#turn-method input")).to_be_checked()
+    expect(page.locator("#turn-method option:checked")).to_have_text("既定の設定")
     page.locator("#input").fill("再試行")
     page.locator("#send").click()
     expect(page.locator("#rt")).to_contain_text("完了")
     assert "method_id" not in records["turn_starts"][-1]
+
+
+def test_method_dropdown_retains_selection_across_reorder_and_requires_reselection(page, web_base_url):
+    records = install_api_mocks(page)
+    rows = [{"id": str(i).zfill(64), "label": f"調査{i}", "model": "demo", "provider": "ollama",
+             "default": i == 2, "description": f"説明{i}"} for i in range(20)]
+    page.route("**/chat/methods", lambda route: route.fulfill(json=rows))
+    page.goto(f"{web_base_url}/chat.html")
+    picker = page.get_by_role("combobox", name="調べ方")
+    expect(picker).to_have_value(rows[2]["id"])
+    picker.select_option(label="調査18")
+    expect(page.locator("#method-description")).to_have_text("説明18")
+    rows.reverse()
+    page.locator("#method-reload").click()
+    expect(picker.locator("option").first).to_have_text("調査19")
+    expect(picker).to_have_value(rows[1]["id"])
+    rows.pop(1)
+    page.locator("#method-reload").click()
+    expect(page.locator("#method-description")).to_contain_text("選び直してください")
+    expect(picker.locator("option:checked")).to_have_count(0)
+    page.locator("#input").fill("調査してください")
+    page.locator("#send").click()
+    assert not records["turn_starts"]
+    picker.select_option(label="調査2")
+    expect(page.locator("#method-description")).to_have_text("説明2")
