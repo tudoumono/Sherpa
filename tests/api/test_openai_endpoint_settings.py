@@ -6,6 +6,7 @@ admin 専用 POST /admin/settings/openai-endpoint-test の契約。
 """
 from __future__ import annotations
 
+import io
 import shutil
 import subprocess
 import time
@@ -132,6 +133,47 @@ def test_endpoint_helper_exception_falls_back_safely(monkeypatch, user_client):
 _EP_TEST = "/admin/settings/openai-endpoint-test"
 
 
+def test_connection_preview_fetches_only_the_unsaved_azure_model_list(monkeypatch, admin_client):
+    before = store.get_system_settings()
+    url = "https://preview.example.com/openai/v1"
+    calls = []
+
+    def respond(req, timeout):
+        calls.append((req.get_method(), req.full_url, req.data, req.get_header("Api-key"), timeout))
+        return io.BytesIO(b'{"data":[]}')
+
+    monkeypatch.setattr(llm, "urlopen_no_redirect", respond)
+    r = admin_client.post(_EP_TEST, json={
+        "provider": "connection", "openai_endpoint_kind": "azure", "openai_base_url": url,
+        "openai_api_version": "preview", "openai_auth_header": "api-key", "openai_api_key": "sample-input",
+    })
+    assert r.status_code == 200
+    assert r.json()["ok"] and r.json()["model"] == ""
+    assert calls == [("GET", url + "/models?api-version=preview", None, "sample-input", 10)]
+    assert store.get_system_settings() == before
+
+
+@pytest.mark.parametrize("status, hint", [(401, "認証方式"), (403, "権限"), (404, "接続先 URL")])
+def test_connection_preview_does_not_expose_upstream_error_or_require_model(monkeypatch, admin_client, status, hint):
+    def reject(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, status, "DeploymentNotFound", {}, io.BytesIO(b"sample-input"))
+
+    monkeypatch.setattr(llm, "urlopen_no_redirect", reject)
+    r = admin_client.post(_EP_TEST, json={
+        "provider": "connection", "openai_endpoint_kind": "azure",
+        "openai_base_url": "https://preview.example.com/openai/v1", "openai_api_key": "sample-input",
+    })
+    assert r.status_code == 200 and not r.json()["ok"]
+    assert str(status) in r.json()["detail"] and hint in r.json()["detail"]
+    assert all(s not in r.text for s in ("DeploymentNotFound", "sample-input", "preview.example.com", "デプロイ名"))
+
+
+def test_connection_preview_rejects_malformed_model_list(monkeypatch, admin_client):
+    monkeypatch.setattr(llm, "urlopen_no_redirect", lambda req, timeout: io.BytesIO(b'{"data":{}}'))
+    r = admin_client.post(_EP_TEST, json={"provider": "connection", "openai_api_key": "sample-input"})
+    assert r.status_code == 200 and not r.json()["ok"]
+
+
 def test_admin_openai_endpoint_test_requires_admin(user_client):
     r = user_client.post(_EP_TEST, json={
         "provider": "openai", "openai_endpoint_kind": "custom",
@@ -225,12 +267,13 @@ def _spy_probe(monkeypatch):
     return calls
 
 
-@pytest.mark.parametrize("provider", ["openai", "codex"])
+@pytest.mark.parametrize("provider", ["openai", "codex", "connection"])
 @pytest.mark.parametrize("typed_key", [None, "", "   "])
 def test_admin_openai_endpoint_test_changed_target_without_key_does_not_send_saved_key(
         monkeypatch, admin_client, provider, typed_key):
     """接続先を入力中に変えてキーが空なら、保存済みの中央キーを新しい接続先へ送らない。"""
     _patch_sys_settings(monkeypatch, _SAVED_CUSTOM)
+    monkeypatch.setattr(llm, "urlopen_no_redirect", _forbid("保存済みのキーを別の接続先に送ろうとした"))
     calls = _spy_probe(monkeypatch)
     body = {"provider": provider, **_OTHER_URL}
     if typed_key is not None:

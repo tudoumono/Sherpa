@@ -3,16 +3,16 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import http.client
 import json
 import urllib.error
-import urllib.request
 from typing import Literal
 
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictBool
 
-from sherpa import ai_targets, chat_methods, image_input, keys, llm, model_catalog, ops_assistant, store
+from sherpa import ai_targets, chat_methods, image_input, keys, llm, model_catalog, ops_approval, store
 from sherpa.publication import references
 from sherpa.store.settings import SettingsChangedError
 
@@ -20,8 +20,8 @@ from . import base, probes, settings, settings_check
 
 _KEY = "ai_registry"
 _TEMPLATES = "chat_method_templates"
-_TRACKED = (_KEY, _TEMPLATES, ops_assistant.MODEL_KEY, chat_methods.DEFAULT_KEY, "model_catalog", "ollama_url", "ollama_embed_url", "embed_provider",
-            "codex_default_model_provider", "cloud_provider", "openai_endpoint_kind", "openai_base_url",
+_TRACKED = (_KEY, _TEMPLATES, ops_approval.MODEL_KEY, ops_approval.APPROVAL_KEY, chat_methods.DEFAULT_KEY,
+            "model_catalog", "ollama_url", "ollama_embed_url", "embed_provider", "codex_default_model_provider", "cloud_provider", "openai_endpoint_kind", "openai_base_url",
             "openai_auth_header", "openai_api_version", "vlm", "codex_image_input", "embed_dim")
 
 
@@ -58,7 +58,7 @@ class Choice(BaseModel, extra="forbid"):
     revision: str
     connection: str
     model: str
-    purpose: Literal["chat", "embed", "check", "ops", "ops_reset"]
+    purpose: Literal["chat", "embed", "check", "ops", "ops_reset", "ops_approve", "ops_revoke"]
     approved: StrictBool = False
     draft: Model | None = None
 
@@ -132,9 +132,9 @@ def _indices(s):
 def _uses(s, indices):
     local, embed = _addresses(s)
     refs = []
-    choice = s.get(ops_assistant.MODEL_KEY)
+    choice = ops_approval.saved_pair(s)
     if choice:
-        refs.append((choice["connection"], choice["model"], "chat", "運用アシスタント"))
+        refs.append((choice[0], choice[1], "chat", "運用アシスタント"))
     for addr, provider in (("cloud", "openai"), (local, "ollama")):
         name = model_catalog.codex_model(provider, s)
         inherited = provider == "ollama" and model_catalog.codex_model_provider_key(provider, s) != "ollama"
@@ -159,8 +159,8 @@ def _uses(s, indices):
 
 
 def ensure_references(s, before, after, indices):
-    choice = s.get(ops_assistant.MODEL_KEY)
-    if choice and not ops_assistant.selectable(after, choice["connection"], choice["model"]):
+    choice = ops_approval.saved_pair(s)
+    if choice and not ops_approval.selectable(after, *choice):
         raise HTTPException(409, "運用アシスタントの割り当てを変更してから公開を停止してください。")
     for addr in before.keys() - after.keys():
         if before[addr]["models"]:
@@ -212,18 +212,25 @@ def _save(user, s, updates):
     settings._refuse_silent_embed_switch(user, updates)
     try:
         with references.protect(updates):
-            store.set_system_settings(user["uid"], updates, secret_keys=frozenset({_KEY, chat_methods.DEFAULT_KEY, ops_assistant.MODEL_KEY}),
-                                      expected={k: s.get(k) for k in _TRACKED})
+            expected = {k: s.get(k) for k in _TRACKED}
+            if updates.get(ops_approval.APPROVAL_KEY):
+                expected.update({k: s.get(k) for k in ("openai_api_key", keys.KEY_TARGET_FIELD)})
+            store.set_system_settings(user["uid"], updates, secret_keys=frozenset({
+                _KEY, chat_methods.DEFAULT_KEY, ops_approval.MODEL_KEY, ops_approval.APPROVAL_KEY,
+            }), expected=expected)
     except SettingsChangedError:
         raise HTTPException(409, "設定が変更されました。再読み込みしてください。")
     return {"ok": True}
 
 
 def _ops_summary(s):
-    try:
-        return ops_assistant.destination(s)
-    except (HTTPException, ValueError, RuntimeError):
-        return None
+    saved = ops_approval.saved_pair(s)
+    active, status = ops_approval.summary(s)
+    inherited = active
+    if saved:
+        defaults = {k: v for k, v in s.items() if k not in (ops_approval.MODEL_KEY, ops_approval.APPROVAL_KEY)}
+        inherited = ops_approval.summary(defaults)[0]
+    return {"ops_model": saved, "ops_active": active, "ops_inherited": inherited, "ops_status": status}
 
 
 @base.extras_router.get("/admin/ai")
@@ -235,11 +242,7 @@ def get_ai(request: Request):
     from . import method_assignments, settings_view
     kind, url, _, _ = settings_view._effective_openai_endpoint(s)
     connections = registry(s)
-    saved = s.get(ops_assistant.MODEL_KEY)
-    active = _ops_summary(s)
-    inherited = _ops_summary({k: v for k, v in s.items() if k != ops_assistant.MODEL_KEY}) if saved else active
-    return {"templates": s.get(_TEMPLATES, []),
-            "ops_model": [saved["connection"], saved["model"]] if saved else None, "ops_active": active, "ops_inherited": inherited,
+    return {"templates": s.get(_TEMPLATES, []), **_ops_summary(s),
             **method_assignments.summary(s, connections), "revision": _revision(s),
             "cloud_endpoint": {"kind": kind, "base_url": url,
                                "assignable": kind in ("openai", "azure") and bool(keys.openai_key_target(s))},
@@ -361,21 +364,8 @@ def use_model(req: Choice, request: Request, background: bool = False):
     s = _current(req.revision)
     addr = req.connection
     connections = registry(s)
-    if req.purpose in ("ops", "ops_reset"):
-        if not req.approved or req.draft:
-            raise HTTPException(422, "運用アシスタントの送信先を確認してください。")
-        if req.purpose == "ops_reset":
-            if addr or req.model:
-                raise HTTPException(422, "解除時は接続先とモデルを空にしてください。")
-            return _save(user, s, {ops_assistant.MODEL_KEY: None})
-        if not ops_assistant.selectable(connections, addr, req.model):
-            raise HTTPException(422, "全員または管理者に公開したチャットモデルを選んでください。")
-        update = {ops_assistant.MODEL_KEY: chat_methods.binding(s, addr, req.model)}
-        try:
-            ops_assistant.destination({**s, **update})
-        except (ValueError, RuntimeError):
-            raise HTTPException(409, "運用アシスタントの接続設定と許可先を確認してください。") from None
-        return _save(user, s, update)
+    if req.purpose in ("ops", "ops_reset", "ops_approve", "ops_revoke"):
+        return _save(user, s, ops_approval.updates(s, user["uid"], req))
     if addr not in connections or not req.approved:
         raise HTTPException(422, "登録した接続先と実行の承認を確認してください。")
     model = next((m for m in connections[addr]["models"] if m["name"] == req.model), None)
@@ -398,7 +388,7 @@ def use_model(req: Choice, request: Request, background: bool = False):
     uid = user["uid"]
 
     def record(run):
-        if candidate.chat:
+        if candidate.chat or candidate.embed:
             from . import method_assignments
             method_assignments.record(s, addr, candidate, ids, run, uid)
 
@@ -427,12 +417,9 @@ def discover(req: Discovery, request: Request):
         key = keys.resolve_api_key("openai", None, system_settings=s, strict=True)
         if not key:
             raise HTTPException(422, "接続先の中央キーを確認してください。")
-        query = urllib.request.Request(llm.openai_url("models", s), headers=llm.openai_headers(key, s))
-        with llm.urlopen_no_redirect(query, timeout=10) as response:
-            data = json.loads(response.read(1_048_576))["data"]
-        names = {m["id"] for m in data if model_catalog.MODEL_NAME_RE.fullmatch(m["id"])}
+        names = probes.openai_model_names(key, s)
     except urllib.error.HTTPError as exc:
         raise HTTPException(422, f"モデル一覧の取得に失敗しました（HTTP {exc.code}）。接続先・権限を確認してください。")
-    except (ValueError, RuntimeError, OSError, KeyError, TypeError):
+    except (ValueError, RuntimeError, OSError, KeyError, TypeError, http.client.HTTPException):
         raise HTTPException(422, "一覧を取得できません。接続先を確認するかモデル名を手入力してください。")
     return {"ok": True, "models": sorted(names)}

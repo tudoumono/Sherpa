@@ -24,10 +24,26 @@ export function scopeChipLabel() {
 }
 export function setScopeLabel(text) {
   $('scopelabel').textContent = text;
+  if (_scopeError) {
+    const row = $('scopepanel').querySelector('[data-scope-all]');
+    if (row) {
+      row.classList.toggle('on', S.scopeAll);
+      row.setAttribute('aria-pressed', String(S.scopeAll));
+      row.querySelector('.sk').textContent = S.scopeAll ? '☑' : '☐';
+    }
+  }
   refreshInquirySummary();
+}
+// 新しい会話と資料フォルダの切替時だけ、選べる資料フォルダの全体を初期値にする。
+export function resetScope() {
+  S.pendingConvWorld = null; S.currentScopeMeta = null;
+  S.scope = []; S.scopeAll = !!$('version').value;
+  if (S.scopeTree) renderScopePanel(S.scopeTree);
+  setScopeLabel(scopeChipLabel());
 }
 export function updateScopeHeader(scope) {     // answer.scope → 実際に使った範囲を表示
   S.currentScopeMeta = scope || null;    // /scopes 応答の遅延と競合しても消えないよう保持
+  if (!$('version').value || (scope?.world && scope.world !== $('version').value)) return setScopeLabel(scopeChipLabel());
   const paths = (scope && scope.scope_paths) || [];
   if (scope && scope.source === 'all') return setScopeLabel('全体');
   if (!paths.length) return setScopeLabel('未選択');
@@ -160,6 +176,13 @@ export async function loadScopes() {
   _scopeOpen.clear(); _scopeFilter = '';
   const generation = ++scopeGeneration;
   const world = $('version').value;
+  $('scopebtn').disabled = !world;
+  if (!world) {
+    resetScope();
+    if (!$('version').options.length) setScopeLabel('資料フォルダを読み込めません');
+    updateScopeVisibility();
+    return;
+  }
   let tree;
   try { tree = await getJSON('/scopes?world=' + encodeURIComponent(world)); }
   catch { tree = null; }
@@ -167,9 +190,9 @@ export async function loadScopes() {
   _scopeError = !tree;
   if (_scopeError) {
     S.scopeTree = null;
-    const kept = (S.scopeAll || S.scope.length) ? `前に選んだ範囲（${esc(scopeChipLabel())}）のまま調べます。` : '「全体」は選べます。';   // 送る範囲と言葉をそろえる
+    const kept = S.scope.length ? `前に選んだ範囲（${esc(scopeChipLabel())}）のまま調べます。` : '「全体」は選べます。';
     $('scopepanel').innerHTML = `<div style="color:var(--danger);padding:6px 8px;font-size:var(--text-small)">参照範囲を読み込めませんでした。${kept}</div>`
-      + `<button class="scoperow${S.scopeAll ? ' on' : ''}" data-scope="" data-scope-all="1">📂 全体（この取込ディレクトリすべて）</button>`
+      + `<button class="scoperow${S.scopeAll ? ' on' : ''}" data-scope="" data-scope-all="1"><span class="sk"></span>📂 全体（この取込ディレクトリすべて）</button>`
       + '<button class="scoperow" data-scope-retry="1">もう一度読み込む</button>';
     setScopeLabel('範囲を読み込めません');
     updateScopeVisibility();
@@ -199,6 +222,7 @@ $('scopepanel').addEventListener('click', (e) => {
     return;
   }
   const r = e.target.closest('[data-scope]'); if (!r) return;
+  S.currentScopeMeta = null;
   const path = r.dataset.scope;
   if (r.dataset.scopeAll) { S.scopeAll = !S.scopeAll; if (S.scopeAll) S.scope = []; }   // 「全体」は明示の選択（フォルダの選択とは併用しない）
   else {

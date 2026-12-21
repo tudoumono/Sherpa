@@ -11,7 +11,7 @@ import {
   setSendButtonStopping, startFlow, subscribeTurn, resetFlow, _questionAnswerState, appendRestoredQuestion,
   invalidateStopContext, startThinkingTicker,
 } from './stream.js';
-import { renderScopePanel, setScopeLabel, applyConversationScope, applyRunningTurnScope } from './scope.js';
+import { resetScope, applyConversationScope, applyRunningTurnScope } from './scope.js';
 import { resetInquiryForNewConversation, applyInquiryOpenDefault } from './inquiry.js';
 import { toast, updateShareButtonState } from '../chat.js';
 
@@ -177,12 +177,11 @@ export function syncConvParam(cid) {
 let openGeneration = 0;
 export function newConversation() {
   openGeneration++;
+  S.openingConversation = false;
   unsubscribeTurn();
   S.cid = null; $('conv-title').textContent = '新しい会話';
   syncConvParam(null);
-  // 遅延中の /world-options 応答が旧会話の設定を新規会話へ再適用しないよう null にする
-  S.pendingConvWorld = null; S.currentScopeMeta = null;
-  S.scope = []; S.scopeAll = false; if (S.scopeTree) renderScopePanel(S.scopeTree); setScopeLabel('未選択');   // 範囲を未選択に戻す
+  resetScope();
   resetInquiryForNewConversation();   // 調べ方/資料中心を調べる・オフに戻す
   S.convHasPersonal = false; updateShareButtonState();
   updateForkButtonState(null);
@@ -219,12 +218,15 @@ export async function forkConversation(wid) {
 export async function openConversation(cid) {
   // 取得が成功してから購読を解除する（失敗時は今の画面に留まる）
   const generation = ++openGeneration;
+  S.openingConversation = true;
   let data;
   try {
     data = await getJSON(`/conversations/${cid}`);
   } catch (err) {
     if (generation !== openGeneration) return false;
     throw err;
+  } finally {
+    if (generation === openGeneration) S.openingConversation = false;
   }
   if (generation !== openGeneration) return false;
   unsubscribeTurn();
@@ -248,7 +250,8 @@ export async function openConversation(cid) {
     // 保存された確認カードを再構築する（回答済みは disabled・未回答の最新だけ操作可）。question の無い clarify はプレースホルダ。
     let el;
     if (m.answer && m.answer.question) {
-      el = appendRestoredQuestion(m.answer.question, qState.answered[mi], mi === qState.operableIdx);
+      const question = { ...m.answer.question, sourceWorld: m.answer.scope?.world || data.conversation.version };
+      el = appendRestoredQuestion(question, qState.answered[mi], mi === qState.operableIdx);
     } else if (m.answer && m.answer.lens === 'clarify') {
       el = appendAssistantRaw('<div class="muted">（確認のやり取り）</div>');
     } else {
@@ -272,13 +275,13 @@ export async function openConversation(cid) {
   const isReceivedShare = !!(data.conversation && data.conversation.origin === 'received_share');
   if (!isReceivedShare && turns.length) renderTurnStack(turns);
   loadConversations();
-  if (!isReceivedShare) resumeRunningTurn(cid, turns);   // 実行中ターンがあれば再購読
+  if (!isReceivedShare) resumeRunningTurn(cid, turns, data.conversation.version);   // 実行中ターンがあれば再購読
   return true;
 }
 
 // 会話を開いたとき実行中ターンがあれば、末尾の質問をライブ状態にして cursor=0 から再購読する。
 // 設計: docs/design/chat.md「停止と同時実行」
-export async function resumeRunningTurn(cid, turns) {
+export async function resumeRunningTurn(cid, turns, world) {
   let running;
   try { running = await getJSON('/chat/turns/running'); } catch (e) { return; }
   // ① 応答待ちの間に別会話へ遷移していたら使わない
@@ -302,5 +305,5 @@ export async function resumeRunningTurn(cid, turns) {
   const thinking = appendAssistantRaw('<div class="thinking loading-inline" role="status"><span class="spinner spinner-sm"></span><span>回答を作成しています...</span></div>');
   startThinkingTicker(thinking);
   startFlow(question || '');
-  subscribeTurn(thinking);
+  subscribeTurn(thinking, world);
 }

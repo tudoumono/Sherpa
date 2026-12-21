@@ -13,8 +13,8 @@
   const number = (key, label, info, max) => input(key,
     `${label} <small>既定 ${esc(info.default)} ・ 現在 ${esc(info.effective)}</small>`, info.configured,
     `type="number" step="${key === 'search_embed_timeout_s' ? 'any' : 1}" min="${info.min || 1}" max="${info.max || max}" placeholder="${esc(info.default)}"`);
-  const { choices, indices, assignments } = createAdminAIAssignments({ esc, option, panel, submit });
-  const submitForm = createAdminAIActions({ api, option });
+  const { choices, indices, assignments, diagnosticDetails } = createAdminAIAssignments({ esc, option, panel, submit });
+  const submitForm = createAdminAIActions({ api });
 
   async function api(path, data, method = 'POST') {
     const res = await fetch(path, data ? { method, headers: { 'Content-Type': 'application/json' },
@@ -77,6 +77,12 @@
         ${input('url', '接続先 URL', '', 'required type="url" placeholder="http://localhost:11434"')}<button name="preview" formnovalidate>保存前に接続確認</button>${submit('登録')}<output></output></form>`);
   }
 
+  function templatePicker(a, m) {
+    if (m?.audience || !a.templates?.length) return '';
+    return '<label>未割り当ての調べ方<select name="template">' + option('', '選択せずに入力') +
+      a.templates.map((t, i) => option(i, t.label)).join('') + '</select></label>';
+  }
+
   function profiles(s, a) {
     const hint = a.chat_default_legacy ? 'Ollama の専用モデルが未設定です。使用モデル設定でチャットの既定を選んでください。' :
       'チャットの既定は「使用モデル設定」で変更できます。接続先の標準モデルは、調べ方を指定しない処理に使います。';
@@ -90,49 +96,83 @@
         return `<form data-action="model" class="ai-row" data-addr="${esc(addr)}" data-model="${esc(m?.name)}">
           <div>${input('model', m ? 'モデル名' : '手入力または取得した候補', m?.name,
             'required maxlength="128" ' + (refs.length || primary ? 'readonly' : ''))}
+          ${m ? '' : '<div data-candidates hidden></div>'}
           ${primary ? '<strong class="ai-chat-default">チャットの既定</strong>' : ''}
           <small>${esc(refs.map(r => r[3]).join(' ・ '))}</small></div>
           ${box('chat', 'チャット', m?.chat, locked('chat'))}
           ${box('embed', '埋め込み', m?.embed, locked('embed'))}
           ${box('image', '画像送信', m?.image, !image || locked('image'))}
           <details class="ai-method"><summary>調べ方の公開設定（${m?.audience === 'all' ? '全員' : m?.audience === 'admin' ? '管理者のみ' : '未設定'}）</summary>
-            <label>公開範囲<select name="audience"><option value="" ${!m?.audience ? 'selected' : ''} ${refs.some(r => r[3] === '運用アシスタント') ? 'disabled' : ''}>候補に表示しない</option>
+            ${templatePicker(a, m)}
+            <label>公開範囲<select name="audience"><option value="" ${!m?.audience ? 'selected' : ''} ${refs.some(r => r[3] === '運用アシスタント') || primary && m.audience ? 'disabled' : ''}>候補に表示しない</option>
               ${option('admin', '管理者のみ', m?.audience)}${option('all', '全員', m?.audience)}</select></label>
             ${box('external', '外部アプリからの選択を許可', m?.external, !m?.chat || m?.audience !== 'all')}
             <small>全員に公開したチャット用の調べ方だけを、調査権限のある外部APIキーで選べます。</small>
             ${input('label', '調べ方の表示名', m?.label, 'maxlength="40"')}
-            ${input('description', '利用者向けの説明', m?.description, 'maxlength="240"')}
+            <label>利用者向けの説明<textarea name="description" maxlength="240" rows="2">${esc(m?.description)}</textarea></label>
+            <small>「使用モデル設定」と同じ調べ方です。公開をやめると、調べ方は未割り当てに戻ります。</small>
             <small>表示名と説明はチャットの「調べ方」に表示されます。選んだ人の質問と資料をこのモデルに送ります。詳細にモデル名を表示します。</small>
           </details>
           ${submit(m ? '保存' : '登録')}
           <button name="check">動作確認</button>
-          ${m?.chat ? '<small data-saved-check></small>' : ''}
+          ${m?.chat || m?.embed ? '<small data-saved-check></small>' : ''}
           ${m ? '' : '<button name="fetch" formnovalidate>一覧を取得</button>'}
           ${m && !primary && !refs.length ? '<button name="remove" formnovalidate>登録解除</button>' : ''}
           <output></output></form>`;
       };
-      return panel(esc(c.name), `<p>${esc(addr === 'cloud' ? a.cloud_endpoint.kind : addr)}
+      const target = addr === 'cloud' ? a.cloud_endpoint.kind + ' ・ ' + a.cloud_endpoint.base_url : addr;
+      return panel(esc(c.name), `<p>${esc(target)}
         ${image ? '' : ' ・ この接続方式の画像送信は無効です。'}</p>${c.models.map(row).join('')}${row(null)}`,
       'Azure はデプロイ名を入力します。動作確認は入力中の値を保存せずに試します。画像は許可を保存してから試してください。チャットは Codex、埋め込みは API を使用します。');
     }).join('');
   }
 
-  function showChecks(view, checks) {
-    for (const cell of view.querySelectorAll('[data-saved-check]')) {
-      const {addr, model} = cell.closest('form').dataset;
-      const result = checks?.[addr]?.[model];
-      cell.textContent = result ? '保存済みの設定での確認　' + AdminOps.background.resultLabel(result) : '';
+  function bindCandidates(view, a, lists) {
+    const key = addr => addr === 'cloud' ? JSON.stringify([a.cloud_endpoint.kind, a.cloud_endpoint.base_url]) : addr;
+    function display(form, models) {
+      const registered = new Set(a.connections[form.dataset.addr].models.map(m => m.name));
+      const available = models.filter(name => !registered.has(name));
+      const field = form.querySelector('[data-candidates]');
+      field.innerHTML = '<select aria-label="取得した候補"><option value="">候補を選択（' +
+        available.length + '件）</option>' + available.map(name => option(name, name)).join('') + '</select>';
+      field.hidden = false;
+      field.firstChild.onchange = event => {
+        form.elements.model.value = event.target.value;
+        form.elements.model.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+    }
+    for (const field of view.querySelectorAll('[data-candidates]')) {
+      const form = field.closest('form');
+      const models = lists.get(key(form.dataset.addr));
+      if (models) display(form, models);
+    }
+    return (form, models) => {
+      lists.set(key(form.dataset.addr), models);
+      display(form, models);
+    };
+  }
+
+  function showChecks(view, a) {
+    for (const cell of view.querySelectorAll('[data-saved-check], [data-check-row]')) {
+      const form = cell.closest('form');
+      const {addr, model} = form.dataset;
+      form.querySelector('.ai-diagnosis')?.remove();
+      form.insertAdjacentHTML('beforeend', diagnosticDetails(a, addr, model));
+      const result = a.checks?.[addr]?.[model];
+      const label = AdminOps.background.resultLabel(result, a.check_failures?.[addr]?.[model]);
+      cell.textContent = cell.hasAttribute('data-check-row') ? label : result ? '保存済みの設定での確認　' + label : '';
       if (result) cell.dataset.outcome = result;
       else delete cell.dataset.outcome;
     }
   }
 
-  function watchChecks(view, a, methods) {
+  function watchChecks(view, a) {
     const progress = document.createElement('div');
     view.firstChild.after(progress);
-    showChecks(view, a.checks);
+    showChecks(view, a);
     let ticket = 0;
     AdminOps.background.watch('model', progress, busy => {
+      view.toggleAttribute('data-checking', busy);
       for (const check of view.querySelectorAll('button[name=check]')) check.disabled = busy;
     }, async ended => {
       if (!ended.includes('model')) return;
@@ -142,9 +182,24 @@
       if (current !== ticket || !view.isConnected) return;
       const checks = data?.revision === a.revision ? data?.checks : null;
       if (!checks) view.firstChild.textContent = '登録済みモデルの確認結果を更新できません。再読み込みしてください。';
-      showChecks(view, checks);
-      if (methods) methods.updateChecks(checks);
+      a.checks = checks;
+      a.check_failures = checks ? data.check_failures : null;
+      a.check_diagnostics = checks ? data.check_diagnostics : null;
+      showChecks(view, a);
     });
+  }
+
+  function selectTemplate(row, a) {
+    const fields = row.elements;
+    const entry = a.templates[fields.template.value];
+    fields.label.value = entry ? entry.label : fields.label.defaultValue;
+    fields.description.value = entry ? entry.description : fields.description.defaultValue;
+    fields.label.readOnly = fields.description.readOnly = !!entry;
+    if (entry) {
+      fields.chat.checked = true;
+      if (!fields.audience.value) fields.audience.value = 'all';
+    }
+    fields.external.checked = false;
   }
 
   function bindInputs(view, s, a) {
@@ -177,7 +232,8 @@
         status.textContent = '接続先を変更したため、入力中のキーを消去しました。新しいキーを入力してください。';
       }
       const row = event.target.form;
-      if (row?.dataset.action === 'model' && ['chat', 'audience', 'model', 'label'].includes(event.target.name)) {
+      if (row?.dataset.action === 'model' && event.target.name === 'template') selectTemplate(row, a);
+      if (row?.dataset.action === 'model' && ['chat', 'audience', 'model', 'label', 'template'].includes(event.target.name)) {
         const external = row.elements.external;
         external.disabled = !row.elements.chat.checked || row.elements.audience.value !== 'all';
         if (external.disabled || ['model', 'label'].includes(event.target.name)) external.checked = false;
@@ -209,7 +265,8 @@
       delete output.dataset.outcome;
       busy = true;
       view.setAttribute('aria-busy', 'true');
-      f.inert = true;
+      const controls = f.matches('[data-action=methods], [data-action=assigned], [data-action^=ops]') ? view : f;
+      controls.inert = true;
       try {
         const saved = await submitForm(context, f, event.submitter?.name, output);
         if (saved) await reload();
@@ -218,14 +275,14 @@
         output.dataset.outcome = 'ng';
         output.textContent = (checking ? '確認に失敗しました。' : '') + error.message;
       } finally {
-        f.inert = false;
+        controls.inert = false;
         busy = false;
         view.removeAttribute('aria-busy');
       }
     };
   }
 
-  async function open(root, page, saved = false) {
+  async function open(root, page, saved = false, lists = new Map()) {
     const view = document.createElement('div');
     view.className = 'admin-ai';
     root.replaceChildren(view);
@@ -238,10 +295,11 @@
       view.innerHTML = `<div role="status">${saved ? '保存しました。' : ''}</div>${body}`;
       delete view.dataset.unsaved;
       const methods = page === 'model-settings' && assignments(view, a);
-      if (page === 'profiles' || page === 'model-settings') watchChecks(view, a, methods);
+      const updateCandidates = page === 'profiles' && bindCandidates(view, a, lists);
+      if (page === 'profiles' || page === 'model-settings') watchChecks(view, a);
       const { initial, impact } = bindInputs(view, s, a);
-      bindSubmit(view, { view, a, methods, initial, impact }, () => {
-        if (root.contains(view)) return open(root, page, true);
+      bindSubmit(view, { view, a, methods, initial, impact, updateCandidates }, () => {
+        if (root.contains(view)) return open(root, page, true, lists);
       });
     } catch (error) {
       view.textContent = '設定を取得できません。' + error.message;

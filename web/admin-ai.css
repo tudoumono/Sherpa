@@ -22,6 +22,10 @@
 .admin-ai .ai-method {margin:0; max-width:100%}
 .admin-ai .ai-method summary {width:auto; border:0; color:#155b65; text-decoration:underline}
 .admin-ai .ai-method[open] {flex-basis:100%}
+.admin-ai .ai-diagnosis {display:block; flex-basis:100%; margin:0; white-space:normal; max-width:46em}
+.admin-ai .ai-diagnosis summary {display:list-item; width:auto; border:0; text-align:left; color:#963b23}
+.admin-ai .ai-diagnosis p {margin:6px 0; line-height:1.6}
+.admin-ai .ai-matrix .ai-diagnosis {max-width:23em; margin-top:6px}
 .admin-ai .ai-matrix {overflow:auto}
 .admin-ai .ai-matrix table {width:100%; border-collapse:collapse; text-align:left}
 .admin-ai .ai-matrix th,.admin-ai .ai-matrix td {padding:12px 10px; border-bottom:1px solid #e1e8ee; overflow-wrap:anywhere}

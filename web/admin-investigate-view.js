@@ -165,7 +165,7 @@ function investigationView(root,draft){
   root.innerHTML='<div class="adm-research"><aside hidden class="adm-box"><h2>調査履歴</h2>'+
     '<input type="search" aria-label="調査名と本文" placeholder="調査名と本文"><input aria-label="参加者 ID" placeholder="参加者 ID">'+
     '<section></section></aside><section class="adm-box adm-thread"><div class="adm-row"><h2>新しい調査</h2></div>'+
-    '<small>全管理者で共有します。個人情報や認証情報は入力しないでください。</small>'+
+    '<small>全管理者で共有します。質問・引用・回答に含まれる名前は調査用のAIに送られる場合があります。個人情報や認証情報は入力しないでください。</small>'+
     '<div class="adm-discussion"></div><div class="adm-row adm-find"></div><div class="suggest"></div>'+
     '<textarea maxlength="4000" rows="3" aria-label="調査内容" placeholder="例　回答 A-123 で候補に出た資料と実際に読んだ資料の違いを調べて"></textarea>'+
     '<div class="adm-row"><small></small><button type="button" class="adm-btn">送信</button></div><div role="status"></div></section></div>';

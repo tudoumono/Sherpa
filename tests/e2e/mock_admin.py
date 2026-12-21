@@ -44,8 +44,8 @@ def admin_settings(state, route, request, method, path, query):
         provider = body.get("provider") or "openai"
         # 未知 provider は通信前に 422（実サーバと同じ・authz probe が安全に決定的失敗できる
         # 契約でもある＝ALLOW_PROBE_BODY 参照）。
-        if provider not in ("openai", "codex"):
-            return _json(route, {"detail": "provider は openai / codex のいずれか"}, status=422)
+        if provider not in ("openai", "codex", "connection"):
+            return _json(route, {"detail": "provider は openai / codex / connection のいずれか"}, status=422)
         # `codex_model` は受け付けない（常にカタログ既定＝組み込み既定 "gpt-5.5"・admin が
         # カタログを実際のデプロイ名へ変更していれば反映する）。
         model = "gpt-5.5"
@@ -66,6 +66,8 @@ def admin_settings(state, route, request, method, path, query):
         _cross_err = _mock_validate_openai_endpoint_cross(_kind, _pending.get("openai_base_url") or "")
         if _cross_err:
             return _json(route, {"detail": _cross_err}, status=422)
+        if provider == "connection":
+            return _json(route, {"ok": True, "provider": provider, "model": "", "detail": "モデル一覧を取得できました。"})
         return _json(route, {"ok": True, "provider": provider, "model": model, "detail": "接続OK"})
     if method == "POST" and path == "/admin/settings/ollama-test":
         # 実サーバ `admin_ollama_test` と同じく保存はしない。形式だけ検証し、通れば接続OK を返す。

@@ -5357,7 +5357,7 @@
  },
  "ep_bad_provider": {
   "responses": [
-   [422, "{\"detail\":\"provider は openai / codex のいずれか\"}"]
+   [422, "{\"detail\":\"provider は openai / codex / connection のいずれか\"}"]
   ],
   "events": [
    ["request", "POST", "/admin/settings/openai-endpoint-test"],

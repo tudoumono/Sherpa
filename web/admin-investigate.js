@@ -7,7 +7,7 @@ function quote(id,text){
   draft='回答 A-'+id+' を調べてください。'+(text?'\n引用\n'+text:'');
 }
 const {node,button,renderThread,investigationView}=investigationUI;
-function bindHistory({query,who,list,send,fail},state,open){
+function bindHistory({query,who,list,send,input,fail},state,open){
   let version=0,offset=0;
   async function refresh(){
     const generation=++version;
@@ -15,6 +15,7 @@ function bindHistory({query,who,list,send,fail},state,open){
     if(version!==generation)return;
     const info=state.info=result;
     const d=info.destination;
+    if(!input.value.trim())state.draftTarget=d?.target;
     send.previousElementSibling.textContent=d?d.kind+' / '+d.host+' / '+d.model:info.problem;
     send.disabled=!d||state.busy;
     list.replaceChildren();
@@ -34,16 +35,19 @@ function bindHistory({query,who,list,send,fail},state,open){
 }
 function bindSubmit(view,state,refresh,open){
   const {root,send,input,status,fail}=view;
+  input.oninput=()=>{if(!input.value.trim())state.draftTarget=state.info?.destination?.target;};
   async function submit(ids=[]){
     const {info,record}=state;
-    if(state.busy||!info.destination)return;
+    if(state.busy||!info?.destination)return;
     const d=info.destination;
     const question=ids.length?'選んだ項目を確認し、結果と関連記録をもとに続けてください。':input.value.trim();
     if(!question)return;
     if(record&&record.target!==d.target){status.textContent='送信先が変わりました。新しい調査を開始してください。';return;}
+    if(!record&&state.draftTarget!==d.target&&!confirm('入力中に送信先が変わりました。質問や引用を次の送信先に送りますか？\n'+
+      d.kind+' / '+d.host+' / '+d.model))return;
     const paid=info.checks.some(c=>ids.includes(c.id)&&c.may_charge);
-    if(!confirm(d.kind+' / '+d.host+' / '+d.model+' に質問と履歴、調査に必要な記録を送信します。経路の資料名は番号に置き換えます。質問・引用・回答本文に含まれる名前はそのまま送信される場合があります。'+
-      (paid?'追加の確認でも通信と費用が発生する場合があります。':'')+'続けますか？'))return;
+    if(paid&&!confirm('追加の動作確認で通信と費用が発生する場合があります。\n結果を '+
+      d.kind+' / '+d.host+' / '+d.model+' で調査します。続けますか？'))return;
     state.opening++;state.busy=true;root.querySelector('textarea').setAttribute('aria-busy','true');send.disabled=true;input.disabled=true;status.textContent='調査中…';
     try{
       const r=await api('POST',endpoint,{question,target:d.target,investigation:record?.id,revision:record?.revision||0,checks:ids,confirm_charge:paid});
@@ -68,6 +72,7 @@ async function investigate(root){
       const r=id?await getJSON(endpoint+'/'+id):null;
       if(!root.isConnected||generation!==state.opening)return;
       state.record=r;
+      state.draftTarget=state.info?.destination?.target;
       renderThread(view,rename,r,state.info,submit);
     }catch(e){fail(e);}
   }

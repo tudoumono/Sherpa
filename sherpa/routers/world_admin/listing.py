@@ -15,7 +15,7 @@ from . import base
 def world_options(request: Request):
     """選べる取込ディレクトリ（world）の一覧（チャットのセレクタ用）。1 つなら UI は隠す。ログインユーザー全員が使う（`/worlds` は admin 専用）。"""
     base._current_user(request)  # ログイン必須（auth 有効時）。
-    names = worlds.list_worlds()
+    names = worlds.discover_world_ids()
     return {"worlds": names, "labels": {n: worlds.world_label(n) for n in names}}
 
 

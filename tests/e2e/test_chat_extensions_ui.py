@@ -1,4 +1,4 @@
-from _chat_page import _ask, _open_conv, _pick_all_scope, expect
+from _chat_page import _ask, _clear_all_scope, _open_conv, _pick_all_scope, expect
 from mock_api import install_api_mocks
 
 _ITEM = {
@@ -40,6 +40,7 @@ def test_extension_action_and_followup_use_selected_fields(page, web_base_url):
 
 def test_extension_requires_shared_scope_and_resets_on_conversation_change(page, web_base_url):
     turns = _open_extensions(page, web_base_url)
+    _clear_all_scope(page)
     page.locator("#extension-panel button").click()
     expect(page.locator("#toast")).to_contain_text("共有資料を選んでください")
     _pick_all_scope(page)

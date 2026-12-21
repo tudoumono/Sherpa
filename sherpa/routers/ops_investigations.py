@@ -49,7 +49,7 @@ def _admin(request):
 
 def _config():
     try:
-        settings = store.get_system_settings()
+        settings = store.get_system_settings(connect_timeout=3, statement_timeout_ms=3000)
         return settings, ops_assistant.destination(settings)
     except HTTPException:
         raise

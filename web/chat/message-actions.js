@@ -2,7 +2,7 @@
 
 import { S, EXAMPLES } from './state.js';
 import { currentExtension } from './extensions.js';
-import { send } from './stream.js';
+import { send, scopeReady } from './stream.js';
 import { renderScopePanel, setScopeLabel, scopeChipLabel } from './scope.js';
 import { methodForSend } from './inquiry.js';
 
@@ -56,6 +56,13 @@ function onQuestionSubmit(e, toast) {
   const btn = e.target.closest('[data-ask-submit]'); if (!btn) return;
   const msg = btn.closest('.msg'), q = msg && msg._question;
   if (!q || S.sending || S.es || !methodForSend()) return;
+  const isConfirmFirst = typeof q.interaction_id === 'string' && q.interaction_id.startsWith('confirm-');
+  const all = q.scope_all === true || (!('scope_all' in q) && Array.isArray(q.scope_paths) && !q.scope_paths.length);
+  if (!scopeReady(isConfirmFirst ? all || q.scope_paths?.length : S.scopeAll || S.scope.length)) return;
+  if (isConfirmFirst && (all || q.scope_paths?.length) && q.sourceWorld !== $('version').value) {
+    toast('確認時の資料フォルダが選ばれていません。調べる範囲を選び、質問欄から依頼し直してください。');
+    return;
+  }
   const picked = [...msg.querySelectorAll('[data-qopt]:checked')].map((x) => x.dataset.label || x.value);
   const freeEl = msg.querySelector('[data-qfree]');
   const free = freeEl ? freeEl.value.trim() : '';
@@ -70,14 +77,13 @@ function onQuestionSubmit(e, toast) {
   // 回答の再送は1回だけそれへ戻す（ブロックの継続設定 S.lens/S.scope は変えない）。
   // lens_source==="slash" は、既存のスラッシュ接頭辞（/影響 等）を再送本文の先頭へ復元し、送信 override の lens にはブロックの継続設定（q.lens_block）を渡す（lens を直接送ると「1回限り」契約が崩れる）。
   // lens 選択の確認カード（interaction_id が ask-*）は本文の「選択:」から chat_router 側で解決するため対象外。
-  const isConfirmFirst = typeof q.interaction_id === 'string' && q.interaction_id.startsWith('confirm-');
   let resendText = lines.join('\n');
   let overrideLens = q.lens;
   if (isConfirmFirst && q.lens_source === 'slash' && _SLASH_WORD_FOR_LENS[q.lens]) {
     resendText = `/${_SLASH_WORD_FOR_LENS[q.lens]} ${resendText}`;
     overrideLens = q.lens_block;
   }
-  send(isConfirmFirst ? { lens: overrideLens, scope_paths: q.scope_paths, scope_all: q.scope_all === true || (!('scope_all' in q) && Array.isArray(q.scope_paths) && q.scope_paths.length === 0), tools: q.tools, doc_focus: q.doc_focus === true } : undefined, resendText);
+  send(isConfirmFirst ? { lens: overrideLens, scope_paths: q.scope_paths, scope_all: all, tools: q.tools, doc_focus: q.doc_focus === true } : undefined, resendText);
 }
 
 // 質問例クリック → 入力欄に流し込む（自動送信せず、編集してから送れる）
@@ -164,6 +170,7 @@ function onRetry(e) {
   // 検索経路トグルの軸（action.tools）も同型で反映する（欠落=元回答の値・無ければ全ON）。
   const tools = Object.prototype.hasOwnProperty.call(action, 'tools')
     ? action.tools : (origScope.tools || { grep: true, fulltext: true, graph: true });
+  if (!scopeReady(scopeAll || scopePaths.length)) return;
   S.scopeAll = scopeAll;
   S.scope = scopePaths.slice();
   if (S.scopeTree) renderScopePanel(S.scopeTree);

@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from . import mcp_context, ops_probes, ops_stop, scope_sel
+from . import mcp_context, model_diagnostics, ops_probes, ops_stop, scope_sel
 from .connectivity_base import _Incomplete, _Ng, _Skip, route_for
 
 if TYPE_CHECKING:
@@ -20,31 +20,7 @@ _CODEX_TOOLS_TIMEOUT_S = 150
 _TOOLS_TURN_ID = "connectivity-check"
 _TOOLS_PROMPT = "list_docs を 1 回だけ呼び、返ってきた資料の件数（count）の数字だけを答えてください。"
 
-_CODEX_FAILURES = (
-    (r"(?:sandbox-exec|bwrap):.{0,40}execvp",
-     "Codex のサンドボックスが Codex 自身を起動できない（Codex の導入先を読ませる許可を確認）"),
-    (r"certificate|self[- ]signed|local issuer|\bssl\b|tls handshake", "証明書の検証に失敗"),
-    (r"\b407\b|proxy authentication", "プロキシの認証に失敗（407）"),
-    (r"\b40[13]\b|unauthorized|invalid api key|invalid_api_key|not logged in|forbidden", "認証に失敗（401/403）"),
-    (r"\b429\b|rate limit|quota", "利用の上限に達している（429）"),
-    (r"model is not supported|not supported when using|unsupported model|model_not_supported",
-     "モデルがこの使い方では使えない（使えるモデルの設定を確認）"),
-    (r"\b404\b|model.{0,20}not found|does not exist", "モデルまたは宛先が見つからない（404）"),
-    (r"connection refused|connectionrefused", "接続を拒否された"),
-    (r"name or service not known|nodename nor servname|failed to lookup|dns error|could not resolve|temporary failure in name",
-     "名前を引けない"),
-    (r"timed out|timeout|deadline", "時間切れ"),
-)
-
-
-def _codex_failure_reason(text: str) -> str:
-    """Codex の出力（判定にだけ使い、どこにも出さない）から、決まった言葉の理由を選ぶ。"""
-    import re
-    low = text.lower()
-    for pat, reason in _CODEX_FAILURES:
-        if re.search(pat, low):
-            return reason
-    return "つながらない（Codex が応答を返さなかった）"
+_codex_failure_reason = model_diagnostics.codex_reason
 
 
 def _run_codex_once(argv: list, env: dict, cwd: Path, *, prompt: str = "OK とだけ返してください。",
@@ -188,7 +164,10 @@ def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", 
             answer = last.read_text(encoding="utf-8").strip()
             answered = bool(answer)
             if probe and code == 0 and answered:
-                ops_probes.verify(probe, root, answer)
+                try:
+                    ops_probes.verify(probe, root, answer)
+                except _Ng as exc:
+                    raise target.ng(exc.reason) from None
         except OSError:
             answered = False
         calls = tool_call_log.merge_call_logs(calls_dir, _TOOLS_TURN_ID) if tools else None

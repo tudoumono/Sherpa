@@ -1,4 +1,5 @@
 """会話と回答の書き出し、調べ方の履歴と出典のページ送り。"""
+from _chat_page import _clear_all_scope
 from mock_api import install_api_mocks
 from playwright.sync_api import expect
 
@@ -30,7 +31,10 @@ def test_long_sources_and_page_controls(page, web_base_url):
     expect(groups.nth(1).locator(".ref-entry")).to_have_count(1)
     last = groups.last
     expect(last.locator(".ref-entry:visible")).to_have_count(3)
-    last.locator(".ref-help").first.click()
+    help_button = last.locator(".ref-help").first
+    help_button.scroll_into_view_if_needed()
+    expect(help_button).to_be_in_viewport(ratio=1)
+    help_button.click()
     expect(last.locator(".ref-explain:popover-open")).to_have_count(1)
     page.keyboard.press("Escape")
     last.locator("[data-expand-sources]").click()
@@ -82,9 +86,7 @@ def test_third_generated_action_and_method_sent_independently(page, web_base_url
     page.route("**/chat/methods", lambda r: r.fulfill(json=[
         {"id":"d"*64, "default":True, "label":"カスタム", "provider":"ollama", "model":"sample"}]))
     page.goto(web_base_url + "/chat.html")
-    page.locator("#scopebtn").click()
-    page.locator("#scopepanel [data-scope-all]").click()
-    page.locator("#scopebtn").click()
+    expect(page.locator("#scopelabel")).to_have_text("全体")
     page.get_by_role("button", name="追加の作成").click()
     expect(page.locator("#lens-seg [data-lens]")).to_have_count(3)
     expect(page.get_by_role("radio", name="カスタム")).to_be_checked()
@@ -98,6 +100,7 @@ def test_third_generated_action_and_method_sent_independently(page, web_base_url
 def test_create_only_from_personal_files(page, web_base_url):
     install_api_mocks(page)
     page.goto(web_base_url + "/chat.html")
+    _clear_all_scope(page)
     page.locator("#personaltoggle").click()
     page.locator("[data-lens=author]").click()
     expect(page.locator("#scope-note")).to_contain_text("自分のワークスペース")
@@ -118,9 +121,7 @@ def test_method_default_and_change_clear_unavailable_web_search(page, web_base_u
     ]))
     page.goto(f"{web_base_url}/chat.html")
     expect(page.get_by_role("radio", name="仕様確認")).to_be_checked(timeout=1500)
-    page.locator("#scopebtn").click()
-    page.locator("#scopepanel [data-scope-all]").click()
-    page.locator("#scopebtn").click()
+    expect(page.locator("#scopelabel")).to_have_text("全体")
     page.locator("#websearchtoggle").click()
     page.get_by_role("radio", name="短い確認").check()
     expect(page.locator("#websearchtoggle")).to_be_hidden()

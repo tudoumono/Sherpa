@@ -200,7 +200,7 @@ function onStopped(thinking) {
   loadConversations();
 }
 // ターンの SSE（GET /chat/turns/{id}/stream）を cursor=0 から購読し、イベントごとに表示を更新する。新規送信・再購読の両方から呼ぶ。
-export function subscribeTurn(thinking) {
+export function subscribeTurn(thinking, sourceWorld = $('version').value) {
   // 既存の購読があれば閉じてから作る
   if (S.es) { S.es.close(); S.es = null; }
   // send() を経由しない呼び出し元（resumeRunningTurn）のためにここでも世代を進める
@@ -211,7 +211,7 @@ export function subscribeTurn(thinking) {
     const e = JSON.parse(ev.data);
     if (e.type === 'trace_meta') { onTraceMeta(e); return; }   // 先頭の1件で v1/v2 を判定する
     if (e.type === 'node') { if (S.liveTraceTree) S.liveTraceTree.addOrUpdate(e); else onNode(e); return; }
-    if (e.type === 'question') { onQuestion(thinking, e); return; }
+    if (e.type === 'question') { onQuestion(thinking, { ...e, sourceWorld }); return; }
     if (e.type === 'stopped') { onStopped(thinking); return; }
     if (e.type === 'error') { onTurnFailed(thinking, e.message); return; }
     if (e.type === 'answer_delta') { ensureAnswerCard(thinking); showAnswerText(e.text); return; }
@@ -275,11 +275,23 @@ async function showDisconnectNote(thinking, ansEl, turnId) {
     ansEl.appendChild(note);
   }
 }
+export function scopeReady(shared) {
+  if (S.openingConversation || (shared && !$('version').value)) {
+    toast(S.openingConversation ? '会話の読み込みが終わってから送信してください。' : '共有資料の範囲を確認してから送信してください。');
+    return false;
+  }
+  return true;
+}
+
 // 入力欄の質問を送信する（POST /chat/turns → SSE 購読）。
 // override（省略可）: {lens, scope_paths, depth_profile, tools, doc_focus} の指定キーだけ、この1回の送信でブロックの設定の代わりに使う（確認カードの回答再送用）。
 export async function send(override, resendText, defaultMessage = '') {
   // S.es（ストリーミング中）と S.sending（開始 POST 応答待ち）の両方で二重送信を防ぐ
   if (S.es || S.sending) return;
+  const ov0 = override || {};
+  const sendAll = Object.prototype.hasOwnProperty.call(ov0, 'scope_all') ? ov0.scope_all === true : S.scopeAll;
+  const sendPaths = Object.prototype.hasOwnProperty.call(ov0, 'scope_paths') ? (ov0.scope_paths || []) : S.scope;
+  if (!validation && !scopeReady(sendAll || sendPaths.length)) return;
   const extra = currentExtension();
   if (extra && (validation || resendText != null || override)) {
     toast('追加機能を選択中です。質問欄から送信してください。');
@@ -309,12 +321,9 @@ export async function send(override, resendText, defaultMessage = '') {
   const thinking = appendAssistantRaw('<div class="thinking loading-inline" role="status"><span class="spinner spinner-sm"></span><span>回答を準備しています...</span></div>');
   startThinkingTicker(thinking);
   startFlow(message);
-  const body = { message, world: $('version').value, personal: !!S.personal };   // 範囲が未選択でも個人ファイルの指定は送る（個人ワークスペースだけで調べる）
+  const body = { message, world: $('version').value || undefined, personal: !!S.personal };
   if (S.cid) body.conversation_id = S.cid;
   // Web 検索は true のときだけ載せる
-  const ov0 = override || {};
-  const sendAll = Object.prototype.hasOwnProperty.call(ov0, 'scope_all') ? ov0.scope_all === true : S.scopeAll;
-  const sendPaths = Object.prototype.hasOwnProperty.call(ov0, 'scope_paths') ? (ov0.scope_paths || []) : S.scope;
   if (S.webSearch && !$('websearchtoggle').hidden && (sendAll || sendPaths.length)) body.web_search = true;
   if (sendAll || sendPaths.length) {
     if (sendAll) body.scope_all = true; else body.scope_paths = sendPaths;
@@ -367,6 +376,6 @@ export async function send(override, resendText, defaultMessage = '') {
   S.cid = started.conversation_id;
   if (!validation) syncConvParam(S.cid);
   S.turnId = started.turn_id;
-  subscribeTurn(thinking);
+  subscribeTurn(thinking, body.world);
   loadConversations();
 }

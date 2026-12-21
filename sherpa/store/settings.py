@@ -218,6 +218,7 @@ def set_system_settings(uid, updates: dict, secret_keys: frozenset | None = None
     """
     _ensure()
     from sherpa import keys as _keys
+    from . import _ops_grant
     from sherpa import store as _facade
     if _keys.KEY_TARGET_FIELD in updates:
         raise ValueError("中央キーの印は保存の中で決める")
@@ -230,6 +231,7 @@ def set_system_settings(uid, updates: dict, secret_keys: frozenset | None = None
             _update._assert_openai_endpoint_update_consistent(c, updates)
         if any(k in updates for k in ("openai_api_key", *_update._OPENAI_KEY_TARGET_INPUT_KEYS)):
             _update._bind_openai_key_target(c, updates)
+        _ops_grant.expire(c, updates)
         # `keys` は一操作復旧（`updates` への `openai_base_url` の補完）と中央キーの印の補完の後に確定させる。
         keys = list(updates)
         before = _update._system_settings_snapshot(c, keys)
@@ -239,6 +241,7 @@ def set_system_settings(uid, updates: dict, secret_keys: frozenset | None = None
         # in_txn を監査 INSERT より前に呼ぶ。`_audit_insert` が取る `_AUDIT_CHAIN_LOCK` と in_txn 側のロックを、全経路で「in_txn 側のロック → `_AUDIT_CHAIN_LOCK`」の一方向に統一し、デッドロックを防ぐ。
         if in_txn is not None:
             in_txn(c, uid, updates)
+        _ops_grant.audit(c, uid, before, updates)
         # `secret_keys` の有無に関わらず常に畳む（URL キーの host 化は `_redact_secret_settings` が担う）。
         audit_before = _update._redact_secret_settings(before, secret_keys)
         audit_after = _update._redact_secret_settings(updates, secret_keys)

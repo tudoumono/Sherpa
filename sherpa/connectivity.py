@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 
-from . import connectivity_codex, connectivity_roundtrip, diagnostic_checks, ops_probes
+from . import connectivity_codex, connectivity_roundtrip, diagnostic_checks, model_diagnostics, ops_probes
 from .connectivity_base import (  # noqa: F401  確認の共通部品（他の部品・試験がここから引く）
     _DIRECT, _PROXY, _Incomplete, _Ng, _Skip, _embed_failure_reason, classify, endpoint_of, host_of, resolve_embed, route_for,
 )
@@ -25,7 +25,6 @@ _install_entrance(__name__, "sherpa", {
     "_CODEX_TOOLS_TIMEOUT_S": "connectivity_codex",
     "_TOOLS_TURN_ID": "connectivity_codex",
     "_TOOLS_PROMPT": "connectivity_codex",
-    "_CODEX_FAILURES": "connectivity_codex",
     "_codex_failure_reason": "connectivity_codex",
     "_run_codex_once": "connectivity_codex",
     "_CodexTarget": "connectivity_codex",
@@ -136,7 +135,14 @@ def _check_embed(ctx: _Ctx, paid: bool) -> dict:
         return {"route": route, "host": host, "note": note, "paid": False}
     vecs, failure = embeddings.embed_with_failure(["接続の確認"], ec, deadline_s=deadline_s)
     if not vecs:
-        raise _Ng(_embed_failure_reason(failure, dim, timeout_s), route=route, host=host, paid=provider == "openai")
+        reason = _embed_failure_reason(failure, dim, timeout_s)
+        if provider == "openai" and failure and failure.status:
+            code = model_diagnostics.http_code(failure.status)
+            if failure.deployment_not_found and llm.openai_endpoint_kind(sys_s) == "azure":
+                code = "deployment"
+            if code:
+                reason = model_diagnostics.GUIDE[code][0]
+        raise _Ng(reason, route=route, host=host, paid=provider == "openai")
     got = len(vecs[0]) if hasattr(vecs[0], "__len__") else None
     if not embeddings.is_valid_vector(vecs[0], dim):
         reason = (f"次元が合わない（設定 {dim}・応答 {got}）" if got != dim

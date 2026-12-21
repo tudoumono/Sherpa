@@ -225,7 +225,7 @@ def test_paid_codex_failure_reason_is_fixed_wording_without_output(client, bound
     """Codex の出力（鍵を含む）は判定にだけ使い、結果には決まった言葉だけを出す。起動した子の env に DB・ES の資格情報は無い。"""
     r = _post(client, paid=True)
     codex = _codex_rows(r)["codex"]
-    assert codex["status"] == "ng" and codex["reason"] == "認証に失敗（401/403）" and codex["paid"] is True
+    assert codex["status"] == "ng" and codex["reason"] == "認証に失敗（401）" and codex["paid"] is True
     assert KEY not in r.text and "espass-secret" not in r.text
     argv, env = boundaries["codex"][0]
     assert argv[:3] == ["codex", "exec", "--json"] and argv[-1] == "-" and "--ephemeral" in argv
@@ -378,3 +378,32 @@ def test_codex_process_group_is_killed_when_reading_its_output_fails(monkeypatch
     else:
         os.kill(child, 9)
         pytest.fail("同じプロセスグループの子が残っている")
+
+
+@pytest.mark.parametrize("message,label,hint", [
+    ("error sending request: dns error: failed to lookup address", "名前解決", "DNS"),
+    ("connect: Connection refused", "接続を拒否", "ポート"),
+    ("proxy authentication required", "プロキシ認証", "到達は未確認"),
+    ("certificate verify failed", "TLS", "証明書"),
+    ("operation timed out", "時間切れ", "処理"),
+    ("unexpected status 401 Unauthorized", "認証", "キー"),
+    ("unexpected status 403 Forbidden", "アクセス拒否", "アクセス権"),
+    ('unexpected status 404 Not Found: {"code":"DeploymentNotFound"}', "デプロイ", "デプロイ名"),
+    ("unexpected status 404 Not Found", "接続先またはモデル", "特定できません"),
+    ('HTTP 404 {"code":"model_not_found"}', "モデルが見つからない", "モデル名"),
+    ('HTTP 400 {"code":"unsupported_parameter"}', "使えない", "対応"),
+    ("unexpected status 429 Too Many Requests", "利用制限", "要求数"),
+    ("usage_limit_exceeded", "利用制限", "要求数"),
+    ("HTTP/2 503 Service Unavailable", "サーバー側", "稼働状況"),
+    ("tokens used 404; no response", "つながらない", "判定できません"),
+])
+def test_codex_model_failure_explains_evidence_without_replaying_output(boundaries, monkeypatch, message, label, hint):
+    from sherpa import ops_checks
+
+    failure = {"type": "turn.failed", "error": {"message": message + " " + KEY}}
+    output = json.dumps(failure) + "\n" + "retrying: timeout"
+    monkeypatch.setattr(connectivity, "_run_codex_once", lambda *a, **kw: (1, output))
+    item = ops_checks.select_items(["codex.codex"])
+    row, = ops_checks._run_group("codex", item, True, "admin", boundaries["sys"], None)
+    assert row["status"] == "ng" and label in row["reason"] and hint in row["note"]
+    assert KEY not in str(row) and not boundaries["sent"]

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import mock_api
 import pytest
-from _chat_page import DOC, ON, _answer_events, _ask, _fulfill_json, _open, _pick_all_scope, _send, expect
+from _chat_page import DOC, ON, _answer_events, _ask, _clear_all_scope, _fulfill_json, _open, _send, expect
 from mock_api import IMPACT_ANSWER, install_api_mocks
 
 
@@ -128,7 +128,7 @@ def test_scope_panel_tree_toggle_and_filter(page, web_base_url):
     expect(page.locator("#scopepanel [data-scope='4期/03_開発']")).to_be_visible()
     expect(page.locator("#scopepanel [data-scope='4期/02_設計/01_基本設計']")).to_have_count(0)
     expect(page.locator("#scopepanel [data-scope='4期']")).not_to_have_class(ON)
-    expect(page.locator("#scopelabel")).to_have_text("未選択")
+    expect(page.locator("#scopelabel")).to_have_text("全体")
 
     page.locator("#scopefilter").fill("ソース")
     target = page.locator("#scopepanel [data-scope='4期/03_開発/01_ソース']")
@@ -162,7 +162,10 @@ def test_world_selector_persists_last_choice(page, web_base_url):
 
     expect(page.locator(".verselect")).to_be_visible()
     expect(page.locator("#version")).to_have_value("w1")
+    _clear_all_scope(page)
     page.locator("#version").select_option("w2")
+    expect(page.locator("#scopelabel")).to_have_text("全体")
+    expect(page.locator("#scopepanel [data-scope-all]")).to_have_class(ON)
 
     page.goto(f"{web_base_url}/chat.html")
     expect(page.locator("#version")).to_have_value("w2")
@@ -184,13 +187,13 @@ def test_world_selector_conversation_beats_saved_choice(page, web_base_url):
     expect(page.locator("#version")).to_have_value("w1")
 
 
-def test_scope_defaults_to_unselected_and_send_omits_the_scope(page, web_base_url):
+def test_clearing_all_scope_omits_the_scope(page, web_base_url):
     records = install_api_mocks(page)
     page.route("**/config", lambda route: _fulfill_json(route, {"agent": "codex", "label": "Codex", "model": "gpt-5.5"}))
     page.goto(f"{web_base_url}/chat.html")
 
     expect(page.locator("#kbtoggle")).to_have_count(0)   # 資料参照のオン・オフは無い
-    expect(page.locator("#scopelabel")).to_have_text("未選択")
+    _clear_all_scope(page)
 
     _send(page, "税率の影響は？")
     body = records["turn_starts"][-1]
@@ -198,14 +201,79 @@ def test_scope_defaults_to_unselected_and_send_omits_the_scope(page, web_base_ur
     assert "lens" not in body                                                                  # 調べ方も範囲を選んだときだけ送る
 
 
-def test_scope_all_is_an_explicit_choice_and_sent_as_scope_all(page, web_base_url):
-    records = install_api_mocks(page)
-    page.goto(f"{web_base_url}/chat.html")
+def test_scope_defaults_to_all_and_sends_scope_all(page, web_base_url):
+    records = _open(page, web_base_url)
 
-    _pick_all_scope(page)
+    expect(page.locator("#scopelabel")).to_have_text("全体")
+    expect(page.locator("#scopepanel [data-scope-all]")).to_have_class(ON)
     _send(page, "税率の影響は？")
     body = records["turn_starts"][-1]
     assert body["scope_all"] is True and "scope_paths" not in body and body["lens"] == "investigate"
+
+
+def test_no_world_has_no_all_scope(page, web_base_url):
+    records = _open(page, web_base_url, world_options={"worlds": [], "labels": {}})
+    expect(page.locator("#scopebtn")).to_be_disabled()
+    expect(page.locator("#scopelabel")).to_have_text("未選択")
+    expect(page.locator("#inquiry-sum")).not_to_contain_text("全体")
+    page.locator("#personaltoggle").click()
+    _send(page, "質問です")
+    body = records["turn_starts"][-1]
+    assert body["personal"] and "world" not in body
+    assert "scope_all" not in body and "scope_paths" not in body
+
+
+def test_wait_for_conversation_scope_before_sending(page, web_base_url):
+    records = install_api_mocks(page)
+    held = []
+    page.route("**/conversations/117", lambda route: held.append(route))
+    page.goto(f"{web_base_url}/chat.html?conv=117")
+    expect(page.locator("#scopepanel [data-scope-all]")).to_have_count(1)
+    expect(page.locator("#scopelabel")).to_have_text("未選択")
+    _send(page, "確認です")
+    expect(page.locator("#input")).to_have_value("確認です")
+    assert not records["turn_starts"]
+    held[0].fallback()
+    expect(page.locator("#scopelabel")).to_have_text("01_ソース")
+    page.locator("#send").click()
+    body = records["turn_starts"][-1]
+    assert body["conversation_id"] == 117 and body["scope_paths"] == ["4期/03_開発/01_ソース"]
+    assert "scope_all" not in body
+
+
+@pytest.mark.parametrize("removed", [False, True])
+def test_confirmation_waits_for_its_shared_folder(page, web_base_url, removed):
+    records = install_api_mocks(page)
+    held = []
+    page.route("**/world-options", lambda route: held.append(route))
+    scope = {"world": "w2", "source": "explicit", "scope_paths": ["sample"]}
+    question = {"interaction_id": "confirm-example", "mode": "single", "prompt": "確認しますか？",
+                "options": [{"id": "yes", "label": "はい"}], "scope_paths": ["sample"]}
+    if removed:
+        question.update(scope_all=True, scope_paths=[])
+        scope.update(scope_all=True, scope_paths=[])
+    page.route("**/conversations/901", lambda route: _fulfill_json(route, {
+        "conversation": {"id": 901, "title": "確認", "origin": "own", "version": "w2"},
+        "messages": [{"role": "assistant", "answer": {"lens": "clarify", "question": question, "scope": scope}}],
+    }))
+    page.goto(f"{web_base_url}/chat.html?conv=901")
+    page.locator("[data-qopt]").first.check()
+    button = page.locator("[data-ask-submit]")
+    button.click()
+    expect(button).to_be_enabled()
+    assert not records["turn_starts"]
+    if removed:
+        _fulfill_json(held[0], {"worlds": ["w1"]})
+        expect(page.locator("#version")).to_have_value("w1")
+        button.click()
+        expect(button).to_be_enabled()
+        assert not records["turn_starts"]
+        return
+    _fulfill_json(held[0], {"worlds": ["w1", "w2"]})
+    expect(page.locator("#version")).to_have_value("w2")
+    button.click()
+    assert records["turn_starts"][-1]["world"] == "w2"
+    assert records["turn_starts"][-1]["scope_paths"] == ["sample"]
 
 
 def test_chat_welcome_examples_are_concrete_and_load_only_into_input(page, web_base_url):
@@ -249,24 +317,26 @@ def test_chat_welcome_examples_hidden_when_admin_disabled(page, web_base_url):
     expect(page.locator(".headline")).to_contain_text("ようこそ Slouch へ")
 
 
-def test_new_conversation_resets_scope_to_unselected_after_an_all_scope_conversation(page, web_base_url):
+@pytest.mark.parametrize("source, label", [("none", "未選択"), ("all", "全体")])
+def test_new_conversation_resets_restored_scope_to_all(page, web_base_url, source, label):
     install_api_mocks(page)
     page.route("**/conversations/777", lambda route: _fulfill_json(route, {
-        "conversation": {"id": 777, "title": "全体で調べた会話", "origin": "own", "version": "w1",
+        "conversation": {"id": 777, "title": "範囲の復元", "origin": "own", "version": "w1",
                          "read_only": False, "contains_personal_workspace": False},
         "messages": [
             {"role": "user", "content": "税率は？", "created_at": "2026-09-01T00:00:00+00:00"},
-            {"role": "assistant", "content": "回答です", "answer": {"lens": "qa", "scope": {"world": "w1", "scope_paths": [], "source": "all"}},
+            {"role": "assistant", "content": "回答です", "answer": {"lens": "qa", "scope": {"world": "w1", "scope_paths": [], "source": source}},
              "trace": None, "created_at": "2026-09-01T00:00:05+00:00"},
         ],
     }))
     page.goto(f"{web_base_url}/chat.html")
 
     page.evaluate("(id) => window.__sherpaChatTest.openConversation(id)", 777)
-    expect(page.locator("#scopelabel")).to_have_text("全体")
+    expect(page.locator("#scopebtn")).to_be_visible()
+    expect(page.locator("#scopelabel")).to_have_text(label)
 
     page.locator("#newbtn").click()
-    expect(page.locator("#scopelabel")).to_have_text("未選択")
+    expect(page.locator("#scopelabel")).to_have_text("全体")
 
 
 def test_chat_ime_composition_enter_does_not_send(page, web_base_url):

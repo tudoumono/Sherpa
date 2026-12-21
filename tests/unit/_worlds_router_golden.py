@@ -333,7 +333,7 @@ def _deps_fakes(w: World) -> list[tuple[Any, str, Any]]:
             "counted": True, "shown": True, "enabled": True, "scan_pages": 3, "embedded_images": 7, "counting": False,
             "workers": 2, "samples": 9, "min_samples": 5, "seconds_per_item": 4.0, "eta_seconds": 20.0})),
         (doc_ledger, "original_path", rec("doc_ledger.original_path", original_path)),
-        (worlds, "list_worlds", ans("worlds.list_worlds", ["v1", "w2"])),
+        (worlds, "discover_world_ids", ans("worlds.discover_world_ids", ["v1", "w2"])),
         (worlds, "world_label", ans("worlds.world_label", "表示名")),
         (worlds, "world_dir", rec("worlds.world_dir", world_dir)),
         (worlds, "archives_dir", rec("worlds.archives_dir", lambda wid: w.tmp / "archives")),

@@ -12,6 +12,8 @@ def _admin(page):
     config = dict(cloud_endpoint={"kind": "openai", "base_url": "https://api.openai.com/v1", "assignable": True},
                   revision="sample", indices=[], uses=[], image={"openai": True, "ollama": True}, chat_default=[local, "sample-standard"],
                   checks={local: {"sample-standard": "ok"}},
+                  ops_status=dict(kind="ollama", host="localhost:11434", model="sample-standard",
+                                  external=False, approved=False, available=True, reason=""),
                   connections={local: {"name": "社内", "models": [
                       dict(name="sample-standard", label="標準", description="仕様や資料、コードの確認に",
                            chat=True, audience="all"),
@@ -104,9 +106,7 @@ def _open_publication(page):
 
 
 def _fill(page):
-    page.click("#scopebtn")
-    page.click("[data-scope-all]")
-    page.click("#scopebtn")
+    page.locator("#scopelabel", has_text="全体").wait_for()
     page.fill("#input", "消費税率を変えたい。影響は？")
 
 
@@ -123,6 +123,9 @@ def _invite(page):
 
 
 def _personal(page):
+    page.click("#scopebtn")
+    page.click("[data-scope-all].on")
+    page.click("#scopebtn")
     page.click('[data-lens="author"]')
     page.click("#personaltoggle")
 
@@ -169,7 +172,7 @@ def _member_steps(shot):
              url="integrations", size=(600, 240)),
         shot("00-open", "上のチャットを押す", 'a[href="chat.html"]', url="home", size=(850, 185)),
         shot("00-scope", "共有資料の範囲を開く", "#scopebtn", size=(410, 440)),
-        shot("00-all", "全体を選ぶ", "[data-scope-all]", lambda p: p.click("#scopebtn"), size=(460, 340)),
+        shot("00-all", "全体の選択を確認する", "[data-scope-all]", lambda p: p.click("#scopebtn"), size=(460, 340)),
         shot("00-type", "質問を入力する", "#input", _fill, size=(690, 190)),
         shot("00-send", "矢印で送る", "#send", _fill, size=(720, 185)),
         shot("00-task", "調べるを選ぶ", '[data-lens="investigate"]', size=(430, 290)),
@@ -272,7 +275,7 @@ def _console_steps(admin, scene):
         admin("24-profiles", "モデル登録を開く", "profiles"),
         admin("24-models", "使用モデル設定を開く", "model-settings", size=(1130, 530)),
         admin("24-ops-model", "運用アシスタントに専用のAIを指定する", "model-settings",
-              '#screen button:has-text("専用に指定")'),
+              '#screen button:has-text("専用に指定")', size=(1130, 435)),
         admin("24-checks", "AIへの送信なしで動作確認する", "checks", '#screen button:has-text("AI 送信なし")'),
         admin("24-investigate", "運用アシスタントを開く", "investigate", size=(1000, 410)),
         admin("24-answers", "回答履歴を開く", "answers"),

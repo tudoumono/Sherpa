@@ -14,6 +14,7 @@ export const S = {
   lens: DEFAULT_LENS,
   verLabels: {},   // 取込ディレクトリ識別子→表示名（/world-options 由来）
   pendingConvWorld: null,   // 会話復元が選択肢の読込より先に走った時の後追い適用
+  openingConversation: false,
   scopeAll: false,         // 範囲「全体」を明示で選んでいるか（S.scope が空で false なら未選択＝共有資料を見ない）
   personal: false,         // 個人ファイル参照トグル（既定オフ）
   webSearch: false,        // Codex の Web 検索を希望するか（既定オフ）

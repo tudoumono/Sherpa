@@ -72,6 +72,41 @@ def test_admin_switches_all_console_pages(page, web_base_url):
             expect(page.locator("#screen")).to_contain_text(content)
 
 
+def test_cloud_preview_checks_connection_without_a_model_or_save(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    calls, prompts, saves = [], [], []
+
+    def preview(route):
+        calls.append(route.request.post_data_json)
+        if len(calls) == 1:
+            return route.fallback()
+        route.fulfill(json={"ok": False, "provider": "connection", "model": "",
+                            "detail": "モデル一覧を取得できませんでした（HTTP 404）。"})
+
+    page.route("**/admin/settings/openai-endpoint-test", preview)
+    page.on("request", lambda req: saves.append(req.url) if req.method == "PUT" else None)
+    page.on("dialog", lambda dialog: (prompts.append(dialog.message), dialog.accept()))
+    page.goto(f"{web_base_url}/admin.html#connections")
+    form = page.locator('form[data-action="cloud"]')
+    form.locator('[name="kind"]').select_option("azure")
+    url = "https://preview.example.com/openai/v1"
+    form.locator('[name="url"]').fill(url)
+    form.locator('[name="secret"]').fill("sample-input")
+    button = form.get_by_role("button", name="保存前に接続確認")
+    button.click()
+    expect(form.locator("output")).to_contain_text("設定は保存していません")
+    expect(form.locator("output")).to_contain_text("モデル登録")
+    assert url in prompts[0] and "モデル一覧" in prompts[0] and "sample-input" not in prompts[0]
+    assert calls[0]["provider"] == "connection" and calls[0]["openai_base_url"] == url
+    assert "model" not in calls[0]
+    button.click()
+    expect(form.locator("output")).to_contain_text("HTTP 404")
+    expect(form.locator("output")).not_to_contain_text("デプロイ名")
+    assert not saves
+
+
 def test_member_cannot_open_console_by_direct_link(page, web_base_url):
     from playwright.sync_api import expect
 
@@ -220,6 +255,7 @@ def test_model_check_survives_switch_and_notifies_without_saving(page, web_base_
     form.get_by_role("button", name="動作確認").click()
     progress = page.locator(".ops-progress")
     expect(progress).to_contain_text("1 / 2 件")
+    expect(progress.get_by_role("button", name="結果を閉じる")).to_have_count(0)
     page.locator('#sections a[href="#checks"]').click()
     expect(page.get_by_role("button", name="すべて実行")).to_be_disabled()
     page.locator('#sections a[href="#profiles"]').click()
@@ -402,12 +438,15 @@ def test_ops_model_and_route_evidence(page, web_base_url):
         config.update(ops_model=[addr, "sample"], ops_active=target)
         route.fulfill(json={"ok": True})
 
-    page.on("dialog", lambda d: d.accept())
+    prompts = []
+    page.on("dialog", lambda d: (prompts.append(d.message), d.accept()))
     page.route("**/admin/ai", lambda r: r.fulfill(json=config))
     page.route("**/admin/ai/use", save)
     page.goto(f"{web_base_url}/admin.html#model-settings")
+    expect(page.locator("[data-action=ops]")).to_contain_text("Ollama")
     page.get_by_role("button", name="専用に指定", exact=True).click(timeout=5000)
     expect(page.locator("[data-action=ops]")).to_contain_text("専用に指定中")
+    assert not prompts
     assert posts == [dict(connection=addr, model="sample", purpose="ops", revision="rev", approved=True)]
     view = {"available": True, "partial": True, "documents": [
         {"doc": "D1", "path": "example/main.py", "found": True, "ranks": [2], "ranges": [[2, 6]],
@@ -521,7 +560,8 @@ def test_model_default_is_scoped_to_connection_and_results_keep_drafts(page, web
     local = "http://localhost:11434"
     config = {"revision": "sample", "indices": [], "uses": [], "image": {"openai": True, "ollama": True},
               "cloud_endpoint": {"kind": "openai", "base_url": "https://example.invalid", "assignable": True},
-              "chat_default": ["cloud", "same"], "checks": {"cloud": {"same": "ok"}},
+              "chat_default": ["cloud", "same"], "checks": {"cloud": {"same": "ok"}, local: {"same": "ng"}},
+              "check_failures": {local: {"same": ["道具", "画像"]}},
               "connections": {addr: {"name": name, "models": [
                   {"name": "same", "label": name, "chat": True, "audience": "all"}]}
                               for addr, name in (("cloud", "クラウド"), (local, "Ollama"))}}
@@ -532,12 +572,17 @@ def test_model_default_is_scoped_to_connection_and_results_keep_drafts(page, web
     expect(page.locator('.ai-chat-default')).to_have_count(1)
     expect(page.locator('form[data-addr="cloud"] .ai-chat-default')).to_have_text("チャットの既定")
     expect(page.locator('[data-saved-check]').first).to_contain_text("成功")
+    expect(page.locator('[data-saved-check]').last).to_contain_text("失敗（道具・画像）")
     page.locator('#sections a[href="#model-settings"]').click()
     local_choice = page.get_by_role("radio", name="Ollama を既定にする")
     local_choice.check()
     config["checks"]["cloud"]["same"] = "ng"
+    config["check_diagnostics"] = {"cloud": {"same": [
+        {"checks": "回答", "title": "接続先またはモデル（404）", "hint": "接続先 URL を確認してください。"}]}}
     job.update(state="completed", results=[{"id": "codex.codex", "label": "応答", "status": "ng", "elapsed_ms": 4}])
     expect(page.locator(".ai-matrix tbody tr").first).to_contain_text("失敗")
+    page.locator(".ai-matrix .ai-diagnosis summary").click()
+    expect(page.locator(".ai-matrix .ai-diagnosis p")).to_contain_text("接続先 URL")
     expect(local_choice).to_be_checked()
     expect(page.get_by_role("button", name="変更を確認して保存")).to_be_enabled()
 
@@ -546,4 +591,69 @@ def test_model_default_is_scoped_to_connection_and_results_keep_drafts(page, web
     page.on("dialog", lambda d: d.accept())
     page.locator('#sections a[href="#profiles"]').click()
     expect(page.locator(".ops-progress")).to_contain_text("失敗 1件")
+    page.get_by_role("button", name="結果を閉じる").click()
+    expect(page.locator(".ops-progress")).to_be_hidden()
     expect(page.locator('[data-saved-check]').first).to_contain_text("失敗")
+    expect(page.locator('form[data-addr="cloud"] .ai-diagnosis summary')).to_contain_text("404")
+    page.locator('#sections a[href="#resources"]').click()
+    page.locator('#sections a[href="#profiles"]').click()
+    expect(page.locator('[data-saved-check]').first).to_contain_text("失敗")
+    expect(page.locator(".ops-progress")).to_be_hidden()
+    job.update(run_id="next", state="cancelled", results=[])
+    page.locator('#sections a[href="#resources"]').click()
+    page.locator('#sections a[href="#profiles"]').click()
+    expect(page.locator(".ops-progress")).to_contain_text("中止しました")
+    expect(page.get_by_role("button", name="結果を閉じる")).to_be_visible()
+
+
+@pytest.mark.slow
+def test_model_lists_stay_separate_across_save_and_remove(page, web_base_url):
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    local = "http://localhost:11434"
+    config = {"revision": "sample", "uses": [], "image": {"openai": True, "ollama": True},
+              "cloud_endpoint": {"kind": "azure", "base_url": "https://sample.example.com/openai/v1"},
+              "connections": {"cloud": {"name": "クラウド", "models": []}, local: {"name": "ローカル", "models": []}}}
+    lists = {"cloud": ["a", "b"], local: ["a", "c"]}
+    requests, prompts = [], []
+
+    def registry(route):
+        if route.request.method == "PUT":
+            config["connections"] = route.request.post_data_json["connections"]
+            return route.fulfill(json={"ok": True})
+        route.fulfill(json=config)
+
+    def fetch(route):
+        body = route.request.post_data_json
+        requests.append(body)
+        route.fulfill(json={"ok": True, "models": lists[body["connection"]]})
+
+    page.route("**/admin/ai", registry)
+    page.route("**/admin/ai/models", fetch)
+    page.on("dialog", lambda d: (prompts.append(d.message), d.accept()))
+    page.goto(f"{web_base_url}/admin.html#profiles")
+    expect(page.locator("#screen")).to_contain_text(config["cloud_endpoint"]["base_url"])
+    cloud = page.locator('form[data-addr="cloud"][data-model=""]')
+    other = page.locator(f'form[data-addr="{local}"][data-model=""]')
+    candidates = cloud.get_by_label("取得した候補", exact=True)
+    for form in (cloud, other):
+        form.get_by_role("button", name="一覧を取得").click()
+        expect(form.get_by_label("取得した候補", exact=True)).to_be_visible()
+    assert not prompts
+    candidates.select_option("a")
+    cloud.locator('[name="chat"]').check()
+    cloud.get_by_role("button", name="登録", exact=True).click()
+    expect(candidates.locator("option")).to_have_text(["候補を選択（1件）", "b"])
+    expect(other.get_by_label("取得した候補", exact=True).locator("option")).to_have_text(["候補を選択（2件）", "a", "c"])
+    page.get_by_role("button", name="登録解除").click()
+    expect(candidates.locator("option")).to_have_text(["候補を選択（2件）", "a", "b"])
+    assert [r["connection"] for r in requests] == ["cloud", local] and all(r["approved"] for r in requests)
+    assert len(prompts) == 1 and "登録を解除" in prompts[0]
+    lists["cloud"] = ["new"]
+    cloud.get_by_role("button", name="一覧を取得").click()
+    expect(candidates.locator("option")).to_have_text(["候補を選択（1件）", "new"])
+    page.route("**/admin/ai/models", lambda r: r.fulfill(status=422, json={"detail": "取得失敗"}))
+    cloud.get_by_role("button", name="一覧を取得").click()
+    expect(cloud.locator("output")).to_contain_text("取得失敗")
+    expect(candidates.locator("option")).to_have_text(["候補を選択（1件）", "new"])

@@ -8,6 +8,7 @@ import time
 import pytest
 
 import mock_api
+from _chat_page import _pick_all_scope
 from mock_api import install_api_mocks
 
 expect = pytest.importorskip("playwright.sync_api").expect
@@ -25,14 +26,6 @@ def _open(page, base, path="/chat.html", setup=None, **mocks):
         setup()   # 後から足した route が先に効く
     page.goto(f"{base}{path}")
     return records
-
-
-def _pick_all_scope(page):
-    """範囲は既定が未選択（共有資料を見ない）。調べ方・深さ・検索経路は範囲を選んだときだけ送られるため、全体を明示で選ぶ。"""
-    page.locator("#scopebtn").click()
-    page.locator("#scopepanel [data-scope-all]").click()
-    expect(page.locator("#scopelabel")).to_have_text("全体")
-    page.locator("#scopebtn").click()
 
 
 def _send(page, text):
@@ -93,7 +86,7 @@ def test_lens_buttons_values_labels_and_initial(page, web_base_url):
     assert btns.all_text_contents() == ["調べる", "作る"]
     expect(btns.nth(0)).to_have_class(ON)
     expect(btns.nth(1)).not_to_have_class(ON)
-    expect(page.locator("#inquiry-sum")).to_have_text(re.compile(r"^調べる · 未選択 · 既定の設定"))   # 範囲の既定は未選択
+    expect(page.locator("#inquiry-sum")).to_have_text(re.compile(r"^調べる · 全体 · 既定の設定"))
 
 
 def test_author_disables_doc_focus_and_sends_author(page, web_base_url):
@@ -176,6 +169,7 @@ def test_restore_lens_after_world_options_arrive(page, web_base_url, answer_extr
     # 復元が先に走ったので、調べ方は既定のまま
     held["route"].fallback()
     expect(page.locator("#version")).to_have_value("w1")
+    expect(page.locator("#scopelabel")).to_have_text("未選択")
     expect(page.locator(f"#lens-seg [data-lens='{expected}']")).to_have_class(ON)
     assert _on_lens(page) == [expected]
 

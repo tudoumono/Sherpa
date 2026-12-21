@@ -67,6 +67,7 @@ class EmbedFailure:
     status: int | None = None
     error_type: str | None = None
     got_dim: int | None = None
+    deployment_not_found: bool = False
 
 
 # `embed_with_failure` が立てる失敗の受け皿（最初の 1 件だけ残す）。並列ワーカーへはコンテキストごと渡る
@@ -87,7 +88,8 @@ def _log_embed_failure(c: dict, exc: Exception) -> None:
     """最後の失敗をログに残し、受け皿があれば同じ分類を渡す。守ること: `_safe_failure_fields` は応答の本文を読み切るので 1 回だけ呼ぶ。"""
     status, error_type, error_code = _safe_failure_fields(exc)
     _note_failure(EmbedFailure("http" if status is not None else ("timeout" if is_timeout(exc) else "error"),
-                               status=status, error_type=error_type))
+                               status=status, error_type=error_type,
+                               deployment_not_found=status == 404 and error_code == "DeploymentNotFound"))
     _log.warning(
         "embedding request failed: provider=%s status=%s error_type=%s error_code=%s",
         c.get("provider"), status, error_type, error_code,

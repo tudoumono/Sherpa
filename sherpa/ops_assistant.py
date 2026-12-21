@@ -1,79 +1,31 @@
 """運用調査専用の Codex。参照は列挙した読み取り処理に限定する。"""
 from __future__ import annotations
 
-import hashlib
 import json
 import subprocess
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 
-from sherpa import agent_constructs, chat_methods, external_send_review, keys, llm, model_catalog, ops_checks
+from sherpa import keys, ops_approval, ops_checks
 from sherpa.parts.read.kb_tools import base as kb_text
 from sherpa.providers.codex import sandbox
 from sherpa.providers.codex.codex_cli import sandboxed_exec_argv
-from sherpa.store import external_send
 
 
-MODEL_KEY = "ops_model"
-
-
-def selectable(connections, addr, model):
-    return any(m.get("name") == model and m.get("chat") is True and m.get("audience") in ("all", "admin")
-               and m.get("label") for m in connections.get(addr, {}).get("models", []))
-
-
-def _selection(settings):
-    if MODEL_KEY not in settings:
-        provider = agent_constructs.codex_model_provider({}, system_settings=settings)
-        return provider, model_catalog.codex_model(provider, settings), None
-    choice = settings[MODEL_KEY]
-    addr = choice.get("connection") if isinstance(choice, dict) else None
-    model = choice.get("model") if isinstance(choice, dict) else None
-    if (not isinstance(addr, str) or not isinstance(model, str)
-            or not model_catalog.CODEX_MODEL_NAME_RE.fullmatch(model)
-            or not selectable(settings.get("ai_registry", {}), addr, model)
-            or choice != chat_methods.binding(settings, addr, model)):
-        raise HTTPException(409, "運用アシスタントの使用モデルと接続先を選び直してください。")
-    return ("openai", model, None) if addr == "cloud" else ("ollama", model, addr)
-
-
-def _resolve(settings):
-    provider, model, addr = _selection(settings)
-    if provider == "ollama":
-        url = addr or keys.resolve_ollama_url({}, settings)
-        llm.assert_ollama_url_allowed(url, system_settings=settings)
-        kind = "ollama"
-    else:
-        review = external_send_review.state(settings)
-        if review and review.get("state") != external_send.APPROVED:
-            raise HTTPException(409, "組織の外部送信設定により調査を開始できません。")
-        llm.assert_openai_io_allowed()
-        kind = llm.openai_endpoint_kind(settings)
-        if kind not in {"openai", "azure"}:
-            raise HTTPException(409, "運用調査の接続先を確認してください。")
-        url = llm.openai_base_url(settings)
-        llm.assert_openai_base_url_allowed(url)
-        llm.assert_openai_endpoint_consistent(kind, settings.get("openai_base_url"))
-        if not keys.resolve_api_key("openai", {}, settings, strict=True):
-            raise HTTPException(409, "運用調査には組織のキーが必要です。")
-    parsed = urlsplit(url)
-    if parsed.username or parsed.password or not parsed.hostname or parsed.query or parsed.fragment:
-        raise HTTPException(409, "運用調査の接続先を確認してください。")
-    token = hashlib.sha256(json.dumps([kind, url, model]).encode()).hexdigest()
-    return {"kind": kind, "model": model, "host": parsed.netloc, "target": token}, url
+MODEL_KEY = ops_approval.MODEL_KEY
+selectable = ops_approval.selectable
 
 
 def destination(settings):
-    return _resolve(settings)[0]
+    return ops_approval.resolve(settings)[0]
 
 
 def ask(settings, target, payload):
-    selected, endpoint = _resolve(settings)
+    selected, endpoint = ops_approval.resolve(settings)
     if selected["target"] != target:
         raise HTTPException(409, "送信先が変わりました。画面を開き直してください。")
     local = selected["kind"] == "ollama"
@@ -107,6 +59,7 @@ answer_route は指定回答の調査記録。D番号はその回答だけの資
 opened=false は読み取り道具の記録なし、null は不明。直接読んだ可能性があり、未読の証明ではない。partial や available=false なら欠落を明記する。記録にない資料は除外理由を断定しない。回答を特定できないときは A-番号を尋ねる。詳細な経路の確認が必要なら、管理者に端末で ./sherpactl trace <会話ID> --mask を案内する。回答IDと会話IDは異なる。
 追加の動作確認は候補IDで提案するだけ。結論は {"answer":"本文","checks":["候補ID"]}。JSON一つのみ。
 """ + json.dumps(payload, ensure_ascii=False, default=str)
+        ops_approval.recheck(settings, target, key)
         try:
             subprocess.run([*cmd, "-"], cwd=run, env=env, input=prompt, text=True, check=True,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=100)

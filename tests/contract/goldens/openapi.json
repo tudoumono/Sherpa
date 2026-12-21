@@ -1649,7 +1649,9 @@
               "embed",
               "check",
               "ops",
-              "ops_reset"
+              "ops_reset",
+              "ops_approve",
+              "ops_revoke"
             ],
             "title": "Purpose",
             "type": "string"
@@ -12591,7 +12593,7 @@
     },
     "/admin/settings/openai-endpoint-test": {
       "post": {
-        "description": "OpenAI 互換 API の接続先（管理画面「接続先」欄）を、保存前の入力中の値でその場だけ試す（admin 専用・1 回だけ最小リクエスト・DB は書かない）。\n`PUT /admin/settings` と同じ検証（種別・URL 妥当性・userinfo 禁止・kind が openai 以外なら base_url 必須）を通信前に行い、不正な入力は 422 で接続しない。キー・モデルは常に中央設定で解決し、provider=codex は Codex(OpenAI) 構成の接続先ブロック判定を同じ入力で試す。\n実行を監査する（`openai_endpoint.tested`・記録は actor・provider・endpoint_kind・host のみで、キー・生 URL・エラー本文は含めない）。監査の書き込みに失敗したら接続せず 500 で中断する（fail-closed）。",
+        "description": "OpenAI 互換 API の接続先（管理画面「接続先」欄）を、保存前の入力中の値でその場だけ試す（admin 専用・1 回だけ最小リクエスト・DB は書かない）。\n`PUT /admin/settings` と同じ検証（種別・URL 妥当性・userinfo 禁止・kind が openai 以外なら base_url 必須）を通信前に行い、不正な入力は 422 で接続しない。\nprovider=connection は入力中の接続先でモデル一覧（GET models）を取得し、モデルの応答は試さない。provider=openai（既定）と codex は中央設定のモデルで応答を確認し、codex は接続先のブロック判定も行う。\n実行を監査する（`openai_endpoint.tested`・記録は actor・provider・endpoint_kind・host のみで、キー・生 URL・エラー本文は含めない）。監査の書き込みに失敗したら接続せず 500 で中断する（fail-closed）。",
         "operationId": "admin_openai_endpoint_test_admin_settings_openai_endpoint_test_post",
         "requestBody": {
           "content": {

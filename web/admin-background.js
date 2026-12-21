@@ -12,10 +12,13 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
   const finished = new Set();
   const pending = new Set();
   const warning = h('p');
-  let current, timer, revision = 0;
+  let current, timer, closedModelRun, revision = 0;
 
   const labels = {ng: '失敗', incomplete: '未完了', skipped: '未実施', ok: '成功'};
-  const resultLabel = state => labels[state] || '未実施';
+  const resultLabel = (state, failures) => {
+    const label = labels[state] || '未実施';
+    return state === 'ng' && failures?.length ? label + '（' + failures.join('・') + '）' : label;
+  };
 
   function summary(rows, disk = false) {
     const counts = {ng: 0, incomplete: 0, skipped: 0, ok: 0};
@@ -83,8 +86,8 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
 
   function paint(panel, run) {
     panel.replaceChildren();
-    panel.hidden = !run;
-    if (!run) return;
+    panel.hidden = !run || (run.kind === 'model' && !active(run) && run.run_id === closedModelRun);
+    if (panel.hidden) return;
     const title = run.kind === 'model' ? run.connection + ' / ' + run.model : titles[run.kind];
     const outcomeInfo = outcome(run);
     const badge = h('strong', outcomeInfo.title);
@@ -92,6 +95,12 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     const heading = h('div', h('h2', title), badge, h('span', count(run)));
     heading.className = 'adm-row';
     heading.setAttribute('role', 'status');
+    if (run.kind === 'model' && !active(run)) {
+      heading.append(button('結果を閉じる', () => {
+        closedModelRun = run.run_id;
+        paint(panel, null);
+      }));
+    }
     const progress = h('progress');
     progress.max = run.total;
     progress.value = run.results.length;

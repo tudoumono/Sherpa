@@ -105,7 +105,8 @@ def test_cancel_stops_before_next_check_and_keeps_results(auth_disabled, monkeyp
         _wait(ops_checks.running)
     run = admin.get(_STATUS).json()[kind]
     if kind == "model":
-        assert store.list_audit(action="admin.model.check", limit=1)[0]["detail"] == {"run_id": run_id, "status": "ng"}
+        assert store.list_audit(action="admin.model.check", limit=1)[0]["detail"] == {
+            "run_id": run_id, "status": "ng", "failed_ids": ["codex.codex"], "causes": {"codex.codex": "unknown"}}
     assert run["state"] == "cancelled" and len(calls) == len(run["results"]) == 1
     assert ops_checks.history(run_id)[0]["results"] == run["results"]
     assert admin.post(cancel).status_code == 409

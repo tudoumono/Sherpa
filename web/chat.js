@@ -15,7 +15,7 @@ import {
 import './chat/history-search.js';
 import { send, sendOrStop, currentTurnGen } from './chat/stream.js';
 import { clearExtension, loadExtensions } from './chat/extensions.js';
-import { loadScopes } from './chat/scope.js';
+import { loadScopes, resetScope } from './chat/scope.js';
 import { resetInquiryForNewConversation, refreshInquirySummary } from './chat/inquiry.js';
 import { applyCachedBrain, loadConfig, showExport } from './chat/menus.js';
 import { DEFAULT_LENS } from './chat/kinds.js';
@@ -255,7 +255,7 @@ applyCachedBrain();   // 前回のモデル/プロバイダを即反映（その
   const _convRaw = new URLSearchParams(location.search).get('conv');
   const _convParam = Number(_convRaw);
   const _wantShare = new URLSearchParams(location.search).get('share') === '1';
-  const _startNew = () => { welcome(); resetInquiryForNewConversation(); loadConversations(); };
+  const _startNew = () => { welcome(); resetScope(); resetInquiryForNewConversation(); loadConversations(); };
   if (validation) {
     initValidation();
   } else if (_convParam) {
@@ -308,6 +308,8 @@ fetch('/world-options').then((r) => r.json()).then((d) => {
         refreshInquirySummary();
       }
       S.pendingConvWorld = null;                             // 選択肢に無い（削除済み）場合もここで諦める
+    } else if (!S.cid && !S.sending && !S.openingConversation) {
+      resetScope();
     }
   }
   const v = document.querySelector('.verselect');
@@ -318,8 +320,9 @@ fetch('/world-options').then((r) => r.json()).then((d) => {
 $('version').addEventListener('change', () => {
   clearExtension();
   try { localStorage.setItem('sherpa-world', $('version').value); } catch (_) { /* no-op */ }
-  S.scope = []; S.scopeAll = false; S.scopeTree = null; S.scopeLabels = {}; S.currentScopeMeta = null;
-  refreshInquirySummary();
+  S.scopeTree = null; S.scopeLabels = {};
+  $('scopepanel').replaceChildren();
+  resetScope();
   loadScopes();
 });
 

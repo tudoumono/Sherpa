@@ -11,6 +11,7 @@ from _chat_page import (
     SSE,
     _answer_events,
     _ask,
+    _clear_all_scope,
     _fulfill_json,
     _open,
     _pick_all_scope,
@@ -203,14 +204,17 @@ def test_new_conversation_during_pending_world_options_ignores_stale_conv_follow
     expect(page.locator("#conv-title")).to_have_text("新しい会話")
     _fulfill_json(held["route"], {"worlds": ["w1"], "labels": {"w1": "4期"}})
 
+    expect(page.locator("#scopelabel")).to_have_text("全体")
     expect(page.locator("#tools-details-head")).to_have_count(0)
 
     _ask(page, "消費税率とは")
+    assert records["turn_starts"][-1]["scope_all"] is True
     assert "tools" not in records["turn_starts"][-1], "全軸未操作＝既定ONは body.tools キー自体を省略するはず"
 
 
 def test_slash_prefix_message_sent_verbatim_without_body_lens(page, web_base_url):
     records = _open(page, web_base_url)
+    _clear_all_scope(page)
 
     _ask(page, "/影響 消費税率を変えたい")
     body = records["turn_starts"][-1]
@@ -310,6 +314,7 @@ _WEB_SEARCH_ELIGIBLE_SETTINGS = {
 def test_web_search_row_visibility(page, web_base_url, override, visible):
     settings = None if override is None else {**_WEB_SEARCH_ELIGIBLE_SETTINGS, **override}
     _open(page, web_base_url, settings=settings)
+    _clear_all_scope(page)
     expect(page.locator("#websearchtoggle")).to_be_hidden()   # 共有資料の範囲が未選択のうちは出ない
     _pick_all_scope(page)
     if visible:
@@ -341,8 +346,7 @@ def test_web_search_restore_from_history_then_new_conversation_starts_off(page, 
     expect(page.locator("#websearchtoggle")).to_have_class(ON)
 
     page.locator("#newbtn").click()
-    expect(page.locator("#websearchtoggle")).to_be_hidden()   # 新しい会話は範囲が未選択
-    _pick_all_scope(page)
+    expect(page.locator("#scopelabel")).to_have_text("全体")
     expect(page.locator("#websearchtoggle")).to_be_visible()
     expect(page.locator("#websearchtoggle")).not_to_have_class(ON)
 

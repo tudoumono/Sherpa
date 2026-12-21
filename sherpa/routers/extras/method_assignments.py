@@ -6,7 +6,7 @@ import json
 
 from fastapi import HTTPException
 
-from sherpa import ai_targets, chat_methods, model_catalog, store
+from sherpa import ai_targets, chat_methods, model_catalog, model_diagnostics, store
 
 _ACTION = "admin.model.check"
 
@@ -44,25 +44,46 @@ def record(system, addr, model, ids, run, uid):
     states = {results.get(cid, "incomplete") for cid in ids}
     status = next((v for v in ("ng", "incomplete", "skipped") if v in states),
                   "ok" if states == {"ok"} else "incomplete")
-    store.audit(uid, _ACTION, "connectivity", _signature(system, addr, model.model_dump()),
-                detail={"status": status, "run_id": run["run_id"]})
+    detail = {"status": status, "run_id": run["run_id"]}
+    if status == "ng":
+        detail["failed_ids"] = [cid for cid in ids if results.get(cid) == "ng"]
+        detail["causes"] = model_diagnostics.causes(run)
+    store.audit(uid, _ACTION, "connectivity", _signature(system, addr, model.model_dump()), detail=detail)
 
 
 def summary(system, connections):
+    labels = model_diagnostics.CHECKS
     history = {}
     for row in store.list_audit(action=_ACTION, limit=500):
-        history.setdefault(row["resource_id"], row["detail"]["status"])
+        history.setdefault(row["resource_id"], row["detail"])
     checks = {}
+    failures = {}
+    diagnoses = {}
+    prior_runs = None
     for addr, conn in connections.items():
         for model in conn["models"]:
-            if not model.get("chat") or not history:
+            if not (model.get("chat") or model.get("embed")) or not history:
                 continue
             try:
                 signature = _signature(system, addr, model)
             except HTTPException:
                 continue
-            if signature in history:
-                checks.setdefault(addr, {})[model["name"]] = history[signature]
+            detail = history.get(signature)
+            if detail:
+                checks.setdefault(addr, {})[model["name"]] = detail["status"]
+                if detail["status"] != "ng":
+                    continue
+                codes = detail.get("causes")
+                if codes is None:
+                    if prior_runs is None:
+                        prior_runs = {r["resource_id"]: model_diagnostics.causes(r["detail"])
+                                  for r in store.list_audit(action="admin.ops.result", limit=30)}
+                    codes = prior_runs.get(detail.get("run_id"), {})
+                failed = [label for cid, label in labels.items() if cid in detail.get("failed_ids", codes)]
+                if failed:
+                    failures.setdefault(addr, {})[model["name"]] = failed
+                if codes:
+                    diagnoses.setdefault(addr, {})[model["name"]] = model_diagnostics.descriptions(codes)
     saved = system.get(chat_methods.DEFAULT_KEY)
     legacy = False
     if saved:
@@ -79,5 +100,6 @@ def summary(system, connections):
             legacy = True
             if target.model == model_catalog.hardcoded_fallback("codex", "codex"):
                 pair = None
-    return {"chat_default": pair, "chat_default_legacy": legacy, "checks": checks,
+    return {"chat_default": pair, "chat_default_legacy": legacy, "checks": checks, "check_failures": failures,
+            "check_diagnostics": diagnoses,
             "suggest_standard": not saved and not system.get("codex_default_model_provider")}

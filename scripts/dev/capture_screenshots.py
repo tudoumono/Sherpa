@@ -147,9 +147,7 @@ def _scene_inquiry(page):
 
 def _send(page, text: str) -> None:
     _scene_inquiry(page)
-    page.click("#scopebtn")
-    page.click("#scopepanel [data-scope-all]")
-    page.click("#scopebtn")
+    page.locator("#scopelabel", has_text="全体").wait_for()
     page.fill("#input", text)
     page.click("#send")
 
@@ -251,7 +249,7 @@ SCENES: list[Scene] = [
     *steps(Scene),
     # --- 10. 使い方：チャットで調べる ---
     Scene("10-chat-overview", "chat.html",
-          "チャットを開き→共有資料の全体を選択→影響を質問。左=履歴/中央=回答/右=思考の流れの全体像",
+          "チャットを開き→共有資料の全体を確認→影響を質問。左=履歴/中央=回答/右=思考の流れの全体像",
           setup=_scene_overview, crop=None, viewport=WIDE_VIEWPORT, is_chat=True),
     Scene("10-chat-impact-card", "chat.html",
           "影響を質問し、確定した影響分析の答えカード（内訳チップ＋対象一覧）を切り出す",

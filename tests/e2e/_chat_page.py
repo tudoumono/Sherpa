@@ -34,10 +34,20 @@ def _ask(page, text=Q_IMPACT):
 
 
 def _pick_all_scope(page):
-    """範囲は既定が未選択（共有資料を見ない）。調べ方・深さ・検索経路・Web 検索は範囲を選んだときだけ効くため、全体を明示で選ぶ。"""
+    """全体を選択済みなら解除せず、ほかの範囲からは全体に戻す。"""
+    page.locator("#scopebtn").click()
+    row = page.locator("#scopepanel [data-scope-all]")
+    if not ON.search(row.get_attribute("class") or ""):
+        row.click()
+    expect(page.locator("#scopelabel")).to_have_text("全体")
+    page.locator("#scopebtn").click()
+
+
+def _clear_all_scope(page):
+    expect(page.locator("#scopelabel")).to_have_text("全体")
     page.locator("#scopebtn").click()
     page.locator("#scopepanel [data-scope-all]").click()
-    expect(page.locator("#scopelabel")).to_have_text("全体")
+    expect(page.locator("#scopelabel")).to_have_text("未選択")
     page.locator("#scopebtn").click()
 
 

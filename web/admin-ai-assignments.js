@@ -1,21 +1,44 @@
 'use strict';
 
 const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
+  const providerName = kind => ({openai:'OpenAI', azure:'Azure OpenAI', ollama:'Ollama'})[kind] || '接続方式を確認してください';
+
+  function operationsStatus(a) {
+    const s = a.ops_status;
+    if (!s) return '<p>承認状態を確認できません。画面を再読み込みしてください。</p>';
+    const target = [providerName(s.kind), s.host, s.model || a.ops_model?.[1]].filter(Boolean).join(' / ');
+    const approval = !s.external ? '不要' : s.approved ? '承認済み' : '未承認';
+    const stamp = s.approved && s.approved_at ? '（' + [s.approved_by, Sherpa.fmtDateTime(s.approved_at)].filter(Boolean).join(' ・ ') + '）' : '';
+    return `<p>現在の送信先（${a.ops_model ? '専用' : 'システム既定'}）　${esc(target)}</p>
+      <p><strong data-outcome="${s.available ? 'ok' : 'ng'}">${s.available ? '利用可能' : '利用不可'}</strong>
+      外部送信の許可　${approval}${esc(stamp)}</p>
+      ${s.reason ? '<p>' + esc(s.reason) + '</p>' : ''}
+      ${s.external && s.approved ? '<form data-action="ops_revoke">' +
+        '<button>外部送信の許可を解除</button><output></output></form>' : ''}`;
+  }
+
   function operations(a) {
     const rows = [];
+    let hasCloud = false;
     for (const [addr, conn] of Object.entries(a.connections)) {
+      const cloud = addr === 'cloud';
       for (const m of conn.models) {
         if (!m.chat || !m.label || !['admin', 'all'].includes(m.audience)) continue;
         const current = a.ops_model?.[0] === addr && a.ops_model[1] === m.name;
-        const where = addr === 'cloud' ? a.cloud_endpoint.base_url : addr;
-        rows.push(`<form class="ai-row" data-action="ops" data-addr="${esc(addr)}" data-model="${esc(m.name)}">
+        if (cloud) hasCloud = true;
+        const where = cloud ? providerName(a.cloud_endpoint.kind) + ' ・ ' + a.cloud_endpoint.base_url : 'Ollama ・ ' + addr;
+        const label = cloud ? (current ? '再承認して指定' : '外部送信を許可して専用に指定') : '専用に指定';
+        rows.push(`<form class="ai-row" data-action="${cloud ? 'ops_approve' : 'ops'}" data-addr="${esc(addr)}" data-model="${esc(m.name)}">
           <strong>${esc(m.name)}</strong><span>${esc(conn.name)} ・ ${esc(where)}</span>
-          ${current && a.ops_active ? '<b>専用に指定中</b>' : submit(current ? '再確認して指定' : '専用に指定')}<output></output></form>`);
+          ${current && a.ops_active ? '<b>専用に指定中</b>' : submit(label)}<output></output></form>`);
       }
     }
-    const current = a.ops_active ? esc(a.ops_active.host + ' / ' + a.ops_active.model) : '利用不可。接続先・許可設定を確認してください。';
-    return panel('運用アシスタント', '<p>回答と調査記録を送るAIを個別に指定できます。通常チャットと埋め込みには影響しません。</p>' +
-      '<p>現在の送信先（' + (a.ops_model ? '専用' : 'システム既定') + '）　' + current + '</p>' +
+    return panel('運用アシスタント', '<p>調査に使うAIを指定します。通常チャットや外部連携の設定は変わりません。</p>' +
+      operationsStatus(a) +
+      (hasCloud ? '<p>クラウドを指定すると、管理者の質問や引用、調査記録をその接続先に送ることを許可します。AIの利用料金が発生する場合があります。</p>' +
+        '<details class="ai-method"><summary>送信する場合がある情報</summary>' +
+        '<p>直近の調査履歴、調査対象の質問と回答、検索やツールの実行記録、稼働状況、動作確認の結果、取り込み・埋め込みの記録、監査記録の概要と利用量です。' +
+        '質問や回答、引用に含まれる名前も送信される場合があります。</p></details>' : '') +
       (rows.join('') || '<p>モデル登録でチャット用のAIを全員または管理者に公開してください。</p>') +
       (a.ops_model ? '<form data-action="ops_reset">' + submit('専用指定を解除してシステム既定に戻す') + '<output></output></form>' : ''));
   }
@@ -43,23 +66,39 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
       <b>${esc(i.status)}</b></div>`).join('') || '<p>登録済みの資料フォルダはありません。</p>');
   }
 
+  function diagnosticDetails(a, addr, name) {
+    const rows = a.check_diagnostics?.[addr]?.[name];
+    if (a.checks?.[addr]?.[name] !== 'ng' || !rows?.length) return '';
+    return '<details class="ai-diagnosis"><summary>' + esc(rows[0].title) +
+      (rows.length > 1 ? ' ほか' : '') + ' ・ 詳細</summary>' +
+      rows.map(row => '<p><b>' + esc(row.checks) + '　' + esc(row.title) + '</b><br>' + esc(row.hint) + '</p>').join('') +
+      '</details>';
+  }
+
+  function checkForm(a, x, busy = false) {
+    const result = a.checks?.[x.addr]?.[x.name];
+    return `<form data-action="assigned" data-addr="${esc(x.addr)}" data-model="${esc(x.name)}">
+      <strong data-check-row data-outcome="${esc(result || 'skipped')}">${esc(AdminOps.background.resultLabel(result, a.check_failures?.[x.addr]?.[x.name]))}</strong>
+      <button name="check" ${busy ? 'disabled' : ''}>動作確認</button><output></output>
+      ${diagnosticDetails(a, x.addr, x.name)}</form>`;
+  }
+
   function render({ root, items, assigned, selected, a, destination, old, proposal, help, dirty }) {
     const rows = items.map((m,i) => {
       const x = assigned[i];
-      const result = a.checks?.[x.addr]?.[x.name];
-      const check = AdminOps.background.resultLabel(result);
       return `<tr class="${selected === i ? 'chosen' : ''}">
         <td><strong>${esc(m.label)}</strong><small>${esc(m.description)}</small></td>
         <td>${esc(x.name)}<small>${esc(a.connections[x.addr].name)} ・ ${esc(destination(x.addr))}</small></td>
-        <td><strong data-check-row="${i}" data-outcome="${esc(result || 'skipped')}">${check}</strong></td>
+        <td>${checkForm(a, x, root.closest('.admin-ai').hasAttribute('data-checking'))}</td>
         <td><input type="radio" value="${i}" name="default-model" aria-label="${esc(m.label)} を既定にする" ${selected === i ? 'checked' : ''}></td>
-        <td><button type="button" data-change="${i}" aria-label="${esc(m.label)} のAIを変更" ${items.length < 2 ? 'disabled' : ''}>AIを変更</button></td></tr>`;
+        <td><button type="button" data-published="${i}" aria-label="${esc(m.label)} を編集">編集</button>
+        <button type="button" data-change="${i}" aria-label="${esc(m.label)} のAIを変更" ${items.length < 2 ? 'disabled' : ''}>AIを変更</button></td></tr>`;
     }).join('');
-    root.innerHTML = `<p>全員に公開したAIを割り当てます。表示名と説明は<a href="#profiles">モデル登録</a>で変更できます。</p>
+    root.innerHTML = `<p>全員に公開したAIを割り当てます。「編集」で表示名と説明の変更や、割り当ての解除、調べ方の削除ができます。</p>
       <p>保存済みの既定　${esc(old)}${proposal >= 0 && selected === proposal ? '（「標準」は保存後に適用）' : ''}</p>
-      <form data-action="methods">
-        <div class="ai-matrix"><table><thead><tr><th>調べ方</th><th>モデル / 接続先</th><th>動作確認結果</th><th>既定</th><th></th></tr></thead>
+      <div class="ai-matrix"><table><thead><tr><th>調べ方</th><th>モデル / 接続先</th><th>動作確認結果</th><th>既定</th><th></th></tr></thead>
         <tbody>${rows}</tbody></table></div>
+      <form data-action="methods">
         ${items.length === 1 ? '<p>他のAIを使うには、' + help + '</p>' : ''}
         <div class="ai-bar"><button class="ai-save" ${selected < 0 || !dirty() ? 'disabled' : ''}>変更を確認して保存</button>
         <button type="button" data-undo>取り消す</button>
@@ -117,12 +156,30 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
     return [x.addr, x.name];
   }
 
+  function editPublished(view, root, a, item) {
+    if (view.dataset.unsaved) {
+      view.firstChild.textContent = '割り当てや既定の変更を保存するか、取り消してから編集してください。';
+      return;
+    }
+    templateDialog(root, item, { published: a });
+  }
+
   function templates(view, a) {
     const root = view.querySelector('[data-templates]');
     const pending = a.templates || [];
     const choices = Object.entries(a.connections).flatMap(([addr, c]) => c.models
       .filter(m => m.chat && !m.audience && !m.label && !m.description && (addr !== 'cloud' || a.cloud_endpoint?.assignable))
       .map(m => ({addr, name:m.name, target:c.name + '（' + (addr === 'cloud' ? a.cloud_endpoint.base_url : addr) + '） / ' + m.name})));
+    const restricted = Object.entries(a.connections).flatMap(([addr, c]) => c.models
+      .filter(m => m.chat && m.label && (m.audience === 'admin' ||
+        (m.audience === 'all' && addr === 'cloud' && !a.cloud_endpoint?.assignable)))
+      .map(m => ({ ...m, addr })));
+    const other = restricted.map((m, i) => `<div class="ai-row">
+      <div><strong>${esc(m.label)}</strong><br><small>${esc(m.description)}</small></div>
+      <span>${esc(a.connections[m.addr].name)} ・ ${esc(m.name)}</span>
+      <span>${m.audience === 'admin' ? '管理者のみ' : '接続先の設定を確認してください'}</span>
+      ${m.addr !== 'cloud' || a.cloud_endpoint?.assignable ? checkForm(a, m) : '<a href="#connections">接続先登録へ</a>'}
+      <button type="button" data-other="${i}" aria-label="${esc(m.label)} を編集">編集</button></div>`).join('');
     const rows = pending.map((m, i) => `<div class="ai-row">
       <div><strong>${esc(m.label)}</strong><br><small>${esc(m.description)}</small></div>
       <span>未割り当て</span>
@@ -130,18 +187,27 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
       <button data-edit="${i}" aria-label="${esc(m.label)} を編集">編集</button>
       <form data-action="template" data-remove="${i}"><button aria-label="${esc(m.label)} を削除">削除</button><output></output></form>
       </div>`).join('');
-    root.innerHTML = (rows ? '<p>未割り当ての調べ方は利用者に表示されません。</p>' + rows : '') +
+    root.innerHTML = other + (rows ? '<p>未割り当ての調べ方は利用者に表示されません。</p>' + rows : '') +
       (rows && !choices.length ? '<p><a href="#profiles">モデル登録</a>で、チャット用のAIを表示名・説明・公開範囲が未設定の状態で登録してください。</p>' : '') +
       '<button type="button" data-add>調べ方を追加</button>';
     root.onclick = e => {
-      const { assign, edit, add } = e.target.dataset;
+      const { assign, edit, add, other } = e.target.dataset;
+      if (other != null) return editPublished(view, root, a, restricted[Number(other)]);
       if (assign == null && edit == null && add == null) return;
       const i = Number(assign ?? edit ?? pending.length);
-      templateDialog(root, pending[i], i, assign != null, choices, a.suggest_standard === true);
+      templateDialog(root, pending[i], { i, assign: assign != null, choices, suggest: a.suggest_standard });
     };
   }
 
-  function templateDialog(root, m, i, assign, choices, suggest) {
+  function publishedOptions(a, m) {
+    const matches = pair => pair?.[0] === m.addr && pair[1] === m.name;
+    if (matches(a.chat_default)) return '<p>解除や削除の前に、チャットの既定を変更してください。</p>';
+    if (matches(a.ops_model)) return '<p>解除や削除の前に、運用アシスタントの専用指定を変更してください。</p>';
+    return '<div class="ai-bar"><button type="submit" name="unassign">割り当てを解除</button>' +
+      '<button type="submit" name="delete" formnovalidate>調べ方を削除</button></div>';
+  }
+
+  function templateDialog(root, m, { i, assign, choices, suggest, published }) {
     const dialog = document.createElement('dialog');
     dialog.className = 'ai-swap';
     const fields = assign ?
@@ -153,10 +219,13 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
       `<h3>調べ方を${m ? '編集' : '追加'}</h3>
        <label>表示名<input name="label" required maxlength="40" value="${esc(m?.label)}"></label>
        <label>利用者向けの説明<textarea name="description" maxlength="240">${esc(m?.description)}</textarea></label>
-       <p>保存後にAIを割り当てるまで、利用者には表示されません。</p>`;
-    dialog.innerHTML = `<form data-action="template" data-index="${i}">${fields}
+       <p>${published ? '公開範囲と割り当て先は変わりません。' : '保存後にAIを割り当てるまで、利用者には表示されません。'}</p>`;
+    const action = published ? `data-action="published" data-addr="${esc(m.addr)}" data-model="${esc(m.name)}"` :
+      `data-action="template" data-index="${i}"`;
+    dialog.innerHTML = `<form ${action}>${fields}
       <div class="ai-bar"><button type="button">キャンセル</button>
-      ${submit(assign ? '割り当てて公開' : '保存')}</div><output></output></form>`;
+      ${submit(assign ? '割り当てて公開' : '保存')}</div>
+      ${published ? publishedOptions(published, m) : ''}<output></output></form>`;
     root.append(dialog);
     const form = dialog.querySelector('form');
     if (assign) form.choices = choices;
@@ -218,20 +287,15 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
         update();
         return;
       }
+      if (e.target.hasAttribute('data-published')) {
+        editPublished(view, root, a, items[Number(e.target.dataset.published)]);
+        return;
+      }
       if (!e.target.hasAttribute('data-change')) return;
       changeModel(state, Number(e.target.dataset.change), update);
     };
-    function updateChecks(checks) {
-      a.checks = checks;
-      for (const cell of root.querySelectorAll('[data-check-row]')) {
-        const x = state.assigned[Number(cell.dataset.checkRow)];
-        const result = checks?.[x.addr]?.[x.name];
-        cell.dataset.outcome = result || 'skipped';
-        cell.textContent = AdminOps.background.resultLabel(result);
-      }
-    }
-    return { dirty: state.dirty, apply: next => confirmChanges(state, next), updateChecks };
+    return { dirty: state.dirty, apply: next => confirmChanges(state, next) };
   }
 
-  return { choices, indices, assignments };
+  return { choices, indices, assignments, diagnosticDetails };
 };

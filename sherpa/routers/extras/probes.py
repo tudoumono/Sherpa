@@ -1,6 +1,11 @@
 """管理画面の接続テスト（OpenAI 互換 API の接続先・Ollama の既定接続先）。"""
 from __future__ import annotations
 
+import http.client
+import json
+import urllib.error
+import urllib.request
+
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -12,13 +17,52 @@ from . import base, settings_check
 
 
 _ENDPOINT_TEST_TIMEOUT_S = 10  # 接続テスト専用の短いタイムアウト（秒）。到達不能を素早く申告する。
+_MODELS_MAX_BYTES = 1_048_576
+
+
+def openai_model_names(key: str, settings: dict) -> set[str]:
+    """指定された接続先のモデル一覧を取得する。"""
+    from sherpa import llm
+
+    query = urllib.request.Request(llm.openai_url("models", settings), headers=llm.openai_headers(key, settings))
+    llm.assert_openai_io_allowed()
+    with llm.urlopen_no_redirect(query, timeout=_ENDPOINT_TEST_TIMEOUT_S) as response:
+        raw = response.read(_MODELS_MAX_BYTES + 1)
+    if len(raw) > _MODELS_MAX_BYTES:
+        raise ValueError("response too large")
+    data = json.loads(raw)["data"]
+    if not isinstance(data, list):
+        raise ValueError("invalid model list")
+    names = set()
+    for entry in data:
+        name = entry.get("id") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("invalid model id")
+        if model_catalog.MODEL_NAME_RE.fullmatch(name):
+            names.add(name)
+    return names
+
+
+def _check_connection(key: str, pending: dict) -> tuple[bool, str]:
+    try:
+        openai_model_names(key, pending)
+    except urllib.error.HTTPError as exc:
+        hint = {
+            401: "API キーと認証方式を確認してください。",
+            403: "モデル一覧を取得する権限を確認してください。",
+            404: "接続先 URL、API バージョン、モデル一覧の取得に対応しているかを確認してください。",
+        }.get(exc.code, "接続先とモデル一覧の取得権限を確認してください。")
+        return False, f"モデル一覧を取得できませんでした（HTTP {exc.code}）。{hint}"
+    except (ValueError, RuntimeError, OSError, KeyError, TypeError, http.client.HTTPException):
+        return False, "モデル一覧を取得できませんでした。接続先 URL と通信環境を確認してください。"
+    return True, "モデル一覧を取得できました。"
 
 
 class OpenaiEndpointTestReq(BaseModel):
     """管理画面「接続先」欄の接続テスト（admin 専用・`POST /admin/settings/openai-endpoint-test`）。
     タイムアウトは接続テスト専用に短い（10 秒で「到達できません」を返す）。保存前の入力中の値でその場だけ試し、DB は書かず、秘密は保存も監査もしない。一般ユーザーには接続先 override を与えない。
     """
-    provider: str = "openai"  # openai（既定）／codex（Codex(OpenAI) 構成の判定）。
+    provider: str = "openai"  # connection は一覧の取得のみ。openai（既定）と codex はモデルで応答を確認する。
     openai_endpoint_kind: str | None = None
     openai_base_url: str | None = None
     openai_auth_header: str | None = None
@@ -31,7 +75,8 @@ class OpenaiEndpointTestReq(BaseModel):
                     response_model=system.SettingsTestResponse)
 def admin_openai_endpoint_test(req: OpenaiEndpointTestReq, request: Request):
     """OpenAI 互換 API の接続先（管理画面「接続先」欄）を、保存前の入力中の値でその場だけ試す（admin 専用・1 回だけ最小リクエスト・DB は書かない）。
-    `PUT /admin/settings` と同じ検証（種別・URL 妥当性・userinfo 禁止・kind が openai 以外なら base_url 必須）を通信前に行い、不正な入力は 422 で接続しない。キー・モデルは常に中央設定で解決し、provider=codex は Codex(OpenAI) 構成の接続先ブロック判定を同じ入力で試す。
+    `PUT /admin/settings` と同じ検証（種別・URL 妥当性・userinfo 禁止・kind が openai 以外なら base_url 必須）を通信前に行い、不正な入力は 422 で接続しない。
+    provider=connection は入力中の接続先でモデル一覧（GET models）を取得し、モデルの応答は試さない。provider=openai（既定）と codex は中央設定のモデルで応答を確認し、codex は接続先のブロック判定も行う。
     実行を監査する（`openai_endpoint.tested`・記録は actor・provider・endpoint_kind・host のみで、キー・生 URL・エラー本文は含めない）。監査の書き込みに失敗したら接続せず 500 で中断する（fail-closed）。
     """
     from sherpa import agent_constructs, keys, llm, model_catalog
@@ -39,8 +84,8 @@ def admin_openai_endpoint_test(req: OpenaiEndpointTestReq, request: Request):
     u = base._current_user(request)
     base._require_admin(u)
     prov = (req.provider or "openai").lower()
-    if prov not in ("openai", "codex"):
-        raise HTTPException(422, "provider は openai / codex のいずれか")
+    if prov not in ("openai", "codex", "connection"):
+        raise HTTPException(422, "provider は openai / codex / connection のいずれか")
     sys_s = store.get_system_settings()
     # PUT と同じ検証を通信前に行う（不正なら 422・ネットワークへは出さない）。
     pending = dict(sys_s)
@@ -109,7 +154,10 @@ def admin_openai_endpoint_test(req: OpenaiEndpointTestReq, request: Request):
         return {"ok": ok, "provider": "codex", "model": codex_model,
                 "detail": "接続OK" if ok else detail}
     if not agent_constructs.is_real_api_key(central_key):
-        return {"ok": False, "provider": "openai", "model": "", "detail": keys.NO_CENTRAL_KEY_MESSAGE}
+        return {"ok": False, "provider": prov, "model": "", "detail": keys.NO_CENTRAL_KEY_MESSAGE}
+    if prov == "connection":
+        ok, detail = _check_connection(central_key, pending)
+        return {"ok": ok, "provider": prov, "model": "", "detail": detail}
     model = model_catalog.resolve_model("openai", "chat", None, system_settings=pending)
     ok, detail = graph_extract._probe({"provider": "openai", "key": central_key, "model": model,
                                       "openai_endpoint_override": pending},

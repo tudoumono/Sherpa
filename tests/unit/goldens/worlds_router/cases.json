@@ -200,7 +200,7 @@
   "events": [
    ["request", "GET", "/world-options"],
    ["current_user", "member-b"],
-   ["worlds.list_worlds", [], []],
+   ["worlds.discover_world_ids", [], []],
    ["worlds.world_label", ["v1"], []],
    ["worlds.world_label", ["w2"], []]
   ],

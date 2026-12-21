@@ -392,6 +392,22 @@ def test_method_templates_are_private_until_assigned(user_factory):
         assert {item["label"] for item in public} == {row["label"] for row in pending}
         assert not admin.get("/admin/ai").json()["templates"]
         assert "chat_method_default" not in store.get_system_settings()
+
+        state = admin.get("/admin/ai").json()
+        model = state["connections"][addr]["models"][-1]
+        revised = {"label": "確認用", "description": "変更後の説明"}
+        model.update(**revised, audience="admin")
+        assert save([]).status_code == 200
+        assert revised["label"] not in {item["label"] for item in member.get("/chat/methods").json()}
+        state = admin.get("/admin/ai").json()
+        model = state["connections"][addr]["models"][-1]
+        assert model["label"] == revised["label"] and model["description"] == revised["description"]
+        model.update(label="", description="", audience="", external=False)
+        assert save([revised]).status_code == 200
+        state = admin.get("/admin/ai").json()
+        assert state["templates"] == [revised] and state["connections"][addr]["models"][-1] == model
+        assert save([]).status_code == 200
+        assert admin.get("/admin/ai").json()["templates"] == []
     finally:
         store.set_system_settings(uid, {k: original.get(k) for k in keys})
 

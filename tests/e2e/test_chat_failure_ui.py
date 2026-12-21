@@ -18,7 +18,7 @@ def _wait_until(predicate, page, timeout_ms=5000, message="条件が満たされ
 
 
 def test_chat_scope_load_failure_is_shown_in_scope_row(page, web_base_url):
-    """参照範囲の取得に失敗したら範囲の欄を消さず、読み込めなかったことと「全体」は選べることを出す。"""
+    """参照範囲の取得に失敗したら範囲の欄を消さず、読み込めなかったことと送る範囲を出す。"""
     install_api_mocks(page)
     page.route("**/scopes?**", lambda route: route.fulfill(
         status=500, content_type="application/json", body='{"detail":"down"}'))
@@ -27,7 +27,8 @@ def test_chat_scope_load_failure_is_shown_in_scope_row(page, web_base_url):
     expect(page.locator("#scopelabel")).to_have_text("範囲を読み込めません")
     page.locator("#scopebtn").click()
     expect(page.locator("#scopepanel")).to_contain_text("参照範囲を読み込めませんでした")
-    expect(page.locator("#scopepanel")).to_contain_text("「全体」は選べます")   # 前の選択が無いときは未選択のまま（全体は明示で選ぶ）
+    expect(page.locator("#scopepanel")).to_contain_text("「全体」は選べます")
+    expect(page.locator("#scopepanel [data-scope-all]")).to_have_class(re.compile(r"\bon\b"))
     expect(page.locator("#scopepanel [data-scope-retry]")).to_be_visible()
 
 

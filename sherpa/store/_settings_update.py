@@ -62,7 +62,7 @@ def _redact_secret_settings(state: dict, secret_keys: frozenset | None = None) -
     - 文字列だが `llm.assert_openai_base_url_allowed()` の形式検証に落ちる → `<不正なURL>`（不合格なら host 表現を作らない）。
     """
     from sherpa import llm
-    secret_keys = secret_keys or frozenset()
+    secret_keys = (secret_keys or frozenset()) | {"ops_model", "ops_external_approval"}
     out: dict = {}
     for k, v in state.items():
         if k in secret_keys:

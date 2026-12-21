@@ -11,7 +11,7 @@ import time
 import uuid
 from datetime import UTC, datetime
 
-from . import app_version, connectivity, connectivity_tools, ops_resources, store
+from . import app_version, connectivity, connectivity_tools, model_diagnostics, ops_resources, store
 from .connectivity_base import endpoint_of
 from .es import base
 from .ingest import connectivity_relay, world_neo4j
@@ -95,9 +95,13 @@ def _run_group(path, items, paid, uid, settings, run_settings):
         host = endpoint_of(row.get("host"))
         if path == "mcp" and not host:
             host = endpoint_of(endpoint.mcp_url())
+        note = row.get("note")
+        if item["id"] in model_diagnostics.CHECKS and status == "ng":
+            code = model_diagnostics.identify(row.get("reason"))
+            note = model_diagnostics.GUIDE[code][1]
         yield {"host": host, "id": item["id"], "label": item["label"], "status": status, "path": path,
                "elapsed_ms": row.get("elapsed_ms") or (elapsed if len(items) == 1 else 0),
-               "reason": row.get("reason"), "note": row.get("note"), "route": row.get("route"),
+               "reason": row.get("reason"), "note": note, "route": row.get("route"),
                "paid": row.get("paid", False), "failed_stage": cid if status in ("ng", "incomplete") else None}
 
 
