@@ -97,13 +97,15 @@ def test_mode_is_saved_in_ingest_settings(page, web_base_url):
 
 
 def test_recheck_originals_without_starting_ingest(page, web_base_url):
-    other = _setup(page)
+    live = dict(provider="ollama", slot="A", id="one", status="ready", source_recheck_needed=True)
+    other = _setup(page, live=live)
     calls = []
     data = dict(status="idle", message="", token="first", slot="A", root_path="/sample", rule_count=1)
 
     def recheck(route):
         if route.request.method == "POST":
             calls.append(route.request.post_data_json)
+            live.update(id="new", source_recheck_needed=False)
             data.update(status="completed", verified=True, files=3, message="同じ資料を取得しました。")
             route.fulfill(status=202, json={**data, "status": "queued", "verified": False})
         else:
@@ -112,7 +114,9 @@ def test_recheck_originals_without_starting_ingest(page, web_base_url):
     page.route("**/worlds/w1/source-recheck", recheck)
     page.route("**/worlds/w1/graph-rebuild", lambda r: r.fulfill(json={"status": "idle"}))
     page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
-    button = page.get_by_role("button", name="復元した原本を再照合")
+    expect(page.locator("#embed-cost")).to_contain_text("Ollama")
+    expect(page.locator("[data-refresh].cost-caution")).to_have_count(0)
+    button = page.get_by_role("button", name="原本を再照合")
     expect(button).to_be_enabled()
     page.once("dialog", lambda d: d.dismiss())
     button.click()
@@ -123,4 +127,64 @@ def test_recheck_originals_without_starting_ingest(page, web_base_url):
     button.click()
     out = page.locator("[data-recheck-status]")
     expect(out).to_contain_text("原本の再照合（完了）・MCP全文検索（完了）", timeout=8000)
+    expect(button).to_have_count(0)
     assert calls == [{"token": "latest"}] and not other
+
+
+def test_folder_actions_use_live_embedding_and_separate_repairs(page, web_base_url):
+    sent = _setup(page, live=dict(provider="azure", model="example", slot="A", id="one", status="ready"),
+                  next=dict(provider="ollama", model="local"))
+    requests = []
+    page.on("request", lambda r: requests.append(r.url))
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    expect(page.locator("#embed-cost")).to_contain_text("Azure OpenAI")
+    expect(page.locator("[data-refresh].cost-caution")).to_have_count(1)
+    expect(page.locator(".folder-actions button")).to_have_text(
+        ["資料を取り込む", "ファイル一覧を更新"])
+    assert not any(url.endswith(("/source-recheck", "/graph-rebuild")) for url in requests)
+    expect(page.locator("[data-rag-rules]")).to_have_count(0)
+    assert not sent
+
+
+def test_graph_format_mismatch_only_on_live_slot(page, web_base_url):
+    live = dict(provider="ollama", slot="A", id="one", status="ready", graph_format_mismatch=True)
+    _setup(page, live=live)
+    data = dict(status="idle")
+
+    def graph(route):
+        if route.request.method == "POST":
+            live.update(graph_format_mismatch=False)
+            data.update(status="incomplete", rebuilt=True, message="確認できません", first=True)
+            route.fulfill(status=202, json=dict(status="queued"))
+        elif data.pop("first", False):
+            route.fulfill(status=503, json=dict(detail="一時停止"))
+        else:
+            route.fulfill(json=data)
+
+    page.route("**/worlds/w1/graph-rebuild", graph)
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    button = page.get_by_role("button", name="グラフのみ再構築")
+    expect(button).to_be_enabled()
+    expect(page.locator("[data-source-recheck]")).to_have_count(0)
+    page.once("dialog", lambda d: d.accept())
+    button.click()
+    expect(page.locator("[data-graph-status]")).to_contain_text("順番待ち")
+    page.locator("#tabbtn-publication").click()
+    expect(page.locator("#tab-publication table")).to_be_visible()
+    page.locator("#tabbtn-overview").click()
+    retry = page.get_by_role("button", name="再構築の状況を再確認")
+    expect(retry).to_be_enabled(timeout=8000)
+    retry.click()
+    expect(page.locator("[data-graph-status]")).to_contain_text("グラフ再構築（完了）・MCP検索（未確認）", timeout=8000)
+    expect(button).to_have_count(0)
+
+
+def test_both_mismatches_show_order(page, web_base_url):
+    _setup(page, live=dict(slot="A", id="one", status="ready", source_recheck_needed=True,
+                           graph_format_mismatch=True))
+    idle = dict(status="idle", token="example", slot="A", rule_count=0, root_path="/sample")
+    for path in ("graph-rebuild", "source-recheck"):
+        page.route("**/worlds/w1/" + path, lambda route: route.fulfill(json=idle))
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    expect(page.locator("[data-recovery] button")).to_have_text(["原本を再照合", "グラフのみ再構築"])
+    expect(page.locator("[data-recovery]")).to_contain_text("先に原本を再照合")

@@ -209,3 +209,31 @@ def test_first_read_of_legacy_data_checks_sources_before_admin_visit(registered,
         with pytest.raises(HTTPException):
             with binding.exclusive(world, "A"):
                 pytest.fail("読み取り中の切り替え")
+
+
+def test_graph_rebuild_distinguishes_publication_and_reader_locks(registered, monkeypatch):
+    from sherpa.ingest import graph_rebuild
+    from sherpa.publication import binding
+
+    world = registered[0]
+    live = state.ensure(world)["live"]
+    monkeypatch.setattr(graph_rebuild, "_READ_WAIT_SECONDS", 0)
+    with _as_admin():
+        url = f"/worlds/{world}/graph-rebuild"
+        for lock, reason in [(state.locked(world), "公開操作が進行中"),
+                             (binding.bind(world, live), "検索データが使用中")]:
+            with lock:
+                assert client.post(url).status_code == 202
+                result = client.get(url).json()
+                assert result["status"] == "failed"
+                assert reason in result["message"]
+
+
+@pytest.mark.parametrize("issue", [None, "era_mismatch", "count_mismatch", "no_stamp", "build_marks_changed"])
+def test_only_graph_format_mismatch_offers_rebuild(registered, monkeypatch, issue):
+    world, _, _, _ = registered
+    live = state.ensure(world)["live"]
+    monkeypatch.setattr(runtime.indices, "_index_meta_read", lambda w: (None, True))
+    monkeypatch.setattr(runtime.world_neo4j_meta, "check_graph_counts", lambda *a: issue)
+    _, mismatch = runtime._integrity(world, live, store.get_world(world))
+    assert mismatch is (issue == "era_mismatch")

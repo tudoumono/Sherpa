@@ -99,10 +99,15 @@ def check_graph_counts(world_id, uri, user, password, build_marks_sig: str = "")
                 w=storage(world_id),
             ).data()
             meta = rows[0] if rows else None
-            if not meta or meta.get("nc") is None or meta.get("ec") is None:
-                return "no_stamp"
-            if meta.get("era") != world_neo4j.GRAPH_SCHEMA_ERA:
-                return "era_mismatch"
+            missing = not meta or meta.get("nc") is None or meta.get("ec") is None
+            if missing or meta.get("era") != world_neo4j.GRAPH_SCHEMA_ERA:
+                try:
+                    world_neo4j.check_schema_era(s, world_id)
+                except world_neo4j.GraphSchemaEraError:
+                    return "era_mismatch"
+                if missing or not (meta["nc"] or meta["ec"]):
+                    return "no_stamp"
+                return "count_mismatch"
             generation = meta.get("generation")
             actual_nc = s.run(
                 "MATCH (n:Entity {world_id:$w}) "

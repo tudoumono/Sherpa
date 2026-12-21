@@ -44,7 +44,7 @@ def _slot(world, slot):
     info = runtime.inspect_slot(world, slot)
     visible = {k: slot.get(k) for k in ("id", "slot", "updated_at", "published_at", "status")}
     for key in ("provider", "model", "dimensions", "documents", "errors", "missing", "bytes",
-                "cache_bytes", "reused", "embedded", "details", "blocked", "status"):
+                "cache_bytes", "reused", "embedded", "details", "blocked", "status", "graph_format_mismatch"):
         if key in info:
             visible[key] = info[key]
     if slot["status"] != "ready":
@@ -76,7 +76,7 @@ def _blocked(slot, view, sig, access, changes):
 
 
 def _snapshot(data, *, verify=False):
-    from . import runtime
+    from . import recheck, runtime
 
     world = data["world"]
     live, standby = data["live"], data["standby"]
@@ -84,6 +84,9 @@ def _snapshot(data, *, verify=False):
     sig, items, access = manifest.scan(world, None if verify else previous)
     settings = runtime.settings(world)
     active = _diff(previous, items)
+    public = _slot(world, live)
+    if not data["busy"] and live["status"] == "ready":
+        public["source_recheck_needed"] = recheck.needed(world, live, previous, items, sig, access)
     del previous
     changes = _diff(state.files(world, standby), items) if standby else active
     other = _slot(world, standby)
@@ -92,7 +95,7 @@ def _snapshot(data, *, verify=False):
                              live["id"], standby and standby["id"], blocked,
                              other and [other.get(k) for k in ("errors", "missing", "documents")]])
     view = {"world": world, "mode": data["mode"], "busy": data["busy"], "failure": data.get("failure"),
-            "live": _slot(world, live), "standby": other, "changes": changes, "live_changes": active,
+            "live": public, "standby": other, "changes": changes, "live_changes": active,
             "next": {k: settings.get(k) for k in ("provider", "model", "dimensions")},
             "blocked": blocked, "token": token, **runtime.capacity(world, data)}
     return view, (sig, items, access), settings

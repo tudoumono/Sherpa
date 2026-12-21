@@ -86,6 +86,18 @@ def _match(previous, files):
         raise Blocked(f"原本に追加 {added} 件、削除 {removed} 件、内容変更 {changed} 件があります。記録は変更していません。")
 
 
+def needed(world, live, previous, files, sig, access):
+    """公開時と同じ内容で、原本の識別情報だけが変わったときに再照合を案内する。"""
+    expected = live.get("verified_source_sig", live.get("sig"))
+    if not expected or (sig == expected and access == live.get("access")):
+        return False
+    try:
+        _match(previous, files)
+    except Blocked:
+        return False
+    return sig == expected or manifest.matches_settings(previous, resolve_settings.signature_of(world), expected)
+
+
 def _check_index(world, live):
     row = store.get_world_status_row(world)
     if not row or not live.get("sig") or row.get("last_sig") != live["sig"] or resolve_settings.pending(row):

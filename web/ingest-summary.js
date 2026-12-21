@@ -1,7 +1,7 @@
 'use strict';
 
 // ---- 取り込み状況の要約 ----
-function summaryText(s) {
+function summaryText(s, brief = false) {
   if (!s) return '';
   const p = [`検索できる資料 ${esc(s.indexed)} 件`];
   if (s.office_md) p.push(`うち Office ${esc(s.office_md)} 件を読み取り済み`);
@@ -29,14 +29,15 @@ function summaryText(s) {
   }
   // 「一部が化けている（要確認）」は対象外にしない別枠（`partial_extraction_suspected` と同型）。
   if (s.counts_as_of && s.encoding_partial_count) p.push(`一部が化けている（要確認） ${esc(s.encoding_partial_count)} 件`);
-  p.push(`資料どうしの関係 ${esc(s.graph_nodes)} 件`);
-  if (s.es_state === 'reflecting') p.push('本文検索へ反映中');
+  const summary = brief ? [p[0]] : p;
+  summary.push(`資料どうしの関係 ${esc(s.graph_nodes)} 件`);
+  if (s.es_state === 'reflecting') summary.push('本文検索へ反映中');
   else if (s.es_state === 'failed') {
-    p.push(`本文検索への前回の反映に失敗${s.es_index_kept ? '・現在の検索結果は使えます' : ''}`);
-  } else if (s.es_state === 'unavailable') { if (s.indexed > 0) p.push('本文検索を利用できません'); }
-  else if (s.es_state === 'unknown') { if (s.indexed > 0) p.push('本文検索の状態を確認中'); }
-  else if (s.es_chunks != null) p.push(`本文検索に登録済み ${esc(s.es_chunks)} 件`);
-  return p.join(' ／ ');
+    summary.push(`本文検索への前回の反映に失敗${s.es_index_kept ? '・現在の検索結果は使えます' : ''}`);
+  } else if (s.es_state === 'unavailable') { if (s.indexed > 0) summary.push('本文検索を利用できません'); }
+  else if (s.es_state === 'unknown') { if (s.indexed > 0) summary.push('本文検索の状態を確認中'); }
+  else if (s.es_chunks != null) summary.push(`本文検索に登録済み ${esc(s.es_chunks)} 件`);
+  return summary.join(' ／ ');
 }
 
 function countsAsOfNote(wid) {
@@ -114,12 +115,13 @@ function partialSuspectedHtml(ps, advice) {
     + `<ul>${rows}</ul>${more}</div>`;
 }
 
-// 失敗一覧／各段の要約／抽出不完全の疑いを1つの折りたたみにまとめ、資料画面の各行の下に出す。何も無ければ折りたたみ自体を出さない。
+// 失敗一覧／各段の要約／抽出不完全の疑いを1つの折りたたみにまとめ、資料画面の各行の下に出す。
 function ingestDetailHtml(wid, s) {
-  const body = stageSummaryHtml(s.stage_summary)
+  const c = s.last_completed_counts;
+  const previous = c ? `<p>${esc(Sherpa.fmtDateTime(c.as_of))} 時点の集計　検索できる資料 ${esc(c.indexed)} 件・読み取り失敗 ${esc(c.office_failed)} 件</p>` : '';
+  const body = previous + `<p>${summaryText(s)}</p>` + stageSummaryHtml(s.stage_summary)
     + failedFilesHtml(wid, s.failed_files, s.failure_reason_catalog, s.running_progress)
     + partialSuspectedHtml(s.partial_extraction_suspected, s.partial_extraction_advice);
-  if (!body) return '';
   return `<details class="adv"><summary>詳細を表示</summary>${body}</details>`;
 }
 // 実行中 run の逐次進捗（`running_progress`）。段の平文はサーバ側で確定済み（`stage_label`）。
@@ -179,13 +181,13 @@ function progressNote(s) {
 
 function lastCompletedHtml(s, wid) {
   if (!s.last_completed_at) {
-    return '<div class="status-section"><b>最後に最後まで終わった取り込み</b><span>まだありません</span></div>';
+    return '<div class="status-section"><b>最後に成功した取り込み</b><span>まだありません</span></div>';
   }
   const c = s.last_completed_counts;
   const counts = c
-    ? `件数は ${esc(Sherpa.fmtDateTime(c.as_of))} 時点: 確認 ${esc(c.scanned)} 件・検索できる資料 ${esc(c.indexed)} 件・読み取り失敗 ${esc(c.office_failed)} 件`
+    ? `確認 ${esc(c.scanned)} 件（${esc(Sherpa.fmtDateTime(c.as_of))} 時点）`
     : '件数はまだ数えていません';
-  return `<div class="status-section"><b>最後に最後まで終わった取り込み</b>`
+  return `<div class="status-section"><b>最後に成功した取り込み</b>`
     + `<span>${esc(Sherpa.fmtDateTime(s.last_completed_at))} に完了。${counts}</span>`
     + `${countsAsOfNote(wid)}</div>`;
 }
@@ -203,7 +205,7 @@ function statusAlertMessages(s) {
   if (s.last_failure_message) out.push(s.last_failure_retrying ? `${s.last_failure_message}。今の取り込みで作り直しています` : s.last_failure_message);
   const warns = s.last_run_warnings || [];
   if (s.last_run_status === 'failed' && !s.last_failure_message) {
-    out.push('前回の取り込みは失敗しました（処理を最後まで終えられませんでした）');
+    out.push('前回の取り込みは失敗しました。処理状況で原因を確認してください。');
   }
   if (warns.includes('rebind_rollback_failed')) out.push('変更前の状態に戻せませんでした。「今すぐ更新」で作り直してください');
   else if (warns.includes('rebind_failed_rolled_back')) out.push('変更前の状態を保持しています');
@@ -236,7 +238,6 @@ function summaryNote(s, wid) {
       .map(([k, v]) => `${esc(k)} ${esc(v)}`).join('・');
     hints.push(`PDF・旧形式（${exts}）はまだ未対応です（今後対応）`);
   }
-  if (s.office_failed) hints.push(`${esc(s.office_failed)} 件は読み取りに失敗しました（ファイル破損などの可能性）`);
   // 黙って落とした・粗くしたもの。件数だけで名前は出さない。
   for (const n of (s.ingest_notices || [])) {
     const t = INGEST_NOTICE_JA[n.code];
@@ -252,7 +253,7 @@ function summaryNote(s, wid) {
     ? `${progressNote(s)}<div class="muted">仕上げが終わるまで、上の完了時点の件数には反映されません。</div>`
     : '<span>ありません</span>';
   return `<div class="status-sections">${lastCompletedHtml(s, wid)}`
-    + `<div class="status-section"><b>現在使える状態</b><span>${summaryText(s)}</span>`
+    + `<div class="status-section"><b>現在使える状態</b><span>${summaryText(s, true)}</span>`
     + `${availableNote ? `<div class="muted">${availableNote}</div>` : ''}${note}</div>`
     + `<div class="status-section"><b>進行中の取り込み</b>${running}</div>${ocrRemainingHtml(s.ocr_remaining)}</div>${detail}`;
 }

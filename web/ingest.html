@@ -51,6 +51,17 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.document
   .folders .row .nm{font-weight:600}
   .folders .row .pth{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
     font-size:var(--text-small);color:var(--ink-3,#8b95a3)}
+  .folder-actions{display:grid;grid-template-columns:8em 1fr;gap:5px 12px;padding:12px 0;border-bottom:1px solid var(--border);font-size:var(--text-small)}
+  .folder-actions[hidden]{display:none}
+  .folder-actions b{align-self:center}
+  .folder-actions>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .folder-actions p{grid-column:2;margin:0;color:var(--ink-2)}
+  .folder-actions button{white-space:normal}
+  .folder-actions .cost-caution{background:#965000;border-color:#965000;color:white}
+  .folder-actions .cost-caution:hover{background:#743c00}
+  .folder-actions .cost-caution+span{font-weight:600}
+  @media(max-width:700px){.folder-actions{grid-template-columns:1fr}.folder-actions p{grid-column:1}}
+  [data-recovery] .rowstat{white-space:pre-line;overflow-wrap:anywhere}
   .folders .rowstat{margin-top:6px;font-size:var(--text-small);color:var(--ink-2,#5b6573)}
   .folders .status-sections{display:grid;gap:7px;margin-top:8px}
   .folders .status-section{border-left:3px solid var(--border,#e3e6ea);padding-left:9px}
@@ -190,10 +201,6 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.document
       <div class="card-head">登録中の資料フォルダ</div>
       <div class="card-body">
       <div id="list"><div class="muted">読み込み中…</div></div>
-      <div class="muted" style="font-size:var(--text-small);margin-top:8px">
-        ※「ファイル一覧を更新」はフォルダの中の増減を一覧に反映します。増えたファイルは AI が名前で見つけて開けますが、意味での検索と影響の分析は「資料を取り込む」の後です。「資料を取り込む」は変更分を取り込み、必要に応じて全体を作り直します。「登録解除」は Slouch の
-        <b>検索用データと資料どうしの関係だけ</b>を消します。
-        元の Windows フォルダ・ファイルは一切消えません。</div>
       <div class="note" id="listmsg"></div>
       <div class="diskbox" id="listdisk" role="status" hidden></div>
       <div class="diffout" id="rowdiff"></div>
@@ -438,6 +445,7 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.document
 <script src="ingest.js"></script>
 <script src="ingest-summary.js"></script>
 <script src="ingest-actions.js"></script>
+<script src="ingest-recovery.js"></script>
 <script src="ingest-status-labels.js"></script>
 <script src="ingest-search.js"></script>
 <script src="ingest-relations.js"></script>

@@ -12,7 +12,7 @@ def test_graph_rebuild_poll_and_resume():
     node = shutil.which("node")
     if not node:
         pytest.skip("node が見つからない")
-    actions = Path(__file__).resolve().parents[2] / "web" / "ingest-actions.js"
+    actions = Path(__file__).resolve().parents[2] / "web" / "ingest-recovery.js"
     script = actions.read_text(encoding="utf-8") + """
 const assert = require('node:assert/strict');
 const out = {};

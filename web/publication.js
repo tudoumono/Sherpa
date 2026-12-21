@@ -9,7 +9,7 @@
     refresh:'待機中の差分を再取り込み', switch:'こちらに切り替える', delete:'削除'};
   const summary = document.createElement('div');
   summary.className = 'publication';
-  let current, lastLive, request = 0, timer, saving = false;
+  let current, request = 0, timer, saving = false;
   const url = world => '/admin/publication/' + encodeURIComponent(world);
   const text = v => esc(String(v ?? '—'));
   const count = v => v == null ? '—' : text(Number(v).toLocaleString('ja-JP'));
@@ -106,11 +106,20 @@
     form.inert = false;
   }
 
+  function showEmbedCost(world, live) {
+    const button = $('list')?.querySelector('[data-refresh]');
+    if (!button || button.dataset.refresh !== world) return;
+    const provider = live?.provider?.toLowerCase();
+    const local = provider === 'ollama';
+    const off = live && !provider && !live.model;
+    const name = {openai:'OpenAI', azure:'Azure OpenAI', custom:'外部接続先'}[provider];
+    button.classList.toggle('cost-caution', !local && !off);
+    $('embed-cost').textContent = local ? '埋め込みは Ollama を使用' : off ? '埋め込みの設定なし'
+      : name ? name + ' で埋め込みを作ると料金がかかる場合があります'
+      : '埋め込みの接続先を確認できません。料金がかかる場合があります';
+  }
+
   function render(s, message='') {
-    if (!settings && lastLive?.world === s.world && lastLive.id !== s.live.id) {
-      document.dispatchEvent(new CustomEvent('publication-changed', {detail: s.world}));
-    }
-    if (!settings) lastLive = {world:s.world, id:s.live.id};
     current = s;
     if (settings) {
       panel.innerHTML = '<h2>検索データの公開方法</h2><div class="pub-row"><select aria-label="公開方法">' +
@@ -120,6 +129,8 @@
         '<div role="status">' + text(message) + '</div>';
       return;
     }
+    showEmbedCost(s.world, s.live);
+    showRecovery(s.world, s.live, s.busy);
     const short = s.free_bytes != null && s.required_bytes > s.free_bytes;
     summary.innerHTML = `<div class="pub-row">${text(modes[s.mode])}　公開中　データ${text(s.live.slot)}　${text(label(s.live))}
       <button type="button" class="btn-ghost mini">検索データの公開</button></div>`;
@@ -194,11 +205,21 @@
       }
       const data = await api('GET',url(world));
       if (!settings && !message && !data.busy && current &&
-          JSON.stringify(current) === JSON.stringify(data)) return;
+          JSON.stringify(current) === JSON.stringify(data)) {
+        if (id === request) {
+          showEmbedCost(world, data.live);
+          showRecovery(world, data.live, data.busy);
+        }
+        return;
+      }
       if (id === request) render(data,message);
     } catch (e) {
       if (id !== request) return;
       current = null;
+      if (!settings) {
+        showEmbedCost(world, null);
+        showRecovery(world, null);
+      }
       summary.textContent = '';
       panel.innerHTML = note(message + ' 公開状態を確認できません。' + e.message) +
         '<button class="btn-ghost" type="button" data-pub="reload">再読み込み</button>';

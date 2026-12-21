@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import logging
 import threading
-from contextlib import nullcontext
+import time
+from contextlib import ExitStack, nullcontext
 
 import psycopg
 from fastapi import HTTPException
@@ -18,6 +19,7 @@ from .runs import graph_reflect
 _log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _results = {}
+_READ_WAIT_SECONDS = 10
 
 
 class Blocked(Exception):
@@ -102,14 +104,40 @@ def _rebuild(world, live):
             return counts
 
 
+def _acquire_slot(stack, world, slot, target):
+    # 一覧の読み込みなどの短い競合だけを待つ。書き換え開始後は再試行しない。
+    deadline = time.monotonic() + _READ_WAIT_SECONDS
+    while True:
+        try:
+            stack.enter_context(binding.exclusive(world, slot))
+            return
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise Blocked("公開中の検索データが使用中です。資料一覧の読み込みや検索が終わってから再実行してください。") from exc
+            _publish(world, target, dict(status="running", message="検索データの使用が終わるのを待っています。"))
+            time.sleep(min(0.5, remaining))
+
+
 def _process(world, uid, target):
-    with state.locked(world, initialize=False) as (_, data):
+    with ExitStack() as publication:
+        try:
+            _, data = publication.enter_context(state.locked(world, initialize=False))
+        except HTTPException as exc:
+            if exc.status_code != 409:
+                raise
+            raise Blocked("公開操作が進行中です。「検索データの公開」で処理の終了を確認してから再実行してください。") from exc
         live = data["live"] if data else None
         if (data and (data["busy"] or live["status"] != "ready")) or (live and live["id"]) != target:
             raise Blocked("公開先が変更されたか、公開処理が未完了です。公開状態を確認してください。")
-        with binding.exclusive(world, live["slot"] if live else "A"):
-            with binding.bind(world, live) if live else nullcontext():
-                nodes, edges = _rebuild(world, live)
+        with ExitStack() as locks:
+            _acquire_slot(locks, world, live["slot"] if live else "A", target)
+            if live:
+                locks.enter_context(binding.bind(world, live))
+            _publish(world, target, dict(status="running", message="原本を確認し、グラフを作り直しています。"))
+            nodes, edges = _rebuild(world, live)
         result = dict(rebuilt=True, nodes=nodes, edges=edges)
         _publish(world, target, dict(result, status="running", message="MCP から検索しています。"))
         try:
@@ -125,7 +153,7 @@ def _process(world, uid, target):
 
 
 def _run(world, uid, target):
-    _publish(world, target, {"status": "running", "message": "原本を確認し、グラフを作り直しています。"})
+    _publish(world, target, {"status": "running", "message": "公開先を確認しています。"})
     try:
         result = _process(world, uid, target)
     except (Exception, replace_rows.ReplaceAborted) as exc:
@@ -133,8 +161,10 @@ def _run(world, uid, target):
         message = "再構築を完了できません。Neo4j の接続と取り込み状況を確認してください。"
         if isinstance(exc, Blocked):
             message = str(exc)
-        elif isinstance(exc, (HTTPException, psycopg.errors.LockNotAvailable)):
-            message = "公開状態と実行中の取り込み・検索を確認し、もう一度お試しください。"
+        elif isinstance(exc, psycopg.errors.LockNotAvailable):
+            message = "データベースのロック待ちが時間切れになりました。取り込みや更新の終了後に再実行してください。"
+        elif isinstance(exc, HTTPException):
+            message = f"再構築中に処理が拒否されました（HTTP {exc.status_code}）。公開先と処理履歴を確認してください。"
         elif isinstance(exc, (graph_ledger_rebuild.RebuildBlocked, replace_rows.SourceChanged)):
             message = "原本または設定が変わったか、読み取れない資料があります。"
         result = dict(status="failed", message=message)

@@ -47,9 +47,10 @@ def _integrity(world, slot, row):
             issues.append("埋め込みモデル・次元・接続先を確認してください。")
     env = world_neo4j._env()
     marks = source_guard._marks_value(world)
-    if world_neo4j_meta.check_graph_counts(world, env["uri"], env["user"], env["pw"], marks):
+    graph_issue = world_neo4j_meta.check_graph_counts(world, env["uri"], env["user"], env["pw"], marks)
+    if graph_issue:
         issues.append("グラフの構築状態を確認してください。")
-    return issues
+    return issues, graph_issue == "era_mismatch"
 
 
 def inspect_slot(world, slot):
@@ -69,7 +70,7 @@ def inspect_slot(world, slot):
                         details={"読み取り失敗": failures["head"], "処理": slot.get("action", "既存データ")})
             info["bytes"], info["cache_bytes"] = _size(world)
             if slot["status"] == "ready":
-                info["blocked"] = _integrity(world, slot, row)
+                info["blocked"], info["graph_format_mismatch"] = _integrity(world, slot, row)
                 count = missing_vectors.count_missing_vectors(world)
                 if count is None:
                     info["blocked"].append("ベクトル未作成件数を確認できません。")

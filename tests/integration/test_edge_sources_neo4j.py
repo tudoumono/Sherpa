@@ -108,3 +108,17 @@ def test_a_graph_with_an_older_storage_version_is_refused_until_rebuilt(session,
     world_neo4j.load_world(nodes, edges, WORLD, env["uri"], env["user"], env["pw"], row=offline_row(WORLD))      # 今すぐ更新での作り直し
     assert world_neo4j.check_graph_counts(WORLD, env["uri"], env["user"], env["pw"]) is None
     assert world_neo4j.run_world_impact(session, "helper", WORLD, scope_prefixes=scope_sel.ALL)["items"]
+
+
+def test_missing_stamp_distinguishes_empty_graph_from_legacy_nodes(session, tmp_path):
+    env = world_neo4j._env()
+    args = WORLD, env["uri"], env["user"], env["pw"]
+    assert world_neo4j.check_graph_counts(*args) == "no_stamp"
+    _load_files(tmp_path, _FILES)
+    session.run("MATCH (m:SherpaMeta {world_id:$w}) REMOVE m.node_count", w=WORLD).consume()
+    assert world_neo4j.check_graph_counts(*args) == "no_stamp"
+    session.run("MATCH (m:SherpaMeta {world_id:$w}) REMOVE m.schema_era", w=WORLD).consume()
+    assert world_neo4j.check_graph_counts(*args) == "era_mismatch"
+    session.run("MATCH (n:Entity {world_id:$w}) DETACH DELETE n", w=WORLD).consume()
+    session.run("MATCH (m:SherpaMeta {world_id:$w}) SET m.node_count=0, m.edge_count=0", w=WORLD).consume()
+    assert world_neo4j.check_graph_counts(*args) == "no_stamp"

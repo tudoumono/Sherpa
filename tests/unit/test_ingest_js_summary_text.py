@@ -25,9 +25,9 @@ _BASE_S = {
 
 
 def _extract_summary_text() -> str:
-    """`function summaryText(s) {` から閉じ括弧までを切り出す。"""
+    """`function summaryText(s, brief = false) {` から閉じ括弧までを切り出す。"""
     src = INGEST_JS.read_text(encoding="utf-8")
-    start = src.index("function summaryText(s) {")
+    start = src.index("function summaryText(s, brief = false) {")
     end = src.index("\n}", start) + len("\n}")
     return src[start:end]
 

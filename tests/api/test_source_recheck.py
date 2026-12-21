@@ -107,3 +107,25 @@ def test_refuse_changed_publication_token(registered, monkeypatch):  # noqa: F81
     calls = _guard(monkeypatch, before["live"]["sig"])
     _request(world, token="old", expected=409)
     assert state.read(world) == before and not writes and not calls
+
+
+def test_only_offer_recheck_for_identical_contents(registered, monkeypatch):  # noqa: F811
+    world, root, writes, _ = registered
+    live = state.ensure(world)["live"]
+    calls = _guard(monkeypatch, live["sig"])
+
+    def offered():
+        with _as_admin():
+            response = client.get("/admin/publication/" + world)
+        assert response.status_code == 200
+        return response.json()["live"]["source_recheck_needed"]
+
+    assert not offered()
+    path = root / "one.txt"
+    os.utime(path, (10, 10))
+    assert offered()
+    assert _request(world)["verified"]
+    assert not offered()
+    path.write_text("two")
+    assert not offered()
+    assert calls and not writes

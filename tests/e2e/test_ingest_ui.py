@@ -627,14 +627,14 @@ def test_status_separates_completed_available_and_running_and_uses_api_action_lo
         "running_progress": RUNNING_PROGRESS, "ingest_active": True, "actions": BUSY_ACTIONS,
     })
     stat = page.locator('[data-stat="w1"]')
-    expect(stat).to_contain_text("最後に最後まで終わった取り込み")
+    expect(stat).to_contain_text("最後に成功した取り込み")
     expect(stat).to_contain_text("現在使える状態")
     expect(stat).to_contain_text("進行中の取り込み")
     expect(stat).to_contain_text("文字として読める資料の本文を直接探すことはできます")
     expect(stat).to_contain_text("仕上げが終わるまで")
     reason = "取り込み中のため、この操作はできません。終わってからお試しください"
     expect(page.locator('.action-lock-note')).to_have_text(reason)
-    for selector in ('[data-recount="w1"]', '[data-refresh="w1"]', '[data-rag-rules="w1"]', '[data-del="w1"]'):
+    for selector in ('[data-recount="w1"]', '[data-refresh="w1"]', '[data-del="w1"]'):
         expect(page.locator(selector)).to_be_disabled()
 
 
