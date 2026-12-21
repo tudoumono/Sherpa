@@ -52,9 +52,12 @@ async function loadList() {
       + `<span class="pth" title="${esc(w.root_path)}">${esc(w.root_path)}</span>`
       + `<button class="btn-ghost mini" data-file-state="${esc(w.world_id)}" title="フォルダの中の増減だけを一覧に反映します（検索の準備はしません）">ファイル一覧を更新</button>`
       + `<button class="btn-primary mini" data-refresh="${esc(w.world_id)}" title="変更があったファイルを取り込み直します">資料を取り込む</button>`
+      + `<button class="btn-ghost mini" data-graph-rebuild="${esc(w.world_id)}" disabled>グラフのみ再構築</button>`
       + `<button class="btn-ghost mini" data-rag-rules="${esc(w.world_id)}" title="AI が読みやすく整えた検索用データを、AI を使わない元の形へ戻します">AIで整える前の形に戻す</button>`
       + `<button class="btn-ghost mini danger" data-del="${esc(w.world_id)}" title="検索用データのみ削除（元のフォルダ・ファイルは消えません）">登録解除</button></div>`
+      + `<div class="rowstat" data-graph-status role="status" style="white-space:pre-line;overflow-wrap:anywhere" hidden></div>`
       + `<div class="rowstat" data-stat="${esc(w.world_id)}"><span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>状況を確認中...</span></span></div></div>`;
+    watchGraphRebuild($('list').querySelector('[data-graph-rebuild]'));
     loadStat(w.world_id);                               // 入った件数/未対応/グラフ
   } catch (e) {
     $('list').innerHTML = `<div class="danger">登録情報を取得できません: ${esc(e.message)}</div>`;
@@ -262,7 +265,25 @@ function choose() {           // フォルダ選択の確定（追加フォー�
 $('pickbtn').addEventListener('click', () => openPicker({ kind: 'register' }));
 $('regbtn').addEventListener('click', register);
 $('diffbtn').addEventListener('click', checkDiff);
+document.addEventListener('publication-changed', event => {
+  const button = $('list').querySelector('[data-graph-rebuild]');
+  if (button?.dataset.graphRebuild !== event.detail) return;
+  const out = button.closest('[data-wid]').querySelector('[data-graph-status]');
+  out.hidden = true;
+  out.textContent = '';
+  watchGraphRebuild(button);
+});
 $('list').addEventListener('click', (e) => {
+  const graph = e.target.closest('[data-graph-rebuild]');
+  if (graph && !graph.disabled) {
+    if (graph.dataset.retry) return watchGraphRebuild(graph);
+    const label = graph.closest('[data-wid]').querySelector('.nm').textContent;
+    if (confirm(`「${label}」で公開中の資料からグラフ（Neo4j）だけを再構築し、自動で切り替えます。\n`
+      + '全文検索（ES）の更新、埋め込みの作成、AI処理は行いません。完了後にMCPで検索を確認します。\n実行しますか？')) {
+      return watchGraphRebuild(graph, 'POST');
+    }
+    return;
+  }
   const rr = e.target.closest('[data-rag-rules]'); if (rr) return regenerateRagRules(rr.dataset.ragRules);
   const fs = e.target.closest('[data-file-state]'); if (fs) return fileState(fs.dataset.fileState);
   const rf = e.target.closest('[data-refresh]'); if (rf) return refresh(rf.dataset.refresh);

@@ -59,3 +59,24 @@ def run(ids, paid, uid):
         if row["id"] in storage:
             _merge(row, storage[row["id"]])
     return rows
+
+
+def verify_graph_only(world: str, uid: str) -> dict:
+    """呼び出し側で固定した公開先の起点と、MCP で取得した起点・影響先を照合する。"""
+    started = time.monotonic()
+    storage = search_diagnostics.inspect_storage("neo4j", world)
+    storage["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+    seed = storage.get("seed")
+    if seed:
+        row, = connectivity_tools.run_server_checks(
+            uid=uid, ids=["tools_graph"], world=world, graph_seed=seed[0], graph_id=seed[1],
+            verify_public=True, graph_only=True)
+    else:
+        for step in storage["stages"]:
+            if step["label"] == "グラフ" and step["status"] == "ng":
+                step["status"] = "incomplete"
+        reason = "公開中の起点を取得できないため、MCP の検索は未実施です。"
+        row, = connectivity_tools.rows_incomplete(reason, ["tools_graph"])
+        row["stages"] = [trace.step("MCP の検索", "skipped", reason)]
+    _merge(row, storage)
+    return row

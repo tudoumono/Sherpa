@@ -1,7 +1,7 @@
 """参照先の変更・更新・規則版の再生成・再変換・削除の受付（`/worlds/{wid}/rebind`・`refresh`・`rag_regenerate_rules`・`reconvert`・`DELETE /worlds/{wid}`）。"""
 from __future__ import annotations
 
-from fastapi import HTTPException, Request
+from fastapi import BackgroundTasks, HTTPException, Request
 
 from sherpa import disk_estimate, doc_ledger, store, world_admin_service, worlds
 from sherpa.routers.ingest_messages import refuse_while_unfinished
@@ -135,3 +135,23 @@ def world_delete(wid: str, request: Request):
     return {"ok": True, "world_id": wid, "run_id": run_id, "joined": joined,
             "note": "既存の削除処理に合流しました。" if joined
                     else "受け付けました。削除が完了すると一覧から消えます。"}
+
+
+@base.worlds_router.get("/worlds/{wid}/graph-rebuild", tags=["資料フォルダ(World)管理"],
+                        response_model=folders.GraphRebuildResponse)
+def graph_rebuild_status(wid: str, request: Request):
+    from sherpa.ingest import graph_rebuild
+    base._require_admin(base._current_user(request))
+    if not store.get_world_root(wid):
+        raise HTTPException(404, "資料フォルダが見つかりません")
+    return graph_rebuild.latest(wid)
+
+
+@base.worlds_router.post("/worlds/{wid}/graph-rebuild", tags=["資料フォルダ(World)管理"],
+                         response_model=folders.GraphRebuildResponse, status_code=202)
+def graph_rebuild_start(wid: str, request: Request, background_tasks: BackgroundTasks):
+    from sherpa.ingest import graph_rebuild
+    user = base._require_admin(base._current_user(request))
+    if not store.get_world_root(wid):
+        raise HTTPException(404, "資料フォルダが見つかりません")
+    return graph_rebuild.start(wid, user["uid"], background_tasks)

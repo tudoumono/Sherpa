@@ -19,8 +19,6 @@ def current_settings(world: str) -> dict:
     """ものごとの設定の値（`fix_sources` が行に確定する形）。作り方を決める版・構成・設定だけで、鍵は含めない。今の `get_system_settings` の値（固定の間は固定した値）で計算する。"""
     from .. import embeddings; from ..es import freshness, doc_chunks
     from . import importance, llm_render; from .derived import arms_state, sigs
-    from .analyzers.registry import config_signature
-    from .graph import MENTION_SCHEMA_VERSION
     arms = arms_state._current_arms_sig()
     llm = llm_render.available() or {}
     try:
@@ -34,12 +32,18 @@ def current_settings(world: str) -> dict:
         "ir": {"ir": sigs._current_document_ir_sig(), "arms": arms},
         "md": {"human": sigs._current_human_md_sig(), "pdf": sigs._current_pdf_human_md_sig(), "arms": arms},
         "rag": {"rag": sigs._current_rag_sig(), "arms": arms},
-        "graph": {"resolve": resolve_settings.signature_of(world), "analyzers": repr(config_signature()),
-                  "mention": MENTION_SCHEMA_VERSION, "marks": _marks_value(world)},
+        "graph": graph_settings(world),
         "ledger": {"importance": importance.IMPORTANCE_SCHEMA_VERSION},
         "es": {"mapping": freshness.ES_MAPPING_VERSION, "arms": arms, "human": sigs._current_human_md_sig(),
                "analyzers": freshness._analyzer_config_sig(), "chunk_lines": doc_chunks._CHUNK_LINES, "embed": embed},
     }
+
+
+def graph_settings(world: str) -> dict:
+    from .analyzers.registry import config_signature
+    from .graph import MENTION_SCHEMA_VERSION
+    return {"resolve": resolve_settings.signature_of(world), "analyzers": repr(config_signature()),
+            "mention": MENTION_SCHEMA_VERSION, "marks": _marks_value(world)}
 
 
 def _marks_value(world: str) -> str:

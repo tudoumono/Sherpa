@@ -7,4 +7,4 @@
 設計: docs/design/rag.md「全体の流れ」
 """
 
-__all__ = ["change_sync", "failed_list", "full_run", "ocr_catchup", "rag_rewrite", "reconvert_one", "stage_progress"]
+__all__ = ["change_sync", "failed_list", "full_run", "graph_reflect", "ocr_catchup", "rag_rewrite", "reconvert_one", "stage_progress"]

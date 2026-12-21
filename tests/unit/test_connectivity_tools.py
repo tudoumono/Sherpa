@@ -567,3 +567,34 @@ def test_es_failure_explains_known_causes_only(fake, code):
     row = fake.run(ids=["tools_es"])["tools_es"]
     assert row["status"] == "ng" and SECRET_BODY not in str(row)
     assert "検索に失敗しました" not in row["stages"][-1]["detail"]
+
+
+@pytest.mark.parametrize("seed,impact,status", [
+    (None, [], "incomplete"),
+    ((SECRET_FILE, "private-id"), [], "incomplete"),
+    ((SECRET_FILE, "private-id"), [{"canonical_id": "next-id", "distance": 1}], "ok"),
+])
+def test_graph_only_uses_code_layer_and_fixed_publication(fake, monkeypatch, seed, impact, status):
+    from sherpa import ops_search_checks as checks
+    from sherpa.publication import binding
+
+    def inspect(kind, world):
+        assert (kind, world) == ("neo4j", "example")
+        return {"seed": seed, "stages": [{"label": "グラフ", "status": "ok" if seed else "ng", "detail": "確認"}]}
+
+    monkeypatch.setattr(checks.search_diagnostics, "inspect_storage", inspect)
+    monkeypatch.setattr(ct, "_server_env", lambda *a: pytest.fail("一般診断の環境を構築した"))
+    fake.cfg["tools"] = BASE + ["graph_resolve", "graph_impact"]
+    fake.cfg["results"]["graph_resolve"] = {"body": {"candidates": [{"name": SECRET_FILE, "canonical_id": "private-id"}]}}
+    fake.cfg["results"]["graph_impact"] = {"body": {"start": {"canonical_id": "private-id"}, "impact": impact}}
+    with binding.select("example", {"id": "private-slot"}):
+        row = checks.verify_graph_only("example", "tester")
+    assert row["status"] == status
+    assert all(value not in str(row) for value in (SECRET_FILE, "private-id", "next-id", "private-slot"))
+    if seed:
+        assert fake.cfg["env"]["SHERPA_MCP_LAYER"] == "code"
+        assert fake.cfg["env"]["SHERPA_MCP_PUBLICATION"] == "private-slot"
+        assert fake.cfg["env"]["SHERPA_MCP_WORLD"] == "example"
+        assert fake.calls() == ["graph_resolve", "graph_impact"]
+    else:
+        assert not fake.opened

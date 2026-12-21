@@ -300,3 +300,18 @@ class ScopesResponse(BaseModel):
     world: str
     label: str | None
     scopes: list[ScopeItem]
+
+
+class GraphCheckStage(BaseModel):
+    label: str
+    status: str
+    detail: str
+
+
+class GraphRebuildResponse(BaseModel):
+    status: Literal["idle", "queued", "running", "completed", "failed", "incomplete"]
+    message: str
+    rebuilt: bool = False
+    nodes: int | None = None
+    edges: int | None = None
+    stages: list[GraphCheckStage] = []

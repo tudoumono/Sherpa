@@ -133,7 +133,7 @@ def _graph_data(session, world, stages):
     stages.append(_stage("グラフ", "ok", "対象の公開世代にグラフのノードがあります。"))
     if metadata["era"] != graph.GRAPH_SCHEMA_ERA:
         detail = "保存形式の記録がありません。" if not metadata["era"] else "保存形式が現在のアプリと異なります。"
-        stages.append(_stage("グラフの保存形式", "ng", detail + "「登録フォルダ」の「検索データの公開」で対象と再構築の要否を確認してください。"))
+        stages.append(_stage("グラフの保存形式", "ng", detail + "「登録フォルダ」で対象を確認し、「グラフのみ再構築」を実行してください。"))
         return
     stages.append(_stage("グラフの保存形式", "ok", "現在のアプリで読める保存形式です。"))
     scope, path, params = graph.resolve_visibility(world)

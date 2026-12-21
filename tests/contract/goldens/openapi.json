@@ -167,6 +167,23 @@
           "ok": {
             "title": "Ok",
             "type": "boolean"
+          },
+          "stages": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stages"
           }
         },
         "required": [
@@ -1913,6 +1930,23 @@
               }
             ],
             "title": "Route"
+          },
+          "stages": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stages"
           },
           "status": {
             "enum": [
@@ -4532,6 +4566,90 @@
         "title": "FsListResponse",
         "type": "object"
       },
+      "GraphCheckStage": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "status",
+          "detail"
+        ],
+        "title": "GraphCheckStage",
+        "type": "object"
+      },
+      "GraphRebuildResponse": {
+        "properties": {
+          "edges": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edges"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "nodes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nodes"
+          },
+          "rebuilt": {
+            "default": false,
+            "title": "Rebuilt",
+            "type": "boolean"
+          },
+          "stages": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GraphCheckStage"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "idle",
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "incomplete"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message"
+        ],
+        "title": "GraphRebuildResponse",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -5875,7 +5993,7 @@
         "type": "object"
       },
       "SettingsTestResponse": {
-        "description": "接続テスト結果（POST /admin/settings/openai-endpoint-test）。全分岐で同じ4キー。",
+        "description": "接続テスト結果（POST /admin/settings/openai-endpoint-test）。接続確認では段階別の結果を含む。",
         "properties": {
           "detail": {
             "anyOf": [
@@ -5899,6 +6017,23 @@
           "provider": {
             "title": "Provider",
             "type": "string"
+          },
+          "stages": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stages"
           }
         },
         "required": [
@@ -17987,6 +18122,88 @@
           }
         },
         "summary": "Folder Check",
+        "tags": [
+          "資料フォルダ(World)管理"
+        ]
+      }
+    },
+    "/worlds/{wid}/graph-rebuild": {
+      "get": {
+        "operationId": "graph_rebuild_status_worlds__wid__graph_rebuild_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphRebuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Graph Rebuild Status",
+        "tags": [
+          "資料フォルダ(World)管理"
+        ]
+      },
+      "post": {
+        "operationId": "graph_rebuild_start_worlds__wid__graph_rebuild_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "wid",
+            "required": true,
+            "schema": {
+              "title": "Wid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphRebuildResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Graph Rebuild Start",
         "tags": [
           "資料フォルダ(World)管理"
         ]

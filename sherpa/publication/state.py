@@ -107,14 +107,18 @@ def save(c, data, actor, action, *, target=None, items=None, failed=False):
 
 
 @contextmanager
-def locked(world):
+def locked(world, *, initialize=True):
     """構築中の確定記録を残し、接続断後は次の管理操作で未完了の処理を隔離する。"""
     with _connect(autocommit=True) as c:
         lock = c.execute("SELECT pg_try_advisory_lock(hashtextextended(%s,0)) AS acquired",
                          ("publication:" + world,)).fetchone()
         if not lock["acquired"]:
             raise _error(409, "公開操作が進行中です。")
-        data = _read(c, world) or ensure(world)
+        data = _read(c, world)
+        if not initialize:
+            yield c, data
+            return
+        data = data or ensure(world)
         if data["busy"]:
             interrupted(c, data, "system")
         yield c, data

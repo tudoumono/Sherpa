@@ -335,9 +335,9 @@ def own_row(world: str, *, kind: str = "build", run_id: int | None = None, doc: 
 
 
 @contextmanager
-def begin_rewrite(world: str, settings):
+def begin_rewrite(world: str, settings, *, targets=("rag", "graph", "es")):
     """LLM での書き換えの回が、with の間だけ自分の lock と行を持つ（`ingest_runs` には出さない）。同じ資料フォルダに行が 1 つでも残っていれば、受け継がずに None を渡す（書き換えを見送る）。
-    新しい番号の行に、前回取り込んだ署名と一覧・書き換えの設定を同じトランザクションで確定する。項目は `rag`・`graph`・`es`。`settings` は設定の値の dict か、行を作るときだけ呼ぶ引数なしの関数。
+    新しい番号の行に、前回取り込んだ署名と一覧・書き換えの設定を同じトランザクションで確定する。項目は既定で `rag`・`graph`・`es`。`settings` は設定の値の dict か、行を作るときだけ呼ぶ引数なしの関数。
     """
     with _held(REWRITE_NS) as (conn, lock_id):
         with conn.transaction():
@@ -352,7 +352,7 @@ def begin_rewrite(world: str, settings):
                     "VALUES (%s,%s,'','build',nextval('ingest_no_seq'),%s,%s,'fixed',%s,%s,%s,%s) "
                     "ON CONFLICT (kb_id, world, doc) DO NOTHING RETURNING id",
                     (_KB_ID, world, REWRITE_NS, lock_id, w.get("last_sig") or "", Json(w.get("last_manifest") or {}),
-                     Json(settings() if callable(settings) else settings), Json({t: ITEM_PENDING for t in ("rag", "graph", "es")}))).fetchone()
+                     Json(settings() if callable(settings) else settings), Json({t: ITEM_PENDING for t in targets}))).fetchone()
         yield read_row(rec["id"]) if rec else None
 
 

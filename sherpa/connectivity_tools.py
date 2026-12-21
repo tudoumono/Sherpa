@@ -599,7 +599,7 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
                       uid: str = "connectivity", ids: list[str] | None = None,
                       graph_seed: str | None = None, world: str | None = None,
                       es_sample: tuple[str, str] | None = None, verify_public: bool = False,
-                      graph_id: str | None = None) -> list[dict]:
+                      graph_id: str | None = None, graph_only: bool = False) -> list[dict]:
     """道具のサーバーにつないで行ごとに確認する。つなげない・途中で使えなくなった・上限時間を過ぎたときは、残りの行を「確かめきれなかった」にする。
     `include_paid` が偽なら、有料の送信（OpenAI の埋め込み）をする行は流さない。
     ① 窓口へ鍵をつけてつなぐ・`initialize` ② 行を上から順に流す ③ 鍵を閉じる。
@@ -616,7 +616,15 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
     out: list[dict] = []
     server = None
     try:
-        env = _server_env() if world is None else _server_env(world)
+        if graph_only:
+            from .publication import binding
+            if not world or wanted != {"tools_graph"} or not verify_public:
+                raise ValueError("graph_only")
+            # ソース限定の一覧は ES の接続確認を行わない。除外規則は窓口が鍵の world から読む。
+            env = {"SHERPA_MCP_WORLD": world, "SHERPA_MCP_SCOPE_ALL": "1", "SHERPA_MCP_LAYER": "code",
+                   "SHERPA_MCP_TOOLSET": "plan", "SHERPA_MCP_ASK_DISABLED": "1", **binding.child_env()}
+        else:
+            env = _server_env() if world is None else _server_env(world)
         env[mcp_context.CHECK_PAID_ENV] = "1" if include_paid else "0"
         embed = _embed_for_check(env) if "tools_embed" in wanted else None
         stage = "接続確認"

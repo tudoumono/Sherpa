@@ -205,3 +205,55 @@ async function regenerateRagRules(world_id) {
     $('listmsg').innerHTML = `<span class="danger">AI で整える前の形へ戻せません: ${esc(e.message)}</span>`;
   }
 }
+
+function graphRebuildText(result) {
+  const { status, message, rebuilt, nodes, edges, stages } = result;
+  if (status === 'idle') return '';
+  const labels = {
+    queued: '順番待ち', running: '実行中', completed: '完了', failed: '失敗', incomplete: '未確認',
+    ok: '成功', ng: '失敗', skipped: '未実施',
+  };
+  const lines = [rebuilt
+    ? `グラフ再構築（完了）・MCP検索（${labels[status] || status}）`
+    : `グラフ再構築（${labels[status] || status}）`];
+  if (message) lines.push(message);
+  if (nodes != null && edges != null) lines.push(`ノード ${nodes.toLocaleString()} 件・関係 ${edges.toLocaleString()} 件`);
+  for (const stage of stages || []) {
+    lines.push(`${stage.label}（${labels[stage.status] || stage.status}）${stage.detail || ''}`);
+  }
+  return lines.join('\n');
+}
+
+async function watchGraphRebuild(button, method = 'GET') {
+  if (!button.isConnected) return;
+  const request = Symbol();
+  button.graphRequest = request;
+  const active = () => button.isConnected && button.graphRequest === request;
+  const out = button.closest('[data-wid]').querySelector('[data-graph-status]');
+  const url = `/worlds/${encodeURIComponent(button.dataset.graphRebuild)}/graph-rebuild`;
+  button.disabled = true;
+  delete button.dataset.retry;
+  button.textContent = 'グラフのみ再構築';
+  if (method === 'POST') {
+    out.hidden = false;
+    out.textContent = 'グラフの再構築を依頼しています…';
+  }
+  try {
+    const result = await api(method, url);
+    if (!active()) return;
+    out.textContent = graphRebuildText(result);
+    out.hidden = !out.textContent;
+    if (result.status === 'queued' || result.status === 'running') {
+      setTimeout(() => active() && watchGraphRebuild(button), 3000);
+      return;
+    }
+  } catch (e) {
+    if (!active()) return;
+    out.hidden = false;
+    const step = method === 'POST' ? '受付結果' : '状況';
+    out.textContent = `グラフ再構築の${step}を確認できません。 ${e.message}`;
+    button.dataset.retry = '1';
+    button.textContent = '再構築の状況を再確認';
+  }
+  button.disabled = false;
+}

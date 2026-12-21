@@ -9,7 +9,7 @@
     refresh:'待機中の差分を再取り込み', switch:'こちらに切り替える', delete:'削除'};
   const summary = document.createElement('div');
   summary.className = 'publication';
-  let current, request = 0, timer, saving = false;
+  let current, lastLive, request = 0, timer, saving = false;
   const url = world => '/admin/publication/' + encodeURIComponent(world);
   const text = v => esc(String(v ?? '—'));
   const count = v => v == null ? '—' : text(Number(v).toLocaleString('ja-JP'));
@@ -107,6 +107,10 @@
   }
 
   function render(s, message='') {
+    if (!settings && lastLive?.world === s.world && lastLive.id !== s.live.id) {
+      document.dispatchEvent(new CustomEvent('publication-changed', {detail: s.world}));
+    }
+    if (!settings) lastLive = {world:s.world, id:s.live.id};
     current = s;
     if (settings) {
       panel.innerHTML = '<h2>検索データの公開方法</h2><div class="pub-row"><select aria-label="公開方法">' +
