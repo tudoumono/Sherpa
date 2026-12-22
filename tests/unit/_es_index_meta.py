@@ -1,14 +1,24 @@
 """ES 索引試験の共通設定・文書と bulk 送信の記録。"""
 from __future__ import annotations
 
+import io
 import json
+import urllib.error
 
 import pytest
+from _es_doc_fake import index_not_found
 
 from sherpa import corpus_docs, doc_text, embeddings, es_publish
 from sherpa import worlds as sherpa_worlds
 from sherpa.es import base as es_base
 from sherpa.es import build, indices
+
+
+def missing_alias(path: str) -> urllib.error.HTTPError:
+    """別名が存在しないことを ES が確認した場合の 404。"""
+    alias = path.rsplit("/", 1)[-1]
+    body = json.dumps({"error": f"alias [{alias}] missing", "status": 404}).encode()
+    return urllib.error.HTTPError(path, 404, "Not Found", {}, io.BytesIO(body))
 
 
 @pytest.fixture(autouse=True)
@@ -28,6 +38,8 @@ class _Bulk:
         self.paths: list[str] = []
 
     def req(self, method, path, body=None, **kw):
+        if method == "GET" and path.endswith("/_mapping"):
+            raise index_not_found(path)
         if isinstance(path, str) and "_bulk" in path:
             self.payloads.append(body)
             self.paths.append(path)

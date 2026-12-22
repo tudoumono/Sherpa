@@ -32,7 +32,9 @@ def stub_es_index(monkeypatch, index) -> None:
     from sherpa.es import base, build
 
     # 部分更新の事前確認でも実際の ES には接続しない。
-    monkeypatch.setattr(base, "available", lambda: False)
+    from sherpa.store import es_marks
+    monkeypatch.setattr(base, "_http", lambda *a, **kw: {"count": 0})
+    monkeypatch.setattr(es_marks, "read", lambda world, **kw: None)
 
     monkeypatch.setattr(build, "index_world", index)
     monkeypatch.setattr(build, "build_index",

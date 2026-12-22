@@ -851,7 +851,7 @@ def scan_report(world: str, *, expected_rels: frozenset[str] | None = None,
 
 
 def iter_world_documents(world: str, include_rag: bool = False, *, root=None, deadline: float | None = None,
-                         files=None, subset: bool = False):
+                         files=None, subset: bool = False, originals: bool = False):
     """資料フォルダの文書一覧（`_iter_world_documents` の本体を、ファイル分類の派生側ディスクキャッシュ越しに回す）。
     最後まで列挙し終えたときは、今回見なかったファイルのキャッシュ行を捨てる。引数と戻り値は `_iter_world_documents` と同じ。
     `subset=True`: `files` が資料フォルダの一部だけのとき。キャッシュは 1 件ずつ引き、見なかった行を捨てない。
@@ -861,7 +861,8 @@ def iter_world_documents(world: str, include_rag: bool = False, *, root=None, de
     cache = search_cache.ClassifyCache(world, preload=not subset)
     completed = False
     try:
-        yield from _iter_world_documents(world, include_rag, root=root, deadline=deadline, files=files, cache=cache)
+        yield from _iter_world_documents(world, include_rag, root=root, deadline=deadline, files=files, cache=cache,
+                                         originals=originals)
         completed = True
     finally:
         if cache is not None:
@@ -869,7 +870,7 @@ def iter_world_documents(world: str, include_rag: bool = False, *, root=None, de
 
 
 def _iter_world_documents(world: str, include_rag: bool = False, *, root=None, deadline: float | None = None,
-                          files=None, cache=None):
+                          files=None, cache=None, originals=False):
     """資料フォルダの文書一覧（rel_path＝doc_id・フォルダ由来の範囲メタ付き）。存在しない資料フォルダは空。
     本文（ソース／設計書／テキスト）＋MD 化できた Office（派生 `{rel}.md` あり）＋（画像変換が有効なときのみ）変換できた画像を載せる。
     未変換の Office は載せない（`scan_report.skipped_office` で可視化）。
@@ -941,21 +942,9 @@ def _iter_world_documents(world: str, include_rag: bool = False, *, root=None, d
                        "state": "ready", "label": "使えます", "reason": None,
                        "md_path": None, **_scope_meta(rel), **encoding_partial_kw}
         elif ext in _OFFICE_DOCTYPE:
-            # include_rag 有効時は legacy `.md` より `.rag.md` を優先する（grep／ES／グラフが同じ物理ファイルを見る）。無効時は legacy のみ
-            rag_md = derived_rag / (rel + ".rag.md") if (ext in conv and include_rag) else None
-            if rag_md is not None and rag_md.is_file():
-                yield {"name": rel, "path": rel, "doctype": _OFFICE_DOCTYPE[ext], "branch": "office",
-                       "analyzer": None,
-                       "state": "ready", "label": "使えます（RAG MD化）", "reason": None,
-                       "md_path": str(rag_md), **_scope_meta(rel)}
-            else:
-                md = derived / (rel + ".md")
-                if md.is_file():  # 通常 MD または明示 partial notice を検索対象にする
-                    notice_status = _coverage_notice_status(md)
-                    label = "使えます（MD化）" if notice_status is None else "未抽出箇所を検索できます"
-                    yield {"name": rel, "path": rel, "doctype": _OFFICE_DOCTYPE[ext], "branch": "office", "analyzer": None,
-                           "state": "ready", "label": label, "reason": notice_status,
-                           "md_path": str(md), **_scope_meta(rel)}
+            row = _office_listing(rel, ext, derived, derived_rag, include_rag and ext in conv, originals)
+            if row is not None:
+                yield row
         elif ext in image_exts:
             md = _image_md(derived, derived_rag, rel, include_rag)
             if md.is_file():
@@ -970,6 +959,25 @@ def _iter_world_documents(world: str, include_rag: bool = False, *, root=None, d
                        "md_path": str(md), **_scope_meta(rel)}
 
 
+def _office_listing(rel, ext, derived, derived_rag, use_rag, originals):
+    """検索用の一覧には変換済みだけを載せ、閲覧用には直読候補も載せる。"""
+    from .original_read import DIRECT_FORMATS
+
+    row = {"name": rel, "path": rel, "doctype": _OFFICE_DOCTYPE[ext], "branch": "office",
+           "analyzer": None, "state": "ready", "reason": None, **_scope_meta(rel)}
+    rag = derived_rag / (rel + ".rag.md")
+    if use_rag and rag.is_file():
+        return dict(row, label="使えます（RAG MD化）", md_path=str(rag))
+    md = derived / (rel + ".md")
+    if md.is_file():
+        notice = _coverage_notice_status(md)
+        label = "使えます（MD化）" if notice is None else "未抽出箇所を検索できます"
+        return dict(row, label=label, reason=notice, md_path=str(md))
+    if originals and ext in DIRECT_FORMATS:
+        return dict(row, state="unknown", label="原本の読み取りは未確認です", md_path=None)
+    return None
+
+
 def _image_md(derived: Path, derived_rag: Path, rel: str, include_rag: bool) -> Path:
     """画像の文書が載せる派生の MD（`include_rag=True` で `{rel}.rag.md` があればそれ、無ければ `{rel}.md`）。"""
     rag_md = derived_rag / (rel + ".rag.md")
@@ -977,7 +985,8 @@ def _image_md(derived: Path, derived_rag: Path, rel: str, include_rag: bool) -> 
 
 
 def world_documents(world: str, include_rag: bool = False, *, root=None, deadline: float | None = None,
-                    files=None) -> list:
+                    files=None, originals=False) -> list:
     """後方互換の materialized 一覧。大規模索引は `iter_world_documents` を使う。引数は `iter_world_documents` へそのまま渡す。"""
-    return sorted(iter_world_documents(world, include_rag=include_rag, root=root, deadline=deadline, files=files),
+    return sorted(iter_world_documents(world, include_rag=include_rag, root=root, deadline=deadline, files=files,
+                                       originals=originals),
                  key=lambda d: d["name"])

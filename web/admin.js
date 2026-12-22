@@ -138,7 +138,8 @@ const sections = [
   ]
  ]
 ];
-const {getJSON,esc} = Sherpa;
+const {esc} = Sherpa;
+const getJSON = (url,timeoutMs=15000) => Sherpa.api('GET',url,undefined,{timeoutMs});
 const menu = document.getElementById('sections');
 const tools = document.getElementById('tools');
 const pages = new Map();
@@ -152,62 +153,89 @@ function card(title,num,total,unit=bytes){
   return '<div class="adm-box">'+esc(title)+'<strong>'+unit(num)+(num==null||total==null?'':' / '+unit(total))+'</strong>'+
     (Number.isFinite(num)&&total>0?'<meter value="'+num+'" max="'+total+'"></meter>':'')+'</div>';
 }
-async function folders(){
-  const data = await getJSON('/worlds');
-  return Promise.all(data.worlds.map(async w=>{
-    try{return await getJSON('/worlds/'+encodeURIComponent(w.world_id)+'/status');}
-    catch{return {label:w.label,world_id:w.world_id,unavailable:true};}
-  }));
+async function folders(update,history){
+  const data=await getJSON('/worlds');
+  const rows=data.worlds.map(w=>({...w,pending:true}));
+  update(rows);
+  const tasks=rows.map(async(w,i)=>{
+    try{rows[i]=await getJSON('/worlds/'+encodeURIComponent(w.world_id)+'/status');}
+    catch{rows[i]={label:w.label,world_id:w.world_id,unavailable:true};}
+    update(rows);
+  });
+  if(history)tasks.push(...data.worlds.map(history));
+  await Promise.all(tasks);
 }
 function progress(w){
   const o=w.ocr_remaining;
   const left=o?.counted?o.scan_pages+o.embedded_images:null;
   const p=w.running_progress;
   const remaining=p?.total!=null&&p?.done!=null?Math.max(0,p.total-p.done):null;
-  return [w.label||w.world_id,w.unavailable?'取得失敗':w.ingest_active?'処理中':w.last_run_interrupted?'中断':w.last_run_status||'記録なし',
+  return [w.label||w.world_id,w.pending?'確認中':w.unavailable?'取得失敗':w.source_reachable===false?'参照元に接続できません（最終記録を表示）':w.ingest_active?'処理中':w.last_run_interrupted?'中断':w.last_run_status||'記録なし',
     [p?.stage_label,p?.step_label].filter(Boolean).join(' ・ ')||'—',remaining,w.indexed,w.scanned,w.failed_files?.total??w.office_failed,o?.enabled===false?'停止中':left,w.last_synced_at];
 }
 async function dashboard(root){
-  const results=await Promise.allSettled([getJSON('/admin/health'),AdminOps.measureResources(),folders()]);
-  if(!root.isConnected)return;
+  const results=Array.from({length:3},()=>({status:'pending'}));
+  const update=(i,value,status='fulfilled')=>{
+    results[i]={status,value};
+    if(root.isConnected)drawDashboard(root,results);
+  };
+  await Promise.all([
+    getJSON('/admin/health',70000).then(v=>update(0,v),()=>update(0,null,'rejected')),
+    AdminOps.measureResources().then(v=>update(1,v),()=>update(1,null,'rejected')),
+    folders(rows=>update(2,rows)).catch(()=>update(2,null,'rejected'))
+  ]);
+}
+function drawDashboard(root,results){
   const [health,r,worlds]=results.map(x=>x.value);
+  const waiting=results.some(x=>x.status==='pending')||worlds?.some(w=>w.pending);
   const services=health?.components||[];
   const issues=services.filter(c=>!c.ok&&c.impact!=='none').map(c=>c.label+'の接続を確認してください。');
   for (const w of r?.workers||[]) if(w.status==='ng'||w.status==='incomplete')issues.push(w.label+' — '+w.reason);
-  for(const w of worlds||[])if(w.unavailable||w.last_run_interrupted||w.last_failure_message||w.es_error)
-    issues.push((w.label||w.world_id)+' — '+(w.last_failure_message||w.es_error||(w.unavailable?'状態の取得失敗':'取り込みが中断しました')));
+  for(const w of worlds||[]){
+    if(w.source_reachable===false)issues.push((w.label||w.world_id)+' — 参照元に接続できません（最終記録を表示）');
+    if(w.unavailable||w.last_run_interrupted||w.last_failure_message||w.es_error)
+      issues.push((w.label||w.world_id)+' — '+(w.last_failure_message||w.es_error||(w.unavailable?'状態の取得失敗':'取り込みが中断しました')));
+  }
   results.forEach((x,i)=>{if(x.status==='rejected')issues.push(['サービス','リソース','取り込み'][i]+'の状態を取得できません。');});
-  if(!services.length||!r?.workers?.length)issues.push('確認結果がそろっていません。');
+  if(!waiting&&(!services.length||!r?.workers?.length))issues.push('確認結果がそろっていません。');
   const server=r?.server;
   const pct=x=>x==null?'未計測':Number(x).toFixed(1)+'%';
-  root.innerHTML='<div class="adm-box '+(issues.length?'adm-alert':'adm-good')+'" role="status">'+
-    (issues.length?'<b>確認が必要な項目</b><ul>'+issues.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>':'確認した範囲で異常はありません。')+'</div>'+
+  root.innerHTML='<div class="adm-box '+(issues.length?'adm-alert':waiting?'':'adm-good')+'" role="status">'+
+    (issues.length?'<b>確認が必要な項目</b><ul>'+issues.map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>':waiting?'':'確認した範囲で異常はありません。')+'</div>'+
     '<div class="adm-grid">'+card('サーバーのメモリ',server?.memory_used,server?.memory_total)+card('CPU',server?.cpu_pct,100,pct)+
     card('ディスク',server?.disk_used,server?.disk_total)+card('実行中の回答',r?.workers?.find(w=>w.id==='answer')?.active,null,x=>x==null?'未計測':x+'件')+'</div>'+
     '<div class="adm-row">Slouch　CPU '+pct(r?.app?.cpu_pct)+'　メモリ '+bytes(r?.app?.memory_used)+link('resources','リソースの詳細')+'</div>'+
-    box('取り込みと OCR',table(['登録フォルダ','状態','処理段階','段階の残り','利用可','確認済み','読み取り失敗','OCR 残り','最終更新'],(worlds||[]).map(progress),worlds?'未登録':'取得失敗'),link('jobs','処理状況の詳細'))+
+    box('取り込みと OCR',table(['登録フォルダ','状態','処理段階','段階の残り','利用可','確認済み','読み取り失敗','OCR 残り','最終更新'],(worlds||[]).map(progress),worlds?'未登録':results[2].status==='pending'?'確認中':'取得失敗'),link('jobs','処理状況の詳細'))+
     box('サービスとワーカー',table(['対象','状態','詳細'],[
       ...services.map(c=>[c.label,c.ok?'正常':c.impact==='none'?'未設定・停止':'確認が必要',c.detail||'—']),
       ...(r?.workers||[]).map(w=>[w.label,({ok:'正常',ng:'異常',incomplete:'未確認',skipped:'対象外'})[w.status],w.reason])
-    ],'取得失敗'),link('checks','動作確認を開く'));
+    ],waiting?'確認中':'取得失敗'),link('checks','動作確認を開く'));
+  if(waiting){
+    const pending=['サービス','リソース','取り込み'].filter((_,i)=>results[i].status==='pending'||(i===2&&worlds?.some(w=>w.pending)));
+    const indicator=loading('ダッシュボードを更新中です。'+pending.join('・')+'を確認しています…');
+    indicator.removeAttribute('role');
+    root.firstElementChild.append(indicator);
+  }
 }
 async function notices(root){
-  const [{keys},settings,log]=await Promise.all([getJSON('/ext/v1/admin/keys'),getJSON('/admin/settings'),
+  const [{keys},settings,log]=await Promise.all([getJSON('/ext/v1/admin/keys').catch(()=>({keys:null})),getJSON('/admin/settings').catch(()=>null),
     getJSON('/admin/audit?resource_type=webhook&limit=100').catch(()=>null)]);
-  const hosts=settings.webhook_allowlist.configured||[];
-  const allowed=settings.webhook_allowlist.effective||[];
-  const names=new Map(keys.map(k=>[String(k.id),k.label]));
+  if(!root.isConnected)return;
+  const hosts=settings?.webhook_allowlist.configured||[];
+  const allowed=settings?.webhook_allowlist.effective||[];
+  const names=new Map((keys||[]).map(k=>[String(k.id),k.label]));
   const outcomes={'webhook.delivered':'送信済み','webhook.failed':'失敗','webhook.dropped':'配送待ち上限'};
   const history=log?.rows?.filter(row=>Object.hasOwn(outcomes,row.action))||[];
-  root.innerHTML=box('通知先',table(['名前','通知先ホスト','送信先の許可','キーの状態','有効期限'],keys.filter(k=>k.webhook).map(k=>[
-    k.label,k.webhook_host||'登録済み',allowed.includes(k.webhook_host)?'許可':'対象外',
+  root.innerHTML=box('通知先',!keys?'キーの一覧を取得できませんでした。':table(['名前','通知先ホスト','送信先の許可','キーの状態','有効期限'],keys.filter(k=>k.webhook).map(k=>[
+    k.label,k.webhook_host||'登録済み',!settings?'未確認':allowed.includes(k.webhook_host)?'許可':'対象外',
     k.revoked_at?'失効':k.expires_at&&Date.parse(k.expires_at)<=Date.now()?'期限切れ':'有効',k.expires_at||'無期限'
   ]),'通知先は登録されていません。')+'<p>通知先はキー発行時に指定します。URL のパスと署名鍵は表示しません。</p>',link('integrations','API キーの発行・失効'))+
-    box('通知を許可する宛先','<form><label>ホスト名:ポートを1行に1つ入力してください。空欄ではすべての通知を止めます。'+
+    box('通知を許可する宛先',!settings?'許可する宛先を取得できませんでした。':'<form><label>ホスト名:ポートを1行に1つ入力してください。空欄ではすべての通知を止めます。'+
     '<textarea rows="4" class="adm-hosts" spellcheck="false" placeholder="hooks.example.com:443"></textarea></label>'+
     '<div class="adm-row"><button type="submit" class="adm-btn" disabled>変更を保存</button><button type="reset" class="adm-btn">取り消す</button><output role="status"></output></div></form>')+
     box('通知履歴（直近100件）',log?table(['記録日時','キー','結果'],history.map(r=>[Sherpa.fmtDateTime(r.created_at),
-      names.get(String(r.resource_id))||'登録なし',outcomes[r.action]]),'通知の記録はありません。'):'通知履歴を取得できませんでした。',link('audit','監査ログ'));
+      keys?names.get(String(r.resource_id))||'登録なし':'未確認',outcomes[r.action]]),'通知の記録はありません。'):'通知履歴を取得できませんでした。',link('audit','監査ログ'));
+  if(!settings)return;
   const form=root.querySelector('form'),field=form.querySelector('textarea'),save=form.querySelector('[type=submit]');
   const output=form.querySelector('output');
   field.defaultValue=hosts.join('\n');
@@ -232,7 +260,8 @@ async function notices(root){
       await Sherpa.api('PUT','/admin/settings',{webhook_allowlist:next.length?next:null},{webhookBefore:settings.webhook_allowlist.configured??null});
       delete form.dataset.unsaved;
       await notices(root);
-      root.querySelector('output').textContent='保存しました。';
+      const saved=root.querySelector('output');
+      if(saved)saved.textContent='保存しました。';
     }catch(err){output.textContent=err.status===409?'許可先が変更されました。再読み込みしてください。':'保存状態を確認できません。宛先の形式を確認し、再読み込みしてください。';}
     finally{for(const el of form.elements)el.disabled=false;}
   };
@@ -312,33 +341,58 @@ function failurePanel(w,runs){
   return panel;
 }
 async function jobs(root){
-  const [rows,snapshot]=await Promise.all([folders(),AdminOps.measureResources().catch(()=>null)]);
-  if(!root.isConnected)return;
-  root.innerHTML=box('資料フォルダ別の処理',table(['名前','状態','処理段階','段階の残り','利用可','確認済み','読み取り失敗','OCR 残り','最終更新'],rows.map(progress),'未登録'),link('folders','ファイル一覧へ'))+
-    box('取り込みと OCR の稼働状況',table(['対象','状態'],(snapshot?.workers||[]).filter(w=>['ocr','ingest'].includes(w.id)).map(w=>[w.label,w.reason]),'未確認'),link('resources','リソース'));
-  const history=loading('取り込み履歴を読み込んでいます…');
-  if(!tools.querySelector('.adm-loading'))root.append(history);
-  for(const w of rows){
+  const summary=document.createElement('div'),workers=document.createElement('div'),history=document.createElement('div');
+  summary.append(loading('資料フォルダを確認しています…'));
+  workers.append(loading('稼働状況を確認しています…'));
+  root.replaceChildren(summary,workers,history);
+  const panels=new Map();
+  const update=rows=>{
     if(!root.isConnected)return;
-    let runs=[];
+    summary.innerHTML=box('資料フォルダ別の処理',table(['名前','状態','処理段階','段階の残り','利用可','確認済み','読み取り失敗','OCR 残り','最終更新'],rows.map(progress),'未登録'),link('folders','ファイル一覧へ'));
+    for(const w of rows){
+      const section=panels.get(w.world_id);
+      if(!section||section.pending||w.pending||section.complete)continue;
+      if(w.failed_files?.items?.length)section.panel.append(failurePanel(w,section.runs));
+      section.complete=true;
+    }
+  };
+  let currentRows=[];
+  const rowsTask=folders(rows=>{currentRows=rows;update(rows);},async w=>{
+    if(!root.isConnected)return;
+    const panel=document.createElement('div'),title=w.label||w.world_id;
+    const section={panel,pending:true,runs:[]};
+    panels.set(w.world_id,section);
+    panel.append(loading(title+'の履歴を読み込んでいます…'));
+    history.append(panel);
     try{
-      runs=(await getJSON('/ingest/runs?world='+encodeURIComponent(w.world_id))).runs;
-      root.insertAdjacentHTML('beforeend',box(w.label||w.world_id,table(['実行 ID','状態','開始','公開','新規','再利用','入力トークン','通信回数','失敗理由'],runs.map(r=>{
+      const data=await getJSON('/ingest/runs?world='+encodeURIComponent(w.world_id));
+      if(!root.isConnected)return;
+      section.runs=data.runs;
+      panel.innerHTML=box(title,table(['実行 ID','状態','開始','公開','新規','再利用','入力トークン','通信回数','失敗理由'],data.runs.map(r=>{
         const e=r.extraction_snapshot?.counts?.embedding;
         return [r.id,r.status,r.created_at,r.published_at,e?.new,e?.reused?.total,e?.new_input_tokens,e?.api_calls,r.failure_message||'—'];
-      }),'取り込み履歴なし')));
-    }catch{root.insertAdjacentHTML('beforeend',box(w.label||w.world_id,'履歴を取得できませんでした。'));}
-    if(w.failed_files?.items?.length)root.append(failurePanel(w,runs));
-  }
-  history.remove();
+      }),'取り込み履歴なし'));
+    }catch{panel.innerHTML=box(title,'履歴を取得できませんでした。');}
+    section.pending=false;
+    update(currentRows);
+  }).catch(()=>{summary.textContent='資料フォルダを取得できませんでした。';});
+  const resourceTask=AdminOps.measureResources().then(snapshot=>{
+    if(!root.isConnected)return;
+    workers.innerHTML=box('取り込みと OCR の稼働状況',table(['対象','状態'],(snapshot?.workers||[]).filter(w=>['ocr','ingest'].includes(w.id)).map(w=>[w.label,w.reason]),'未確認'),link('resources','リソース'));
+  }).catch(()=>{workers.textContent='稼働状況を取得できませんでした。';});
+  await Promise.all([rowsTask,resourceTask]);
 }
 let timer,current;
 async function openPage(){
   const id=pages.has(location.hash.slice(1))?location.hash.slice(1):'dashboard';
   if(current===id)return;
   const previous=document.getElementById('screen');
-  if(previous.querySelector('[aria-busy="true"]:not(.adm-thread textarea)')){history.replaceState(null,'','#'+current);return;}
-  if((previous.querySelector('[data-unsaved]')||previous.querySelector('iframe')?.contentDocument?.querySelector('.tab-dot:not([hidden])'))&&
+  if(previous.querySelector('[aria-busy="true"]:not(.adm-thread textarea,.admin-ai)')){history.replaceState(null,'','#'+current);return;}
+  if(previous.querySelector('.admin-ai[aria-busy="true"]')){
+    if(!confirm('処理中です。画面を移動しても処理は取り消されません。移動しますか？')){
+      history.replaceState(null,'','#'+current);return;
+    }
+  }else if((previous.querySelector('[data-unsaved]')||previous.querySelector('iframe')?.contentDocument?.querySelector('.tab-dot:not([hidden])'))&&
       !confirm('保存していない変更を破棄しますか？')){
     history.replaceState(null,'','#'+current);return;
   }
@@ -416,8 +470,8 @@ async function init(){
     const doc=document.querySelector('#screen iframe')?.contentDocument;
     if(doc)doc.documentElement.dataset.theme=document.documentElement.dataset.theme;
   });
-  await openPage();
   AdminOps.background.init();
+  await openPage();
 }
 init();
 })();

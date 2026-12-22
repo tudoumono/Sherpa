@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from sherpa import worlds; from sherpa.es import freshness, base, build
+from _es_index_meta import missing_alias
 from tests._replace_row import offline_row
 
 
@@ -18,6 +19,8 @@ def test_index_world_empty_text_only_world_converges_without_no_chunks(monkeypat
     alias_to: list = []
 
     def fake_req(method, path, body=None, **kw):    # 付け替えた先を引き直すと答える小さな模擬（公開は確かめてから旧い索引を消す）
+        if path.startswith("/_alias/") and not alias_to:
+            raise missing_alias(path)
         if path.startswith("/_cat/indices/"):
             return [{"index": name} for name in alias_to]
         if method == "POST" and path == "/_aliases":

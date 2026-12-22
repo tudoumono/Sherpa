@@ -698,13 +698,20 @@ def test_lost_cache_is_checked_with_the_index(env):
     assert _run(state)["error"] == "embed_model_mismatch" and es.pub_name == pub and _rows() == {}
 
 
-def test_lost_cache_and_unreadable_index_sends_nothing(env, monkeypatch):
+@pytest.mark.parametrize("response", [None, {}, {"timed_out": True, "hits": {"hits": []}},
+                                       {"_shards": {"failed": 1}, "hits": {"hits": []}}])
+def test_lost_cache_and_unreadable_index_sends_nothing(env, monkeypatch, response):
     """キャッシュが消えていて公開中の索引も読めなければ、初めて使うモデルとみなさず、何も送らない。"""
     state, ep, es = env
     _run(state)
     embed_cache._embed_cache_db_path(W).unlink()
     ep.calls, real = 0, es._search
-    monkeypatch.setattr(es, "_search", lambda body: (_ for _ in ()).throw(OSError("down")))
+    def unavailable(body):
+        if response is None:
+            raise OSError("down")
+        return response
+
+    monkeypatch.setattr(es, "_search", unavailable)
     vecs, _r, embedded = embed_fill._embed_fill(W, ["新しい本文"], _ec(url="http://emb-a2.invalid:11434"))
     assert vecs == [None] and embedded == 0 and ep.calls == 0
     monkeypatch.setattr(es, "_search", real)

@@ -6,6 +6,8 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+import time
+from contextvars import ContextVar
 
 from ... import investigation_ledger
 from ... import investigation_state
@@ -199,15 +201,28 @@ _RECON_NAME_RUN = re.compile(r"[A-Za-z0-9._-]+")
 _RECON_ABS_CANDS_MAX = 16
 
 
+_verification = ContextVar("reconciliation_budget", default=(None, None))
+
+
+def _expired():
+    deadline, stop = _verification.get()
+    return (deadline is not None and time.monotonic() >= deadline) or (stop is not None and stop.is_set())
+
+
 def _line_count(doc_id: str, world: str, scope_paths=None) -> int | None:
     """精読ツール（read_doc／read_around）が行番号を振る本文（Office／PDF は変換済みの本文・ソースは原本）の論理行数。数えられない・走査上限で打ち切られたときは None。"""
-    from ...parts.read.kb_tools import doc_paths
-    f, err = doc_paths._open_doc_stream(world, doc_id, scope_paths, None)
+    from ...parts.read.kb_tools import direct_text, doc_paths
+    if _expired():
+        return None
+    f, err = direct_text.open_text(world, doc_id, scope_paths, None, _verification.get()[0])
     if err is not None or f is None:
         return None
     try:
         reader, it, _caution = doc_paths._stream_doc_lines(f)
-        total = sum(1 for _ in it)
+        total = 0
+        for total, _ in enumerate(it, 1):
+            if _expired():
+                return None
         return None if reader.truncated else total
     except OSError:
         return None
@@ -376,7 +391,15 @@ def _verify_recon_ref(ref: str, world: str, scope_paths, cache: dict) -> tuple[d
     return out, False
 
 
-def verify_reconciliation(rows: list[dict], world: str, scope_paths) -> tuple[list[dict], dict]:
+def verify_reconciliation(rows: list[dict], world: str, scope_paths, *, stop_event=None) -> tuple[list[dict], dict]:
+    token = _verification.set((time.monotonic() + 30, stop_event))
+    try:
+        return _verify_rows(rows, world, scope_paths)
+    finally:
+        _verification.reset(token)
+
+
+def _verify_rows(rows, world, scope_paths):
     """照らし合わせの行ごとに、設計書側・ソース側の根拠（`資料のパス:位置`）の資料が範囲内に実在し秘匿でないかを確かめる（主張の根拠の検証と同じ流儀）。
     確かめられない参照は参照も記述も消し、欠けている側（設計書に記述なし・ソースに見当たらない）は参照・記述とも空に固定する。行・行の範囲・行の列挙は原本の行数の中にあることも確かめ（全角数字も行として扱い半角で表示する）、セル範囲・段落・ページなどの位置は文字列のまま採る。1欄に複数の参照があれば全部を確かめる。確かめられた資料のパスに含まれない部分（位置・採らなかった断片・先頭の参照が切れない欄の全体）に秘匿の名前・重要度設定ファイルの名前があれば、その側は丸ごと空にする。1欄の実在確認は `_RECON_VERIFY_MAX` 回まで（超えた欄は不可）。その判定が成り立たない行は `unverified`（未確認）に下げる。
     戻り値 `(表に出す行（並べ替え・上限適用済み）, {"unverified": 下げた件数, "more": 上限で省いた件数})`。行は `{item, verdict, spec: {text, doc_id?, loc?, line?, line_end?, also?}, source: {...}}`。
@@ -396,7 +419,7 @@ def verify_reconciliation(rows: list[dict], world: str, scope_paths) -> tuple[li
                     "spec_missing": ("source",), "source_missing": ("spec",)}[verdict]
             sides = {}
             for key in ("spec", "source"):
-                if key not in need:
+                if key not in need or _expired():
                     sides[key] = {"text": ""}
                     continue
                 ref, _sensitive = _verify_recon_ref(r[f"{key}_ref"], world, scope_paths, cache)
@@ -414,7 +437,7 @@ def verify_reconciliation(rows: list[dict], world: str, scope_paths) -> tuple[li
 # Codex は自分の MCP/直読の履歴を残さないため、主張自身が申告する `evidence_kinds`（`_parse_claim` が検証）を根拠種別の唯一の入力にする。
 # 確定に要る種別（ソースだけ）・「範囲に無い」の除外・確定の格下げ文言は API 側と同じ語彙・文言（`investigation_state.demote_reason_for_missing_kinds`）を使う。
 def _apply_codex_evidence_gate(claims: list[dict], *, lens: str, world: str, scope_paths,
-                               layer, personal_read: bool) -> tuple[list[dict], dict, tuple, tuple]:
+                               layer, personal_read: bool, source_observed_in_scope=False) -> tuple[list[dict], dict, tuple, tuple]:
     """確定主張のうち必須の根拠種別を欠くものを推定へ格下げし、ターン単位の不足も併せて返す。
     戻り値: `(格下げ済みの claims コピー, envelope 用 evidence_gate meta, ターン単位の不足種別, 範囲に無い種別)`。後2つは headline 注記（`_evidence_gate_note`）用の生の種別名。
     `unavailable`: 登録範囲にその種別が存在しない（該当なし＝不足に数えない）。
@@ -427,6 +450,7 @@ def _apply_codex_evidence_gate(claims: list[dict], *, lens: str, world: str, sco
     unavailable = tuple(
         k for k in required_all
         if scope_kinds is not None and k not in scope_kinds[0]
+        and not (k == "source" and source_observed_in_scope)
         and not (k in _KINDS_OUTSIDE_LEDGER and personal_read))
     required = tuple(k for k in required_all if k not in unavailable)
     outside_ledger_seen = set(_KINDS_OUTSIDE_LEDGER) if personal_read else set()

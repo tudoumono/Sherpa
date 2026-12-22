@@ -137,7 +137,7 @@ _FAILURE_REASON_CATALOG_MOCK = {
 }
 _PARTIAL_EXTRACTION_ADVICE_MOCK = "本文の一部しか読み取れていない可能性があります。開いて確認し、必要なら保存し直すか再変換してください。"
 
-WORLD_STATUS_RESP = {"ok": True, "world_id": "w1", "label": "4期更改", "root_path": "/mnt/c/ProjectA",
+WORLD_STATUS_RESP = {"ok": True, "source_reachable": True, "world_id": "w1", "label": "4期更改", "root_path": "/mnt/c/ProjectA",
                      "last_synced_at": "2026-07-03T09:00:00+00:00", "resolve_settings_pending": False,
                      "ocr_remaining": {"counted": True, "shown": False}, "scanned": 3, "indexed": 3, "by_doctype": {"設計書": 1, "ソース": 2},
                      "office_md": 1, "skipped_office": 0, "office_failed": 0,

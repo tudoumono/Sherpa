@@ -29,8 +29,6 @@ def _candidate(world, candidate):
 
 @contextmanager
 def execution(world, candidate=None, uid=None):
-    from . import binding, state
-
     if candidate is not None:
         from sherpa import auth
 
@@ -41,16 +39,35 @@ def execution(world, candidate=None, uid=None):
         with _candidate(world, candidate):
             yield
         return
+    with live_read(world, initialize=True):
+        yield
+
+
+@contextmanager
+def live_read(world, *, initialize=False):
+    """通常回答と診断は同じ公開先を使う。診断では旧環境の公開情報を作成しない。"""
+    from contextlib import ExitStack
+    from . import binding, sources, state
+
     info = state.read(world)
     if info is None and world and (store.get_world_status_row(world) or {}).get("last_sig"):
+        if not initialize:
+            with sources.originals_only(world):
+                yield None
+            return
         info = state.ensure(world)
     if info is None:
-        yield
+        yield None
         return
-    with binding.bind(world, info["live"]):
-        if state.read(world)["live"]["id"] != info["live"]["id"]:
-            raise CandidateChanged("検索データが切り替わりました。もう一度質問してください。")
-        yield
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(binding.bind(world, info["live"]))
+        except binding.PublicationBusy:
+            stack.enter_context(sources.originals_only(world))
+        else:
+            if state.read(world)["live"]["id"] != info["live"]["id"]:
+                raise CandidateChanged("検索データが切り替わりました。もう一度質問してください。")
+        yield info
 
 
 def create_validation(uid, world, candidate):

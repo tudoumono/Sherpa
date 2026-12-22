@@ -48,7 +48,7 @@ def _question_to_close(ctx, st, env, run_dir, _before_ws_files, _last_message_pa
     return codex_question
 
 
-def _collect_new_files(st, decision, run_dir, _before_ws_files, codex_created_files, marp_bin, chrome_path):
+def _collect_new_files(st, decision, run_dir, _before_ws_files, codex_created_files, marp_bin, chrome_path, ctx=None):
     """run_dir の新規ファイルを作成ファイルに足し（作成の依頼でなければ捨てる）、Marp の原稿をスライドに書き出す。"""
     # `.tmp`（TMPDIR）配下・`.agents`（配備したスキル）配下・ルート直下の AGENTS.md は台帳登録しない（before 側と対）。
     new_authoring = _new_run_files(run_dir, _before_ws_files)
@@ -64,12 +64,12 @@ def _collect_new_files(st, decision, run_dir, _before_ws_files, codex_created_fi
     try:
         from ... import marp_render
         _mds = [p for p in new_authoring if p.suffix.lower() == ".md"]
-        if not _mds:
+        if not _mds or (ctx is not None and not _completed(ctx, st)):
             return
         _rendered = marp_render.render_outputs(
             _mds, marp_bin=marp_bin(), chrome_path=chrome_path(),
             theme_dirs=[_SKILLS_BASE / "marp" / "themes"],
-            containment_root=run_dir, notices=st._marp_notices)
+            containment_root=run_dir, notices=st._marp_notices, stop=ctx.stop_event if ctx else None)
         codex_created_files.extend(str(p) for p in _rendered)
     except Exception as e:
         st._marp_failed = True

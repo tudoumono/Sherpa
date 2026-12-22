@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import NamedTuple
 
-from . import corpus_docs, documents, scope_infer as si, search_cache, store, worlds
+from . import corpus_docs, documents, original_listing, scope_infer as si, search_cache, store, worlds
 from .ingest import importance, text_kind
 
 _log = logging.getLogger("sherpa")
@@ -21,8 +21,12 @@ def documents_for(world: str, *, root=None, deadline: float | None = None, files
     直近 ingest run の blocked flag を突き合わせ、読み取れなかった文書は `state="unreadable"` にする。
     直近 run を確認できなかった場合（`last_run_blocked_docs` が None）は、ソース枝の ready 文書を `state="unknown"` に倒す（黙って「使えます」にしない）。
     """
-    rows = corpus_docs.world_documents(world, root=root, deadline=deadline, files=files)
-    blocked = corpus_docs.last_run_blocked_docs(world, deadline=deadline)
+    if root is None and files is None:
+        root = worlds.world_dir(world)
+        files = original_listing.files(root, deadline=deadline, also=worlds.archives_dir(world))
+    rows = corpus_docs.world_documents(world, root=root, deadline=deadline, files=files, originals=True)
+    from .publication import sources
+    blocked = None if sources.direct_only(world) else corpus_docs.last_run_blocked_docs(world, deadline=deadline)
     if blocked is None:
         return [
             {**r, "state": "unknown", "label": "状態を確認できませんでした", "reason": None}
@@ -153,11 +157,17 @@ def listing_documents(world: str, *, deadline: float | None = None, prefixes=Non
     `prefixes`（フォルダ prefix の列）を渡すと、台帳の行はその配下の分だけを読む（呼び出し側が同じ範囲で絞る前提・`ledger_at` は台帳全体のもの）。
     設計: docs/design/codex.md「一覧の道具」
     """
+    from .publication import sources
+    if sources.direct_only(world):
+        wd = worlds.world_dir(world)
+        files = original_listing.files(wd, deadline=deadline)
+        return Listing(documents_for(world, root=wd, files=files), None)
     try:
         with store.world_swap_lock_shared(world, timeout_ms=SWAP_LOCK_WAIT_MS):
             snap = store.read_ledger_for_listing(world, prefixes)
     except Exception as e:
-        _log.warning("listing_documents: world=%s 台帳を読めないため資料フォルダを歩きます: %s", world, e)
+        _log.warning("listing_documents: world=%s 台帳を読めないため資料フォルダを歩きます: %s", world, type(e).__name__)
+        original_listing.note_ledger_unavailable()
         snap = None
     if snap is not None and snap["total"]:
         rows, pending = [], []
@@ -225,7 +235,7 @@ def partial_notice(n: int) -> str:
             "意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。"
             "テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は"
             "変換されるまで文字列の中身検索に当たらない（開いて読む）。"
-            "旧形式の Office（.doc・.xls・.ppt）は変換されるまで開けない。")
+            "旧Excel（.xls）は原本から読み取りを試せる。旧Word（.doc）と旧PowerPoint（.ppt）は変換が必要。")
 
 
 def _listing_out(r: dict) -> dict:
@@ -264,11 +274,14 @@ def public_documents(world: str, *, deadline: float | None = None) -> list:
     """API／画面向けの文書一覧（物理パスは出さない）。`status` は `documents_for()` の `state` をそのまま通す。
     `deadline` を超えて歩き終えないときは `scope_infer.ScopeWalkDeadlineExceeded`。
     """
-    # root 未解決なら空を返す
+    from .publication import sources
     wd = worlds.world_dir(world)
-    if not wd:
+    if sources.direct_only(world):
+        files = original_listing.files(wd, deadline=deadline)
+    elif wd:
+        files = list(si.safe_files(wd, deadline=deadline, also=worlds.archives_dir(world)))
+    else:
         return []
-    files = list(si.safe_files(wd, deadline=deadline, also=worlds.archives_dir(world)))
     return [{"name": r["name"], "top_scope": r.get("top_scope"), "phase": r.get("phase"),
              "category": r.get("category"), "doctype": r.get("doctype"),
              "branch": r.get("branch"), "status": r.get("state", "ready")}
@@ -320,6 +333,10 @@ def public_documents_page(world: str, *, limit: int | None, offset: int = 0) -> 
     台帳が空なら `public_documents`（実走査・期限つき）へ縮退してメモリ上でスライスする。期限を超えたら `scope_infer.ScopeWalkDeadlineExceeded`。
     """
     with store.world_swap_lock_shared(world, timeout_ms=SWAP_LOCK_WAIT_MS):
+        from .publication import sources
+        if sources.direct_only(world):
+            docs = public_documents(world, deadline=si.user_op_deadline())
+            return (docs if limit is None else docs[offset:offset + limit]), len(docs)
         total, rows = store.count_and_list_documents(world, limit=limit, offset=offset)
         if total > 0:
             rows = _reconcile_ledger_blocked(rows, corpus_docs.last_run_blocked_docs(world))

@@ -15,6 +15,7 @@ from sherpa import tool_dispatch
 from sherpa import corpus_docs, embeddings, es_publish, grep_tool, layer as layer_mod, worlds; from sherpa.es import base, indices, build
 from sherpa.ingest import text_kind
 from sherpa.ingest.failure_reasons import REASON_CATALOG
+from _es_index_meta import missing_alias
 from tests._replace_row import offline_row
 from sherpa import scope_sel
 
@@ -335,6 +336,7 @@ def test_es_index_skips_unreadable_oversize_doc(monkeypatch, tmp_path):
 
 def test_layer_and_branch_agree_across_grep_and_es_index(monkeypatch, tmp_path):
     wd, der = _world(monkeypatch, tmp_path)
+    monkeypatch.setattr(worlds, "derived_dir", lambda w: der)
     (wd / "app.py").write_text("TARGETWORD in python source\n", encoding="utf-8")
     (wd / "data.csv").write_text("TARGETWORD,in,csv\n", encoding="utf-8")
 
@@ -350,6 +352,8 @@ def test_layer_and_branch_agree_across_grep_and_es_index(monkeypatch, tmp_path):
     captured: dict = {}
 
     def fake_req(method, path, body=None, **kw):
+        if path.startswith("/_alias/"):
+            raise missing_alias(path)
         if path.startswith("/_cat/indices/"):
             return []
         if isinstance(path, str) and "_bulk" in path:

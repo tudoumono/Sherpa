@@ -231,6 +231,10 @@ for f in ${ARCHIVES[@]+"${ARCHIVES[@]}"}; do
   esac
 done
 
+if ! is_seen derived.tar.gz; then
+  warn "この控えに派生物は含まれていません。以前の変換済み資料が残っていると、復元した検索データと混ざるおそれがあります。"
+  warn "復元前に SHERPA_DERIVED_DIR に専用の空の場所を指定し、復元後は原本を確認して資料を取り込み直してください。"
+fi
 if [ "$CHECK_ONLY" = 1 ]; then
   ok "控えの検査完了。3つのデータベースと個人領域・設定が揃っています。復元は行っていません。"
   exit 0
@@ -287,7 +291,7 @@ check_restore_target() {  # $1=表示名 $2=復元先 $3=控えの中の tar
 }
 check_restore_target "個人領域" "$USERS" users.tar.gz
 check_restore_target "派生物" "$DERIVED" derived.tar.gz
-if [ -f "$SRC/users.tar.gz" ] && [ -f "$SRC/derived.tar.gz" ] && paths_overlap "$USERS" "$DERIVED"; then
+if paths_overlap "$USERS" "$DERIVED"; then
   fail "個人領域と派生物の復元先が重なっています: $USERS / $DERIVED"
   exit 1
 fi
@@ -460,7 +464,11 @@ else
   echo "消す箱:            なし（控えに箱が無い）"
 fi
 [ -f "$SRC/users.tar.gz" ]   && echo "個人領域:          $USERS  （今の内容は $USERS.before-restore-$STAMP へ退避）"
-[ -f "$SRC/derived.tar.gz" ] && echo "派生物:            $DERIVED  （今の内容は $DERIVED.before-restore-$STAMP へ退避）"
+if [ -f "$SRC/derived.tar.gz" ]; then
+  echo "派生物:            $DERIVED  （今の内容は $DERIVED.before-restore-$STAMP へ退避）"
+else
+  echo "派生物:            復元しません。$DERIVED の内容はそのまま残ります。"
+fi
 [ -f "$SRC/env" ]            && echo ".env:              上書きしない（$ENV_FILE と差分があれば表示のみ）"
 echo ""
 if [ ${#EXISTING[@]} -gt 0 ]; then

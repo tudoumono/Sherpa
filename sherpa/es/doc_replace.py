@@ -68,9 +68,9 @@ def _fail(error: str) -> dict:
 
 def _precheck(world: str, content_sig: str) -> tuple:
     """① 公開中の索引に何も書かずに確かめる（索引がある・今の署名の世代・埋め込みの素性が今の設定と同じ）。返値 `(meta, ec, error の戻り値)`。"""
-    meta = indices._index_meta(world)
+    meta, failed = indices._index_meta_read(world)
     if meta is None:
-        return None, None, _fail("index_missing")
+        return None, None, _fail("es_unreachable" if failed else "index_missing")
     if meta.get("content_sig") != content_sig:
         return None, None, _fail("index_stale")
     if indices.count(world) is None:
@@ -92,6 +92,8 @@ def ready(world: str, content_sig: str) -> str | None:
 
 def _target_problem(targets) -> str | None:
     """別名の先 `targets` が 1 つか。だめなら理由。読むだけ。"""
+    if targets is None:
+        return "es_unreachable"
     if not isinstance(targets, list) or len(targets) != 1:
         return "index_stale"
     return None
@@ -172,10 +174,7 @@ def _clone(world: str, src: str) -> str | None:
 
 
 def _count(idx: str, query: dict) -> int | None:
-    try:
-        return base._req("POST", f"/{idx}/_count", {"query": query}).get("count")
-    except Exception:
-        return None
+    return indices.query_count(idx, query)
 
 
 def _doc_query(rel: str, *, vectors: bool = False) -> dict:
@@ -269,7 +268,7 @@ def _scroll_each(idx: str, query: dict, source, on_page) -> bool:
     scroll_id = res.get("_scroll_id")
     try:
         while True:
-            page = (res.get("hits") or {}).get("hits") or []
+            page = indices.scroll_page(res)
             if not page:
                 return False
             if on_page(page):
@@ -293,9 +292,10 @@ def _text_used_elsewhere(idx: str, rels: list, text: str) -> bool:
             "query": {"bool": {"filter": [{"exists": {"field": "embedding"}}],
                                "must_not": [others],
                                "must": [{"match_phrase": {"text": text}}]}}})
+        page = indices.scroll_page(res)
+        return len(page) >= 100 or any(h["_source"]["text"] == text for h in page)
     except Exception:
         return True
-    return any((h.get("_source") or {}).get("text") == text for h in (res.get("hits") or {}).get("hits") or [])
 
 
 def _stale_ids(idx: str, doc: _DocPlan) -> list:
@@ -392,7 +392,8 @@ def _verify(world: str, idx: str, content_sig: str, plan: _Plan, expect_total: i
 
 def _stamp(world: str, idx: str, content_sig: str, row: ReplaceRow) -> str | None:
     """④ 複製 `idx` の `_meta` に、今の署名・実件数・取り込みの番号・設定の値を刻み、読み直して確かめる。だめなら `meta_update_failed`。"""
-    freshness._confirm_content_sig(world, content_sig, idx, row=row)
+    if failure := freshness._confirm_content_sig(world, content_sig, idx, row=row):
+        return failure
     meta = indices._index_meta(world, idx) or {}
     if meta.get("content_sig") != content_sig or meta.get("ingest_no") != row.ingest_no:
         return "meta_update_failed"

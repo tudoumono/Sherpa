@@ -112,6 +112,35 @@ def test_fill_missing_vectors_lifts_a_leftover_write_block_before_writing(monkey
     assert calls[0] == ("block", base._index("w"), False) and calls[1][0] == "req"
 
 
+def test_fill_final_count_unavailable_then_recovers(monkeypatch):
+    from sherpa import embeddings, es_publish
+    from sherpa.ingest.runs.es_step import _with_fill
+
+    monkeypatch.setattr(es_embed_fill, "_embed_failed_at", {})
+    monkeypatch.setattr(base, "available", lambda: True)
+    monkeypatch.setattr(base, "_embed_system_settings_snapshot", lambda: {})
+    monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: {"provider": "p", "model": "m", "dim": 3})
+    monkeypatch.setattr(indices, "_index_meta", lambda w, idx=None: {"ingest_no": 5})
+    monkeypatch.setattr(es_publish, "embed_feature_matches", lambda ec, meta: True)
+    counts = iter([{"count": 1}, {"_shards": {"failed": 1}, "count": 0}, {"count": 0}])
+
+    def req(method, path, *args, **kwargs):
+        return next(counts) if path.endswith("/_count") else {"hits": {"hits": []}}
+
+    monkeypatch.setattr(base, "_req", req)
+    result = missing_vectors.fill_missing_vectors("w", ingest_no=5)
+    assert result["missing"] is None and result["error"] == "count_failed"
+    assert _with_fill({"vectors_missing": 1}, result, "w") == {"error": "fill_count_failed"}
+    assert missing_vectors.fill_missing_vectors("w", ingest_no=5)["missing"] == 0
+
+
+def test_cache_cleanup_requires_complete_search(monkeypatch):
+    responses = iter([{"timed_out": True, "hits": {"hits": []}}, {"hits": {"hits": []}}])
+    monkeypatch.setattr(base, "_req", lambda *a: next(responses))
+    assert es_doc_replace._text_used_elsewhere("idx", ["a"], "text")
+    assert not es_doc_replace._text_used_elsewhere("idx", ["a"], "text")
+
+
 def test_multi_document_replace_resolves_the_folder_importance_once(monkeypatch, tmp_path):
     """複数の文書をまとめた入れ替えでも、資料フォルダの木を歩く重要度の解決は 1 回だけ（文書の数に比例しない）。"""
     from sherpa.ingest import importance

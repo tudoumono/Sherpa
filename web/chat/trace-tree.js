@@ -4,7 +4,12 @@ const { esc } = Sherpa;
 
 // ツール detail の「」内のクエリをチップに分けて描く（「」が無ければ素のテキスト）。
 export function _renderDetail(elDetail, e) {
-  const d = e.detail || '';
+  let raw = typeof e.detail === 'string' ? e.detail : '';
+  if (e.label === '回答前に中間の見直しを記録') {
+    if (raw === '判断: mostly_answered') raw = '現時点で大部分に回答できます';
+    if (raw === '判断: insufficient') raw = '現時点では根拠が足りません';
+  }
+  const d = e.kind === 'tool' && /^\s*「\s*」\s*$/.test(raw) ? '対象の記録なし' : raw;
   const m = (e.kind === 'tool') ? d.match(/「([^」]*)」/) : null;
   if (m && m[1]) {
     const rest = (d.slice(0, m.index) + d.slice(m.index + m[0].length)).trim();
@@ -13,6 +18,7 @@ export function _renderDetail(elDetail, e) {
   } else {
     elDetail.textContent = d;
   }
+  return d;
 }
 
 // ===== trace_version=2 の階層描画 =====
@@ -80,9 +86,9 @@ function _fstepClassV2(e) {
 }
 function _currentOpText(e) {   // 「AI が考えています」の代わりに出す「今なにをしているか」の短文
   if (!e) return '';
-  const d = e.detail || '';
-  const m = d.match(/「([^」]*)」/);
-  return (e.label || '') + (m && m[1] ? `: ${m[1]}` : '');
+  const d = typeof e.detail === 'string' ? e.detail : '';
+  const m = d.match(/^「([^」]+)」(.*)$/);
+  return (e.label || '') + (m && m[1].trim() ? '　' + m[1] + m[2] : '');
 }
 function _buildLeafElV2(e) {
   const el = document.createElement('div');
@@ -192,26 +198,20 @@ export class TraceTreeV2 {
       if (lane.key !== AGENT_MAIN) this._renderLaneHeader(lane);
       if (lane.opEl) { lane.opEl.remove(); lane.opEl = null; }
     });
-    if (stopInfo && stopInfo.text) {
-      const note = document.createElement('div');
-      note.className = 'ftrace-stopreason muted';
-      note.textContent = `終了理由: ${stopInfo.text}`;
-      this.container.appendChild(note);
-      this._stopNoteEl = note;
-    }
+    this.correctStopReason(stopInfo);
   }
-  // 暫定表示した終了理由 note の文言だけを訂正する（停止 POST が失敗と分かったとき stream.js が呼ぶ。レーン状態は変えない）。
   correctStopReason(stopInfo) {
-    if (this._stopNoteEl) {
-      if (stopInfo && stopInfo.text) this._stopNoteEl.textContent = `終了理由: ${stopInfo.text}`;
-      else { this._stopNoteEl.remove(); this._stopNoteEl = null; }
-    } else if (stopInfo && stopInfo.text) {
-      const note = document.createElement('div');
-      note.className = 'ftrace-stopreason muted';
-      note.textContent = `終了理由: ${stopInfo.text}`;
-      this.container.appendChild(note);
-      this._stopNoteEl = note;
+    if (!stopInfo?.text) {
+      this._stopNoteEl?.remove();
+      this._stopNoteEl = null;
+      return;
     }
+    if (!this._stopNoteEl) {
+      this._stopNoteEl = document.createElement('div');
+      this._stopNoteEl.className = 'ftrace-stopreason muted';
+      this.container.appendChild(this._stopNoteEl);
+    }
+    this._stopNoteEl.textContent = stopInfo.text.startsWith('終了理由') ? stopInfo.text : `終了理由: ${stopInfo.text}`;
   }
   _tick() {
     if (this._destroyed) return;

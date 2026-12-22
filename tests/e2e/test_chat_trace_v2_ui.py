@@ -253,6 +253,9 @@ def test_v2_provider_summary_labels_locality_honestly(page, web_base_url, trace,
 
 
 @pytest.mark.parametrize("answer, expected", [
+    ({**V2_LANE_ANSWER, "data": {}, "completion": "complete", "stop_kind": "completed"}, "回答を完了しました"),
+    ({**V2_LANE_ANSWER, "data": {}, "completion": "partial", "stop_kind": "timeout"}, "期限"),
+    ({**V2_LANE_ANSWER, "data": {}, "completion": "failed", "stop_kind": "codex_partial"}, "エラー"),
     (V2_BLOCKED_ANSWER, "根拠不足で中断"),
     (V2_BUDGET_ANSWER, "調査の上限に到達"),
     (V2_TOOLS_LIMIT_ANSWER, "調べる操作の回数の上限に到達"),
@@ -368,7 +371,7 @@ def test_v2_stop_pending_then_post_failure_corrects_trace_stop_reason(page, web_
 
 
 @pytest.mark.parametrize("completion, stop_reason", [
-    (None, "自然終了"), ("stopped", "停止操作"),
+    (None, "自然終了"), ("complete", "回答を完了しました"), ("stopped", "停止操作"),
     ("partial", "途中までの回答"), ("failed", "エラー"),
 ])
 def test_v2_history_replay_has_same_hierarchy_as_live(page, web_base_url, completion, stop_reason):
@@ -381,7 +384,7 @@ def test_v2_history_replay_has_same_hierarchy_as_live(page, web_base_url, comple
                                  "contains_personal_workspace": False},
                 "messages": [
                     {"role": "user", "content": "資料を確認したい"},
-                    {"role": "assistant", "answer": {**V2_LANE_ANSWER, "completion": completion},
+                    {"role": "assistant", "answer": {**V2_LANE_ANSWER, "data": {}, "completion": completion},
                      "trace": V2_LANE_TRACE},
                 ],
             }),

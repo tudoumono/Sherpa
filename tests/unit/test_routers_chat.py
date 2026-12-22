@@ -16,7 +16,7 @@ def test_chat_turns_start_uses_slash_stripped_message_for_conversation_title(mon
     monkeypatch.setattr(RC, "_check_chat_write", lambda u, cid: None)
     monkeypatch.setattr(RC, "_resolve_world", lambda w: "w1")
     # `chat_turns_start` は Provider 準備を `_prepare_agentic_snapshot` から受け取る——ここでは Provider 系をすべて未使用（DB 不要）にする。
-    monkeypatch.setattr(RC, "_prepare_agentic_snapshot", lambda uid, web_search, personal_only: (None, None, None, None))
+    monkeypatch.setattr(RC, "_prepare_agentic_snapshot", lambda uid, web_search, personal_only, tools=None: (None, None, None, None))
     monkeypatch.setattr(RC, "validated_scope", lambda w, sp, sa=False: RC.scope_sel.ALL)
 
     def fake_ensure_conversation(conversation_id, message, world, user_id):
@@ -51,7 +51,7 @@ def test_chat_turns_start_no_slash_message_unchanged(monkeypatch):
     monkeypatch.setattr(RC, "_check_chat_write", lambda u, cid: None)
     monkeypatch.setattr(RC, "_resolve_world", lambda w: "w1")
     # `chat_turns_start` は Provider 準備を `_prepare_agentic_snapshot` から受け取る——ここでは Provider 系をすべて未使用（DB 不要）にする。
-    monkeypatch.setattr(RC, "_prepare_agentic_snapshot", lambda uid, web_search, personal_only: (None, None, None, None))
+    monkeypatch.setattr(RC, "_prepare_agentic_snapshot", lambda uid, web_search, personal_only, tools=None: (None, None, None, None))
     monkeypatch.setattr(RC, "validated_scope", lambda w, sp, sa=False: RC.scope_sel.ALL)
 
     def fake_ensure_conversation(conversation_id, message, world, user_id):
@@ -84,7 +84,7 @@ def test_chat_turns_start_personal_only_does_not_resolve_world(monkeypatch):
     monkeypatch.setattr(RC, "_resolve_world", lambda w: "gone")
     monkeypatch.setattr(RC, "validated_scope", lambda *a, **k: called.append(a) or (_ for _ in ()).throw(AssertionError("呼ばない")))
     monkeypatch.setattr(RC, "_codex_sandbox_enabled", lambda: True)
-    monkeypatch.setattr(RC, "_prepare_agentic_snapshot", lambda uid, web_search, personal_only: (None, None, None, None))
+    monkeypatch.setattr(RC, "_prepare_agentic_snapshot", lambda uid, web_search, personal_only, tools=None: (None, None, None, None))
     monkeypatch.setattr(RC, "_ensure_conversation", lambda *a: 999)
 
     class _FakeRec:
@@ -104,7 +104,7 @@ def test_chat_turns_start_passes_scope_all_to_start_turn(monkeypatch):
     monkeypatch.setattr(RC, "_check_chat_write", lambda u, cid: None)
     monkeypatch.setattr(RC, "_resolve_world", lambda w: "w1")
     monkeypatch.setattr(RC, "validated_scope", lambda w, sp, sa=False: RC.scope_sel.ALL)
-    monkeypatch.setattr(RC, "_prepare_agentic_snapshot", lambda uid, web_search, personal_only: (None, None, None, None))
+    monkeypatch.setattr(RC, "_prepare_agentic_snapshot", lambda uid, web_search, personal_only, tools=None: (None, None, None, None))
     monkeypatch.setattr(RC, "_validate_tools_availability", lambda *a, **k: None)
 
     class _FakeRec:

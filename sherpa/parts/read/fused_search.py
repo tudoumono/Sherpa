@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 
-from ... import documents, graph_coverage, path_rules, rag_parent_return; from ...es import reading, search as es_search, base
+from ... import documents, graph_coverage, path_rules, rag_parent_return; from ...es import reading, search as es_search
 from ... import scope as scope_mod
 from ...impact_service import IMPACT_MAX_DEPTH, run_impact
 from ...ingest import text_kind
@@ -90,13 +90,18 @@ def _search(world, query, engines, k, scope_paths, weights, settings, depth, roo
             raw.append((e, [], None))
             continue
         # graph だけ depth（と、既定と違うときの include_presumed）を渡し、keyword／vector は layer を渡す
-        if e == "graph":
-            extra = {} if include_presumed else {"include_presumed": False}
-            if evidence_limit is not None:
-                extra["evidence_limit"] = evidence_limit
-            hits, reason = runners[e](world, query, sp, k, depth, **extra)
-        else:
-            hits, reason = runners[e](world, query, sp, k, settings, layer)
+        try:
+            if e == "graph":
+                extra = {} if include_presumed else {"include_presumed": False}
+                if evidence_limit is not None:
+                    extra["evidence_limit"] = evidence_limit
+                hits, reason = runners[e](world, query, sp, k, depth, **extra)
+            else:
+                hits, reason = runners[e](world, query, sp, k, settings, layer)
+        except (PermissionError, path_rules.ExistenceUnknown):
+            raise
+        except OSError:
+            hits, reason = [], "graph_query_failed" if e == "graph" else "es_query_failed"
         raw.append((e, hits, reason))
     # 実在はヒットした doc だけを 1 回で確かめる（資料フォルダの木は歩かない）
     ids = [h.get("doc_id") for _e, hits, reason in raw if not reason for h in _hits_to_filter(hits)]
@@ -121,6 +126,10 @@ def _search(world, query, engines, k, scope_paths, weights, settings, depth, roo
                 hits = _filter_existing(hits, valid)
             per_engine[e] = _dedupe_by_key(hits)[:k]  # エンジン内は doc キーで先勝ち dedupe
             coverage[e] = _engine_coverage(e, k, len(per_engine[e]), graph_info, depth)
+            partial = sum(bool(h.get("context_issue")) for h in per_engine[e])
+            if partial:
+                coverage[e]["complete"] = False
+                coverage[e]["limits"].append({"kind": "parent_context_incomplete", "count": partial})
     fused = fuse_rrf(per_engine, w, k)
     distinct = len({h["key"] for hs in per_engine.values() for h in hs})
     coverage["fused"] = {"requested_k": k, "returned": len(fused), "omitted_by_cut": max(0, distinct - len(fused))}
@@ -129,17 +138,14 @@ def _search(world, query, engines, k, scope_paths, weights, settings, depth, roo
 
 
 def _engine_coverage(engine: str, k: int, returned: int, graph_info: "GraphHits | None", depth: int) -> dict:
-    """成功したエンジン 1 つの `coverage`。外部 API の `limits[].kind` は結果が返った上での打ち切り（`depth`・`result_cap`・`doc_search_truncated`）だけ。"""
+    """エンジンごとの取得件数と調べきれなかった範囲を返す。"""
     out: dict = {"complete": True, "requested_k": k, "returned": returned, "omitted": None, "limits": []}
     if engine != "graph" or graph_info is None:
         return out
     run = graph_info.run_coverage or {}
     limits = [{"kind": lim["kind"], **({"count": lim["count"]} if isinstance(lim.get("count"), int) else {})}
               for lim in run.get("limits", [])
-              if lim["kind"] in (graph_coverage.KIND_DEPTH, graph_coverage.KIND_DOC_SEARCH_TRUNCATED,
-                                   graph_coverage.KIND_TIMEOUT, graph_coverage.KIND_ROW_CAP,
-                                   graph_coverage.KIND_GRAPH_UNAVAILABLE, graph_coverage.KIND_RESULT_CAP,
-                                   graph_coverage.KIND_PLUGIN_FAILED, graph_coverage.KIND_SOURCE_UNPARSED)]
+              if lim["kind"] in graph_coverage.LIMIT_KINDS]
     cut = max(0, graph_info.total - k)
     if cut and {"kind": graph_coverage.KIND_RESULT_CAP} not in limits:
         limits.append({"kind": graph_coverage.KIND_RESULT_CAP})
@@ -180,8 +186,6 @@ def _dedupe_by_key(hits: list) -> list:
 
 def _search_keyword(world, query, sp, k, settings, layer=None):
     """ES BM25（kuromoji）。`es.search.search(vector=False)` を使う。BM25 自体の失敗は reason として呼び出し元の degraded へ伝える。"""
-    if not base.available():
-        return [], "es_unavailable"
     hits, reason = es_search.search(world, query, scope_paths=sp, k=k, settings=settings, vector=False,
                                    layer=layer)
     hits = _exclude_sensitive(hits)
@@ -212,10 +216,11 @@ def _es_hit(h) -> dict:
     out = {"key": h["doc_id"], "doc_id": h["doc_id"], "path": h["doc_id"],
            "line": h.get("line"), "snippet": (h.get("text") or "")[:_SNIPPET_LEN],
            "engine_score": h.get("score"), "judgement": None, "paths": None}
-    # 親返しで拡張できた場合だけ `tier`／`text` を加算する（`snippet`＝240 字クリップは不変）
+    # 抜粋をどこまで取得できたかを返す。
     if h.get("tier"):
         out["tier"] = h["tier"]
-        out["text"] = h.get("text")
+        if h.get("context_issue"):
+            out["context_issue"] = h["context_issue"]
     return out
 
 
@@ -372,6 +377,10 @@ def fuse_rrf(per_engine: dict, weights: dict, k: int) -> list:
             m["sources"][e] = rank
             if not m["snippet"]:
                 m["snippet"], m["line"] = h["snippet"], h.get("line")
+                if h.get("tier"):
+                    m["tier"] = h["tier"]
+                if h.get("context_issue"):
+                    m["context_issue"] = h["context_issue"]
             if e == "graph":
                 m["paths"] = (m["paths"] or []) + (h.get("paths") or [])
                 if h.get("paths_omitted"):

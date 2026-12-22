@@ -135,6 +135,23 @@ def _indices(s):
     return embed_tuning.indices(s)
 
 
+def _verified_indices(s):
+    rows = _indices(s)
+    if any(row.get("unavailable") for row in rows):
+        raise HTTPException(503, "検索索引の使用状況を確認できないため、解除できません。")
+    return rows
+
+
+def _needs_index_check(before, after):
+    retained = {(addr, m["name"]): m for addr, conn in after.items() for m in conn["models"]}
+    for addr, conn in before.items():
+        for model in conn["models"]:
+            current = retained.get((addr, model["name"]))
+            if current is None or (model.get("embed") and not current.get("embed")):
+                return True
+    return False
+
+
 def _legacy_ollama(s):
     if model_catalog.codex_model_provider_key("ollama", s) == "ollama":
         return None
@@ -265,7 +282,8 @@ def _ops_summary(s):
 def get_ai(request: Request):
     _admin(request)
     s = store.get_system_settings()
-    indices = _indices(s)
+    minimal = request.headers.get("prefer") == "return=minimal"
+    indices = [] if minimal else _indices(s)
     target = ai_targets.embed_target(s)
     from . import method_assignments, settings_view
     kind, url, _, _ = settings_view._effective_openai_endpoint(s)
@@ -273,12 +291,15 @@ def get_ai(request: Request):
     uses = _uses(s, indices) + references.published_uses()
     revision = _revision(s)
     removals = {addr: connection_removal.plan(s, addr, conn, uses, target, revision)
-                for addr, conn in connections.items()}
+                for addr, conn in connections.items() if not minimal}
+    if any(row.get("unavailable") for row in indices):
+        for plan in removals.values():
+            plan.setdefault("reason", "検索索引の使用状況を確認できないため、削除できません。")
     return {"templates": s.get(_TEMPLATES, []), "method_order": s.get(chat_methods.ORDER_KEY, []), **_ops_summary(s),
             **method_assignments.summary(s, connections), "revision": revision, "target_revision": target_revision(s),
             "cloud_endpoint": {"kind": kind, "base_url": url,
                                "assignable": kind in ("openai", "azure") and bool(keys.openai_key_target(s))},
-            "connections": connections, "indices": indices, "uses": uses, "removals": removals,
+            "connections": connections, "indices": None if minimal else indices, "uses": uses, "removals": removals,
             "legacy_ollama": _legacy_ollama(s), "local": _addresses(s)[0], "embed": [target.base or "cloud", target.model] if target else None,
             "image": {p: image_input.codex_image_input({"codex_image_input": s.get("codex_image_input")}, ollama=p == "ollama") for p in ("openai", "ollama")}}
 
@@ -291,7 +312,7 @@ def remove_connection(req: Discovery, request: Request):
     addr = req.connection
     if not req.approved or addr not in connections:
         raise HTTPException(422, "削除する接続先と確認内容を確認してください。")
-    uses = _uses(s, _indices(s)) + references.published_uses()
+    uses = _uses(s, _verified_indices(s)) + references.published_uses()
     preview = connection_removal.plan(s, addr, connections[addr], uses, ai_targets.embed_target(s), _revision(s))
     return _save(user, s, connection_removal.updates(s, connections, addr, preview, req.revision))
 
@@ -383,7 +404,8 @@ def register(req: Registry, request: Request):
                 if not target or llm.openai_endpoint_kind(s) not in ("openai", "azure"):
                     raise HTTPException(422, "外部利用を許可する送信先を確認してください。")
                 model["external_target"] = target
-    ensure_references(s, before, after, _indices(s))
+    indices = _verified_indices(s) if _needs_index_check(before, after) else []
+    ensure_references(s, before, after, indices)
     return _save(user, s, {_KEY: after, **_stop_inheritance(s, before, after), **_pending_templates(req, s, labels),
                            **method_assignments.assignment(s, after, req)})
 

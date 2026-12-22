@@ -209,12 +209,14 @@ def _index_samples(world: str, ec: dict) -> list | None:
     try:
         res = base._req("POST", f"/{base._index(world)}/_search",
                         {"size": _CHECK_N, "_source": ["text", "vector_text"], "query": {"exists": {"field": "embedding"}}})
+        hits = indices.scroll_page(res)
     except Exception:
         return None
-    hits = (res.get("hits") or {}).get("hits") or []
+    if not all(isinstance(h.get("_source"), dict) for h in hits):
+        return None
     rows = [(h.get("_id"), (h.get("_source") or {}).get("vector_text") or (h.get("_source") or {}).get("text")) for h in hits]
     rows = [(i, t) for i, t in rows if isinstance(i, str) and isinstance(t, str) and t]
-    if hits and not rows:
+    if len(rows) != len(hits):
         return None
     keys = [embed_cache._chunk_key(ec, t) for _i, t in rows]
     cached = embed_cache._embed_cache_lookup_batch(world, keys, ec["dim"])
@@ -228,7 +230,7 @@ def _index_cosine(world: str, doc_id: str, q) -> float | None:
             "size": 1, "_source": False,
             "knn": {"field": "embedding", "query_vector": q.tolist(), "k": 1, "num_candidates": 1,
                     "filter": {"ids": {"values": [doc_id]}}}})
-        hits = (res.get("hits") or {}).get("hits") or []
+        hits = indices.scroll_page(res)
         return 2 * float(hits[0]["_score"]) - 1 if hits and hits[0].get("_id") == doc_id else None
     except Exception:
         return None

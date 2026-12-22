@@ -11,6 +11,8 @@ from array import array
 import pytest
 
 from sherpa import embeddings, corpus_docs, doc_text, worlds, es_publish; from sherpa.es import base, build, indices, freshness, missing_vectors, embed_cache, bulk, search, checkpoints, doc_replace
+from _es_doc_fake import index_not_found
+from _es_index_meta import missing_alias
 from tests._replace_row import offline_row
 from sherpa import scope_sel
 
@@ -62,6 +64,8 @@ def test_index_world_records_quant_and_rebuild_sends_the_same_bytes(monkeypatch,
                         lambda texts, c, **kw: embed_calls.append(texts) or [[0.1, -0.2, 0.3, 0.0123456] for _ in texts])
 
     def fake_req(method, path, body=None, **kw):
+        if method == "GET" and path.endswith("/_mapping"):
+            raise index_not_found(path)
         if path.endswith("_bulk") or "_bulk?" in path:
             lines = body.strip().split("\n")
             sent.extend(json.loads(ln) for i, ln in enumerate(lines) if i % 2 == 1)
@@ -100,7 +104,7 @@ def _search_env(monkeypatch, meta):
 
     def fake_req(method, path, body=None, **kw):
         if path.startswith("/_alias/"):
-            return {}
+            raise missing_alias(path)
         if path.startswith("/_cat/indices/"):
             return [{"index": base._index("w")}]
         bodies.append(body)
@@ -151,11 +155,11 @@ def test_needs_reindex_on_quant_and_mapping_version(monkeypatch, over, expected)
     monkeypatch.setattr(indices, "count", lambda w: 5)
     monkeypatch.setattr(indices, "_index_kind", lambda w: "alias")
     monkeypatch.setattr(freshness, "_arms_config_sig", lambda: "sig-A")
-    monkeypatch.setattr(freshness, "_human_md_config_sig", lambda w: None)
+    monkeypatch.setattr(freshness, "_human_md_config_sig", lambda w: "current")
     monkeypatch.setattr(freshness, "_analyzer_config_sig", lambda: "acfg-A")
     monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: {"provider": "openai", "model": "m", "dim": 3})
     meta = {"content_sig": "c1", "mapping_version": freshness.ES_MAPPING_VERSION, "arms_sig": "sig-A",
-            "analyzer_config_sig": "acfg-A", "source_excluded": True, **_CURRENT}
+            "analyzer_config_sig": "acfg-A", "human_md_sig": "current", "source_excluded": True, **_CURRENT}
     meta.update(over)
     meta = {k: v for k, v in meta.items() if v is not None}
     monkeypatch.setattr(indices, "_index_meta_read", lambda w, idx=None: (indices._index_meta(w), False))  # 読み取りの失敗種別は差し替えた `_index_meta` の値から

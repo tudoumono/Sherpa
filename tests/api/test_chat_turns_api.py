@@ -527,13 +527,14 @@ def test_persist_turn_crash_lens(kwargs, expected_lens, check_answer_lens):
 
 @pytest.mark.parametrize("extra, expected_lens", [({"lens": "qa"}, "qa"), ({}, None)])
 def test_turn_crash_via_background_run_stores_decided_lens_not_chat(monkeypatch, extra, expected_lens):
-    """POST /chat/turns の実背景実行（make_run）で neo4j_session() 自体が落ちても、assistant 行の lens は
+    """POST /chat/turns の実背景実行（make_run）で回答開始時に例外が出ても、assistant 行の lens は
     明示指定（"qa"）のまま・自動判定（未指定）は "chat" でなく None（lens が配線されている）。"""
     from sherpa import chat_run
 
-    def _boom_neo4j(*a, **k):
-        raise RuntimeError("boom-neo4j-session")
-    monkeypatch.setattr(chat_run, "neo4j_session", _boom_neo4j)
+    def _boom_stream(*a, **k):
+        raise RuntimeError("boom-stream")
+
+    monkeypatch.setattr(chat_run, "stream_message", _boom_stream)
 
     ensure_v1()
     tid, cid = _post_turn(_client(), message=f"crash-lens-bg-unique-{expected_lens}", **extra)

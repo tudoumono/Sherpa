@@ -185,12 +185,16 @@ def test_missing_vector_scan_refused_with_429_is_not_counted(monkeypatch, tmp_pa
     assert h.marks.sets[WORLD]["failures"] == 0
 
 
-def test_missing_vector_scan_failure_sends_it_to_the_full_rebuild(monkeypatch, tmp_path):
+def test_missing_vector_scan_failure_preserves_the_published_index(monkeypatch, tmp_path):
     h = _ready(monkeypatch, tmp_path)
+    live = h.es.aliases[h.es.alias]
+    h.es.log.clear()
     h.es.fail.append(("POST", "scroll=", ValueError("unexpected response")))
     h.world.text("手順/t00.md", ["書き換えた"])
     res = h.update("sig1")
-    assert res["update"] == {"mode": "full", "reason": "missing_scan_failed"} and res.get("error") is None
+    assert res["error"] == "es_unreachable" and res["update"]["mode"] == "partial"
+    _no_full_rebuild(h, live)
+    assert h.marks.sets[WORLD]["failures"] == 0
 
 
 def test_missing_vector_scan_answered_with_5xx_is_skipped_without_counting(monkeypatch, tmp_path):
@@ -234,15 +238,15 @@ def test_documents_to_resend_count_toward_the_changed_documents(monkeypatch, tmp
 
 
 @pytest.mark.parametrize("key,now", [("human_md_sig", "_human_md_render_sig"), ("arms_sig", "_arms_config_sig")])
-def test_an_unknown_version_mark_on_both_sides_sends_it_to_the_full_rebuild(monkeypatch, tmp_path, key, now):
-    """公開中の索引の印が未確定（None）で、今の版も取れない（None）ときは一致とみなさず全体へ。"""
+def test_an_unknown_version_mark_defers_the_update(monkeypatch, tmp_path, key, now):
+    """公開中の索引の印が未確定（None）で、今の版も取れない（None）ときは更新を見送る。"""
     from sherpa.es import freshness
     h = _ready(monkeypatch, tmp_path)
     h.es.indices[h.es.aliases[h.es.alias]]["meta"][key] = None
     monkeypatch.setattr(freshness, now, lambda *a, **k: None)
     h.world.text("手順/t00.md", ["書き換えた"])
     res = h.update("sig1")
-    assert res["update"] == {"mode": "full", "reason": f"version:{key}"} and res.get("error") is None
+    assert res["error"] == "es_unreachable" and res["update"]["reason"] == "version:unconfirmed"
 
 
 def test_stop_request_is_checked_before_publishing_even_with_nothing_to_replace(monkeypatch, tmp_path):

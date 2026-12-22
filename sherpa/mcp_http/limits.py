@@ -28,6 +28,7 @@ POOL_FAILED_NOTICE = ("道具のプロセスが途中で終わったため、こ
 
 # 待つだけの道具。待ち行列の枠とプールを使わず窓口のスレッドで動かし、鍵ごとに 1 件だけにする（`server._call_waiting_sync`）
 WAITING_TOOLS = frozenset({"pdf_page_ocr"})
+EXTERNAL_SEARCH_TOOLS = frozenset({"es_search", "graph_neighbors", "graph_resolve", "graph_impact"})
 WAITING_THREADS = 32   # 待つだけの道具が同時に使う窓口のスレッドの上限（超えたら混雑）
 
 MIN_RUN_SEC = 2.0   # 枠が取れた時点の残りがこれ未満なら、道具を動かさず混雑にする（期限が短い設定ではその 10 分の 1）
@@ -79,7 +80,8 @@ def rg_threads(slots: int) -> int:
 
 
 class _Waiter:
-    def __init__(self):
+    def __init__(self, external=False):
+        self.external = external
         self.event = anyio.Event()
         self.granted = False
 
@@ -90,19 +92,21 @@ class FairGate:
     def __init__(self, limit: int):
         self.limit = limit
         self.running = 0
+        self._external_running = 0
+        self._external_limit = max(1, limit - 1)
         self._queues: dict[str, deque[_Waiter]] = {}
         self._ring: deque[str] = deque()
 
-    async def acquire(self, user: str, timeout: float) -> bool:
+    async def acquire(self, user: str, timeout: float, *, external: bool = False) -> bool:
         """枠を取れたら True。`timeout` 秒待っても取れなければ待ちをやめて False。"""
-        if self.running < self.limit and not self._ring:
-            self.running += 1
-            return True
-        waiter = _Waiter()
+        waiter = _Waiter(external)
         if user not in self._queues:
             self._queues[user] = deque()
             self._ring.append(user)
         self._queues[user].append(waiter)
+        self._grant()
+        if waiter.granted:
+            return True
         try:
             with anyio.move_on_after(max(timeout, 0.0)):
                 await waiter.event.wait()
@@ -114,13 +118,14 @@ class FairGate:
         self._abandon(user, waiter)
         return False
 
-    def release(self) -> None:
+    def release(self, *, external: bool = False) -> None:
         self.running -= 1
+        self._external_running -= int(external)
         self._grant()
 
     def _abandon(self, user: str, waiter: _Waiter) -> None:
         if waiter.granted:
-            self.release()
+            self.release(external=waiter.external)
             return
         queue = self._queues.get(user)
         if queue is not None and waiter in queue:
@@ -131,14 +136,23 @@ class FairGate:
 
     def _grant(self) -> None:
         while self.running < self.limit and self._ring:
-            user = self._ring.popleft()
-            waiter = self._queues[user].popleft()
+            # 外部検索が上限でも、別の文脈の原本読取には残りの枠を渡す。
+            for user in self._ring:
+                waiter = next((w for w in self._queues[user]
+                               if not w.external or self._external_running < self._external_limit), None)
+                if waiter is not None:
+                    break
+            else:
+                return
+            self._ring.remove(user)
+            self._queues[user].remove(waiter)
             if self._queues[user]:
                 self._ring.append(user)
             else:
                 del self._queues[user]
             waiter.granted = True
             self.running += 1
+            self._external_running += int(waiter.external)
             waiter.event.set()
 
 

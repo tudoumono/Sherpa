@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+import pytest
+
 import gzip
 import json
 
@@ -245,7 +247,12 @@ def test_mapping_keeps_group_fields_out_of_search():
     assert props["record_identity_values"] == {"type": "keyword"}
 
 
-def test_fill_missing_vectors_embeds_group_text_for_group_head(monkeypatch):
+@pytest.mark.parametrize("outcome,filled,error", [
+    ({"errors": False}, 2, None),
+    ({"errors": True, "items": [{"update": {"status": 404}}, {"update": {"status": 200}}]}, 1, None),
+    ({}, 0, "fill_failed"),
+])
+def test_fill_missing_vectors_embeds_group_text_for_group_head(monkeypatch, outcome, filled, error):
     calls = []
     page = {"_scroll_id": "s", "hits": {"hits": [
         {"_id": "h", "_source": {"text": "本文 r0", "vector_text": "本文 r0\n\n列: r1"}},
@@ -254,6 +261,8 @@ def test_fill_missing_vectors_embeds_group_text_for_group_head(monkeypatch):
     def fake_req(method, path, body=None, ndjson=False, timeout=None):
         if "scroll=" in path:
             return page
+        if path.endswith("/_bulk"):
+            return outcome
         if path == "/_search/scroll" and method == "POST":
             return {"_scroll_id": "s", "hits": {"hits": []}}
         return {}
@@ -274,7 +283,8 @@ def test_fill_missing_vectors_embeds_group_text_for_group_head(monkeypatch):
         return [[0.1, 0.2] for _ in texts], 0, len(texts)
 
     monkeypatch.setattr(embed_fill, "_embed_fill", fake_fill)
-    missing_vectors.fill_missing_vectors("w", ingest_no=0)
+    result = missing_vectors.fill_missing_vectors("w", ingest_no=0)
+    assert result["filled"] == filled and result.get("error") == error
     assert calls == [["本文 r0\n\n列: r1", "段落"]]
 
 

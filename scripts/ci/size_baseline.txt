@@ -13,10 +13,10 @@ scripts/reports/slow_turn_report.py::main	107
 scripts/reports/slow_turn_report.py::render	158
 sherpa/ingest/analyzers/vb.py::_scan_structure	106
 sherpa/scope_infer.py::safe_files	105
-tests/api/test_refresh_repair.py::test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes	149
+tests/api/test_refresh_repair.py::test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes	145
 tests/api/test_usage_stats.py	1296
 tests/api/test_usage_turn_metrics.py::test_new_aggregation_matches_old_except_failed_turn_tokens	107
-tests/unit/test_agentic_search.py	2648
+tests/unit/test_agentic_search.py	2624
 tests/unit/test_codex_activity.py::test_summarize_turn_matches_v1_shape	143
 tests/unit/test_codex_session_reap.py::test_kill_session_reaps_orphan_but_spares_unrelated_session	167
 tests/unit/test_legacy_convert.py	1183

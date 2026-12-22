@@ -463,7 +463,9 @@ def test_leftover_child_processes_of_codex_are_killed_after_the_turn(tmp_path, m
             "_c = subprocess.Popen(['sleep', '60'])\n"
             f"pathlib.Path(r'{pid_file}').write_text(str(_c.pid))\n"
             + H._msg("確認しました。"))
+    started = time.monotonic()
     _, env, _ = _run(tmp_path, monkeypatch, body, "killpg-u1")
+    elapsed = time.monotonic() - started
     pid = int(pid_file.read_text())
     try:
         deadline = time.time() + 10
@@ -473,6 +475,7 @@ def test_leftover_child_processes_of_codex_are_killed_after_the_turn(tmp_path, m
     finally:
         if _alive(pid):
             os.kill(pid, 9)
+    assert elapsed < 15, "出力を引き継いだ子プロセスの自然終了まで待っている"
     assert env["headline"] == "確認しました。"
 
 

@@ -410,20 +410,6 @@ def test_run_tool_read_around_default_window_scales_with_window_cap(monkeypatch,
 
 # ===== deadline（同期ツリー走査を打ち切る）=====
 
-def test_run_tool_forwards_deadline_to_documents_for_for_list_docs(monkeypatch):
-    from sherpa import doc_ledger as DL
-
-    captured = {}
-
-    def _spy(world, **kw):
-        captured.update(kw)
-        return []
-
-    monkeypatch.setattr(DL, "documents_for", _spy)
-    TD.run_tool("list_docs", {}, "v1", scope_sel.ALL, deadline=123.5)
-    assert captured.get("deadline") == 123.5
-
-
 @pytest.mark.parametrize("tool", ["list_docs", "es_search"])
 def test_run_tool_tree_walk_raises_when_deadline_already_past(tool):
     """list_docs・es_search の実在集合走査も deadline 超過なら ScopeWalkDeadlineExceeded（es.search.search へ進まない）。"""
@@ -494,7 +480,7 @@ def test_list_docs_respects_session_scope_and_unknown_world():
     assert all(d["rel_path"].startswith("4期/03_開発/") for d in res["docs"])
     assert docs and docs == {d["rel_path"] for d in res["docs"]}
     res2, docs2, _, _ = TD.run_tool("list_docs", {}, "no-such-world-xyz", scope_sel.ALL)
-    assert res2 == {"count": 0, "offset": 0, "docs": [], "truncated": False, "next_offset": None} and docs2 == set()
+    assert res2["error"] == "originals_unavailable" and "count" not in res2 and docs2 == set()
 
 
 def test_list_docs_layer_code_and_docs_partition_the_prefix():
@@ -1362,21 +1348,9 @@ def test_tool_availability_ttl_expiry_triggers_recheck(monkeypatch):
     monkeypatch.setattr(es_base, "available", lambda: True)
     monkeypatch.setattr(A, "_graph_available", lambda: True)
     assert A.tool_availability() == {"grep": True, "fulltext": False, "graph": False}      # TTL 内はキャッシュのまま
-    A._tools_availability_cache["at"] -= (A._TOOLS_AVAILABILITY_TTL + 1)                   # 経過をシミュレート
+    for name, (at, value) in A._tools_availability_cache.items():
+        A._tools_availability_cache[name] = (at - A._TOOLS_AVAILABILITY_TTL - 1, value)
     assert A.tool_availability() == {"grep": True, "fulltext": True, "graph": True}
-
-
-def test_tool_availability_records_at_after_probe_completes(monkeypatch):
-    """鮮度の起点 at はプローブ完了後に記録する（開始前だと TTL ≦ プローブ所要の構成で single-flight が崩れる）。"""
-    def _slow_es():
-        time.sleep(0.05)
-        return True
-
-    monkeypatch.setattr(es_base, "available", _slow_es)
-    monkeypatch.setattr(A, "_graph_available", lambda: True)
-    before = time.monotonic()
-    A.tool_availability()
-    assert A._tools_availability_cache["at"] - before >= 0.04
 
 
 @pytest.mark.parametrize("n_threads, ttl, probe_sleep", [
@@ -1401,6 +1375,7 @@ def test_tool_availability_single_flight_under_real_concurrency(monkeypatch, n_t
     def _graph():
         with call_lock:
             calls["graph"] += 1
+        time.sleep(probe_sleep)
         return True
 
     monkeypatch.setattr(es_base, "available", _slow_es)
@@ -1807,7 +1782,8 @@ def test_parent_return_declares_tier_for_every_doc(monkeypatch, tmp_path):
     """アップグレードできなかった doc（rag.md 不在）も tier を申告する（限界に当たったら黙らない）。"""
     res, _ = _run_parent_return(monkeypatch, tmp_path, [_chunk_hit("a.docx", "c1", "p1", 1.0, "本文A")], {}, 262144, chunk_ids=["c1"])
     assert res["hits"] == [{"doc_id": "a.docx", "tier": "chunk", "text": "本文A", "chunks": [{"chunk_id": "c1"}],
-                              "fragment": True}]
+                              "fragment": True, "parent_text_unavailable": True, "text_truncated": True}]
+    assert res["text_truncated"] is True
 
 
 def test_parent_return_deterministic(monkeypatch, tmp_path):
@@ -1844,7 +1820,7 @@ def test_parent_return_redacts_region_text(monkeypatch, tmp_path):
     """領域(P2)の本文（rag.md から直接読んだテキスト）にも伏せ字が効く。"""
     secret = "sk-1234567890ABCDEFGHIJ"
     res, _ = _run_parent_return(monkeypatch, tmp_path, [_chunk_hit("a.docx", "c1", "p1", 1.0)],
-                                {"a.docx": f"<!-- chunk:c1 -->\nAPIキー: {secret}\n"}, 5000)
+                                {"a.docx": f"<!-- chunk:c1 -->\nAPIキー: {secret}\n"}, 5000, chunk_ids=["c1"])
     assert res["hits"][0]["tier"] == "region"
     assert secret not in res["hits"][0]["text"] and "[REDACTED]" in res["hits"][0]["text"]
 
@@ -2263,7 +2239,7 @@ def test_run_tool_graph_neighbors_three_graph_states(monkeypatch):
 # ===== es_search の mode 経路 =====
 
 def test_run_tool_es_search_mode_routing(monkeypatch):
-    """mode: 不正値は hybrid・keyword は vector=False・vector は knn のみ（明示した mode は埋め込み不可でも切り替えず、理由つきの空を返す。省略した既定の hybrid だけ BM25 に縮退して理由と mode_used を返す）。"""
+    """mode: 不正値は検索しない・keyword は vector=False・vector は knn のみ（明示した mode は埋め込み不可でも切り替えず、理由つきの空を返す。省略した既定の hybrid だけ BM25 に縮退して理由と mode_used を返す）。"""
     from sherpa import documents
 
     monkeypatch.setattr(documents, "world_rel_set", lambda world, **kw: {"a.md"})
@@ -2286,7 +2262,7 @@ def test_run_tool_es_search_mode_routing(monkeypatch):
     def run(mode):
         return TD.run_tool("es_search", {"query": "x", "mode": mode}, "v1", scope_sel.ALL)[0]
 
-    assert run("bogus")["mode_used"] == "hybrid" and calls[-1] == ("search", True)
+    assert run("bogus")["error"] and not calls
     assert run("keyword")["mode_used"] == "keyword" and calls[-1] == ("search", False)
     assert run("vector")["mode_used"] == "vector" and calls[-1] == ("knn", None)
     knn_result = ([], "embedding_not_configured")

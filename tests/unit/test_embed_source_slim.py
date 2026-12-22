@@ -48,11 +48,11 @@ def test_embed_dim_changes_cfg_dim_cache_key_and_forces_reindex(monkeypatch):
     monkeypatch.setattr(indices, "_index_kind", lambda w: "alias")
     monkeypatch.setattr(indices, "count", lambda w: 5)
     monkeypatch.setattr(freshness, "_arms_config_sig", lambda: "sig-A")
-    monkeypatch.setattr(freshness, "_human_md_config_sig", lambda world: None)
+    monkeypatch.setattr(freshness, "_human_md_config_sig", lambda world: "current")
     monkeypatch.setattr(freshness, "_analyzer_config_sig", lambda: "acfg-A")
     monkeypatch.setattr(doc_chunks, "_CHUNK_LINES", 40)
     meta = {"content_sig": "c1", "mapping_version": freshness.ES_MAPPING_VERSION, "arms_sig": "sig-A",
-            "analyzer_config_sig": "acfg-A", "source_excluded": True, "embed_provider": "openai",
+            "analyzer_config_sig": "acfg-A", "human_md_sig": "current", "source_excluded": True, "embed_provider": "openai",
             "embed_model": ec1536["model"], "dim": 1536, "embed_algo": embeddings.EMBEDDING_INPUT_ALGORITHM_ID, "quant": embeddings.ES_VECTOR_QUANT}
     monkeypatch.setattr(indices, "_index_meta", lambda w: meta)
     monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: ec1536)

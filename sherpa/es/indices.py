@@ -86,11 +86,23 @@ def reset_merge_policy(idx: str) -> None:
         base._log.warning("es_index: 複製のマージの段を既定へ戻せませんでした（先へ進みます）: %s", idx)
 
 
+def complete_response(result) -> bool:
+    """部分応答の件数や標本を全件の値として使わない。"""
+    if not isinstance(result, dict) or result.get("timed_out") or result.get("terminated_early") or result.get("error"):
+        return False
+    shards = result.get("_shards", {})
+    return isinstance(shards, dict) and shards.get("failed", 0) == 0
+
+
 def doc_stats(idx: str) -> tuple[int, int] | None:
     """物理索引 `idx` の主シャードの `(断片の数, 削除済みの断片の数)`（`_stats/docs`）。取れなければ None。"""
     try:
-        docs = base._req("GET", f"/{idx}/_stats/docs")["indices"][idx]["primaries"]["docs"]
-        return int(docs["count"]), int(docs["deleted"])
+        result = base._req("GET", f"/{idx}/_stats/docs")
+        if not complete_response(result):
+            return None
+        docs = result["indices"][idx]["primaries"]["docs"]
+        counts = docs["count"], docs["deleted"]
+        return counts if all(type(n) is int and n >= 0 for n in counts) else None
     except Exception:
         return None
 
@@ -105,14 +117,15 @@ def index_missing(e: BaseException, path: str) -> bool:
         return False
 
 
-def _index_meta_read(world: str, idx: str | None = None) -> tuple[dict | None, bool]:
+def _index_meta_read(world: str, idx: str | None = None, *, timeout: float | None = None) -> tuple[dict | None, bool]:
     """`_index_meta` の本体。`(メタ, 読めなかったか)`。索引が無い（ES の 404）は `(None, False)`、それ以外の取得失敗は `(None, True)`。"""
     path = f"/{idx or base._index(world)}/_mapping"
     try:
-        r = base._req("GET", path)
-        for v in r.values():
-            return (v.get("mappings") or {}).get("_meta") or {}, False
-        return {}, False
+        r = base._req("GET", path) if timeout is None else base._req("GET", path, timeout=timeout)
+        if not isinstance(r, dict) or len(r) != 1:
+            return None, True
+        meta = next(iter(r.values()))["mappings"].get("_meta", {})
+        return (meta, False) if isinstance(meta, dict) else (None, True)
     except urllib.error.HTTPError as exc:
         return None, not index_missing(exc, path)
     except Exception:
@@ -152,9 +165,12 @@ def _alias_targets(world: str) -> list[str] | None:
         return [] if index_missing(e, path) else None
     except Exception:
         return None
-    if not isinstance(res, dict):
-        return []
-    return sorted(k for k, v in res.items() if isinstance(v, dict) and alias in (v.get("aliases") or {}))
+    if not isinstance(res, dict) or not res:
+        return None
+    if any(not isinstance(v, dict) or not isinstance(v.get("aliases"), dict)
+           or alias not in v["aliases"] for v in res.values()):
+        return None
+    return sorted(res)
 
 
 def _concrete_indices(world: str) -> list[str] | None:
@@ -263,8 +279,29 @@ def ensure_index(world: str, dim=None, emeta=None) -> bool:
 
 
 def count(world: str, idx: str | None = None) -> int | None:
+    return query_count(idx or base._index(world))
+
+
+def scroll_page(result: dict) -> list:
+    """検索中断や不完全なページを「全件取得済み」と取り違えない。"""
+    if not complete_response(result):
+        from ..es_query import PartialResult
+        raise PartialResult("ES の応答が完全ではありません（時間切れまたは一部の分割で失敗）")
+    if not isinstance(result.get("hits"), dict):
+        raise ValueError("incomplete_search")
+    page = result["hits"].get("hits")
+    if not isinstance(page, list) or any(not isinstance(hit, dict) for hit in page):
+        raise ValueError("incomplete_search")
+    return page
+
+
+def query_count(idx: str, query: dict | None = None) -> int | None:
+    """索引全体または指定条件の件数。部分応答は確認不能。"""
     try:
-        return base._req("GET", f"/{idx or base._index(world)}/_count").get("count")
+        path = f"/{idx}/_count"
+        result = base._req("GET", path) if query is None else base._req("POST", path, {"query": query})
+        n = result.get("count") if complete_response(result) else None
+        return n if type(n) is int and n >= 0 else None
     except Exception:
         return None
 

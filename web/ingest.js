@@ -76,7 +76,6 @@ async function loadList() {
 
 // ---- 取り込み前のディスク容量の見積もり（警告だけ。足りなくても「それでも始める」で進める）----
 // 見積もりは背景で数えるので、同じ依頼を繰り返して結果を取りに来る。十分なら確認なしでそのまま始め、警告があるときだけ利用者に確かめる。
-// 見積もりの失敗・応答なしは取り込みを妨げない（そのまま始める）。
 const _DISK_POLL_MS = 1500, _DISK_SKIP_AFTER_MS = 5000;
 let _diskBusy = false;
 function confirmDiskSpace(box, body) {
@@ -92,7 +91,7 @@ function confirmDiskSpace(box, body) {
       items.forEach(([label, cls, go]) => {
         const b = document.createElement('button');
         b.className = cls; b.textContent = label;
-        b.addEventListener('click', () => { if (!go) box.hidden = true; finish(go); });
+        b.addEventListener('click', () => { if (!go) box.hidden = true; el.remove(); finish(go); });
         el.appendChild(b);
       });
       box.appendChild(el);
@@ -124,10 +123,15 @@ function confirmDiskSpace(box, body) {
       if (done) return;
       let d;
       try { d = await api('POST', '/worlds/disk-estimate', body, { timeoutMs: 10000 }); }
-      catch (e) { box.hidden = true; return finish(true); }
+      catch { d = null; }
       if (done) return;
-      if (d.state === 'counting') { counting(d); timer = setTimeout(poll, _DISK_POLL_MS); return; }
-      if (d.state === 'failed') { box.hidden = false; box.className = 'diskbox'; box.textContent = d.message || ''; return finish(true); }
+      if (d?.state === 'counting') { counting(d); timer = setTimeout(poll, _DISK_POLL_MS); return; }
+      if (d?.state !== 'ready' || !['ok', 'tight', 'short'].includes(d.status) || !Array.isArray(d.lines)) {
+        box.hidden = false; box.className = 'diskbox warn';
+        box.textContent = '必要な空き容量を確認できません。取り込みを始めると途中で止まるおそれがあります。';
+        actions([['やめる', 'btn-ghost mini', false], ['それでも始める', 'btn-primary mini', true]]);
+        return;
+      }
       result(d);
     };
     poll();
@@ -236,29 +240,36 @@ async function checkDiff() {                          // 追加カード: 選ん
 }
 
 // ---- フォルダ選択モーダル（追加フォーム用）----
-let _mode = null;   // {kind:'register'}
-let _cur = '';                // 現在表示中のパス（''=トップ＝ドライブ一覧）
+let _dirRequest = 0;
+let _cur = '';
 
-async function openPicker(mode) { _mode = mode; await showDir(mode.start || ''); $('ovl').classList.add('open'); }
-function closePicker() { $('ovl').classList.remove('open'); _mode = null; }
+function openPicker() { $('ovl').classList.add('open'); showDir(''); }
+function closePicker() { ++_dirRequest; $('ovl').classList.remove('open'); }
 
 async function showDir(path) {
+  const request = ++_dirRequest;
+  _cur = '';
+  $('pchoose').disabled = $('upbtn').disabled = true;
+  $('pbody').dataset.parent = '';
+  $('pickcur').textContent = 'フォルダを確認中…';
+  $('pbody').replaceChildren();
   try {
-    const d = await api('GET', '/fs/list?path=' + encodeURIComponent(path || ''));
-    _cur = d.path || '';
+    const d = await api('GET', '/fs/list?path=' + encodeURIComponent(path), undefined, { timeoutMs: 15000 });
+    if (request !== _dirRequest) return;
+    if (typeof d?.path !== 'string' || !Array.isArray(d.entries)) throw new Error('一覧の応答を確認できません。');
+    const rows = d.entries.map((e) => `<div class="fitem" data-cd="${esc(e.path)}">📁 ${esc(e.name)}</div>`).join('');
+    const warning = '<div class="danger" role="alert">一部のフォルダを確認できません。接続と読み取り権限を確認してください。</div>';
+    const empty = d.path ? 'サブフォルダはありません。「このフォルダにする」で確定できます。' : '選べるドライブはありません。';
+    $('pbody').innerHTML = d.incomplete ? warning + rows : rows || `<div class="muted">${empty}</div>`;
+    _cur = d.path;
     $('pickcur').textContent = _cur || 'ドライブを選択';
-    $('upbtn').disabled = !_cur;          // トップでは上へ不可
-    $('pchoose').disabled = !_cur;        // ドライブ一覧そのものは選べない
-    const items = d.entries || [];
-    $('pbody').innerHTML = items.length
-      ? items.map((e) => `<div class="fitem" data-cd="${esc(e.path)}">📁 ${esc(e.name)}</div>`).join('')
-      : '<div class="muted" style="padding:10px">サブフォルダはありません。「このフォルダにする」で確定できます。</div>';
+    $('upbtn').disabled = $('pchoose').disabled = !_cur;
     $('pbody').dataset.parent = d.parent || '';
   } catch (e) {
-    // 失敗時は選択状態をリセット（古いパスで誤登録させない）。
-    _cur = ''; $('pchoose').disabled = true; $('upbtn').disabled = true; $('pbody').dataset.parent = '';
+    if (request !== _dirRequest) return;
     $('pickcur').textContent = '読み込めませんでした';
-    $('pbody').innerHTML = `<div class="danger" style="padding:10px">${esc(e.message)}</div>`;
+    $('pbody').innerHTML = `<div class="danger" role="alert">${esc(e.message)}</div>`;
+    $('upbtn').disabled = !path;
   }
 }
 
@@ -269,7 +280,7 @@ function choose() {           // フォルダ選択の確定（追加フォー�
 }
 
 // ---- 配線（委譲・インラインハンドラ無し）----
-$('pickbtn').addEventListener('click', () => openPicker({ kind: 'register' }));
+$('pickbtn').addEventListener('click', openPicker);
 $('regbtn').addEventListener('click', register);
 $('diffbtn').addEventListener('click', checkDiff);
 $('list').addEventListener('click', (e) => {

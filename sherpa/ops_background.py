@@ -27,23 +27,37 @@ def _restore(kind):
     if not rows:
         return None
     run = dict(rows[0]["detail"])
+    if (run.get("kind") != kind or not isinstance(run.get("run_id"), str)
+            or not isinstance(run.get("total"), int) or not 1 <= run["total"] <= 100
+            or run.get("state") not in ("running", "interrupted", "completed", "failed", "cancelled")):
+        raise ValueError("処理の記録を確認できません")
     steps = store.list_audit(action="admin.background.item", resource_id=run["run_id"], limit=run["total"])
     run["results"] = [row["detail"] for row in reversed(steps)]
+    if any(not isinstance(r, dict) or not isinstance(r.get("label"), str)
+           or ("bytes" not in r if kind == "disk" else not ops_checks.valid_result(r))
+           for r in run["results"]):
+        raise ValueError("処理項目の記録を確認できません")
     if run["state"] == "running":
         run.update(state="interrupted", error=_ERRORS["interrupted"])
     return run
 
 
 def status():
+    unavailable = []
     for kind in _KINDS:
         with _guard:
             if kind in _latest:
                 continue
-        saved = _restore(kind)
+        try:
+            saved = _restore(kind)
+        except Exception:
+            unavailable.append(kind)
+            continue
         with _guard:
             _latest.setdefault(kind, saved)
     with _guard:
-        return _latest.copy()
+        missing = [kind for kind in unavailable if kind not in _latest]
+        return {**_latest, "unavailable": missing} if missing else _latest.copy()
 
 
 def cancel(run_id, uid):
@@ -190,9 +204,8 @@ def _check_items(job, run, selected, settings, defaults, on_complete):
             if not job.begin(item["label"]):
                 state = "interrupted" if ops_stop.stopping() else "cancelled"
                 break
-            rows = ops_checks._run_group(item["path"], [item], run["conditions"]["include_paid"],
-                                         job.uid, settings, defaults)
-            row = next(rows)
+            row, = ops_checks.checked_rows(item["path"], [item], run["conditions"]["include_paid"],
+                                           job.uid, settings, defaults)
             if ops_stop.stopping():
                 state = "interrupted"
                 break

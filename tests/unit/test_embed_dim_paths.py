@@ -306,7 +306,7 @@ def test_replace_document_stops_when_vector_index_and_dim_unmeasurable(monkeypat
     monkeypatch.setattr(doc_replace.es_publish, "drop_stale_physicals", lambda *a, **kw: True)
     monkeypatch.setattr(indices, "_alias_targets", lambda w: [])
     monkeypatch.setattr(indices, "count", lambda w: 3)
-    monkeypatch.setattr(indices, "_index_meta", lambda w, idx=None: {**_meta(), "content_sig": "s"})
+    monkeypatch.setattr(indices, "_index_meta_read", lambda w: ({**_meta(), "content_sig": "s"}, False))
     row = offline_row("w")
     r = doc_replace.replace_documents("w", [("a.md", tmp_path / "a.md")], content_sig="s", row=row)
     assert r == {"available": True, "error": "embedding_dim_unknown"}

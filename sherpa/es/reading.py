@@ -18,7 +18,8 @@ def _entry(world: str, group: dict) -> dict:
     if ent is None:
         targets = indices._alias_targets(world)
         name = targets[0] if isinstance(targets, list) and len(targets) == 1 else base._index(world)
-        ent = group[world] = {"name": name, "failed": False}
+        ent = group[world] = {"name": name, "failed": False,
+                              "resolved": isinstance(targets, list) and len(targets) <= 1}
     return ent
 
 
@@ -69,16 +70,41 @@ def index_req(world: str, method: str, suffix: str, body=None, **kw):
         raise
 
 
-def index_meta_read(world: str) -> tuple[dict | None, bool]:
+def index_meta_read(world: str, *, timeout: float | None = None) -> tuple[dict | None, bool]:
     """`indices._index_meta_read` と同じ `(メタ, 読めなかったか)`。まとまりの中は覚えた索引から読み、メタが `None` なら失敗の印を付ける。"""
+    options = {} if timeout is None else {"timeout": timeout}
     group = _group.get()
     if group is None:
-        return indices._index_meta_read(world)
+        return indices._index_meta_read(world, **options)
     ent = _entry(world, group)
+    if "verified_meta" in ent:
+        return ent["verified_meta"], False
     if ent["name"] == base._index(world):
-        res = indices._index_meta_read(world)
+        res = indices._index_meta_read(world, **options)
     else:
-        res = indices._index_meta_read(world, ent["name"])
+        res = indices._index_meta_read(world, ent["name"], **options)
     if res[0] is None:
         ent["failed"] = True
     return res
+
+
+def published_search(world, run):
+    """公開中の原本と同じ署名の物理索引だけを検索する。"""
+    from ..publication import binding
+
+    def checked():
+        record = binding.current(world)
+        if record and record.get("sig"):
+            ent = _entry(world, _group.get())
+            if not ent["resolved"]:
+                return [], "es_query_failed"
+            if "verified_meta" not in ent:
+                meta, failed = index_meta_read(world)
+                if failed or not meta or meta.get("content_sig") != record["sig"]:
+                    return [], "es_query_failed"
+                ent["verified_meta"] = meta
+            if ent["verified_meta"].get("content_sig") != record["sig"]:
+                return [], "es_query_failed"
+        return run()
+
+    return one_index(world, checked)

@@ -445,3 +445,12 @@ def test_explicit_past_years_still_compare_the_versions_of_those_years(monkeypat
     r = _cmp({"path": B + "2024年度/src/Makefile", "against_periods": ["2024年度", "2024年度"]})
     assert r["state"] == "same_file" and _sides(r) == (B + "2024年度/src/Makefile",) * 2
     assert _cmp({"path": B + "2026年度/src/Makefile"})["reason_code"] == period_compare.NOT_FOUND
+
+
+def test_missing_ledger_does_not_mean_no_period(monkeypatch):
+    args = {"path": K + "2026年度/src/PGMA.cbl"}
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "ledger_stamp", lambda world: (0, None))
+        result = _cmp(args)
+        assert result["error_code"] == "period_unavailable" and "state" not in result
+    assert _cmp(args)["status"] == "comparable"

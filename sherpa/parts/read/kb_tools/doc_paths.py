@@ -51,9 +51,9 @@ def _safe_doc_path(world: str, doc_id: str, *, layer=None):
         lexical_rel = doc_id
     elif is_office:
         # rag（RAG 正本）／md（人間用・legacy 縮退）は別ディレクトリ。`preferred_derived_name` が返す名前が `.rag.md` で終わるかで物理ルートを判別する
-        der_rag = worlds.derived_rag_dir(world)
+        der_rag = worlds.document_layer(world, doc_id, "rag")
         lexical_rel = grep_tool.preferred_derived_name(der_rag, doc_id)
-        root = der_rag if lexical_rel.endswith(grep_tool._RAG_SUFFIX) else worlds.derived_md_dir(world)
+        root = der_rag if lexical_rel.endswith(grep_tool._RAG_SUFFIX) else worlds.document_layer(world, doc_id, "md")
     else:
         root = worlds.world_dir(world)
         lexical_rel = doc_id

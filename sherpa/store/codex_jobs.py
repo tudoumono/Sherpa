@@ -138,7 +138,7 @@ def claim_queued_jobs(limit: int, *, owner: str | None) -> list[dict]:
 
 def claim_queued_jobs_within(max_global: int, *, owner: str | None) -> list[dict]:
     """チャットと合わせた全体の上限の空きの分だけ待ちジョブを取り出し、取り出したジョブごとに実行枠（`codex_job_slots`）を持つ。
-    ① チャットの受付と同じ lock ② 全体の数（終わっていないチャットのターン＋実行枠）を数える ③ 空きの数まで取り出す ④ 枠の行を足す。
+    ① チャットの受付と同じ lock ② 全体の数（終わっていないチャットのターン＋実行枠）を数える ③ 全体が 2 枠以上なら対話用に 1 枠残して取り出す ④ 枠の行を足す。
     守ること: 枠は `release_slot` で返す（ジョブの全終了経路・スレッドが起動しなかったとき）。
     """
     _ensure()
@@ -146,6 +146,9 @@ def claim_queued_jobs_within(max_global: int, *, owner: str | None) -> list[dict
     with _connect() as c:
         chat_runs._lock_admission(c)
         free = max_global - chat_runs._count_unfinished(c)
+        if max_global > 1 and free > 0:
+            external = c.execute("SELECT count(*) AS n FROM codex_job_slots").fetchone()["n"]
+            free = min(free, max_global - 1 - external)
         if free <= 0:
             return []
         jobs = c.execute(_CLAIM_SQL, (owner, free)).fetchall()

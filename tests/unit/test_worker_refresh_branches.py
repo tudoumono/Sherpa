@@ -8,7 +8,7 @@
   ⓪ force=True または prev!=sig → 常に `run()`。
   ① arms drift（`_derived_stale`）→ 常に `run()`。
   ②③④ ⓪①に該当しない時だけ `_refresh_derived_representations()` を評価する:
-     - sidecar 欠落は drift の有無によらず先に確認 → 同一 `store.world_lock` 区間で `_run_locked`＋`.rag_sig` 削除。
+     - sidecar 欠落は drift の有無によらず先に確認 → 同一 `store.world_lock` 区間で対象だけを失敗一覧へ記録。
      - evidence drift → `refresh_evidence_ir()` のみ／rag drift のみ → `refresh_rag()` のみ。
      - RAG_ES 有効時は refresh 成功後に `index_world(content_sig=sig)`、成功時だけ `.rag_sig` を確定（保留方式）。
      - drift 無し → 既存の backfill/ES `needs_reindex` 自己修復経路。
@@ -63,7 +63,7 @@ def _fake_es_meta_req(calls: list):
     # `confirm_human_md_meta` が GET→PUT で `_req` を呼ぶため、(method, path) を記録する。
     def _req(method, path, body=None, **kw):
         calls.append((method, path))
-        return {}
+        return {"index": {"mappings": {}}} if path.endswith("/_mapping") else {}
     return _req
 
 
@@ -111,6 +111,7 @@ def _stub(monkeypatch, tmp_path):
     def _noop_lock(world_id):
         yield
     monkeypatch.setattr(store, "world_lock", _noop_lock)
+    monkeypatch.setattr(change_sync.failed_docs, "note_missing_sidecars", lambda world, rels: None)
     monkeypatch.setattr(store, "update_ingest_run_snapshot", lambda run_id, snapshot: None)
 
     monkeypatch.setattr(base, "_req", _fake_es_meta_req(calls["req"]))
@@ -128,7 +129,6 @@ def _stub(monkeypatch, tmp_path):
                         lambda world, settings=None, **kw: {"available": True, "filled": 0, "missing": 0})
 
     def _run(world, **kw):
-        # `run()`（⓪①）と `_run_locked()`（sidecar 欠落）のどちらでも同じ形で記録する
         calls["run"].append({"reflect": kw.get("reflect", True)})
         return {"status": "auto_published", "ledger": 0, "flags": []}
     monkeypatch.setattr(full_run, "run", _run)
@@ -623,7 +623,7 @@ def test_sync_self_heal_bulk_errors_skips_marker_and_records_failure(_stub, monk
     _index_world_returns(monkeypatch, error="bulk_errors")
 
     res = _sync("w")
-    assert res["status"] == "unchanged"
+    assert res["status"] == "failed"
     marker = dmd / ".human_md_es_sig"
     assert not marker.is_file()
     assert len(recorded) == 1
@@ -645,7 +645,7 @@ def test_sync_self_heal_failure_with_run_id_folds_into_same_run_not_a_new_one(_s
                         lambda world, content_sig=None, **kw: {"available": True, "error": "bulk_errors"})
 
     res = _sync("w", run_id=999)
-    assert res["status"] == "unchanged"
+    assert res["status"] == "failed"
     assert new_runs == []                                  # 別 run は作られない
     assert len(finished) == 1 and finished[0]["run_id"] == 999
     assert finished[0]["status"] == "failed"
@@ -697,7 +697,7 @@ def test_document_ir_partial_failure_still_cascades_to_evidence_and_rag(_stub, m
     assert sigs.document_ir_sig_drift(dmd) is True          # 失敗のまま＝次回 sync 再試行
     assert sigs.evidence_ir_sig_drift(dmd) is False         # evidence/rag の連鎖は実行され成功する
     assert sigs.rag_sig_drift(dmd) is False
-    assert res["status"] == "unchanged" and res["changed"] is False
+    assert res["status"] == "failed" and res["changed"] is False
 
     monkeypatch.setattr(refresh, "refresh_document_ir", original_refresh_document_ir)
     _sync("w")
@@ -717,7 +717,7 @@ def test_document_ir_marker_confirm_waits_for_downstream_holdback_success(_stub,
     assert sigs.document_ir_sig_drift(dmd) is True
     assert sigs.evidence_ir_sig_drift(dmd) is False
     assert sigs.rag_sig_drift(dmd) is False
-    assert res["status"] == "unchanged"
+    assert res["status"] == "failed"
 
     monkeypatch.setattr(sigs, "drop_rag_sig_marker", original_drop)
     _sync("w")
@@ -737,7 +737,7 @@ def test_evidence_only_marker_missing_rag_marker_current_es_failure_retried(_stu
     res = _sync("w")
     assert sigs.evidence_ir_sig_drift(dmd) is False
     assert sigs.rag_sig_drift(dmd) is True
-    assert res["status"] == "unchanged"
+    assert res["status"] == "failed"
 
     _index_world_returns(monkeypatch)
     _sync("w")
@@ -752,7 +752,7 @@ def test_sync_index_world_failure_leaves_marker_unconfirmed_then_retries(_stub, 
     _index_world_returns(monkeypatch, indexed=0, chunks=0, error="bulk_failed")
     res = _sync("w")
     assert sigs.rag_sig_drift(dmd) is True                # マーカー保留・次回 sync 再試行
-    assert res["status"] == "unchanged"
+    assert res["status"] == "failed"
 
     _index_world_returns(monkeypatch)
     _sync("w")
@@ -785,10 +785,10 @@ def test_holdback_unlink_failure_aborts_before_generation_and_keeps_marker(_stub
     assert _stub["calls"]["index_world"] == []
     assert (dmd / ".rag_sig").read_text(encoding="utf-8") == old_marker
     assert _rag_md(_stub) == old_rag_md
-    assert res["status"] == "unchanged"
+    assert res["status"] == "failed"
 
 
-# ---- sidecar 欠落フォールバック ----
+# ---- 補助ファイルの欠落 ----
 
 def _replace_with_directory(path):
     path.unlink()
@@ -813,102 +813,59 @@ def _sidecar_path(dmd, rel_stem, suffix):
     _replace_with_directory,
     _replace_with_broken_symlink,
 ], ids=["missing", "directory", "broken_symlink"])
-def test_sidecar_missing_falls_back_to_full_run(_stub, suffix, mutate):
+def test_sidecar_missing_does_not_start_full_run(_stub, suffix, mutate):
     # 存在判定は `is_file()`（ディレクトリ／壊れた symlink も「無い」扱い）。バージョン drift が無くても検知する。
     assert sigs.rag_sig_drift(_stub["dmd"]) is False
     assert sigs.evidence_ir_sig_drift(_stub["dmd"]) is False
     mutate(_sidecar_path(_stub["dmd"], "a.xlsx", suffix))
-    res = _sync("w")
-    assert _stub["calls"]["run"] == [{"reflect": True}]
-    assert res["changed"] is True
+    for _ in range(2):
+        res = _sync("w")
+        assert res["status"] == "failed" and not res["changed"]
+        assert res["flags"][0]["reason"] == "sidecar_missing"
+    assert not _stub["calls"]["run"] and not _stub["calls"]["index_world"]
+    assert sigs.rag_sig_drift(_stub["dmd"]) is False
 
 
-def test_sidecar_missing_fallback_runs_inside_same_lock_as_detection(_stub, monkeypatch):
-    # 検知→全再構築→`.rag_sig` 削除は同一 `world_lock` 区間・この順序（lock を解放すると他プロセスの sync が
-    # 割り込み、全再構築の重複や削除の取り残しが起きる）。公開 `run()` は非再入 lock と衝突するため `_run_locked` を直接呼ぶ。
-    (_stub["dmd"].parent / "ir" / "a.xlsx.evidence.json").unlink()
-    lock_active = {"value": False}
-    events: list[str] = []
+def test_sidecar_missing_records_only_affected_doc_under_lock(_stub, monkeypatch):
+    path = _stub["dmd"].parent / "ir" / "a.xlsx.evidence.json"
+    original = path.read_bytes()
+    path.unlink()
+    events = []
 
     @contextlib.contextmanager
-    def _tracking_lock(world_id):
-        lock_active["value"] = True
-        try:
-            yield
-        finally:
-            lock_active["value"] = False
-    monkeypatch.setattr(store, "world_lock", _tracking_lock)
+    def lock(world):
+        events.append("lock")
+        yield
+        events.append("unlock")
 
-    orig_missing = refresh.rag_sidecars_missing
-
-    def _missing(wd_, dmd_, world=None):
-        events.append("detect")
-        return orig_missing(wd_, dmd_, world=world)
-    monkeypatch.setattr(refresh, "rag_sidecars_missing", _missing)
-
-    run_seen_lock_active = []
-
-    def _run_locked(world, **kw):
-        events.append("run")
-        run_seen_lock_active.append(lock_active["value"])
-        _stub["calls"]["run"].append({"reflect": kw.get("reflect", True)})
-        return {"status": "auto_published", "ledger": 0, "flags": []}
-    monkeypatch.setattr(full_run, "_run_locked", _run_locked)
-
-    drop_seen_lock_active = []
-    orig_drop = sigs.drop_rag_sig_marker
-
-    def _drop(dr):
-        events.append("drop")
-        drop_seen_lock_active.append(lock_active["value"])
-        return orig_drop(dr)
-    monkeypatch.setattr(sigs, "drop_rag_sig_marker", _drop)
-
-    res = _sync("w")
-    assert events == ["detect", "run", "drop"]
-    assert run_seen_lock_active == [True]
-    assert drop_seen_lock_active == [True]
-    assert lock_active["value"] is False                    # _sync_impl() 復帰後は lock を手放している
-    assert _stub["calls"]["run"] == [{"reflect": True}]
-    assert res["changed"] is True
-    assert not (_stub["dmd"] / ".rag_sig").is_file()        # RAG_ES 有効時は `.rag_sig` が実際に削除される
+    monkeypatch.setattr(store, "world_lock", lock)
+    monkeypatch.setattr(change_sync.failed_docs, "note_missing_sidecars", lambda w, rels: events.append(rels))
+    finished = _capture_finish(monkeypatch)
+    assert _sync("w", run_id=999)["status"] == "failed"
+    assert events == ["lock", ["a.xlsx"], "unlock"]
+    assert _flag_reasons(finished) == ["sidecar_missing"]
+    path.write_bytes(original)
+    assert _sync("w")["status"] == "unchanged"
+    assert events[-3:] == ["lock", [], "unlock"]
+    assert not _stub["calls"]["run"] and not _stub["calls"]["index_world"]
 
 
-def test_merge_es_runs_accumulates_embedding_and_elapsed_and_keeps_first_start():
-    from sherpa.ingest.runs import es_step
-    prev_s = {"available": True, "error": None, "chunks": 10, "indexed": 3, "embedded": 7, "embed_elapsed_ms": 500}
-    prev_t = {"started_at": "2026-09-13T00:00:00+00:00", "finished_at": "2026-09-13T00:00:01+00:00", "elapsed_ms": 1000}
-    new_s = {"available": True, "error": None, "chunks": 10, "indexed": 3, "embedded": 0, "embed_elapsed_ms": 0}
-    new_t = {"started_at": "2026-09-13T00:00:02+00:00", "finished_at": "2026-09-13T00:00:03+00:00", "elapsed_ms": 800}
-    s, t = es_step._merge_es_runs(prev_s, prev_t, new_s, new_t)
-    assert s["embedded"] == 7 and s["embed_elapsed_ms"] == 500 and s["indexed"] == 3
-    assert t["started_at"] == prev_t["started_at"] and t["finished_at"] == new_t["finished_at"]
-    assert t["elapsed_ms"] == 1800
-    assert es_step._merge_es_runs(None, None, new_s, new_t) == (new_s, new_t)   # 初回が無ければ新しい値のまま
+@pytest.mark.parametrize("error", ["bulk_failed", None])
+def test_refresh_never_runs_two_index_builds_in_one_sync(_stub, monkeypatch, error):
+    _bump_marker(_stub["dmd"], ".rag_sig")
+    calls = []
 
+    def index(world, **kw):
+        calls.append(world)
+        return {"available": True, "indexed": 1, "chunks": 1, "embedded": 4, "error": error}
 
-def test_merge_es_runs_scale_takes_last_run_while_time_and_new_counts_accumulate():
-    from sherpa.ingest.runs import es_step
-    def _metrics(new, calls, wall):
-        return {"available": True, "bundle_count": 40, "distinct_inputs": 30, "new": new,
-                "new_input_tokens": new * 10, "api_calls": calls, "api_cumulative_ms": wall,
-                "wall_ms": {"api_wait": wall, "cache_lookup": 1, "other": 1, "total": wall + 2},
-                "reused": {"total": 5}}
-    prev_s = {"available": True, "embedded": 4, "reused": 0, "embed_elapsed_ms": 10,
-              "embed_metrics": _metrics(4, 2, 100)}
-    new_s = {"available": True, "embedded": 3, "reused": 4, "embed_elapsed_ms": 5,
-             "embed_metrics": _metrics(3, 1, 50)}
-    t = {"started_at": "a", "finished_at": "b", "elapsed_ms": 1}
-    s, _t = es_step._merge_es_runs(prev_s, t, new_s, t)
-    m = s["embed_metrics"]
-    assert m["bundle_count"] == 40 and m["distinct_inputs"] == 30      # 規模は加算しない
-    assert m["new"] == 7 and m["api_calls"] == 3 and m["api_cumulative_ms"] == 150
-    assert m["wall_ms"]["total"] == 102 + 52 and m["reused"]["total"] == 10
-
-    gone = {"available": False, "indexed": 0, "chunks": 0,
-            "embed_metrics": {"available": False, "unavailable_reason": "elasticsearch_unavailable"}}
-    s, _t = es_step._merge_es_runs(prev_s, t, gone, t)
-    assert s["embed_metrics"]["bundle_count"] == 40 and s["embed_metrics"]["distinct_inputs"] == 30
+    monkeypatch.setattr(build, "index_world", index)
+    monkeypatch.setattr(freshness, "needs_reindex", lambda *a: True)
+    finished = _capture_finish(monkeypatch)
+    assert _sync("w", run_id=999)["status"] == "failed"
+    assert calls == ["w"]
+    summary = finished[0]["extraction_snapshot"]["es"]
+    assert summary["embedded"] == 4 and summary["error"] == (error or "index_not_confirmed")
 
 
 @pytest.mark.parametrize("drift_attr, refresh_attr, refresh_result, reason_check", [
@@ -930,7 +887,7 @@ def test_sync_refresh_failure_with_run_id_finalizes_as_failed(
     monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: False)
 
     res = _sync("w", run_id=999)
-    assert res["status"] == "unchanged"
+    assert res["status"] == "failed"
     assert len(finished) == 1 and finished[0]["run_id"] == 999
     assert finished[0]["status"] == "failed"
     assert any(r and reason_check(r) for r in _flag_reasons(finished))

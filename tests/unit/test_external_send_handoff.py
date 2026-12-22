@@ -270,6 +270,8 @@ def test_job_acceptance_is_refused_while_held(monkeypatch):
 def test_accepted_job_fails_without_sending_while_held(monkeypatch):
     from types import SimpleNamespace
     failed, sent = [], []
+    monkeypatch.setattr(JW.store_jobs, "key_principal", lambda _: {"owner_uid": None, "created_by": "admin"})
+    monkeypatch.setattr(JW.worlds, "accessible_world_ids", lambda _: {"v1"})
     monkeypatch.setattr(JW.store_jobs, "get_job", lambda jid: {"status": "running"})
     monkeypatch.setattr(JW.store_jobs, "mark_failed", lambda jid, **kw: failed.append(kw))
     monkeypatch.setattr(JW, "_release_slot", lambda jid: None)

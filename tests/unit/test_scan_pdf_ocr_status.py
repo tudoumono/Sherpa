@@ -241,8 +241,9 @@ def test_unchanged_sync_settles_the_world(monkeypatch, tmp_path):
     monkeypatch.setattr(change_sync, "_refresh_derived_representations", lambda world, sig, **kw: (None, None, None))
     monkeypatch.setattr(world_neo4j, "check_graph_counts", lambda *a, **kw: None)
     monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: False)
+    monkeypatch.setattr(freshness.base, "available", lambda: False)
     monkeypatch.setattr(full_run, "run", lambda *a, **kw: pytest.fail("全件 run は走らない"))
     monkeypatch.setattr(scan_pdf_ocr_status, "settle", lambda world: calls.append(world))
-    res = _sync("w")
+    res = _sync("w", reflect=False)
     assert res["status"] == "unchanged" and calls == ["w"]
 

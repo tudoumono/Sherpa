@@ -170,7 +170,7 @@ function showProgress(status,started){
   const elapsed=node('span');
   spinner.setAttribute('aria-hidden','true');
   elapsed.setAttribute('aria-hidden','true');
-  row.append(spinner,label,elapsed,node('small','別の管理画面に移っても調査は続きます。'));
+  row.append(spinner,label,elapsed,node('small','別の管理画面に移っても調査は続きます。5分を過ぎると次の確認やAIへの依頼を止めます。実行中の動作確認は完了を待ちます。'));
   status.replaceChildren(row);
   function tick(){
     const seconds=Math.floor((performance.now()-started)/1000);

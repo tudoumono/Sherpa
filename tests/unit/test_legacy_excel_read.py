@@ -62,6 +62,11 @@ def test_read_tools_without_publication_metadata(tmp_path, monkeypatch):
     monkeypatch.setenv("SHERPA_DERIVED_DIR", str(tmp_path / "derived"))
     rel = "sample.xls"
     (tmp_path / rel).write_bytes(_book())
+    with sources.originals_only("sample"):
+        result = tool_dispatch.run_tool("list_docs", {}, "sample", scope_sel.ALL)[0]
+        doc_id = next(d["rel_path"] for d in result["docs"] if d["rel_path"] == rel)
+        result = tool_dispatch.run_tool("read_doc", {"doc_id": doc_id}, "sample", scope_sel.ALL)[0]
+        assert result["read_source"] == "original" and result["text"]
     with binding.select("sample", {"slot": "A", "status": "ready"}), sources.checking("sample"):
         for tool in ("read_doc", "read_around", "doc_outline"):
             result, docs, *_ = tool_dispatch.run_tool(tool, {"doc_id": rel, "line": 2}, "sample", scope_sel.ALL)

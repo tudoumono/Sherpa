@@ -6,7 +6,7 @@
      "hits": [
       {
        "doc_id": "sysC/仕様書.docx",
-       "tier": "region",
+       "tier": "chunk",
        "text": "第1節 料金の算出 TAX-RATE を使う。",
        "chunks": [
         {
@@ -60,7 +60,7 @@
      "hits": [
       {
        "doc_id": "sysC/仕様書.docx",
-       "tier": "region",
+       "tier": "chunk",
        "text": "第1節 料金の算出 TAX-RATE を使う。",
        "chunks": [
         {
@@ -205,6 +205,13 @@
   ],
   [
    "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
    "POST",
    "/<IDX>/_search",
    "parent",
@@ -232,6 +239,13 @@
      }
     }
    }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
   ],
   [
    "es",
@@ -331,6 +345,13 @@
   ],
   [
    "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
    "POST",
    "/<IDX>/_search",
    "parent",
@@ -358,6 +379,13 @@
      }
     }
    }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
   ]
  ],
  "logs": []

@@ -95,7 +95,7 @@ def rag_md_region_text(world: str, doc_id: str, target_chunk_ids, byte_cap: int)
                     _close(cur_id, cur_buf)
     except (OSError, UnicodeDecodeError):
         return None
-    if over or not collected:
+    if over or remaining or not collected or total_bytes + 2 * (len(order) - 1) > byte_cap:
         return None
     return "\n\n".join(collected[cid] for cid in order)
 
@@ -123,30 +123,38 @@ def resolve_parent_return(world: str, rag_groups: dict, budget_for_rag: int) -> 
         chunk_ids = [it["chunk_id"] for it in items]
         tier = "chunk"
         text = "\n\n".join(it["text"] for it in items)
+        context_issue = None
         full_size = rag_md_size(world, doc_id)
         if full_size is not None:
             delta = full_size - baseline
             if delta <= remaining:
                 full_text = rag_md_read_full(world, doc_id)
-                if full_text is not None:
+                if full_text and full_text.strip():
                     text = full_text
                     tier = "full"
                     remaining -= delta
         if tier == "chunk":
             parent_ids = sorted({it["parent_id"] for it in items if it.get("parent_id")})
             if parent_ids:
-                target_ids = set(search.chunk_ids_for_parent(
-                    world, doc_id, parent_ids, limit=_REGION_CHUNKS_MAX))
-                target_ids |= set(chunk_ids)
-                region_cap = baseline + remaining
-                region_text = rag_md_region_text(world, doc_id, target_ids, region_cap)
-                if region_text is not None:
-                    delta_region = len(region_text.encode("utf-8")) - baseline
-                    if delta_region <= remaining:
+                ids = search.chunk_ids_for_parent(world, doc_id, parent_ids, limit=_REGION_CHUNKS_MAX)
+                if ids is None:
+                    context_issue = "parent_lookup_failed"
+                elif not ids or not set(chunk_ids).issubset(ids):
+                    context_issue = "parent_chunks_missing"
+                elif len(ids) >= _REGION_CHUNKS_MAX:
+                    context_issue = "parent_chunks_capped"
+                else:
+                    region_text = rag_md_region_text(world, doc_id, ids, baseline + remaining)
+                    if region_text and region_text.strip():
                         text = region_text
                         tier = "region"
-                        remaining -= delta_region
-        out.append({"doc_id": doc_id, "tier": tier, "text": text, "chunk_ids": chunk_ids})
+                        remaining -= len(text.encode("utf-8")) - baseline
+                    else:
+                        context_issue = "parent_text_unavailable"
+        entry = {"doc_id": doc_id, "tier": tier, "text": text, "chunk_ids": chunk_ids}
+        if context_issue:
+            entry["context_issue"] = context_issue
+        out.append(entry)
     return out
 
 
@@ -180,7 +188,10 @@ def apply_to_hits(world: str, hits: list) -> list:
         if h.get("chunk_id") and doc_id in resolved_by_doc:
             if id(h) == rep_id_by_doc[doc_id]:
                 r = resolved_by_doc[doc_id]
-                out.append({**h, "text": r["text"], "tier": r["tier"]})
+                hit = {**h, "text": r["text"], "tier": r["tier"]}
+                if r.get("context_issue"):
+                    hit["context_issue"] = r["context_issue"]
+                out.append(hit)
             continue
         out.append(h)
     return out

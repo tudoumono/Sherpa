@@ -16,6 +16,7 @@ from mcp.server.auth.provider import AccessToken
 
 from .. import mcp_context, mcp_view_record, path_rules
 from ..store import mcp_keys
+from .close_journal import CloseJournal
 from .limits import TurnLine
 
 _log = logging.getLogger(__name__)
@@ -23,6 +24,7 @@ _LOG_IDS = itertools.count((os.getpid() << 20) + 1)   # 守ること: 窓口を�
 ATTEMPT_ENV = "SHERPA_MCP_ATTEMPT_NO"
 ATTEMPT_HEADER = "x-sherpa-attempt-no"
 SWEEP_INTERVAL_SEC = 30.0
+MAX_PENDING_CLOSES = 4096
 CLEAR_LOCK_WAIT_SEC = 5.0
 PURGE_INTERVAL_SEC = 3600.0
 PROCESS_FALLBACK_ENV = ("SHERPA_MCP_TOOL_DEADLINE_SEC",)
@@ -46,8 +48,21 @@ def parse_attempt_no(value) -> int | None:
 class KeyVerifier:
     """Bearer の鍵を台帳で確かめる（`TokenVerifier`）。無効化・期限切れ・知らない鍵は None＝401。"""
 
+    def __init__(self, registry: ContextRegistry):
+        self.registry = registry
+
+    def _lookup(self, token: str):
+        row = mcp_keys.lookup_key(token)
+        if row is None or self.registry.denied(token, int(row["id"])):
+            return None
+        return row
+
     async def verify_token(self, token: str) -> AccessToken | None:
-        row = await anyio.to_thread.run_sync(mcp_keys.lookup_key, token)
+        try:
+            row = await anyio.to_thread.run_sync(self._lookup, token)
+        except Exception:
+            # 共通認証の失敗時も /close には終了要求を記録させる。/mcp は未認証で拒否する。
+            return None
         if row is None:
             return None
         return AccessToken(token=token, client_id=str(row["id"]), scopes=[], subject=row["user_id"],
@@ -59,6 +74,7 @@ class Entry:
     key_id: int
     expires_at: float
     ctx: mcp_context.McpContext
+    key_hash: str = ""
     lock: threading.Lock = field(default_factory=threading.Lock)
     turn: TurnLine = field(default_factory=TurnLine)   # ふつうの道具の呼び出しの順番（待ち行列の枠を取る前に待つ）
     closed: bool = False   # 捨てた文脈。順番を待つ呼び出しは待ちをやめ、待ち行列にいた呼び出しは錠を取った直後に見て、動かさずに断る
@@ -99,6 +115,9 @@ class ContextRegistry:
         self._closed: set[int] = set()   # 閉じ口で閉じた鍵。無効にするまでの間に文脈を作り直させない
         self._key_locks: dict[int, threading.Lock] = {}   # 鍵ごとに 1 件だけ動かす道具（`limits.WAITING_TOOLS`）の錠
         self._view_records: dict[int, mcp_view_record.ViewRecord] = {}   # 鍵ごとの、画像として開いたページの記録
+        self._journal = CloseJournal()
+        self._pending_closes, self._overflow, self._closed_through = self._journal.load()
+        self._unsaved = None
         self._guard = threading.Lock()
         self._sweep_interval = sweep_interval
         self._last_sweep = time.monotonic()
@@ -106,12 +125,52 @@ class ContextRegistry:
     def __len__(self) -> int:
         return len(self._entries)
 
+    def defer_close(self, token: str) -> None:
+        """DB 不通時に届いた終了要求。確認できていないハッシュは追い出さない。"""
+        digest = mcp_keys.hash_key(token)
+        with self._guard:
+            try:
+                self._pending_closes, self._overflow, self._closed_through = self._journal.update(
+                    add=digest, limit=MAX_PENDING_CLOSES)
+            except (OSError, ValueError, KeyError, TypeError):
+                self._unsaved = object()
+                _log.error("道具の終了要求を保存できませんでした。鍵の利用を停止します")
+            ids = {e.key_id for e in self._entries.values() if e.key_hash == digest}
+        for key_id in ids:
+            self.close_key(key_id)
+
+    def _denied(self, digest: str, key_id: int) -> bool:
+        return (self._unsaved is not None or key_id in self._closed or digest in self._pending_closes
+                or self._overflow is not None or key_id <= self._closed_through)
+
+    def denied(self, token: str, key_id: int) -> bool:
+        digest = mcp_keys.hash_key(token)
+        with self._guard:
+            if self._denied(digest, key_id):
+                return True
+        hashes, mark, cutoff = self._journal.load()
+        return digest in hashes or mark is not None or key_id <= cutoff
+
+    def _sweep_closes(self) -> None:
+        with self._guard:
+            pending, overflow, unsaved = self._pending_closes.copy(), self._overflow, self._unsaved
+        if not pending and overflow is None and not unsaved:
+            return
+        revoked, cutoff = mcp_keys.complete_closes(pending, overflow is not None or unsaved is not None)
+        with self._guard:
+            self._closed.update(revoked)
+            self._pending_closes, self._overflow, self._closed_through = self._journal.update(
+                completed=pending, overflow=overflow, cutoff=cutoff)
+            if self._unsaved is unsaved:
+                self._unsaved = None
+
     def entry_for(self, token: str, key_id: int, session_id: str | None, attempt_no: int | None = None) -> Entry:
         self.sweep_if_due()
+        digest = mcp_keys.hash_key(token)
         slot = (key_id, session_id or "", attempt_no or 0)
         with self._guard:
             hit = self._entries.get(slot)
-            closed = key_id in self._closed
+            closed = self._denied(digest, key_id)
         if closed:
             raise PermissionError("鍵は閉じられました")
         if hit is not None:
@@ -119,9 +178,9 @@ class ContextRegistry:
         row = mcp_keys.lookup_key(token)
         if row is None:
             raise PermissionError("鍵が無効です")
-        built = Entry(key_id, row["expires_at"].timestamp(), build_context(row, attempt_no))
+        built = Entry(key_id, row["expires_at"].timestamp(), build_context(row, attempt_no), key_hash=digest)
         with self._guard:
-            if key_id in self._closed:
+            if self._denied(digest, key_id):
                 raise PermissionError("鍵は閉じられました")
             entry = self._entries.setdefault(slot, built)
             entry.ctx.view_record = self._view_records.setdefault(key_id, entry.ctx.view_record)
@@ -157,6 +216,7 @@ class ContextRegistry:
         with self._guard:
             ids = {e.key_id for e in self._entries.values()} | self._closed
         try:
+            self._sweep_closes()
             live = mcp_keys.live_key_ids(ids)
         except Exception as e:
             _log.warning("失効した鍵の文脈を片付けられませんでした（%s）", type(e).__name__)

@@ -86,6 +86,8 @@ class ExtHit(BaseModel):
     path: str | None
     line: int | None = None
     snippet: str
+    tier: Literal["full", "region", "chunk"] | None = None
+    context_issue: str | None = None
     score: float
     sources: dict[str, int]
     paths: list[ExtGraphPath] | None = None
@@ -106,8 +108,9 @@ class ExtDegraded(BaseModel):
 
 class ExtLimit(BaseModel):
     kind: Literal["timeout", "row_cap", "depth", "result_cap", "doc_search_truncated", "card_cap",
-                  "graph_unavailable", "graph_reingest_required", "plugin_failed", "source_unparsed"]
-    count: int | None = None  # `source_unparsed` のときだけ、グラフに入れなかったソースのファイル数
+                  "graph_unavailable", "graph_reingest_required", "plugin_failed", "source_unparsed",
+                  "narrow_required", "parent_context_incomplete"]
+    count: int | None = None  # 対象の資料数
 
 
 class ExtDepth(BaseModel):

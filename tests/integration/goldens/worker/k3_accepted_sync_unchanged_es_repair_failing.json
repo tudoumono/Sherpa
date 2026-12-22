@@ -13,12 +13,12 @@
   {
    "call": "es",
    "method": "GET",
-   "path": "/"
+   "path": "/_alias/sherpa-kb-golden_worker-f6a3dc787c"
   },
   {
    "call": "es",
    "method": "GET",
-   "path": "/sherpa-kb-golden_worker-f6a3dc787c/_count"
+   "path": "/_cat/indices/sherpa-kb-golden_worker-f6a3dc787c*?format=json&h=index&expand_wildcards=all"
   },
   {
    "call": "es",
@@ -265,8 +265,15 @@
  "raised": null,
  "result": {
   "changed": false,
+  "flags": [
+   {
+    "action": "warn",
+    "doc": null,
+    "reason": "es_repair_failed:bulk_failed"
+   }
+  ],
   "ledger": 0,
-  "status": "unchanged",
+  "status": "failed",
   "world": "golden_worker"
  },
  "snapshot_stages": [

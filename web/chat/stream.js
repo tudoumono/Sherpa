@@ -220,7 +220,7 @@ export function subscribeTurn(thinking, sourceWorld = $('version').value) {
       S.cid = e.conversation_id;
       // trace があれば、ライブ中のターン要素への再展開ボタンを回答カードに添える
       const turnId = (e.message.trace && e.message.trace.length) ? S.liveTurnId : null;
-      // v2 のときだけ終了理由（evidence_packet.stop_reason）を明示して階層ツリーを畳む
+      // v2 のときだけ終了理由を明示して階層ツリーを畳む
       _stopThinkingTicker();
       _finalizeLiveTraceTree(e.message.answer.trace_version === 2
         ? deriveTraceStopReason(e.message.answer) : null);

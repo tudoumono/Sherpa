@@ -360,3 +360,22 @@ def test_codex_link_dirs_reject_shallow_folders_directly(monkeypatch):
         real_is_symlink(self) if not str(self).startswith("/opt") else False))
     monkeypatch.setattr("os.readlink", lambda p: "/opt/releases/0.0.0")
     assert SB._codex_link_dirs() == []
+
+
+def test_already_exited_leader_does_not_leave_stdout_open():
+    if sys.platform != "darwin" or not hasattr(select, "KQ_NOTE_EXIT"):
+        pytest.skip("macOS の終了通知を登録する前に親が終了した場合")
+    code = "import subprocess; subprocess.Popen(['sleep', '5']); print('ready')"
+    with subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, start_new_session=True) as proc:
+        lock, reaped = threading.Lock(), {"done": False}
+        try:
+            assert proc.stdout.readline() == b"ready\n"
+            time.sleep(0.15)
+            process_mod._spawn_stop_watcher(proc, None, lock, reaped)
+            assert select.select([proc.stdout], [], [], 1)[0]
+            assert proc.stdout.read() == b""
+        finally:
+            with lock:
+                process_mod._kill_session(proc.pid)
+                proc.wait(timeout=3)
+                reaped["done"] = True

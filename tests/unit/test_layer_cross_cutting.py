@@ -17,6 +17,7 @@ from sherpa.parts.read.kb_tools import doc_paths
 from sherpa import corpus_docs, embeddings, es_publish, grep_tool, worlds; from sherpa.es import base, indices, build
 from sherpa.ingest.analyzers import registry
 from sherpa.ingest.analyzers._base import Analyzer, DefResult, RefResult
+from _es_index_meta import missing_alias
 from tests._replace_row import offline_row
 from sherpa import scope_sel
 
@@ -88,6 +89,8 @@ def test_accept_vs_decline_classification_agrees_across_grep_agentic_es(monkeypa
     captured: dict = {}
 
     def fake_req(method, path, body=None, **kw):
+        if path.startswith("/_alias/"):
+            raise missing_alias(path)
         if path.startswith("/_cat/indices/"):
             return []
         if isinstance(path, str) and "_bulk" in path:

@@ -288,12 +288,7 @@ def main(argv: list[str] | None = None) -> int:
         _resume()
         _wait_and_process(worker_id, version, beat)
     finally:
-        try:
-            left = webhooks.drain(timeout=60)
-            if left:
-                _log.warning("送り切れなかった Webhook 通知 %d 件は配送待ちに残し、API のプロセスの送り手に引き継ぎます", left)
-        except Exception:
-            _log.warning("Webhook 通知の送信を完了できませんでした（配送待ちに残ります）", exc_info=True)
+        # 配送待ちに保存した通知は API の送り手が引き受ける。
         beat.stop("stopping" if _terminate.is_set() else "idle")
         try:
             liveness.close()

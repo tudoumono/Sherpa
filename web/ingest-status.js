@@ -236,7 +236,7 @@ function folderRow([path, n]) {
 function shownName(name) {
   return _folder && name.startsWith(_folder + '/') ? name.slice(_folder.length + 1) : name;
 }
-const _LEGACY_OFFICE_EXT = ['.doc', '.xls', '.ppt'];   // sherpa/ingest/office_md.py の LEGACY_OFFICE_EXT と同じ
+const _LEGACY_OFFICE_EXT = ['.doc', '.ppt'];
 function isLegacyOffice(name) {
   const m = /\.[^./]+$/.exec(String(name || '').toLowerCase());
   return !!m && _LEGACY_OFFICE_EXT.includes(m[0]);
@@ -304,10 +304,8 @@ function closePrev() { _prevSeq++; $('overlay').classList.remove('open'); }
 async function download(name) {
   // doc_id＝rel_path（slash を含む）＝パス基準DL（world＋rel を query で渡す・鏡モデル）
   const world = $('version').value;
-  const r = await fetch(`/documents/download?world=${encodeURIComponent(world)}&rel=${encodeURIComponent(name)}`);
-  if (!r.ok) { alert((await r.json().catch(() => ({}))).detail || '原本が見つかりません'); return; }
-  const blob = await r.blob();
-  Sherpa.downloadBlob(blob, name.split('/').pop());   // revoke のタイミング問題は共通ヘルパで回避
+  const url = `/documents/download?world=${encodeURIComponent(world)}&rel=${encodeURIComponent(name)}`;
+  return Sherpa.downloadOriginal(url, name.split('/').pop());
 }
 
 function renderBuilds() {

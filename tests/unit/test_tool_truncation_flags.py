@@ -97,7 +97,7 @@ def _setup_parent_return_world(monkeypatch, tmp_path, world: str, hits: list, ra
 
 def test_es_search_parent_return_chunk_tier_keeps_full_chunk_text(monkeypatch, tmp_path):
     """rag_chunks 由来（chunk_id あり）ヒットが予算/rag.md 不在で "full"/"region" へ展開できず
-    tier="chunk" のまま残ったときも、子チャンク本文は文字数で切らず全文を渡す（`text_truncated` なし）。"""
+    tier="chunk" のまま残ったときも、子チャンク本文を保ち、周辺の本文が欠けたことを伝える。"""
     world = "parent-return-chunk-truncated-world"
     long_text = "y" * 600
     hits = [{"doc_id": "b.docx", "text": long_text, "ext": ".docx",
@@ -107,7 +107,7 @@ def test_es_search_parent_return_chunk_tier_keeps_full_chunk_text(monkeypatch, t
     res, _, _, _ = tool_dispatch.run_tool("es_search", {"query": "q"}, world, scope_sel.ALL)
     h = res["hits"][0]
     assert h["tier"] == "chunk"
-    assert "text_truncated" not in h
+    assert h["parent_text_unavailable"] and h["text_truncated"]
     assert h["text"] == long_text
 
 

@@ -3,11 +3,12 @@
 // セキュリティ: 本文は esc() 後に改行だけ <br> に変換（Markdown/HTML は一切描画しない＝XSS 回避）。
 'use strict';
 
-const $ = Sherpa.$, esc = Sherpa.esc, getJSON = Sherpa.getJSON, api = Sherpa.api, fmtDateTime = Sherpa.fmtDateTime;
+const $ = Sherpa.$, esc = Sherpa.esc, api = Sherpa.api, fmtDateTime = Sherpa.fmtDateTime;
 
 const CATEGORY_LABEL = { maintenance: 'メンテナンス', case: '活用事例', notice: 'お知らせ' };
 const CATEGORY_ORDER = ['notice', 'case', 'maintenance'];
 
+const getJSON = url => api('GET', url, undefined, { timeoutMs: 15000 });
 let _isAdmin = false;
 let _items = [];          // 直近の GET 結果（admin は include_unpublished=1 で非公開も含む）
 let _editingId = null;    // 編集中の announcement id（同時に1件のみ）
@@ -358,7 +359,7 @@ async function loadNotifications() {
     const d = await getJSON('/notifications');
     renderNotifications(d.notifications || []);
   } catch (_) {
-    // 通知は補助表示。読み込み失敗（未ログイン等）はお知らせ本体の表示を妨げないよう静かに諦める。
+    if (notifList) notifList.textContent = '通知を取得できませんでした。自動で再確認します。';
   }
 }
 
@@ -387,6 +388,8 @@ if (notifList) {
   _isAdmin = await checkAdmin();
   renderPostForm();
   await loadAnnouncements();
-  await loadNotifications();
-  _notifTimer = Sherpa.visibilityInterval(loadNotifications, NOTIF_POLL_MS);
 })().finally(Sherpa.beginLoading());
+
+loadNotifications().finally(() => {
+  _notifTimer = Sherpa.visibilityInterval(loadNotifications, NOTIF_POLL_MS);
+});

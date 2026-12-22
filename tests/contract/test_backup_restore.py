@@ -831,3 +831,49 @@ def test_backup_takes_unused_default_places_and_records_unpacked_sizes(tmp_path:
     assert manifest.rstrip().endswith("complete=1")
     names = {p.name for p in next((tmp_path / "bk").glob("*")).iterdir()}
     assert {"users.tar.gz", "derived.tar.gz", "env"} <= names
+
+
+@pytest.mark.parametrize("include", [False, True])
+def test_check_only_warns_about_absent_derived_without_touching_destination(tmp_path, include):
+    bk = _make_backup_dir(tmp_path, tamper=False)
+    derived = tmp_path / "derived"
+    derived.mkdir()
+    previous = derived / "previous.md"
+    previous.write_text("previous")
+    if include:
+        archive = bk / "derived.tar.gz"
+        with tarfile.open(archive, "w:gz") as tf:
+            tf.add(tmp_path / "payload.txt", arcname="current.md")
+        with (bk / "MANIFEST").open("a") as manifest:
+            manifest.write(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  derived.tar.gz\n")
+    env = dict(PATH=os.environ["PATH"], SHERPA_DERIVED_DIR=str(derived), SHERPA_DOCKER="/nonexistent")
+    result = _run([str(RESTORE), "--check", str(bk)], env)
+    assert result.returncode == 0 and "復元は行っていません" in result.stdout
+    assert ("派生物は含まれていません" in result.stderr) is not include
+    if not include:
+        assert "SHERPA_DERIVED_DIR" in result.stderr and "取り込み直し" in result.stderr
+    assert list(derived.iterdir()) == [previous] and previous.read_text() == "previous"
+
+
+def test_without_derived_archive_overlapping_users_are_rejected_before_any_restore(tmp_path):
+    script = RESTORE.read_text()
+    start = script.index("check_restore_target()")
+    end = script.index("# 複製（", start)
+    assert end < script.index("place_marker()")
+    checks = """
+set -eu
+ROOT=$PWD
+. scripts/lib/run-common.sh
+fail() { echo "$*" >&2; }
+path_contains() { sherpa_path_within "$2" "$1"; }
+paths_overlap() { sherpa_paths_overlap "$1" "$2"; }
+STAMP=now
+""" + script[start:end]
+    source = tmp_path / "archive"
+    source.mkdir()
+    (source / "users.tar.gz").touch()
+    env = dict(PATH=os.environ["PATH"], SRC=str(source), USERS=str(tmp_path / "users"),
+               DERIVED=str(tmp_path / "users" / "derived"))
+    result = _run(["bash", "-c", checks], env)
+    assert result.returncode == 1 and "個人領域と派生物の復元先が重なっています" in result.stderr
+    assert not (tmp_path / "users").exists()

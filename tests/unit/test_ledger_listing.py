@@ -141,6 +141,9 @@ def test_listing_from_ledger_matches_walk_and_does_not_walk(world, monkeypatch):
     for (name, args, sp, layer), a, b in zip(_CALLS, from_ledger, from_walk):
         a = {k: v for k, v in a.items() if k not in ("ledger_at", "generation")}
         b = {k: v for k, v in b.items() if k not in ("generation", "notice")}
+        if "after_ingest_notice" in a and "after_ingest_notice" not in b:
+            notice = a.pop("after_ingest_notice")
+            assert "取り込み" in notice and "追加分は未確認" in notice
         assert a == b, (name, args, sp, layer)
     # 比較が空振りでないこと（読み取れない文書が 1 件、両方に出ている）
     idx = _CALLS.index(("list_docs", {"state": "unreadable"}, None, None))

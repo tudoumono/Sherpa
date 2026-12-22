@@ -93,8 +93,8 @@ def test_marker_write_failure_in_derived_refresh_adds_no_extra_failed_run(regist
     assert _run(run_id)["status"] == "failed"
 
 
-def test_marker_write_failure_in_derived_refresh_is_cleared_when_the_es_rebuild_writes_it(registered_world):
-    """軽量再生成の中の印の失敗は、同じ回の後の ES の作り直しが印まで書けたら失敗に残さない。"""
+def test_marker_failure_stops_this_refresh_and_recovers_on_next_request(registered_world):
+    """印の書き込み失敗で同じ回に再索引せず、次の明示操作で復旧する。"""
     dmd = worlds.derived_md_dir(W)
     (dmd / MARKER).unlink()
     rag_marker = dmd / ".rag_sig"
@@ -105,7 +105,13 @@ def test_marker_write_failure_in_derived_refresh_is_cleared_when_the_es_rebuild_
 
     assert child.returncode == 0, child.stderr[-2000:]
     assert max(r["id"] for r in store.list_ingest_runs(W)) == run_id
-    assert _run(run_id)["status"] == "auto_published"
+    assert _run(run_id)["status"] == "failed"
+    assert not (dmd / MARKER).exists()
+
+    retry_id = _enqueue_refresh(W)
+    child = run_worker_once()
+    assert child.returncode == 0, child.stderr[-2000:]
+    assert _run(retry_id)["status"] == "auto_published"
     assert (dmd / MARKER).is_file()
 
 
@@ -857,3 +863,35 @@ def test_failure_of_the_whole_archive_extraction_keeps_the_row_and_update_extrac
     assert _rows() == []
     assert (worlds.archives_dir(W) / rel / "inner.txt").is_file()
     assert _manifest()["ingest_no"] == left[0]["ingest_no"]
+
+
+def test_missing_sidecar_does_not_leave_a_pending_rebuild(registered_world):
+    sidecar = worlds.derived_md_dir(W).parent / "ir" / "sample.xlsx.evidence.json"
+    original = sidecar.read_bytes()
+    sidecar.unlink()
+    for _ in range(2):
+        run_id = _enqueue_refresh(W)
+        child = run_worker_once()
+        assert child.returncode == 0, child.stderr[-2000:]
+        assert _run(run_id)["status"] == "failed"
+        assert not _rows() and not sidecar.exists()
+    sidecar.write_bytes(original)
+    run_id = _enqueue_refresh(W)
+    child = run_worker_once()
+    assert child.returncode == 0, child.stderr[-2000:]
+    assert _run(run_id)["status"] == "auto_published"
+    assert not _rows()
+
+
+def test_fill_timeout_does_not_leave_a_pending_rebuild(registered_world, monkeypatch):
+    from sherpa.es import missing_vectors
+    from sherpa.ingest import replace_guard
+    from sherpa.ingest.runs import change_sync
+
+    run_id = store.start_ingest_run(W)["id"]
+    monkeypatch.setattr(missing_vectors, "fill_missing_vectors", lambda *a, **kw: {
+        "available": False, "missing": None, "error": "unavailable"})
+    with replace_guard.own_row(W, run_id=run_id):
+        result = change_sync.sync(W, run_id=run_id)
+        assert result["status"] == "failed" and not result["changed"]
+        assert not _rows()

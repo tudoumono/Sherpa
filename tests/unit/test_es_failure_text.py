@@ -17,6 +17,8 @@ _OK = {"available": True, "chunks": 5, "error": None}
     ("alias_swap_failed", True, "受け付けられませんでした"),
     ("es_overloaded", True, "空き・メモリが足りない"),
     ("memory_short", True, "空き・メモリが足りない"),
+    ("fill_unavailable", False, "補充を実行できませんでした"),
+    ("fill_count_failed", False, "残っている件数を確認できませんでした"),
     ("count_failed", True, "件数を確かめられなかった"),
     ("search_failed", True, "調べられなかった"),
     ("meta_update_failed", True, "更新の印を書けなかった"),

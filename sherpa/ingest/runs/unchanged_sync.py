@@ -5,7 +5,7 @@ import logging
 
 from ... import build_marks, corpus_docs, es_publish, store, webhooks, worlds; from ...es import base as es_base, freshness, indices
 from .. import background, graph, replace_guard, scan_backfill, ocr_text_sync, scan_pdf_ocr_status, world_neo4j
-from .. import es_reflect
+from .. import es_reflect, failure_reasons
 from . import stage_progress, summaries, es_step, failed_list, graph_reflect
 
 # MD 変換（取り込み進行ログ）は専用ログ（sherpa.ingest.convert）へまとめる（`sherpa/log_setup.py`・`derived/base.py` と同じ系統）
@@ -50,7 +50,7 @@ class _SyncRun:
 
     def finalize_if_unused(self, status: str, reasons: list[str] | None = None,
                            stage_timings: dict | None = None, counts: dict | None = None,
-                           es_summary: dict | None = None) -> None:
+                           es_summary: dict | None = None, *, unpublished: bool = False) -> None:
         # `_run_locked` を経由しない終了点専用（呼び出し元の run_id を未消化のまま残さない）
         world, run_id, op = self.world, self.run_id, self.op
         if run_id is None:
@@ -68,7 +68,7 @@ class _SyncRun:
             # ES の結果がある run（張り直した・届かなかった・届かなかった後に戻った）だけ `extraction_snapshot.es` に残す（`_record` と同じキー・同じ形）。それ以外の run には置かない
             if es_summary is not None:
                 snap["es"] = es_summary
-            replace_guard.finish_run(world, run_id, status=status, extraction_snapshot=snap)
+            replace_guard.finish_run(world, run_id, status=status, extraction_snapshot=snap, unpublished=unpublished)
         except Exception:
             _log.warning(
                 "sync の unchanged/unresolved run 確定に失敗しました（best-effort）: world=%s run_id=%s",
@@ -139,21 +139,23 @@ def _repair_es(sr, sig, unchanged_row, refresh_outcome, refresh_failure_reason, 
     es_repair_failure = None
     # `_refresh_derived_representations` が既に ES 再索引を実行していれば、その結果を引き継ぐ（畳み込まないと索引件数・工程時間が欠落する）
     es_summary = refresh_es_info["summary"] if refresh_es_info is not None else None
-    previous_es_timing = None
     if refresh_es_info is not None:
-        previous_es_timing = refresh_es_info["stage_timing"]
-        _stage_timings["es_index"] = previous_es_timing
-    unconfirmed = not es_base.available()
+        _stage_timings["es_index"] = refresh_es_info["stage_timing"]
+        if es_summary.get("error") or es_summary.get("available") is not True:
+            return es_summary, es_summary.get("error") or "unavailable", refresh_outcome, refresh_failure_reason
+    if refresh_outcome == "rag_failed":
+        return es_summary, None, refresh_outcome, refresh_failure_reason
     try:
-        if not unconfirmed:
-            with es_base.watch_unconfirmed() as seen:
-                stale = freshness.needs_reindex(world, sig)
-            unconfirmed = bool(seen)
+        with es_base.watch_unconfirmed() as seen:
+            stale = freshness.needs_reindex(world, sig) if es_base.available() else None
+        unconfirmed = stale is None or bool(seen)
         if unconfirmed:
             sr.es_unreachable = True
             es_summary = (es_step._es_summary({"available": False}) if es_summary is None
                           else {**es_summary, "available": False})
             return es_summary, None, refresh_outcome, refresh_failure_reason
+        if stale and refresh_es_info is not None:
+            return {**es_summary, "error": "index_not_confirmed"}, "index_not_confirmed", refresh_outcome, refresh_failure_reason
         if stale:
             stage_writer.start("es_index")
             sr.progress("es_index", done=0, total=None)
@@ -161,14 +163,10 @@ def _repair_es(sr, sig, unchanged_row, refresh_outcome, refresh_failure_reason, 
                 world, content_sig=sig, run_id=run_id, row=unchanged_row,
                 progress=sr.unchanged_es_progress)
             stage_writer.finish()
-            _outer_timing = dict(_stage_timings["es_index"])
             refresh_outcome, refresh_failure_reason = es_reflect.settle_marker_failure(refresh_outcome, refresh_failure_reason, esr)
             if not (esr.get("available") is True and not esr.get("error")):
                 es_repair_failure = esr.get("error") or "unavailable"
-            _outer_summary = es_step._es_summary(esr)
-            # 内部再索引の後に外側の再索引も走った場合は置換せず合成する（`_merge_es_runs`）
-            es_summary, _stage_timings["es_index"] = es_step._merge_es_runs(
-                es_summary, previous_es_timing, _outer_summary, _outer_timing)
+            es_summary = es_step._es_summary(esr)
     except background.StopRequested:                # 停止要求は `sync()` が中断として記録する
         raise
     except Exception as e:
@@ -176,7 +174,10 @@ def _repair_es(sr, sig, unchanged_row, refresh_outcome, refresh_failure_reason, 
             "ES 自己修復中に予期しない例外が発生しました: world=%s", world, exc_info=True)
         es_repair_failure = e.__class__.__name__
     if es_repair_failure is None:
-        es_summary = es_step._with_fill(es_summary, es_step._fill_missing_vectors_step(world, es_publish.read_ingest_no(world)), world)   # ベクトルを取れなかったチャンクを、取り込みの最後に足す
+        fill = es_step._fill_missing_vectors_step(world, es_publish.read_ingest_no(world))
+        es_summary = es_step._with_fill(es_summary, fill, world)
+        if fill and fill.get("error"):
+            es_repair_failure = fill["error"]
         if es_summary is None:
             es_summary = _summary_after_unreachable(world)
     return es_summary, es_repair_failure, refresh_outcome, refresh_failure_reason
@@ -215,7 +216,9 @@ def _finish_unchanged(sr, sig, manifest, es_summary, refresh_outcome, refresh_fa
     if es_repair_failure is not None:
         _finalize_reasons.append(f"es_repair_failed:{es_repair_failure}")
     if _finalize_reasons:
-        sr.finalize_if_unused("failed", _finalize_reasons,
+        fill_only = (not refresh_outcome and not graph_repair_failure and
+                     (es_summary or {}).get("error") in failure_reasons.VECTOR_FILL_ERRORS)
+        sr.finalize_if_unused("failed", _finalize_reasons, unpublished=fill_only,
                               stage_timings=_stage_timings, counts=_counts, es_summary=es_summary)
     elif sr.es_unreachable:
         sr.finalize_if_unused("auto_published_with_flags", ["es_unreachable"],
@@ -225,4 +228,7 @@ def _finish_unchanged(sr, sig, manifest, es_summary, refresh_outcome, refresh_fa
                               es_summary=es_summary)
     scan_pdf_ocr_status.settle(world)           # スキャン PDF の OCR の状態を失敗の一覧へ反映する（best-effort）
     ocr_text_sync.drop_if_marked(world)
+    if _finalize_reasons:
+        return {"world": world, "changed": False, "status": "failed", "ledger": 0,
+                "flags": [{"doc": None, "action": "warn", "reason": reason} for reason in _finalize_reasons]}
     return {"world": world, "changed": False, "status": "unchanged", "ledger": 0}

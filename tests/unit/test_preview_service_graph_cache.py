@@ -388,3 +388,38 @@ def test_completed_record_lookup_runs_outside_the_graph_lock(monkeypatch):
     monkeypatch.setattr(ps.store, "get_latest_published_run_summary", _summary)
     assert ps._get_graph_bundle("w1") == {"graph_note": ps._NOTE_NOT_COMPLETED}
     assert held == [False]
+
+
+@pytest.mark.parametrize("other", [("w2", "A"), ("w1", "B")])
+def test_preview_build_does_not_block_other_folders_or_slots(monkeypatch, other):
+    from concurrent.futures import ThreadPoolExecutor
+    from sherpa.publication import binding
+
+    _patch_status(monkeypatch, _status("same"))
+    monkeypatch.setattr(ps.store, "get_latest_run_summary", lambda *a, **kw: None)
+    monkeypatch.setattr(ps.worlds, "world_dir", lambda world: None)
+    entered, resume = threading.Event(), threading.Event()
+
+    def build(world, files):
+        label = world + binding.current(world)["slot"]
+        if label == "w1A":
+            entered.set()
+            assert resume.wait(3)
+        return [label], [], []
+
+    def view(world, slot):
+        with binding.select(world, {"slot": slot, "id": slot}):
+            return ps._get_graph_bundle(world)["raw_nodes"]
+
+    monkeypatch.setattr(ps, "_build", build)
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(view, "w1", "A")
+        try:
+            assert entered.wait(1)
+            assert pool.submit(view, *other).result(timeout=1) == ["".join(other)]
+        finally:
+            resume.set()
+        assert first.result() == ["w1A"]
+    assert view(*other) == ["".join(other)]
+    ps.forget_graph("w1")
+    assert "w1" not in ps._GRAPH_VIEW_CACHE and ("w1", "B") not in ps._GRAPH_VIEW_CACHE

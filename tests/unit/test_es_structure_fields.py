@@ -10,6 +10,7 @@ import pytest
 from sherpa import documents, embeddings, es_publish; from sherpa.es import base, indices, freshness, search, rag_chunks, row_groups, build; from sherpa.ingest import importance
 from sherpa import tool_dispatch as TD
 from sherpa.ingest import text_kind
+from _es_index_meta import missing_alias
 from tests._replace_row import offline_row
 from sherpa import scope_sel
 
@@ -58,9 +59,9 @@ def test_mapping_version_is_bumped_so_old_index_is_rebuilt(monkeypatch):
     monkeypatch.setattr(indices, "_index_kind", lambda w: "alias")  # 稼働中の ES の実の索引に左右されない
     monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: None)
     monkeypatch.setattr(freshness, "_arms_config_sig", lambda: "sig-A")
-    monkeypatch.setattr(freshness, "_human_md_config_sig", lambda world: None)
+    monkeypatch.setattr(freshness, "_human_md_config_sig", lambda world: "current")
     monkeypatch.setattr(freshness, "_analyzer_config_sig", lambda: "acfg-A")
-    meta = {"content_sig": "c1", "arms_sig": "sig-A", "analyzer_config_sig": "acfg-A", "source_excluded": True}
+    meta = {"content_sig": "c1", "arms_sig": "sig-A", "analyzer_config_sig": "acfg-A", "human_md_sig": "current", "source_excluded": True}
     monkeypatch.setattr(indices, "_index_meta", lambda w: {**meta, "mapping_version": "9"})
     assert freshness.needs_reindex("w", "c1") is True
     monkeypatch.setattr(indices, "_index_meta", lambda w: {**meta, "mapping_version": freshness.ES_MAPPING_VERSION})
@@ -134,6 +135,8 @@ def test_sensitive_named_office_file_is_never_indexed_with_structure_fields(monk
     sent: list = []
 
     def fake_req(method, path, body=None, **kw):
+        if path.startswith("/_alias/"):
+            raise missing_alias(path)
         if path.startswith("/_cat/indices/"):
             return []
         if isinstance(path, str) and "_bulk" in path:

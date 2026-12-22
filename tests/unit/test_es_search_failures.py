@@ -116,3 +116,108 @@ def test_explicit_mode_that_cannot_run_returns_an_empty_result_with_the_reason(m
     assert "search" in called and called.count("knn") == 1
     v = run({})                                                           # 省略（既定）は BM25 に縮退し、理由と方式を返す
     assert v["mode_used"] == "keyword" and v["degrade_reason"] == "embedding_not_configured" and v["hits"]
+
+
+def test_old_index_is_blocked_until_matching_generation(env, monkeypatch):
+    from sherpa.publication import binding
+
+    requests = []
+    monkeypatch.setattr(indices, "_alias_targets", lambda w: ["physical"])
+    monkeypatch.setattr(base, "_req", lambda *a, **kw: requests.append(a[1]) or {"hits": {"hits": [_hit("a", "a.md")]}})
+    with binding.select("w", {"slot": "A", "sig": "new"}):
+        for sig in ("old", None, "new"):
+            monkeypatch.setattr(indices, "_index_meta", lambda *a: {"content_sig": sig})
+            hits, reason = search.search("w", "word", vector=False, scope_paths=scope_sel.ALL)
+            if sig == "new":
+                assert hits and not reason and requests == ["/physical/_search"]
+            else:
+                assert not hits and reason and not requests
+
+
+def test_mcp_default_keeps_keyword_when_vector_metadata_unreadable(env, monkeypatch):
+    from sherpa.parts.read.kb_tools import hit_search
+    monkeypatch.setattr(indices, "_index_meta_read", lambda *a: (None, True))
+    monkeypatch.setattr(base, "_req", lambda *a, **kw: {"hits": {"hits": [_hit("a", "a.md")]}})
+    for mode in ({}, {"mode": "hybrid"}):
+        hits, reason, used = hit_search._es_raw_hits(mode, "w", scope_sel.ALL, None, "word", 2)
+        assert reason == "es_query_failed"
+        assert bool(hits) == (not mode)
+        assert used == ("hybrid" if mode else "keyword")
+
+
+@pytest.mark.parametrize("targets", [["old", "new"], None])
+def test_unresolved_published_index_cannot_mix_documents(env, monkeypatch, targets):
+    from sherpa.publication import binding
+    called = []
+    monkeypatch.setattr(indices, "_alias_targets", lambda w: targets)
+    monkeypatch.setattr(indices, "_index_meta", lambda *args: {"content_sig": "new"})
+    monkeypatch.setattr(base, "_req", lambda *args, **kw: called.append(True))
+    with binding.select("w", {"slot": "A", "sig": "new"}):
+        hits, reason = search.search("w", "word", vector=False, scope_paths=scope_sel.ALL)
+        assert not hits and reason == "es_query_failed" and not called
+
+
+def test_vector_io_failure_does_not_hide_keyword_results(env, monkeypatch):
+    from sherpa.parts.read import fused_search
+
+    monkeypatch.setattr(indices, "_alias_targets", lambda w: ["physical"])
+    monkeypatch.setattr(base, "_req", lambda *a, **kw: {"hits": {"hits": [_hit("a", "a.md")]}})
+    monkeypatch.setattr(documents, "existing_rels", lambda world, rels, **kw: set(rels))
+
+    def unavailable(*args, **kwargs):
+        raise TimeoutError
+
+    monkeypatch.setattr(search, "_embed_query", unavailable)
+    result = fused_search.search("w", "word", scope_paths=scope_sel.ALL)
+    assert result["engines_used"] == ["keyword"] and result["hits"]
+    assert result["degraded"] == [{"engine": "vector", "reason": "es_query_failed"}]
+
+
+@pytest.mark.parametrize("partial", [{"timed_out": True}, {"_shards": {"failed": 1}}, {"hits": {}},
+                                     {"hits": {"hits": [{"_source": {}}]}}])
+def test_parent_failure_keeps_child_reports_coverage_and_recovers(env, monkeypatch, tmp_path, partial):
+    from sherpa import worlds
+    from sherpa.ext.search import ExtSearchRes
+    from sherpa.parts.read.kb_tools import dispatch
+
+    monkeypatch.setenv("SHERPA_DERIVED_DIR", str(tmp_path / "derived"))
+    monkeypatch.setattr(indices, "_alias_targets", lambda w: ["physical"])
+    monkeypatch.setattr(documents, "existing_rels", lambda world, rels, **kw: set(rels))
+    root = worlds.derived_rag_dir("w")
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "a.docx.rag.md").write_text(
+        "<!-- chunk:c1 -->\n本文\n<!-- chunk:c2 -->\n周辺\n<!-- chunk:c3 -->\n" + "z" * 300000,
+        encoding="utf-8")
+    hit = _hit("c1", "a.docx")
+    hit["_source"].update(parent_id="p1", ext=".docx")
+    parent = {"hits": {"hits": [hit, _hit("c2", "a.docx")]}}
+    response = {**parent, **partial}
+
+    def request(method, path, body=None, **kw):
+        return response if body.get("_source") == ["chunk_id"] else {"hits": {"hits": [hit]}}
+
+    monkeypatch.setattr(base, "_req", request)
+    for issue, response in (("parent_lookup_failed", response),
+                            ("parent_chunks_missing", {"hits": {"hits": []}}),
+                            (None, parent)):
+        out = fused_search.search("w", "本文", engines=["keyword"], scope_paths=scope_sel.ALL)
+        api = ExtSearchRes(world="w", query="本文", **out)
+        assert api.hits[0].context_issue == issue
+        assert api.coverage.keyword.complete == (issue is None)
+        assert api.hits[0].tier == ("chunk" if issue else "region")
+        assert ("周辺" in api.hits[0].snippet) == (issue is None)
+        view = dispatch.run_tool("es_search", {"query": "本文", "mode": "keyword"}, "w", scope_sel.ALL)[0]
+        entry = view["hits"][0]
+        assert "本文" in entry["text"]
+        assert entry["tier"] == api.hits[0].tier
+        assert bool(entry.get("parent_lookup_failed")) == (issue == "parent_lookup_failed")
+        assert bool(entry.get("parent_chunks_unfetched")) == bool(issue)
+
+
+def test_malformed_search_response_does_not_report_zero_hits(env, monkeypatch):
+    monkeypatch.setattr(indices, "_alias_targets", lambda w: ["physical"])
+    for res, reason in (({}, "es_query_rejected"),
+                        ({"terminated_early": True, "hits": {"hits": []}}, "es_query_failed"),
+                        ({"hits": {"hits": []}}, None)):
+        monkeypatch.setattr(base, "_req", lambda *a, **k: res)
+        assert search.search("w", "本文", scope_paths=scope_sel.ALL, vector=False) == ([], reason)

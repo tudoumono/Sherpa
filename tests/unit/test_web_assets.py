@@ -74,7 +74,7 @@ _DYNAMIC_IMPORT_RE = re.compile(r"""\bimport\s*\(""")
 _NAV_SHERPA_MEMBER_RE = re.compile(r"^\s*([A-Za-z_$][\w$]*)\s*:", re.M)
 _WINDOW_ASSIGN_RE = re.compile(r"window\.([A-Za-z_$][\w$]*)\s*=(?!=)")
 
-NAV_SHERPA_MEMBERS = {"$", "esc", "api", "getJSON", "fmtDateTime", "downloadBlob", "analyzerLabel", "mdLite", "beginLoading",
+NAV_SHERPA_MEMBERS = {"$", "esc", "api", "getJSON", "fmtDateTime", "downloadBlob", "downloadOriginal", "analyzerLabel", "mdLite", "beginLoading",
                       "visibilityInterval",  # POLL-1（性能台帳 QW4）: 非表示タブで止まる setInterval ラッパ
                       "comparePath"}         # 資料の画面の木・表・優先と除外の木の並び
 # 例外は common.js の Sherpa（共通ユーティリティ・フェーズ6 S2 で nav.js から分離）・

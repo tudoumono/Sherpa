@@ -174,17 +174,12 @@
   {
    "call": "es",
    "method": "GET",
-   "path": "/"
+   "path": "/_alias/sherpa-kb-golden_worker-f6a3dc787c"
   },
   {
    "call": "es",
    "method": "GET",
    "path": "/sherpa-kb-golden_worker-f6a3dc787c/_count"
-  },
-  {
-   "call": "es",
-   "method": "GET",
-   "path": "/_alias/sherpa-kb-golden_worker-f6a3dc787c"
   },
   {
    "call": "es",

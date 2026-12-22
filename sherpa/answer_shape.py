@@ -16,6 +16,7 @@ ANSWER_SCHEMA = 2
 COMPLETIONS = ("complete", "partial", "stopped", "failed")
 # 注記の種類（`add_notice` に渡す kind）の閉じた語彙。利用統計は、これ以外を `other` にまとめる。
 NOTICE_KINDS = (
+    "originals_only",
     "coverage_write_failed", "created_files_failed", "evidence_gate", "files_discarded", "graph_degraded",
     "investigation_record_trimmed", "marp_failed", "no_sources", "recovered_error", "review_continuation",
     "sources_unverified", "stopped", "stopped_early", "unconfirmed_items", "wall_clock",

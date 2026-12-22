@@ -670,7 +670,7 @@
    "next_offset": null,
    "ledger_at": "2001-02-03T04:05:06+00:00",
    "partial": 2,
-   "partial_notice": "state が partial の資料が 2 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧形式の Office（.doc・.xls・.ppt）は変換されるまで開けない。",
+   "partial_notice": "state が partial の資料が 2 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧Excel（.xls）は原本から読み取りを試せる。旧Word（.doc）と旧PowerPoint（.ppt）は変換が必要。",
    "kind_unknown": 3,
    "kind_unknown_notice": "種類が分からない資料が 3 件ある。層・種類の絞り込みの件数や「該当なし」は確定しない。中身で確かめる。"
   },
@@ -718,7 +718,7 @@
    "folders_truncated": false,
    "next_offset": null,
    "partial": 2,
-   "partial_notice": "state が partial の資料が 2 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧形式の Office（.doc・.xls・.ppt）は変換されるまで開けない。",
+   "partial_notice": "state が partial の資料が 2 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧Excel（.xls）は原本から読み取りを試せる。旧Word（.doc）と旧PowerPoint（.ppt）は変換が必要。",
    "kind_unknown": 2,
    "kind_unknown_notice": "種類が分からない資料が 2 件ある。層・種類の絞り込みの件数や「該当なし」は確定しない。中身で確かめる。"
   },
@@ -768,7 +768,7 @@
    "folders_truncated": false,
    "next_offset": null,
    "partial": 1,
-   "partial_notice": "state が partial の資料が 1 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧形式の Office（.doc・.xls・.ppt）は変換されるまで開けない。",
+   "partial_notice": "state が partial の資料が 1 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧Excel（.xls）は原本から読み取りを試せる。旧Word（.doc）と旧PowerPoint（.ppt）は変換が必要。",
    "kind_unknown": 1,
    "kind_unknown_notice": "種類が分からない資料が 1 件ある。層・種類の絞り込みの件数や「該当なし」は確定しない。中身で確かめる。"
   },
@@ -816,7 +816,7 @@
    "folders_truncated": false,
    "next_offset": null,
    "partial": 2,
-   "partial_notice": "state が partial の資料が 2 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧形式の Office（.doc・.xls・.ppt）は変換されるまで開けない。",
+   "partial_notice": "state が partial の資料が 2 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧Excel（.xls）は原本から読み取りを試せる。旧Word（.doc）と旧PowerPoint（.ppt）は変換が必要。",
    "kind_unknown": 2,
    "kind_unknown_notice": "種類が分からない資料が 2 件ある。層・種類の絞り込みの件数や「該当なし」は確定しない。中身で確かめる。"
   },
@@ -860,7 +860,7 @@
    "folders_truncated": false,
    "next_offset": null,
    "partial": 2,
-   "partial_notice": "state が partial の資料が 2 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧形式の Office（.doc・.xls・.ppt）は変換されるまで開けない。"
+   "partial_notice": "state が partial の資料が 2 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧Excel（.xls）は原本から読み取りを試せる。旧Word（.doc）と旧PowerPoint（.ppt）は変換が必要。"
   },
   "listing_calls": [
    {
@@ -908,7 +908,7 @@
    "folders_truncated": false,
    "next_offset": null,
    "partial": 1,
-   "partial_notice": "state が partial の資料が 1 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧形式の Office（.doc・.xls・.ppt）は変換されるまで開けない。",
+   "partial_notice": "state が partial の資料が 1 件ある。ファイル名では見つかり、読む道具で開ける。意味の索引（es_search）と資料どうしの関係（graph_neighbors）には入っていない。テキスト・ソースは文字列の検索（ripgrep_search）で中身も探せるが、Office・PDF は変換されるまで文字列の中身検索に当たらない（開いて読む）。旧Excel（.xls）は原本から読み取りを試せる。旧Word（.doc）と旧PowerPoint（.ppt）は変換が必要。",
    "kind_unknown": 2,
    "kind_unknown_notice": "種類が分からない資料が 2 件ある。層・種類の絞り込みの件数や「該当なし」は確定しない。中身で確かめる。"
   },

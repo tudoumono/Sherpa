@@ -11,7 +11,7 @@ import time
 
 from ...mcp_server import LISTED_DOC_TOOLS, READ_DOC_TOOLS, compare_read_doc_ids
 from ..base import _answer_partial, _log, _node
-from . import personal_tools, process, skill_read, write_stage
+from . import personal_tools, process, skill_read, tool_detail, write_stage
 from .mcp_http_turn import ATTEMPT_HEADER, STATE_HTTP
 from .mcp import (
     GRAPH_SUMMARY_MAX_CHARS, _codex_ask_capture, _graph_schema_era_from_item, _graph_tool_failure, _graph_tool_summary, _mcp_neighbors_from,
@@ -334,12 +334,9 @@ def _ask_user_node(st, item, iid, a, done):
 def _mcp_tool_node(ctx, st, decision, item, tool, a, done, iid):
     """MCP の道具の表示ノードを作る（グラフの道具は近傍・要約・旧世代の印もここで集める）。"""
     tlabel = _TOOL_LABELS.get(tool, "その他の処理")
-    if tool == "graph_impact":
-        detail = ""  # 起点の識別子は検証を通った結果の起点（パス）だけを、完了時に記録する
-    else:
-        detail = "「" + str(a.get("name") or a.get("query") or a.get("doc_id") or a.get("id")
-                            or a.get("path_prefix") or a.get("name_pattern")
-                            or a.get("pattern") or "") + "」"
+    comparison = _compare_result(item) if tool == "compare_documents" and done else None
+    detail = tool_detail.describe(tool, a, st.sp, private=bool(ctx.personal or ctx.personal_facts),
+                                  comparison=comparison)
     if done and tool in ("graph_neighbors", "graph_resolve", "graph_impact") and item.get("status") == "completed":
         # 旧世代グラフの構造化エラー（`mcp_server.py::handle` が isError で返す）を先に見る。検知したら `_mcp_neighbors_from` は呼ばない。
         _era_err = _graph_schema_era_from_item(
@@ -356,7 +353,8 @@ def _mcp_tool_node(ctx, st, decision, item, tool, a, done, iid):
             _summary = _graph_tool_summary(tool, item)
             if _summary:
                 st.mcp_graph_results.append({"tool": tool, "summary": _summary})
-                detail = f"{detail} {_summary}".strip()[:GRAPH_SUMMARY_MAX_CHARS]
+                prefix = tool_detail.impact_page(a) if tool == "graph_impact" else detail
+                detail = f"{prefix} {_summary}".strip()[:GRAPH_SUMMARY_MAX_CHARS]
     return _node(f"cx-{iid}", "tool", tlabel, detail, "done" if done else "active")
 
 
@@ -424,9 +422,9 @@ def _attempt(self, ctx, st, decision, use_resume: bool, prompt_text: str | None 
             st._agent_start_mono = time.monotonic()
         _stderr_f = tempfile.TemporaryFile()
         proc = _popen(st, argv, _stderr_f, use_resume)
-        threading.Thread(target=_write_stdin, args=(proc, _stdin_text), daemon=True).start()
         # 途中停止の有無によらず常に起動する（別グループの子が pipe を握って離さないケースの pipe 閉じ役も兼ねる・`_spawn_stop_watcher` 参照）。
         _spawn_stop_watcher(proc, ctx.stop_event, _reap_lock, _reaped)
+        threading.Thread(target=_write_stdin, args=(proc, _stdin_text), daemon=True).start()
         if st._wall_clock_limit_s > 0:
             # 1ターン全体（自動継続込み）の壁時計上限。継続 attempt も最初の Popen 直前に確定した `_agent_start_mono` からの残り時間で打ち切る。
             _spawn_wall_clock_watcher(proc, st._agent_start_mono + st._wall_clock_limit_s, _reap_lock, _reaped,

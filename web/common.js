@@ -482,6 +482,19 @@ window.Sherpa = window.Sherpa || {
   getJSON: (url) => _sherpaApi('GET', url),
   fmtDateTime: _fmtDateTime,
   downloadBlob: _sherpaDownloadBlob,
+  downloadOriginal: async (url, name) => {
+    try {
+      const r = await fetch(url, {mode: 'same-origin', redirect: 'error'});
+      if (!r.ok) {
+        const error = await r.json().catch(() => null);
+        alert(typeof error?.detail === 'string' ? error.detail : `原本を取得できませんでした（HTTP ${r.status}）`);
+        return;
+      }
+      _sherpaDownloadBlob(await r.blob(), name);
+    } catch {
+      alert('原本のダウンロードに失敗しました。接続を確認して再度お試しください。');
+    }
+  },
   analyzerLabel: _analyzerLabel,
   mdLite: _mdLite,
   visibilityInterval: _sherpaVisibilityInterval,

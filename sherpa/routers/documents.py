@@ -14,8 +14,9 @@ from pathlib import Path
 
 import psycopg
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 
-from sherpa import doc_ledger, doc_reach, safe_open, scope_infer, store, worlds
+from sherpa import doc_ledger, doc_reach, original_listing, safe_open, scope_infer, store, worlds
 from sherpa import scope as scope_mod
 from sherpa.deps import SCOPE_WALK_TIMEOUT_MESSAGE, _DEFAULT_WORLD, _WORLD_PATTERN, _current_user, _require_admin, _resolve_world, reject_excluded, validated_scope
 from sherpa.fd_response import FdFileResponse, FdOwner, content_disposition
@@ -52,7 +53,9 @@ def doc_download(request: Request, rel: str = Query(...), world: str = Query(_DE
     # world_swap_lock_shared は台帳確認の直前から fd の fstat 完了まで保持し、root は取得後に一度だけ解決する
     with _swap_read(world):
         # ① 台帳に完全一致で載っているか、出典の確かめと同じ条件を満たすか（別名は落ちる）・秘匿名を塞ぐ
-        if not (store.document_exists(world, rel) or doc_reach.doc_reachable(rel, world)):
+        from sherpa.publication import sources
+        direct = sources.direct_only(world)
+        if not ((not direct and store.document_exists(world, rel)) or doc_reach.doc_reachable(rel, world)):
             raise HTTPException(404, "原本が見つかりません（パス不一致／未実在）")
         if text_kind.is_sensitive_doc_id(rel):
             raise HTTPException(404, "原本が見つかりません（パス不一致／未実在）")
@@ -66,7 +69,7 @@ def doc_download(request: Request, rel: str = Query(...), world: str = Query(_DE
                 raise HTTPException(404, "原本が見つかりません（パス不一致／未実在）")
             anchor = root
             archives_root = worlds.archives_dir(world)
-            if archives_root.is_dir():
+            if not direct and archives_root.is_dir():
                 try:
                     if p.resolve().is_relative_to(archives_root.resolve()):
                         anchor = archives_root
@@ -109,14 +112,19 @@ def documents_list(request: Request, world: str | None = Query(None, pattern=_WO
     _current_user(request)  # ログイン必須（auth 有効時）。
     w = _resolve_world(world)
     try:
-        docs, total = doc_ledger.public_documents_page(w, limit=limit, offset=offset)
+        with original_listing.observe() as walk:
+            docs, total = doc_ledger.public_documents_page(w, limit=limit, offset=offset)
     except psycopg.errors.LockNotAvailable:
         raise HTTPException(503, _SWAP_BUSY_MESSAGE)
+    except OSError:
+        raise HTTPException(503, "原本フォルダを確認できません。接続と読み取り権限を確認してください。") from None
     except scope_infer.ScopeWalkDeadlineExceeded:
         raise HTTPException(503, SCOPE_WALK_TIMEOUT_MESSAGE) from None
     body = {"world": w, "documents": docs, "total": total, "has_more": offset + len(docs) < total}
     if limit is not None:
         body["limit"], body["offset"] = limit, offset
+    if walk.incomplete:
+        return JSONResponse(body, headers={original_listing.PARTIAL_HEADER: "true"})
     return body  # 資料の一覧・総数には除外を当てない（名前が出るのは許す。除外は検索・読み取り・ダウンロードで拒否する）
 
 

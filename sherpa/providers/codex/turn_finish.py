@@ -140,7 +140,7 @@ def close_session(self, ctx, st, decision, env):
     # run_dir の新規ファイルを検出して台帳登録する（personal_workspace_files に登録・ES/Neo4j には一切書かない）。Codex の cwd = run_dir のため、個人アップロード（files/）は読み取り・書き込み不可。
     if getattr(self, "_extension_output", None) is None and run_dir.is_dir():
         _guard(st, _collect_new_files, st, decision, run_dir, _before_ws_files, codex_created_files,
-               _marp_bin, _detect_chrome_path)
+               _marp_bin, _detect_chrome_path, ctx)
     return False
 
 
@@ -234,6 +234,12 @@ def _decide_ending(ctx, st, env) -> None:
 def _put_common_notices(st, env):
     """どの分岐で本文を決めたターンにも付ける注記（ソースの無い範囲・文脈あふれ・捨てたファイル・スライド・記録・保存・時間の上限）を足す。"""
     # 範囲にソースが無い（または探す対象が資料だけ）ときは、止めず・格下げせず、必ずこの注記を出す。
+    from ...publication import sources
+    if sources.in_direct_mode():
+        add_notice(env, "originals_only", "検索データの更新中のため、全文索引・グラフ・変換済み資料は使えませんでした。")
+    from .source_notice import source_observed
+    if st._scope_source_state == "absent" and source_observed(st, st.sp):
+        st._scope_source_state = "present"
     _no_source_text = _scope_no_source_notice(st._scope_source_state, st._layer)
     if _no_source_text:
         add_notice(env, "scope_no_source", _no_source_text)

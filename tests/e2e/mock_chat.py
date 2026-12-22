@@ -214,6 +214,8 @@ def search_and_ingest(state, route, request, method, path, query):
         return _json(route, {"path": "/mnt/c/ProjectA", "parent": "/mnt/c", "entries": []})
     if method == "GET" and path == "/worlds/w1/status":
         return _json(route, WORLD_STATUS_RESP)
+    if method == "POST" and path == "/worlds/disk-estimate":
+        return _json(route, {"state": "ready", "status": "ok", "files": 2, "lines": []})
     if method == "POST" and path == "/worlds/diff":
         body = _post_json(request)
         state.records["world_diff"].append(body)

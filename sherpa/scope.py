@@ -14,7 +14,7 @@ import threading
 from pathlib import PurePosixPath
 from typing import NamedTuple
 
-from . import doc_ledger, scope_infer, scope_sel, store, worlds
+from . import doc_ledger, original_listing, scope_infer, scope_sel, store, worlds
 from .ingest import importance, text_kind
 from .ingest.analyzers import registry as _analyzer_registry
 
@@ -55,12 +55,16 @@ def _walk_rels(world: str, root=None, strict: bool = False, deadline: float | No
     `deadline` 省略時は利用者の操作向けの短い期限を付ける（超過で `ScopeWalkDeadlineExceeded`）。
     """
     wd = root if root is not None else worlds.world_dir(world)
-    if not wd:
-        return []
     if deadline is None:
         deadline = scope_infer.user_op_deadline()
-    also = worlds.archives_dir(world)  # アーカイブの展開先も範囲ツリーの対象にする
-    return [rel for rp, rel in scope_infer.safe_files(wd, strict=strict, deadline=deadline, also=also)
+    from .publication import sources
+    if sources.direct_only(world):
+        entries = original_listing.files(wd, deadline=deadline, strict=strict)
+    elif wd:
+        entries = scope_infer.safe_files(wd, strict=strict, deadline=deadline, also=worlds.archives_dir(world))
+    else:
+        return []
+    return [rel for rp, rel in entries
            if rp.suffix.lower() in _CONTENT_EXT and not importance.is_importance_control_path(rel)]
 
 
@@ -108,6 +112,9 @@ def _prefix_index(world: str, root=None, strict: bool = False, deadline: float |
     ③ 無ければ資料フォルダごとのロックで 1 本だけ、印を引き直してから台帳を読んで作る。
     守ること: 印は台帳の全件読みより先に引く（古い印に新しい中身が付くのは許すが、逆は許さない）。
     """
+    from .publication import sources
+    if sources.direct_only(world):
+        return _build_index(_walk_rels(world, root, strict, deadline))
     try:
         stamp = store.ledger_stamp(world)
     except Exception as e:
@@ -182,6 +189,9 @@ _ETAG_FORMAT = "1"  # 木の形を変えたら上げる（ブラウザの古い�
 
 def scope_tree_etag(world: str) -> str | None:
     """`scope_tree(world)` の ETag（台帳の変更印と見出しから作る）。台帳が空・印を引けないときは None。"""
+    from .publication import sources
+    if sources.direct_only(world):
+        return None
     try:
         count, at = store.ledger_stamp(world)
     except Exception:

@@ -22,6 +22,7 @@ def test_disable_embed_never_reads_system_settings(monkeypatch):
     monkeypatch.setenv("SHERPA_DISABLE_EMBED", "1")
     monkeypatch.setattr("sherpa.store.get_system_settings", _boom_get_system_settings)
     monkeypatch.setattr(es_base, "available", lambda: True)
+    monkeypatch.setattr(indices, "_alias_targets", lambda w: [])
     monkeypatch.setattr(corpus_docs, "world_documents", lambda w, **kw: [])
     monkeypatch.setattr(indices, "ensure_index", lambda w, dim=None, emeta=None: True)
     monkeypatch.setattr(es_base, "_req", lambda m, path, *args, **kw: [] if path.startswith("/_cat/indices/") else {"hits": {"hits": []}})
@@ -256,13 +257,13 @@ def test_rag_md_anchor_chunk_id_matches_and_rejects():
 
 
 def test_chunk_ids_for_parent(monkeypatch):
+    monkeypatch.setattr(indices, "_alias_targets", lambda w: ["physical"])
     monkeypatch.setattr(es_base, "available", lambda: True)
     captured = {}
 
     def fake_req(method, path, body=None, **kw):
         captured.update(method=method, path=path, body=body)
-        return {"hits": {"hits": [{"_source": {"chunk_id": "c1"}}, {"_source": {"chunk_id": "c2"}},
-                                  {"_source": {}}]}}
+        return {"hits": {"hits": [{"_source": {"chunk_id": "c1"}}, {"_source": {"chunk_id": "c2"}}]}}
 
     monkeypatch.setattr(es_base, "_req", fake_req)
     assert search.chunk_ids_for_parent("w", "a.docx", ["p1"]) == ["c1", "c2"]
@@ -271,11 +272,11 @@ def test_chunk_ids_for_parent(monkeypatch):
     assert {"term": {"doc_id": "a.docx"}} in q and {"terms": {"parent_id": ["p1"]}} in q
 
 
-def test_chunk_ids_for_parent_empty_when_unavailable_empty_ids_or_query_failure(monkeypatch):
+def test_chunk_ids_for_parent_distinguishes_unavailable_from_empty(monkeypatch):
     monkeypatch.setattr(es_base, "available", lambda: False)
     calls = []
     monkeypatch.setattr(es_base, "_req", lambda *a, **k: calls.append(1) or {})
-    assert search.chunk_ids_for_parent("w", "a.docx", ["p1"]) == []
+    assert search.chunk_ids_for_parent("w", "a.docx", ["p1"]) is None
     monkeypatch.setattr(es_base, "available", lambda: True)
     assert search.chunk_ids_for_parent("w", "a.docx", []) == []
     assert search.chunk_ids_for_parent("w", "a.docx", [None, "", 123]) == []
@@ -285,4 +286,13 @@ def test_chunk_ids_for_parent_empty_when_unavailable_empty_ids_or_query_failure(
         raise RuntimeError("es down")
 
     monkeypatch.setattr(es_base, "_req", boom)
-    assert search.chunk_ids_for_parent("w", "a.docx", ["p1"]) == []
+    assert search.chunk_ids_for_parent("w", "a.docx", ["p1"]) is None
+
+
+def test_mapping_cannot_select_first_generation_when_alias_is_ambiguous(monkeypatch):
+    response = {"old": {"mappings": {"_meta": {"generation": 1}}},
+                "new": {"mappings": {"_meta": {"generation": 2}}}}
+    monkeypatch.setattr(es_base, "_req", lambda *a, **kw: response)
+    assert indices._index_meta_read("w") == (None, True)
+    response.pop("old")
+    assert indices._index_meta_read("w") == ({"generation": 2}, False)

@@ -19,6 +19,8 @@ class _Check:
         self.result = _PENDING
         self.graph_result = _PENDING
         self.reason = ""
+        self.verified = frozenset()
+        self.direct = False
 
     def excluded(self):
         with self.lock:
@@ -50,11 +52,37 @@ def originals_only(world):
     """個別のグラフ更新では、公開時と異なる原本に旧派生物を混ぜない。"""
     check = _Check(world, binding.current(world))
     check.result = None
+    check.direct = True
+    check.reason = "検索データを利用できないため、現在の原本だけを確認します。"
     token = _check.set(check)
     try:
         yield
     finally:
         _check.reset(token)
+
+
+def in_direct_mode():
+    check = _check.get()
+    return bool(check and check.direct)
+
+
+def direct_only(world: str) -> bool:
+    check = _check.get()
+    return bool(check and check.direct and check.world == world)
+
+
+def verified_documents(world: str) -> frozenset[str]:
+    """公開時と異なる資料があるとき、照合済みの原本だけを個別検索に使う。"""
+    check = _check.get()
+    return check.verified if check and excluded(world) else frozenset()
+
+
+def document_available(world, doc_id):
+    """木全体を開放せず、公開時から一致する資料だけを個別に許可する。"""
+    excluded_docs = excluded(world)
+    if not excluded_docs:
+        return excluded_docs is not None
+    return doc_id in _check.get().verified
 
 
 def available(world: str) -> bool:
@@ -110,21 +138,50 @@ def _excluded(world, slot):
             previous = state.files(world, slot)
             if not previous:
                 return None, "原本の状態が変わり、公開時のファイル一覧がないため個別に照合できません。"
-            return _difference(previous, scan.parts, resolve, expected)
+            diff, reason = _difference(root, previous, scan.parts, resolve, expected)
+            check = _check.get()
+            if diff and check and check.record is slot:
+                check.verified = frozenset(previous.keys() - diff)
+            return diff, reason
     except Exception:
         return None, "原本の照合中にエラーが発生しました。フォルダの読み取り権限と台帳への接続を確認してください。"
 
 
-def _difference(previous, parts, resolve, expected):
+def _difference(root, previous, parts, resolve, expected):
     from .manifest import matches_settings
 
     if not matches_settings(previous, resolve, expected):
         return None, "現在の解析設定で公開時の記録を再現できません。解析機能の版とフォルダの解決設定を確認してください。"
-    unchanged = {name for name, *stats in parts
-                 if name in previous and previous[name][:3] == stats}
+    unchanged = set()
+    candidates = []
+    for name, *stats in parts:
+        old = previous.get(name)
+        if not old:
+            continue
+        if old[:3] == stats:
+            unchanged.add(name)
+        elif len(old) == 4 and old[3] and stats[2] == old[2] and None not in stats:
+            candidates.append((name, stats, old[3]))
+    if candidates:
+        unchanged.update(_matching_contents(root, candidates))
     if not unchanged:
-        return None, "公開時とパス・更新日時・状態変更日時・サイズが一致する原本がありません。復元先を確認してください。"
+        return None, "公開時と同じと確認できた原本がありません。復元先と原本の再照合の可否を確認してください。"
     return frozenset(previous.keys() - unchanged), ""
+
+
+def _matching_contents(root, candidates):
+    """日時だけが異なる少数の原本を照合する。大量の復元は管理者の再照合で扱う。"""
+    from fastapi import HTTPException
+    from .manifest import _hash
+
+    if len(candidates) > 32 or sum(stats[2] for _, stats, _ in candidates) > 8 * 1024 * 1024:
+        return
+    for name, stats, digest in candidates:
+        try:
+            if _hash(root, name, stats) == digest:
+                yield name
+        except (OSError, HTTPException):
+            continue
 
 
 def derived_roots(world: str):
@@ -141,7 +198,7 @@ def graph_excluded(world):
     check = _check.get()
     if not check or check.world != world or binding.current(world) is not check.record:
         return excluded(world)
-    if check.record.get("graph_pending"):
+    if check.direct or not check.record or check.record.get("graph_pending"):
         return None
     if not check.record.get("graph_source"):
         return excluded(world)

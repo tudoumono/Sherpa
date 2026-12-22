@@ -57,6 +57,8 @@ def _scan_rag_md_chunks(world: str, doc_id: str, sp, layer, target_chunk_ids, by
             # EOF（break していない）＝最後のアンカーの本文が未確定なら確定させる。読込の上限で途切れたときは途中までの本文なので確定させない
             if cur_id is not None and cur_id in remaining and not (reader.truncated or reader.line_overflowed):
                 _close(cur_id, cur_buf)
+    except (OSError, UnicodeDecodeError):
+        return None
     finally:
         f.close()
     return {"collected": collected, "order": order, "over": over,
@@ -151,13 +153,16 @@ def _chunk_tier_texts(world: str, doc_id: str, sp, layer, items: list, scan_info
     return texts, remaining, cut, ingest, unread
 
 
-def _resolve_parent_return(world: str, rag_groups: dict, sp, layer, budget_for_rag: int) -> list:
+def _resolve_parent_return(world: str, rag_groups: dict, sp, layer, budget_for_rag: int,
+                           parent_cache: dict | None = None) -> list:
     """親返し本体: doc_id ごとに束ねた rag チャンクのヒットを P2（領域）／chunk（子のみ）へ振り分ける。決定的な貪欲法:
     ① 全 doc の最低保証（子チャンク本文の合計＝`baseline`）を `budget_for_rag` から先に確保する（先頭の巨大文書が予算を食い尽くして子チャンクが消えるのを防ぐ）。
     ② 残り予算をベストスコア順（同点は doc_id 昇順）に使い、領域が「共有の残り予算」と「1 文書あたりの上限（`per_doc_cap`）」の両方に収まれば P2、収まらなければ chunk のままにする。`per_doc_cap` は総予算を doc 数で均等割り（下限 `_HIT_TEXT_MIN_BYTES`）した値。
     ③ 各 doc は必ず 1 エントリを返し、`tier` を必ず申告する。`per_doc_cap` に阻まれて領域を取れなかった doc には `text_truncated: true` を立てる（read_doc で補える余地を示す）。
     `rag_groups`: `{doc_id: [{"chunk_id", "parent_id", "locator", "score", "text"}, ...]}`（`text` は redaction 済みの子チャンク本文。行の束のヒットは `row_group_chunk_ids`・`hint` も持ち、tier="chunk" のとき `_chunk_tier_texts` が束の完全な本文を読み直す）。`budget_for_rag`: この tool result のうち rag doc 群に残っている予算（呼び出し元が計算する）。
     """
+    if parent_cache is None:
+        parent_cache = {}
     groups = []
     for doc_id, items in rag_groups.items():
         baseline = sum(len(it["text"].encode("utf-8")) for it in items)
@@ -179,8 +184,10 @@ def _resolve_parent_return(world: str, rag_groups: dict, sp, layer, budget_for_r
         per_doc_ceiling = max(per_doc_cap, baseline)  # baseline（最低保証）自体は削らない
         parent_ids = sorted({it["parent_id"] for it in items if it.get("parent_id")})
         if parent_ids:
-            es_ids = search.chunk_ids_for_parent(
-                world, doc_id, parent_ids, limit=_PARENT_RETURN_REGION_CHUNKS_MAX)
+            if doc_id not in parent_cache:
+                parent_cache[doc_id] = search.chunk_ids_for_parent(
+                    world, doc_id, parent_ids, limit=_PARENT_RETURN_REGION_CHUNKS_MAX)
+            es_ids = parent_cache[doc_id] or []
             # ES の取得が上限ちょうどまで返ったら、領域のチャンクが上限で打ち切られている可能性がある
             region_capped = len(es_ids) >= _PARENT_RETURN_REGION_CHUNKS_MAX
             parent_unfetched = not es_ids  # 親の領域のチャンク一覧を取れなかった（ES 不達・失敗）＝ヒット自身だけでは領域とは言えない
@@ -190,7 +197,7 @@ def _resolve_parent_return(world: str, rag_groups: dict, sp, layer, budget_for_r
             region_cap = min(shared_cap, per_doc_ceiling)
             region_info = {}
             region_text = _rag_md_region_text(world, doc_id, sp, layer, target_ids, region_cap, region_info)
-            if region_text is not None:
+            if region_text and region_text.strip():
                 delta_region = len(region_text.encode("utf-8")) - baseline
                 if delta_region <= remaining:
                     text = base._redact(region_text)
@@ -217,15 +224,22 @@ def _resolve_parent_return(world: str, rag_groups: dict, sp, layer, budget_for_r
             entry["text_truncated"] = True
         if tier == "chunk":
             entry["fragment"] = True  # 子チャンクだけ＝文書の一部（全文は read_doc／read_around）
+        if parent_ids and not region_info.get("scanned"):
+            entry["parent_text_unavailable"] = True
+            entry["text_truncated"] = True
         if parent_unfetched:
             entry["fragment"] = True
             entry["text_truncated"] = True
+            entry["tier"] = "chunk"
+            if parent_cache[doc_id] is None:
+                entry["parent_lookup_failed"] = True
             entry["parent_chunks_unfetched"] = True  # 親の領域のチャンクを取得できなかった（本文はヒットのチャンクだけ）
         if cut_chunks:
             entry["row_group_text_cut"] = {"chunks": cut_chunks, "read_more": _ROW_GROUP_CUT_READ_MORE}
         if ingest_chunks:
             entry["ingest_time_text"] = {"chunks": ingest_chunks}  # ES の本文のまま（今の rag.md に chunk_id が無い）＝取り込み時点の内容
         if region_capped:
+            entry["text_truncated"] = True
             entry["region_chunks_capped"] = True  # 領域のチャンク取得が ES の取得上限（5000）に当たった
         if tier == "region" and region_info.get("missing_chunks"):
             entry["region_missing_chunks"] = region_info["missing_chunks"]  # 領域の一部のチャンクが集まらなかった

@@ -148,6 +148,9 @@ tcp_reachable() {  # $1=host $2=port → 3 秒以内に接続できれば 0
   fi
 }
 
+web_start=0
+if [ "${1:-}" = --web ]; then web_start=1; fi
+
 check_remote() {  # $1=項目名 $2=compose変数名 $3=compose側ポート $4=アプリ変数名 $5=host $6=port
   local label="$1" cvar="$2" cport="$3" avar="$4" host="$5" aport="$6"
   if ! resolve_host "$host"; then
@@ -162,6 +165,9 @@ check_remote() {  # $1=項目名 $2=compose変数名 $3=compose側ポート $4=�
   fi
   if tcp_reachable "$host" "$aport"; then
     rows+=("$label|$cvar=$cport|$avar → $host:$aport|別ホスト・疎通OK|OK")
+  elif [ "$web_start" = 1 ] && { [ "$avar" = ES_URL ] || [ "$avar" = NEO4J_URI ]; }; then
+    rows+=("$label|$cvar=$cport|$avar → $host:$aport|別ホスト・接続できず|WARN")
+    warn "$label: 接続できません。Web は起動を続けます。"
   else
     rows+=("$label|$cvar=$cport|$avar → $host:$aport|**別ホスト・接続できず**|NG")
     fail "$label: $avar の接続先 $host:$aport に TCP 接続できません（3秒以内に応答なし）"

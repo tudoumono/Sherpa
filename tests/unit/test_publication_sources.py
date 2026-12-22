@@ -168,3 +168,23 @@ def test_inspection_explains_unavailable_original(original, value, expected):
     with sources.checking(WORLD):
         assert sources.excluded(WORLD) is None
         assert expected in sources.unavailable_reason(WORLD)
+
+
+def test_timestamp_only_change_requires_matching_content(original, monkeypatch):
+    import os
+
+    from sherpa.publication import state
+
+    path, record = original
+    record["sig"], files, _ = manifest.scan(WORLD)
+    monkeypatch.setattr(state, "files", lambda *_: files)
+    os.utime(path, (100, 100))
+    with sources.checking(WORLD):
+        assert sources.available(WORLD)
+    path.write_text("after!")
+    os.utime(path, (100, 100))
+    with sources.checking(WORLD):
+        assert not sources.available(WORLD)
+    path.write_text("before")
+    with sources.checking(WORLD):
+        assert sources.available(WORLD)

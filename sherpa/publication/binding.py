@@ -6,6 +6,14 @@ import json
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+
+def __getattr__(name: str):
+    if name == "PublicationBusy":
+        from .errors import PublicationBusy
+        return PublicationBusy
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 def _error(status, message):
     from fastapi import HTTPException
     return HTTPException(status, message)
@@ -52,7 +60,8 @@ def _lock(world, slot, *, write):
     fn = "pg_try_advisory_xact_lock" if write else "pg_try_advisory_xact_lock_shared"
     with _connect(connect_timeout=5) as conn:
         if not conn.execute(f"SELECT {fn}(hashtextextended(%s, 0)) AS ok", (name,)).fetchone()["ok"]:
-            raise _error(409, "この検索データは使用中です。処理終了後に再度お試しください。")
+            from .errors import PublicationBusy
+            raise PublicationBusy(409, "この検索データは使用中です。処理終了後に再度お試しください。")
         yield
 
 
@@ -98,6 +107,9 @@ def bind(world, record):
 
 
 def child_env():
+    from . import sources
+    if sources.in_direct_mode():
+        return {"SHERPA_MCP_PUBLICATION": "originals-only"}
     record = current()
     return {"SHERPA_MCP_PUBLICATION": record["id"]} if record else {}
 
@@ -113,6 +125,11 @@ def restore_env():
         yield
         return
     world = env.get("SHERPA_MCP_WORLD")
+    if target == "originals-only":
+        from . import sources
+        with sources.originals_only(world):
+            yield
+        return
     data = state.read(world) or {}
     selected = next((s for s in (data.get("live"), data.get("standby")) if s and s["id"] == target), None)
     if not selected:

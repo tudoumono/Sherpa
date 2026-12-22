@@ -91,11 +91,19 @@ export const BUDGET_NOTE_TEXT = '調査の上限に達したため、途中ま�
 export function deriveTraceStopReason(answer) {
   // clarify（確認カード）は終了理由の対象外
   if (!answer || answer.lens === 'clarify') return null;
-  if (answer.completion === 'stopped') return stopReasonInfo('stopped');
-  if (answer.completion === 'partial') return { text: '途中までの回答', interrupted: true };
-  if (answer.completion === 'failed' || answer.agentic_failure === 'error') return stopReasonInfo('error');
-  const raw = answer.data && answer.data.evidence_packet && answer.data.evidence_packet.stop_reason;
-  // evidence_packet 経由は回答の合成まで到達しているため中断ではない
+  const { completion, stop_kind: kind, agentic_failure: failure } = answer;
+  const raw = answer.data?.evidence_packet?.stop_reason;
+  if (completion === 'stopped' || kind === 'stopped_by_user') return stopReasonInfo('stopped');
+  if (kind === 'timeout' || failure === 'timeout') return stopReasonInfo('timeout');
+  if (kind === 'transport_error' || failure === 'transport_error') return { text: '通信エラー', interrupted: true };
+  if (kind === 'codex_silent') return { text: 'AI から回答がありませんでした', interrupted: true };
+  if (kind === 'budget') return { text: _stopReasonText(BUDGET_EXHAUSTED_STOP_REASONS.has(raw) ? raw : 'budget_exceeded'), interrupted: true };
+  if (completion === 'failed' || failure === 'error') return stopReasonInfo('error');
+  if (kind === 'no_evidence' || failure === 'insufficient') return { text: '根拠不足で中断', interrupted: true };
+  if (completion === 'partial' || kind === 'codex_partial') return { text: '途中までの回答', interrupted: true };
+  if (!raw && !failure && !answer.busy && (kind === 'completed' || (!kind && completion === 'complete'))) {
+    return { text: '回答を完了しました', interrupted: false };
+  }
   return { text: _stopReasonText(raw), interrupted: false };
 }
 // 履歴復元（静的）。ライブと同じ addOrUpdate で流し込み、終了理由も併記する。

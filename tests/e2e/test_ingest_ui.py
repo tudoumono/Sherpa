@@ -871,3 +871,21 @@ def test_folder_setting_button_does_not_open_the_folder_and_is_absent_for_empty_
     expect(page.locator('tr.folderrow[data-open-folder="4期/02_設計"] [data-rule-goto]')).to_have_count(1)
     expect(page.locator('tr.folderrow[data-open-folder="4期/空き"]')).to_be_visible()
     expect(page.locator('tr.folderrow[data-open-folder="4期/空き"] [data-rule-goto]')).to_have_count(0)
+
+
+def test_folder_and_disk_failure_do_not_mean_empty_or_ready(page, web_base_url):
+    records = install_api_mocks(page)
+    page.route("**/worlds", lambda r: _fulfill(r, {"worlds": []}) if r.request.method == "GET" else r.fallback())
+    page.goto(f"{web_base_url}/ingest.html")
+    page.route("**/fs/list?*", lambda r: _fulfill(r, {"path": "", "entries": [], "incomplete": True}), times=1)
+    page.locator("#pickbtn").click()
+    expect(page.locator("#pbody")).to_contain_text("一部のフォルダ")
+    expect(page.locator("#pbody")).not_to_contain_text("ありません")
+    page.locator("#pcancel").click()
+    _pick_project_a(page)
+    page.route("**/worlds/disk-estimate", lambda r: r.abort(), times=1)
+    page.locator("#regbtn").click()
+    expect(page.locator("#regdisk")).to_contain_text("必要な空き容量を確認できません")
+    page.locator("#regdisk").get_by_text("やめる").click()
+    assert not records["world_register"]
+    expect(page.locator("#regbtn")).to_be_enabled()

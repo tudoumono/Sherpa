@@ -326,7 +326,7 @@ def boundaries(tmp: Path, bin_dir: Path, rec: Recorder, opts: dict, spawned: lis
         p.attr(te.ToolEnv, "read_roots", lambda self: [])
         p.attr(m.turn_prepare, "_venv_root", lambda: _fake_venv(tmp))
         p.attr(m.sandbox, "_venv_root", lambda: Path(sys.prefix).resolve())
-        p.attr(m.agentic_search, "_tools_availability_cache", {"at": 0.0, "data": None})
+        p.attr(m.agentic_search, "_tools_availability_cache", {})
         m.base._scope_kinds_cache.clear()
         _wrap_proc(p, m, rec, opts, spawned)
         if opts.get("run_dir_hook"):

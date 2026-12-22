@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import stat
 import threading
+from contextlib import contextmanager
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 from . import scope_infer as si, store, worlds
 from .ingest import build_link, folder_corrections, importance, resolve_settings, world_graph_service
 from .module_entrance import install as _install_entrance
 from . import preview_documents as _listing
+from .publication import binding
 
 _install_entrance(__name__, "sherpa", {
     "_NOTE_LIST_PENDING": "preview_documents",
@@ -95,14 +98,46 @@ def _preview_entities_relations(nodes, edges) -> tuple[list, list]:
     return entities, relations
 
 
-# 資料フォルダ → グラフ構築結果のプロセス内キャッシュ（単一 worker 前提）。
-# キャッシュ対象はグラフ構築のみ（文書一覧は毎回計算する）
-_GRAPH_VIEW_CACHE: dict[str, dict] = {}
-
-# miss 時の構築を 1 本のロックで直列化する（single-flight）
+# 資料フォルダと公開先ごとに同時構築をまとめ、全体の構築中の資料数も制限する。
+_GRAPH_VIEW_CACHE: dict[str | tuple, dict] = {}
 _GRAPH_VIEW_LOCK = threading.Lock()
+_GRAPH_BUILD_LOCKS = WeakValueDictionary()
+_GRAPH_BUILD_SLOTS = threading.BoundedSemaphore(2)
+_GRAPH_BUDGET = threading.Condition()
+_graph_building_docs = 0
 
-# `_GRAPH_VIEW_LOCK` 保持中の DB プローブに課す有限 timeout（秒）
+
+def _graph_key(world):
+    return (world, "B") if binding.secondary(world) else world
+
+
+def _graph_build_lock(key):
+    with _GRAPH_VIEW_LOCK:
+        return _GRAPH_BUILD_LOCKS.setdefault(key, threading.Lock())
+
+
+def forget_graph(world):
+    for key in (world, (world, "B")):
+        with _graph_build_lock(key), _GRAPH_VIEW_LOCK:
+            _GRAPH_VIEW_CACHE.pop(key, None)
+
+
+@contextmanager
+def _graph_budget(count):
+    global _graph_building_docs
+    if count > GRAPH_PREVIEW_MAX_DOCS:
+        raise _GraphTooLarge
+    with _GRAPH_BUDGET:
+        _GRAPH_BUDGET.wait_for(lambda: _graph_building_docs + count <= GRAPH_PREVIEW_MAX_DOCS)
+        _graph_building_docs += count
+    try:
+        yield
+    finally:
+        with _GRAPH_BUDGET:
+            _graph_building_docs -= count
+            _GRAPH_BUDGET.notify_all()
+
+
 _LOCK_PROBE_TIMEOUT_S = 5
 
 # グラフを組み立てないときに画面へ返す理由（平文）
@@ -145,7 +180,9 @@ def _cached_view(world: str, sig: str, synced_at) -> dict | None:
     `sig` だけの一致では `A→""→A` の往復を見逃すため、`synced_at` との複合キーで世代を判定する。
     bundle の `files` は常に `None`（キャッシュヒット時は木を歩いていない）。
     """
-    cached = _GRAPH_VIEW_CACHE.get(world)
+    cached = _GRAPH_VIEW_CACHE.get(_graph_key(world))
+    if cached and cached.get("publication") != (binding.current(world) or {}).get("id"):
+        return None
     if sig and cached is not None and cached["sig"] == sig and cached["synced_at"] == synced_at:
         return {"raw_nodes": cached["raw_nodes"], "raw_edges": cached["raw_edges"],
                 "raw_flags": cached["raw_flags"], "files": None, "sig": sig, "synced_at": synced_at}
@@ -169,12 +206,12 @@ def _build_full_view(world: str, status: dict) -> dict:
             files = list(si.safe_files(wd, deadline=si.user_op_deadline(), also=worlds.archives_dir(world))) if wd else []
         except si.ScopeWalkDeadlineExceeded as e:
             raise _GraphTooLarge from e
-        if sum(1 for _, rel in files if not importance.is_importance_control_path(rel)) > GRAPH_PREVIEW_MAX_DOCS:
-            raise _GraphTooLarge
-        if status.get("pending"):
-            with resolve_settings.pinned(world, settings=status["applied_settings"]):
-                return files, _build(world, files=files)
-        return files, _build(world, files=files)
+        count = sum(1 for _, rel in files if not importance.is_importance_control_path(rel))
+        with _graph_budget(count):
+            if status.get("pending"):
+                with resolve_settings.pinned(world, settings=status["applied_settings"]):
+                    return files, _build(world, files=files)
+            return files, _build(world, files=files)
 
     if resolved:
         with worlds.pin_world_root(world, status["root_path"]):
@@ -185,7 +222,7 @@ def _build_full_view(world: str, status: dict) -> dict:
 
 
 def _build_and_publish(world: str, status: dict) -> dict:
-    """未キャッシュ時の構築＋（安全なら）公開。呼び出し元が `_GRAPH_VIEW_LOCK` を保持し、二重チェック（`_cached_view`）済みであること。
+    """未キャッシュ時の構築＋（安全なら）公開。呼び出し元が対象の構築ロックを保持し、二重チェック（`_cached_view`）済みであること。
     `resolved=False` の結果と `sig` が空の間は公開しない。公開直前に世代を取り直し、構築開始時から動いていなければ書く（動いていれば捨てる）。
     """
     sig, synced_at = status["sig"], status["synced_at"]
@@ -194,12 +231,16 @@ def _build_and_publish(world: str, status: dict) -> dict:
     if sig and resolved:
         post = _current_world_status(world, connect_timeout=_LOCK_PROBE_TIMEOUT_S,
                                      statement_timeout_ms=_LOCK_PROBE_TIMEOUT_S * 1000)
-        if post["sig"] == sig and post["synced_at"] == synced_at:
-            _GRAPH_VIEW_CACHE[world] = {"sig": sig, "synced_at": synced_at,
-                                        "raw_nodes": built["raw_nodes"], "raw_edges": built["raw_edges"],
-                                        "raw_flags": built["raw_flags"]}
-        else:
-            _GRAPH_VIEW_CACHE.pop(world, None)
+        key = _graph_key(world)
+        with _GRAPH_VIEW_LOCK:
+            _GRAPH_VIEW_CACHE.pop(key, None)
+            if post["sig"] == sig and post["synced_at"] == synced_at:
+                _GRAPH_VIEW_CACHE[key] = {
+                    "sig": sig, "synced_at": synced_at, "publication": (binding.current(world) or {}).get("id"),
+                    "raw_nodes": built["raw_nodes"], "raw_edges": built["raw_edges"], "raw_flags": built["raw_flags"],
+                }
+                while len(_GRAPH_VIEW_CACHE) > _listing.LEDGER_VIEW_CACHE_MAX_WORLDS:
+                    _GRAPH_VIEW_CACHE.pop(next(iter(_GRAPH_VIEW_CACHE)))
     built["sig"], built["synced_at"] = sig, synced_at
     return built
 
@@ -207,23 +248,21 @@ def _build_and_publish(world: str, status: dict) -> dict:
 def _get_graph_bundle(world: str) -> dict:
     """`_GRAPH_VIEW_CACHE` のヒット確認〜single-flight 構築を 1 箇所に集約する。
     戻り値は生出力（`raw_nodes`／`raw_edges`／`raw_flags`）＋`files`（実構築時のみ非 None）＋`sig`／`synced_at`。
-    `_GRAPH_VIEW_LOCK` を取ったら status を取り直し（有限 timeout）、二重チェックしてから構築する。
+    対象の構築ロックを取ったら status を取り直し（有限 timeout）、二重チェックしてから構築する。
     構築の直前に取り込みの実行中かと署名を確かめ直し、実行中か署名が空で組み立てないときは `{"graph_note": 理由}` だけを返す。
     """
     status = _current_world_status(world)
     sig, synced_at = status["sig"], status["synced_at"]
-    if not sig:
-        _GRAPH_VIEW_CACHE.pop(world, None)
-
     hit = _cached_view(world, sig, synced_at)
     if hit is not None:
         return hit
-    with _GRAPH_VIEW_LOCK:
+    with _graph_build_lock(_graph_key(world)), _GRAPH_BUILD_SLOTS:
         status = _current_world_status(world, connect_timeout=_LOCK_PROBE_TIMEOUT_S,
                                        statement_timeout_ms=_LOCK_PROBE_TIMEOUT_S * 1000)
         sig, synced_at = status["sig"], status["synced_at"]
         if not sig:
-            _GRAPH_VIEW_CACHE.pop(world, None)
+            with _GRAPH_VIEW_LOCK:
+                _GRAPH_VIEW_CACHE.pop(_graph_key(world), None)
         hit = _cached_view(world, sig, synced_at)  # 待機中に他スレッドが公開したかもしれない
         if hit is not None:
             return hit

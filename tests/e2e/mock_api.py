@@ -231,6 +231,7 @@ MOCKED: list[tuple[str, str]] = [
     ("GET", "/admin/es/search"),
     ("GET", "/fs/list"),
     ("GET", "/worlds/{wid}/status"),
+    ("POST", "/worlds/disk-estimate"),
     ("POST", "/worlds/diff"),
     ("POST", "/worlds"),
     ("POST", "/worlds/{wid}/refresh"),

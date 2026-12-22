@@ -66,6 +66,8 @@ def env(monkeypatch, tmp_path, request):
             es["down"] = True
         if es["down"]:
             raise urllib.error.URLError(ConnectionRefusedError(61, "Connection refused"))
+        if path.endswith("/_mapping"):
+            return {"index": {"mappings": {}}}
         return {"count": 0} if path.endswith("/_count") else {}
     monkeypatch.setattr(base, "_req", _req)
     real_needs_reindex = freshness.needs_reindex

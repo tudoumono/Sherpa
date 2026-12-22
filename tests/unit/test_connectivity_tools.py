@@ -10,6 +10,7 @@ import pytest
 
 from sherpa import connectivity_tools as ct
 from sherpa import store
+from sherpa.publication import state
 from test_mcp_http_server import window  # noqa: F401  (window は fixture)
 
 BASE = list(ct.BASE_TOOLS)
@@ -144,6 +145,8 @@ def test_office_row_calls_only_the_tools_that_match_listed_documents(fake):
     rows = fake.run()
     assert rows["tools_office"]["status"] == "ok" and set(rows["tools_office"]["note"].split("・")) == {"pdf_pages", "xlsx_sheets"}
     assert "docx_paragraphs" not in fake.calls()
+    assert any("旧Excel" in step["label"] and step["status"] == "skipped"
+               for step in rows["tools_office"]["stages"])
 
 
 def test_no_documents_skips_the_read_row(fake):
@@ -194,7 +197,7 @@ def test_shared_failure_identifies_the_actual_stage_in_admin_results(fake, stage
     from sherpa import ops_checks, ops_search_checks as sc
 
     monkeypatch.setattr(sc.connectivity, "_mcp_world", lambda: "sample")
-    monkeypatch.setattr(sc.state, "read", lambda world: None)
+    monkeypatch.setattr(state, "read", lambda world: None)
     monkeypatch.setattr(sc.search_diagnostics, "inspect_storage", lambda kind, world: {"seed": None, "stages": []})
 
     fake.cfg["mode"] = stage
@@ -388,13 +391,13 @@ def test_pdf_outside_first_page_is_checked_without_full_scan(fake):
     fake.cfg["tools"].append("pdf_pages")
 
     def listing(env, args):
-        if args.get("name_pattern") == ".pdf" and args.get("state") == "ready":
+        if args.get("name_pattern") == ".pdf" and "state" not in args:
             return {"body": {"docs": [{"rel_path": "sample.PDF", "state": "ready"}]}}
         return {"body": {"docs": [{"rel_path": "sample.txt"}], "truncated": True}}
 
     fake.cfg["results"]["list_docs"] = listing
     assert fake.run(ids=["tools_office"])["tools_office"]["status"] == "ok"
-    assert fake.calls() == ["list_docs", "list_docs", "pdf_pages", "doc_outline", "read_doc"]
+    assert fake.calls() == ["list_docs", "list_docs", "list_docs", "pdf_pages", "doc_outline", "read_doc"]
     assert fake.cfg["timeouts"]["pdf_pages"] == 60
 
 
@@ -449,7 +452,7 @@ def test_admin_search_checks_keep_storage_and_mcp_results_separate(fake, monkeyp
     from sherpa import ops_checks, ops_search_checks as sc
 
     monkeypatch.setattr(sc.connectivity, "_mcp_world", lambda: "sample")
-    monkeypatch.setattr(sc.state, "read", lambda world: None)
+    monkeypatch.setattr(state, "read", lambda world: None)
 
     def inspect(kind, world):
         assert world == "sample"
@@ -638,7 +641,7 @@ def test_missing_public_records_still_probe_keyword_but_never_confirm_document(f
     from sherpa import ops_search_checks as checks
 
     monkeypatch.setattr(checks.connectivity, "_mcp_world", lambda: "sample")
-    monkeypatch.setattr(checks.state, "read", lambda world: None)
+    monkeypatch.setattr(state, "read", lambda world: None)
     monkeypatch.setattr(checks.search_diagnostics, "inspect_storage", lambda *a: {
         "source_unavailable": True, "seed": None,
         "stages": [{"label": "照合する資料", "status": "incomplete", "detail": "未確認"}]})
@@ -650,3 +653,50 @@ def test_missing_public_records_still_probe_keyword_but_never_confirm_document(f
     assert row["stages"][-2]["status"] == ("ok" if status == "incomplete" else "ng")
     assert row["stages"][-1]["status"] == "incomplete"
     assert SECRET_FILE not in str(row) and SECRET_BODY not in str(row)
+
+
+def test_office_legacy_excel_failure_is_visible_and_recovers_without_masking_pdf(fake):
+    fake.cfg["tools"].append("pdf_pages")
+    path = "資料/" + SECRET_FILE + ".XLS"
+
+    def listing(env, args):
+        if args == {"name_pattern": ".xls", "doctype": "Excel(旧)", "limit": 50}:
+            return {"body": {"docs": [{"rel_path": "other.xlsx"}, {"rel_path": path}]}}
+        if args.get("name_pattern") == ".pdf":
+            return {"body": {"docs": [{"rel_path": "a.pdf"}]}}
+        return {"body": {"docs": [{"rel_path": f"{n}.xlsx"} for n in range(50)], "truncated": True}}
+
+    fake.cfg["results"]["list_docs"] = listing
+    normal = fake.cfg["results"]["read_doc"]
+    fake.cfg["results"]["read_doc"] = lambda env, args: (
+        {"body": {"error": "read_failed"}} if args["doc_id"] == path else normal(env, args))
+    row = fake.run(ids=["tools_office"])["tools_office"]
+    assert row["status"] == "ng" and "旧Excel" in row["failed_stage"]
+    assert [c["args"]["doc_id"] for c in fake.cfg["calls"] if c["tool"] == "read_doc"] == [path, "a.pdf"]
+    assert row["stages"][-1]["status"] == "ok"
+    assert SECRET_FILE not in str(row) and SECRET_BODY not in str(row)
+    fake.cfg["results"]["read_doc"] = normal
+    assert fake.run(ids=["tools_office"])["tools_office"]["status"] == "ok"
+
+
+@pytest.mark.parametrize("docs", [[], [{"rel_path": "sample.txt"}]])
+def test_partial_walk_keeps_healthy_reads_but_not_success(fake, docs):
+    fake.cfg["results"]["list_docs"] = {"body": {"docs": docs, "walk_incomplete": True}}
+    row = fake.run(ids=["tools_read"])["tools_read"]
+    assert row["status"] == "incomplete" and "list_docs" in row["failed_stage"]
+    assert ("read_doc" in fake.calls()) == bool(docs)
+
+
+def test_legacy_diagnostics_do_not_initialize_or_read_unverified_derivatives(fake, monkeypatch):
+    from sherpa import ops_search_checks as checks
+    from sherpa.publication import binding
+
+    monkeypatch.setattr(checks.connectivity, "_mcp_world", lambda: "sample")
+    monkeypatch.setattr(state, "read", lambda world: None)
+    monkeypatch.setattr(store, "get_world_status_row", lambda w: {"last_sig": "legacy"})
+    monkeypatch.setattr(state, "ensure", lambda w: pytest.fail("診断中に公開記録を変更"))
+    monkeypatch.setattr(ct, "_server_env", lambda world: binding.child_env())
+    read, es = checks.run(["tools_read", "tools_es"], False, "admin")
+    assert read["status"] == "ok" and es["status"] == "incomplete"
+    assert fake.cfg["env"]["SHERPA_MCP_PUBLICATION"] == "originals-only"
+    assert "未作成" in es["reason"] and "es_search" not in fake.calls()

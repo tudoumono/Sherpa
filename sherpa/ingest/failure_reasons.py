@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+VECTOR_FILL_ERRORS = ("fill_count_failed", "fill_unavailable", "fill_failed")
+
 # 理由コード → 平文ラベル・対処（利用者が見る文言）
 REASON_CATALOG: dict[str, dict[str, str]] = {
     "legacy_conversion_timeout": {
@@ -50,6 +52,10 @@ REASON_CATALOG: dict[str, dict[str, str]] = {
         "label": "読み取りに失敗（失敗の知らせ）",
         "advice": "中身を読み取れなかったため、検索には失敗の知らせだけが載っています。"
                   "ファイルを開いて保存し直したあと、「再変換」で変換し直してください。",
+    },
+    "sidecar_missing": {
+        "label": "変換済みファイルまたはその記録が不足",
+        "advice": "対象の資料を「再変換」で作り直してください。全文検索の更新で埋め込み料金がかかる場合があります。",
     },
     "reconvert_reflect_failed": {
         "label": "再変換の反映が終わっていない",
@@ -114,7 +120,7 @@ _DOCUMENT_IR_KNOWN_DETAILS = frozenset({"malformed_structure", "password_protect
 # そのまま理由コードとして通す reason
 _PASSTHROUGH = frozenset({
     "legacy_conversion_timeout", "legacy_conversion_failed", "memory_exceeded", "size_exceeded",
-    "cell_count_exceeded", "uncompressed_size_exceeded", "source_parse_failed", "reconvert_reflect_failed",
+    "cell_count_exceeded", "uncompressed_size_exceeded", "source_parse_failed", "reconvert_reflect_failed", "sidecar_missing",
     "ocr_unavailable", "ocr_failed", "password_protected",
 })
 

@@ -98,7 +98,7 @@ def _fake_es_meta_req(calls: list):
     （実 ES へは一切通信していない）」ことを確認できるようにする。"""
     def _req(method, path, body=None, **kw):
         calls.append((method, path))
-        return {}
+        return {"index": {"mappings": {}}} if path.endswith("/_mapping") else {}
     return _req
 
 
@@ -154,8 +154,7 @@ def _apply_world_monkeypatches(monkeypatch, wd, dmd) -> list:
         yield
     monkeypatch.setattr(store, "world_lock", _noop_lock)
     monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: False)
-    # 全再構築（`run()`／sidecar欠落フォールバックの`_run_locked()`）はどちらも既定で未使用の
-    # 前提を明示する（このfixtureを使う各テストが drift/sidecar 状態を個別に設定する）。
+    # 補助ファイルの不足だけで全体を取り込み直さない。
     monkeypatch.setattr(full_run, "run", _no_full_run)
     monkeypatch.setattr(full_run, "_run_locked", _no_full_run)
     return req_calls
@@ -342,54 +341,30 @@ def test_document_ir_drift_cascades_to_evidence_and_rag_via_sync(_world):
     assert res2["status"] == "unchanged"                    # 直後の再syncはno-op（1回で収束）
 
 
-def test_sidecar_missing_falls_back_to_full_run_via_sync(_world, monkeypatch):
-    """真の sidecar 欠落（`.evidence.json` 削除）は全再構築（`_run_locked`）フォールバックへ倒れる
-    ことを `sync()` 経由で確認する。"""
+@pytest.mark.usefixtures("_clean_failed_docs_w")
+@pytest.mark.parametrize("damage", ["missing", "old_schema"])
+def test_sidecar_missing_does_not_repeat_full_run_via_sync(_world, monkeypatch, damage):
     dmd = _world["dmd"]
-    (_ir(dmd) / "a.xlsx.evidence.json").unlink()
-    run_calls = []
-    monkeypatch.setattr(full_run, "_run_locked", lambda world, **kw: run_calls.append(kw) or
-                         {"status": "auto_published", "ledger": 0, "flags": []})
-    res = change_sync.sync("w")
-    # `op`（PART-6・Webhook 通知の情報用途のみ）: `sync()` の既定 "sync" がそのまま転送される。
-    scan = run_calls[0].pop("scan")
-    assert scan.walk.root == _world["wd"] and scan.parts == full_run.world_state("w").scan.parts
-    assert run_calls == [{"reflect": True, "created_by": "admin",
-                          "run_id": None, "on_run_id": None, "op": "sync"}]
-    assert res["changed"] is True
-
-
-def test_old_schema_manifest_triggers_one_full_rebuild_then_stabilizes(_world, monkeypatch):
-    """旧世代マニフェスト（`schema` キーも `assets` キーも持たない・`{"sidecars": [...]}` のみ）は、
-    内容が実態と一致していても「要再生成」として全再構築へ一度だけフォールバックする（新形式の
-    マニフェストへ移行するまではsidecarの過不足を判定できないため）。移行後の2回目のsyncは
-    安定する（過検知ループにならない）。"""
-    dmd = _world["dmd"]
-    manifest_path = _ir(dmd) / "a.xlsx.derived.json"
-    old_manifest = json_io.read_json(manifest_path, default=None)
-    assert "schema" in old_manifest                          # 現行形式であることの前提確認
-    json_io.write_text_atomic(manifest_path, json.dumps({"sidecars": old_manifest["sidecars"]}))
-    assert refresh.rag_sidecars_missing(_world["wd"], dmd) is True
-
-    run_calls = []
-
-    def _simulated_full_rebuild(world, **kw):
-        run_calls.append(kw)
-        rep = publish.build_derived(_world["wd"], dmd, row=offline_row("w"))      # run()が実際にやり直す派生生成の中核
-        assert not rep.get("error")
-        return {"status": "auto_published", "ledger": 0, "flags": []}
-    monkeypatch.setattr(full_run, "_run_locked", _simulated_full_rebuild)
-
-    res1 = change_sync.sync("w")
-    assert len(run_calls) == 1                                # 1回だけ全再構築
-    assert res1["changed"] is True
-    new_manifest = json_io.read_json(manifest_path, default=None)
-    assert new_manifest.get("schema") == refresh._DERIVED_MANIFEST_SCHEMA_VERSION   # 現行形式で書き直された
-    assert refresh.rag_sidecars_missing(_world["wd"], dmd) is False
-
-    res2 = change_sync.sync("w")                                   # 2回目は安定（再度フルリビルドされない）
-    assert len(run_calls) == 1
-    assert res2["status"] == "unchanged" and res2["changed"] is False
+    path = _ir(dmd) / ("a.xlsx.evidence.json" if damage == "missing" else "a.xlsx.derived.json")
+    original = path.read_bytes()
+    if damage == "missing":
+        path.unlink()
+    else:
+        path.write_text(json.dumps({"sidecars": json.loads(original)["sidecars"]}), encoding="utf-8")
+    assert refresh.rag_sidecars_missing(_world["wd"], dmd)
+    store.record_failed_doc("w", "other.pdf", "password_protected")
+    monkeypatch.setattr(build, "index_world", _no_full_run)
+    monkeypatch.setattr(missing_vectors, "fill_missing_vectors", _no_full_run)
+    for _ in range(2):
+        res = change_sync.sync("w")
+        assert res["status"] == "failed" and res["changed"] is False
+        assert res["flags"][0]["reason"] == "sidecar_missing"
+        assert [(r["rel"], r["reason"], r["tries"]) for r in store.list_failed_docs("w")] == [
+            ("a.xlsx", "sidecar_missing", 1), ("other.pdf", "password_protected", 1)]
+    path.write_bytes(original)
+    monkeypatch.setattr(missing_vectors, "fill_missing_vectors", lambda *a, **kw: None)
+    assert change_sync.sync("w")["status"] == "unchanged"
+    assert [r["rel"] for r in store.list_failed_docs("w")] == ["other.pdf"]
 
 
 @pytest.fixture
@@ -435,21 +410,8 @@ def test_legitimate_partial_sidecar_case_does_not_trigger_full_rebuild_loop(
         assert (dmd / "scan.pdf.md").is_file() is (build_fixture != "image_only_pdf_ocr_off")
         assert refresh.rag_sidecars_missing(wd, dmd) is False
 
-    monkeypatch.setattr(worlds, "world_dir", lambda world: wd)
-    monkeypatch.setattr(worlds, "derived_md_dir", lambda world: dmd)
-    _set_synced_world(monkeypatch)
-    monkeypatch.setattr(change_sync, "_derived_stale", lambda world: False)
-    # グラフ修復（`check_graph_counts`）も実 Neo4j に触れる——world_id "w" は実 Neo4j に無いため
-    # モックしなければ「スタンプ無し」と判定され実際に投入してしまう（本関数のテスト対象外）。
-    monkeypatch.setattr(world_neo4j, "check_graph_counts", lambda *a, **kw: None)
-
-    @contextlib.contextmanager
-    def _noop_lock(world_id):
-        yield
-    monkeypatch.setattr(store, "world_lock", _noop_lock)
-    monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: False)
-    monkeypatch.setattr(full_run, "run", _no_full_run)
-    monkeypatch.setattr(full_run, "_run_locked", _no_full_run)
+    _apply_world_monkeypatches(monkeypatch, wd, dmd)
+    monkeypatch.setattr(build, "index_world", _no_full_run)
 
     for _ in range(2):                                    # 2回連続でフルリビルドが起きないことを固定
         res = change_sync.sync("w")

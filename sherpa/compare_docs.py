@@ -10,7 +10,7 @@ import difflib
 import re
 from pathlib import Path
 
-from . import corpus_docs, doc_ledger, doc_reach, documents, layer as layer_mod, path_rules, period_compare, scope as scope_mod, scope_infer, text_encoding, worlds
+from . import corpus_docs, doc_ledger, doc_reach, documents, layer as layer_mod, original_listing, path_rules, period_compare, scope as scope_mod, scope_infer, text_encoding, worlds
 from .env_int import env_int
 from .ingest import text_kind
 from .ingest.rag_render import base
@@ -31,12 +31,12 @@ _HEADER_SCAN_LINES = 20  # ヘッダの走査上限
 def _doc_exists(doc_id: str, world: str) -> bool:
     """doc_id が world 内に文書として実在するか（`status_document_reachable` の `True` 確定だけを実在とする＝fail-closed）。
     軽量テキスト枠の第2段も内容を読んで判定する（`allow_content_sniff=True`）。"""
-    try:
-        if corpus_docs.status_document_reachable(doc_id, world, allow_content_sniff=True) is not True:
-            return False
-        return documents.resolve(doc_id, world) is not None
-    except Exception:
+    if text_kind.is_sensitive_doc_id(doc_id) or documents.resolve(doc_id, world, strict=True) is None:
         return False
+    verdict = corpus_docs.status_document_reachable(doc_id, world, allow_content_sniff=True)
+    if verdict is None:
+        raise OSError
+    return verdict
 
 
 # 伏せた後の本文は同じだが元の本文は違うときの注記（差分は空のまま）
@@ -119,11 +119,8 @@ def _basename_candidates(world: str, source_doc_id: str, target_generation: str,
                          deadline: float | None) -> tuple[list, int]:
     """厳密一致が0件のときの対応文書候補の列挙（`difflib.get_close_matches` による basename 類似度・順位付けはしない）。
     戻り `(候補（先頭 `_CANDIDATES_MAX` 件）, 類似の閾値を超えた候補の総数)`。"""
-    try:
-        rows = doc_ledger.listing_documents(
-            world, deadline=deadline if deadline is not None else scope_infer.user_op_deadline()).rows
-    except Exception:
-        return [], 0
+    rows = doc_ledger.listing_documents(
+        world, deadline=deadline if deadline is not None else scope_infer.user_op_deadline()).rows
     names = []
     for r in rows:
         rel = r.get("name")
@@ -139,20 +136,17 @@ def _basename_candidates(world: str, source_doc_id: str, target_generation: str,
     source_base = Path(source_doc_id).name
     basenames = [Path(n).name for n in names]
     close_all = difflib.get_close_matches(source_base, basenames, n=len(basenames), cutoff=0.4)
-    close_set = set(close_all)
-    names = [n for n in names if Path(n).name in close_set and _in_layer(n, world)]
-    total = len({rel for cb in close_all for rel in names if Path(rel).name == cb})
-    out: list = []
-    seen: set = set()
-    for cb in close_all:
-        for rel in names:
-            if Path(rel).name == cb and rel not in seen:
-                out.append(rel)
-                seen.add(rel)
-                break
-        if len(out) >= _CANDIDATES_MAX:
-            break
-    return out, max(total, len(out))
+    matches = {name: [] for name in close_all}
+    out = []
+    for rel in names:
+        name = Path(rel).name
+        if name in matches and _in_layer(rel, world):
+            matches[name].append(rel)
+    total = 0
+    for group in matches.values():
+        total += len(group)
+        out.extend(group[:_CANDIDATES_MAX - len(out)])
+    return out, total
 
 
 def _discover(world: str, source_doc_id: str, target_generation: str, scope_paths,
@@ -204,11 +198,21 @@ def _compare(world: str, args: dict, *, scope_paths, deadline: float | None = No
     elif source_doc_id and target_generation:
         if not _in_scope(source_doc_id, scope_paths) or not _in_layer(source_doc_id, world):
             return {"error": "指定 doc_id は対象範囲外です"}
-        resolved, candidates, candidates_total = _discover(
-            world, source_doc_id, target_generation, scope_paths, deadline)
+        try:
+            with original_listing.observe() as walk:
+                resolved, candidates, candidates_total = _discover(
+                    world, source_doc_id, target_generation, scope_paths, deadline)
+        except original_listing.RootUnavailable as exc:
+            return exc.result()
+        except scope_infer.ScopeWalkDeadlineExceeded:
+            raise
+        except Exception:
+            return {"error": "比較する相手の検索に失敗しました。候補の有無は未確認です。",
+                    "error_code": "candidate_search_failed"}
         if resolved is None:
             out = {"status": "needs_disambiguation", "source_doc_id": source_doc_id,
                    "target_generation": target_generation, "candidates": candidates}
+            walk.annotate(out)
             if candidates_total > len(candidates):
                 out["candidates_total"] = candidates_total  # 候補は先頭だけ・類似の候補はほかにもある
                 out["truncated"] = True
@@ -222,23 +226,32 @@ def _compare(world: str, args: dict, *, scope_paths, deadline: float | None = No
     if not _in_layer(left_doc_id, world) or not _in_layer(right_doc_id, world):
         return {"error": "指定 doc_id は対象範囲外です"}
 
+    return _compare_text(world, left_doc_id, right_doc_id, scope_paths, deadline)
+
+
+def _compare_text(world, left_doc_id, right_doc_id, scope_paths, deadline):
     left_path = worlds.rag_md_path(world, left_doc_id)
     right_path = worlds.rag_md_path(world, right_doc_id)
-    if left_path is None or right_path is None:
-        return {"status": "unsupported", "left_doc_id": left_doc_id, "right_doc_id": right_doc_id,
-                "reason": "片方以上に RAG 正本（.rag.md）が無い文書です（コード原文等・比較材料が無い）"}
+    left_text, left_trunc = _read_capped(left_path, _RAG_MD_READ_CAP_BYTES) if left_path else (None, False)
+    right_text, right_trunc = _read_capped(right_path, _RAG_MD_READ_CAP_BYTES) if right_path else (None, False)
+    notices = []
+    if not left_text or not right_text:
+        from .parts.read.kb_tools import direct_text
+        pair, failure = direct_text.original_pair(world, (left_doc_id, right_doc_id), scope_paths, deadline)
+        if failure:
+            if left_path and right_path and "error_code" not in failure:
+                failure = {"error_code": "read_io_failed", "reason": "変換済みの本文を読み取れませんでした。"}
+            return {"status": "unsupported", "left_doc_id": left_doc_id, "right_doc_id": right_doc_id, **failure}
+        left_text, right_text = pair
+        if "[REDACTED]" in left_text or "[REDACTED]" in right_text:
+            notices.append("伏せ字にした部分の一致は確認できません。")
+        left_meta, right_meta = {}, {}
+        left_trunc = right_trunc = False
+        notices.append("両方の原本から読み取れた文字だけを比較しました。画像や書式の違いは確認していません。")
+    else:
+        left_meta = _parse_header(left_text)
+        right_meta = _parse_header(right_text)
 
-    left_text, left_trunc = _read_capped(left_path, _RAG_MD_READ_CAP_BYTES)
-    right_text, right_trunc = _read_capped(right_path, _RAG_MD_READ_CAP_BYTES)
-    if left_text is None or right_text is None:
-        # 固定理由コード（`agentic_search._record_tool_result_error_code` が拾って `backend_failures["read_io"]` へ反映する）
-        return {"status": "unsupported", "left_doc_id": left_doc_id, "right_doc_id": right_doc_id,
-                "reason": "RAG 正本の読み取りに失敗しました", "error_code": "read_io_failed"}
-
-    left_meta = _parse_header(left_text)
-    right_meta = _parse_header(right_text)
-
-    notices: list = []
     if left_trunc:
         notices.append(f"{left_doc_id} の RAG 正本が大きすぎるため冒頭のみで比較した")
     if right_trunc:
@@ -316,25 +329,27 @@ def _compare_period(world: str, path: str, against, *, scope_paths, deadline: fl
     期を省き、path の期が最新の時点でなければ、最新の時点とその直前の比べを `latest_compare` に添える。
     設計: docs/proposals/2026-12-17-差分保存の重ね合わせ方式.md「7.5 比べ（R3）」
     """
-    result = _compare_period_at(world, path, against, scope_paths=scope_paths, deadline=deadline)
-    if against is not None or "error" in result:
+    if not _in_scope(path, scope_paths):
+        return {"error": "指定 doc_id は対象範囲外です"}
+    try:
+        loaded = period_compare.load(world)
+    except period_compare.PeriodUnavailable:
+        return {"error": "資料台帳または原本を確認できず、期の比較は未実施です。",
+                "error_code": "period_unavailable"}
+    result = _compare_period_at(world, path, against, loaded, scope_paths=scope_paths, deadline=deadline)
+    if against is not None or "error" in result or loaded is None:
         return result
-    loaded = period_compare.load(world)
-    pair = period_compare.latest_pair(loaded.ps, path) if loaded is not None else None
+    pair = period_compare.latest_pair(loaded.ps, path)
     if pair is None:
         return result
-    latest = _compare_period_at(world, path, list(pair), scope_paths=scope_paths, deadline=deadline)
-    if latest.get("status") == "comparable":
-        # 守ること: 添える比べは状態だけ（中身の差分は against_periods で呼び直したときだけ返す）
-        latest = {"status": "period_state", "path": path, "state": latest.get("state"),
-                  "period_compare": latest.get("period_compare"), "notices": list(latest.get("notices") or []),
-                  "diff_omitted": True}
+    latest = _compare_period_at(world, path, list(pair), loaded, scope_paths=scope_paths, deadline=deadline,
+                                state_only=True)
     latest = {**latest, "against_periods": list(pair)}
     notice = _LATEST_NOTICE.format(prev=pair[0], latest=pair[1])
     return {**result, "latest_compare": latest, "notices": list(result.get("notices") or []) + [notice]}
 
 
-def _compare_period_at(world: str, path: str, against, *, scope_paths, deadline: float | None) -> dict:
+def _compare_period_at(world, path, against, loaded, *, scope_paths, deadline, state_only=False) -> dict:
     """期の比べの 1 組: 対応表で path の相手を決め、ソースは原本の行の差分、文書は MD の比べを返す（決定的・LLM 呼び出しなし）。
     path は台帳に無くてもよい（その期に置いていないファイルは、その期の時点で有効な版を使う）。
     ① 引数と path の範囲・秘匿を確かめる ② 相手を決める ③ 相手の除外・秘匿・範囲を確かめる ④ 状態を決める ⑤ 中身を比べる。
@@ -346,16 +361,13 @@ def _compare_period_at(world: str, path: str, against, *, scope_paths, deadline:
                 or not all(isinstance(x, str) and x.strip() for x in against)):
             return {"error": "against_periods は期の名前 2 つ（比べる相手の期・基準の期）で指定してください"}
         against = (against[0].strip(), against[1].strip())
-    if not _in_scope(path, scope_paths):
-        return {"error": "指定 doc_id は対象範囲外です"}
-    loaded = period_compare.load(world)
     if not _in_layer(path, world) and (loaded is None or path in loaded.rels):
         return {"error": "指定 doc_id は対象範囲外です"}
     if text_kind.is_sensitive_doc_id(path):
         return {"status": "period_state", "path": path, "state": None, "withheld": "sensitive",
                 "reason": "秘匿のファイルのため中身を返さない"}
     if loaded is None:
-        return {"status": "unsupported", "path": path, "reason": "この資料フォルダでは期を見分けていない（台帳が無い・読めないときも同じ）"}
+        return {"status": "unsupported", "path": path, "reason": "この資料フォルダでは期を見分けていません。"}
     # 守ること: 削除の行は、書いた変更一覧が除外・範囲の外・秘匿なら使わない
     deleted = period_compare.usable_deleted(
         loaded.deleted, lambda src: _in_scope(src, scope_paths) and not text_kind.is_sensitive_doc_id(src))
@@ -393,15 +405,16 @@ def _compare_period_at(world: str, path: str, against, *, scope_paths, deadline:
                 "error_code": "read_io_failed", "period_compare": info}
     if cp.state != period_compare.CHANGED:
         return {"status": "period_state", "path": path, "state": cp.state, "notices": notices, "period_compare": info}
+    if state_only:
+        return {"status": "period_state", "path": path, "state": cp.state, "notices": notices,
+                "period_compare": info, "diff_omitted": True}
     left, right = cp.before.rel, cp.after.rel
-    left_md, right_md = worlds.rag_md_path(world, left), worlds.rag_md_path(world, right)
-    if left_md is not None and right_md is not None:
-        result = _compare(world, {"left_doc_id": left, "right_doc_id": right}, scope_paths=scope_paths, deadline=deadline)
-    elif left_md is None and right_md is None:
-        result = _source_diff(world, left, right, digest)
+    from .original_read import DIRECT_FORMATS
+    if (all(Path(rel).suffix.lower() in DIRECT_FORMATS for rel in (left, right))
+            or (worlds.rag_md_path(world, left) and worlds.rag_md_path(world, right))):
+        result = _compare_text(world, left, right, scope_paths, deadline)
     else:
-        result = {"status": "unsupported", "left_doc_id": left, "right_doc_id": right,
-                  "reason": "片方だけに RAG 正本（.rag.md）があり、同じ形で比べられない"}
+        result = _source_diff(world, left, right, digest)
     result = {**result, "path": path, "state": cp.state, "period_compare": info}
     if notices:
         result["notices"] = list(result.get("notices") or []) + notices

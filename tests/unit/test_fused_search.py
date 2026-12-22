@@ -342,7 +342,7 @@ def test_degrade_vocabulary():
 def test_search_keyword_degrade_when_es_down(monkeypatch):
     from sherpa.es import base as es_base
     monkeypatch.setattr(es_base, "available", lambda: False)
-    hits, reason = ss._search_keyword("w", "q", [], 10, None)
+    hits, reason = ss._search_keyword("w", "q", scope_sel.ALL, 10, None)
     assert hits == [] and reason == "es_unavailable"
     assert reason in ss.DEGRADE_REASONS
 
@@ -523,3 +523,13 @@ def test_fused_search_and_ext_search_req_depth_track_impact_max_depth():
     assert out["ext_req_default"] == 10
     assert out["ext_req_ge"] == 1
     assert out["ext_req_le"] == 12
+
+
+@pytest.mark.parametrize("kind", ["graph_reingest_required", "narrow_required", "card_cap"])
+def test_graph_limits_survive_fusion_and_api_validation(kind):
+    from sherpa.ext.search import ExtEngineCoverage
+
+    hits = ss._graph_hits({"items": [], "coverage": {"complete": False, "limits": [{"kind": kind}]}}, 10)
+    coverage = ExtEngineCoverage(**ss._engine_coverage("graph", 10, 0, hits, 2))
+    assert not coverage.complete
+    assert coverage.limits[0].kind == kind

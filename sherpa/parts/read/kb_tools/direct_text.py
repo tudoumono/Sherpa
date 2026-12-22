@@ -7,11 +7,8 @@ import time
 from pathlib import Path
 
 from .... import redact_keys
-from ....original_read import base as limits, guard
+from ....original_read import DIRECT_FORMATS as _DIRECT_FORMATS, base as limits, guard
 from . import base, doc_paths, missing_doc
-
-
-_DIRECT_FORMATS = frozenset({".xls", ".xlsx", ".docx", ".pptx", ".pdf"})
 
 
 def _original_lines(f, ext, until):
@@ -56,11 +53,25 @@ def _direct_buffer(f, ext, deadline):
 def open_text(world, doc_id, sp, layer, deadline):
     f, error = doc_paths._open_doc_stream(world, doc_id, sp, layer)
     if error is None:
-        return f, None
+        if Path(doc_id).suffix.lower() not in _DIRECT_FORMATS:
+            return f, None
+        try:
+            if os.fstat(f.fileno()).st_size:
+                return f, None
+        except OSError:
+            pass
+        f.close()
+        error = {"error_code": "read_io_failed", "error": "変換済みの本文が空です。"}
     ext = Path(doc_id).suffix.lower()
     if (ext not in _DIRECT_FORMATS or layer == "code" or
             (error.get("error") != missing_doc.INVALID_DOC_MESSAGE and error.get("error_code") != "read_io_failed")):
         return None, error
+    return open_original(world, doc_id, sp, deadline, error)
+
+
+def open_original(world, doc_id, sp, deadline, error):
+    """比較の両側で同じ原本表現を使う。"""
+    ext = Path(doc_id).suffix.lower()
     resolved = doc_paths._safe_original_path(world, doc_id, sp, kinds=_DIRECT_FORMATS)
     if not resolved:
         return None, error
@@ -79,3 +90,21 @@ def open_text(world, doc_id, sp, layer, deadline):
         failure = {"error": "原本を開けません。ファイル形式、破損、パスワード保護を確認してください。"}
     failure["error_code"] = "read_io_failed"
     return None, failure
+
+
+def original_pair(world, docs, scope_paths, deadline):
+    texts = []
+    until = time.monotonic() + limits._max_seconds()
+    if deadline is not None:
+        until = min(until, deadline)
+    if any(Path(doc).suffix.lower() not in _DIRECT_FORMATS for doc in docs):
+        return None, {"reason": "比較できる本文を両方の資料から取得できませんでした。"}
+    for side, doc in zip(("左", "右"), docs):
+        stream, failure = open_original(world, doc, scope_paths, until, {
+            "error": "対象範囲内で読み取り可能な原本を確認できません。", "error_code": "original_unavailable"})
+        if stream is None:
+            return None, {"reason": f"{side}側の資料で比較を中止しました。{failure['error']}",
+                          "error_code": failure["error_code"]}
+        with stream:
+            texts.append(stream.read().decode("utf-8"))
+    return texts, None

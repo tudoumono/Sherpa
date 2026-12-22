@@ -13,13 +13,13 @@ from starlette.concurrency import run_in_threadpool
 
 from sherpa.ext.audit import _AuditScope
 from sherpa.ext.auth import require_api_key
-from sherpa.ext.common import router
+from sherpa.ext.common import configured_limit, router
 from sherpa.ext.request_id import _REQUEST_ID_OPENAPI_HEADER, _validation_error_response, _XRequestIdIn
 from sherpa.ext.zipsafe import _zip_bomb_reason
 from sherpa.ingest.derived import base, convert, arms_state
 
-_CONVERT_MAX_BYTES = int(os.environ.get("SHERPA_EXT_CONVERT_MAX_BYTES", str(50 * 1024 * 1024)))  # 50MB
-_CONVERT_CONCURRENCY = max(1, int(os.environ.get("SHERPA_EXT_CONVERT_CONCURRENCY", "2")))  # 変換の同時実行数
+_CONVERT_MAX_BYTES = configured_limit("SHERPA_EXT_CONVERT_MAX_BYTES", 50 * 1024**2, 2**31 - 1)
+_CONVERT_CONCURRENCY = configured_limit("SHERPA_EXT_CONVERT_CONCURRENCY", 2, 64)
 _CONVERT_MAX_WAITERS = 8  # 枠待ちの要求数の上限（待つ間も最大 _CONVERT_MAX_BYTES の一時ファイルを持つため）
 _CONVERT_WAIT_S = 60  # 枠の取得を待つ時間の上限（秒）
 _RETRY_AFTER_S = "30"
@@ -147,6 +147,8 @@ async def ext_convert(request: Request, file: UploadFile = File(...),
     ext = Path(filename).suffix.lower()
     with _AuditScope(request, "ext_api.convert", "ext_convert") as audit:
         audit.detail.update({"filename": filename, "ext": ext})
+        if not _CONVERT_MAX_BYTES or not _CONVERT_CONCURRENCY:
+            raise HTTPException(503, "変換のサイズ上限と同時実行数の設定を確認してください")
         if ext not in _ALLOWED_EXT:
             raise HTTPException(422, "この形式は変換できません（対応: .docx/.xlsx/.pptx/.pdf）")
 

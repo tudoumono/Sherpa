@@ -39,11 +39,7 @@ def admin_health(request: Request, refresh: bool = False):
             "認証データベース（PostgreSQL）に到達できないため、詳細を取得できません。"
             "make up でストアの復旧を確認してください。",
         )
-    data = health.snapshot(force=refresh)
-    ai_rows = health.ai_snapshot(u["uid"], force=refresh)
-    search_rows = health.search_snapshot(u["uid"], force=refresh)
-    components = data["components"] + search_rows + ai_rows
-    return {**data, "components": components}
+    return health.admin_snapshot(u["uid"], force=refresh)
 
 
 @base.extras_router.get("/notifications", tags=["システム"])

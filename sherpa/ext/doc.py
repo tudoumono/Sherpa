@@ -17,13 +17,13 @@ from fastapi.responses import StreamingResponse
 from sherpa import corpus_docs, deps, safe_open, worlds
 from sherpa.ext.audit import _AuditScope
 from sherpa.ext.auth import _enforce_world_scope, require_api_key
-from sherpa.ext.common import _resolve_world_or_error, router
+from sherpa.ext.common import configured_limit, _resolve_world_or_error, router
 from sherpa.ext.doc_magic import _doc_magic_ok, _looks_utf8
 from sherpa.ext.request_id import _REQUEST_ID_OPENAPI_HEADER, _validation_error_response, _XRequestIdIn
 from sherpa.fd_response import FdFileResponse, FdOwner, content_disposition
 from sherpa.ingest.analyzers import registry as _analyzer_registry
 
-_DOC_MAX_BYTES = int(os.environ.get("SHERPA_EXT_DOC_MAX_BYTES", str(50 * 1024 * 1024)))  # 50MiB
+_DOC_MAX_BYTES = configured_limit("SHERPA_EXT_DOC_MAX_BYTES", 50 * 1024**2, 2**31 - 1)
 
 
 # ソース原文（コード）の拡張子はアナライザ登録簿が真実源
@@ -128,6 +128,8 @@ def _digest(fd: int, before: os.stat_result, snapshot: BinaryIO | None) -> str:
 
 def _inspect(world: str, path: str, snapshot: BinaryIO | None, *,
              published: list | None = None, root: Path | None = None) -> tuple[os.stat_result, str, str]:
+    if not _DOC_MAX_BYTES:
+        raise HTTPException(503, "原本のサイズ上限の設定を確認してください")
     parts = _doc_path_segments(path)
     if not parts:
         raise HTTPException(404, _NOT_FOUND)

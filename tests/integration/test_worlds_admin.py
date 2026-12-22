@@ -614,16 +614,18 @@ def test_fs_subdirs_skips_inaccessible(monkeypatch):
     try:
         for n in ("aaa", "mmm", "zzz"):
             (pathlib.Path(base) / n).mkdir()
-        (pathlib.Path(base) / "bbb_bad.tmp").write_text("x")       # "aaa" と "mmm" の間で is_dir が例外を投げる
-        real_is_dir = pathlib.Path.is_dir
+        (pathlib.Path(base) / "bbb_bad.tmp").write_text("x")       # "aaa" と "mmm" の間で lstat が例外を投げる
+        real_lstat = pathlib.Path.lstat
 
-        def fake_is_dir(self):
+        def fake_lstat(self):
             if self.name == "bbb_bad.tmp":
                 raise PermissionError(13, "Permission denied")
-            return real_is_dir(self)
+            return real_lstat(self)
 
-        monkeypatch.setattr(pathlib.Path, "is_dir", fake_is_dir)
-        names = [e["name"] for e in listing._subdirs(pathlib.Path(base))]
+        monkeypatch.setattr(pathlib.Path, "lstat", fake_lstat)
+        children, incomplete = listing._subdirs(pathlib.Path(base))
+        assert incomplete
+        names = [e["name"] for e in children]
         assert names == ["aaa", "mmm", "zzz"], names
     finally:
         shutil.rmtree(base, ignore_errors=True)

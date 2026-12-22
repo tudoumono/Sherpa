@@ -270,32 +270,22 @@ def _add_scope_kinds(rels, scope_paths, layer, in_scope: set, in_layer: set, *, 
         if not k or (only is not None and k != only):
             continue
         in_scope.add(k)
-        if layer_mod.in_layer_code(layer_mod.layer_of(rel) == "code", layer):
+        if layer_mod.in_layer_code(k == "source" or layer_mod.layer_of(rel) == "code", layer):
             in_layer.add(k)
-
-
-def _scope_sources_after_ingest(world: str, scope_paths, deadline: float) -> list:
-    """範囲の部分木だけを期限つきで歩いた実在の文書名（台帳に載る前に置かれたソースを探す）。歩けない・期限切れは空。"""
-    from .. import documents
-    try:
-        return list(documents.scope_rel_set(world, scope_paths, deadline=deadline, skipped={}))
-    except Exception:
-        _log.warning("範囲のソースを歩いて確かめられませんでした（取り込みの台帳だけで判定します）", exc_info=True)
-        return []
 
 
 def _scope_evidence_kinds(world: str, scope_paths, layer, *,
                           deadline: float | None = None) -> tuple[set, set] | None:
     """このターンの範囲に実在する根拠種別と、そのうち探す対象（層）で読める種別の2つ組 `(範囲内, 層内)`。
-    文書は取り込みの台帳から列挙する（資料フォルダは歩かない。派生MDの無い Office 原本は台帳に載らない＝検索・精読できないので数えない）。
+    文書の候補は取り込みの台帳から列挙する。
     台帳が空・読めないときだけ `scope_infer.safe_files` で歩く。走査失敗・期限超過は `None`（判定不能として必須種別を落とさない）。
-    台帳の範囲にソースが無いときだけ、範囲の部分木を期限つきで歩いてソースを足す（`_scope_sources_after_ingest`）。結果は `(world, 範囲, 層)` 単位で `_SCOPE_KINDS_CACHE_SECONDS` 秒だけ保持する。
+    台帳の範囲にソースが無いときだけ、範囲の部分木を期限つきで歩いてソースを足す。結果は `(world, 範囲, 層)` 単位で `_SCOPE_KINDS_CACHE_SECONDS` 秒だけ保持する。
     設計: docs/design/scope.md「4. 範囲（scope）＝フォルダ部分木のフィルタ」
     """
-    from .. import doc_ledger
-    from .. import scope_infer as si
-    from .. import worlds
-    _key = _scope_kinds_cache_key(world, scope_paths, layer)
+    from .. import doc_ledger, documents
+    from ..publication import sources
+    direct = sources.direct_only(world)
+    _key = (_scope_kinds_cache_key(world, scope_paths, layer), direct)
     _now = time.monotonic()
     with _scope_kinds_cache_lock:
         _hit = _scope_kinds_cache.get(_key)
@@ -306,33 +296,27 @@ def _scope_evidence_kinds(world: str, scope_paths, layer, *,
         return _hit[1]
     if deadline is None:
         deadline = time.monotonic() + _SCOPE_KINDS_WALK_SECONDS
-    rels = doc_ledger.ledger_rels(world)  # 取り込みの台帳があれば資料フォルダは歩かない
-    from_ledger = rels is not None
-    if rels is None:
-        wd = worlds.world_dir(world)
-        if not wd:
-            _log.warning("範囲内の根拠種別を判定できませんでした（world root 不明・必須種別はそのまま適用します）")
-            return None
-        try:
-            entries = list(si.safe_files(wd, deadline=deadline, also=worlds.archives_dir(world)))
-        except Exception:
-            _log.warning("範囲内の根拠種別を判定できませんでした（必須種別はそのまま適用します）",
-                         exc_info=True)
-            return None
-        if not entries:
-            # 0 件は root 解決失敗・マウント切断でも起こるため、必須種別を全部「該当なし」へ倒さない。
-            _log.warning("範囲内の文書を1件も列挙できませんでした（必須種別はそのまま適用します）")
-            return None
-        rels = [rel for _rp, rel in entries]
+    rels = None if direct else doc_ledger.ledger_rels(world)
     in_scope, in_layer = set(), set()
-    _add_scope_kinds(rels, scope_paths, layer, in_scope, in_layer)
-    if from_ledger and "source" not in in_scope:
-        _add_scope_kinds(_scope_sources_after_ingest(world, scope_paths, deadline), scope_paths, layer,
-                         in_scope, in_layer, only="source")
+    if rels is not None:
+        _add_scope_kinds(rels, scope_paths, layer, in_scope, in_layer)
+    if "source" not in in_scope:
+        skipped = {}
+        try:
+            extra = documents.scope_rel_set(world, scope_paths, deadline=deadline, skipped=skipped)
+        except Exception:
+            _log.warning("選んだ範囲のソースを確認できませんでした")
+            return None
+        _add_scope_kinds(extra, scope_paths, layer, in_scope, in_layer,
+                         only="source" if rels is not None else None)
+        if "source" not in in_scope and (documents.walk_incomplete(skipped) or not extra):
+            return None
     for acc in (in_scope, in_layer):
         if "source" in acc:
             # 呼出関係はソースへの呼出し検索（ripgrep）で代替できるため、ソースがあれば「該当なし」にしない。
             acc.add("callgraph")
+    if "source" not in in_scope:
+        return in_scope, in_layer
     with _scope_kinds_cache_lock:
         if len(_scope_kinds_cache) >= _SCOPE_KINDS_CACHE_MAX:
             _now = time.monotonic()

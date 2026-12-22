@@ -38,7 +38,7 @@ def test_top_level_names_have_exactly_one_home():
     for m in _MODULES:
         for name in _top_level_names(_DIR / f"{m}.py") - {"_log"}:
             assert homes.setdefault(name, m) == m, f"{name} が {homes[name]} と {m} の両方にある"
-    assert len(homes) == 95
+    assert len(homes) == 93
     loaded = {m: importlib.import_module(f"sherpa.ingest.runs.{m}") for m in _MODULES}
     for name, owner in homes.items():
         others = [m for m, module in loaded.items() if m != owner and name in vars(module)]
@@ -50,24 +50,24 @@ def test_owner_patch_reaches_readers_inside_the_part(monkeypatch):
     from sherpa.ingest.runs import change_sync, es_step, full_run, graph_reflect, rag_rewrite, run_state, stage_progress
 
     change_src = pathlib.Path(change_sync.__file__).read_text(encoding="utf-8")
-    assert "full_run._run_locked(" in change_src and "full_run.world_state(" in change_src
+    assert "full_run.run(" in change_src and "full_run.world_state(" in change_src
     assert "es_step.index_world_with_human_md_holdback(" in pathlib.Path(rag_rewrite.__file__).read_text(encoding="utf-8")
     assert "graph_reflect.build_world_graph(" in pathlib.Path(full_run.__file__).read_text(encoding="utf-8")
     assert "stage_progress._PROGRESS_FILE_INTERVAL" in pathlib.Path(run_state.__file__).read_text(encoding="utf-8")
-    before = (full_run._run_locked, full_run.world_state, es_step.index_world_with_human_md_holdback,
+    before = (full_run.run, full_run.world_state, es_step.index_world_with_human_md_holdback,
               graph_reflect.build_world_graph, stage_progress._PROGRESS_FILE_INTERVAL)
     fake = object()
-    monkeypatch.setattr(full_run, "_run_locked", fake)
+    monkeypatch.setattr(full_run, "run", fake)
     monkeypatch.setattr(full_run, "world_state", fake)
     monkeypatch.setattr(es_step, "index_world_with_human_md_holdback", fake)
     monkeypatch.setattr(graph_reflect, "build_world_graph", fake)
     monkeypatch.setattr(stage_progress, "_PROGRESS_FILE_INTERVAL", 1)
-    assert change_sync.full_run._run_locked is fake and change_sync.full_run.world_state is fake
+    assert change_sync.full_run.run is fake and change_sync.full_run.world_state is fake
     assert rag_rewrite.es_step.index_world_with_human_md_holdback is fake
     assert full_run.graph_reflect.build_world_graph is fake and run_state.stage_progress._PROGRESS_FILE_INTERVAL == 1
     assert vars(full_run)["world_state"] is fake
     monkeypatch.undo()
-    assert before == (full_run._run_locked, full_run.world_state, es_step.index_world_with_human_md_holdback,
+    assert before == (full_run.run, full_run.world_state, es_step.index_world_with_human_md_holdback,
                       graph_reflect.build_world_graph, stage_progress._PROGRESS_FILE_INTERVAL)
 
 

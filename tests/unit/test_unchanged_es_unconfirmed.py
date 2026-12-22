@@ -58,6 +58,8 @@ class _Es:
             return [] if self.missing else [{"index": self.physical}]
         if self.missing:
             raise _index_not_found(path)
+        if method == "POST" and p.endswith("/_count"):
+            return {"count": 0}
         if method == "GET" and p.endswith("/_count"):
             return {"count": 3}
         if method == "GET" and p.endswith("/_mapping"):
@@ -107,6 +109,7 @@ def env(monkeypatch, tmp_path, request):
 
     def _index_world(world, content_sig=None, **kw):
         rebuilds.append(world)
+        es.missing = False
         return {"available": True, "error": None, "indexed": 1, "chunks": 1}
     monkeypatch.setattr(build, "index_world", _index_world)
     monkeypatch.setattr(store, "list_webhook_keys_for_world", lambda w: [])
@@ -124,6 +127,8 @@ def _unchanged_update(env):
 
 _UNCONFIRMED = {
     "503": lambda p: _http_error(p, 503, {"error": {"type": "no_shard_available_action_exception"}, "status": 503}),
+    "401": lambda p: _http_error(p, 401),
+    "403": lambda p: _http_error(p, 403),
     "500": lambda p: _http_error(p, 500),
     "429": lambda p: _http_error(p, 429),
     "timeout": lambda p: TimeoutError("timed out"),
@@ -168,3 +173,18 @@ def test_after_a_skipped_update_the_next_update_rebuilds_a_differing_mark_once_e
     state = _unchanged_update(env)
     assert env["rebuilds"] == [env["world"]]
     assert "es_unreachable" not in state["last_run_warnings"]
+
+@pytest.mark.parametrize("path,response", [
+    ("/_count", {"count": 0, "_shards": {"failed": 1}}),
+    ("/_count", {"count": False}),
+    ("/_count", {"timed_out": True, "count": 0}),
+    ("/_mapping", {}),
+    ("/_mapping", {"idx": {"mappings": {"_meta": []}}}),
+    ("/_alias/", {}),
+])
+def test_unreadable_success_response_does_not_trigger_reindex(env, monkeypatch, path, response):
+    es = env["es"]
+    http = es.http
+    monkeypatch.setattr(base, "_http", lambda method, p, *a, **kw: response if path in p else http(method, p, *a, **kw))
+    assert _unchanged_update(env)["last_run_warnings"] == ["es_unreachable"]
+    assert not env["rebuilds"]

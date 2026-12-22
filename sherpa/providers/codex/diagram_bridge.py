@@ -76,15 +76,19 @@ def serve(tmp, settings):
         yield failures
         return
     folder = tmp / "mermaid"
-    folder.mkdir(mode=0o700)
-    directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    stop = threading.Event()
-    thread = threading.Thread(target=_serve, args=(directory, env, stop, failures), daemon=True)
+    directory = None
     try:
+        folder.mkdir(mode=0o700)
+        directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        stop = threading.Event()
+        thread = threading.Thread(target=_serve, args=(directory, env, stop, failures), daemon=True)
         thread.start()
-    except RuntimeError:
-        os.close(directory)
-        raise
+    except (OSError, RuntimeError):
+        if directory is not None:
+            os.close(directory)
+        failures.append(mermaid_render.MermaidError("setup", "図の作成を開始できませんでした。作業領域を確認してください。"))
+        yield failures
+        return
     try:
         yield failures
     finally:

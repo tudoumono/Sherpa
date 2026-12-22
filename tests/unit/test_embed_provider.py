@@ -106,14 +106,14 @@ def test_provider_switch_changes_cache_key_and_triggers_reindex(monkeypatch):
     assert embed_cache._chunk_key(oa, "本文") != embed_cache._chunk_key(ol, "本文")
     meta = {"content_sig": "c1", "mapping_version": freshness.ES_MAPPING_VERSION,
             "arms_sig": "a", "analyzer_config_sig": "z",
-            "chunk_lines": doc_chunks._CHUNK_LINES, "human_md_sig": None, "source_excluded": True,
+            "chunk_lines": doc_chunks._CHUNK_LINES, "human_md_sig": "current", "source_excluded": True,
             "embed_provider": "openai", "embed_model": oa["model"], "dim": oa["dim"],
             "embed_algo": embeddings.EMBEDDING_INPUT_ALGORITHM_ID, "quant": embeddings.ES_VECTOR_QUANT}
     monkeypatch.setattr(base, "available", lambda: True)
     monkeypatch.setattr(indices, "count", lambda w: 5)
     monkeypatch.setattr(indices, "_index_kind", lambda w: "alias")
     monkeypatch.setattr(freshness, "_arms_config_sig", lambda: "a")
-    monkeypatch.setattr(freshness, "_human_md_config_sig", lambda w: None)
+    monkeypatch.setattr(freshness, "_human_md_config_sig", lambda w: "current")
     monkeypatch.setattr(freshness, "_analyzer_config_sig", lambda: "z")
     monkeypatch.setattr(indices, "_index_meta", lambda w: meta)
     monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: oa)

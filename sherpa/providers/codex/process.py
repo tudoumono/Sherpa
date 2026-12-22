@@ -3,9 +3,11 @@
 """
 from __future__ import annotations
 
+import contextlib
 import errno
 import os
 import re
+import select
 import signal
 import stat
 import threading
@@ -174,16 +176,54 @@ def _kill_session(sid: int) -> None:
                      type(exc).__name__, getattr(exc, "errno", None), sid)
 
 
+def _watch_exit(proc, stack):
+    """waitid がない環境でも、回収せずにリーダーの終了通知だけを受ける。"""
+    if hasattr(os, "waitid") or not hasattr(select, "KQ_NOTE_EXIT"):
+        return None
+    try:
+        queue = stack.enter_context(contextlib.closing(select.kqueue()))
+        event = select.kevent(proc.pid, filter=select.KQ_FILTER_PROC,
+                              flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT, fflags=select.KQ_NOTE_EXIT)
+        try:
+            queue.control([event], 0, 0)
+        except ProcessLookupError:
+            if proc.returncode is None:
+                os.kill(proc.pid, 0)
+                try:
+                    os.getpgid(proc.pid)
+                except ProcessLookupError:
+                    # macOS の未回収の子は存在してもグループを照会できない。
+                    _kill_session(proc.pid)
+            return None
+        return queue
+    except OSError as exc:
+        _log.warning("Codex 終了通知を登録できません。停止操作と終了時の回収を継続します (%s)", type(exc).__name__)
+        return None
+
+
+def _exit_notified(queue, pid):
+    events = queue.control(None, 1, 0)
+    return any(e.ident == pid and e.filter == select.KQ_FILTER_PROC
+               and not e.flags & select.KQ_EV_ERROR and e.fflags & select.KQ_NOTE_EXIT for e in events)
+
+
 def _spawn_stop_watcher(proc, stop_event, reap_lock, reaped) -> "threading.Thread":
     """途中停止: 別スレッドで stop_event を監視し、立ったら `_killpg` で子プロセスごと殺して stdout を EOF にし、ブロック中の read を解放する。`stop_event` が None でも常に起動する（下の pipe 閉じ役のため）。プロセスが自然終了したらスレッドも自分で抜ける（daemon・呼び出し側は join 不要）。
     終了検知に `proc.poll()` は使わない（reap してしまい、`_attempt` の finally の「`_kill_session` → `proc.wait()`」順序が崩れるため）。`os.waitid(..., WNOWAIT)` で reap せずに確認する。
     リーダーの終了/停止を検知したら reap する前に `_kill_session` を呼ぶ（別グループの子が pipe を握ったまま残ると read ループが EOF にならないため）。
     `reap_lock`/`reaped`: finally 側の reap とこのスレッドの判定を直列化し、`reaped["done"]` が立っている（または waitid が ECHILD）なら何もせず戻る（reap 後の pid 再利用で無関係なプロセスを殺さないため）。
     """
-    # macOS の CPython には os.waitid が無いため、停止操作だけを見る（終了後の片付けは finally 側の `_kill_session`）。
     _can_peek_exit = hasattr(os, "waitid")
 
-    def _watch(_proc=proc, _ev=stop_event, _lock=reap_lock, _reaped=reaped):
+    stack = contextlib.ExitStack()
+    with reap_lock:
+        queue = None if reaped["done"] else _watch_exit(proc, stack)
+
+    def _watch():
+        with stack:
+            _wait(queue)
+
+    def _wait(queue, _proc=proc, _ev=stop_event, _lock=reap_lock, _reaped=reaped):
         while True:
             with _lock:
                 if _reaped["done"]:
@@ -195,6 +235,12 @@ def _spawn_stop_watcher(proc, stop_event, reap_lock, reaped) -> "threading.Threa
                             os.P_PID, _proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
                     except ChildProcessError:
                         return  # 既に finally で reap 済み（ECHILD）＝ sid には触れない
+                elif queue is not None:
+                    try:
+                        exited = _exit_notified(queue, _proc.pid)
+                    except OSError as exc:
+                        _log.warning("Codex 終了通知を取得できません (%s)", type(exc).__name__)
+                        queue = None
                 if exited:
                     _kill_session(_proc.pid)  # pipe を握ったまま残る子を片付けて EOF にする
                     return
@@ -207,7 +253,11 @@ def _spawn_stop_watcher(proc, stop_event, reap_lock, reaped) -> "threading.Threa
             elif _ev is None:
                 time.sleep(0.3)
     t = threading.Thread(target=_watch, daemon=True)
-    t.start()
+    try:
+        t.start()
+    except RuntimeError:
+        stack.close()
+        raise
     return t
 
 

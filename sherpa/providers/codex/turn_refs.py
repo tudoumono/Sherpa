@@ -275,11 +275,12 @@ def _put_claims(ctx, st, decision, env, sp):
     # 正当な 0 件（挨拶など）は何も付けない。不正で除かれた主張があったターンは、残りの主張を通常どおり検証し、件数を残して注記する。
     if _claims or _claims_invalid:
         # API 経路と同じ最終ゲートを Codex にも掛ける。確定主張のうち必須の根拠種別を欠くものを推定へ格下げし、ターン単位の不足を headline 冒頭に前置する（本文は書き換えない・作成系は成果物の中身に混ざるため注記を出さない）。
+        from .source_notice import evidence_notice, source_observed
         _before_gate = _claims
         _claims, _gate_meta, _gate_missing, _gate_unavailable = _apply_codex_evidence_gate(
             _claims, lens=decision["lens"], world=ctx.world, scope_paths=sp,
             layer=layer_mod.effective_layer(ctx.scope_meta, decision["lens"]),
-            personal_read=bool(st._personal.read_rels))
+            personal_read=bool(st._personal.read_rels), source_observed_in_scope=source_observed(st, sp))
         _documents = sum(
             1 for old, new in zip(_before_gate, _claims)
             if old["status"] == "confirmed" and new["status"] == "inferred"
@@ -314,6 +315,8 @@ def _put_claims(ctx, st, decision, env, sp):
             _gate_note = "" if documents_only else _evidence_gate_note(_gate_missing, ())
             _gate_note += _demotion_note(
                 env["headline"], _gate_meta["demoted"], _claims_ledger_check.get("downgraded", 0), _documents)
+            if _gate_meta["demoted"]:
+                _gate_note += evidence_notice(st, sp)
             if _claims_invalid:
                 _gate_note = _INVALID_CLAIMS_NOTE + _gate_note
             if _gate_note:
@@ -325,7 +328,7 @@ def _put_reconciliation(ctx, st, env, sp):
     # 設計書とソースの照らし合わせ: 根拠の参照を検証した行だけを表に出す（落とした・未確認に下げた件数は注記で伝える）。
     _recon_rows, _recon_invalid = _pick_structured_reconciliation(st)
     if _recon_rows:
-        _recon_rows, _recon_meta = verify_reconciliation(_recon_rows, ctx.world, sp)
+        _recon_rows, _recon_meta = verify_reconciliation(_recon_rows, ctx.world, sp, stop_event=getattr(ctx, "stop_event", None))
         env.setdefault("data", {})["reconciliation"] = _recon_rows
         if _recon_meta["unverified"]:
             add_notice(env, "reconciliation_unverified",

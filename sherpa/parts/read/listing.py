@@ -7,7 +7,7 @@ import hashlib
 import json
 import time
 
-from ... import corpus_docs, doc_reach, documents, mcp_context, scope_infer
+from ... import corpus_docs, doc_reach, documents, mcp_context, original_listing, scope_infer
 from ... import layer as layer_mod
 from ... import scope as scope_mod
 from ... import scope_sel
@@ -169,7 +169,11 @@ def list_docs(args: dict, world: str, sp, layer, deadline: float | None, rules, 
         offset = 0
     offset = max(0, offset)
     # 層判定は `doc_ledger`（`classify_document` 確定済み）の `branch=="source"` を使う（grep／ES と同じ確定判定）
-    listing = doc_ledger.listing_documents(world, deadline=deadline, prefixes=[prefix] if prefix else scope_sel.prefixes_or_none(sp))
+    try:
+        with original_listing.observe() as walk:
+            listing = doc_ledger.listing_documents(world, deadline=deadline, prefixes=[prefix] if prefix else scope_sel.prefixes_or_none(sp))
+    except original_listing.RootUnavailable as exc:
+        return exc.result(), set()
     rows = [r for r in listing.rows
            if scope_mod.in_scope(r["name"], sp)
            and not rules.excluded(r["name"])
@@ -194,6 +198,7 @@ def list_docs(args: dict, world: str, sp, layer, deadline: float | None, rules, 
     truncated = shown_end < len(rows)
     result = {"count": len(rows), "offset": offset, "docs": out, "truncated": truncated,
               "next_offset": shown_end if truncated else None}
+    walk.annotate(result)
     if listing.ledger_at:
         result["ledger_at"] = listing.ledger_at  # 最後の取り込みの時点の一覧（以降の変更は含まない）
     partial_total = sum(1 for r in rows if r.get("state") == "partial")
@@ -210,6 +215,8 @@ def list_docs(args: dict, world: str, sp, layer, deadline: float | None, rules, 
         listed = {r["name"] for r in listing.rows}
         extra, n = _after_ingest(world, prefix, sp, layer, listed, pattern, doctype_filter, deadline, rules)
         _attach_after_ingest(result, docs, extra, n)
+    elif listing.ledger_at:
+        result["after_ingest_notice"] = "取り込み時点の一覧です。その後の追加分は未確認です。フォルダを指定し、状態の絞り込みを外すと追加分も確認できます。"
     if fit_list_docs(result, max_bytes):
         docs = {d["rel_path"] for d in result.get("docs", [])} | {d["rel_path"] for d in result.get("after_ingest", [])}
     return result, docs
@@ -316,7 +323,11 @@ def glob_search(args: dict, world: str, sp, layer, deadline: float | None, rules
         return {"error": "pattern が不正です（絶対パス・`..`・NUL・空文字・長すぎるパターンは使えません）"}, set()
     match_pattern = _glob_match_pattern(pattern).lower()
     # 範囲・層は list_docs と同じ確定判定（`branch=="source"`）を使う
-    listing = doc_ledger.listing_documents(world, deadline=deadline)
+    try:
+        with original_listing.observe() as walk:
+            listing = doc_ledger.listing_documents(world, deadline=deadline)
+    except original_listing.RootUnavailable as exc:
+        return exc.result(), set()
     matched_rows = [r for r in listing.rows
                     if scope_mod.in_scope(r["name"], sp)
                     and not rules.excluded(r["name"])
@@ -340,12 +351,15 @@ def glob_search(args: dict, world: str, sp, layer, deadline: float | None, rules
     result = {"count": len(matched_rows), "offset": offset, "paths": shown, "truncated": truncated,
               "next_offset": shown_end if truncated else None, "generation": generation}
     docs: set = set()
+    walk.annotate(result)
     if listing.ledger_at:
         result["ledger_at"] = listing.ledger_at
         if not matched_rows and offset == 0:  # 名前で台帳に無かったときだけ歩く
             listed = {r["name"] for r in listing.rows}
             extra, n = _after_ingest(world, "", sp, layer, listed, "", "", deadline, rules, glob_pattern=match_pattern)
             _attach_after_ingest(result, docs, extra, n)
+        else:
+            result["after_ingest_notice"] = "取り込み後の追加分は未確認です。list_docs でフォルダを指定して確認してください。"
     else:
         result["notice"] = _GLOB_WALK_NOTICE
     partial_paths = [r["name"] for r in matched_rows[offset:offset + GLOB_MAX_RESULTS] if r.get("state") == "partial"]

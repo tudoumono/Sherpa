@@ -17,6 +17,7 @@ import copy
 import datetime as _dt
 import difflib
 import importlib
+import itertools
 import json
 import logging
 import os
@@ -401,6 +402,15 @@ def _client():
     return TestClient(app, raise_server_exceptions=False)
 
 
+def _ordered_events(events: list) -> list:
+    """同一要求内で並行する診断だけ、記録の順を固定する。"""
+    parallel = {"health.snapshot", "health.ai_snapshot", "health.search_snapshot"}
+    out = []
+    for concurrent, group in itertools.groupby(events, key=lambda event: event[0] in parallel):
+        out.extend(sorted(group, key=lambda event: event[0]) if concurrent else group)
+    return out
+
+
 def case_run(spec: dict) -> dict:
     """ケースの要求を順に送った結果（応答ごとの状態コードと本文・呼ばれた順・ログ）。"""
     client = _client()
@@ -414,7 +424,7 @@ def case_run(spec: dict) -> dict:
                 w.log("audit_pending", pending)
             w.pending.clear()
             responses.append([r.status_code, _NOW_RE.sub("<now>", r.text)])
-        events, logs = list(w.events), list(w.logs)
+        events, logs = _ordered_events(w.events), list(w.logs)
     return {"responses": responses, "events": events, "logs": logs}
 
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -49,13 +50,14 @@ class _HitTemplate:
     template_scores: list  # template と同じ並びの点数（呼び出しの記録だけが使う・結果には出さない）
     template_ranks: list  # template と同じ並びの元の順位（同上）
     template_span_start: list  # template と同じ並びの本文の先頭行番号（ripgrep_search の一致行の復元に使う）
+    parent_cache: dict = field(default_factory=dict)
 
 
 def _es_raw_hits(args: dict, world: str, sp_es, layer, q: str, used_max_hits: int) -> tuple[list, object, str]:
     """es_search の方式（hybrid・keyword・vector・exact）で ES に問い合わせ、`(ヒット, 縮退理由, 使った方式)` を返す。"""
     # `es.search.search()` は (hits, degrade_reason) を返す。reason は tool result に生値のまま載せ、各ループが `_degrade_result_node()` で思考ノードへ変換する。
     # `k_ceiling=MAX_HITS_ABS_MAX`（grep と共通の絶対上限）で es.search 側の env 由来の再クランプを迂回する
-    # `mode`: hybrid（既定）／keyword（語の一致だけ）／vector（意味の近さだけ）。不正値は hybrid。実際に使った方式を `mode_used` で返す
+    # `mode`: hybrid（既定）／keyword（語の一致だけ）／vector（意味の近さだけ）。実際に使った方式を `mode_used` で返す
     mode = str(args.get("mode") or "").strip().lower()
     explicit = mode in _ES_MODES  # mode を明示した検索は、使えないとき語の一致へ切り替えない
     if not explicit:
@@ -78,7 +80,9 @@ def _es_raw_hits(args: dict, world: str, sp_es, layer, q: str, used_max_hits: in
     else:
         es_hits, degrade_reason = search.search(world, q, scope_paths=sp_es,
                                                   k=used_max_hits, layer=layer,
-                                                  k_ceiling=base.MAX_HITS_ABS_MAX, **exact_kw)
+                                                  k_ceiling=base.MAX_HITS_ABS_MAX, allow_keyword=not explicit, **exact_kw)
+        if not explicit and degrade_reason == "es_query_failed" and es_hits:
+            mode_used = "keyword"
         if degrade_reason in _ES_VECTOR_FALLBACK_REASONS:
             mode_used = "keyword"
             if explicit:
@@ -143,6 +147,11 @@ def _es_fetch(args: dict, world: str, sp, layer, deadline: float | None, max_hit
     """es_search の問い合わせと実在の確かめ。範囲の指定が誤りなら、そのまま返す結果の dict を返す。"""
     # 全文検索（ES hybrid）は offset ページングを持たない（kNN の候補集合がページを跨いで固定できず、順位の入れ替わりで重複と欠落が起きる）。上限 `max_hits` は管理画面の調べる深さが決める内部の値で、AI が渡す引数ではない
     used_max_hits = max_hits or base.MAX_HITS
+    mode = str(args.get("mode", "")).strip().lower()
+    if "mode" in args and mode not in _ES_MODES:
+        return {"hits": [], "error": "mode は hybrid、keyword、vector のどれかを指定してください。"}
+    if mode in ("hybrid", "vector") and not q.strip() and search.normalize_exact(args.get("exact")):
+        return {"hits": [], "error": "指定した検索方式には query が必要です。完全一致だけなら mode を省略してください。"}
     sp_es, prefix_error = base._narrow_scope_by_prefix(sp, args.get("path_prefix"))
     if prefix_error:
         return {"hits": [], "error": prefix_error}
@@ -186,7 +195,8 @@ def _grep_fetch(args: dict, world: str, sp, layer, deadline: float | None, max_h
                                  **({"partial_on_deadline": True} if partial_on_deadline else {}))
     hit_ranks = list(range(offset + 1, offset + len(hits) + 1))  # 続きのページは元の検索の順位で数える
     pending = None
-    if layer != "code":  # OCR は資料（docs）の層だけ
+    from ....publication import sources
+    if layer != "code" and (deadline is None or deadline - time.monotonic() > grep_ocr.pending_budget()) and sources.available(world):
         pending = grep_ocr.pending_count(world, path_rules.rules_for(world).extend_scope(sp), path_rules.rules_for(world))
     return _Fetched(hits=hits, hit_ranks=hit_ranks, used_max_hits=used_max_hits, offset=offset,
                     body_hits=sum(1 for h in hits if h.get("source") != "ocr"), ocr_pending=pending)
@@ -306,7 +316,7 @@ def _hit_views(name: str, per_hit: int, world: str, sp, layer, tr_max_bytes: int
     if t.rag_groups:
         # legacy ヒット分（クリップ後の実バイト数）を先に差し引いた残りが rag doc 群の予算
         budget_for_rag = max(0, tr_max_bytes - legacy_bytes)
-        resolved = parent_return._resolve_parent_return(world, t.rag_groups, sp, layer, budget_for_rag)
+        resolved = parent_return._resolve_parent_return(world, t.rag_groups, sp, layer, budget_for_rag, t.parent_cache)
         resolved_by_doc = {r["doc_id"]: r for r in resolved}
         for doc_id, idx in t.rag_slot_index.items():
             out[idx] = resolved_by_doc[doc_id]  # 予約した代表位置へ集約結果を差し戻す（順位保持）
@@ -414,4 +424,13 @@ def _run_search(name: str, args: dict, world: str, sp, layer, deadline: float | 
     if name == "es_search":
         hit_state._set_hit_scores(t.template_scores)
     hit_state._set_hit_ranks(t.template_ranks)
+    from ....publication import sources
+    if name == "ripgrep_search" and layer != "code":
+        excluded = sources.excluded(world)
+        if excluded is None:
+            view["notice"] = (view.get("notice", "") + " 変換済み本文・展開済み資料・OCRは検索の対象外です。資料一覧から選び、原本を直接確認してください。").strip()
+        elif excluded:
+            view["notice"] = (view.get("notice", "") + " 変更・未確認の原本に対応する変換済み本文と、展開済み資料・OCRは検索の対象外です。").strip()
+    elif name == "es_search" and fetched.degrade_reason == "es_unavailable" and sources.excluded(world) is None:
+        view["notice"] = sources.unavailable_reason(world) + " 原本は一覧と直接読み取りで確認してください。"
     return (view, docs, cites, cards)

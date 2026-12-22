@@ -86,7 +86,7 @@ def test_recheck_keeps_index_and_marks_mcp_incomplete(registered, monkeypatch): 
     path = root / "one.txt"
     os.utime(path, (10, 10))
     with binding.bind(world, live):
-        assert sources.excluded(world) is None
+        assert sources.excluded(world) == frozenset()
     result = _request(world)
     assert result["verified"] and result["status"] == "incomplete" and result["files"] == 1
     updated = state.read(world)["live"]

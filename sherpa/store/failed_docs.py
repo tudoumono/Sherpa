@@ -41,6 +41,20 @@ def record_failed_doc(world, rel: str, reason: str) -> None:
             (world, rel, reason))
 
 
+def note_missing_sidecars(world: str, rels: list[str]) -> None:
+    """補助ファイルの不足を再変換の候補にする。既存の変換失敗理由・試行回数は変えない。"""
+    _ensure()
+    with _connect() as c:
+        c.execute(
+            "DELETE FROM world_failed_docs WHERE world_id=%s AND reason='sidecar_missing' AND NOT (rel = ANY(%s))",
+            (world, rels))
+        if rels:
+            c.execute(
+                "INSERT INTO world_failed_docs (world_id, rel, reason) "
+                "SELECT %s, unnest(%s::text[]), 'sidecar_missing' ON CONFLICT (world_id, rel) DO NOTHING",
+                (world, rels))
+
+
 def remove_failed_doc(world, rel: str) -> int:
     """1 文書を失敗の一覧から外す（直った文書）。"""
     _ensure()

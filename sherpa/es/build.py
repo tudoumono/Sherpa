@@ -367,7 +367,8 @@ def _confirm_and_swap(world: str, content_sig, row: ReplaceRow, sender, new_idx,
         bulk._compact_building(world, sender.idx)
         substage.begin("es_swap", "全文索引を確定し、付け替えています", logger=base._embed_log)
     indices._restore_refresh_interval(world, new_idx)  # 全バッチ成功＝最終 refresh で可視化済み・背景 refresh を通常へ戻す
-    freshness._confirm_content_sig(world, content_sig, new_idx, row=row)  # 全バッチ成功後にだけ鮮度署名と実件数を確定する
+    if failure := freshness._confirm_content_sig(world, content_sig, new_idx, row=row):
+        return _failure(failure), None
     out = {"available": True, "indexed": n_docs, "chunks": total_chunks,
            "vectors": bool(embed_feature_applies and run.had_eligible and sender.missing < run.eligible_chunks),
            "embedded": run.embedded_total, "reused": run.reused_total, **rag_report,

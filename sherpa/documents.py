@@ -14,7 +14,7 @@ from .ingest import importance, text_kind
 from .ingest.graph import resolve_path, valid_rel_parts
 
 
-def resolve(rel: str, world: str | None = None):
+def resolve(rel: str, world: str | None = None, *, strict: bool = False):
     """rel_path（資料フォルダ root 相対）→ 原本 Path（無ければ None）。
     `world` 省略時は既定の資料フォルダ（`worlds.default_world()`）。トラバーサル／絶対／未実在／重要度設定ファイル自体は None。
     filesystem のみで完結する（DB に依存しない）。アーカイブ配下の rel は展開先（`worlds.archives_dir`）の写しを返す。
@@ -23,12 +23,17 @@ def resolve(rel: str, world: str | None = None):
         return None
     world = world or worlds.default_world()
     wd = worlds.world_dir(world)
+    if strict:
+        from . import original_listing
+        if not wd:
+            raise original_listing.RootUnavailable
+        original_listing.require_root(Path(wd))
     if not wd:
         return None
-    found = resolve_path(wd, rel)
+    found = resolve_path(wd, rel, strict=strict)
     if found is not None:
         return found
-    return resolve_path(worlds.archives_dir(world), rel)
+    return resolve_path(worlds.archives_dir(world), rel, strict=strict)
 
 
 def world_rel_set(world: str | None = None, root=None, strict: bool = False, *,

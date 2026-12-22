@@ -39,7 +39,7 @@ def test_top_level_names_have_exactly_one_home():
     for m in _MODULES:
         for name in _top_level_names(_ES_DIR / f"{m}.py") - ({"_log"} if m == "doc_replace" else set()):
             assert homes.setdefault(name, m) == m, f"{name} が {homes[name]} と {m} の両方にある"
-    assert len(homes) == 345
+    assert len(homes) == 349
     loaded = {m: importlib.import_module(f"sherpa.es.{m}") for m in _MODULES}
     for name, owner in homes.items():
         others = [m for m, module in loaded.items() if m != owner and name in vars(module) and (m, name) != ("doc_replace", "_log")]
@@ -74,8 +74,7 @@ def test_owner_patch_reaches_readers_outside_the_part(monkeypatch):
     assert tool_dispatch.run_tool("es_search", {}, "w", scope_sel.ALL) == ("one_index", "w")
     monkeypatch.setattr(base, "available", lambda: True)
     monkeypatch.setattr(agentic_search, "_graph_available", lambda: False)
-    monkeypatch.setitem(agentic_search._tools_availability_cache, "data", None)
-    monkeypatch.setitem(agentic_search._tools_availability_cache, "at", 0.0)
+    monkeypatch.setattr(agentic_search, "_tools_availability_cache", {})
     assert agentic_search.tool_availability(force=True)["fulltext"] is True
     assert "es_search" in [d["name"] for d in mcp_server._tool_defs()]
     monkeypatch.setattr(search, "search", lambda world, q, **kw: ([], "bm25-patched"))

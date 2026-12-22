@@ -61,15 +61,7 @@
    "proc",
    "rg --json -F -i --no-config --hidden --no-ignore -g !.bzr/ -g !.git/ -g !.hg/ -g !.svn/ -g !CVS/ --iglob !?*.bmp --iglob !?*.doc --iglob !?*.docx --iglob !?*.gif --iglob !?*.jpeg --iglob !?*.jpg --iglob !?*.pdf --iglob !?*.png --iglob !?*.ppt --iglob !?*.pptx --iglob !?*.tif --iglob !?*.tiff --iglob !?*.xls --iglob !?*.xlsx -m 1 -e TAX-RATE -- <BASE>/kb/rt-golden",
    null
-  ],
-  [
-   "pg.connect"
   ]
  ],
- "logs": [
-  [
-   "INFO",
-   "grep_search: OCR が済んでいない文書の数を読めませんでした"
-  ]
- ]
+ "logs": []
 }

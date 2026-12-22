@@ -6,9 +6,10 @@ PG/Neo4j 不要（走査のみ）。
 """
 from __future__ import annotations
 
+import pytest
 from _world_setup import SPEC, TAXCALC, TAXCPY
 
-from sherpa import corpus_docs, doc_ledger
+from sherpa import corpus_docs, doc_ledger, original_listing, worlds
 from tests._replace_row import offline_row
 
 V = "v1"
@@ -28,9 +29,12 @@ def test_public_documents_hide_physical_paths():
     assert any(d["name"] == TAXCALC and d["top_scope"] == "4期" for d in pub)
 
 
-def test_unknown_world_is_empty():
+def test_unknown_world_differs_from_empty_listing(monkeypatch, tmp_path):
     assert corpus_docs.world_documents("v2") == []
-    assert doc_ledger.documents_for("nope") == []
+    with pytest.raises(original_listing.RootUnavailable):
+        doc_ledger.documents_for("nope")
+    monkeypatch.setattr(worlds, "world_dir", lambda world: tmp_path)
+    assert doc_ledger.documents_for("empty") == []
 
 
 def test_public_documents_page_hides_sensitive_ledger_rows_and_count():

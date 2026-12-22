@@ -94,7 +94,7 @@ def _validate_tools_availability(tools: dict | None, availability: dict | None =
             422, f"検索経路 {', '.join(bad)} は現在利用できません（接続を確認してください）")
 
 
-def _prepare_agentic_snapshot(uid: str, web_search: bool, personal_only: bool = False, *, method_id=None, role=None):
+def _prepare_agentic_snapshot(uid: str, web_search: bool, personal_only: bool = False, *, method_id=None, role=None, tools=None):
     """`/chat/turns` の準備手順。
     ① ユーザ設定を一度だけ読み、同一のスナップショットから Provider（Codex）を一度だけ組み立てる。
     ② `_agentic_target_check`（接続先の I/O-free allowlist 検証）→ `tool_availability`（ES/Neo4j への実接続チェック）の順で呼ぶ（不許可の接続先へ通信する前に拒否するため）。
@@ -119,7 +119,9 @@ def _prepare_agentic_snapshot(uid: str, web_search: bool, personal_only: bool = 
         provider._agentic_target_check()
     except llm.PreflightRejected:
         raise HTTPException(422, "資料参照の接続先が許可されていません（設定画面で確認してください）")
-    tools_availability = None if personal_only else agentic_search.tool_availability()
+    tools_availability = None
+    if not personal_only:
+        tools_availability = agentic_search.tool_availability(tools=tools) if tools else agentic_search.tool_availability()
     return provider, settings, sys_settings, tools_availability
 
 
@@ -189,7 +191,7 @@ def _start_question(req, u, w):
         raise HTTPException(422, PERSONAL_ONLY_REFUSED)
     # settings を一度だけ読み、Provider を同じスナップショットから準備する。接続先検証→可用性チェックの順で行い、受付（422判定）と背景実行本体へ同じ settings/snapshot を渡す。
     _provider, settings, sys_settings, tools_availability = _prepare_agentic_snapshot(
-        uid, req.web_search, personal_only, **({"method_id": req.method_id, "role": u["role"]} if req.method_id else {}))
+        uid, req.web_search, personal_only, tools=req.tools, **({"method_id": req.method_id, "role": u["role"]} if req.method_id else {}))
     if not req.method_id and u.get("role") != "admin" and (sys_settings or {}).get("ai_registry"):
         chat_methods.check_default(sys_settings, settings, personal_only, uid)
     if not personal_only:

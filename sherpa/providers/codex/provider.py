@@ -288,7 +288,9 @@ class CodexProvider(Provider):
                 if stop:
                     return
                 creating = answer_kinds.kind(decision["lens"]).keeps_files
-                with diagram_bridge.serve(st._tmp, self._system_settings) if creating else nullcontext():
+                with diagram_bridge.serve(st._tmp, self._system_settings) if creating else nullcontext() as errors:
+                    if errors:
+                        st._answer_notices.append(str(errors[0]))
                     yield from run_session(self, ctx, st, decision, env)
                 stop = yield from close_session(self, ctx, st, decision, env)
                 if stop:

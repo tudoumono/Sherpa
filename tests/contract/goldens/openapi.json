@@ -2972,6 +2972,17 @@
       },
       "ExtHit": {
         "properties": {
+          "context_issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Issue"
+          },
           "doc_id": {
             "anyOf": [
               {
@@ -3062,6 +3073,22 @@
             },
             "title": "Sources",
             "type": "object"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "full",
+                  "region",
+                  "chunk"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
           }
         },
         "required": [
@@ -3656,7 +3683,9 @@
               "graph_unavailable",
               "graph_reingest_required",
               "plugin_failed",
-              "source_unparsed"
+              "source_unparsed",
+              "narrow_required",
+              "parent_context_incomplete"
             ],
             "title": "Kind",
             "type": "string"
@@ -4541,6 +4570,11 @@
             },
             "title": "Entries",
             "type": "array"
+          },
+          "incomplete": {
+            "default": false,
+            "title": "Incomplete",
+            "type": "boolean"
           },
           "parent": {
             "anyOf": [
@@ -10705,6 +10739,10 @@
             "title": "Skipped Other",
             "type": "integer"
           },
+          "source_reachable": {
+            "title": "Source Reachable",
+            "type": "boolean"
+          },
           "stage_summary": {
             "anyOf": [
               {
@@ -10794,6 +10832,7 @@
           "failure_reason_catalog",
           "partial_extraction_advice",
           "ok",
+          "source_reachable",
           "world_id",
           "label",
           "root_path",

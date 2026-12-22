@@ -5,7 +5,7 @@
 #   ./scripts/start.sh dev        # dev モード（fixtures 参照・開発用）
 #   LAN=1 ./scripts/start.sh      # LAN 公開（0.0.0.0 で待受・平文 HTTP でログイン可・Caddy があれば HTTPS も起動）
 #
-# やること: 前提チェック → venv/依存（変更時だけ再インストール）→ ストア起動＋healthy 待ち
+# やること: 前提チェック → venv/依存（変更時だけ再インストール）→ PostgreSQL 起動確認＋検索ストアの並行起動
 #           → 道具のサーバー（HTTP の窓口）・回答のワーカー・アプリ・取り込みワーカーをバックグラウンド起動（pid/log 管理・二重起動しない）→ URL と操作を案内。
 # 前提が無いときは、原因と直し方を日本語で案内して止まります（非技術者向け）。
 set -euo pipefail
@@ -397,7 +397,7 @@ esac
 
 # --- ポートの整合・占有検査（compose up の**前**）。不一致（compose 5433・アプリ 5432＝他人の DB へ繋ぐ）や
 #     他プロセスの占有は起動後に気づくと分かりづらいので、ここで表を出して止める（原因と直し方は検査側が出す）。
-if ! ./scripts/checks/check-ports.sh; then
+if ! ./scripts/checks/check-ports.sh --web; then
   echo "" >&2
   echo "ポートの検査で問題が見つかったため起動を中止しました。上の「直し方」に従って設定ファイルを直し、再度 make start してください。" >&2
   exit 1
@@ -442,27 +442,34 @@ if [ -n "${MB_TOTAL:-}" ]; then
   mem_budget_write_json "$RUN_DIR/mem_budget.json" || true
 fi
 
-# --- ストア（PostgreSQL / Elasticsearch / Neo4j）起動 → healthy 3つを待つ ---
-# 取り込みを止めない再起動（make restart-web）では、動いているストアを作り直さない（設定の変更は make restart で反映する）。
-keep_stores=0
-if [ "${SHERPA_KEEP_RUNNING_STORES:-0}" = "1" ] \
-   && [ "$(sherpa_compose ps --status running --services 2>/dev/null | grep -c -E '^(postgres|elasticsearch|neo4j)$')" = "3" ]; then
-  keep_stores=1
-  echo "ストア（PostgreSQL / Elasticsearch / Neo4j）は動いているので、そのまま使います（設定の変更は make restart で反映します）"
+# --- PostgreSQL は必須。restart-web は稼働中のストアを作り直さない ---
+keep_stores="${SHERPA_KEEP_RUNNING_STORES:-0}"
+if [ "$keep_stores" = "1" ] && sherpa_compose ps --status running --services | grep -qx postgres; then
+  echo "起動中の PostgreSQL をそのまま使います。"
 else
-  echo "ストア（PostgreSQL / Elasticsearch / Neo4j）を起動します..."
-  sherpa_compose up -d
+  if [ "$keep_stores" = "1" ]; then
+    sherpa_compose up -d --no-deps --no-recreate postgres
+  else
+    sherpa_compose up -d --no-deps postgres
+  fi
 fi
+./scripts/install/bootstrap.sh --postgres
 
-echo "ローカルデータを準備し、ストアの起動を待ちます..."
-# bootstrap.sh が .env 用意・ディレクトリ作成・3ストアの healthy 待ち（タイムアウト付き）を行う。
-./scripts/install/bootstrap.sh
+# 検索ストアは Compose の起動と疎通確認を合わせて時間を区切る。
+start_search_store() {
+  local limit="${SHERPA_STORE_WAIT:-120}"
+  [ "$limit" != 0 ] || limit=3
+  SHERPA_GATE_KILL_GRACE=1 "$PY" scripts/lib/portable_tools.py run-group "$limit" \
+    ./scripts/install/bootstrap.sh --start-search "$1" || {
+    echo "⚠ $1 の起動・応答を確認できません。Web は起動を続けます。make status で確認してください。" >&2
+  }
+}
 
-# OCR ワーカー（画像内文字の読み取り）。登録済み資料フォルダを見て起動先を決めるため、
-# ストアが healthy になった後に呼ぶ。前提が足りなければ案内だけ出して起動は続行する。
-# 起動・更新に失敗（コード更新の失敗など）したときもアプリは起動を続け、最後に目立つ警告を出して非ゼロで終える。
-ocr_up_rc=0
-[ "$keep_stores" = "1" ] || ./scripts/ocr/ocr-up.sh || ocr_up_rc=$?
+start_search_store elasticsearch &
+es_pid=$!
+start_search_store neo4j &
+neo_pid=$!
+trap 'wait "$es_pid" "$neo_pid" ${mcp_pid:+"$mcp_pid"} || true; rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
 # OpenAI API キーの案内（未設定でもブロックしない）
 check_openai_key
@@ -474,10 +481,12 @@ if [ "$LAN" = "1" ]; then
   echo "LAN 公開モード: アプリを 0.0.0.0:${PORT} で待受します（同一ネットワークの他端末から到達可）。"
 fi
 
-# --- 道具のサーバー（HTTP の窓口）を、アプリより先に起動する（アプリの起動の確かめが窓口の応答を見る）。失敗してもアプリは起こす ---
+# --- 道具のサーバーの応答待ちはアプリの起動と並行する ---
 mcp_up_rc=0
+mcp_pid=
 if [ "$mcp_running" = 0 ]; then
-  start_mcp || mcp_up_rc=1
+  start_mcp &
+  mcp_pid=$!
 fi
 # --- 回答のワーカーを、アプリより先に起動する（アプリの受付は、同じ版の回答のワーカーの心拍が無ければ断る）。失敗してもアプリは起こす ---
 answer_up_rc=0
@@ -577,6 +586,15 @@ if [ "$LAN" = "1" ]; then
 EOF
   fi
 fi
+
+# OCR のビルドは Web の応答とプロセスを確認した後に行う。
+ocr_up_rc=0
+[ "$keep_stores" = "1" ] || ./scripts/ocr/ocr-up.sh || ocr_up_rc=$?
+wait "$es_pid" "$neo_pid" || true
+if [ -n "$mcp_pid" ]; then
+  wait "$mcp_pid" || mcp_up_rc=1
+fi
+trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
 # --- 起動完了の案内 ---
 echo ""

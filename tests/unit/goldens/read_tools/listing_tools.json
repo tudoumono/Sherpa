@@ -23,7 +23,8 @@
       }
      ],
      "truncated": false,
-     "next_offset": null
+     "next_offset": null,
+     "ledger_notice": "資料台帳を取得できなかったため、原本フォルダを調べました。"
     },
     [
      "sysA/docs/料金設計.md",
@@ -47,7 +48,8 @@
       }
      ],
      "truncated": true,
-     "next_offset": 1
+     "next_offset": 1,
+     "ledger_notice": "資料台帳を取得できなかったため、原本フォルダを調べました。"
     },
     [
      "sysA/docs/料金設計.md"
@@ -71,6 +73,7 @@
      "truncated": false,
      "next_offset": null,
      "generation": "walk",
+     "ledger_notice": "資料台帳を取得できなかったため、原本フォルダを調べました。",
      "notice": "資料フォルダを歩いて出した一覧なので、ページの間で一覧が変わることがある。"
     },
     [
@@ -131,7 +134,8 @@
       }
      ],
      "folders_truncated": false,
-     "next_offset": null
+     "next_offset": null,
+     "ledger_notice": "資料台帳を取得できなかったため、原本フォルダを調べました。"
     },
     [],
     [],
@@ -172,7 +176,8 @@
       }
      ],
      "folders_truncated": false,
-     "next_offset": null
+     "next_offset": null,
+     "ledger_notice": "資料台帳を取得できなかったため、原本フォルダを調べました。"
     },
     [],
     [],
@@ -222,11 +227,7 @@
  "logs": [
   [
    "WARNING",
-   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
-  ],
-  [
-   "WARNING",
-   "iter_world_documents: 秘匿名のため対象外にしました（doctype=対象外 ext=.env）"
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: OperationalError"
   ],
   [
    "WARNING",
@@ -234,11 +235,7 @@
   ],
   [
    "WARNING",
-   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
-  ],
-  [
-   "WARNING",
-   "iter_world_documents: 秘匿名のため対象外にしました（doctype=対象外 ext=.env）"
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: OperationalError"
   ],
   [
    "WARNING",
@@ -246,11 +243,7 @@
   ],
   [
    "WARNING",
-   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
-  ],
-  [
-   "WARNING",
-   "iter_world_documents: 秘匿名のため対象外にしました（doctype=対象外 ext=.env）"
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: OperationalError"
   ],
   [
    "WARNING",
@@ -258,11 +251,7 @@
   ],
   [
    "WARNING",
-   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
-  ],
-  [
-   "WARNING",
-   "iter_world_documents: 秘匿名のため対象外にしました（doctype=対象外 ext=.env）"
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: OperationalError"
   ],
   [
    "WARNING",
@@ -270,11 +259,7 @@
   ],
   [
    "WARNING",
-   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
-  ],
-  [
-   "WARNING",
-   "iter_world_documents: 秘匿名のため対象外にしました（doctype=対象外 ext=.env）"
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: OperationalError"
   ],
   [
    "WARNING",

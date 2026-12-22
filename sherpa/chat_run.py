@@ -123,6 +123,25 @@ def _persist_turn_crash(conversation_id: int, message: str, uid: str, world: str
     return saved_assistant if assistant_msg_id is not None else None
 
 
+@contextlib.contextmanager
+def _chat_session(scope_paths, tools, availability):
+    """起点語の取得まで任意のグラフ接続を遅らせる。明示指定の開始エラーは伝播する。"""
+    graph = (tools or {}).get("graph")
+    if scope_sel.is_none(scope_paths) or graph is False:
+        yield None
+    elif graph is True:
+        with neo4j_session() as session:
+            yield session
+    else:
+        with contextlib.ExitStack() as stack:
+            class Hints:
+                def run(self, *args, **kwargs):
+                    session = stack.enter_context(neo4j_session())
+                    return session.run(*args, **kwargs)
+
+            yield Hints() if (availability or {}).get("graph", True) else None
+
+
 def _turn_run_fn(message: str, world: str, uid: str,
                  scope_paths, personal: bool, layer: str = "both",
                  lens: str | None = None, web_search: bool = False, doc_focus: bool = False,
@@ -145,7 +164,7 @@ def _turn_run_fn(message: str, world: str, uid: str,
                 saved_user["personal"] = is_personal
 
             try:
-                with (contextlib.nullcontext(None) if scope_sel.is_none(scope_paths) else neo4j_session()) as s:
+                with _chat_session(scope_paths, tools, tools_availability) as s:
                     for evt in stream_message(s, message, world,
                                               conversation_id=conversation_id,
                                               scope_paths=scope_paths, layer=layer, lens=lens,

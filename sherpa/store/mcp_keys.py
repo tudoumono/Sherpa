@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+import threading
 
 from .db import _connect, _ensure
 
@@ -47,9 +48,34 @@ def context_from_env(env: dict) -> dict:
             and isinstance(v, str) and not _URL_CREDENTIALS_RE.search(v)}
 
 
+_pending_lock = threading.Lock()
+_pending_revocations: set[str] = set()
+
+
+def retry_revocations() -> None:
+    """同じプロセスで終了時に失効できなかった鍵をまとめて再試行する。"""
+    with _pending_lock:
+        pending = sorted(_pending_revocations)
+    if not pending:
+        return
+    _ensure(connect_timeout=2)
+    with _connect(connect_timeout=2, options="-c statement_timeout=2000") as c:
+        c.execute("UPDATE mcp_keys SET revoked_at = now() WHERE key_hash = ANY(%s) AND revoked_at IS NULL",
+                  (pending,))
+    with _pending_lock:
+        _pending_revocations.difference_update(pending)
+
+
+def defer_revocation(key: str) -> None:
+    """再試行用にハッシュだけを保持する。"""
+    with _pending_lock:
+        _pending_revocations.add(hash_key(key))
+
+
 def issue_key(context: dict, *, user_id: str, world: str, ttl_sec: float) -> str:
     """鍵を発行して平文の鍵を返す（戻した後は DB から復元できない）。`ttl_sec` 秒後に期限切れ。
     `SHERPA_MCP_WORLD` は `world` で上書きする（鍵の資料フォルダが文脈の資料フォルダ）。"""
+    retry_revocations()
     ctx = validate_context(context)
     ctx["SHERPA_MCP_WORLD"] = world
     key = new_key()
@@ -81,6 +107,17 @@ def lookup_key(key: str) -> dict | None:
             "SELECT id, context, user_id, world, created_at, expires_at FROM mcp_keys "
             "WHERE key_hash = %s AND revoked_at IS NULL AND expires_at > now()",
             (hash_key(key),)).fetchone()
+
+
+def complete_closes(hashes, overflow: bool) -> tuple[set[int], int]:
+    """終了要求の鍵を失効させ、無効にした番号と記録上限を超えた場合の既発行番号の上限を返す。"""
+    _ensure(connect_timeout=2)
+    with _connect(connect_timeout=2, options="-c statement_timeout=2000") as c:
+        rows = c.execute(
+            "UPDATE mcp_keys SET revoked_at = now() WHERE key_hash = ANY(%s) AND revoked_at IS NULL RETURNING id",
+            (list(hashes),)).fetchall()
+        cutoff = c.execute("SELECT COALESCE(max(id), 0) AS last_id FROM mcp_keys").fetchone()["last_id"] if overflow else 0
+    return {row["id"] for row in rows}, cutoff
 
 
 def live_key_ids(ids) -> set[int]:

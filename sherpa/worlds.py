@@ -97,6 +97,16 @@ def derived_rag_dir(world_id: str) -> Path:
     return _derived_layer(world_id, "rag")
 
 
+def document_layer(world_id, doc_id, layer):
+    from .publication import sources
+
+    lookup = {"rag": derived_rag_dir, "md": derived_md_dir}[layer]
+    if (world_id not in _staged_derived.get() and not sources.available(world_id)
+            and sources.document_available(world_id, doc_id)):
+        return derived_dir(world_id) / layer
+    return lookup(world_id)
+
+
 def rag_md_path(world_id: str, doc_id: str) -> Path | None:
     """`doc_id` の `{rel}.rag.md`（RAG 正本）の実パス。無効な doc_id・秘匿名・範囲外・不在・経路上の symlink は None。
     ツール引数を直接受けるため、字面パスと `resolve()` の一致で symlink を検知する（厳格側に統一）。
@@ -108,7 +118,7 @@ def rag_md_path(world_id: str, doc_id: str) -> Path | None:
         return None
     if text_kind.is_sensitive_doc_id(doc_id):
         return None  # 秘匿名は rag.md を持たない契約。残っていても読ませない
-    root = derived_rag_dir(world_id)
+    root = document_layer(world_id, doc_id, "rag")
     if not root:
         return None
     root = Path(root)
@@ -800,7 +810,7 @@ def delete(world_id: str, reflect=True, run_id=None) -> bool:
     `wipe_locked` は Neo4j 削除失敗時に例外を投げる（fail-closed）ので、グラフ削除に成功した時だけ行を削除する。
     `world_lock` は外側で 1 回だけ取り、wipe と行削除を同じ区間に収める（lock-free の `wipe_locked` を直接呼ぶ）。続けて `world_swap_lock` を取る（順序は rebind と同じ）。
     `run_id`: 受付時に確保済みの `ingest_runs` 行。指定時は行の DELETE と run 完了 UPDATE を `store.finish_ingest_run_and_delete_world` で同一トランザクションにする。省略時は `store.delete_world_row`。
-    行削除に成功したら、`preview_service._GRAPH_VIEW_LOCK` を取ってグラフ view キャッシュ（`build_preview` と共有）を破棄する（並行中の構築が古い view を再挿入するのを防ぐ）。
+    行削除に成功したら、並行中の構築を待って両方の公開先のグラフをキャッシュから外す。
     """
     from . import store
     from .ingest import replace_guard, wipe
@@ -815,8 +825,7 @@ def delete(world_id: str, reflect=True, run_id=None) -> bool:
             ok = store.delete_world_row(world_id)
     if ok:
         from . import preview_service
-        with preview_service._GRAPH_VIEW_LOCK:
-            preview_service._GRAPH_VIEW_CACHE.pop(world_id, None)
+        preview_service.forget_graph(world_id)
     try:
         from . import reconcile  # 削除後に孤児派生物を自動掃除する
         reconcile.reconcile_derivatives(reflect=reflect)

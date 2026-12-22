@@ -194,7 +194,7 @@ def _unavailable(graph=False, fulltext=True):
 
 def test_chat_tools_availability_endpoint_shape(monkeypatch):
     from sherpa import agentic_search
-    monkeypatch.setattr(agentic_search, "tool_availability", lambda: _unavailable(graph=False))
+    monkeypatch.setattr(agentic_search, "tool_availability", lambda **kw: _unavailable(graph=False))
     r = _client().get("/chat/tools-availability")
     assert r.status_code == 200
     assert r.json() == {"grep": True, "fulltext": True, "graph": False}
@@ -204,7 +204,7 @@ def test_chat_tools_availability_endpoint_shape(monkeypatch):
 def test_explicit_on_unavailable_tool_is_422_with_tool_name(monkeypatch, endpoint):
     from sherpa import agentic_search
     ensure_v1()
-    monkeypatch.setattr(agentic_search, "tool_availability", lambda: _unavailable(graph=False))
+    monkeypatch.setattr(agentic_search, "tool_availability", lambda **kw: _unavailable(graph=False))
     r = _call(_client(), endpoint, tools={"graph": True})
     assert r.status_code == 422
     assert "graph" in r.json()["detail"]
@@ -214,7 +214,7 @@ def test_omitted_or_off_tool_silently_uses_available_only(monkeypatch):
     """省略/False のキーは可用性チェックの対象外（不達でも 422 にせず可用分だけを使う）。"""
     from sherpa import agentic_search
     ensure_v1()
-    monkeypatch.setattr(agentic_search, "tool_availability", lambda: _unavailable(graph=False))
+    monkeypatch.setattr(agentic_search, "tool_availability", lambda **kw: _unavailable(graph=False))
     r = _call(_client(), "/chat/turns", message="消費税率とは？", tools={"graph": False})
     assert r.status_code != 422
 

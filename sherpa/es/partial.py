@@ -52,6 +52,10 @@ class _Decision:
         self.mode, self.reason = "full", reason
         return self
 
+    def defer(self, reason: str) -> _Decision:
+        self.mode, self.reason = "deferred", reason
+        return self
+
     def info(self) -> dict:
         """回の記録（`extraction_snapshot.es.update`）に残す、選んだ道と理由・件数。"""
         out: dict = {"mode": self.mode}
@@ -109,25 +113,27 @@ def _decide(world: str, content_sig: str, row: ReplaceRow) -> _Decision:
     """
     dec = _Decision()
     if not base.available():
-        return dec.full("unavailable")
+        return dec.defer("unavailable")
     try:
         dec.marks = es_marks.read(world, row=row)
     except Exception:
-        base._log.warning("es_index: 部分更新の控えを読めませんでした（全体を作り直します）: world=%s", world, exc_info=True)
-        return dec.full("marks_unreadable")
+        base._log.warning("es_index: 部分更新の控えを読めませんでした（更新を見送ります）: world=%s", world, exc_info=True)
+        return dec.defer("marks_unreadable")
     if dec.marks is None:
         return dec.full("marks_missing")
     if not es_publish.drop_stale_physicals(world, row=row):
-        return dec.full("cleanup_failed")
+        return dec.defer("cleanup_failed")
     targets = indices._alias_targets(world)
+    if targets is None or len(targets) > 1:
+        return dec.defer("index_unreadable")
     if targets != [dec.marks.index_name]:
         return dec.full("marks_stale")
     dec.src = targets[0]
     meta = indices._index_meta(world, dec.src)
     if meta is None:
-        return dec.full("index_unreadable")
+        return dec.defer("index_unreadable")
     if reason := _version_reason(world, meta, row):
-        return dec.full(reason)
+        return dec.defer(reason) if reason == "version:unconfirmed" else dec.full(reason)
     sys_s = base._embed_system_settings_snapshot()
     ec = embeddings.cfg(base._settings(None), system_settings=sys_s)
     if ec is None and embeddings.cloud_selected_but_unavailable(system_settings=sys_s):
@@ -136,10 +142,12 @@ def _decide(world: str, content_sig: str, row: ReplaceRow) -> _Decision:
     if err:
         return dec.full(f"version:{err}")
     n, stats = indices.count(world, dec.src), indices.doc_stats(dec.src)
-    if n is None or meta.get("doc_count") != n:
-        return dec.full("count_mismatch")
+    if n is None:
+        return dec.defer("count_unreadable")
     if stats is None:
-        return dec.full("stats_unavailable")
+        return dec.defer("stats_unavailable")
+    if meta.get("doc_count") != n:
+        return dec.full("count_mismatch")
     published = len(dec.marks.docs)
     if reason := threshold_reason(changed=0, published=published, deleted=stats[1], live=stats[0], failures=dec.marks.failures):
         return dec.full(reason)
@@ -155,8 +163,8 @@ def _decide(world: str, content_sig: str, row: ReplaceRow) -> _Decision:
         try:
             missing = _missing_vector_rels(dec.src)
         except Exception:
-            base._log.warning("es_index: ベクトルの無い断片を調べられませんでした（全体を作り直します）: world=%s", world, exc_info=True)
-            return dec.full("missing_scan_failed")
+            base._log.warning("es_index: ベクトルの無い断片を調べられませんでした（更新を見送ります）: world=%s", world, exc_info=True)
+            return dec.defer("missing_scan_failed")
         dec.resend = sorted((missing & set(dec.current)) - set(dec.changed))
         if reason := threshold_reason(changed=len(dec.changed) + len(dec.removed) + len(dec.resend), published=published,
                                       deleted=stats[1], live=stats[0], failures=dec.marks.failures):
@@ -267,12 +275,14 @@ def _attempt(world: str, content_sig: str, progress, row: ReplaceRow) -> tuple:
     try:
         with bulk.watch_refusals() as refused, base.watch_unconfirmed() as unconfirmed:
             dec = _decide(world, content_sig, row)
-        if not refused and not unconfirmed:
+        if not refused and not unconfirmed and dec.mode != "deferred":
             return dec, (_run_partial(world, dec, content_sig, progress, row) if dec.mode == "partial" else None)
-        dec.mode, dec.reason = "partial", None
+        dec.mode = "partial"
+        if refused or unconfirmed:
+            dec.reason = None
         if refused:
             return dec, _failed(bulk.OVERLOADED)
-        return dec, {**_failed(UNREACHABLE), **({"available": False} if unconfirmed.only_refused() else {})}
+        return dec, {**_failed(UNREACHABLE), **({"available": False} if unconfirmed and unconfirmed.only_refused() else {})}
     except MemoryError:
         es_publish.discard_building(world)
         dec.mode, dec.reason = "partial", None

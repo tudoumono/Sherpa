@@ -47,10 +47,19 @@ def _close_route(registry: ContextRegistry, port: int):
         if request.headers.get("host") not in allowed:
             return JSONResponse({"error": "host_not_allowed"}, status_code=421)
         token = _bearer(request)
-        row = await anyio.to_thread.run_sync(mcp_keys.lookup_key, token) if token else None
+        try:
+            row = await anyio.to_thread.run_sync(mcp_keys.lookup_key, token) if token else None
+        except Exception:
+            await anyio.to_thread.run_sync(registry.defer_close, token)
+            return JSONResponse({"error": "close_pending"}, status_code=503)
         if row is None:
             return JSONResponse({"error": "invalid_key"}, status_code=401)
         closed = await anyio.to_thread.run_sync(registry.close_key, int(row["id"]))
+        try:
+            await anyio.to_thread.run_sync(mcp_keys.complete_closes, [mcp_keys.hash_key(token)], False)
+        except Exception:
+            await anyio.to_thread.run_sync(registry.defer_close, token)
+            return JSONResponse({"error": "close_pending"}, status_code=503)
         return JSONResponse({"closed": closed})
 
     return Route(CLOSE_PATH, close, methods=["POST"])
@@ -183,7 +192,9 @@ async def _dispatch(registry: ContextRegistry, gate: limits.FairGate, pool: Tool
             raise PermissionError("鍵は閉じられました")
         try:
             left = budget - (time.monotonic() - started)
-            if left < limits.min_run_sec(budget) or not await gate.acquire(str(access.subject or access.client_id), left):
+            external = params.get("name") in limits.EXTERNAL_SEARCH_TOOLS
+            user = str(access.subject or access.client_id)
+            if left < limits.min_run_sec(budget) or not await gate.acquire(user, left, external=external):
                 return await anyio.to_thread.run_sync(_busy_sync, entry, params)
             try:
                 waited = time.monotonic() - started
@@ -191,7 +202,7 @@ async def _dispatch(registry: ContextRegistry, gate: limits.FairGate, pool: Tool
                     return await anyio.to_thread.run_sync(_busy_sync, entry, params)
                 resp = await anyio.to_thread.run_sync(_call_tool_sync, entry, req, waited, pool)
             finally:
-                gate.release()
+                gate.release(external=external)
         finally:
             entry.turn.release()
     else:
@@ -272,7 +283,7 @@ def create_app(port: int | None = None, *, max_inflight: int | None = None, pool
         transport_security=security_settings(port), host=HOST,
         auth=AuthSettings(issuer_url=f"http://{HOST}:{port}", resource_server_url=None,
                           validate_token_resource=False),
-        token_verifier=KeyVerifier())
+        token_verifier=KeyVerifier(registry))
     app.router.routes.append(_close_route(registry, port))
     app.state.registry = registry
     return app

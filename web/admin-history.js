@@ -1,6 +1,7 @@
 'use strict';
 (() => {
-const {esc,getJSON}=Sherpa;
+const {esc}=Sherpa;
+const getJSON=url=>Sherpa.api('GET',url,undefined,{timeoutMs:15000});
 const val=x=>esc(String(x??'未計測'));
 const states={completed:'完了',stopped_by_user:'停止',budget:'上限到達',no_evidence:'根拠不足',transport_error:'通信失敗',timeout:'時間切れ',codex_silent:'応答なし',codex_partial:'途中まで'};
 const ratings={up:'良い',down:'良くない'};

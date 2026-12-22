@@ -45,26 +45,27 @@ def _exclude_stale(filters: list, excluded: frozenset[str]) -> None:
     filters.append({"bool": {"must_not": clauses}})
 
 
-def chunk_ids_for_parent(world: str, doc_id: str, parent_ids: list, *, limit: int = 5000) -> list:
-    """`doc_id` の rag チャンクのうち `parent_id` が `parent_ids` のいずれかに一致する `chunk_id` を ES から取得する（親返し用の領域内チャンク集合）。ES 不達・クエリ失敗は空リスト（best-effort）。"""
+def chunk_ids_for_parent(world: str, doc_id: str, parent_ids: list, *, limit: int = 5000) -> list[str] | None:
+    """同じ親の断片ID一覧。該当なしは空、取得不能・不完全な応答は None。"""
     ids = [p for p in parent_ids if isinstance(p, str) and p]
+    if not ids:
+        return []
     excluded = sources.excluded(world)
-    if not ids or excluded is None or doc_id in excluded or not base.available():
-        return []
+    if excluded is None or doc_id in excluded or not base.available():
+        return None
     if excluded and not excluded.isdisjoint(ancestor_scopes(doc_id)):
-        return []
+        return None
     body = {"size": limit, "_source": ["chunk_id"],
             "query": {"bool": {"filter": [{"term": {"doc_id": doc_id}}, {"terms": {"parent_id": ids}}]}}}
     try:
-        res = reading.index_req(world, "POST", "/_search", body)
-    except Exception:
-        return []
-    out = []
-    for h in res.get("hits", {}).get("hits", []):
-        cid = (h.get("_source") or {}).get("chunk_id")
-        if isinstance(cid, str) and cid:
-            out.append(cid)
-    return out
+        res, failed = reading.published_search(world, lambda: (_search_req(world, body), None))
+        if failed:
+            return None
+        chunks = [hit["_source"]["chunk_id"] for hit in res["hits"]["hits"]]
+    except Exception as exc:
+        base._log.warning("周辺の断片を取得できませんでした（%s）", _classify_query_exception(exc))
+        return None
+    return chunks if all(isinstance(cid, str) and cid for cid in chunks) else None
 
 
 def _search_embed_timeout_s(system_settings: dict | None = None) -> float:
@@ -245,7 +246,7 @@ def search_exact(world: str, exact: list, scope_paths=None, k: int = 20, layer=N
     rules = path_rules.rules_for(world)
     k = max(1, min(k, k_ceiling if k_ceiling is not None else _ES_SEARCH_K_MAX))
     if _prio_only is None:
-        return reading.one_index(world, lambda: es_priority.prioritized(
+        return reading.published_search(world, lambda: es_priority.prioritized(
             rules, lambda only: search_exact(world, exact, scope_paths, k, layer, k_ceiling, only), k))
     flt = [_exact_filter(exact), *es_priority.scope_filters(rules, scope_paths, _prio_only)]
     _exclude_stale(flt, excluded)
@@ -260,7 +261,8 @@ def search_exact(world: str, exact: list, scope_paths=None, k: int = 20, layer=N
 
 
 def search(world: str, query: str, scope_paths=None, k: int = 20, settings: dict | None = None,
-          vector: bool = True, layer=None, k_ceiling: int | None = None, exact: list | None = None, _prio_only: bool | None = None) -> tuple[list, str | None]:
+          vector: bool = True, layer=None, k_ceiling: int | None = None, exact: list | None = None,
+          _prio_only: bool | None = None, *, allow_keyword=False) -> tuple[list, str | None]:
     """検索。`vector=True` かつ埋め込み設定があれば kNN＋BM25 のハイブリッド、無ければ BM25。範囲フィルタ・graceful。
     `vector=False` は BM25 のみ（クエリ埋め込みを呼ばない・reason は常に None）。
     `k_ceiling`（省略可）: 呼び出し元が上限まで検証済みの `k` を渡す場合（`agentic_search.run_tool` の `es_search`）、`_ES_SEARCH_K_MAX` による再クランプを迂回してこちらを使う。
@@ -281,8 +283,8 @@ def search(world: str, query: str, scope_paths=None, k: int = 20, settings: dict
     rules = path_rules.rules_for(world)
     k = max(1, min(k, k_ceiling if k_ceiling is not None else _ES_SEARCH_K_MAX))
     if _prio_only is None:
-        return reading.one_index(world, lambda: es_priority.prioritized(
-            rules, lambda only: search(world, query, scope_paths, k, settings, vector, layer, k_ceiling, exact, only), k))
+        return reading.published_search(world, lambda: es_priority.prioritized(
+            rules, lambda only: search(world, query, scope_paths, k, settings, vector, layer, k_ceiling, exact, only, allow_keyword=allow_keyword), k))
     flt = es_priority.scope_filters(rules, scope_paths, _prio_only)  # 選択 prefix のいずれかを含む doc に限定＋管理者の除外（＋優先の下だけ）
     _exclude_stale(flt, excluded)
     lfilt = layer_mod.es_filter(layer)
@@ -300,13 +302,15 @@ def search(world: str, query: str, scope_paths=None, k: int = 20, settings: dict
     reason = None
     if vector and (ec is None or ec.get("dim") is None):
         reason = es_publish.no_embedding_reason(ec, meta_failed, sys_s)  # 未設定・次元不明＝BM25 だけで検索した（注記のみ・失敗ではない）
-        if reason == "es_query_failed":
+        if reason == "es_query_failed" and not allow_keyword:
             return [], reason  # 索引のメタを読めない＝埋め込み未設定とは別の障害
         if reason == "embedding_cloud_unavailable":
             base._log.warning("es_index.search: 埋め込みの接続先が使えず world=%s は BM25 のみへ降格しました", world)
         ec = None
     if ec and meta is None:
-        return [], "es_query_failed"  # 索引の素性を読めない＝ベクトル設定の不一致とは別の障害
+        if not allow_keyword:
+            return [], "es_query_failed"
+        ec, reason = None, "es_query_failed"
     same = bool(ec) and (meta.get("embed_provider") == ec["provider"]
                          and meta.get("embed_model") == ec["model"] and meta.get("dim") == ec["dim"]
                          and meta.get("embed_algo") == embeddings.EMBEDDING_INPUT_ALGORITHM_ID
@@ -360,7 +364,7 @@ def search_knn_only(world: str, query: str, scope_paths=None, k: int = 20,
     rules = path_rules.rules_for(world)
     k = max(1, min(k, k_ceiling))
     if _prio_only is None:
-        return reading.one_index(world, lambda: es_priority.prioritized(
+        return reading.published_search(world, lambda: es_priority.prioritized(
             rules, lambda only: search_knn_only(world, query, scope_paths, k, settings, layer, k_ceiling, exact, only), k))
     # `cfg()` と `cloud_selected_but_unavailable()` を同じ system_settings スナップショットで呼ぶ（`search()` と同じ）
     sys_s = base._embed_system_settings_snapshot()

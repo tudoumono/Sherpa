@@ -5,7 +5,7 @@ import json
 
 import _fresh_import as FI
 import pytest
-from _es_index_meta import _doc, _index_env, _path_rules_without_db
+from _es_index_meta import _doc, _index_env, _path_rules_without_db, missing_alias
 
 from sherpa import es_publish
 from sherpa.es import base as es_base
@@ -165,7 +165,9 @@ def test_index_world_bulk_in_parallel_and_refresh_after_all_in_flight(monkeypatc
 
 
 @pytest.mark.parametrize("failure,error", [("raise", "bulk_failed"), ("item_errors", "bulk_errors")])
-def test_index_world_partial_batch_failure_discards_building_index_only(monkeypatch, failure, error):
+def test_index_world_partial_batch_failure_discards_building_index_only(monkeypatch, failure, error, tmp_path):
+    from sherpa import worlds
+    monkeypatch.setattr(worlds, "derived_dir", lambda w: tmp_path / w)
     _multi_chunk_world(monkeypatch, 3)
     delete_calls = []
     monkeypatch.setattr(es_publish, "delete_world", lambda w: delete_calls.append(w) or True)
@@ -203,7 +205,14 @@ def test_index_world_single_batch_default_thresholds_still_refreshes(monkeypatch
 
 def test_discard_building_deletes_only_the_physical_index_in_progress(monkeypatch):
     sent = []
-    monkeypatch.setattr(es_base, "_req", lambda method, path, body=None, **kw: sent.append((method, path)) or {})
+
+    def req(method, path, body=None, **kw):
+        sent.append((method, path))
+        if path.startswith("/_alias/"):
+            raise missing_alias(path)
+        return {}
+
+    monkeypatch.setattr(es_base, "_req", req)
     indices._building["w"] = es_base._index("w") + "-g123"
     build._discard_building("w")
     assert [x for x in sent if x[0] == "DELETE"] == [("DELETE", "/" + es_base._index("w") + "-g123")]
@@ -255,7 +264,9 @@ def test_content_sig_not_confirmed_when_a_batch_fails(monkeypatch):
     assert confirmed == []
 
 
-def test_bulk_exception_is_logged_once_with_type_and_short_message(monkeypatch, caplog):
+def test_bulk_exception_is_logged_once_with_type_and_short_message(monkeypatch, caplog, tmp_path):
+    from sherpa import worlds
+    monkeypatch.setattr(worlds, "derived_dir", lambda w: tmp_path / w)
     _multi_chunk_world(monkeypatch, 3)
     monkeypatch.setattr(es_publish, "delete_world", lambda w: True)
     monkeypatch.setattr(build, "_discard_building", lambda w: None)

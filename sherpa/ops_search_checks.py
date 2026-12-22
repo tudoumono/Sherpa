@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import time
-from contextlib import nullcontext
+from contextlib import ExitStack
 
 from . import connectivity, connectivity_tools, search_diagnostics
 from . import mcp_check_stages as trace
-from .publication import binding, state
+from .publication import answers, sources
 
 _STORES = {"tools_graph": "neo4j", "tools_es": "elasticsearch"}
 
@@ -30,40 +30,65 @@ def _merge(row, storage):
                    failed_stage=issue["label"])
 
 
+def _inspect(cid, world, publication):
+    started = time.monotonic()
+    try:
+        data = search_diagnostics.inspect_storage(_STORES[cid], world)
+        if cid == "tools_es" and data.get("source_unavailable") and publication:
+            from .publication import recheck_diagnostics
+            data["recheck_ref"] = recheck_diagnostics.inspect(world, publication, data["stages"])
+    except PermissionError:
+        raise
+    except Exception:
+        data = {"stages": [trace.step("保存先の確認", "incomplete",
+                                     "保存先を確認できませんでした。MCP の確認結果は別に表示します。")]}
+    data["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+    return data
+
+
+def _unconfirmed(ids, reason):
+    rows = connectivity_tools.rows_incomplete(reason, ids)
+    for row in rows:
+        row["failed_stage"] = "公開先の確認"
+        trace.complete(row, trace.common("公開先の確認", reason), [], stopped=True)
+    return rows
+
+
 def run(ids, paid, uid):
-    wanted = [cid for cid in _STORES if cid in ids]
-    if not wanted:
+    if set(ids) == {"tools_list"}:
         return connectivity_tools.run_server_checks(paid, uid=uid, ids=ids)
     world = connectivity._mcp_world()
-    storage = {}
-    try:
-        publication = state.read(world)
-        live = publication["live"] if publication else None
-        with binding.bind(world, live) if live else nullcontext():
-            for cid in wanted:
-                started = time.monotonic()
-                data = search_diagnostics.inspect_storage(_STORES[cid], world)
-                if cid == "tools_es" and data.get("source_unavailable") and live:
-                    from .publication import recheck_diagnostics
-                    data["recheck_ref"] = recheck_diagnostics.inspect(world, publication, data["stages"])
-                data["elapsed_ms"] = int((time.monotonic() - started) * 1000)
-                storage[cid] = data
-            seed = storage.get("tools_graph", {}).get("seed")
-            rows = connectivity_tools.run_server_checks(
-                paid, uid=uid, ids=ids, world=world, graph_seed=seed[0] if seed else None,
-                graph_id=seed[1] if seed else None, es_sample=storage.get("tools_es", {}).get("seed"),
-                es_probe=bool(storage.get("tools_es", {}).get("source_unavailable")), verify_public=True)
-    except Exception:
-        reason = "公開中の検索データを確認できませんでした。登録フォルダの公開状態とデータベースの接続を確認してください。"
-        rows = connectivity_tools.rows_incomplete(reason, ids)
-        for row in rows:
-            row["failed_stage"] = "公開先の確認"
-            trace.complete(row, trace.common("公開先の確認", reason), [], stopped=True)
-        return rows
+    with ExitStack() as stack:
+        try:
+            publication = stack.enter_context(answers.live_read(world))
+        except PermissionError:
+            raise
+        except Exception:
+            return _unconfirmed(ids, "公開中の検索データを確認できませんでした。公開状態とデータベースの接続を確認してください。")
+        if sources.direct_only(world):
+            return _original_checks(ids, uid, world, publication)
+        storage = {cid: _inspect(cid, world, publication) for cid in _STORES if cid in ids}
+        seed = storage.get("tools_graph", {}).get("seed")
+        rows = connectivity_tools.run_server_checks(
+            paid, uid=uid, ids=ids, world=world, graph_seed=seed[0] if seed else None,
+            graph_id=seed[1] if seed else None, es_sample=storage.get("tools_es", {}).get("seed"),
+            es_probe=bool(storage.get("tools_es", {}).get("source_unavailable")), verify_public=True)
     for row in rows:
         if row["id"] in storage:
             _merge(row, storage[row["id"]])
     return rows
+
+
+def _original_checks(ids, uid, world, publication):
+    eligible = [cid for cid in ids if cid in {"tools_list", "tools_docs", "tools_read", "tools_office"}]
+    blocked = [cid for cid in ids if cid not in eligible]
+    reason = ("検索データを更新中です。" if publication else "旧環境の公開記録が未作成です。") + "現在の原本だけを確認できます。"
+    rows = _unconfirmed(blocked, reason)
+    if eligible:
+        for row in connectivity_tools.run_server_checks(False, uid=uid, ids=eligible, world=world):
+            row.setdefault("stages", []).insert(0, trace.step("確認範囲", "ok", reason))
+            rows.append(row)
+    return sorted(rows, key=lambda row: ids.index(row["id"]))
 
 
 def verify_graph_only(world: str, uid: str) -> dict:

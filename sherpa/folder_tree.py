@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 
-from . import doc_ledger
+from . import doc_ledger, original_listing
 from . import layer as layer_mod
 from . import scope as scope_mod
 from . import scope_sel
@@ -119,7 +119,12 @@ def build(world: str, args: dict, *, scope_paths=None, deadline: float | None = 
     tr_max_bytes = (tool_result_max_bytes if tool_result_max_bytes is not None
                    else _DEFAULT_TOOL_RESULT_MAX_BYTES)
 
-    listing = doc_ledger.listing_documents(world, deadline=deadline, prefixes=[prefix] if prefix else scope_sel.prefixes_or_none(sp))
+    try:
+        with original_listing.observe() as walk:
+            listing = doc_ledger.listing_documents(
+                world, deadline=deadline, prefixes=[prefix] if prefix else scope_sel.prefixes_or_none(sp))
+    except original_listing.RootUnavailable as exc:
+        return exc.result()
     rows = listing.rows
     base_parts = prefix.split("/") if prefix else []
     base_depth = len(base_parts)
@@ -139,6 +144,7 @@ def build(world: str, args: dict, *, scope_paths=None, deadline: float | None = 
         "folders_truncated": False,
         "next_offset": None,
     }
+    walk.annotate(result)
     if listing.ledger_at:
         result["ledger_at"] = listing.ledger_at
     if partial:

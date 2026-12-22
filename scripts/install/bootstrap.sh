@@ -55,9 +55,35 @@ EOF
   done
 }
 
-echo "waiting for stores (postgres / es / neo4j) ... (最大 ${STORE_WAIT}秒)"
+wait_search() {
+  case "$1" in
+    elasticsearch) wait_for "Elasticsearch" curl -sf --noproxy '*' --max-time 3 "http://localhost:${SHERPA_ES_PORT:-9200}" ;;
+    neo4j) wait_for "Neo4j" curl -sf --noproxy '*' --max-time 3 "http://localhost:${SHERPA_NEO4J_HTTP_PORT:-7474}" ;;
+    *) exit 2 ;;
+  esac
+}
+
+case "${1:-}" in
+  --start-search)
+    case "${2:-}" in elasticsearch|neo4j) ;; *) exit 2 ;; esac
+    if [ "${SHERPA_KEEP_RUNNING_STORES:-0}" = 1 ]; then
+      if ! sherpa_compose ps --status running --services | grep -qx "$2"; then
+        sherpa_compose up -d --no-deps --no-recreate "$2"
+      fi
+    else
+      sherpa_compose up -d --no-deps "$2"
+    fi
+    wait_search "$2"
+    exit 0
+    ;;
+  --postgres|"") ;;
+  *) exit 2 ;;
+esac
+
+echo "waiting for PostgreSQL ... (最大 ${STORE_WAIT}秒)"
 wait_for "PostgreSQL" sherpa_compose exec -T postgres pg_isready -U sherpa
-wait_for "Elasticsearch" curl -sf "http://localhost:${SHERPA_ES_PORT:-9200}"
-wait_for "Neo4j" curl -sf "http://localhost:${SHERPA_NEO4J_HTTP_PORT:-7474}"
+if [ "${1:-}" = --postgres ]; then exit 0; fi
+wait_search elasticsearch
+wait_search neo4j
 echo "stores up. seed admin applied via initdb (users: admin@sherpa.local)."
 echo "ready."

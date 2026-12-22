@@ -295,7 +295,7 @@ def test_status_unknown_world_returns_404(client, monkeypatch):
 
 
 @pytest.mark.parametrize("case", ["missing_root", "regular_file", "db_failure"])
-def test_status_unreachable_root_or_db_failure_returns_503(client, monkeypatch, tmp_path, case):
+def test_status_preserves_records_on_unreachable_root_but_db_failure_returns_503(client, monkeypatch, tmp_path, case):
     """到達確認は `stat(follow_symlinks=False)` 1回（`worlds.world_dir` は呼ばない）。通常ファイルに
     化けた root は同じ stat 結果に `S_ISDIR` を適用して拒否する（追加 I/O 無し）。行の取得自体の失敗は
     全ゼロへ縮退せず 503。"""
@@ -314,7 +314,14 @@ def test_status_unreachable_root_or_db_failure_returns_503(client, monkeypatch, 
         if case == "regular_file":
             root = tmp_path / "not_a_directory"
             root.write_text("x")
-        monkeypatch.setattr(store, "get_world_status_row", _status_row(root))
+        from sherpa import corpus_docs
+        report = dict(corpus_docs.empty_scan_report(), scanned=9)
+        record = _get_status(client, monkeypatch, root, report=report, report_at="t1").json()
+        assert record["source_reachable"] is False
+        assert record["counts_as_of"] == "t1" and record["scanned"] == 9
+        assert not record["actions"]["recount"]["allowed"]
+        assert _get_status(client, monkeypatch, tmp_path).json()["source_reachable"] is True
+        return
     assert client.get("/worlds/w1/status").status_code == 503
 
 

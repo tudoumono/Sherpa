@@ -16,10 +16,7 @@ _FILL_SCROLL = "10m"  # 1 ページ（`_EMBED_FLUSH_CHUNKS` 件）の埋め込�
 
 def count_missing_vectors(world: str) -> int | None:
     """ベクトル無し（`vector_status: missing`）のチャンク数。取れなければ None。"""
-    try:
-        return base._req("POST", f"/{base._index(world)}/_count", {"query": _MISSING_QUERY}).get("count")
-    except Exception:
-        return None
+    return indices.query_count(base._index(world), _MISSING_QUERY)
 
 
 def _vector_update_batches(ids: list, vecs: list) -> list:
@@ -44,6 +41,25 @@ def _vector_update_batches(ids: list, vecs: list) -> list:
     return out
 
 
+def _updated_count(result, sent: int) -> int:
+    """読んだ後に消えた文書（404）は補充済みに数えない。"""
+    if not indices.complete_response(result) or type(result.get("errors")) is not bool:
+        raise RuntimeError("bulk_unconfirmed")
+    if not result["errors"]:
+        return sent
+    updates = [it["update"] for it in result["items"]]
+    if len(updates) != sent:
+        raise RuntimeError("bulk_unconfirmed")
+    count = 0
+    for update in updates:
+        if update["status"] == 404:
+            continue
+        if update.get("error") or not 200 <= update["status"] < 300:
+            raise RuntimeError("bulk_errors")
+        count += 1
+    return count
+
+
 def fill_missing_vectors(world: str, settings: dict | None = None, *, ingest_no: int) -> dict:
     """ベクトル無しで入れたチャンク（`vector_status: missing`）の埋め込みを取り直し、ベクトルと `vector_status` だけを書き足す。取り込み（変更あり・なし）の最後に呼ぶ。
     設計: docs/design/rag.md「ベクトルの無いチャンク」
@@ -54,8 +70,10 @@ def fill_missing_vectors(world: str, settings: dict | None = None, *, ingest_no:
     返値 `{available, filled, missing, error?, skipped?}`（`missing`＝終了後に残っている件数・取れなければ None）。
     """
     if not base.available():
-        return {"available": False, "filled": 0, "missing": None}
+        return {"available": False, "filled": 0, "missing": None, "error": "unavailable"}
     before = count_missing_vectors(world)
+    if before is None:
+        return {"available": True, "filled": 0, "missing": None, "error": "count_failed"}
     if not before:
         return {"available": True, "filled": 0, "missing": before}
     sys_s = base._embed_system_settings_snapshot()
@@ -77,6 +95,7 @@ def fill_missing_vectors(world: str, settings: dict | None = None, *, ingest_no:
     idx = base._index(world)
     scroll_id = None
     es_publish.set_write_block(idx, False)  # 1 文書の入れ直しが書き込み禁止を外しそこねていても書けるようにする
+    refreshed = True
     fill_step = substage.begin("fill_vectors", "ベクトルを足し直しています", total=before, logger=base._embed_log)
     try:
         res = base._req("POST", f"/{idx}/_search?scroll={_FILL_SCROLL}",
@@ -84,7 +103,7 @@ def fill_missing_vectors(world: str, settings: dict | None = None, *, ingest_no:
                     "sort": ["_doc"]})
         scroll_id = res.get("_scroll_id")
         while True:
-            page = (res.get("hits") or {}).get("hits") or []
+            page = indices.scroll_page(res)
             if not page:
                 break
             checkpoints._stop_point()
@@ -95,12 +114,7 @@ def fill_missing_vectors(world: str, settings: dict | None = None, *, ingest_no:
             got = [(i, v) for (i, _t), v in zip(rows, vecs) if v is not None]
             for payload in _vector_update_batches([i for i, _v in got], [v for _i, v in got]):
                 r = base._req("POST", f"/{idx}/_bulk", payload, ndjson=True)
-                if r.get("errors"):  # 読んだ後に消えた・置き換わった文書（404）は無視する。それ以外は止める
-                    bad = [it for it in (r.get("items") or []) if (it.get("update") or {}).get("error")
-                           and (it.get("update") or {}).get("status") != 404]
-                    if bad:
-                        raise RuntimeError("bulk_errors")
-            filled += len(got)
+                filled += _updated_count(r, payload.count("\n") // 2)
             fill_step.tick(filled)
             if guard.gave_up:
                 break
@@ -122,8 +136,12 @@ def fill_missing_vectors(world: str, settings: dict | None = None, *, ingest_no:
                 pass
         if filled:
             try:
-                base._req("POST", f"/{idx}/_refresh")
+                refreshed = indices.complete_response(base._req("POST", f"/{idx}/_refresh"))
             except Exception:
-                pass
+                refreshed = False
         fill_step.end()
-    return {"available": True, "filled": filled, "missing": count_missing_vectors(world)}
+    remaining = count_missing_vectors(world) if refreshed else None
+    result = {"available": True, "filled": filled, "missing": remaining}
+    if remaining is None:
+        result["error"] = "count_failed"
+    return result

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -13,6 +14,18 @@ from sherpa import worlds
 _log = logging.getLogger("sherpa")
 
 router = APIRouter(prefix="/ext/v1", tags=["外部連携API"])
+
+
+def configured_limit(name: str, default: int, maximum: int) -> int:
+    """未指定時だけ既定値を使う。不正な設定は 0 とし、対象操作を受け付けない。"""
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except ValueError:
+        value = 0
+    if 1 <= value <= maximum:
+        return value
+    _log.error("%s は 1〜%d の整数で指定してください。該当する外部 API を停止します", name, maximum)
+    return 0
 
 
 def _resolve_world_or_error(world: str, *, connect_timeout: float | None = None,

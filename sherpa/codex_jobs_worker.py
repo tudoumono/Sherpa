@@ -101,6 +101,10 @@ class CodexUnavailable(RuntimeError):
     """受付時点で Codex が実行可能でない（受付の 503 の根拠）。"""
 
 
+class McpUnavailable(CodexUnavailable):
+    """受付時に道具のサーバーの応答を確認できなかった。"""
+
+
 class ExternalSendHeld(CodexUnavailable):
     """管理者の外部への送信の確認を待っているため、仕事を外部へ送らない。"""
 
@@ -144,8 +148,6 @@ def _selected_provider(system, method_id, revision):
 
 def _authorized_provider(job):
     system = store._read_system_settings_fresh()
-    if job.get("method_id") is None and job.get("method_revision") is None:
-        return _job_provider(job["id"], system)
     principal = store_jobs.key_principal(job["id"])
     if not principal:
         raise job_methods.MethodUnavailable
@@ -156,14 +158,27 @@ def _authorized_provider(job):
     allowed = worlds.accessible_world_ids(owner or principal["created_by"])
     if allowed is not None and job["world"] not in allowed:
         raise job_methods.MethodUnavailable
+    if job.get("method_id") is None and job.get("method_revision") is None:
+        return _job_provider(job["id"], system)
     return _selected_provider(system, job.get("method_id"), job.get("method_revision"))[0]
+
+
+def _check_mcp() -> None:
+    """受付時点の窓口だけを確認する。実行時の鍵と権限の検証は省略しない。"""
+    from .mcp_http import endpoint
+    try:
+        if endpoint.reachable(timeout=1.0):
+            return
+    except Exception:
+        pass
+    raise McpUnavailable("調査用の道具のサーバーが応答しません")
 
 
 def check_available(method_id=None, revision=None) -> None:
     """Codex が今実行可能かを確認する（受付の 503 判定）。不可なら `CodexUnavailable`（詳細はログのみ）。
     ① 同じ版の生きている回答のワーカーが居ること（チャットの受付と同じ判定）。
     ② 管理者の既定の頭脳が Codex（`CodexProvider`）へ解決すること。
-    ③ `health._ai_check_codex`（CLI 導入・ログイン・Ollama 接続先/モデルの存在）が例外を出さないこと。
+    ③ 道具のサーバーの応答と `health._ai_check_codex`（CLI 導入・ログイン・Ollama 接続先/モデルの存在）が例外を出さないこと。
     `sherpa/ext/` は `agents`/`health` を import しない契約のため、判定はここに置く。
     """
     from . import health
@@ -177,6 +192,7 @@ def check_available(method_id=None, revision=None) -> None:
         provider, settings, sys_settings = _selected_provider(sys_settings, method_id, revision)
     if not isinstance(provider, CodexProvider):
         raise CodexUnavailable("既定の構成が Codex ではありません")
+    _check_mcp()
     try:
         health._ai_check_codex(settings, sys_settings)
     except Exception as e:
@@ -202,6 +218,7 @@ def capability() -> tuple[bool, bool, str | None]:
     except Exception:
         return True, False, "backend_unreachable"
     try:
+        _check_mcp()
         health._ai_check_codex(settings, sys_settings)
     except Exception:
         return True, False, "backend_unreachable"
@@ -300,8 +317,8 @@ def _execute_bound_job(job: dict, stop_event: threading.Event) -> None:
                   uid=_CODEX_JOB_UID, stop_event=stop_event,
                   tools_availability=availability)
         result = None
-        if job.get("method_id") and (stop_event.is_set() or store_jobs.not_running([job_id])):
-            store_jobs.mark_failed(job_id, error_code="method_unavailable")
+        if stop_event.is_set() or store_jobs.not_running([job_id]):
+            store_jobs.mark_failed(job_id, error_code="method_unavailable" if job.get("method_id") else "interrupted")
             return
         try:
             for ev in provider.run(ctx):

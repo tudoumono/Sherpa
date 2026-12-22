@@ -118,6 +118,9 @@ def ext_codex_job_submit(req: ExtCodexJobSubmitReq, request: Request,
                 codex_jobs_worker.check_available(req.method_id, req.revision)
         except job_methods.MethodUnavailable:
             raise HTTPException(409, "調べ方を再取得して選び直してください。") from None
+        except codex_jobs_worker.McpUnavailable:
+            audit.pending["reason"] = "backend_unreachable"
+            raise HTTPException(503, "受付時に調査用の道具のサーバーの応答を確認できませんでした。") from None
         except codex_jobs_worker.CodexUnavailable as e:
             _log.warning("ext_api codex job submit: Codex unavailable: %s", e)
             raise HTTPException(503, "Codex が今実行できません（管理者に接続状況の確認を依頼してください）") from None

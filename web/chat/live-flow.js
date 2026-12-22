@@ -59,10 +59,9 @@ export function onNode(e) {
   }
   el.classList.remove('active', 'done'); el.classList.add(e.status);
   el.querySelector('.flabel').textContent = e.label;
-  _renderDetail(el.querySelector('.fdetail'), e);
+  const d = _renderDetail(el.querySelector('.fdetail'), e);
   el.querySelector('.fnode').textContent = e.status === 'done' ? '✓' : '';
   // detail が変わったら履歴として蓄積する（直近は .fdetail・過去分は隠し領域）
-  const d = e.detail || '';
   if (d && d !== el._details[el._details.length - 1]) el._details.push(d);
   if (el._details.length >= 2) {                        // 2件以上で履歴ボタンを出す
     let hb = el.querySelector('.fhist');

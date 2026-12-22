@@ -426,7 +426,7 @@ def _stage_ocr_enqueue(rs) -> None:
 
 
 def _stage_es_after(rs) -> dict | None:
-    """窓の後の ES の仕上げ。付け替えたら、取れなかったベクトルを足し、人向け MD の反映の印を確定する。失敗は flag 化し、行の `es` を「失敗」で残す。
+    """窓の後の ES の仕上げ。付け替えたら、取れなかったベクトルを足し、人向け MD の反映の印を確定する。索引の入れ替えが失敗したときだけ行の `es` を「失敗」で残す。
     回の flags の派生の警告は、窓の中で書き足したもの（OCR の展開の失敗）も含めてここで 1 回だけ作る。"""
     rs.extra = _office_flags(rs.drep)
     world, replace_row, extra, esr = rs.world, rs.replace_row, rs.extra, rs.esr
@@ -436,9 +436,9 @@ def _stage_es_after(rs) -> dict | None:
         elif esr.get("available") is True:
             fill = es_step._fill_missing_vectors_step(world, replace_row.ingest_no)       # ベクトルを取れなかったチャンクを、取り込みの最後にもう一度だけ足す
             if fill:
-                esr = {**esr, "vectors_filled": fill.get("filled") or 0,
-                       "vectors_missing": (fill["missing"] if fill.get("missing") is not None
-                                           else esr.get("vectors_missing", 0))}
+                if fill.get("error"):
+                    extra.append({"doc": None, "action": "warn", "reason": f"es_fill_failed:{fill['error']}"})
+                esr = es_step._with_fill(esr, fill, world)
             # 全再構築は human_md も作り直すので、bulk 成功時だけ `.human_md_es_sig` を確定する（RAG_ES の設定に関わらず評価）
             marker_failure = es_reflect.confirm_es_markers(world)
             if marker_failure is not None:                 # 確定の失敗は flags へ反映する（成功で覆い隠さない）
@@ -453,9 +453,9 @@ def _stage_es_after(rs) -> dict | None:
         esr = {"available": None, "error": f"{e.__class__.__name__}@{summaries._target_of(base._url())}"}
         extra.append({"doc": None, "action": "warn",
                       "reason": f"es_index_failed:{e.__class__.__name__}@{summaries._target_of(base._url())}"})
+    es_reflect.keep_row_on_es_failure(world, replace_row, rs.esr)
     rs.esr = esr
     rs.stage_state["es_summary"] = es_step._es_summary(esr)
-    es_reflect.keep_row_on_es_failure(world, replace_row, esr)
     return None
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from . import llm, stop_kind; from .es import base
 from . import tools_pref as tools_pref_mod
@@ -560,33 +561,45 @@ def _graph_available() -> bool:
         return False
 
 
-# 短 TTL（既定 20 秒）の process-local キャッシュ。ES/Neo4j が即時拒否せずタイムアウトする環境で、1 ターン内の複数箇所の可用性チェックが直列加算されるのを防ぐ。`health.py::snapshot()` と同じ「lock 内で丸ごと計算」方式（同時 miss は先着 1 本だけがチェックし、後続は新鮮なキャッシュを読む＝single-flight）。
 _TOOLS_AVAILABILITY_TTL = 20.0
-_tools_availability_lock = threading.Lock()
-_tools_availability_cache: dict = {"at": 0.0, "data": None}
+_tools_availability_locks = {key: threading.Lock() for key in ("fulltext", "graph")}
+_tools_availability_cache: dict = {}
 
 
-def tool_availability(force: bool = False) -> dict:
-    """検索経路 3 種（grep／全文・ベクトル(ES)／グラフ）の実接続に基づく可用性。grep は外部依存が無いため常に True。
-    UI（チップの表示可否・`GET /chat/tools-availability`）と実行側（agentic の既定ツールセット構築）が同じ判定関数を共有する単一の真実源。
-    短 TTL（`_TOOLS_AVAILABILITY_TTL`）でキャッシュする。呼び出し元はできる限り 1 ターンにつき 1 回だけ呼び、結果（snapshot）を `tools_availability` 引数として下流へ明示的に渡す（`toolset` を明示指定した呼び出しは本関数を呼ばない）。
-    `force=True` は TTL キャッシュを無視して再計算する。
-    キャッシュの `at` はプローブ完了後に記録する（開始前の時刻だと TTL がプローブ所要時間以下のとき待機側が「期限切れ」と誤判定して single-flight が成立しない）。
-    呼び出し側はロック取得前に開始時刻 `call_start` を記録し、ロック内では「今から見て TTL 以内」または「`cache["at"] >= call_start`（自分の待機中に完成した世代）」のどちらかを満たせばキャッシュを共有する（ロックの受け渡し遅延だけで再 probe しない）。`call_start` より前に完成した古い世代は通常の TTL 判定に委ねる。
-    """
-    call_start = time.monotonic()  # ロック取得前に記録（この caller が要求した時刻）
-    with _tools_availability_lock:
-        cached = _tools_availability_cache["data"]
-        at = _tools_availability_cache["at"]
-        fresh_by_ttl = cached is not None and time.monotonic() - at < _TOOLS_AVAILABILITY_TTL
-        # 自分が呼び出した後（ロック待機中を含む）に完成した世代なら、TTL 超過に見えても共有する（待機側がロック受け渡しの遅延だけで再 probe しない）。
-        fresh_for_caller = cached is not None and at >= call_start
-        if not force and (fresh_by_ttl or fresh_for_caller):
-            return cached
-        data = {"grep": True, "fulltext": base.available(), "graph": _graph_available()}
-        _tools_availability_cache["at"] = time.monotonic()  # プローブ完了後に記録（上記 docstring 参照）
-        _tools_availability_cache["data"] = data
-        return data
+def _probe_tool(name, probe, force, call_start):
+    """同じ経路への同時問い合わせは、待機中に完了した確認結果を共有する。"""
+    with _tools_availability_locks[name]:
+        cached = _tools_availability_cache.get(name)
+        if not force and cached is not None:
+            at, value = cached
+            if at >= call_start or time.monotonic() - at < _TOOLS_AVAILABILITY_TTL:
+                return value
+        value = probe()
+        _tools_availability_cache[name] = (time.monotonic(), value)
+        return value
+
+
+def tool_availability(force: bool = False, *, tools: dict | None = None) -> dict:
+    """明示 OFF の経路には接続せず、残りの経路の可用性を受付と実行で共有する。"""
+    start = time.monotonic()
+    result = {"grep": True, "fulltext": False, "graph": False}
+    probes = {name: probe for name, probe in (("fulltext", base.available), ("graph", _graph_available))
+              if (tools or {}).get(name) is not False}
+    if not force:
+        for name in list(probes):
+            cached = _tools_availability_cache.get(name)
+            if cached is not None and start - cached[0] < _TOOLS_AVAILABILITY_TTL:
+                result[name] = cached[1]
+                del probes[name]
+    if len(probes) == 2:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            es = pool.submit(_probe_tool, "fulltext", probes["fulltext"], force, start)
+            result["graph"] = _probe_tool("graph", probes["graph"], force, start)
+            result["fulltext"] = es.result()
+    else:
+        for name, probe in probes.items():
+            result[name] = _probe_tool(name, probe, force, start)
+    return result
 
 
 def unavailable_explicit_tools(tools_raw: dict | None, availability: dict | None = None) -> list:

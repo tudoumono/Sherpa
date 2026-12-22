@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import subprocess
 import tempfile
+import time
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -18,6 +20,18 @@ from sherpa.providers.codex.codex_cli import sandboxed_exec_argv
 
 MODEL_KEY = ops_approval.MODEL_KEY
 selectable = ops_approval.selectable
+
+
+INVESTIGATION_SECONDS = 300
+_deadline = ContextVar("ops_deadline", default=None)
+
+
+def _remaining():
+    deadline = _deadline.get()
+    remaining = deadline - time.monotonic() if deadline is not None else 100
+    if remaining <= 0:
+        raise HTTPException(504, "調査の制限時間に達しました。期間や対象を絞ってください。")
+    return min(100, remaining)
 
 
 def destination(settings):
@@ -69,16 +83,27 @@ opened=false は読み取り道具の記録なし、null は不明。直接読�
         ops_approval.recheck(settings, target, key)
         try:
             subprocess.run([*cmd, "-"], cwd=run, env=env, input=prompt, text=True, check=True,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=100)
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_remaining())
             value = json.loads(output.read_text())
             if not isinstance(value, dict):
                 raise TypeError
             return value
+        except subprocess.TimeoutExpired as exc:
+            raise HTTPException(504, "調査用の AI の応答が制限時間を超えました。") from exc
         except (OSError, subprocess.SubprocessError, TypeError, ValueError) as exc:
             raise HTTPException(502, "調査用の Codex が応答できません。動作確認とモデル設定を確認してください。") from exc
 
 
-def investigate(settings, target, question, previous, catalog, read, result=None, *, route=None):
+def investigate(settings, target, question, previous, catalog, read, result=None, *, route=None, started=None):
+    start = time.monotonic() if started is None else started
+    token = _deadline.set(start + INVESTIGATION_SECONDS)
+    try:
+        return _investigate(settings, target, question, previous, catalog, read, result, route)
+    finally:
+        _deadline.reset(token)
+
+
+def _investigate(settings, target, question, previous, catalog, read, result, route):
     choices = {r["id"]: r["label"] for r in ops_checks.investigation_checks(catalog)}
     payload = {"today": datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat(), "question": question, "history": [{k:v for k,v in t.items() if k != "references"} for t in previous[-6:]], "available_checks": choices,
                "check_result": result, "observations": []}
@@ -88,7 +113,9 @@ def investigate(settings, target, question, previous, catalog, read, result=None
     for _ in range(9):
         remaining = 8 - len(payload["observations"])
         payload["remaining_reads"] = remaining
+        _remaining()
         reply = ask(settings, target, payload)
+        _remaining()
         if isinstance(reply.get("answer"), str) and reply["answer"].strip():
             ids = reply.get("checks")
             proposed = [i for i in choices if isinstance(ids, list) and i in ids]
@@ -99,6 +126,7 @@ def investigate(settings, target, question, previous, catalog, read, result=None
         if not all(isinstance(r, dict) and isinstance(r.get("read"), str) and r["read"] in allowed for r in requests):
             break
         for spec in requests[:remaining]:
+            _remaining()
             data = read(spec)
             text = kb_text._redact(json.dumps(data, ensure_ascii=False, default=str))
             payload["observations"].append({"source": spec["read"], "data": text[:10000], "truncated": len(text)>10000})

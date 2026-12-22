@@ -191,9 +191,10 @@ def _run_state(wid: str) -> dict:
     es_attempts = store.get_recent_es_attempts(wid)
     es_state, es_error, es_index_kept = _es_reflect_state(es_attempts, running_progress)
     # 通知（ベクトルの無いチャンクなど）は「今の ES の状態」を表す。足し直しだけで終わる更新は反映済みの印（`published_at`）を持たないので、
-    # 反映済みの run ではなく、ES へ触れた直近の成功の記録（足し直しの結果を含む）から読む。
+    # 反映済みの run ではなく、直近の索引成功または補充の記録から読む。補充後の残件が不明なら古い件数を出さない。
     es_notice_stage = next((a for a in es_attempts
-                            if a.get("available") is True and not a.get("error")), None)
+                            if (a.get("available") is True and not a.get("error"))
+                            or a.get("error") in failure_reasons.VECTOR_FILL_ERRORS), None)
     return {"graph_nodes": graph_nodes, "graph_edges": graph_edges, "es_chunks": es_chunks,
             "es_state": es_state, "es_error": es_error, "es_index_kept": es_index_kept,
             "flag_counts": flag_counts, "es_notice_stage": es_notice_stage,

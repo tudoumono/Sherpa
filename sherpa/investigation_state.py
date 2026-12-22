@@ -54,7 +54,8 @@ def evidence_kind_of_doc(doc_id) -> str | None:
     if ext in _DEFINITION_EXT:
         return "definition"
     from . import layer as layer_mod  # 葉ノードのまま保つための関数内 import
-    return "source" if layer_mod.layer_of(doc_id) == "code" else None
+    from .ingest.text_kind import LANG_EXT
+    return "source" if ext in LANG_EXT or layer_mod.layer_of(doc_id) == "code" else None
 
 
 def required_evidence_kinds(lens: str) -> tuple:

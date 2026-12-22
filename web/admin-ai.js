@@ -16,10 +16,16 @@
   const { choices, indices, assignments, diagnosticDetails } = createAdminAIAssignments({ esc, option, panel, submit });
   const submitForm = createAdminAIActions({ api });
 
-  async function api(path, data, method = 'POST') {
-    const res = await fetch(path, data ? { method, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data) } : { cache: 'no-store' });
-    const body = await res.json();
+  async function api(path, data, method = 'POST', minimal = false) {
+    let res, body;
+    try {
+      const options = data ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+        : { cache: 'no-store', headers: minimal ? { Prefer: 'return=minimal' } : {} };
+      res = await fetch(path, { ...options, signal: AbortSignal.timeout(data ? 30000 : 15000) });
+      body = await res.json();
+    } catch {
+      throw Object.assign(new Error('応答を確認できません。'), { ambiguous: !!data });
+    }
     if (!res.ok || body.ok === false) {
       const message = typeof body.detail === 'string' ? body.detail : '設定を確認してください（' + res.status + '）';
       throw Object.assign(new Error(message), {stages:body.stages});
@@ -53,14 +59,15 @@
       <button type="button" data-reset>この画面を既定に戻す</button>${submit('変更を保存')}</div></form>`;
   }
 
+  function removeControl(a, addr) {
+    const plan = a.removals?.[addr];
+    if (!plan) return '';
+    return '<button name="remove" formnovalidate' + (plan.reason ? ' disabled' : '') + '>削除</button>' +
+      (plan.reason ? '<small class="ai-remove-reason">' + esc(plan.reason) + '</small>' : '');
+  }
+
   function connections(s, a) {
     const e = { ...s.openai_endpoint.effective, ...a.cloud_endpoint };
-    const remove = addr => {
-      const plan = a.removals?.[addr];
-      if (!plan) return '';
-      return '<button name="remove" formnovalidate' + (plan.reason ? ' disabled' : '') + '>削除</button>' +
-        (plan.reason ? '<small class="ai-remove-reason">' + esc(plan.reason) + '</small>' : '');
-    };
     const cloud = e.kind === 'custom' ? '<p>旧接続先を使用中です。移行までは保存値を維持します。</p>' :
       `<form data-action="cloud"><label>種類<select name="kind">${option('openai', 'OpenAI', e.kind)}
       ${option('azure', 'Azure OpenAI', e.kind)}</select></label>
@@ -78,7 +85,7 @@
         ${input('name', '表示名', c.name, 'required maxlength="80"')}
         <span>${esc(addr === 'cloud' ? e.base_url : addr)}<br>${c.models.length}モデル</span>
         ${submit('名前を保存')}<button name="probe">接続確認</button>
-        ${remove(addr)}<output></output></form>`).join('') || '<p>登録済みの接続先はありません。</p>',
+        <span data-remove>${removeControl(a, addr)}</span><output></output></form>`).join('') || '<p>登録済みの接続先はありません。</p>',
       '削除する前に、解除される設定を確認できます。使用中の接続先は、先に割り当てを変更してください。') +
       panel('Ollama を追加', `<form data-action="add" class="ai-row">${input('name', '表示名', '', 'required maxlength="80"')}
         ${input('url', '接続先 URL', '', 'required type="url" placeholder="http://localhost:11434"')}<button name="preview" formnovalidate>保存前に接続確認</button>${submit('登録')}<output></output></form>`);
@@ -192,7 +199,7 @@
       if (!ended.includes('model')) return;
       const current = ++ticket;
       let data;
-      try { data = await api('/admin/ai'); } catch { data = null; }
+      try { data = await api('/admin/ai', null, 'GET', true); } catch { data = null; }
       if (current !== ticket || !view.isConnected) return;
       const checks = data?.revision === a.revision ? data?.checks : null;
       if (!checks) view.firstChild.textContent = '登録済みモデルの確認結果を更新できません。再読み込みしてください。';
@@ -227,6 +234,7 @@
       const info = s.embed_dim;
       const next = Math.min(Number(dim.value) || info.default, info.model_max);
       if (next === info.effective) return '';
+      if (!a.indices || a.indices.some(i => i.unavailable)) return '使用中の索引をすべて確認できません。変更すると再取り込みが必要になる場合があります。';
       const affected = a.indices.filter(i => i.dim && i.dim !== next).map(i => i.world);
       return '実効次元数 ' + info.effective + ' → ' + next + '。' +
         (affected.length ? '次元が異なる索引は再取り込みが必要です。完了までキーワード検索になります。対象 ' +
@@ -284,7 +292,7 @@
     let busy = false;
     view.onsubmit = async event => {
       event.preventDefault();
-      if (busy) return;
+      if (busy || view.dataset.unconfirmed || view.hasAttribute('aria-busy')) return;
       const f = event.target;
       const output = f.querySelector('output:not([data-impact])') || status;
       delete output.dataset.outcome;
@@ -294,9 +302,23 @@
       controls.inert = true;
       try {
         const saved = await submitForm(context, f, event.submitter?.name, output);
-        if (saved) await reload();
+        if (saved && view.isConnected) await reload();
       } catch (error) {
         const checking = ['check','preview','probe','fetch'].includes(event.submitter?.name);
+        if (error.ambiguous && !['preview', 'probe', 'fetch'].includes(event.submitter?.name)) {
+          view.dataset.unconfirmed = '1';
+          const notice = document.createElement('div');
+          notice.setAttribute('role', 'alert');
+          status.after(notice);
+          notice.textContent = '処理結果を確認できません。再送せず、保存された設定と動作確認の状況を確認してください。';
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.textContent = '現在の設定を再取得';
+          retry.onclick = () => open(view.parentElement, context.page, false);
+          notice.append(retry);
+          for (const form of view.querySelectorAll('form')) form.inert = true;
+          return;
+        }
         output.dataset.outcome = 'ng';
         output.textContent = (checking ? '確認に失敗しました。' : '') + error.message;
         if (['preview','probe'].includes(event.submitter?.name)) {
@@ -304,11 +326,41 @@
           output.append(AdminOps.diagnostic({status:'ng', stages}));
         }
       } finally {
-        controls.inert = false;
+        controls.inert = !!view.dataset.unconfirmed && controls !== view;
         busy = false;
         view.removeAttribute('aria-busy');
       }
     };
+  }
+
+  async function loadIndices(view, a, page, impact) {
+    const slot = view.querySelector('[data-indices]');
+    try {
+      const full = await api('/admin/ai');
+      if (!view.isConnected) return;
+      if (full.revision !== a.revision || !full.indices) throw Error();
+      Object.assign(a, { indices: full.indices, uses: full.uses, removals: full.removals });
+      for (const cell of view.querySelectorAll('[data-remove]')) {
+        cell.innerHTML = removeControl(a, cell.closest('form').dataset.addr);
+      }
+      for (const form of view.querySelectorAll('form[data-action=model]')) {
+        const { addr, model } = form.dataset;
+        if (!model) continue;
+        const used = a.uses.some(([id, name, use]) => id === addr && name === model && use === 'embed');
+        if (used || a.indices.some(i => i.unavailable)) continue;
+        if (form.elements.embed.checked) form.elements.embed.disabled = false;
+        if (form.querySelector('[name=remove]')) {
+          form.elements.model.readOnly = false;
+          form.querySelector('[name=remove]').disabled = false;
+        }
+      }
+      const warning = view.querySelector('[data-impact]');
+      if (warning) warning.textContent = impact();
+      if (['vector-settings', 'model-settings'].includes(page)) slot.innerHTML = indices(a);
+      else slot.textContent = a.indices.some(i => i.unavailable) ? '一部の索引を確認できないため、解除を制限しています。' : '';
+    } catch {
+      slot.textContent = '検索索引の使用状況を確認できません。設定を再読み込みしてください。';
+    }
   }
 
   async function open(root, page, saved = false, lists = new Map()) {
@@ -317,19 +369,33 @@
     root.replaceChildren(view);
     view.append(adminLoading('設定を読み込んでいます…'));
     try {
-      const [s, a] = await Promise.all([api('/admin/settings'), page === 'chat-options' ? null : api('/admin/ai')]);
+      const [s, a] = await Promise.all([api('/admin/settings'), page === 'chat-options' ? null : api('/admin/ai', null, 'GET', true)]);
+      if (!view.isConnected) return;
+      const pending = a?.indices === null;
+      const indexPanel = a && !pending && ['vector-settings', 'model-settings'].includes(page) ? indices(a) : '';
       const body = page === 'connections' ? connections(s, a) : page === 'profiles' ? profiles(s, a) :
         page === 'model-settings' ? choices(s, a) +
-          panel('旧版からの移行に伴う送信先の確認', '<div data-external-review aria-live="polite"></div>') + indices(a) :
-        tuning(s, page === 'vector-settings') + (a ? indices(a) : '');
+          panel('旧版からの移行に伴う送信先の確認', '<div data-external-review aria-live="polite"></div>') + indexPanel :
+        tuning(s, page === 'vector-settings') + indexPanel;
       view.innerHTML = `<div role="status">${saved ? '保存しました。' : ''}</div>${body}`;
+      if (pending) {
+        view.insertAdjacentHTML('beforeend', '<div data-indices>検索索引の使用状況を確認中です。</div>');
+        for (const form of view.querySelectorAll('form[data-action=model]')) {
+          if (!form.dataset.model) continue;
+          if (form.elements.embed.checked) form.elements.embed.disabled = true;
+          form.elements.model.readOnly = true;
+          const remove = form.querySelector('[name=remove]');
+          if (remove) remove.disabled = true;
+        }
+      }
       delete view.dataset.unsaved;
       if (page === 'model-settings') bindAdminExternalReview({ view, api, esc, targets: a.target_revision });
       const methods = page === 'model-settings' && assignments(view, a);
       const updateCandidates = page === 'profiles' && bindCandidates(view, a, lists);
       if (page === 'profiles' || page === 'model-settings') watchChecks(view, a);
       const { initial, impact } = bindInputs(view, s, a);
-      bindSubmit(view, { view, a, methods, initial, impact, updateCandidates }, () => {
+      if (pending) loadIndices(view, a, page, impact);
+      bindSubmit(view, { view, page, a, methods, initial, impact, updateCandidates }, () => {
         if (root.contains(view)) return open(root, page, true, lists);
       });
     } catch (error) {

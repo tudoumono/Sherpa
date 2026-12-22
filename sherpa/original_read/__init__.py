@@ -21,4 +21,6 @@ PDF のしおり（`pdf_outline`）は中身ではなく目次の情報で、PDF
   （追い出し後も明示 close しない）。
 """
 
+DIRECT_FORMATS = frozenset({".xls", ".xlsx", ".docx", ".pptx", ".pdf"})
+
 __all__ = ["base", "diagram", "guard", "head", "legacy_excel", "office_lines", "page_spec", "pdf_outline", "pdf_text", "slides", "word", "xlsx"]

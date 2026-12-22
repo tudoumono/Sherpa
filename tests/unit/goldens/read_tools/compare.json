@@ -62,7 +62,7 @@
      "status": "unsupported",
      "left_doc_id": "g1/a.md",
      "right_doc_id": "g2/設計.docx",
-     "reason": "片方以上に RAG 正本（.rag.md）が無い文書です（コード原文等・比較材料が無い）"
+     "reason": "比較できる本文を両方の資料から取得できませんでした。"
     },
     [
      "g1/a.md",
@@ -105,7 +105,8 @@
      "status": "needs_disambiguation",
      "source_doc_id": "g1/設計.docx",
      "target_generation": "g9",
-     "candidates": []
+     "candidates": [],
+     "ledger_notice": "資料台帳を取得できなかったため、原本フォルダを調べました。"
     },
     [
      "g1/設計.docx"
@@ -150,7 +151,7 @@
  "logs": [
   [
    "WARNING",
-   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: database unavailable (fake)"
+   "listing_documents: world=rt-golden 台帳を読めないため資料フォルダを歩きます: OperationalError"
   ],
   [
    "WARNING",

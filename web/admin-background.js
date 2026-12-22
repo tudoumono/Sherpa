@@ -204,8 +204,9 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
       latest[kind] = run;
       changes.push(kind);
     }
-    if (submitted || changes.length || warning.textContent) {
-      warning.textContent = '';
+    const missing = data.unavailable?.map(kind => titles[kind]).join('、');
+    if (submitted || changes.length || warning.textContent || missing) {
+      if (!submitted) warning.textContent = missing ? missing + 'の記録を取得できません。自動で再確認します。' : '';
       render(changes);
     }
   }

@@ -13,12 +13,12 @@ _UUID = "123E4567-E89B-12D3-A456-426614174000"
 
 FULL = {
     "arms_enabled": ["ooxml", "pdf_text"], "legacy_backend": "office_com", "rag_llm_render": "on", "ocr_enabled": True,
-    "vlm": {"provider": "ollama", "model": "vision-model-a"}, "ollama_allowlist": ["10.0.0.5:11434"],
+    "vlm": {"provider": "ollama", "model": "vision-model-a"}, "ollama_allowlist": ["192.0.2.5:11434"],
     "webhook_allowlist": ["hooks.example.test:443"], "codex_session_retention_days": 0, "cloud_provider": "openai",
     "personal_api_keys_allowed": True, "web_search_allowed": True, "user_api_keys_allowed": True,
     "user_api_keys_daily_quota_default": 500,
-    "codex_default_model_provider": "openai", "openai_api_key": _KEY, "ollama_url": "http://10.0.0.5:11434",
-    "ollama_embed_url": "http://10.0.0.6:11434", "openai_endpoint_kind": "azure",
+    "codex_default_model_provider": "openai", "openai_api_key": _KEY, "ollama_url": "http://192.0.2.5:11434",
+    "ollama_embed_url": "http://192.0.2.6:11434", "openai_endpoint_kind": "azure",
     "openai_base_url": "https://example-res.openai.azure.com/openai/v1", "openai_auth_header": "api-key",
     "openai_api_version": "2024-10-21",
     "model_catalog": {"openai": {"chat": {"allowed": ["model-x", "model-y"], "default": "model-y"}},
@@ -38,7 +38,7 @@ PUT_VALUES = {
     "rag_llm_render": [" ON ", ["maybe", 3]],
     "vlm": [{"provider": "openai", "model": " vision-b ", "cloud_allowed": True},
             [{"x": 1}, {"provider": "bad"}, {"model": " "}, {"cloud_allowed": "yes"}, "str"]],
-    "ollama_allowlist": [["10.0.0.5:11434", "[::1]:11434", "10.0.0.5:11434"],
+    "ollama_allowlist": [["192.0.2.5:11434", "[::1]:11434", "192.0.2.5:11434"],
                          [["http://x:1"], ["a@b:1"], [5], "x", ["host:notaport"]]],
     "webhook_allowlist": [["hooks.example.test:443", " hooks.example.test:443 "],
                           [["http://x:1"], ["a/b:1"], [5], "x", ["host:notaport"]]],
@@ -54,7 +54,7 @@ PUT_VALUES = {
     "depth_base_read_window": [100, [5]],
     "depth_base_codex_reasoning": [" HIGH ", ["ultra", 3]],
     "embed_provider": ["ollama", ["bogus"]],
-    "ollama_embed_url": ["http://10.0.0.6:11434", ["not a url"]],
+    "ollama_embed_url": ["http://192.0.2.6:11434", ["not a url"]],
     "embed_parallel": [4, [0]],
     "embed_dim": [1024, [10]],
     "embed_request_timeout_s": [30, [5]],
@@ -68,7 +68,7 @@ PUT_VALUES = {
     "chat_examples": [{"enabled": True, "items": [" 架空の例 ", ""]},
                       ["x", {"enabled": "y"}, {"items": "x"}, {"items": ["a"] * 9}, {"items": [1]}]],
     "openai_api_key": [f" {_KEY} ", ["bad\nkey", 5, "\x01"]],
-    "ollama_url": ["http://10.0.0.5:11434", ["not a url", 5, "http://u@h:1"]],
+    "ollama_url": ["http://192.0.2.5:11434", ["not a url", 5, "http://u@h:1"]],
     "openai_endpoint_kind": ["Azure", ["bogus", 5]],
     "openai_base_url": ["https://example-res.openai.azure.com/openai/v1/", ["ftp://x", 5, "http://user@x.example"]],
     "openai_auth_header": ["API-KEY", ["token", 5]],
@@ -286,8 +286,8 @@ _OL = "/admin/settings/ollama-test"
 _AZ = {"openai_endpoint_kind": "azure", "openai_base_url": "https://example-res.openai.azure.com/openai/v1"}
 _OLLAMA_CAT = {"model_catalog": {"ollama": {"chat": {"allowed": ["model-a", "model-b"], "default": "model-a"}},
                                  "codex": {"codex": {"allowed": ["model-c"], "default": "model-c"}}},
-               "ollama_url": "http://10.0.0.5:11434"}
-_TAGS = {"models": [{"name": "model-a:latest"}, {"name": "model-b"}, {"name": "model-c"}, {"name": "bge-m3"}, {"x": 1}, "y"]}
+               "ollama_url": "http://192.0.2.5:11434"}
+_TAGS = {"models": [{"name": "model-a:latest"}, {"name": "model-b"}, {"name": "model-c"}, {"name": "bge-m3"}]}
 
 
 def _probe_cases() -> dict:
@@ -321,7 +321,7 @@ def _probe_cases() -> dict:
         "ep_codex_blocked": ep({"provider": "codex"}, settings={"openai_api_key": _KEY, **_AZ}),
         "ep_codex_probe_fails": ep({"provider": "codex"}, settings={"openai_api_key": _KEY}, probe=[False, "到達できません"]),
         "ol_ok": ol({}, http=show_mixed),
-        "ol_typed_url": ol({"ollama_url": " http://10.0.0.7:11434 "}, http=show_mixed),
+        "ol_typed_url": ol({"ollama_url": " http://192.0.2.7:11434 "}, http=show_mixed),
         "ol_default_url": ol({}, settings={}, http=[["/api/tags", {"models": []}]]),
         "ol_member_403": ol({}, user=MEMBER),
         "ol_bad_url": ol({"ollama_url": "not a url"}),
@@ -331,6 +331,7 @@ def _probe_cases() -> dict:
         "ol_http_error": ol({}, http=[["/api/tags", {"raise": "http:404"}]]),
         "ol_too_large": ol({}, http=[["/api/tags", "x" * 1_048_577]]),
         "ol_not_json": ol({}, http=[["/api/tags", "<html>"]]),
+        "ol_malformed_entry": ol({}, http=[["/api/tags", {"models": [*_TAGS["models"], {"x": 1}, "y"]}]]),
         "ol_models_not_list": ol({}, http=[["/api/tags", {"models": "x"}]]),
         "ol_not_dict": ol({}, http=[["/api/tags", [1, 2]]]),
         "ol_show_errors": ol({}, http=[["/api/tags", _TAGS], ["/api/show", {"raise": "http:500"}]]),

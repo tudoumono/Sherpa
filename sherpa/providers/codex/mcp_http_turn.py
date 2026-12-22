@@ -62,11 +62,21 @@ def _close_and_revoke(port: int, key: str, tag: str) -> None:
             _log.warning("mcp http close refused: status=%s %s", status, tag)
     except (OSError, http.client.HTTPException) as exc:
         _log.warning("mcp http close failed: %s %s", type(exc).__name__, tag)
+    from ...store import mcp_keys
     try:
-        from ...store import mcp_keys
         mcp_keys.revoke_key(key)
     except Exception as exc:
+        mcp_keys.defer_revocation(key)
         _log.warning("mcp key revoke failed: %s %s", type(exc).__name__, tag)
+    _retry_revocations(tag)
+
+
+def _retry_revocations(tag: str) -> None:
+    from ...store import mcp_keys
+    try:
+        mcp_keys.retry_revocations()
+    except Exception as exc:
+        _log.error("mcp key revoke retry failed: %s %s", type(exc).__name__, tag)
 
 
 def open_key(menv: dict, *, user_id: str, world: str, ttl_sec: float) -> HttpTurn:
@@ -120,7 +130,10 @@ def finish_turn(st) -> None:
     """ターンの終わり: 窓口へ鍵を閉じさせ（印の行を書き終えて返事が来る）、鍵を無効にする。
     閉じる口が応答しなくても鍵は無効にする。呼び出しの記録をまとめる・事実を取り込む前に呼ぶこと。2 回呼んでも 2 回目は何もしない。"""
     turn = st._mcp_http
-    if turn is None or turn.key is None:
+    if turn is None:
+        return
+    if turn.key is None:
+        _retry_revocations(f"turn={st.turn_uid}")
         return
     key, turn.key = turn.key, None
     if st.popen_env is not None:

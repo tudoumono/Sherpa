@@ -37,6 +37,7 @@ class FsListResponse(BaseModel):
     path: str
     parent: str | None
     entries: list[FsEntry]
+    incomplete: bool = False
 
 
 # ---- GET /ingest/preview ----
@@ -244,6 +245,7 @@ class OcrRemaining(BaseModel):
 class WorldStatusResponse(IngestSummaryFields):
     """資料フォルダの状況（GET /worlds/{wid}/status）。取り込み状況の全キーをフラットに展開する。`last_synced_at` は文字列。"""
     ok: bool
+    source_reachable: bool
     world_id: str
     label: str | None
     root_path: str | None

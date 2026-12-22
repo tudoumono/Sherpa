@@ -256,12 +256,13 @@ def test_job_past_deadline_does_not_write_the_ledger_when_it_wakes(world):
         file_state._JOBS.pop(world, None)
 
 
-def test_partial_notice_says_legacy_office_cannot_be_opened_until_converted(world):
+def test_partial_notice_distinguishes_direct_excel_from_legacy_word(world):
     _put(world, "gen1/design/old_sheet.xls", "not really xls")
     file_state_res = _update(world)
     assert file_state_res["added"] == ["gen1/design/old_sheet.xls"]
     listed = tool_dispatch.run_tool("list_docs", {"state": "partial"}, world, scope_sel.ALL)[0]
-    assert "旧形式" in listed["partial_notice"] and "開けない" in listed["partial_notice"]
+    assert "旧Excel（.xls）は原本" in listed["partial_notice"]
+    assert "旧Word（.doc）と旧PowerPoint（.ppt）は変換が必要" in listed["partial_notice"]
 
 
 def test_new_archive_not_listed_is_counted_as_skipped_new(world):

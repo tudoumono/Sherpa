@@ -131,6 +131,10 @@ def _pending_rels(world: str) -> list[str] | None:
     return rels
 
 
+def pending_budget() -> float:
+    return _PENDING_CONNECT_SEC + _PENDING_STATEMENT_MS / 1000
+
+
 def pending_count(world: str, scope_paths, rules) -> int | None:
     """検索した範囲で、OCR が済んでいない画像を持つ文書の数（秘匿名・管理者の除外は数えない）。読めなければ None。"""
     from . import scope

@@ -63,7 +63,10 @@ async function loadStat(world_id) {                   // 各行の状況を非�
     const s = await api('GET', `/worlds/${encodeURIComponent(world_id)}/status`, undefined, {timeoutMs: 15000});
     const detailOpen = el.dataset.reopen === '1' || !!el.querySelector('details.adv[open]');   // 読み直しで詳細（失敗の一覧）を閉じない
     delete el.dataset.reopen;
-    el.innerHTML = summaryNote(s, world_id);
+    const asOf = s.counts_as_of || s.last_synced_at;
+    const offline = s.source_reachable === false
+      ? `<p class="danger">参照元フォルダに接続できません。${asOf ? esc(asOf) + ' の記録を表示しています。' : '現在の件数は確認できません。'}</p>` : '';
+    el.innerHTML = offline + summaryNote(s, world_id);
     if (detailOpen) { const d = el.querySelector('details.adv'); if (d) d.open = true; }
     setIngestActions(world_id, s.actions);
     _statusAlerts.set(world_id, statusAlertMessages(s));
@@ -75,7 +78,7 @@ async function loadStat(world_id) {                   // 各行の状況を非�
       else delete row.dataset.updating;
       const graph = row.querySelector('[data-graph-rebuild]');
       if (graph && !graph.dataset.retry && !graph.tracking && graph.graphReady) {
-        graph.disabled = running || !!row.querySelector('[data-source-recheck]');
+        graph.disabled = running || s.source_reachable === false || !!row.querySelector('[data-source-recheck]');
       }
     }
     if (running) _runningWorldIds.add(world_id);

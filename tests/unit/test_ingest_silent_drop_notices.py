@@ -17,6 +17,7 @@ from sherpa import corpus_docs, doc_text, embeddings, es_publish, graph_coverage
 from sherpa.ingest import text_kind, world_graph; from sherpa.ingest.derived import convert
 from sherpa.ingest.arms import ArmResult, vision_arm
 from sherpa.routers.world_admin import run_summary
+from _es_index_meta import missing_alias
 from tests._replace_row import offline_row
 
 pytestmark = pytest.mark.usefixtures("upstream_only_registry")
@@ -179,6 +180,10 @@ def _es_env(monkeypatch, tmp_path, docs, read):
     puts = []
 
     def req(method, path, body=None, **kw):
+        if method == "GET" and path.endswith("/_mapping"):
+            raise urllib.error.HTTPError(path, 404, "missing", {}, io.BytesIO(b'{"error":{"type":"index_not_found_exception"}}'))
+        if path.startswith("/_alias/"):
+            raise missing_alias(path)
         if path.startswith("/_cat/indices/"):
             return []
         if method == "PUT":
@@ -261,6 +266,10 @@ def test_vectors_missing_notice_clears_after_a_fill_only_run(monkeypatch):
     monkeypatch.setattr(store, "get_latest_es_run_summary", lambda wid: {"extraction_snapshot": {"es": first}})
     codes = lambda: {n["code"] for n in run_summary._ingest_summary("w", _row())["ingest_notices"]}   # noqa: E731
     assert "es_vectors_missing" in codes()
+
+    for reason in ("count_failed", "unavailable", "fill_failed"):
+        runs.insert(0, es_step._with_fill(None, {"filled": 0, "missing": None, "error": reason}, "w"))
+        assert codes() == {"es_empty_text"}
 
     runs.insert(0, es_step._with_fill(None, {"filled": 3, "missing": 0}, "w"))     # 足し直しだけの更新（ES の要約なし）
     assert codes() == {"es_empty_text"}              # 残りの印は消え、索引を作ったときの注意は引き継がれる

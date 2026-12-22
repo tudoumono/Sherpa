@@ -22,6 +22,8 @@ from sherpa.store import replace_rows
 _AVAILABLE = base.available
 
 _UNCONFIRMED = {
+    "401": lambda p: _http(p, 401),
+    "403": lambda p: _http(p, 403),
     "500": lambda p: _http(p, 500),
     "503": lambda p: _http(p, 503, {"error": {"type": "no_shard_available_action_exception"}, "status": 503}),
     "timeout": lambda p: TimeoutError("timed out"),
@@ -91,12 +93,14 @@ def test_a_truly_missing_index_is_rebuilt(monkeypatch, tmp_path):
     assert "書き換えた" in _text_of(h, "手順/t00.md")
 
 
-def test_a_count_answered_index_not_found_is_rebuilt(monkeypatch, tmp_path):
+def test_count_not_found_after_alias_resolved_is_not_a_consistent_snapshot(monkeypatch, tmp_path):
     h = _ready(monkeypatch, tmp_path)
+    before = _published(h)
+    h.es.log.clear()
     h.es.fail.append(("GET", "/_count", index_not_found(h.es.alias)))
     h.world.text("手順/t00.md", ["書き換えた"])
     res = h.update("sig1")
-    assert res["update"] == {"mode": "full", "reason": "count_mismatch"} and res.get("error") is None, res
+    assert res["error"] == "es_unreachable" and _published(h) == before and not _rebuilt(h)
 
 
 def test_a_confirmed_version_difference_after_a_skipped_update_is_rebuilt(monkeypatch, tmp_path):
@@ -254,3 +258,34 @@ def test_a_partial_decision_is_not_run_when_the_decision_saw_a_refusal_or_unconf
     monkeypatch.setattr(partial, "_run_partial", lambda *a, **k: (_ for _ in ()).throw(AssertionError("部分更新を入れた")))
     dec, res = partial._attempt("w", "sig", None, row=None)
     assert res["error"] == (partial.bulk.OVERLOADED if seen == "refused" else partial.UNREACHABLE)
+
+
+@pytest.mark.parametrize("method,path,error", [
+    ("GET", "/_count", "count_failed"),
+    ("PUT", "/_mapping", "meta_update_failed"),
+])
+def test_failed_final_stamp_does_not_replace_the_live_index(monkeypatch, tmp_path, method, path, error):
+    h = _ready(monkeypatch, tmp_path)
+    before = _published(h)
+    h.es.fail.append((method, path, _http(path, 503)))
+    h.use(h.es, h.marks)
+    result = build.index_world(WORLD, content_sig="sig1", row=h.row)
+    assert result["error"] == error
+    assert _published(h) == before
+    h.es.fail.clear()
+    assert not build.index_world(WORLD, content_sig="sig1", row=h.row).get("error")
+    assert h.es.aliases[h.es.alias] != before[0]
+
+
+def test_marks_read_error_does_not_start_full_rebuild(monkeypatch, tmp_path):
+    h = _ready(monkeypatch, tmp_path)
+    before = _published(h)
+    h.es.log.clear()
+
+    def unavailable(*args, **kwargs):
+        raise OSError("marks unavailable")
+
+    monkeypatch.setattr(h.marks, "read", unavailable)
+    result = h.update("sig1")
+    assert result["error"] == "es_unreachable" and result["update"]["reason"] == "marks_unreadable"
+    assert _published(h) == before and not _rebuilt(h)

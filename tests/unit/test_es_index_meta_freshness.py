@@ -41,14 +41,14 @@ def _reindex_env(monkeypatch):
     monkeypatch.setattr(indices, "count", lambda w: 5)
     monkeypatch.setattr(embeddings, "cfg", lambda settings=None, **kw: None)
     monkeypatch.setattr(es_freshness, "_arms_config_sig", lambda: "sig-A")
-    monkeypatch.setattr(es_freshness, "_human_md_config_sig", lambda world: None)
+    monkeypatch.setattr(es_freshness, "_human_md_config_sig", lambda world: "current")
     monkeypatch.setattr(es_freshness, "_analyzer_config_sig", lambda: "acfg-A")
     monkeypatch.setattr(es_doc_chunks, "_CHUNK_LINES", 40)
 
 
 def _full_meta(**over) -> dict:
     meta = {"content_sig": "c1", "mapping_version": es_freshness.ES_MAPPING_VERSION,
-            "arms_sig": "sig-A", "analyzer_config_sig": "acfg-A", "source_excluded": True}
+            "arms_sig": "sig-A", "analyzer_config_sig": "acfg-A", "human_md_sig": "current", "source_excluded": True}
     meta.update(over)
     return {k: v for k, v in meta.items() if v is not _DROP}
 

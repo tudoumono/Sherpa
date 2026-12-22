@@ -172,11 +172,7 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
         assert es_stage.get("reused", 0) > 0
         assert es_stage.get("embedded", 0) == 0
 
-        # --- ES: content_sig/doc_count のスタンプ書き込み失敗（外部境界）は次回 sync が必ず張り直す ---
-        # 1件消してから、スタンプの PUT（`_confirm_content_sig` の `_mapping` 書き込み）だけを
-        # 失敗させる——bulk 本体（delete/create/_bulk）は成功するので件数は戻るが、スタンプが
-        # 確定しないため needs_reindex は「要張り直し」のまま残るはず（content_sig と doc_count を
-        # 同じ書き込みにまとめた契約の直接確認）。
+        # スタンプを書けなければ未確定の索引を公開せず、次の同期で再試行する。
         current_sig, _ = full_run.world_state(W)
         hits2 = base._req("GET", f"/{base._index(W)}/_search?size=1")
         two_id = hits2["hits"]["hits"][0]["_id"]
@@ -195,7 +191,7 @@ def test_sync_unchanged_self_heals_graph_and_es_corruption_then_stabilizes(monke
         res = change_sync.sync(W, run_id=rid)
         monkeypatch.setattr(base, "_req", orig_req)   # 以降は正しい接続に戻す
         assert res["changed"] is False
-        assert indices.count(W) == doc_count0            # bulk 本体は成功して件数は戻る
+        assert indices.count(W) == doc_count0 - 1  # 元の公開先を維持
         assert freshness.needs_reindex(W, current_sig) is True   # スタンプ確定は失敗＝要張り直しのまま
 
         rid = store.start_ingest_run(W)["id"]

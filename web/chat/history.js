@@ -263,7 +263,7 @@ export async function openConversation(cid) {
     turn.trace = (m.trace && m.trace.length) ? m.trace : null;
     // trace_version は answer 側に付く（無ければ v1）
     turn.traceVersion = (m.answer && m.answer.trace_version === 2) ? 2 : 1;
-    // 終了理由の導出に answer.data.evidence_packet が要るため answer も渡す
+    // 保存時の終了理由を表示するため answer も渡す
     turn.answer = m.answer;
 
   });

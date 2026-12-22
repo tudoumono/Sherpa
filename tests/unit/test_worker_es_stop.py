@@ -56,8 +56,19 @@ def test_with_fill_overlays_the_remaining_and_filled_counts():
     assert "vectors_missing" not in out and out["vectors_filled"] == 5      # 全部足せたので残りの印は消える
     out = es_step._with_fill(base, {"filled": 2, "missing": 3}, "w")
     assert out["vectors_missing"] == 3 and out["vectors_filled"] == 2
-    assert es_step._with_fill(base, {"filled": 0, "missing": 0}, "w") is base   # 何も起きなければそのまま
+    assert "vectors_missing" not in es_step._with_fill(base, {"filled": 0, "missing": 0}, "w")
+    result = es_step._with_fill({**base, "embed_degraded": True},
+                                {"filled": 2, "missing": None, "error": "count_failed"}, "w")
+    assert result == {"available": True, "chunks": 10, "vectors_filled": 2, "error": "fill_count_failed"}
     assert es_step._with_fill(None, None, "w") is None
+
+
+def test_fill_disconnection_is_reported(monkeypatch):
+    monkeypatch.setattr(missing_vectors.base, "available", lambda: False)
+    fill = es_step._fill_missing_vectors_step("w", 0)
+    assert fill["error"] == "unavailable"
+    out = es_step._with_fill({"available": True, "vectors_missing": 2}, fill, "w")
+    assert out == {"available": False, "error": "fill_unavailable"}
 
 
 def test_fill_step_is_best_effort_but_lets_a_stop_through(monkeypatch):
@@ -65,7 +76,7 @@ def test_fill_step_is_best_effort_but_lets_a_stop_through(monkeypatch):
         raise RuntimeError("es down")
 
     monkeypatch.setattr(missing_vectors, "fill_missing_vectors", boom)
-    assert es_step._fill_missing_vectors_step("w", 0) is None
+    assert es_step._fill_missing_vectors_step("w", 0)["error"] == "fill_failed"
 
     def stop(world, **kw):
         raise background.StopRequested()
@@ -87,3 +98,23 @@ def test_sync_records_low_disk_stop_so_that_resume_skips_it(monkeypatch):
     snap = finished[0][1]["extraction_snapshot"]
     assert snap["interrupted"] is True and snap["stop_reason"] == "low_disk"
     assert snap["flags"] == [{"doc": None, "action": "warn", "reason": "low_disk_stop:8.0"}]
+
+
+def test_fill_failure_preserves_completed_index_step(monkeypatch):
+    from types import SimpleNamespace
+
+    from sherpa import worlds
+    from sherpa.ingest.runs import full_run
+
+    monkeypatch.setattr(worlds, "world_dir", lambda w: None)
+    monkeypatch.setattr(missing_vectors, "fill_missing_vectors", lambda *a, **kw: {
+        "available": True, "filled": 1, "missing": None, "error": "count_failed"})
+    rs = SimpleNamespace(world="w", replace_row=offline_row("w"), drep={}, stage_state={},
+                         esr={"available": True, "chunks": 10, "vectors_missing": 2})
+    full_run._stage_es_after(rs)
+    assert rs.esr["error"] == "fill_count_failed"
+    assert "vectors_missing" not in rs.stage_state["es_summary"]
+    assert "failed:es" not in rs.replace_row._offline
+    rs.esr = {"available": True, "error": "bulk_failed"}
+    full_run._stage_es_after(rs)
+    assert "failed:es" in rs.replace_row._offline

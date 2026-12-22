@@ -1,6 +1,7 @@
 """選べる資料フォルダ・フォルダ選択・登録済みの一覧（`GET /world-options`・`GET /fs/list`・`GET /worlds`）。"""
 from __future__ import annotations
 
+import stat
 from pathlib import Path
 
 from fastapi import HTTPException, Query, Request
@@ -21,44 +22,65 @@ def world_options(request: Request):
 
 # フォルダ選択（サーバ側エクスプローラー・/mnt 等の許可ルート配下に限定）。`_browse_roots`/`_under_roots` は `sherpa.deps` にある。
 
-def _subdirs(d: Path) -> list:
-    try:
-        entries = sorted(d.iterdir())
-    except OSError:
-        return []
+def _subdirs(d: Path) -> tuple[list, bool]:
     out = []
-    for x in entries:
-        try:  # 1 件の権限エラー（Windows システムファイル等）で一覧全体を止めない。
-            if x.is_dir() and not x.is_symlink():
+    incomplete = False
+    for x in sorted(d.iterdir()):
+        try:
+            if stat.S_ISDIR(x.lstat().st_mode):
                 out.append({"name": x.name, "path": str(x)})
         except OSError:
-            continue
-    return out
+            incomplete = True
+    return out, incomplete
 
 
-@base.worlds_router.get("/fs/list", tags=["資料フォルダ(World)管理"], response_model=folders.FsListResponse)
+def _listing(paths, *, top=False):
+    entries = []
+    incomplete = False
+    readable = False
+    for path in paths:
+        try:
+            children, partial = _subdirs(path)
+        except (FileNotFoundError, NotADirectoryError):
+            if top:
+                continue
+            raise HTTPException(404, "フォルダが見つかりません") from None
+        except PermissionError:
+            if not top:
+                raise HTTPException(403, "フォルダを読み取る権限がありません") from None
+            incomplete = True
+        except OSError:
+            incomplete = True
+        else:
+            readable = True
+            entries.extend(children)
+            incomplete |= partial
+    if not readable:
+        raise HTTPException(503, "フォルダ一覧を取得できません。接続と読み取り権限を確認してください")
+    return {"entries": entries, **({"incomplete": True} if incomplete else {})}
+
+
+@base.worlds_router.get("/fs/list", tags=["資料フォルダ(World)管理"], response_model=folders.FsListResponse,
+                        response_model_exclude_unset=True)
 def fs_list(request: Request, path: str = Query("")):
     """フォルダ一覧（エクスプローラー用・読み取り専用）。許可ルート（既定 `/mnt`）配下のサブフォルダだけ返す。
     `path` 空＝許可ルートの直下。ディレクトリ名のみを走査し、許可ルート外は 403。ホストファイルシステムの閲覧は取り込み管理操作のため admin 必須。
     """
     base._require_admin(base._current_user(request))
     roots = base._browse_roots()
-    if not path:  # トップ＝各ルート直下（例 /mnt/c, /mnt/d…）。
-        entries = []
-        for r in roots:
-            if r.is_dir():
-                entries += _subdirs(r)
-        return {"path": "", "parent": None, "entries": entries}
+    if not path:
+        return {"path": "", "parent": None, **_listing(roots, top=True)}
     p = Path(path)
-    if ".." in p.parts or not base._under_roots(p, roots):
+    try:
+        rp = p.resolve()
+    except (OSError, RuntimeError, ValueError):
+        raise HTTPException(403, "フォルダの範囲を確認できません") from None
+    if ".." in p.parts or not base._under_roots(rp, roots):
         raise HTTPException(403, "そのフォルダは選べません（許可された範囲外）")
-    rp = p.resolve()
-    if rp.is_symlink() or not rp.is_dir():
-        raise HTTPException(404, "フォルダが見つかりません")
     parent = rp.parent
     return {"path": str(rp),
             "parent": str(parent) if base._under_roots(parent, roots) else None,
-            "entries": _subdirs(rp)}
+            **_listing([rp])}
 
 
 @base.worlds_router.get("/worlds", tags=["資料フォルダ(World)管理"], response_model=folders.WorldsListResponse)

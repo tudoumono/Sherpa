@@ -14,6 +14,7 @@ from collections import deque
 from pathlib import Path
 
 from . import grep_ocr
+from .grep_roots import VerifiedRag, _prepare_roots, _walk_pruned
 from . import layer as layer_mod
 from . import scope_infer
 from . import text_encoding
@@ -258,26 +259,6 @@ _DEADLINE_CHECK_ENTRIES = 256  # ツリー列挙中に `deadline` を再確認�
 _DEADLINE_CHECK_LINES = 256  # 1 ファイルの行走査ループ中に `deadline` を再確認する間隔
 
 
-def _count_unreadable_dir(stats: dict | None):
-    """`os.walk` の `onerror`。読めなかったフォルダを `stats["unreadable_dirs"]` に数える。"""
-    def _on_error(_err: OSError) -> None:
-        if stats is not None:
-            stats["unreadable_dirs"] = stats.get("unreadable_dirs", 0) + 1
-    return _on_error
-
-
-def _walk_pruned(root: Path, stats: dict | None = None):
-    """`root` 配下の全エントリ（ファイル・フォルダ）を返す。版管理の記録のフォルダ（`scope_infer.VCS_DIR_NAMES`）には入らない。シンボリックリンクは辿らない。
-    読めなかったフォルダは `stats["unreadable_dirs"]` に数える。"""
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False, onerror=_count_unreadable_dir(stats)):
-        dirnames[:] = [d for d in dirnames if not scope_infer.is_vcs_dir_name(d)]
-        base = Path(dirpath)
-        for name in dirnames:
-            yield base / name
-        for name in filenames:
-            yield base / name
-
-
 def _resolve_entry(p: Path, rootr: Path, is_derived: bool, der_rag, scope_paths, rules=None) -> str | None:
     """走査対象のファイル `p` → 検索結果の `doc_id`（rel）。対象外（ファイルでない・重要度の設定ファイル・派生 MD の選ばれなかった側・秘匿名・範囲外・管理者の除外）は None。ファイルの中身は読まない。
     OCR の平文の木（`is_derived` が `grep_ocr.OCR_ROOT`）は接尾 `.ocr.md` を剥がした原本の名前で同じ判定を通す。"""
@@ -304,6 +285,10 @@ def _resolve_entry(p: Path, rootr: Path, is_derived: bool, der_rag, scope_paths,
     elif is_derived and (rel.endswith(_RAG_SUFFIX) or rel.endswith(".md")):
         # `.rag.md` と legacy `{原本rel}.md` は同じ原本の 2 つの物理ファイルになり得る。`preferred_derived_name()` が選ぶ側だけを検索対象にする（二重ヒットを作らない）。
         origin_rel = strip_derived_suffix(rel)
+        if isinstance(der_rag, VerifiedRag):
+            if origin_rel not in der_rag.documents or p.absolute() != rootr / rel:
+                return None
+            der_rag = der_rag.root
         if preferred_derived_name(der_rag, origin_rel) != rel:
             return None
         rel = origin_rel
@@ -312,33 +297,13 @@ def _resolve_entry(p: Path, rootr: Path, is_derived: bool, der_rag, scope_paths,
             _log.warning("grep_search: 秘匿名のため派生MDを対象外にしました（ext=%s）",
                          Path(origin_rel).suffix.lower())
             return None
+    elif is_derived and isinstance(der_rag, VerifiedRag):
+        return None
     if not scope.in_scope(rel, scope_paths):  # 範囲外の文書はそもそも読まない
         return None
     if rules is not None and rules.excluded(rel):  # 管理者の除外は利用者の範囲に関わらず読まない（rg の候補にも純 Python 走査にも効く）
         return None
     return rel
-
-
-def _prepare_roots(world: str, roots, ocr: bool = False):
-    """`(roots_spec, wd, der_rag)`。`roots_spec` は `(root, is_derived)` のリスト（derived＝Office→決定的 MD の置き場・rel は元 Office に対応＝末尾 .md を剥がす）。
-    `ocr` なら OCR の平文の木を `(root, grep_ocr.OCR_ROOT)` で最後に足す。"""
-    from . import worlds  # 遅延 import（循環回避）
-    if roots is not None:
-        return [(Path(r), False) for r in roots], None, None
-    wd = worlds.world_dir(world)
-    roots_spec = [(wd, False)] if wd else []
-    from .publication import sources
-    derived = sources.derived_roots(world)
-    if derived is None:
-        return roots_spec, wd, None
-    der_md, der_rag, der_archives = derived
-    for root in (der_archives, der_rag, der_md):
-        if root.is_dir():
-            roots_spec.append((root, root != der_archives))
-    ocr_root = grep_ocr.text_root(world) if ocr else None
-    if ocr_root is not None:
-        roots_spec.append((ocr_root, grep_ocr.OCR_ROOT))
-    return roots_spec, wd, der_rag
 
 
 def _add_unreadable_dirs(stats: dict | None, n: int) -> None:

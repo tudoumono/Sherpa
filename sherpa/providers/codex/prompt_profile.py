@@ -56,6 +56,8 @@ def investigation(profile: str, direct_read: bool, layer: str | None, focus: boo
             lines.append("ソースを優先して見る。")
         if focus:
             lines.append("設計書・資料を中心に説明する。ソースの確認は省かない。")
+    if layer != "docs":
+        lines.append("実装についてはソースを優先し、該当箇所を開いて確認する。資料と異なる点、探した範囲や読めなかった箇所も示す。")
     lines.append("確定した事実と推定は分けて書く。")
     return "\n".join(lines)
 

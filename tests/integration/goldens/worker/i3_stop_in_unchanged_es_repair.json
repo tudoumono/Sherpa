@@ -13,12 +13,12 @@
   {
    "call": "es",
    "method": "GET",
-   "path": "/"
+   "path": "/_alias/sherpa-kb-golden_worker-f6a3dc787c"
   },
   {
    "call": "es",
    "method": "GET",
-   "path": "/sherpa-kb-golden_worker-f6a3dc787c/_count"
+   "path": "/_cat/indices/sherpa-kb-golden_worker-f6a3dc787c*?format=json&h=index&expand_wildcards=all"
   },
   {
    "call": "es",

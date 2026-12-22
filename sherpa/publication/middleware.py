@@ -50,6 +50,13 @@ class PublicationMiddleware:
             try:
                 target = await run_in_threadpool(_acquire, stack)
             except Exception as exc:
+                if scope["path"] in {"/documents/download", "/documents", "/scopes"} and scope.get("method") == "GET":
+                    from starlette.requests import Request
+                    from sherpa.deps import _DEFAULT_WORLD
+
+                    world = Request(scope).query_params.get("world") or _DEFAULT_WORLD
+                    with sources.originals_only(world):
+                        return await self.app(scope, receive, send)
                 code = exc.status_code if isinstance(exc, HTTPException) else 503
                 return await JSONResponse({"detail": "検索データの公開状態を確認できません。"}, code)(scope, receive, send)
             if not target:

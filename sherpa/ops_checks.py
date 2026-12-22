@@ -6,6 +6,7 @@ import getpass
 import hashlib
 import http.client
 import json
+import logging
 import threading
 import time
 import uuid
@@ -15,6 +16,7 @@ from . import check_steps, app_version, connectivity, connectivity_tools, model_
 from .connectivity_base import endpoint_of
 from .es import base
 from .ingest import connectivity_relay, world_neo4j
+from .llm_hosts import PreflightRejected
 from .mcp_http import endpoint
 from .providers.codex import tool_env
 
@@ -67,7 +69,7 @@ def catalog() -> list[dict]:
             cid = row["id"]
             group = "縮退" if cid.startswith("degrade_") else "総合" if cid == "codex_tools" else "機能別"
             if cid == "codex_tools":
-                row["label"] = "Codex から本番の MCP 窓口で資料一覧を取得"
+                row["label"] = "Codex から本番の MCP 窓口で資料一覧を取得（本文は機能別で確認）"
             entries.append({"group": group, "id": f"{path}.{cid}", "label": _SEARCH_LABELS.get(cid, row["label"]), "path": path,
                             "may_charge": cid in {"embed", "tools_embed", "store_roundtrip_vector"} or path == "codex",
                             "temporary_write": cid.startswith("store_roundtrip_")})
@@ -94,6 +96,20 @@ def _group(path, ids, paid, uid, settings, run_settings):
     if path == "ingest":
         return connectivity_relay.request_and_wait(paid, ids=ids)
     return connectivity.run_checks(paid, path=path, ids=ids, settings=settings, run_settings=run_settings)
+
+
+def checked_rows(path, items, paid, uid, settings, run_settings):
+    """実行経路の例外は未確認として返す。許可判定と監査書き込みは呼び出し側で行う。"""
+    try:
+        return list(_run_group(path, items, paid, uid, settings, run_settings))
+    except (PermissionError, PreflightRejected):
+        raise
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
+        logging.getLogger(__name__).warning("動作確認を完了できません path=%s error=%s", path, type(exc).__name__)
+        return [{"id": item["id"], "label": item["label"], "path": path, "status": "incomplete",
+                 "reason": "実行元から確認結果を取得できませんでした", "failed_stage": "結果の取得",
+                 "stages": [], "host": None, "note": None, "route": None, "elapsed_ms": None,
+                 "paid": paid and item.get("may_charge", False)} for item in items]
 
 
 def _run_group(path, items, paid, uid, settings, run_settings):
@@ -155,7 +171,7 @@ def run_checks(ids: list[str], include_paid: bool, uid: str, *, settings=None, r
         results = []
         for path in dict.fromkeys(item["path"] for item in selected):
             items = [item for item in selected if item["path"] == path]
-            results.extend(_run_group(path, items, include_paid, uid, settings, run_settings))
+            results.extend(checked_rows(path, items, include_paid, uid, settings, run_settings))
         run.update(results=results, elapsed_ms=int((time.monotonic() - started) * 1000))
         store.audit(uid, "admin.ops.result", "connectivity", run["run_id"], detail=run)
         return run
@@ -168,11 +184,25 @@ def run_model_checks(ids: list[str], settings: dict, include_paid: bool, uid: st
     return run_checks(ids, include_paid, uid, settings=settings, run_settings=run_settings)
 
 
-def history(run_id: str | None = None):
+def valid_result(row):
+    if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not isinstance(row.get("status"), str):
+        return False
+    steps = row.get("stages", [])
+    return isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
+
+
+def history(run_id: str | None = None, *, warnings=None):
     current = _conditions(store.get_system_settings())["revision"]
     runs = []
     for row in store.list_audit(action="admin.ops.result", resource_id=run_id, limit=30):
-        run = dict(row["detail"])
+        detail = row.get("detail")
+        if (not isinstance(detail, dict) or not isinstance(detail.get("results"), list)
+                or not isinstance(detail.get("conditions", {}), dict)
+                or not all(valid_result(r) for r in detail["results"])):
+            if warnings is not None:
+                warnings.append("読み取れない実行履歴があります。")
+            continue
+        run = dict(detail)
         run.setdefault("run_id", row.get("resource_id"))
         run.setdefault("started_at", row.get("created_at"))
         revision = run.setdefault("conditions", {}).get("revision")
@@ -212,6 +242,8 @@ def main():
             raise SystemExit(f"動作確認を実行できませんでした（HTTP {response.status}）")
         run = json.load(response)
         if args.history:
+            if run.get("warning"):
+                raise SystemExit(run["warning"])
             print(json.dumps(run["history"], ensure_ascii=False, indent=2))
             return 0
         print(json.dumps(run, ensure_ascii=False, indent=2))

@@ -74,11 +74,8 @@ def _lock(world: str) -> threading.Lock:
         return _LOCKS.setdefault(world, threading.Lock())
 
 
-def _root(world: str) -> str:
-    try:
-        return str(worlds.world_dir(world) or "")
-    except Exception:  # noqa: BLE001
-        return ""
+class PeriodUnavailable(Exception):
+    """原本か台帳を取得できず、期の対応が未確認。"""
 
 
 def _build(world: str, rels: list, corrections: dict) -> Loaded | None:
@@ -101,40 +98,33 @@ def usable_deleted(deleted: dict, allowed) -> dict:
 
 
 def load(world: str) -> Loaded | None:
-    """資料フォルダ world の対応表の材料。期を見分けない・台帳が無い・読めないときは None。台帳の変更印と解決先ごとに使い回す。
-    ① 変更印と解決先を引く ② 同じなら覚えたものを返す ③ 無ければ資料フォルダごとのロックで 1 本だけ、引き直してから作る。
-    守ること: 印は台帳の名前より先に引く。印が台帳なしなら台帳の名前を引かない。失敗は None にして呼び出し側を止めない。
-    """
+    """期がないときは None。対応の確認に失敗した結果は保存しない。"""
     try:
-        stamp = store.ledger_stamp(world)
-        if not stamp[0]:
-            _CACHE.pop(world, None)
-            return None
-        corrections = resolve_settings.applied_corrections(store.get_world_status_row(world))
-        key = (stamp, _root(world), corrections)
-        hit = _CACHE.get(world)
-        if hit is not None and hit[0] == key:
-            return hit[1]
         with _lock(world):
+            root = worlds.world_dir(world)
+            if not root:
+                raise PeriodUnavailable
             stamp = store.ledger_stamp(world)
             if not stamp[0]:
                 _CACHE.pop(world, None)
-                return None
+                raise PeriodUnavailable
             corrections = resolve_settings.applied_corrections(store.get_world_status_row(world))
-            key = (stamp, _root(world), corrections)
+            key = (stamp, str(root), corrections)
             hit = _CACHE.get(world)
             if hit is not None and hit[0] == key:
                 return hit[1]
             rels = doc_ledger.ledger_rels(world)
             if rels is None:
                 _CACHE.pop(world, None)
-                return None
+                raise PeriodUnavailable
             loaded = _build(world, rels, corrections)
             _CACHE[world] = (key, loaded)
             return loaded
-    except Exception as e:  # noqa: BLE001
-        _log.warning("period_compare: 期の対応表を作れませんでした world=%s: %s: %s", world, type(e).__name__, str(e)[:200])
-        return None
+    except PeriodUnavailable:
+        raise
+    except Exception as e:
+        _log.warning("period_compare: 期の対応表を作れませんでした world=%s: %s", world, type(e).__name__)
+        raise PeriodUnavailable from e
 
 
 def _map_at(ps, rels, place: str, period: str, cache: dict | None):
@@ -217,7 +207,10 @@ def counterpart(ps, rels, rel: str, periods=None, *, cache: dict | None = None, 
 def deletion_sources(world: str, rel: str) -> list:
     """原本 rel が最新の時点で削除の行により外れたとき、その削除の行を書いた変更一覧のパス（グラフの対応表と同じ判定・外れていなければ空）。
     読めない・期を見分けないときも空。"""
-    loaded = load(world)
+    try:
+        loaded = load(world)
+    except PeriodUnavailable:
+        return []
     ps = loaded.ps if loaded is not None else None
     place = ps.place_of(rel) if ps is not None else None
     slot = overlay.outer_places(ps.found).get(place) if place else None

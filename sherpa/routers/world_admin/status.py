@@ -31,15 +31,18 @@ def world_status(wid: str, request: Request):
         raise HTTPException(404, "資料フォルダが見つかりません")
     try:
         st = Path(row["root_path"]).stat(follow_symlinks=False)
-        if not stat.S_ISDIR(st.st_mode):
-            raise HTTPException(503, "参照元フォルダにアクセスできません")
+        source_reachable = stat.S_ISDIR(st.st_mode)
     except OSError:
-        raise HTTPException(503, "参照元フォルダにアクセスできません")
+        source_reachable = False
     try:
         summary = run_summary._ingest_summary(wid, row, run_summary._run_state_cached(wid))
     except Exception as e:
         raise HTTPException(503, base._INGEST_UNAVAILABLE_MESSAGE) from e
-    return {"ok": True, "world_id": wid, "label": row.get("label"), "root_path": row.get("root_path"),
+    if not source_reachable:
+        for action, state in summary["actions"].items():
+            if action != "delete" and state["allowed"]:
+                state.update(allowed=False, reason="参照元フォルダへの接続を確認してください。")
+    return {"ok": True, "source_reachable": source_reachable, "world_id": wid, "label": row.get("label"), "root_path": row.get("root_path"),
             "last_synced_at": str(row["last_synced_at"]) if row.get("last_synced_at") else None,
             "resolve_settings_pending": resolve_settings.pending(row),
             "ocr_remaining": _ocr_remaining(wid),

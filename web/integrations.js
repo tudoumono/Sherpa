@@ -12,7 +12,7 @@ function selectDirection(inbound) {
 
 async function showSchema() {
   try {
-    const schema = await Sherpa.getJSON(endpoint.pathname + 'keys/openapi.json');
+    const schema = await Sherpa.api('GET', endpoint.pathname + 'keys/openapi.json', undefined, {timeoutMs:15000});
     schema.servers = [{url: publicBase.href.replace(/\/$/, '')}];
     for (const [path, methods] of Object.entries(schema.paths)) {
       for (const [method, item] of Object.entries(methods)) {
@@ -37,7 +37,7 @@ async function showSchema() {
 
 async function initIntegrations() {
   try {
-    const settings = await Sherpa.getJSON(publicBase.pathname + 'settings');
+    const settings = await Sherpa.api('GET', publicBase.pathname + 'settings', undefined, {timeoutMs:15000});
     if (!settings.user_api_keys_allowed) {
       $('unavailable').hidden = false;
       return;

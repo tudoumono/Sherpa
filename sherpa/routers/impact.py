@@ -7,7 +7,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from sherpa import scope as scope_mod
-from sherpa import scope_infer
+from sherpa import original_listing, scope_infer
 from sherpa.deps import SCOPE_WALK_TIMEOUT_MESSAGE, _WORLD_PATTERN, _current_user, _resolve_world
 from sherpa.api_models import folders
 
@@ -32,9 +32,14 @@ def scopes(request: Request, response: Response, world: str | None = Query(None,
     if etag and _etag_matches(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, no-cache"})
     try:
-        tree = scope_mod.scope_tree(w)
+        with original_listing.observe() as walk:
+            tree = scope_mod.scope_tree(w)
+    except OSError:
+        raise HTTPException(503, "原本フォルダを確認できません。接続と読み取り権限を確認してください。") from None
     except scope_infer.ScopeWalkDeadlineExceeded:
         raise HTTPException(503, SCOPE_WALK_TIMEOUT_MESSAGE) from None
+    if walk.incomplete:
+        response.headers[original_listing.PARTIAL_HEADER] = "true"
     if etag:
         response.headers["ETag"] = etag
     response.headers["Cache-Control"] = "private, no-cache"

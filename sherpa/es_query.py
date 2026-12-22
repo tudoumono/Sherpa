@@ -12,12 +12,9 @@ class PartialResult(OSError):
 
 def run_search(world: str, body: dict) -> dict:
     """資料フォルダの索引へ検索を投げる。時間切れ・一部失敗の応答は `PartialResult`（`classify_exception` が `es_query_failed` にする）。"""
-    from .es import reading
+    from .es import indices, reading
     res = reading.index_req(world, "POST", "/_search", body)
-    if isinstance(res, dict):
-        failed = (res.get("_shards") or {}).get("failed")
-        if res.get("timed_out") or (isinstance(failed, int) and failed > 0):
-            raise PartialResult("ES の応答が完全ではありません（時間切れまたは一部の分割で失敗）")
+    indices.scroll_page(res)
     return res
 
 

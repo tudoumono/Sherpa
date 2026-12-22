@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -276,6 +277,7 @@ def send(body: Turn, request: Request):
     if not _one.acquire(blocking=False):
         raise HTTPException(409, "別の調査を実行中です。")
     try:
+        started = time.monotonic()
         settings, target = _config()
         if target["target"] != body.target:
             raise HTTPException(409, "接続先が変わりました。再確認してください。")
@@ -314,7 +316,7 @@ def send(body: Turn, request: Request):
                 route = ops_trace.observe(key, actor, ref, expected)
                 references.append(ref)
             answer, checks = ops_assistant.investigate(
-                settings, body.target, question, history, ops_checks.catalog(), read, result, route=route)
+                settings, body.target, question, history, ops_checks.catalog(), read, result, route=route, started=started)
         except HTTPException:
             if result is None:
                 raise

@@ -68,8 +68,19 @@ def checks(request: Request):
             item["enabled"] = item["id"].split(".", 1)[1] not in disabled
     from sherpa.publication import recheck_diagnostics
 
-    history = ops_checks.history()
-    return {"checks": items, "history": history, "source_recheck": recheck_diagnostics.offer(history)}
+    warnings = []
+    history = []
+    offer = None
+    try:
+        history = ops_checks.history(warnings=warnings)
+        if not warnings:
+            offer = recheck_diagnostics.offer(history)
+    except Exception:
+        warnings.append("実行履歴または再確認の情報を取得できませんでした。")
+    result = {"checks": items, "history": history, "source_recheck": offer}
+    if warnings:
+        result["warning"] = warnings[0]
+    return result
 
 
 class ToolSwitch(BaseModel):

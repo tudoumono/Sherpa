@@ -79,7 +79,7 @@ def confirm_human_md_meta(world: str) -> bool:
     既存の `_meta` は読み直して保持し、`human_md_sig` だけ上書きする。索引が無い・到達不可・まだ pending なら False。
     """
     sig = _human_md_config_sig(world)
-    if sig == _HUMAN_MD_PENDING_SENTINEL:
+    if sig is None or sig == _HUMAN_MD_PENDING_SENTINEL:
         return False
     existing = indices._index_meta(world)
     if existing is None:  # GET 失敗＝既存 meta を消して PUT しない（次回 sync が再試行）
@@ -94,53 +94,56 @@ def confirm_human_md_meta(world: str) -> bool:
         return False
 
 
-def _confirm_content_sig(world: str, content_sig, idx: str | None = None, *, row: ReplaceRow) -> None:
+def _confirm_content_sig(world: str, content_sig, idx: str | None = None, *, row: ReplaceRow) -> str | None:
     """bulk が全バッチ成功した後（エイリアスの付け替えの前）に、新しい物理索引 `idx` の `_meta.content_sig`・`_meta.doc_count` を 1 回の read-modify-write で書く（Put Mapping API で `_meta` だけ更新）。
-    `doc_count` は ES 側の実件数（`count(world)`）で、`needs_reindex` の実件数照合に使う。content_sig と同じ書き込みにまとめ、件数取得か書き込みが失敗すれば content_sig も書かない（次回 sync が fail-closed で 1 回張り直す）。
+    `doc_count` は ES 側の実件数（`count(world)`）で、`needs_reindex` の実件数照合に使う。content_sig と同じ書き込みにまとめ、件数取得か書き込みに失敗したら、切り替えを止めるため失敗の理由を返す。
     """
     if not content_sig:
-        return
+        return None
     n = indices.count(world) if idx is None else indices.count(world, idx)
     if n is None:
-        base._log.warning("es_index: 実件数の取得に失敗しました（次回 sync が1回だけ張り直す）: world=%s", world)
-        return
+        return "count_failed"
     existing = indices._index_meta(world) if idx is None else indices._index_meta(world, idx)
-    if existing is None:  # GET 失敗＝既存 meta を消して PUT しない（次回 sync が再試行）
-        base._log.warning("es_index: content_sig 確定前の meta 取得に失敗しました（次回 sync が1回だけ張り直す）: world=%s", world)
-        return
+    if existing is None:
+        return "meta_update_failed"
     try:
         meta = dict(existing)
         meta["content_sig"] = content_sig
         meta["doc_count"] = n
         meta["ingest_no"] = row.ingest_no
         meta["settings_sig"] = replace_rows.settings_sig(row, "es")
-        base._req("PUT", f"/{idx or base._index(world)}/_mapping", {"_meta": meta})
+        reply = base._req("PUT", f"/{idx or base._index(world)}/_mapping", {"_meta": meta})
+        return None if reply.get("acknowledged") is True else "meta_update_failed"
     except Exception:
-        base._log.warning("es_index: content_sig/doc_count の確定に失敗しました（次回 sync が1回だけ張り直す）: world=%s", world)
+        return "meta_update_failed"
 
 
-def needs_reindex(world: str, content_sig, settings: dict | None = None) -> bool:
-    """ES 索引の張り直しが要るか（ES 稼働時のみ）。次のいずれかで True:
+def needs_reindex(world: str, content_sig, settings: dict | None = None) -> bool | None:
+    """ES 索引の張り直しが要るか。確認不能は None（再索引もベクトル補充も見送る）。次のいずれかで True:
     空／内容署名ズレ／ソース除外の印なし／アーム構成ズレ／マッピング版ズレ／チャンク粒度ズレ／人間向け MD 版ズレ／アナライザ構成ズレ／埋め込み素性（provider／model／dim／前処理アルゴリズム版／ES へ渡す縮め方）ズレ／実件数ズレ。
     `content_sig`（ソースファイルの rel／mtime／ctime／size のみ）はアーム構成・マッピング版等の変更を検知できないため、各署名を別途比較する。索引済みメタにフィールド自体が無い旧索引は比較先が None になり、不一致＝1 回だけ再索引される。
     例外: `human_md_sig` は pending 中は比較先がセンチネルになり、pending が解消するまで毎回再索引を試みる（fail-closed）。`chunk_lines` は欠落を旧既定 `_CHUNK_LINES_DEFAULT`（40）として扱う。
     エイリアス: 索引名がエイリアスでなく実の索引（0.18 以前の形）なら True（0.19 の最初の更新で 1 回だけ作り直す）。ベクトル無しのチャンクがあることは理由にしない（`fill_missing_vectors` が足す）。
     実件数ズレ: `_meta.doc_count`（`_confirm_content_sig` が刻む）と `count(world)` が食い違えば True（資料は不変のまま ES の文書が欠けた状態の自己修復）。`doc_count` が無い旧索引ではこの条件だけ比較しない（スタンプを刻むためだけに有料の再埋め込みを走らせないため）。
     """
-    if not base.available():
-        return False
+    kind = indices._index_kind(world)
+    if kind is None:
+        return None
+    if kind in ("index", "none"):  # エイリアスでない（0.18 以前の実の索引）＝新しい形へ 1 回作り直す
+        return True
     n = indices.count(world)
     if n is None:
-        return True
-    if indices._index_kind(world) in ("index", "none"):  # エイリアスでない（0.18 以前の実の索引）＝新しい形へ 1 回作り直す
-        return True
-    meta = indices._index_meta(world) or {}  # GET 失敗は未設定相当＝fail-closed で reindex を促す
+        return None
+    meta = indices._index_meta(world)
+    if meta is None:
+        return None
     if meta.get("content_sig") != content_sig:
         return True
     if not n and meta.get("doc_count") != 0:  # 空は張り直す。ただしソースだけの資料フォルダは正当に 0 件なので、張り直し済み（件数 0 を刻んだ）なら毎回は張り直さない
         return True
-    if version_drift(world, meta, settings) is not None:
-        return True
+    drift = version_drift(world, meta, settings)
+    if drift is not None:
+        return None if drift == "unconfirmed" else True
     doc_count = meta.get("doc_count")
     return doc_count is not None and n != doc_count
 
@@ -148,7 +151,7 @@ def needs_reindex(world: str, content_sig, settings: dict | None = None) -> bool
 def version_drift(world: str, meta: dict, settings: dict | None = None, *, render_only: bool = False) -> str | None:
     """索引の `_meta` に刻んだ版の印のうち、今と違う最初のものの名前。全部同じなら None。
     印＝ソース除外・マッピング版・チャンク粒度・アーム構成・人向け MD の版・アナライザ構成・埋め込み素性。
-    `render_only` なら人向け MD の版は描き直しの版だけで比べ（`_human_md_render_sig`）、アーム構成と人向け MD の版は今の版が取れない（None）だけで違うとみなす（ES の部分更新が使う）。
+    `render_only` なら人向け MD の版は描き直しの版だけで比べ（`_human_md_render_sig`）、アーム構成と人向け MD の版は今の版が取れないときは unconfirmed を返す。
     """
     if meta.get("source_excluded") is not True:  # ソースのチャンクが残っている旧索引
         return "source_excluded"
@@ -156,17 +159,16 @@ def version_drift(world: str, meta: dict, settings: dict | None = None, *, rende
         return "mapping_version"
     if meta.get("chunk_lines", doc_chunks._CHUNK_LINES_DEFAULT) != doc_chunks._CHUNK_LINES:
         return "chunk_lines"
-    if _differs(meta.get("arms_sig"), _arms_config_sig(), render_only):
+    arms = _arms_config_sig()
+    human = _human_md_render_sig(world) if render_only else _human_md_config_sig(world)
+    if arms is None or human is None:
+        return "unconfirmed"
+    if meta.get("arms_sig") != arms:
         return "arms_sig"
-    if _differs(meta.get("human_md_sig"), _human_md_render_sig(world) if render_only else _human_md_config_sig(world), render_only):
+    if meta.get("human_md_sig") != human:
         return "human_md_sig"
     if meta.get("analyzer_config_sig") != _analyzer_config_sig():
         return "analyzer_config_sig"
     if not es_publish.embed_feature_matches(embeddings.cfg(base._settings(settings)), meta):
         return "embed"
     return None
-
-
-def _differs(stored, now, strict: bool) -> bool:
-    """索引の印 `stored` と今の版 `now` が違うか。`strict` なら今の版が取れない（None）だけで違うとみなす。"""
-    return stored != now or (strict and now is None)

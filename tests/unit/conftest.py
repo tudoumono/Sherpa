@@ -113,7 +113,7 @@ def _reset_tools_availability_cache():
     `agentic_search._tools_availability_cache` を読み書きしてよい（本 fixture は開始前の1回だけ）。
     """
     from sherpa import agentic_search
-    agentic_search._tools_availability_cache = {"at": 0.0, "data": None}
+    agentic_search._tools_availability_cache = {}
 
 
 @pytest.fixture(autouse=True)

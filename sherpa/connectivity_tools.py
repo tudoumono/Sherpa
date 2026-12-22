@@ -12,7 +12,7 @@ import json
 import time
 from pathlib import Path
 
-from . import connectivity, graph_coverage, mcp_context, scope_sel
+from . import connectivity, connectivity_office, graph_coverage, mcp_context, scope_sel
 from . import mcp_check_stages as trace
 from .connectivity_base import _Incomplete, _Ng, _Skip, classify, endpoint_of, host_of, resolve_embed
 
@@ -32,16 +32,12 @@ ROWS = (
     ("tools_read", "見出しと本文を読む（一覧から1件）"),
     ("tools_es", "全文検索（道具）"),
     ("tools_graph", "つながりの検索（道具）"),
-    ("tools_office", "Office・PDF の原本と変換済み本文を読む（形式ごとに1件）"),
+    ("tools_office", "Office・PDF の見出しと本文を読む（旧Excelを含む対象形式から各1件）"),
     ("tools_embed", "埋め込み（道具の意味での検索）"),
 )
 BASE_TOOLS = ("list_docs", "folder_tree", "name_lookup", "ripgrep_search", "glob_search",
               "doc_outline", "read_doc", "read_around", "file_head")
-_OFFICE_BY_SUFFIX = {
-    ".xlsx": "xlsx_sheets", ".docx": "docx_paragraphs",
-    ".pptx": "pptx_slides", ".pdf": "pdf_pages",
-}
-_OFFICE_SUFFIXES = set(_OFFICE_BY_SUFFIX) | {".doc", ".xls", ".xlsm", ".ppt"}
+_OFFICE_SUFFIXES = connectivity_office.OFFICE_SUFFIXES
 _ERROR_KINDS = {"read_failed", "tool_busy", "bad_shape", "tool_deadline_exceeded", "graph_start_not_found",
                 "embedding_target_changed", "paid_embedding_blocked", "graph_unavailable", "neo4j_unavailable",
                 "ledger_unavailable", "tool_not_found", "invalid_arguments", "access_denied", "not_found"}
@@ -215,6 +211,8 @@ def _calls(s, requests, *, prefix=""):
         if result.ok and (issue := trace.read_error(name, args, result.body)):
             result = _Call(False, issue, None)
         trace.response(entry, result)
+        if name == "list_docs" and result.ok and isinstance(result.body, dict) and result.body.get("walk_incomplete"):
+            entry.update(status="incomplete", detail="資料の一部を列挙できません。確認できた範囲だけを調べます。")
         results.append((name, result))
     return results
 
@@ -501,36 +499,43 @@ def _row_graph(s: _Session, paid: bool) -> dict:
 
 
 def _row_office(s: _Session, paid: bool) -> dict:
-    by_tool: dict[str, str] = {}
-    for d in sorted(s.docs, key=lambda d: d.get("state") != "ready"):
-        tool = _OFFICE_BY_SUFFIX.get(Path(d["rel_path"]).suffix.lower())
-        if tool and tool in s.tools:
-            by_tool.setdefault(tool, d["rel_path"])
-    for suffix, tool in _OFFICE_BY_SUFFIX.items():
-        if not s.more_docs or tool not in s.tools or tool in by_tool:
-            continue
-        listed = _calls(s, [("list_docs", {"name_pattern": suffix, "state": "ready", "limit": 50})],
-                        prefix=suffix + " ・ ")[0][1]
-        _fail([("list_docs", listed)])
-        if not isinstance(listed.body, dict) or not isinstance(listed.body.get("docs"), list):
-            raise _Incomplete("Office・PDF の候補を確認できません")
-        for item in listed.body["docs"]:
-            path = item.get("rel_path") if isinstance(item, dict) else None
-            if isinstance(path, str) and path.lower().endswith(suffix):
-                by_tool[tool] = path
-                break
-    if not by_tool:
-        if not s.tools.intersection(_OFFICE_BY_SUFFIX.values()):
-            raise _Skip("Office・PDF を読む道具が利用できません")
-        raise _Skip("確認した候補に読み取り対象の Office・PDF がありません")
-    labels = {"docx_paragraphs": "Word", "xlsx_sheets": "Excel", "pptx_slides": "PowerPoint", "pdf_pages": "PDF"}
+    selected = []
     calls = []
-    for tool, did in by_tool.items():
-        requests = [(tool, {"doc_id": did}), ("doc_outline", {"doc_id": did}),
-                    ("read_doc", {"doc_id": did, "start_line": 1})]
-        calls.extend(_calls(s, requests, prefix=labels[tool] + " ・ "))
+    incomplete = False
+    for suffix, (label, tool) in connectivity_office.FORMATS.items():
+        if tool and tool not in s.tools:
+            _stage(s, label, "skipped", "この形式の原本を読む道具が利用できません。")
+            continue
+        path = connectivity_office.candidate(s.docs, suffix)
+        if not path and s.more_docs:
+            filters = {"name_pattern": suffix, "limit": 50}
+            if suffix == ".xls":
+                filters["doctype"] = "Excel(旧)"
+            request = ("list_docs", filters)
+            result = _calls(s, [request], prefix=label + " ・ ")[0]
+            calls.append(result)
+            listed = result[1]
+            if not listed.ok:
+                continue
+            docs = listed.body.get("docs") if isinstance(listed.body, dict) else None
+            if not isinstance(docs, list):
+                s.stages[-1].update(status="incomplete", detail="候補の一覧を確認できません。")
+                incomplete = True
+                continue
+            path = connectivity_office.candidate(docs, suffix)
+        if path:
+            selected.append((label, tool, path))
+        else:
+            _stage(s, label, "skipped", "確認した候補にこの形式の資料がないため未確認です。")
+    for label, tool, path in selected:
+        requests = connectivity_office.read_requests(tool, path)
+        calls.extend(_calls(s, requests, prefix=label + " ・ "))
     _fail(calls)
-    return {"note": "・".join(by_tool)}
+    if incomplete:
+        raise _Incomplete("Office・PDF の候補を確認できません")
+    if not selected:
+        raise _Skip("確認した候補に読み取り対象の Office・PDF がありません")
+    return {"note": "・".join(tool or "旧Excel（.xls）" for _, tool, _ in selected)}
 
 
 _ROW_FNS = {"tools_list": _row_list, "tools_docs": _row_docs, "tools_read": _row_read,
@@ -581,6 +586,11 @@ def _run_row(cid: str, label: str, s: _Session, paid: bool) -> dict:
         raise
     except Exception as e:
         r.update(status="ng", reason=classify(e))
+    if r["status"] in ("ok", "skipped"):
+        partial = next((step for step in s.stages if step["status"] == "incomplete"
+                        and "list_docs" in step["label"]), None)
+        if partial:
+            r.update(status="incomplete", reason=partial["detail"], failed_stage=partial["label"])
     if cid == "tools_list" and r["status"] != "ok":
         r["stages"] = trace.common("tools/list", r["reason"], r["status"])
     else:

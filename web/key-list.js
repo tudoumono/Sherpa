@@ -207,7 +207,7 @@ $('ext-keys-list').addEventListener('click', event => {
 async function loadExtKeys() {
   const generation = ++_ekListGen;
   try {
-    const data = await Sherpa.getJSON(keyBase);
+    const data = await Sherpa.api('GET', keyBase, undefined, {timeoutMs:15000});
     if (generation !== _ekListGen) return;
     migrationLimit = data.user_api_keys_permissions || [];
     keyLimit = isKeyAdmin ? Object.keys(keyFeatures) : migrationLimit;

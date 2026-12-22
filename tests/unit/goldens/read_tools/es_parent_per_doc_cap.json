@@ -274,6 +274,13 @@
   ],
   [
    "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
    "POST",
    "/<IDX>/_search",
    "parent",
@@ -305,8 +312,22 @@
   [
    "es",
    "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
    "/",
    "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
    null
   ],
   [
@@ -342,8 +363,22 @@
   [
    "es",
    "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
    "/",
    "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
    null
   ],
   [
@@ -375,6 +410,13 @@
      }
     }
    }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
   ],
   [
    "es",
@@ -464,6 +506,13 @@
   ],
   [
    "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
    "POST",
    "/<IDX>/_search",
    "parent",
@@ -495,8 +544,22 @@
   [
    "es",
    "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
    "/",
    "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
    null
   ],
   [
@@ -532,8 +595,22 @@
   [
    "es",
    "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
+  ],
+  [
+   "es",
+   "GET",
    "/",
    "ping",
+   null
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
    null
   ],
   [
@@ -565,6 +642,13 @@
      }
     }
    }
+  ],
+  [
+   "es",
+   "GET",
+   "/_alias/<IDX>",
+   "alias",
+   null
   ]
  ],
  "logs": []

@@ -232,7 +232,7 @@
         if (!view.isConnected || ticket !== sequence) return;
         snapshot = data;
         display(data);
-        notice.replaceChildren();
+        notice.textContent = data.warning || "";
       } catch (err) {
         if (!view.isConnected || ticket !== sequence) return;
         if (err.status === 401 || err.status === 403) {

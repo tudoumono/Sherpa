@@ -19,8 +19,8 @@ import urllib.error
 from . import agent_constructs, ai_targets, diagnostic_checks, embeddings, keys, llm
 
 _TTL = 15.0
-# 既定は短めに固定する（不達時に lock 内で直列 ping する全コンポーネント分の待ち時間上限になるため）
 _TIMEOUT = 1.0
+_BASE_DEADLINE = 3.0
 
 _LEVELS = {"ok": 0, "degraded": 1, "down": 2}
 
@@ -186,8 +186,27 @@ def _check_one_ai(comp_id, label, impact, ping, hint) -> dict:
     return out
 
 
+def _unavailable(component, timed_out):
+    cid, label, impact, _, hint = component
+    return {"id": cid, "label": label, "impact": impact, "ok": False, "hint": hint,
+            "detail": "確認できませんでした（タイムアウト）" if timed_out else "確認結果を取得できませんでした",
+            "latency_ms": None}
+
+
+_probes = cf.ThreadPoolExecutor(max_workers=len(COMPONENTS), thread_name_prefix="health")
+
+
 def _compute() -> dict:
-    components = [_check_one(*c) for c in COMPONENTS]
+    futures = [_probes.submit(_check_one, *c) for c in COMPONENTS]
+    done, pending = cf.wait(futures, timeout=_BASE_DEADLINE)
+    for future in pending:
+        future.cancel()
+    components = [f.result() if f in done and f.exception() is None else _unavailable(c, f in pending)
+                  for c, f in zip(COMPONENTS, futures)]
+    return _aggregate(components)
+
+
+def _aggregate(components) -> dict:
     level = 0
     for c in components:
         if not c["ok"] and c["impact"] != "none":
@@ -222,8 +241,20 @@ def summary(force: bool = False) -> dict:
 # 用途ごと（Codex・埋め込み）が実際に使う接続先・モデル・キーだけを見る。AI へは送らない。
 # 状態ドット（summary/snapshot）には混ぜず、per-uid の別キャッシュ（既定60秒）に持つ。
 _AI_TTL = 60.0
-# 各確認は短いタイムアウトを明示で渡し、`ai_snapshot()` が全プローブを並列実行＋全体 deadline で打ち切る（再チェックの応答性を優先）
-_AI_TIMEOUT = float(os.environ.get("SHERPA_HEALTH_AI_TIMEOUT", "8"))
+
+
+def _ai_timeout() -> float:
+    try:
+        value = float(os.environ.get("SHERPA_HEALTH_AI_TIMEOUT", "8"))
+        if 0 < value <= 60:
+            return value
+    except ValueError:
+        pass
+    _logger.warning("SHERPA_HEALTH_AI_TIMEOUT は 0 秒超 60 秒以下で指定してください。8 秒を使います")
+    return 8.0
+
+
+_AI_TIMEOUT = _ai_timeout()
 _AI_DEADLINE = _AI_TIMEOUT + 4.0  # 並列実行のスケジューリング余裕
 _ai_lock = threading.Lock()
 _ai_cache: dict = {}  # uid -> {"at": float, "data": [components]}
@@ -481,3 +512,29 @@ def search_snapshot(uid: str, force: bool = False) -> list[dict]:
     with _search_lock:
         _search_cache[uid] = {"at": time.monotonic(), "data": components}
     return components
+
+# 応答しない診断群が別の群の実行枠を使い切らないようにする。
+_groups = {kind: cf.ThreadPoolExecutor(max_workers=2, thread_name_prefix="health-" + kind)
+           for kind in ("base", "search", "ai")}
+
+
+def admin_snapshot(uid: str, force: bool = False) -> dict:
+    """診断群ごとに期限を設け、取得できた結果を表示順にまとめる。"""
+    started = time.monotonic()
+    groups = [
+        (_groups["base"].submit(snapshot, force=force), COMPONENTS, _BASE_DEADLINE + 1),
+        (_groups["search"].submit(search_snapshot, uid, force=force), _SEARCH_COMPONENTS, _SEARCH_DEADLINE + 1),
+        (_groups["ai"].submit(ai_snapshot, uid, force=force), _AI_COMPONENTS, _AI_DEADLINE + 1),
+    ]
+    results = [None] * len(groups)
+    for i in sorted(range(len(groups)), key=lambda i: groups[i][2]):
+        future, components, limit = groups[i]
+        try:
+            result = future.result(timeout=max(0, started + limit - time.monotonic()))
+        except Exception as exc:
+            future.cancel()
+            rows = [_unavailable(c, isinstance(exc, cf.TimeoutError)) for c in components]
+            result = _aggregate(rows) if i == 0 else rows
+        results[i] = result
+    data, search, ai = results
+    return {**data, "components": data["components"] + search + ai}

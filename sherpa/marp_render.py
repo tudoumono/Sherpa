@@ -128,7 +128,7 @@ def _failure_notice(src: Path, generated: list[str], reasons: dict[str, list[str
 def render_outputs(
     md_paths: list[Path], *, marp_bin: str | None, chrome_path: str | None,
     theme_dirs: list[Path], containment_root: Path, timeout: int = 180,
-    failures: list | None = None, notices: list[str] | None = None,
+    failures: list | None = None, notices: list[str] | None = None, stop=None,
 ) -> list[Path]:
     """作業領域内の Marp 原稿を形式別に変換し、未生成の形式と理由を原稿ごとに記録する。"""
     root = containment_root.resolve()
@@ -151,6 +151,8 @@ def render_outputs(
         generated: list[str] = []
         reasons: dict[str, list[str]] = {}
         for fmt, flags, needs_network in _FORMATS:
+            if stop is not None and stop.is_set():
+                return rendered
             out = src.with_suffix(f".{fmt}")
             if not valid:
                 reason = "原稿の先頭にあるスライド設定が不正です"

@@ -3,6 +3,8 @@
 """
 from __future__ import annotations
 
+import time
+
 from fastapi import HTTPException
 
 # 設定キー → (実効値の関数名, 既定, 最小, 最大)。待ち時間と件数は同じ置き場・同じ検証で扱う
@@ -111,10 +113,14 @@ def indices(s):
     from sherpa import embeddings, store
     from sherpa.es import reading
     rows = []
+    deadline = time.monotonic() + 8
     for world in store.list_worlds_db():
         wid = world["world_id"]
-        meta, failed = reading.index_meta_read(wid)
+        remaining = deadline - time.monotonic()
+        meta, failed = reading.index_meta_read(wid, timeout=min(2, remaining)) if remaining > 0 else (None, True)
         row = {"world": wid, "status": "確認できません" if failed else "索引なし"}
+        if failed:
+            row["unavailable"] = True
         if meta:
             ec = embeddings.cfg(None, system_settings=s, probe=False, index_dim=meta.get("dim"))
             same = ec and all(meta.get(k) == v for k, v in {

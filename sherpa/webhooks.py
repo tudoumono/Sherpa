@@ -183,7 +183,7 @@ KIND = outbox_sender.Kind(deliver=_deliver_row, delays=_RETRY_DELAYS_SEC, on_gav
 
 
 def drain(timeout: float = 60.0) -> int:
-    """手元で今送れる Webhook の配送待ちを送る（1 件で終わるプロセス＝取り込みワーカーが終了前に呼ぶ）。今送れる行が無くなったら、`timeout` 秒より前でもすぐ終える。
+    """手元で今送れる Webhook の配送待ちを送る。今送れる行が無くなったら、`timeout` 秒より前でもすぐ終える。
     再送待ちの行・他の送り手が貸出中の行は待たず、API のプロセスの送り手に任せる。残っている件数を返す。
     """
     deadline = time.monotonic() + timeout

@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from ... import scope_infer, store, text_encoding, worlds
 from .. import background, human_md_refresh, replace_guard, resolve_settings, substage; from ..derived import refresh, ocr_routes, sigs, arms_state
 from ...publication import binding
+from ...store import failed_docs
 from ...store.replace_rows import ReplaceRow
 from .. import es_reflect
 from . import stage_progress, es_step, graph_reflect, ocr_catchup, full_run, unchanged_sync
@@ -37,13 +38,13 @@ def _refresh_derived_representations(world, sig, *, run_id=None, row: ReplaceRow
 
     呼び出し元は `store.world_lock` の中で呼ぶ（derived への書込を並行の `run()`/`sync()` と競合させない）。
     戻り値は `(status, es_refresh_info, failure_reason)`。
-    - `status`: sidecar 欠落を検知したら `"needs_full_run"`（呼び出し元が同じ lock 区間で `_run_locked()` を直接呼ぶ）。
+    - `status`: sidecar 欠落を検知したら `"sidecar_missing"`。
       drift が無ければ `None`。軽量再生成を実行したら `"handled"`（全て成功）か `"rag_failed"`（`failure_reason` に詳細）。
     - `es_refresh_info`: ここで ES 再索引を実行したときだけ `{"summary", "stage_timing"}`（呼び出し元の明示 ES 自己修復と同形）。呼び出し元が `counts`/`stage_timings` へ畳み込む。
     呼び出し元は `"handled"` でも backfill/ES 自己修復をスキップしない（human_md が書き換える `{rel}.md` は legacy 縮退で ES の索引元になりうる）。
 
     手順:
-    ① sidecar（`.md`/`.md.meta.json`/`.evidence.json`）の欠落確認を、drift の有無に関わらず必ず先に行い、欠落なら全再構築へ回す。
+    ① sidecar（`.md`/`.md.meta.json`/`.evidence.json`）の欠落確認を、drift の有無に関わらず必ず先に行い、欠落した資料だけ再変換の候補にする。
     ② human_md drift → `refresh_human_md`（`{rel}.md` だけの軽量再生成）。他の drift とは独立に必ず個別に確認・実行する。
     ③ document_ir drift → `refresh_document_ir`（全 OOXML 文書を対象に再生成）。続けて ④ evidence→rag→（RAG_ES 有効時は）ES 反映まで連鎖させる。
     ⑤ ③を経ない場合の evidence drift → `refresh_evidence_ir`（evidence→rag も）。⑥ ③⑤を経ない場合の rag drift → `refresh_rag`。
@@ -59,8 +60,10 @@ def _refresh_derived_representations(world, sig, *, run_id=None, row: ReplaceRow
     dmd = worlds.derived_md_dir(world)
     if not wd or not dmd.exists():                      # text/code のみの資料フォルダは評価対象が無い
         return None, None, None
-    if refresh.rag_sidecars_missing(wd, dmd, world=world):   # ① drift の有無によらず常に確認する
-        return "needs_full_run", None, None
+    missing = list(refresh.missing_sidecars(wd, dmd, world=world))
+    failed_docs.note_missing_sidecars(world, missing)
+    if missing:
+        return "sidecar_missing", None, None
     human_md_handled, human_md_failure_reason = human_md_refresh.refresh_human_md_drift(wd, dmd, world, row=row)   # ② 他の drift と独立・失敗しても以降は続行
     if ocr_routes.ocr_route_refresh_needed(dmd):
         ocr_catchup._refresh_ocr_routes(world, dmd, row=row)
@@ -191,7 +194,7 @@ def sync(world, *, reflect=True, force=False, run_id=None, on_run_id=None, op: s
     finally:
         substage.unbind()
         stage_progress._close_stage_writers(writer_mark)
-    if (result.get("status") != "unavailable" and not os.environ.get("SHERPA_TEST_DB_ISOLATED")
+    if (result.get("status") not in {"unavailable", "failed"} and not os.environ.get("SHERPA_TEST_DB_ISOLATED")
             and not background.stop_requested()):
         try:
             from .. import llm_render
@@ -200,19 +203,6 @@ def sync(world, *, reflect=True, force=False, run_id=None, on_run_id=None, op: s
             _log.warning(
                 "LLM 成形の後追い登録に失敗しました（次回 sync で再試行）: world=%s", world, exc_info=True)
     return result
-
-
-def _full_run_for_missing_sidecar(world, reflect, run_id, on_run_id, op, scan_kw) -> dict:
-    """軽量再生成が sidecar の欠落を見つけたとき、同じ lock 区間で全再構築して結果を返す。"""
-    # 欠落検知→全再構築→`.rag_sig` 削除を同一 lock 区間で行う。`run()` は非再入 lock を取り直すので、lock-free 版の `_run_locked` を直接呼ぶ
-    res = full_run._run_locked(world, reflect=reflect, created_by="admin",
-                      run_id=run_id, on_run_id=on_run_id, op=op, **scan_kw)
-    if not sigs.drop_rag_sig_marker(worlds.derived_md_dir(world)):
-        _log.warning(
-            "sidecar欠落からの全再構築後、`.rag_sig`の削除に失敗しました"
-            "（ES再索引の再試行契機を逃す可能性）: world=%s", world)
-    return {"world": world, "changed": True, "status": res["status"],
-            "ledger": res["ledger"], "flags": list(res.get("flags", []))}
 
 
 def _sync_impl(world, *, reflect=True, force=False, run_id=None, on_run_id=None,
@@ -265,8 +255,10 @@ def _sync_impl(world, *, reflect=True, force=False, run_id=None, on_run_id=None,
             unchanged_sync._seed_failed_list(world, sig, reflect)
             stage_writer.start("refresh_derived")
             refresh_outcome, refresh_es_info, refresh_failure_reason = _refresh_derived_representations(world, sig, run_id=run_id, row=unchanged_row)
-            if refresh_outcome == "needs_full_run":
-                return _full_run_for_missing_sidecar(world, reflect, run_id, on_run_id, op, scan_kw)
+            if refresh_outcome == "sidecar_missing":
+                sr.finalize_if_unused("failed", [refresh_outcome], stage_timings=sr.stage_timings, unpublished=True)
+                return {"world": world, "changed": False, "status": "failed", "ledger": 0,
+                        "flags": [{"doc": None, "action": "warn", "reason": refresh_outcome}]}
             unchanged_sync._backfill_missing(world, sig, manifest, row)
             graph_repair_failure = unchanged_sync._repair_graph(sr, reflect, unchanged_row)
             es_summary, es_repair_failure, refresh_outcome, refresh_failure_reason = unchanged_sync._repair_es(

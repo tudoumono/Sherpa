@@ -90,8 +90,7 @@ def refresh_document_ir(wd, derived, *, row: ReplaceRow, write_document_ir_sig_m
 _DERIVED_MANIFEST_SUFFIX = derived_suffixes.MANIFEST
 # `{rel}.derived.json` は原本ごとに、検索 consumer 側の設定（ES への RAG 反映の有無等）に関係なく常時生成する。
 # マニフェスト形式のバージョン（`sidecars`/`assets` キーの構成が変わったら上げる）。現行値と一致しないマニフェスト
-# （キー自体を持たない旧世代を含む）は `rag_sidecars_missing` が「欠落」として扱い、全再構築で書き直させる。
-# このバージョンを上げた直後の最初の手動 sync は、全原本分の全再構築（`run()`）が 1 回だけ走る。
+# （キー自体を持たない旧世代を含む）は `rag_sidecars_missing` が「欠落」として扱う。
 _DERIVED_MANIFEST_SCHEMA_VERSION = "derived-sidecar-manifest-v1"
 # マニフェストが記録しうる sidecar 種別（この5種のうち実際に書かれたものだけを列挙する）。
 _MANIFEST_SIDECAR_SUFFIXES = (".md", ".md.meta.json", ".evidence.json", ".rag.md", ".rag_chunks.jsonl")
@@ -130,19 +129,17 @@ def _write_derived_sidecar_manifest(dr: Path, dr_rag: Path, dr_ir: Path, rel: st
         return True
     except OSError:
         base._log.warning(
-            "sidecarマニフェストの書込に失敗しました（次回 sync が欠落として検知し再生成する）: %s", rel)
+            "sidecarマニフェストの書込に失敗しました（次回 sync が欠落として検知する）: %s", rel)
         return False
 
 
 def rag_sidecars_missing(wd, derived, *, world: str | None = None) -> bool:
-    """原本ごとの生成時マニフェスト（`_write_derived_sidecar_manifest`）を読み、そこに列挙された sidecar・asset が 1 つでも欠落していれば True。
+    """変換済みファイルが足りない原本があるか。"""
+    return next(missing_sidecars(wd, derived, world=world), None) is not None
 
-    - `world`（アーカイブ取り込み）: 渡すと zip/tar 展開先も合流して評価する（省略時は `wd` だけ）。
-    - 生成した側（`build_derived`/`refresh_evidence_ir`/`refresh_rag`）が実際に書いた sidecar の記録をそのまま照合する。
-      マニフェスト自体が無い rel も欠落扱いとして、1 回だけ `runs.change_sync.sync()` の全再構築フォールバックを誘発する（自己修復）。
-    - マニフェストの `schema` が現行の `_DERIVED_MANIFEST_SCHEMA_VERSION` と一致しない場合も欠落扱いとして、現行形式で書き直させる。
-    Evidence 生成が恒久的に失敗し続ける原本があると毎回 True を返し、sync のたびに全再構築へフォールバックする。
-    """
+
+def missing_sidecars(wd, derived, *, world: str | None = None):
+    """生成時の記録と照合し、再変換が必要な資料の相対パスだけを返す。"""
     from ... import scope_infer as si
 
     wd = Path(wd).resolve()
@@ -162,33 +159,35 @@ def rag_sidecars_missing(wd, derived, *, world: str | None = None) -> bool:
             # 秘匿名は変換ループが MD/派生/マニフェストを作らない＝「欠落」ではなく「対象外」（`_is_sensitive_original` 参照）。
             # 塞がないと毎 sync で欠落判定→全再構築ループが続く。
             continue
-        manifest = json_io.read_json(dr_ir / (rel + _DERIVED_MANIFEST_SUFFIX), default=None)
-        if (not isinstance(manifest, dict)
-                or manifest.get("schema") != _DERIVED_MANIFEST_SCHEMA_VERSION
-                or not isinstance(manifest.get("sidecars"), list)):
+        if _sidecars_missing(roots, rel, ext, pdf_conv):
+            yield rel
+
+
+def _sidecars_missing(roots, rel, ext, pdf_conv) -> bool:
+    manifest = json_io.read_json(roots["ir"] / (rel + _DERIVED_MANIFEST_SUFFIX), default=None)
+    if (not isinstance(manifest, dict)
+            or manifest.get("schema") != _DERIVED_MANIFEST_SCHEMA_VERSION
+            or not isinstance(manifest.get("sidecars"), list)):
+        return True
+    dr = roots["md"]
+    if ext == ".pdf" and (human_refresh._md_is_from_pdf_text_arm(dr, rel)
+                          or (pdf_conv and not (dr / (rel + ".md")).is_file())):
+        versions = manifest.get("asset_versions")
+        recorded = versions.get("human_md") if isinstance(versions, dict) else None
+        if recorded != sigs._current_pdf_human_md_sig():
             return True
-        if ext == ".pdf" and (human_refresh._md_is_from_pdf_text_arm(dr, rel)
-                              or (pdf_conv and not (dr / (rel + ".md")).is_file())):
-            versions = manifest.get("asset_versions")
-            recorded = versions.get("human_md") if isinstance(versions, dict) else None
-            if recorded != sigs._current_pdf_human_md_sig():      # 人向け MD が古い形（または今の版で未評価の変換失敗）＝全再構築で作り直す
+    for suffix in manifest["sidecars"]:
+        layer = base._LAYER_FOR_SIDECAR_SUFFIX.get(suffix) if isinstance(suffix, str) else None
+        if layer is None or not (roots[layer] / (rel + suffix)).is_file():
+            return True
+    assets = manifest.get("assets")
+    if assets is not None:
+        asset_dir = roots["rag"] / (rel + ".assets")
+        if not isinstance(assets, list) or not asset_dir.is_dir():
+            return True
+        for name in assets:
+            if not isinstance(name, str) or not (asset_dir / name).is_file():
                 return True
-        for suffix in manifest["sidecars"]:
-            if not isinstance(suffix, str):
-                return True
-            layer = base._LAYER_FOR_SIDECAR_SUFFIX.get(suffix)
-            if layer is None or not (roots[layer] / (rel + suffix)).is_file():
-                return True
-        assets = manifest.get("assets")
-        if assets is not None:
-            if not isinstance(assets, list):
-                return True
-            asset_dir = dr_rag / (rel + ".assets")
-            if not asset_dir.is_dir():
-                return True
-            for name in assets:
-                if not isinstance(name, str) or not (asset_dir / name).is_file():
-                    return True
     return False
 
 

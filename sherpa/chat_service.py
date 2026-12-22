@@ -290,6 +290,16 @@ def _turn_scope(turn, message, world, scope_paths, layer, lens_source, lens_bloc
     return scope
 
 
+def _turn_terms(session, world, personal_only, tools, tools_availability):
+    if personal_only or (tools or {}).get("graph") is False:
+        return []
+    elif (tools_availability or {}).get("graph") is False:
+        known = _prepare._KnownTerms()
+        known.failed = True
+        return known
+    return _prepare._known_terms(session, world)
+
+
 def stream_message(session, message, world="v1",
                    conversation_id=None, user_id="admin", scope_paths=None, layer=None, lens=None,
                    personal=False, users_dir="data/users", stop_event=None,
@@ -340,7 +350,7 @@ def stream_message(session, message, world="v1",
     # フロントの階層描画は trace_version=2 のターンにだけ適用する。`env["trace_version"]` は `_result` 到達時にしか分からないため先頭で 1 回マーカーを流す。
     # 出来事の列（`store.chat_events`）は先頭イベントを位置だけで保護するため、このマーカーは件数/バイト上限で間引かれない。会話作成・質問保存の後に出す（この境界を変えない）。
     yield {"type": "trace_meta", "trace_version": 2}
-    known = [] if personal_only else _prepare._known_terms(session, world)
+    known = _turn_terms(session, world, personal_only, tools, tools_availability)
     _provider = turn["provider"]
     ctx, personal_hits = _prepare._build_turn_ctx(
         message, world, user_id=user_id, personal_only=personal_only, personal=personal, users_dir=users_dir,
