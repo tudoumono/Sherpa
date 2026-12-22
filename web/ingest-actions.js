@@ -112,7 +112,7 @@ async function removeWorld(world_id) {
     + `削除されるのは Slouch の検索用データと資料どうしの関係だけです。\n`
     + `元の Windows フォルダとファイルは一切消えません。\n\n`
     + `削除すると、別のフォルダを登録できるようになります。よろしいですか？`)) return;
-  $('listmsg').innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>削除を受け付けています...</span></span>';
+  $('listmsg').innerHTML = Sherpa.progressHTML({label:'削除を受け付けています...'});
   try {
     // 削除も即受付・派生物wipeは背景で継続する。行の「削除中」表示は loadStat のポーリングが示し、完了（world 行が消えて status が 404 になる）を検知すると一覧を自動で再同期する。
     const res = await api('DELETE', `/worlds/${encodeURIComponent(world_id)}`);
@@ -127,7 +127,7 @@ async function removeWorld(world_id) {
 async function refresh(world_id) {
   $('listmsg').innerHTML = '';
   if (!await confirmDiskSpace($('listdisk'), { world_id })) return;
-  $('listmsg').innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>取り込みを受け付けています...</span></span>';
+  $('listmsg').innerHTML = Sherpa.progressHTML({label:'取り込みを受け付けています...'});
   try {
     // 更新は即受付・再取り込みは背景で継続する。進捗・完了は行のポーリング（loadStat）が示す。
     const res = await api('POST', `/worlds/${encodeURIComponent(world_id)}/refresh`);
@@ -152,14 +152,18 @@ async function fileState(world_id) {
   if (controls) controls.inert = true;
   const out = $('rowdiff'), url = `/worlds/${encodeURIComponent(world_id)}/file-state`;
   $('listmsg').innerHTML = '';
-  out.innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>フォルダを確認中...</span></span>';
+  const started = Date.now();
+  out.innerHTML = Sherpa.progressHTML({label:'フォルダを確認中…'});
   try {
     let d = await api('POST', url, { start: true }, { timeoutMs: 10000 });
     const giveUpAt = Date.now() + _FILE_STATE_MAX_WAIT_MS;
     while (d.state === 'scanning') {
       if (Date.now() > giveUpAt) { out.innerHTML = '<span class="danger">確認が終わりませんでした。時間をおいてやり直してください</span>'; return; }
-      out.innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span>'
-        + `<span>フォルダを確認中${d.scanned ? `（${esc(d.scanned)} 件確認済み）` : ''}</span></span>`;
+      out.innerHTML = Sherpa.progressHTML({
+        label:'フォルダを確認中',
+        detail:d.scanned != null ? `${d.scanned} 件確認済み` : '',
+        elapsed:spanText(Date.now() - started),
+      });
       await new Promise((r) => setTimeout(r, _FILE_STATE_POLL_MS));
       d = await api('POST', url, {}, { timeoutMs: 10000 });
     }
@@ -184,7 +188,7 @@ async function fileState(world_id) {
 async function recount(world_id) {
   const el = document.querySelector(`[data-stat="${world_id}"]`);
   if (el) el.dataset.reopen = '1';
-  if (el) el.innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>件数を数え直しています...</span></span>';
+  if (el) el.innerHTML = Sherpa.progressHTML({label:'件数を数え直しています...'});
   try {
     await api('POST', `/worlds/${encodeURIComponent(world_id)}/recount`);
   } catch (e) {

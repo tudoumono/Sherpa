@@ -77,6 +77,7 @@ EOF
 }
 
 # --- 前提チェック（原因と直し方を日本語で案内）---
+echo "起動環境を確認しています…"
 missing=0
 
 if ! command -v "$PY" >/dev/null 2>&1; then
@@ -189,11 +190,12 @@ else
   fi
 fi
 if [ "$app_running" = 1 ] && [ "$worker_running" = 1 ] && [ "$mcp_running" = 1 ] && [ "$answer_running" = 1 ]; then
-  echo "Slouch は既に起動しています（アプリ pid ${pid}・取り込みワーカー pid ${wpid}・回答のワーカー pid ${apid}${mcp_note}）。"
-  echo "  URL:    $CHAT_URL"
-  echo "  状態:   make status"
-  echo "  停止:   make stop"
-  echo "  再起動: make restart（アプリだけ: make restart-web ・ ワーカーだけ: make restart-worker）"
+  echo "Slouch は既に起動しています。"
+  if [ "${VERBOSE:-0}" = 1 ]; then
+    echo "  アプリ pid ${pid}・取り込みワーカー pid ${wpid}・回答のワーカー pid ${apid}${mcp_note}"
+  fi
+  echo "  開く場所: $CHAT_URL"
+  echo "  状態: make status    停止: make stop    再起動: make restart"
   exit 0
 fi
 # pid ファイルの残骸（プロセスは死亡済み、または再利用された別プロセス）は掃除して起動を続ける。
@@ -255,7 +257,7 @@ drop_launched() {  # $1=pidファイル
 
 # 取り込みワーカー（見張りのスクリプト）を起動する。ワーカーは依頼を 1 件処理するたびに終了し、見張りが起動し直す。
 start_worker() {
-  echo "取り込みワーカーを起動します（ログ: ${WORKER_LOG#$ROOT/}）..."
+  [ "${VERBOSE:-0}" != 1 ] || echo "取り込みワーカーを起動します（ログ: ${WORKER_LOG#$ROOT/}）..."
   if launch_bg "$WORKER_LOG" "$WORKER_PID_FILE" ./scripts/run-ingest-worker.sh "$MODE"; then
     sleep 2
     if live_pid "$WORKER_PID_FILE" >/dev/null; then
@@ -271,7 +273,7 @@ start_worker() {
 
 # 回答のワーカー（チャットの回答を実行する）を起動する。起動の直後に落ちていないかだけ確かめる（受付は心拍で生死を見る）。
 start_answer_worker() {
-  echo "回答のワーカーを起動します（ログ: ${ANSWER_LOG#$ROOT/}）..."
+  [ "${VERBOSE:-0}" != 1 ] || echo "回答のワーカーを起動します（ログ: ${ANSWER_LOG#$ROOT/}）..."
   if launch_bg "$ANSWER_LOG" "$ANSWER_PID_FILE" ./scripts/run-answer-worker.sh "$MODE"; then
     sleep 2
     if live_pid "$ANSWER_PID_FILE" >/dev/null; then
@@ -299,7 +301,7 @@ start_mcp() {
       return 1
       ;;
   esac
-  echo "道具のサーバーを起動します（ログ: ${MCP_LOG#$ROOT/}）..."
+  [ "${VERBOSE:-0}" != 1 ] || echo "道具のサーバーを起動します（ログ: ${MCP_LOG#$ROOT/}）..."
   if ! launch_bg "$MCP_LOG" "$MCP_PID_FILE" ./scripts/run-mcp.sh "$MODE"; then
     echo "" >&2
     echo "✗ 道具のサーバーの起動に失敗しました。ログの末尾:" >&2
@@ -348,7 +350,7 @@ REQ_HASH_FILE="$VENV/.requirements.sha256"
 CUR_HASH="$(req_hash "$VENV/bin/python")"
 if pkg_install_recorded; then
   # インストール済みの環境では、依存は ./install.sh が管理する（起動では入れない・上げない）。
-  echo "依存関係は ./install.sh が管理しています（起動では入れません）。"
+  [ "${VERBOSE:-0}" != 1 ] || echo "依存関係は ./install.sh が管理しています（起動では入れません）。"
 elif [ ! -f "$REQ_HASH_FILE" ] || [ "$(cat "$REQ_HASH_FILE" 2>/dev/null || true)" != "$CUR_HASH" ]; then
   echo "依存関係をインストールします（requirements.txt / constraints.txt の変更を検出）..."
   # Tree-sitter（本体＋文法 8 種）はビルドへ進ませずホイールだけを入れる（パッケージ名だけに限る）。
@@ -357,7 +359,7 @@ elif [ ! -f "$REQ_HASH_FILE" ] || [ "$(cat "$REQ_HASH_FILE" 2>/dev/null || true)
     -r requirements.txt -c constraints.txt
   echo "$CUR_HASH" > "$REQ_HASH_FILE"
 else
-  echo "依存関係は最新です（requirements.txt / constraints.txt 変更なし・インストールを省略）。"
+  [ "${VERBOSE:-0}" != 1 ] || echo "依存関係は最新です（requirements.txt / constraints.txt 変更なし・インストールを省略）。"
 fi
 
 # 以降の起動で使う Python は venv 側。
@@ -378,7 +380,8 @@ if [ "$app_running" = 1 ]; then
     echo "取り込みワーカーを起動しました（アプリは起動済みのまま）。"
   fi
   echo ""
-  echo "状態: make status"
+  echo "  開く場所: $CHAT_URL"
+  echo "  状態: make status"
   exit "$part_rc"
 fi
 
@@ -397,7 +400,10 @@ esac
 
 # --- ポートの整合・占有検査（compose up の**前**）。不一致（compose 5433・アプリ 5432＝他人の DB へ繋ぐ）や
 #     他プロセスの占有は起動後に気づくと分かりづらいので、ここで表を出して止める（原因と直し方は検査側が出す）。
-if ! ./scripts/checks/check-ports.sh --web; then
+if port_report="$(./scripts/checks/check-ports.sh --web)"; then
+  [ "${VERBOSE:-0}" != 1 ] || printf '%s\n' "$port_report"
+else
+  printf '%s\n' "$port_report" >&2
   echo "" >&2
   echo "ポートの検査で問題が見つかったため起動を中止しました。上の「直し方」に従って設定ファイルを直し、再度 make start してください。" >&2
   exit 1
@@ -436,16 +442,19 @@ fi
 mem_budget_load_env
 mem_budget_apply
 if [ -n "${MB_TOTAL:-}" ]; then
-  mem_budget_line
-  mem_budget_cpu_line
-  mem_budget_resources
+  budget_mode=--warnings
+  [ "${VERBOSE:-0}" != 1 ] || budget_mode=--line
+  mem_budget_line "$budget_mode"
+  mem_budget_cpu_line "$budget_mode"
+  mem_budget_resources "$budget_mode"
   mem_budget_write_json "$RUN_DIR/mem_budget.json" || true
 fi
 
 # --- PostgreSQL は必須。restart-web は稼働中のストアを作り直さない ---
+echo "データベースと検索サービスを確認しています…"
 keep_stores="${SHERPA_KEEP_RUNNING_STORES:-0}"
 if [ "$keep_stores" = "1" ] && sherpa_compose ps --status running --services | grep -qx postgres; then
-  echo "起動中の PostgreSQL をそのまま使います。"
+  [ "${VERBOSE:-0}" != 1 ] || echo "起動中の PostgreSQL をそのまま使います。"
 else
   if [ "$keep_stores" = "1" ]; then
     sherpa_compose up -d --no-deps --no-recreate postgres
@@ -481,6 +490,7 @@ if [ "$LAN" = "1" ]; then
   echo "LAN 公開モード: アプリを 0.0.0.0:${PORT} で待受します（同一ネットワークの他端末から到達可）。"
 fi
 
+echo "アプリとワーカーを起動しています…"
 # --- 道具のサーバーの応答待ちはアプリの起動と並行する ---
 mcp_up_rc=0
 mcp_pid=
@@ -495,7 +505,7 @@ if [ "$answer_running" = 0 ]; then
 fi
 
 # --- アプリをバックグラウンド起動 ---
-echo "Slouch アプリを起動します（モード: ${MODE}・ログ: ${APP_LOG#$ROOT/}）..."
+[ "${VERBOSE:-0}" != 1 ] || echo "Slouch アプリを起動します（モード: ${MODE}・ログ: ${APP_LOG#$ROOT/}）..."
 if ! launch_bg "$APP_LOG" "$APP_PID_FILE" ./scripts/run-api.sh "$MODE"; then
   echo "" >&2
   echo "✗ アプリの起動に失敗しました。ログの末尾:" >&2
@@ -557,11 +567,11 @@ caddy_started=0
 if [ "$LAN" = "1" ]; then
   if command -v caddy >/dev/null 2>&1 && [ -f "$ROOT/deploy/Caddyfile" ]; then
     if pid="$(live_matching_pid "$CADDY_PID_FILE" "$CADDY_PROC_NEEDLE")"; then
-      echo "Caddy は既に起動しています（pid ${pid}）。"
+      [ "${VERBOSE:-0}" != 1 ] || echo "Caddy は既に起動しています（pid ${pid}）。"
       caddy_started=1
     else
       [ -f "$CADDY_PID_FILE" ] && rm -f "$CADDY_PID_FILE"
-      echo "Caddy（リバースプロキシ/HTTPS）を起動します（ログ: ${CADDY_LOG#$ROOT/}）..."
+      [ "${VERBOSE:-0}" != 1 ] || echo "Caddy（リバースプロキシ/HTTPS）を起動します（ログ: ${CADDY_LOG#$ROOT/}）..."
       if launch_bg "$CADDY_LOG" "$CADDY_PID_FILE" caddy run --config "$ROOT/deploy/Caddyfile" \
          && sleep 2 && live_pid "$CADDY_PID_FILE" >/dev/null; then
         caddy_started=1
@@ -598,9 +608,12 @@ trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
 # --- 起動完了の案内 ---
 echo ""
-echo "──────────────────────────────────────────────"
-echo "Slouch を起動しました（モード: ${MODE}）。"
-echo "  ローカル:  $CHAT_URL"
+if [ "$mcp_up_rc" = 0 ] && [ "$answer_up_rc" = 0 ] && [ "$worker_up_rc" = 0 ] && [ "$ocr_up_rc" = 0 ]; then
+  echo "Slouch を起動しました。"
+else
+  echo "Slouch のアプリは起動しました。一部の機能は使えません。"
+fi
+echo "  開く場所: $CHAT_URL"
 if [ "$LAN" = "1" ]; then
   if [ "$caddy_started" = 1 ]; then
     echo "  LAN(HTTPS): https://${HOSTNAME_SHORT}/ui/chat.html  （Caddy 経由・証明書はローカルCA）"
@@ -608,14 +621,13 @@ if [ "$LAN" = "1" ]; then
   else
     echo "  LAN(HTTP):  http://<このホストのIP>:${PORT}/ui/chat.html"
   fi
-  echo "  WSL2 から Windows LAN へ出すには追加設定が要ります（docs/manual/40-運用.md の「LAN 公開」）。"
+  [ "${VERBOSE:-0}" != 1 ] || echo "  WSL2 から Windows LAN へ出すには追加設定が要ります（docs/manual/40-運用.md の「LAN 公開」）。"
 fi
-echo ""
-echo "  状態:   make status"
-echo "  停止:   make stop        （アプリ＋回答のワーカー＋道具のサーバー＋取り込みワーカー＋Caddy＋ストアを全部停止）"
-echo "  再起動: make restart     （アプリだけ: make restart-web ・ 取り込みワーカーだけ: make restart-worker）"
-echo "  ログ:   tail -f ${APP_LOG#$ROOT/} ・ ${ANSWER_LOG#$ROOT/} ・ ${WORKER_LOG#$ROOT/}"
-echo "──────────────────────────────────────────────"
+echo "  状態: make status    停止: make stop    再起動: make restart"
+if [ "${VERBOSE:-0}" = 1 ]; then
+  echo "  モード: ${MODE}    アプリだけ: make restart-web    取り込みワーカーだけ: make restart-worker"
+  echo "  ログ: tail -f ${APP_LOG#$ROOT/} ${ANSWER_LOG#$ROOT/} ${WORKER_LOG#$ROOT/}"
+fi
 if [ "$mcp_up_rc" != 0 ]; then
   echo ""
   echo "【失敗】道具のサーバーを起動できませんでした（上の表示を確認）。アプリ本体は起動していますが、Codex の回答は失敗します。" >&2

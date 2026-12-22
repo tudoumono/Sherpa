@@ -64,7 +64,7 @@ async function loadMethods() {
   methods = [];
   picker.replaceChildren();
   selectMethod(null);
-  $('method-description').textContent = '取得中…';
+  $('method-description').innerHTML = Sherpa.progressHTML({label:'調べ方を取得中…',announce:false});
   try {
     const rows = await Sherpa.api('GET', '/chat/methods', undefined, { timeoutMs: 15000 });
     if (!Array.isArray(rows) || rows.some((m) => !m.id || !m.label || !m.model)) throw new Error();

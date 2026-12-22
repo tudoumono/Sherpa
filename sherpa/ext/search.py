@@ -187,26 +187,28 @@ def ext_search(req: ExtSearchReq, request: Request, key: dict = Depends(require_
         sp = request_scope(req.scope_paths, req.scope_all)
         audit.detail["prefix"] = scope_sel.key(sp)
         _enforce_world_scope(request, key, req.world)  # scope 外は世界の存在有無を明かさず先に 403
-        root = _resolve_world_or_error(req.world)  # strict 解決は1回だけ・以降これを使い回す
-        try:
-            # `valid_scope_paths(strict=True)` は OSError を re-raise しうるため、search() 本体と同じ try/except に含めて 503 にする
-            if not scope_mod.valid_scope_paths(req.world, sp, root=root, strict=True):
-                raise HTTPException(422, "不明な範囲（scope_paths）が指定されました")
-            extra = {} if req.include_presumed else {"include_presumed": False}
-            if req.evidence_limit != 3:
-                extra["evidence_limit"] = req.evidence_limit
-            res = fused_search.search(req.world, req.query, engines=req.engines, k=req.k,
-                                        scope_paths=sp, weights=req.weights,
-                                        depth=req.depth, root=root, strict=True, layer=req.layer, **extra)
-        except scope_infer.ScopeWalkDeadlineExceeded:
-            raise HTTPException(503, "資料フォルダの一覧を時間内に取得できませんでした。取り込みが終わってから、もう一度お試しください") from None
-        except OSError as e:
-            raise HTTPException(
-                503, "資料フォルダの走査中にエラーが発生しました（一時的な障害の可能性があります）") from e
-        audit.detail["result_count"] = len(res["hits"])
-        audit.detail["degraded"] = [d["reason"] for d in res["degraded"]]
-        complete = {e: c["complete"] for e, c in (res.get("coverage") or {}).items() if e != "fused"}
-        if not all(complete.values()):
-            # 打ち切りのあったエンジンがあるときだけ、エンジンごとの調べ切れ（`complete`）を残す（既定の要求の詳細は今と同じ）
-            audit.detail["coverage_complete"] = complete
-        return path_rules.filter_output({"world": req.world, "query": req.query, **res}, req.world)  # 外へ出る境界の最後の網（管理者の除外の資料を落とす）
+        from sherpa import update_wait
+        with update_wait.synchronous_work():
+            root = _resolve_world_or_error(req.world)  # strict 解決は1回だけ・以降これを使い回す
+            try:
+                # `valid_scope_paths(strict=True)` は OSError を re-raise しうるため、search() 本体と同じ try/except に含めて 503 にする
+                if not scope_mod.valid_scope_paths(req.world, sp, root=root, strict=True):
+                    raise HTTPException(422, "不明な範囲（scope_paths）が指定されました")
+                extra = {} if req.include_presumed else {"include_presumed": False}
+                if req.evidence_limit != 3:
+                    extra["evidence_limit"] = req.evidence_limit
+                res = fused_search.search(req.world, req.query, engines=req.engines, k=req.k,
+                                            scope_paths=sp, weights=req.weights,
+                                            depth=req.depth, root=root, strict=True, layer=req.layer, **extra)
+            except scope_infer.ScopeWalkDeadlineExceeded:
+                raise HTTPException(503, "資料フォルダの一覧を時間内に取得できませんでした。取り込みが終わってから、もう一度お試しください") from None
+            except OSError as e:
+                raise HTTPException(
+                    503, "資料フォルダの走査中にエラーが発生しました（一時的な障害の可能性があります）") from e
+            audit.detail["result_count"] = len(res["hits"])
+            audit.detail["degraded"] = [d["reason"] for d in res["degraded"]]
+            complete = {e: c["complete"] for e, c in (res.get("coverage") or {}).items() if e != "fused"}
+            if not all(complete.values()):
+                # 打ち切りのあったエンジンがあるときだけ、エンジンごとの調べ切れ（`complete`）を残す（既定の要求の詳細は今と同じ）
+                audit.detail["coverage_complete"] = complete
+            return path_rules.filter_output({"world": req.world, "query": req.query, **res}, req.world)  # 外へ出る境界の最後の網（管理者の除外の資料を落とす）

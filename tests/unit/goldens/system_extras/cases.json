@@ -1,6 +1,7 @@
 {
  "route_table": {
   "routes": [
+   [["GET"], "/update-wait", "update_wait_status", ["システム"], null, null, [], []],
    [["GET"], "/health/summary", "health_summary", ["システム"], "HealthSummaryResponse", null, [], []],
    [["GET"], "/admin/health", "admin_health", ["システム"], null, null, [], ["refresh"]],
    [["GET"], "/notifications", "notifications_list", ["システム"], null, null, [], []],

@@ -58,7 +58,7 @@ function migrateKey(row) {
     <div id="migration-options"></div>
     ${row.webhook ? '<label><input type="checkbox" id="migration-notify">取り込み通知専用（API機能を許可しない）</label>' : ''}
     <p>キーと通知先は変わりません。確定後、この操作は繰り返せません。</p>
-    <button class="mini" type="button">キャンセル</button>
+    <button class="btn-ghost mini" type="button">キャンセル</button>
     <button class="btn-primary" type="button" disabled>権限を確定</button>`;
   dialog.querySelector('p').textContent = keySummary(row);
   document.body.append(dialog);
@@ -106,10 +106,10 @@ function keyRow(r) {
     <td>${r.last_used_at ? escape(date(r.last_used_at)) : '未使用'}</td>
     <td>${Number(r.call_count)}</td>
     <td>${r.expires_at ? escape(date(r.expires_at)) : '無期限'}</td>
-    <td><button class="mini" data-detail="${r.id}">詳細</button>
-    ${needsMigration(r) ? '<button class="mini" data-migrate="' + r.id + '">権限を設定</button>' : ''}
-    ${rotate ? '<button class="mini" data-rotate="' + r.id + '">再発行</button>' : ''}
-    ${r.revoked_at ? '' : '<button class="mini ek-danger" data-ek-revoke="' + r.id + '">失効</button>'}</td></tr>`;
+    <td><button class="btn-ghost mini" data-detail="${r.id}">詳細</button>
+    ${needsMigration(r) ? '<button class="btn-ghost mini" data-migrate="' + r.id + '">権限を設定</button>' : ''}
+    ${rotate ? '<button class="btn-ghost mini" data-rotate="' + r.id + '">再発行</button>' : ''}
+    ${r.revoked_at ? '' : '<button class="btn-ghost mini ek-danger" data-ek-revoke="' + r.id + '">失効</button>'}</td></tr>`;
 }
 
 const keyColumns = {
@@ -166,8 +166,8 @@ function renderExtKeysList(rows) {
     <div class="key-tools"><input id="key-query" type="search" aria-label="キーを検索" placeholder="連携名・発行者・識別部分">
     <select id="key-issuer" aria-label="発行者" ${isKeyAdmin ? '' : 'hidden'}><option value="">すべての発行者</option></select></div>
     <div id="key-results" style="overflow:auto"></div>
-    <div class="key-tools"><span id="key-total" role="status"></span><button class="mini" id="key-prev">前へ</button>
-    <button class="mini" id="key-next">次へ</button></div>`;
+    <div class="key-tools"><span id="key-total" role="status"></span><button class="btn-ghost mini" id="key-prev">前へ</button>
+    <button class="btn-ghost mini" id="key-next">次へ</button></div>`;
   for (const uid of new Set(rows.map(r => r.created_by))) $('key-issuer').add(new Option(uid, uid));
   if (pending) {
     $('migration-only').checked = !!only;
@@ -206,6 +206,9 @@ $('ext-keys-list').addEventListener('click', event => {
 
 async function loadExtKeys() {
   const generation = ++_ekListGen;
+  if (!$('ext-keys-list').firstElementChild) {
+    $('ext-keys-list').innerHTML = Sherpa.progressHTML({label:'キー一覧を読み込んでいます'});
+  }
   try {
     const data = await Sherpa.api('GET', keyBase, undefined, {timeoutMs:15000});
     if (generation !== _ekListGen) return;

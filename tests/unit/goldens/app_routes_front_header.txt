@@ -25,6 +25,8 @@ APIRoute [POST] /admin/usage/quality-runs admin_usage_quality_run_create
 APIRoute [GET] /admin/improvement-log/export admin_improvement_log_export
 APIRoute [GET] /admin/ai/external-review external_review
 APIRoute [PUT] /admin/ai/external-review change_external_review
+APIRoute [POST] /admin/chat-plugins/reload reload_chat_plugins
+APIRoute [POST] /admin/chat-plugins/toggle toggle_chat_plugin
 APIRoute [GET] /admin/answers answers
 APIRoute [GET] /admin/feedback/summary admin_feedback_summary
 APIRoute [GET] /admin/feedback/items admin_feedback_items
@@ -99,6 +101,7 @@ APIRoute [GET] /ingest/workers ingest_workers_status
 APIRoute [GET] /ingest/runs ingest_runs_list
 APIRoute [GET] /ingest/runs/mark ingest_run_mark
 APIRoute [GET] /healthz healthz
+APIRoute [GET] /update-wait update_wait_status
 APIRoute [GET] /health/summary health_summary
 APIRoute [GET] /admin/health admin_health
 APIRoute [GET] /notifications notifications_list
@@ -154,6 +157,8 @@ openapi /admin/usage/export
 openapi /admin/usage/quality-runs
 openapi /admin/improvement-log/export
 openapi /admin/ai/external-review
+openapi /admin/chat-plugins/reload
+openapi /admin/chat-plugins/toggle
 openapi /admin/answers
 openapi /admin/feedback/summary
 openapi /admin/feedback/items
@@ -214,6 +219,7 @@ openapi /ingest/workers
 openapi /ingest/runs
 openapi /ingest/runs/mark
 openapi /healthz
+openapi /update-wait
 openapi /health/summary
 openapi /admin/health
 openapi /notifications

@@ -21,7 +21,6 @@
 #admin-background:not(:empty){display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 #admin-background a{background:var(--accent-weak);color:var(--accent-ink)}
 .ops-progress{margin:12px 0;max-width:100%;box-sizing:border-box}
-.ops-progress progress{width:100%;accent-color:var(--accent)}
 .ops-progress button{margin-inline-start:12px}
 .admin-ops [data-outcome][data-state]{white-space:nowrap}
 .ops-progress table{margin-bottom:0}
@@ -54,12 +53,12 @@
 }
 #console .admin-ops details.ops-group {border:1px solid var(--border);border-radius:10px;padding:0;margin:10px 0;overflow:auto}
 #console .ops-group > summary {display:flex;flex-wrap:wrap;align-items:center;gap:8px;cursor:pointer;color:var(--ink);background:var(--surface-2);padding:12px 16px;text-align:left;font-size:16px}
+.admin-ops .ops-group > p {margin:0;padding:12px 16px;background:var(--surface);color:var(--ink-2);line-height:1.65}
 .ops-group > summary::before {content:"▸"}
 .ops-group[open] > summary::before {content:"▾"}
 .ops-group > summary strong {flex:1 1 16em}
 .ops-group > summary span {font-size:13px;color:var(--ink-2);margin-right:8px}
 .ops-group > summary .ops-problem {color:var(--danger);font-weight:600}
-#console .ops-group > summary button {font-size:13px;padding:6px 10px}
 .admin-ops .ops-group table {margin:0;table-layout:fixed}
 .admin-ops .ops-group th:first-child {width:4.5em}
 .admin-ops .ops-group th:nth-child(2) {width:43%}

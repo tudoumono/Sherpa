@@ -110,7 +110,7 @@ async function loadItems(append) {
 
 async function load() {
   const seq = ++_seq;
-  $('load-status').textContent = '読み込んでいます…';
+  $('load-status').innerHTML = Sherpa.progressHTML({label:'評価を読み込んでいます'});
   document.querySelectorAll('.period-bar .filterchip').forEach((b) => {
     const on = Number(b.dataset.days) === _days;
     b.classList.toggle('on', on);

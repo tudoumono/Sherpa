@@ -292,6 +292,21 @@ stop_pid() {  # $1=表示名  $2=pidファイル  $3=コマンドライン照合
   esac
 }
 
+if [ "$STOP_ONLY" = all ] && [ "$FORCE" != 1 ] && [ "${SLOUCH_DRAINED:-}" != 1 ] &&
+   [ -f "$ROOT/sherpa/update_wait.py" ] && {
+     live_matching_pid "$APP_PID_FILE" "$APP_PROC_NEEDLE" >/dev/null ||
+     live_matching_pid "$ANSWER_PID_FILE" "$ANSWER_PROC_NEEDLE" >/dev/null ||
+     live_matching_pid "$WORKER_PID_FILE" "$WORKER_PROC_NEEDLE" >/dev/null ||
+     [ -n "$(pkg_systemd_active_units)" ]
+   }; then
+  sherpa_env_default SHERPA_PG_DSN DATABASE_URL PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD POSTGRES_PASSWORD
+  python_bin="${SHERPA_VENV:-$ROOT/.venv}/bin/python"
+  if [ ! -x "$python_bin" ]; then
+    echo "待機確認用の Python が見つかりません。実行環境を確認してください。" >&2
+    exit 1
+  fi
+  exec "$python_bin" -m sherpa.update_wait
+fi
 stop_systemd_units
 if [ "$STOP_ONLY" != "worker" ]; then
   stop_pid "Slouch アプリ" "$APP_PID_FILE" "$APP_PROC_NEEDLE" app

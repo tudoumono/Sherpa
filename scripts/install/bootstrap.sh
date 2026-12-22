@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 # .env を用意（無ければ雛形から）
-[ -f .env ] || { cp .env.example .env; echo "created .env from .env.example (set the AI key in the admin UI)"; }
+[ -f .env ] || { cp .env.example .env; echo "設定ファイル .env を作成しました。AI のキーは管理画面で設定してください。"; }
 
 # .env の非 secret 設定を反映（読み方は scripts/lib/run-common.sh に一本化:
 # 呼び出し側の明示指定 ＞ .env ＞ 既定・SHERPA_ENV_FILE 対応）。
@@ -17,8 +17,9 @@ sherpa_source_dotenv
 # ローカルデータディレクトリ（本番は /srv/sherpa）。kb は読み取り専用運用、workspace は書込可。
 UID_="admin"
 mkdir -p "data/users/$UID_/workspace/outputs" "data/users/$UID_/workspace/tmp"
-echo "dirs ready:"
-echo "  data/users/$UID_/workspace       (writable)"
+if [ "${VERBOSE:-0}" = 1 ]; then
+  echo "個人領域を確認しました（data/users/$UID_/workspace）。"
+fi
 
 # curl の存在確認（下のストア待ちで使う）
 if ! command -v curl >/dev/null 2>&1; then
@@ -80,10 +81,11 @@ case "${1:-}" in
   *) exit 2 ;;
 esac
 
-echo "waiting for PostgreSQL ... (最大 ${STORE_WAIT}秒)"
+if [ -z "${1:-}" ] || [ "${VERBOSE:-0}" = 1 ]; then
+  echo "データベースの応答を待っています（最大 ${STORE_WAIT}秒）。"
+fi
 wait_for "PostgreSQL" sherpa_compose exec -T postgres pg_isready -U sherpa
 if [ "${1:-}" = --postgres ]; then exit 0; fi
 wait_search elasticsearch
 wait_search neo4j
-echo "stores up. seed admin applied via initdb (users: admin@sherpa.local)."
-echo "ready."
+echo "データベースと検索サービスの応答を確認しました。状態の確認は make status で行えます。"

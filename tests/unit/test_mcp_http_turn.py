@@ -133,7 +133,8 @@ def test_key_made_before_a_stop_is_revoked(window, tmp_path, monkeypatch):
 def test_end_of_turn_closes_then_revokes_then_marker_counts_as_missing(window, tmp_path, monkeypatch):
     port, app = window
     _http(monkeypatch, port)
-    st = _st(tmp_path, port)
+    from sherpa import scope_sel
+    st = _st(tmp_path, port, sp=scope_sel.ALL)
     turn = T.open_turn(_ctx(), st)
     key = turn.key
     calls = tmp_path / "calls"
@@ -323,3 +324,26 @@ def test_something_else_on_the_port_is_not_the_window_and_the_turn_stops_before_
         srv.shutdown()
         srv.server_close()
     assert endpoint.probe(_free_port()) == endpoint.DOWN
+
+
+def test_missing_clock_is_not_reported_as_connection_failure(window, tmp_path, monkeypatch):
+    _http(monkeypatch, window[0])
+    st = _st(tmp_path, window[0])
+    del st._wall_clock_state
+    with pytest.raises(T.McpPreparationError, match="制限時間の設定"):
+        T.open_turn(_ctx(), st)
+    assert st._mcp_http.key is None and T.KEY_ENV not in st.popen_env
+
+
+def test_ocr_probe_can_issue_a_scoped_turn(window, tmp_path, monkeypatch):
+    from sherpa import worlds
+    from test_ocr_page_live_check import M as live
+    _http(monkeypatch, window[0])
+    with worlds.pin_world_root(live.WORLD, tmp_path):
+        st = live._open_key("probe", tmp_path)
+        try:
+            context = mcp_keys.lookup_key(st._mcp_http.key)["context"]
+            assert context["SHERPA_MCP_SCOPE"] == "in"
+            assert st._wall_clock_state["deadline"] > 0
+        finally:
+            live._close_keys([st])

@@ -44,7 +44,7 @@ function bindIngestSearch(getFolder) {
     const folder = getFolder();
     if (folder) ps.append('scope_paths', folder);
     $('eshits').setAttribute('aria-busy', 'true');
-    $('eshits').innerHTML = '<div class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>社内資料を検索しています...</span></div>';
+    $('eshits').innerHTML = Sherpa.progressHTML({label:'社内資料を検索しています...'});
     try {
       const d = await api('GET', `/admin/es/search?${ps.toString()}`);
       renderEsHits(d.hits || []);

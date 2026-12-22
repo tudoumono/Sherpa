@@ -25,6 +25,16 @@ def test_unknown_check_id_is_rejected_before_any_execution():
         ops_checks.run_checks(["api.postgres", "api.unknown"], False, "admin")
 
 
+def test_ocr_probes_excluded_from_assistant_and_model_checks():
+    items = ops_checks.select_items(["ocr.image", "ocr.pdf"])
+    assert all(item["path"] == "ocr" and item["temporary_write"] and not item["may_charge"] for item in items)
+    assert not ops_checks.investigation_checks(items)
+    for item in items:
+        with pytest.raises(ValueError):
+            ops_checks.validate_model_ids([item["id"]])
+    assert ops_checks.select_items(["worker.ocr"])[0]["path"] == "worker"
+
+
 def test_ocr_idle_unloaded_and_disabled_are_not_failures():
     assert ops_resources.ocr_state(False, {})[0] == "skipped"
     assert ops_resources.ocr_state(True, {"available": True, "workers": [

@@ -21,6 +21,7 @@ export const S = {
   convHasPersonal: false,  // 現在の会話が個人コンテンツを参照済みか
   ansEl: null, ansHead: null,   // 逐次表示中の回答カード本体/見出し
   liveTraceTree: null,   // trace_version=2 のときだけ張る階層描画ツリー
+  updateWaiting: false,
   sending: false,   // send() の開始POST応答待ち中（再入を拒否する）
 };
 

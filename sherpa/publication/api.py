@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import time
 from copy import deepcopy
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from sherpa import store
+from sherpa import store, update_wait
 from sherpa.deps import _current_user, _require_admin
 from sherpa.grep_tool import valid_world
 
@@ -234,7 +234,8 @@ def _work(c, data, cmd, actor, snapshot):
 @router.post("/{world}")
 def operate(world: str, cmd: Command, request: Request):
     actor = _admin(request, world)
-    with state.locked(world) as (c, data):
+    operation = nullcontext() if cmd.action in {"search", "mode"} else update_wait.synchronous_work(publication=world)
+    with operation, state.locked(world) as (c, data):
         if cmd.action not in {"search", "mode"} and c.execute(
                 "SELECT 1 FROM ingest_runs WHERE version=%s AND status IN ('queued','extracting') LIMIT 1",
                 (world,)).fetchone():

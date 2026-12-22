@@ -93,6 +93,27 @@ def test_service_group_selection_is_exact(page, web_base_url):
     expect(page.locator(".ops-group input:checked")).to_have_count(0)
 
 
+def test_ocr_probe_selection_and_results_are_separate_from_worker_status(page, web_base_url):
+    from playwright.sync_api import expect
+    from sherpa import ops_checks
+
+    _install_console(page)
+    items = ops_checks.select_items(["worker.ocr", "ocr.image", "ocr.pdf"])
+    result = {"id": "ocr.pdf", "status": "incomplete", "reason": "結果を受信できませんでした。",
+              "stages": [{"label": "結果の受信", "status": "incomplete", "detail": "返答なし"}]}
+    job = _run("system", 1, [result], state="completed", conditions={"source": "system"})
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": None}))
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": items, "history": [job]}))
+    page.goto(f"{web_base_url}/admin.html#checks")
+    group = page.locator(".ops-group").filter(has_text="文字認識")
+    expect(group).to_contain_text("pdf_page_ocr")
+    group.locator('[id="check-ocr.pdf"]').check()
+    expect(group.locator("input:checked")).to_have_count(1)
+    expect(group.locator('[id="check-worker.ocr"]')).not_to_be_checked()
+    expect(group.locator('[id="check-ocr.image"]')).not_to_be_checked()
+    expect(group.locator(".ops-diagnostic summary")).to_contain_text("結果の受信で未完了")
+
+
 def test_fold_running_system_results_and_close_when_done(page, web_base_url):
     from playwright.sync_api import expect
 

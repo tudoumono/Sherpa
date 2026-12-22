@@ -29,7 +29,7 @@ const createAdminAIActions = ({ api }) => {
       if (data.clear) throw new Error('キーの削除を解除してから確認してください。');
       if (!confirm((patch.openai_base_url || 'https://api.openai.com/v1') +
         ' からモデル一覧を取得して接続を確認します。実行しますか？')) return;
-      output.textContent = '確認中…';
+      output.innerHTML = Sherpa.progressHTML({ label: '接続を確認中' });
       const result = await api('/admin/settings/openai-endpoint-test', { ...patch, provider: 'connection',
         openai_base_url: patch.openai_base_url || '', openai_api_version: patch.openai_api_version || '' });
       output.dataset.outcome = 'ok';
@@ -47,7 +47,7 @@ const createAdminAIActions = ({ api }) => {
     const url = data.url.trim();
     if (!url) throw new Error('接続先 URL を入力してください。');
     if (!confirm(url + ' のモデル一覧を確認しますか？')) return;
-    output.textContent = '確認中…';
+    output.innerHTML = Sherpa.progressHTML({ label: '接続を確認中' });
     const result = await api('/admin/settings/ollama-test', { ollama_url: url });
     output.dataset.outcome = 'ok';
     output.textContent = '接続できました。モデル ' + result.models.length + '件。設定は保存していません。';
@@ -56,7 +56,7 @@ const createAdminAIActions = ({ api }) => {
 
   async function fetchModels({ conn, addr, a, output, revision, button, f, updateCandidates }) {
     if (button === 'probe' && !confirm(conn.name + '（' + (addr === 'cloud' ? a.cloud_endpoint.base_url : addr) + '）に接続して認証・応答を確認します。実行しますか？')) return;
-    output.textContent = button === 'probe' ? '確認中…' : 'モデル一覧を取得中…';
+    output.innerHTML = Sherpa.progressHTML({ label: button === 'probe' ? '接続を確認中' : 'モデル一覧を取得中' });
     const result = await api('/admin/ai/models', { revision, connection: addr, approved: true });
     if (button === 'probe') {
       output.dataset.outcome = 'ok';

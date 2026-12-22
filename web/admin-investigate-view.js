@@ -8,7 +8,7 @@ function node(tag,text,kind){
   return el;
 }
 function button(text,fn){
-  const b=node('button',text,'adm-btn');b.type='button';b.onclick=fn;return b;
+  const b=node('button',text,'btn-secondary mini');b.type='button';b.onclick=fn;return b;
 }
 function copy(text){
   const b=button('コピー',async()=>{
@@ -165,24 +165,25 @@ function renderThread(view,rename,r,info,submit){
 }
 function showProgress(status,started){
   const row=node('div',null,'adm-investigation-progress');
-  const spinner=node('span',null,'spinner');
-  const label=node('strong','調査中');
-  const elapsed=node('span');
-  spinner.setAttribute('aria-hidden','true');
-  elapsed.setAttribute('aria-hidden','true');
-  row.append(spinner,label,elapsed,node('small','別の管理画面に移っても調査は続きます。5分を過ぎると次の確認やAIへの依頼を止めます。実行中の動作確認は完了を待ちます。'));
-  status.replaceChildren(row);
-  function tick(){
+  const detail='別の管理画面に移っても調査は続きます。5分を過ぎると次の確認やAIへの依頼を止めます。実行中の動作確認は完了を待ちます。';
+  let elapsed;
+  function duration(){
     const seconds=Math.floor((performance.now()-started)/1000);
-    elapsed.textContent=(seconds>=60?Math.floor(seconds/60)+'分':'')+seconds%60+'秒経過';
+    return (seconds>=60?Math.floor(seconds/60)+'分':'')+seconds%60+'秒経過';
   }
-  tick();
+  function render(label){
+    row.innerHTML=Sherpa.progressHTML({label,detail,elapsed:duration(),announce:false});
+    elapsed=row.querySelector('.ui-progress-elapsed');
+    elapsed.setAttribute('aria-hidden','true');
+  }
+  render('調査中');
+  status.replaceChildren(row);
   const timer=setInterval(()=>{
     if(!row.isConnected)clearInterval(timer);
-    else tick();
+    else elapsed.textContent=duration();
   },1000);
   return {
-    loading(){label.textContent='結果を読み込み中';},
+    loading(){render('結果を読み込み中');},
     stop(){clearInterval(timer);row.remove();}
   };
 }
@@ -193,7 +194,7 @@ function investigationView(root,draft){
     '<small>全管理者で共有します。サーバーの状態を調べ、必要に応じて架空データで道具を試します。質問・引用・回答や診断結果は調査用のAIに送られる場合があります。個人情報や認証情報は入力しないでください。</small>'+
     '<div class="adm-discussion"></div><div class="adm-row adm-find"></div><div class="suggest"></div>'+
     '<div role="status"></div><textarea maxlength="4000" rows="3" aria-label="調査内容" placeholder="例　回答 A-123 で候補に出た資料と実際に読んだ資料の違いを調べて"></textarea>'+
-    '<div class="adm-row"><small></small><button type="button" class="adm-btn">送信</button></div></section></div>';
+    '<div class="adm-row"><small></small><button type="button" class="btn-primary mini">送信</button></div></section></div>';
   const sel=s=>root.querySelector(s);
   const panel=sel('aside'),input=sel('textarea'),list=sel('aside section'),query=sel('input'),who=sel('input:last-of-type');
   const chat=sel('.adm-discussion'),head=sel('.adm-thread h2'),status=sel('[role=status]'),send=sel('button');

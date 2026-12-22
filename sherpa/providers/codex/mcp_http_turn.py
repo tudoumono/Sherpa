@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import http.client
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from ...mcp_http import endpoint
 from ..base import _log
@@ -25,6 +26,12 @@ UNREACHABLE_MESSAGE = "道具のサーバーにつながらなかったため、
 
 class McpHttpUnreachable(RuntimeError):
     """窓口へつなげなかった（Codex を起動しないでターンを失敗として終える）。"""
+
+
+class McpPreparationError(McpHttpUnreachable):
+    def __init__(self, stage: str):
+        self.stage = stage
+        super().__init__(f"MCP に接続しましたが、{stage}に失敗しました。")
 
 
 @dataclass
@@ -79,17 +86,27 @@ def _retry_revocations(tag: str) -> None:
         _log.error("mcp key revoke retry failed: %s %s", type(exc).__name__, tag)
 
 
+def _issue(menv, st, user_id, world, ttl):
+    try:
+        deadline = write_stage.arm(st)
+    except Exception as exc:
+        raise McpPreparationError("制限時間の設定") from exc
+    try:
+        from ...store import mcp_keys
+        context = mcp_keys.context_from_env({**menv, **deadline})
+        return mcp_keys.issue_key(context, user_id=user_id, world=world, ttl_sec=ttl)
+    except Exception as exc:
+        raise McpPreparationError("鍵の発行") from exc
+
+
 def open_key(menv: dict, *, user_id: str, world: str, ttl_sec: float) -> HttpTurn:
     """窓口が応答すれば、`menv`（道具のサーバーへ渡す env）のうち文脈に入れてよい設定で鍵を作る。
     応答しない・鍵を作れないときは `McpHttpUnreachable`。"""
     turn = HttpTurn(STATE_UNREACHABLE, endpoint.port_from_env())
     if not _reachable(turn.port):
         raise McpHttpUnreachable(UNREACHABLE_MESSAGE)
-    try:
-        from ...store import mcp_keys
-        turn.key = mcp_keys.issue_key(mcp_keys.context_from_env(menv), user_id=user_id, world=world, ttl_sec=ttl_sec)
-    except Exception as exc:
-        raise McpHttpUnreachable(UNREACHABLE_MESSAGE) from exc
+    st = SimpleNamespace(_wall_clock_limit_s=ttl_sec, _wall_clock_state={"hit": False})
+    turn.key = _issue(menv, st, user_id, world, ttl_sec)
     turn.state = STATE_HTTP
     return turn
 
@@ -111,16 +128,13 @@ def open_turn(ctx, st) -> HttpTurn:
         _log.warning("mcp http window unreachable conv=%s turn=%s", ctx.conversation_id, st.turn_uid)
         raise McpHttpUnreachable(UNREACHABLE_MESSAGE)
     try:
-        from ...store import mcp_keys
         menv = _mcp_env(ctx.world, st.sp, st._ask_disabled, layer=st._layer, rules=st._rules)
         menv.update(st._mcp_budget_env or {})
-        menv.update(write_stage.arm(st))
         limit = st._wall_clock_limit_s
         ttl = (limit if limit > 0 else NO_LIMIT_TTL_SEC) + TTL_MARGIN_SEC
-        turn.key = mcp_keys.issue_key(mcp_keys.context_from_env(menv), user_id=st.uid, world=ctx.world, ttl_sec=ttl)
     except Exception as exc:
-        _log.warning("mcp key issue failed: %s conv=%s turn=%s", type(exc).__name__, ctx.conversation_id, st.turn_uid)
-        raise McpHttpUnreachable(UNREACHABLE_MESSAGE) from exc
+        raise McpPreparationError("調査範囲と設定の準備") from exc
+    turn.key = _issue(menv, st, st.uid, ctx.world, ttl)
     turn.state = STATE_HTTP
     st.popen_env[KEY_ENV] = turn.key
     return turn

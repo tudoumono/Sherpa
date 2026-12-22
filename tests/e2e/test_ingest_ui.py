@@ -615,7 +615,10 @@ def test_pickbtn_disabled_while_ingest_running(page, web_base_url):
     steps = page.locator(".ingest-steps")   # 取り込み系の段では 済✓/現在(件数付き)/残り が1行に並ぶ
     expect(steps).to_be_visible()
     expect(steps.locator(".step.done")).to_have_count(3)          # scanning/office_md/graph_build が済
-    expect(steps.locator(".step.now")).to_contain_text("検索できるように登録中（42/100）")
+    expect(steps.locator(".step.now")).to_contain_text("検索できるように登録")
+    expect(page.locator(".active-run .ui-progress-count")).to_have_text("42 / 100 件")
+    expect(page.locator(".active-run progress")).to_have_attribute("value", "42")
+    expect(page.locator(".active-run")).to_contain_text("この工程の残り 58 件")
     expect(steps.locator(".step.todo")).to_have_count(1)          # finalize が残り
 
     _route_json(page, "**/worlds/w1/status", WORLD_STATUS_RESP)
@@ -889,3 +892,22 @@ def test_folder_and_disk_failure_do_not_mean_empty_or_ready(page, web_base_url):
     page.locator("#regdisk").get_by_text("やめる").click()
     assert not records["world_register"]
     expect(page.locator("#regbtn")).to_be_enabled()
+
+
+def test_current_step_count_is_not_the_whole_stage(page, web_base_url):
+    progress = {**RUNNING_PROGRESS, "stage": "graph_build", "stage_label": "グラフ作成",
+                "step_label": "ソースを解析中", "step_done": 99, "step_total": 100}
+    _open(page, web_base_url, status={"running_progress": progress, "ingest_active": True,
+                                      "actions": BUSY_ACTIONS})
+    current = page.locator(".active-run .ui-progress")
+    expect(current).to_contain_text("ソースを解析中")
+    expect(current).to_contain_text("今の作業の残り 1 件")
+    expect(current).not_to_contain_text("この工程の残り")
+
+
+def test_elapsed_time_belongs_to_step_without_total(page, web_base_url):
+    progress = {**RUNNING_PROGRESS, "step_label": "件数を集計中", "step_total": None,
+                "step_started_at": "2026-01-01T00:00:00Z"}
+    _open(page, web_base_url, status={"running_progress": progress, "ingest_active": True,
+                                      "actions": BUSY_ACTIONS})
+    expect(page.locator(".active-run .ui-progress")).to_contain_text("今の作業の経過")

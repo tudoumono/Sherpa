@@ -28,6 +28,7 @@ name _TAGS_METADATA constant
 name _USERS_DIR constant
 name _USER_AGENT_SEED_MARKER_KEY constant
 name _USER_AGENT_SEED_VERSION constant
+name _UpdateWaiting class
 name _VLM_OLLAMA_URL_SEED_MARKER_KEY constant
 name _VLM_OLLAMA_URL_SEED_VERSION constant
 name _WEB constant
@@ -70,6 +71,7 @@ name _sweep_expired_codex_sessions function
 name _sweep_expired_on_startup function
 name _sweep_expired_workspace function
 name _under_fixtures function
+name _update_waiting function
 name _validate_new_password function
 name _warn_answer_worker_missing function
 name _warn_auth_disabled_in_production function
@@ -89,6 +91,7 @@ name audit_usage module
 name auth module
 name auth_routes module
 name chat module
+name chat_plugins module
 name connectivity_admin module
 name conversation_share_create function
 name conversations module
@@ -152,9 +155,10 @@ route _IncludedRouter  []  deps=-
 route _IncludedRouter  []  deps=-
 route _IncludedRouter  []  deps=-
 route _IncludedRouter  []  deps=-
+route _IncludedRouter  []  deps=-
 route Mount /ui/manual-images [] manual-images deps=-
 route Mount /ui/manual-src [] manual-src deps=-
 route Mount /ui [] ui deps=-
 middleware PublicationMiddleware
 middleware ExtRequestMiddleware
-openapi sha256=0a5bf6e21a23e5598d13eca071b59f02f1b217b35904988e48762e1ed20a3ee9
+openapi sha256=c0fa7330d7b21aa18113075c73a17b1149eee0b857b016a122f74ef984c5eab8

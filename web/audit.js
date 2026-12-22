@@ -214,7 +214,7 @@ function showExtAuditGap(n) {
 async function search(offset) {
   _offset = offset;
   $('audit-tbody').setAttribute('aria-busy', 'true');
-  $('audit-tbody').innerHTML = '<tr><td colspan="8"><div class="loading" role="status" style="padding:12px"><span class="spinner spinner-sm"></span><span>監査ログを読み込んでいます...</span></div></td></tr>';
+  $('audit-tbody').innerHTML = `<tr><td colspan="8">${Sherpa.progressHTML({label:'監査ログを読み込んでいます'})}</td></tr>`;
   try {
     const d = await getJSON('/admin/audit?' + buildParams(offset));
     _lastCount = (d.rows || []).length;
@@ -235,7 +235,7 @@ async function exportAudit(format) {
   buttons.forEach((b) => { b.disabled = true; });
   if (status) {
     status.setAttribute('aria-busy', 'true');
-    status.innerHTML = '<span class="loading-inline"><span class="spinner spinner-sm"></span><span>エクスポート中...</span></span>';
+    status.innerHTML = Sherpa.progressHTML({label:'監査ログをエクスポートしています'});
   }
   try {
     const p = buildFilterParams();

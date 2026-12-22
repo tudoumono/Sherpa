@@ -440,3 +440,21 @@ def test_usage_zero_hit_missing_does_not_break_rendering(page, web_base_url, mis
     expect(page.locator("#zero-hit-counts")).to_contain_text("出典なし 未取得件")
     expect(page.locator("#t-turns")).to_have_text(str(stats["totals"]["turns"]))
     expect(page.locator("#usage-export")).to_be_enabled()
+
+
+def test_usage_export_survives_stats_reload(page, web_base_url):
+    _open(page, web_base_url)
+    pending = []
+    page.route("**/admin/usage/export?*", lambda route: pending.append(route))
+    export = page.locator("#usage-export-detail")
+    with page.expect_request("**/admin/usage/export?*"):
+        export.click()
+    with page.expect_request("**/admin/usage/stats?*"):
+        page.locator(".period-bar [data-days='30']").click()
+    expect(page.locator("#usage-load-status")).to_contain_text("取得時刻")
+    expect(export).to_be_disabled()
+    expect(page.locator("#usage-export-status")).to_contain_text("明細ZIPを作成しています")
+    pending[0].fulfill(status=503)
+    expect(export).to_be_enabled()
+    expect(export).to_have_text("明細を保存（ZIP）")
+    expect(page.locator("#usage-export-status")).to_contain_text("失敗")

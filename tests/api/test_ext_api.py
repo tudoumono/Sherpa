@@ -323,3 +323,13 @@ def test_convert_tmpfile_cleaned(monkeypatch):
     assert created, "to_markdown が呼ばれていない（スパイ未到達）"
     for p in created:
         assert not p.exists(), f"一時ファイルが残っている: {p}"
+
+
+def test_update_wait_blocks_conversion_then_allows_retry():
+    from sherpa import update_wait
+    key = _key("convert")["key"]
+    with store._connect(autocommit=True) as c:
+        c.execute("SELECT pg_advisory_lock(%s,%s)", (update_wait._NS, update_wait._GATE))
+        response = _convert("sample.docx", _make_docx_bytes(), key)
+        assert response.status_code == 503 and "Retry-After" in response.headers
+    assert _convert("sample.docx", _make_docx_bytes(), key).status_code == 200

@@ -20,6 +20,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from sherpa import auth, store, worlds
+from sherpa.update_wait import UpdateWaiting as _UpdateWaiting
 from sherpa.ext import common as ext_common, middleware as ext_middleware
 # テストが `api.scope_mod` を属性参照するため import を維持する
 from sherpa import scope as scope_mod  # noqa: F401
@@ -38,6 +39,7 @@ from sherpa.routers import (
     conversations,
     connectivity_admin,
     external_review,
+    chat_plugins,
     feedback_admin,
     folder_check,
     impact, ingest_run_mark,
@@ -119,6 +121,11 @@ app.include_router(ext_common.router)
 app.add_middleware(ext_middleware.ExtRequestMiddleware)
 
 
+@app.exception_handler(_UpdateWaiting)
+async def _update_waiting(request: Request, exc: _UpdateWaiting) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": str(exc)}, headers={"Retry-After": "5"})
+
+
 @app.exception_handler(worlds.WorldRegistryError)
 async def _world_registry_unavailable(request: Request, exc: worlds.WorldRegistryError) -> JSONResponse:
     """資料フォルダの登録の表へ到達できない（DB の障害）を 503 にする。守ること: ログに接続先・例外の文を出さない。"""
@@ -138,6 +145,7 @@ for _router in (
     audit_usage.audit_usage_router,
     improvement_log.improvement_log_router,
     external_review.router,
+    chat_plugins.router,
     feedback_admin.feedback_admin_router,
     connectivity_admin.connectivity_admin_router, path_rules_admin.path_rules_admin_router,
     shares.router,

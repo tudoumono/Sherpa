@@ -73,6 +73,15 @@ def catalog() -> list[dict]:
             entries.append({"group": group, "id": f"{path}.{cid}", "label": _SEARCH_LABELS.get(cid, row["label"]), "path": path,
                             "may_charge": cid in {"embed", "tools_embed", "store_roundtrip_vector"} or path == "codex",
                             "temporary_write": cid.startswith("store_roundtrip_")})
+    entries.append({"group": "機能別", "id": "worker.answer_loop", "path": "worker",
+                    "label": "回答ワーカーの受付処理から返事を受け取る（AI の回答生成は対象外）",
+                    "may_charge": False, "temporary_write": True})
+    for cid, label in (
+        ("image", "見本画像を OCR で読み取り、見本の語と照合"),
+        ("pdf", "見本のスキャン PDF の 1 ページ目を画像化し、OCR で読み取った語を照合"),
+    ):
+        entries.append({"group": "機能別", "id": f"ocr.{cid}", "label": label, "path": "ocr",
+                        "may_charge": False, "temporary_write": True})
     for name, (label, use, _) in tool_env.LABELS.items():
         entries.append({"group": "機能別", "id": f"tools.{name}", "label": f"{label} で{use}", "path": "tools",
                         "may_charge": False, "temporary_write": True})
@@ -85,11 +94,15 @@ def investigation_checks(items):
 
 
 def _group(path, ids, paid, uid, settings, run_settings):
+    if path == "ocr":
+        from . import ocr_diagnostics
+        return ocr_diagnostics.run(ids, settings)
     if path == "tools":
         from .providers.codex import tool_checks
         return tool_checks.probe(ids, settings=settings)
     if path == "worker":
-        return [ops_resources.worker_check(cid) for cid in ids]
+        from .answer_diagnostic import probe
+        return [probe() if cid == "answer_loop" else ops_resources.worker_check(cid) for cid in ids]
     if path == "mcp":
         from . import ops_search_checks
         return ops_search_checks.run(ids, paid, uid)

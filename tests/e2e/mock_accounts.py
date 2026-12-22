@@ -23,6 +23,10 @@ def health_and_usage(state, route, request, method, path, query):
         if state.auth_status == 200:
             return _json(route, auth_me_response(state.current_user))
         return _json(route, {"detail": "認証が必要です"}, status=state.auth_status)
+    if method == "GET" and path == "/update-wait":
+        if state.auth_status != 200:
+            return _json(route, {"detail": "認証が必要です"}, status=401)
+        return _json(route, {"waiting": False})
     if method == "GET" and path == "/health/summary":
         # nav.js の状態ドットは /auth/me の成否と無関係にポーリングを開始するため、
         # このモックが無いと全ページで 404 → down 表示になってしまう。

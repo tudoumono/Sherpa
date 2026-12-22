@@ -87,7 +87,7 @@ function closeExtKeyModal() {
 // 有界に再試行する（3回×2秒間隔）。found: true を確認できた場合のみ「失効しました」と表示する。
 async function _ekRecoverFromAmbiguousIssue(myOp, clientOpId) {
   if (_ekActiveOp !== myOp) return;
-  $('ek-issue-err').textContent = '発行が完了したか確認しています…';
+  $('ek-issue-err').innerHTML = Sherpa.progressHTML({label:'発行が完了したか確認しています'});
   const attempts = 3;
   const gapMs = 2000;
   let outcome = 'not_found';
@@ -156,6 +156,7 @@ async function submitExtKeyIssue() {
   _ekActiveOp = myOp;
   _ekModalState = 'issuing';
   $('ek-modal-submit').disabled = true;
+  $('ek-issue-err').innerHTML = Sherpa.progressHTML({label:'キーを発行しています'});
   let d;
   try {
     d = await Sherpa.api('POST', keyBase, body, { timeoutMs: 30000 });
@@ -180,6 +181,7 @@ async function submitExtKeyIssue() {
 }
 
 function revealIssuedKey(d) {
+  $('ek-issue-err').textContent = '';
   $('ek-issue-form').hidden = true;
   $('ek-reveal').hidden = false;
   $('ek-reveal-key').textContent = d.key;
@@ -253,7 +255,7 @@ async function rotateKey(row) {
   $('ek-modal-title').textContent = 'API キーを再発行';
   $('ek-issue-form').hidden = true;
   $('ek-modal-submit').hidden = true;
-  $('ek-issue-err').textContent = '再発行中…';
+  $('ek-issue-err').innerHTML = Sherpa.progressHTML({label:'再発行中'});
   _ekModalState = 'issuing';
   const operation = _ekActiveOp;
   try {

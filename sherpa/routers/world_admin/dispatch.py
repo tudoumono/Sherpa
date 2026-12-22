@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import HTTPException
 
 from sherpa.ingest import background
+from sherpa.update_wait import UpdateWaiting
 
 from . import base, run_summary
 
@@ -23,6 +24,8 @@ def _dispatch(wid: str, op: str, fingerprint: str, payload: dict | None = None, 
         return accepted
     except background.ConflictError as exc:
         raise HTTPException(409, "別の処理が実行中です。しばらくしてからもう一度お試しください") from exc
+    except UpdateWaiting as exc:
+        raise HTTPException(503, str(exc)) from exc
     except background.ShuttingDownError as exc:
         raise HTTPException(
             503, "サーバーの終了処理中のため受け付けられません。しばらくしてからお試しください") from exc

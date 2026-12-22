@@ -7,6 +7,14 @@ from __future__ import annotations
 from .schema_mcp import MCP_SCHEMA  # noqa: F401  `db._SCHEMA` へ `INGEST_SCHEMA` と同じ点で展開する（道具のサーバーの鍵の表）
 
 INGEST_SCHEMA = [
+    """CREATE TABLE IF NOT EXISTS worker_diagnostic (
+        request_id TEXT NOT NULL UNIQUE,
+        kind TEXT PRIMARY KEY CHECK (kind IN ('image','pdf','answer','postgres')),
+        profile TEXT NOT NULL,
+        expires TIMESTAMPTZ NOT NULL,
+        claimed BOOLEAN NOT NULL DEFAULT FALSE,
+        result JSONB
+    )""",
     # 取り込み・抽出の run 記録（ingest_runs）。グラフ反映境界を run 単位で持つ。version は documents.version と同じ自由文字列。共通 run は version=NULL＋layer=common。
     """CREATE TABLE IF NOT EXISTS ingest_runs (
         id SERIAL PRIMARY KEY,

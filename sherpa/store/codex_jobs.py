@@ -84,9 +84,11 @@ def insert_job(*, job_id: str, key_id: int, world: str, query: str,
     """新規ジョブを `queued` で登録し、ジョブ行（`get_job` と同じ形）を返す。
     待ちの件数の確認と INSERT は同じトランザクション（advisory lock で直列化）で行い、上限を超える受付は `QueueFull`。
     """
+    from sherpa.update_wait import check_admission
     _ensure()
     with _connect() as c:
         c.execute("SELECT pg_advisory_xact_lock(%s)", (_QUEUE_LOCK,))
+        check_admission(c)
         n = c.execute(
             "SELECT count(*) AS total, count(*) FILTER (WHERE key_id=%s) AS mine "
             f"FROM codex_jobs WHERE status='queued' AND {_DEADLINE} >= now()",

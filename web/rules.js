@@ -158,7 +158,7 @@ function settingCell(path) {
     const pr = ruleOf(state.draft, anc);
     set = `<span class="tset"><span class="pill ${pr.kind === 'priority' ? 'pri' : 'exc'}">${esc(LABEL[pr.kind])}</span>`
       + `<span class="tnote">親の「${esc(anc)}」から継承${pr.kind === 'priority' && pr.outside ? '（範囲の外でも読む）' : ''}</span>`
-      + (embedded ? `<button type="button" class="mini" data-rule-parent="${esc(anc)}">設定元へ</button>` : '') + '</span>';
+      + (embedded ? `<button type="button" class="btn-ghost mini" data-rule-parent="${esc(anc)}">設定元へ</button>` : '') + '</span>';
   } else {
     const opt = (v) => `<option value="${v}"${own.kind === v ? ' selected' : ''}>${LABEL[v]}</option>`;
     set = `<span class="tset"><select data-set="${esc(path)}" aria-label="${esc(base(path))}の設定">${opt('none')}${opt('priority')}${opt('exclude')}</select>`
@@ -369,7 +369,7 @@ async function load() {
   const seq = ++_loadSeq;
   resetState();
   render();
-  $('rules-tree').innerHTML = '<div class="muted" style="padding:14px">読み込み中…</div>';
+  $('rules-tree').innerHTML = Sherpa.progressHTML({label:'フォルダの設定を読み込んでいます'});
   $('rules-tree').setAttribute('aria-busy', 'true');
   const ws = (await api('GET', '/worlds')).worlds || [];
   if (!ws.length) {

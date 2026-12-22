@@ -124,7 +124,7 @@ export function startThinkingTicker(thinkingEl) {
   const startedAt = S.turnStartedAtMs || Date.now();
   const timer = setInterval(() => {
     if (!thinkingEl.isConnected) { stop(); return; }
-    const span = thinkingEl.querySelector('.thinking span:last-child');
+    const span = thinkingEl.querySelector('.thinking .ui-progress-label');
     if (!span) { stop(); return; }
     const secs = Math.round((Date.now() - startedAt) / 1000);
     span.textContent = secs >= 2 ? `AI が考えています（${secs}秒）` : '回答を準備しています...';

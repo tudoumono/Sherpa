@@ -1,4 +1,9 @@
 /* 共通の操作部品。画面固有の配置と幅は各画面で指定する。 */
+:root {
+  --control-height:40px;
+  --control-compact:36px;
+  --control-padding:6px 14px;
+}
 button {font-family:inherit;cursor:pointer}
 :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible {
   outline:2px solid var(--focus);
@@ -17,7 +22,7 @@ select {
   background:var(--surface);
   border:1px solid var(--control-border);
   border-radius:var(--radius-sm);
-  min-height:40px;
+  min-height:var(--control-height);
   max-width:100%;
   padding:8px 10px;
 }
@@ -31,25 +36,19 @@ select:disabled {background:var(--surface-2);color:var(--ink-2);cursor:not-allow
 
 /* 管理画面などの既存のクラスも同じ部品を使う。 */
 :where(button:not([class],[role=tab],[aria-selected]),.admin-ai button,.admin-ops button),
-.btn-primary,.btn-secondary,.btn-ghost,.adm-btn,.act-btn,.del-btn,:where(button,a).mini {
+.btn-primary,.btn-secondary,.btn-ghost,.act-btn,.del-btn,:where(button,a).mini {
   font-family:inherit;
   font-size:var(--text-label);
   line-height:1.5;
-  min-height:40px;
+  min-height:var(--control-height);
   max-width:100%;
-  padding:6px 12px;
+  padding:var(--control-padding);
   background:var(--surface);
   color:var(--ink-2);
   border:1px solid var(--border);
   border-radius:var(--radius-sm);
   text-decoration:none;
   cursor:pointer;
-}
-.btn-secondary,:is(.btn-ghost,.adm-btn)[href] {
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
-  gap:6px;
 }
 .btn-secondary {color:var(--ink)}
 .btn-primary {min-height:44px;padding:8px 18px}
@@ -62,28 +61,103 @@ select:disabled {background:var(--surface-2);color:var(--ink-2);cursor:not-allow
 }
 .btn-primary.cost-caution {background:#965000;border-color:#965000;color:white}
 .del-btn,.act-btn.danger,.btn-ghost.danger,.mini.ek-danger {color:var(--danger);border-color:var(--danger)}
-:is(button,a).mini,.adm-btn,.act-btn,.del-btn,.admin-ai button,.admin-ops button {
-  min-height:36px;
+:is(button,a).mini,.act-btn,.del-btn,.admin-ai button,.admin-ops button {
+  min-height:var(--control-compact);
   padding:5px 10px;
   font-size:var(--text-small);
 }
 .mini.prev {border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 
 :where(button:not([class],[role=tab],[aria-selected]),.admin-ai button,.admin-ops button,
-       .btn-primary,.btn-secondary,.btn-ghost,.adm-btn,.act-btn,.del-btn,button.mini,a.mini,.sendbtn):hover:not(:disabled) {
+       .btn-primary,.btn-secondary,.btn-ghost,.act-btn,.del-btn,button.mini,a.mini,.sendbtn):hover:not(:disabled) {
   filter:brightness(.94);
 }
 :where(button:not([class],[role=tab],[aria-selected]),.admin-ai button,.admin-ops button,
-       .btn-primary,.btn-secondary,.btn-ghost,.adm-btn,.act-btn,.del-btn,button.mini,a.mini,.sendbtn):active:not(:disabled) {
+       .btn-primary,.btn-secondary,.btn-ghost,.act-btn,.del-btn,button.mini,a.mini,.sendbtn):active:not(:disabled) {
   filter:brightness(.88);
 }
 :where(button:not([class],[role=tab],[aria-selected]),.admin-ai button,.admin-ops button,
-       .btn-primary,.btn-secondary,.btn-ghost,.adm-btn,.act-btn,.del-btn,button.mini):disabled {
+       .btn-primary,.btn-secondary,.btn-ghost,.act-btn,.del-btn,button.mini):disabled {
   opacity:.55;
   cursor:not-allowed;
 }
 @media (prefers-reduced-motion:no-preference) {
-  button,.btn-ghost,.btn-secondary,.adm-btn,.conv-more,select {
+  button,.btn-ghost,.btn-secondary,.conv-more,select {
     transition:filter 150ms,background 150ms,border-color 150ms,color 150ms;
   }
+}
+:is(.btn-primary,.btn-secondary,.btn-ghost,.mini,select,input)[hidden] {display:none}
+:where(.btn-primary,.btn-secondary,.btn-ghost,.act-btn,.del-btn):where(:not([hidden])) {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  vertical-align:middle;
+}
+:where(.btn-secondary,.btn-ghost):not(:disabled,.danger,.ek-danger):hover {
+  border-color:var(--accent);
+  color:var(--accent-ink);
+}
+:is(input,textarea,select):not(:disabled):focus-visible {outline-offset:2px}
+:where(input,textarea,select):disabled {cursor:not-allowed}
+:where(button,select,input,textarea) {box-sizing:border-box}
+:where(button,select) {font-weight:500}
+
+.ui-progress {
+  display:inline-flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 10px;
+  min-width:0;
+  max-width:100%;
+  font-size:var(--text-small);
+  line-height:1.5;
+  color:var(--ink);
+  text-align:left;
+  vertical-align:middle;
+  font-variant-numeric:tabular-nums;
+}
+.ui-progress-label {font-weight:600;overflow-wrap:anywhere}
+.ui-progress-count {margin-inline-start:auto;color:var(--accent-ink);font-weight:600}
+.ui-progress-elapsed,.ui-progress-detail {color:var(--ink-2);font-size:var(--text-caption)}
+.ui-progress-elapsed:empty {display:none}
+.ui-progress-detail {flex-basis:100%;overflow-wrap:anywhere}
+.ui-progress progress {
+  flex:1 0 100%;
+  width:100%;
+  min-width:0;
+  height:6px;
+  margin:0;
+  display:block;
+  appearance:none;
+  border:none;
+  border-radius:8px;
+  overflow:hidden;
+  background:var(--border);
+  accent-color:var(--accent);
+}
+.ui-progress progress::-webkit-progress-bar {background:var(--border)}
+.ui-progress progress::-webkit-progress-value {background:var(--accent);border-radius:8px}
+.ui-progress progress::-moz-progress-bar {background:var(--accent);border-radius:8px}
+.ui-progress:has(progress[value]) {display:flex;width:100%}
+.ui-progress progress:indeterminate {display:none}
+.page-loading {
+  position:fixed;
+  top:12px;
+  left:50%;
+  transform:translateX(-50%);
+  z-index:10000;
+  pointer-events:none;
+  padding:8px 16px;
+  border-radius:var(--radius);
+  border:1px solid var(--border);
+  background:var(--surface);
+  box-shadow:var(--shadow);
+  line-height:1.5;
+}
+body:has(.adm-loading) .page-loading {display:none}
+.page-loading .ui-progress {flex-wrap:nowrap;white-space:nowrap}
+.page-loading .ui-progress-elapsed:not(:empty) {border-left:1px solid var(--border);padding-left:10px}
+@media (prefers-reduced-motion:reduce) {
+  .spinner {animation:none}
 }

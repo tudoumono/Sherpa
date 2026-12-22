@@ -26,7 +26,7 @@ function setButtonLoading(btn, on, label, loadingLabel) {
   if (!btn) return;
   btn.disabled = on;
   btn.innerHTML = on
-    ? `<span class="loading-inline"><span class="spinner spinner-sm"></span><span>${esc(loadingLabel)}</span></span>`
+    ? Sherpa.progressHTML({label:loadingLabel})
     : esc(label);
 }
 
@@ -190,9 +190,7 @@ function setUsersLoading(message) {
   if (count) count.textContent = '';
   tbody.setAttribute('aria-busy', 'true');
   tbody.innerHTML = `<tr><td colspan="7" style="padding:18px">
-    <span class="loading-inline" role="status">
-      <span class="spinner spinner-sm"></span><span>${esc(message)}</span>
-    </span>
+    ${Sherpa.progressHTML({label:message})}
   </td></tr>`;
 }
 

@@ -9,8 +9,10 @@ import tempfile
 from pathlib import Path
 
 from fastapi import Depends, File, HTTPException, Request, UploadFile
+from fastapi.concurrency import contextmanager_in_threadpool
 from starlette.concurrency import run_in_threadpool
 
+from sherpa import update_wait
 from sherpa.ext.audit import _AuditScope
 from sherpa.ext.auth import require_api_key
 from sherpa.ext.common import configured_limit, router
@@ -36,7 +38,7 @@ _CONVERT_RESPONSES = {
     413: {"description": "ファイルサイズが上限を超えています", "headers": dict(_REQUEST_ID_OPENAPI_HEADER)},
     422: _validation_error_response("この形式は変換できません／安全でないファイルです"),
     429: {"description": "レート制限を超過しました", "headers": dict(_REQUEST_ID_OPENAPI_HEADER)},
-    503: {"description": "変換が混み合っています（Retry-After 秒後に再試行してください）",
+    503: {"description": "更新待ちまたは混雑のため変換できません（Retry-After 秒後に再試行してください）",
           "headers": {**_REQUEST_ID_OPENAPI_HEADER,
                       "Retry-After": {"schema": {"type": "string"}, "description": "再試行までの目安秒数"}}},
 }
@@ -157,6 +159,11 @@ async def ext_convert(request: Request, file: UploadFile = File(...),
             raise _busy(audit, "convert_queue_full")
         _inflight += 1
         try:
-            return await _run_convert(audit, file, filename, ext)
+            async with contextmanager_in_threadpool(update_wait.synchronous_work()):
+                return await _run_convert(audit, file, filename, ext)
+        except update_wait.UpdateWaiting as exc:
+            audit.business_outcome = "failed"
+            audit.pending["reason"] = "update_wait"
+            raise HTTPException(503, str(exc), headers={"Retry-After": _RETRY_AFTER_S}) from exc
         finally:
             _inflight -= 1

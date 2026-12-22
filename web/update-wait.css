@@ -1,0 +1,19 @@
+#update-wait:not([hidden]) {
+  display:flex; gap:14px; align-items:flex-start; text-align:left;
+  font-size:14px; line-height:1.6; color:#493618; background:#fff9ed;
+  border:1px solid #ebd4a2; border-radius:10px; padding:15px 19px; margin:0 0 16px;
+}
+#update-wait svg { color:#91560c; flex:none; margin-top:2px }
+#update-wait > div { flex:1 }
+#update-wait strong { font-size:16px; color:#684107 }
+#update-wait p { margin:4px 0 0 }
+#update-wait small { font-size:13px; color:#755831 }
+#update-wait .stats {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+  margin:15px 0 10px; border-block:1px solid #ecdaba; padding:12px 0;
+}
+#update-wait .stats div { display:grid; gap:3px; border-right:1px solid #ecdaba; padding-left:20px }
+#update-wait .stats div:first-child { padding-left:0 }
+#update-wait .stats div:last-child { border:0 }
+#update-wait b { font-size:21px; font-weight:600; color:#392e1e; font-variant-numeric:tabular-nums }
+#update-wait:not([hidden]) ~ .box #send:disabled:not(.stopping) { opacity:.35 }

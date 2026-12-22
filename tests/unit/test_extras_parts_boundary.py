@@ -23,6 +23,7 @@ _DIR = pathlib.Path(extras.__file__).resolve().parent
 _MODULES = sorted(p.stem for p in _DIR.glob("*.py") if p.stem != "__init__")
 # 分ける前の `extras_router` のルートの並び（登録順）。
 _ROUTES = [
+    ("GET", "/update-wait"),
     ("GET", "/health/summary"), ("GET", "/admin/health"), ("GET", "/notifications"), ("GET", "/admin/log-status"),
     ("GET", "/announcements"), ("POST", "/admin/announcements"), ("PATCH", "/admin/announcements/{id}"),
     ("DELETE", "/admin/announcements/{id}"),
@@ -94,7 +95,7 @@ def test_top_level_names_have_exactly_one_home():
                 continue
             for name in names:
                 assert homes.setdefault(name, m) == m, f"{name} が {homes[name]} と {m} の両方で定義されている"
-    assert len(homes) == 149
+    assert len(homes) == 150
     loaded = {m: _part(m) for m in _MODULES}
     for name, owner in homes.items():
         others = [m for m, module in loaded.items() if m != owner and name in vars(module)]
@@ -162,7 +163,7 @@ def test_type_hints_of_the_parts_resolve_at_runtime():
                 except Exception as e:
                     pytest.fail(f"{m}.{label}: {e!r}")
                 checked += 1
-    assert checked == 131
+    assert checked == 132
     models = _request_models()
     assert len(models) == 18
     assert all(cls.__pydantic_complete__ for cls in models)

@@ -15,7 +15,7 @@ import { updateScopeHeader } from './scope.js';
 import { setInquiryOpen, methodForSend, rejectMethod } from './inquiry.js';
 import { normalizeLens, hasDocFocus } from './kinds.js';
 import { currentExtension, extensionValues } from './extensions.js';
-import { toast, updateShareButtonState } from '../chat.js';
+import { toast, updateShareButtonState, setUpdateWaiting } from '../chat.js';
 import {
   setRt, startFlow, startThinkingTicker, onNode, onTraceMeta, _finalizeLiveTraceTree, _stopThinkingTicker,
 } from './live-flow.js';
@@ -134,7 +134,7 @@ export function setSendButtonStopping(on) {
   btn.classList.toggle('stopping', !!on);
   btn.textContent = on ? '■' : '↑';
   btn.title = on ? '停止' : '送信';
-  btn.disabled = false;
+  btn.disabled = !on && S.updateWaiting;
 }
 // 実行中なら停止、そうでなければ送信する。
 export function sendOrStop() {
@@ -287,7 +287,7 @@ export function scopeReady(shared) {
 // override（省略可）: {lens, scope_paths, depth_profile, tools, doc_focus} の指定キーだけ、この1回の送信でブロックの設定の代わりに使う（確認カードの回答再送用）。
 export async function send(override, resendText, defaultMessage = '') {
   // S.es（ストリーミング中）と S.sending（開始 POST 応答待ち）の両方で二重送信を防ぐ
-  if (S.es || S.sending) return;
+  if (S.updateWaiting || S.es || S.sending) return;
   const ov0 = override || {};
   const sendAll = Object.prototype.hasOwnProperty.call(ov0, 'scope_all') ? ov0.scope_all === true : S.scopeAll;
   const sendPaths = Object.prototype.hasOwnProperty.call(ov0, 'scope_paths') ? (ov0.scope_paths || []) : S.scope;
@@ -301,7 +301,8 @@ export async function send(override, resendText, defaultMessage = '') {
     toast('個人ファイルをオフにして、共有資料を選んでください。');
     return;
   }
-  const message = (resendText ?? $('input').value).trim() || (extra && defaultMessage);
+  const draft = $('input').value;
+  const message = (resendText ?? draft).trim() || (extra && defaultMessage);
   if (!message) return;
   if (validation && !validation.ready) return;
   const method = methodForSend();
@@ -318,7 +319,7 @@ export async function send(override, resendText, defaultMessage = '') {
   setSendButtonStopping(true);
   $('send').disabled = true;
   $('messages').setAttribute('aria-busy', 'true');
-  const thinking = appendAssistantRaw('<div class="thinking loading-inline" role="status"><span class="spinner spinner-sm"></span><span>回答を準備しています...</span></div>');
+  const thinking = appendAssistantRaw('<div class="thinking">' + Sherpa.progressHTML({label:'回答を準備しています...'}) + '</div>');
   startThinkingTicker(thinking);
   startFlow(message);
   const body = { message, world: $('version').value || undefined, personal: !!S.personal };
@@ -355,6 +356,13 @@ export async function send(override, resendText, defaultMessage = '') {
     // 世代照合は S.sending の解除より先に行う（世代不一致なら後続のターンの共有状態に触れない）
     if (turnGen !== myGen) return;
     S.sending = false;
+    if (e?.status === 503 && e.body?.detail === '更新待機中のため、新しい依頼の受付を停止しています。') {
+      setUpdateWaiting(true);
+      if (resendText == null && !$('input').value) {
+        $('input').value = draft;
+        $('input').dispatchEvent(new Event('input'));
+      }
+    }
     if (extra && !$('input').value && currentExtension() === extra) $('input').value = message;
     if (!extra && method.id && [403, 409, 422].includes(e?.status)) {
       rejectMethod();

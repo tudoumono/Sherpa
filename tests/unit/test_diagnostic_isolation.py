@@ -169,11 +169,11 @@ const source = name => require('node:fs').readFileSync(name, 'utf8');
 const nodes = {};
 const element = id => nodes[id] ||= {addEventListener() {}};
 const stalled = Promise.withResolvers();
-const root = {isConnected:true, firstElementChild:{append(row){root.indicator=row.message}}};
+const root = {isConnected:true, firstElementChild:{append(row){root.indicator=row.innerHTML}}};
 const createElement = () => ({setAttribute(){},removeAttribute(){},append(message){this.message=message}});
 let timer = false;
 const Sherpa = {
-  $:element, esc:String, beginLoading:()=>()=>{}, visibilityInterval:()=>{timer=true},
+  $:element, esc:String, progressHTML:({label})=>label, beginLoading:()=>()=>{}, visibilityInterval:()=>{timer=true},
   async api(method,url,data,opts) {
     assert.equal(opts.timeoutMs,url==='/admin/health'?70000:15000);
     if(url==='/auth/me')return {role:'user'};

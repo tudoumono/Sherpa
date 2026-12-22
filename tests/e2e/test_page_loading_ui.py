@@ -53,3 +53,25 @@ def test_navigation_and_return_clear_loading(page, web_base_url):
     page.go_back()
     expect(page.locator("#pf-open")).to_be_visible()
     expect(page.locator(".page-loading")).to_have_count(0)
+
+
+@pytest.mark.slow
+def test_overlapping_requests_keep_elapsed_time_and_clear_on_completion(page, web_base_url):
+    from playwright.sync_api import expect
+
+    install_api_mocks(page)
+    page.goto(f"{web_base_url}/workspace.html")
+    expect(page.locator("#file-count")).to_have_text("2 件")
+    page.clock.install()
+    page.evaluate("""() => {
+      window.first = Sherpa.beginLoading('一覧を取得中');
+      window.second = Sherpa.beginLoading('内容を確認中');
+    }""")
+    page.clock.fast_forward(3200)
+    badge = page.locator(".page-loading")
+    expect(badge).to_contain_text("内容を確認中")
+    expect(badge).to_contain_text("経過 3秒")
+    page.evaluate("second()")
+    expect(badge).to_contain_text("一覧を取得中")
+    page.evaluate("first()")
+    expect(badge).to_have_count(0)

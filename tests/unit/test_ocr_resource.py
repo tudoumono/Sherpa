@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 import sys
 import types
 from dataclasses import asdict
@@ -84,7 +85,13 @@ def test_paddleocr_constructor_receives_the_profile_resources(monkeypatch, tmp_p
         paddleocr_version="3.7.0", paddlepaddle_version="3.3.0", pypdfium2_version="5.11.0",
         pillow_version="12.3.0", model_hashes={}, engine_profile_hash=ocr_engine.profile_hash()))
 
+    monkeypatch.setenv("PADDLE_PDX_CACHE_HOME", str(tmp_path))
+    (tmp_path / "official_models").mkdir()
     ocr_engine.PaddleOCREngine(tmp_path)
+    runtime = Path(os.environ["PADDLE_PDX_CACHE_HOME"])
+    assert (runtime / "official_models").resolve() == tmp_path / "official_models"
+    (runtime / "temp").mkdir()
+    assert not (tmp_path / "temp").exists()
 
     assert captured["text_det_limit_type"] == "max"
     assert captured["text_det_limit_side_len"] == 1600
@@ -293,7 +300,11 @@ def test_timeout_removes_input_file_and_stays_retryable(tmp_path):
 
 
 def _hanging_child(_cache_home, requests, responses):
+    import tempfile
     import time
+    runtime = Path(tempfile.mkdtemp(prefix="paddle-runtime-"))
+    assert runtime.parent == (Path(_cache_home) / "work" / str(os.getppid())).resolve()
+    (runtime / "temp").write_bytes(b"x")
     responses.put({"kind": "ready"})
     requests.get()
     time.sleep(60)

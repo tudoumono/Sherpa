@@ -19,3 +19,5 @@ data
 .env
 .env.*
 !.env.example
+
+chat-extensions

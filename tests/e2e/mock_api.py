@@ -187,6 +187,7 @@ def install_api_mocks(page, *, auth_status: int = 200, user: dict | None = None,
 # 偽装したままにしていないかを検査する（旧ルート撤去・改名の検知）。
 MOCKED: list[tuple[str, str]] = [
     ("GET", "/auth/me"),
+    ("GET", "/update-wait"),
     ("GET", "/health/summary"),
     ("GET", "/admin/health"),
     ("GET", "/admin/ops/background"),

@@ -223,3 +223,89 @@ def test_output_spec_revalidated_and_scoped_to_history(enabled, tmp_path):
     assert client.post("/chat/turns", json=body).status_code == 409
     with pytest.raises(ext.Unavailable):
         ext.prepare(request, {})
+
+
+@pytest.mark.slow
+def test_admin_reload_checks_worker_and_actual_prompt_without_restart(enabled, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from sherpa import answer_diagnostic, app_version
+
+    client, body = enabled
+    folder = _output_manifest(tmp_path, ["json", "md"])
+    schema = {"type": "object", "properties": {"note": {"type": "string"}}, "required": []}
+    previous = None
+    for required in ([], ["note"]):
+        schema["required"] = required
+        (folder / "schema.json").write_text(json.dumps(schema))
+        (folder / "prompt.md").write_text("架空の本文から要点をまとめる" + str(len(required)))
+        with ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(client.post, "/admin/chat-plugins/reload")
+            for _ in range(100):
+                if pending.done():
+                    break
+                answer_diagnostic.respond(app_version.current())
+                Event().wait(0.03)
+            response = pending.result(timeout=2)
+        assert response.status_code == 200 and "no-store" in response.headers["cache-control"]
+        data = response.json()
+        item, = data["items"]
+        assert data["worker_status"] == "ok" and item["worker_revision"] == item["revision"]
+        panel, = client.get("/chat/extensions").json()
+        assert item["revision"] == panel["revision"] != previous
+        assert "note" not in str(panel) and item["prompt"] not in str(panel)
+        if previous:
+            assert client.post("/chat/turns", json=body).status_code == 409
+        previous = item["revision"]
+        body["lens"] = "author"
+        body["extension"].update(revision=previous, output="json")
+        _, settings = ext.prepare(dict(body, scope_paths=[], layer="both"), {})
+        provider = CodexProvider(ollama_base_url="http://localhost:11434")
+        ext.apply({"provider": provider, "target": "ollama"}, settings["_chat_extension"])
+        output = item["outputs"][0]
+        assert json.loads(output["schema_text"]) == output["schema"] == schema
+        assert provider.system_prompt.strip() == output["full_prompt"]
+    with store._connect() as conn:
+        entry = conn.execute("SELECT detail FROM audit_log WHERE action='admin.chat_plugins.reload' "
+                             "ORDER BY id DESC LIMIT 1").fetchone()
+    assert entry["detail"] == {"matches": 1, "web_count": 1, "errors": 0, "worker_status": "ok"}
+
+
+def test_admin_reload_isolates_file_errors_and_does_not_echo_contents(enabled, tmp_path, monkeypatch):
+    from sherpa.store import worker_diagnostic as relay
+
+    client, _ = enabled
+    folder = _output_manifest(tmp_path, ["json"])
+    (folder / "schema.json").write_text('{"private-example":')
+    sample = Path(__file__).resolve().parents[2] / "examples/chat-extensions/export-notes"
+    shutil.copytree(sample, tmp_path / "export-notes")
+    monkeypatch.setenv("SHERPA_CHAT_EXTENSIONS", "brief,export-notes,../escape")
+    store._ensure()
+    assert relay.submit("other-probe", "answer", "other", 10)
+    try:
+        response = client.post("/admin/chat-plugins/reload")
+        data = response.json()
+        assert data["worker_status"] == "busy"
+        assert "private-example" not in response.text and "escape" not in response.text
+        good, broken, invalid = data["items"]
+        assert good["name"] == "資料を整理" and good["worker_revision"] is None
+        assert not broken["revision"] and "schema.json" in broken["error"]
+        assert invalid["error"]
+    finally:
+        relay.clear("other-probe")
+
+
+def test_discovery_filters_links_and_does_not_publish_new_plugins(enabled, tmp_path, monkeypatch):
+    from sherpa import plugin_directory
+
+    client, _ = enabled
+    monkeypatch.delenv("SHERPA_CHAT_EXTENSIONS")
+    (tmp_path / "linked").symlink_to(tmp_path / "brief", target_is_directory=True)
+    (tmp_path / "author").mkdir()
+    (tmp_path / "empty").mkdir()
+    (tmp_path / "author/manifest.json").write_text("{}")
+    assert plugin_directory.discover() == ["brief"]
+    assert client.get("/chat/extensions").json() == []
+    for key in ("../brief", "author", "investigate"):
+        assert client.post("/admin/chat-plugins/toggle", json={"id": key, "enabled": False}).status_code == 422

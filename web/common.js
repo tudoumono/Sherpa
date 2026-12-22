@@ -16,12 +16,21 @@
 // 表示用の固定文言だけを渡す。通信先・送信内容は表示しない。
 const _pageLoading = (() => {
   const pending = new Set();
-  let badge, timer, action;
+  let badge, timer, action, clock;
+
+  function tick() {
+    const current = Array.from(pending).at(-1);
+    if (!current || !badge) return;
+    const seconds = Math.floor((performance.now() - current.start) / 1000);
+    const elapsed = badge.querySelector('.ui-progress-elapsed');
+    elapsed.textContent = seconds >= 2 ? '経過 ' + seconds + '秒' : '';
+  }
 
   function render() {
     if (!pending.size) {
       clearTimeout(timer);
       timer = null;
+      clearInterval(clock);
       badge?.remove();
       return;
     }
@@ -32,19 +41,22 @@ const _pageLoading = (() => {
         if (!pending.size) return;
         badge = document.createElement('div');
         badge.className = 'page-loading';
-        badge.setAttribute('role', 'status');
-        badge.innerHTML = '<span class="spinner spinner-sm" aria-hidden="true"></span><span></span>';
+        badge.innerHTML = _progressHTML({label: '', elapsed: ''});
+        clearInterval(clock);
+        clock = setInterval(tick, 1000);
         (document.body || document.documentElement).appendChild(badge);
         render();
       }, 300);
       return;
     }
     const label = Array.from(pending).at(-1).label;
-    if (badge.lastChild.textContent !== label) badge.lastChild.textContent = label;
+    const node = badge.querySelector('.ui-progress-label');
+    if (node.textContent !== label) node.textContent = label;
+    tick();
   }
 
   function begin(label = '読み込んでいます…') {
-    const entry = { label };
+    const entry = { label, start: performance.now() };
     pending.add(entry);
     render();
     return () => {
@@ -192,6 +204,22 @@ const _sherpaDownloadBlob = (blob, filename) => {
 };
 const _sherpaEsc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// 総数が取れない作業には割合を付けない。文字列はすべてプレーンテキストで受け取る。
+function _progressHTML({label, detail, done, total, elapsed, unit = '件', announce = true}) {
+  const counted = Number.isFinite(done) && done >= 0;
+  const known = counted && Number.isFinite(total) && total > 0 && done <= total;
+  const value = known ? ` value="${done}" max="${total}"` : '';
+  const count = counted ? `<span class="ui-progress-count">${done.toLocaleString('ja-JP')}${
+    known ? ' / ' + total.toLocaleString('ja-JP') : ''} ${_sherpaEsc(unit)}</span>` : '';
+  const time = elapsed == null ? '' : `<span class="ui-progress-elapsed" role="timer">${_sherpaEsc(elapsed)}</span>`;
+  return '<span class="ui-progress">'
+    + (known ? '' : '<span class="spinner spinner-sm" aria-hidden="true"></span>')
+    + `<span class="ui-progress-label"${announce ? ' role="status"' : ''}>${_sherpaEsc(label)}</span>${count}${time}`
+    + `<progress${value} aria-label="${_sherpaEsc(label)}"></progress>`
+    + (detail ? `<span class="ui-progress-detail">${_sherpaEsc(detail)}</span>` : '')
+    + '</span>';
+}
 
 // 非表示タブでの定期ポーリング停止（Page Visibility API）。document.hidden の間はタイマーを止め、可視化に戻った瞬間に fn を1回即時実行してから再開する。
 // SSE ティックや取り込み run 進捗の自己ポーリングは独自の停止条件を持つため対象外。
@@ -478,6 +506,7 @@ window.Sherpa = window.Sherpa || {
   $: (id) => document.getElementById(id),
   esc: _sherpaEsc,
   beginLoading: _pageLoading.begin,
+  progressHTML: _progressHTML,
   api: _sherpaApi,
   getJSON: (url) => _sherpaApi('GET', url),
   fmtDateTime: _fmtDateTime,

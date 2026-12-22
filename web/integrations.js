@@ -11,8 +11,10 @@ function selectDirection(inbound) {
 }
 
 async function showSchema() {
+  $('routes').innerHTML = Sherpa.progressHTML({label:'APIの仕様を読み込んでいます'});
   try {
     const schema = await Sherpa.api('GET', endpoint.pathname + 'keys/openapi.json', undefined, {timeoutMs:15000});
+    $('routes').replaceChildren();
     schema.servers = [{url: publicBase.href.replace(/\/$/, '')}];
     for (const [path, methods] of Object.entries(schema.paths)) {
       for (const [method, item] of Object.entries(methods)) {

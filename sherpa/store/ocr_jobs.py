@@ -15,7 +15,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Json
 
-from .db import _connect, _ensure
+from .db import _connect, _connect_bounded, _ensure
 from .replace_rows import ReplaceRow, check_held_in
 
 
@@ -566,14 +566,16 @@ def live_worker_ids(engine_profile_hash: str, *, within_seconds: float) -> list[
     return sorted(str(row["worker_id"]) for row in rows)
 
 
-def worker_availability_summary(engine_profile_hash: str, *, stale_seconds: int = 900) -> dict[str, Any]:
+def worker_availability_summary(
+    engine_profile_hash: str, *, stale_seconds: int = 900, timeout: float | None = None,
+) -> dict[str, Any]:
     """API用。直近heartbeatが無ければworker不在としてavailable=falseを返す。"""
     if stale_seconds <= 0:
         raise ValueError("stale_seconds must be positive")
     profile = _tagged_hash(engine_profile_hash)
     # 読み取り専用（doctor／status からも呼ばれる）＝スキーマ初期化(DDL)は走らせない。表が無ければ不明で返す。
     try:
-        with _connect() as connection:
+        with (_connect() if timeout is None else _connect_bounded(timeout, int(timeout * 1000))) as connection:
             rows = connection.execute(
                 "SELECT worker_id, available, unavailable_reason, model_hashes_valid, status, metadata, last_seen_at "
                 "FROM ocr_worker_heartbeats WHERE engine_profile_hash=%s "

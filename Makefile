@@ -1,6 +1,8 @@
 # Slouch MVP — 起動・運用タスク
 #
 # `make` だけを打つと、下の一覧（help）が出ます。
+.PHONY: help-all start-full status-full restart-full restart-web-full restart-worker-full up-full bootstrap-full
+.PHONY: backup-plan ocr-cache-check upgrade-help trace-text
 .PHONY: help graph-reset-for-downgrade hooks dev-setup start stop restart restart-web restart-worker status ingest-status check-ports up down ps logs l bootstrap install-docker ocr-models ocr-retry ocr-cache-export ocr-cache-import \
         api serve ingest-worker answer-worker prod-check verify-kit verify-extension dist package-full package-app nuke notice notice-check \
         test test-unit test-api test-contract test-slow test-integration test-e2e \
@@ -53,42 +55,77 @@ dev-setup:         ## 新しい貢献者向け: venv＋開発依存＋調査・�
 	./scripts/dev/dev-setup.sh
 
 ifeq ($(LOGS_WORDS),)
-help:             ## このコマンド一覧を表示
+help:             ## よく使う操作を表示（make help-all で全コマンド）
 	@echo "Slouch — make の使い方"
 	@echo
+ifneq ($(filter help-all,$(MAKECMDGOALS))$(filter 1,$(VERBOSE)),)
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) \
-		| sed -E 's/^([a-zA-Z0-9_-]+):[^#]*## /  \1|/' \
-		| awk -F'|' '{printf "  %-18s %s\n", $$1, $$2}'
-	@echo
-	@echo "  よく使う順: make start → make status → make ingest-status → make stop"
+		| sed -E 's/^([a-zA-Z0-9_-]+):[^#]*## /\1|/' \
+		| awk -F'|' '{printf "  make %-25s %s\n", $$1, $$2}'
+else
+	@printf '%s\n' '状態を調べる' \
+		'  make status           サーバーの状態と画面を開く場所' \
+		'  make ingest-status    資料の取り込みと画像の文字読み取りの進み具合' \
+		'  make logs err         エラーだけを表示' \
+		'  make logs help        ログの種類と絞り込み方' \
+		'  make doctor           導入環境と接続先を点検' \
+		'  make check-ports      ポートの設定と使用状況を確認' \
+		'' '起動・停止する' \
+		'  make start            止まっているものを起動' \
+		'  make restart          処理完了を待って再起動' \
+		'  make restart-web      アプリだけを再起動' \
+		'  make restart-worker   取り込みワーカーだけを再起動' \
+		'  make stop             処理完了を待ってすべて停止' \
+		'' '詳しく見る' \
+		'  make start-full       起動の手順とログの場所を詳しく表示' \
+		'  make status-full      メモリの割り振りを詳しく表示' \
+		'  make restart-full     再起動時の起動手順を詳しく表示' \
+		'' '作業前に確認する' \
+		'  make backup-plan      保存の計画だけを確認（停止・保存なし）' \
+		'  make upgrade-help     更新前後の確認方法を表示' \
+		'' 'コマンド一覧' \
+		'  make help-all         保守・開発を含む全コマンドとオプション'
+endif
 endif
 
+help-all: help                    ## 保守・開発も含めたコマンド一覧
+
+start-full restart-full restart-web-full restart-worker-full status-full up-full bootstrap-full: export VERBOSE := 1
+start-full: start                 ## 起動の手順とログの場所を詳しく表示
+restart-full: restart             ## 再起動時の起動手順を詳しく表示
+restart-web-full: restart-web     ## アプリだけ再起動し、起動手順を詳しく表示
+restart-worker-full: restart-worker ## 取り込みワーカーだけ再起動し、起動手順を詳しく表示
+status-full: status               ## メモリの割り振りを詳しく表示
+up-full: up                       ## ストアの起動と OCR ワーカーの設定確認（起動時に詳細表示）
+bootstrap-full: bootstrap         ## 初期設定とストアの確認を詳しく表示
+
 start:            ## 利用者向け: 依存/ストア/アプリを一括起動（LAN=1 で LAN 公開・MODE=dev で開発モード）
-	LAN="$(LAN)" ./scripts/start.sh $(MODE)
+	@LAN="$(LAN)" ./scripts/start.sh $(MODE)
 
-stop:             ## 利用者向け: 全部停止（アプリ＋回答のワーカー＋道具のサーバー＋取り込みワーカー＋Caddy＋ストア＋OCR ワーカー。取り込み中は処理中の 1 件の完了を待つ。KEEP_STORES=1 でストアと OCR ワーカーを残す・FORCE=1 で待たずに強制終了）
-	KEEP_STORES="$(KEEP_STORES)" FORCE="$(FORCE)" ./scripts/stop.sh
+stop:             ## 利用者向け: 新規受付を止め、処理完了後に全部停止（アプリ＋回答のワーカー＋道具のサーバー＋取り込みワーカー＋Caddy＋ストア＋OCR ワーカー。待機中の Ctrl+C で中止。KEEP_STORES=1 でストアと OCR ワーカーを残す・FORCE=1 で待たずに強制終了）
+	@KEEP_STORES="$(KEEP_STORES)" FORCE="$(FORCE)" ./scripts/stop.sh
 
-restart:          ## 利用者向け: アプリ・回答のワーカー・道具のサーバー・取り込みワーカー（＋Caddy）を再起動（ストアは維持・LAN/MODE は start と同じ。取り込み中は 1 件の完了を待つ）
-	KEEP_STORES=1 FORCE="$(FORCE)" ./scripts/stop.sh || true
-	LAN="$(LAN)" ./scripts/start.sh $(MODE)
+restart:          ## 利用者向け: アプリ・回答のワーカー・道具のサーバー・取り込みワーカー（＋Caddy）を再起動（ストアを維持し、受付済みの処理が終わるまで待機。待機中の Ctrl+C で中止）
+	@SLOUCH_ACTION=restart KEEP_STORES=1 FORCE="$(FORCE)" ./scripts/stop.sh
+	@echo "[4/4] 起動確認と受付再開"
+	@LAN="$(LAN)" ./scripts/start.sh $(MODE)
 
 restart-web:      ## 利用者向け: アプリ（Web）だけ再起動（回答のワーカー・道具のサーバー・取り込みワーカーは止めない＝実行中の回答と取り込みは続く。動いているストアは作り直さない。.env を変えたとき・版を変えたときは make restart）
-	STOP_ONLY=app KEEP_STORES=1 FORCE="$(FORCE)" ./scripts/stop.sh || true
-	SHERPA_KEEP_RUNNING_STORES=1 LAN="$(LAN)" ./scripts/start.sh $(MODE)
+	@STOP_ONLY=app KEEP_STORES=1 FORCE="$(FORCE)" ./scripts/stop.sh || true
+	@SHERPA_KEEP_RUNNING_STORES=1 LAN="$(LAN)" ./scripts/start.sh $(MODE)
 
 restart-worker:   ## 利用者向け: 取り込みワーカーだけ再起動（アプリは止めない。処理中の 1 件の完了を待つ。FORCE=1 で待たずに強制終了）
-	STOP_ONLY=worker KEEP_STORES=1 FORCE="$(FORCE)" ./scripts/stop.sh || true
-	LAN="$(LAN)" ./scripts/start.sh $(MODE)
+	@STOP_ONLY=worker KEEP_STORES=1 FORCE="$(FORCE)" ./scripts/stop.sh || true
+	@LAN="$(LAN)" ./scripts/start.sh $(MODE)
 
 status:           ## 利用者向け: サーバーの状態（ストア/アプリ/ワーカー/Caddy/OCR/メモリ）
-	./scripts/status.sh
+	@./scripts/status.sh
 
 ingest-status:    ## 利用者向け: 資料フォルダごとの取り込みと画像内文字の読み取りの状態
-	./scripts/ingest_status.sh
+	@./scripts/ingest_status.sh
 
 check-ports:      ## ポートの整合（compose 公開⇔アプリ接続先）と占有（他プロセス）を検査
-	./scripts/checks/check-ports.sh
+	@./scripts/checks/check-ports.sh
 
 # compose の `profiles` 付きサービス（OCR ワーカー）は、profile を指定した時だけ対象になる。
 # down/ps/logs で付け忘れると「止めたつもりのワーカーが動き続ける」ため、常に付けて呼ぶ。
@@ -113,17 +150,21 @@ up:                ## ストア起動（Postgres/Neo4j/ES）＋ OCR ワーカー
 	@./scripts/ocr/ocr-up.sh
 
 ocr-models:        ## OCR のモデルを取得（medium・small・mobile の全部・約190MB・閉域へはこのフォルダを丸ごとコピー）
-	./scripts/ocr/fetch_ocr_models.sh
+	@./scripts/ocr/fetch_ocr_models.sh
 
 ocr-retry:         ## 失敗した OCR の仕事を積み直す（make ocr-retry [REASON=oom,timeout] [WORLD=<資料フォルダ>] [YES=1]・既定は対象の件数を出して yes を待つ・実行中と待ち中のものは触らない）
-	REASON="$(REASON)" WORLD="$(WORLD)" YES="$(YES)" ./scripts/ocr/ocr-retry.sh
+	@REASON="$(REASON)" WORLD="$(WORLD)" YES="$(YES)" ./scripts/ocr/ocr-retry.sh
 
 ocr-cache-export:  ## OCR の読み取り結果の取り置きをファイルへ書き出す（make ocr-cache-export [WORLD=<資料フォルダ>] [OUT=<ファイル>]・環境を入れ替える前に）
-	WORLD="$(WORLD)" OUT="$(OUT)" ./scripts/ocr/ocr-cache.sh export
+	@WORLD="$(WORLD)" OUT="$(OUT)" ./scripts/ocr/ocr-cache.sh export
+
+ocr-cache-check:   ## OCR の読み取り結果を復元前に検査（make ocr-cache-check FROM=<ファイル>・登録なし）
+	@test -n "$${FROM:-}" || { echo "使い方: make ocr-cache-check FROM=<ファイル>"; exit 2; }
+	@CHECK=1 ./scripts/ocr/ocr-cache.sh import
 
 ocr-cache-import:  ## 書き出した取り置きを読み込む（make ocr-cache-import FROM=<ファイル> [MAP=旧=新] [CHECK=1]・今のエンジンの設定の行だけ・既にある行は上書きしない）
 	@test -n "$(FROM)" || { echo "使い方: make ocr-cache-import FROM=<書き出した中身のファイル>"; exit 2; }
-	FROM="$(FROM)" MAP="$(MAP)" CHECK="$(CHECK)" ./scripts/ocr/ocr-cache.sh import
+	@FROM="$(FROM)" MAP="$(MAP)" CHECK="$(CHECK)" ./scripts/ocr/ocr-cache.sh import
 
 notice:            ## 帰属表示（NOTICE）・ライセンス全文・SBOM を生成（dist/notice/）
 	$(PY) scripts/dev/gen_notice.py
@@ -135,10 +176,10 @@ doc-lint:           ## docs/templates・docs/design・docs/proposals の文書�
 	$(PY) scripts/ci/doc_lint.py
 
 down:              ## ストア停止（OCR ワーカーも止める）
-	$(COMPOSE_ALL) down
+	@$(COMPOSE_ALL) down
 
 ps:                ## 状態（OCR ワーカーを含む）
-	$(COMPOSE_ALL) ps
+	@$(COMPOSE_ALL) ps
 
 logs: export LOGS_WORDS := $(LOGS_WORDS)
 logs: export LOGS_NAME := $(NAME)
@@ -147,15 +188,15 @@ logs: export LOGS_REPORT := $(REPORT)
 logs: export LOGS_HELP := $(HELP)
 logs: export LOGS_N := $(if $(n),$(n),$(N))
 logs:              ## 全ログを1画面で（make l c e＝convert と embed・h で一覧・m でメモリ行・r で集計・err でエラーだけ・n=500 で末尾行数）
-	./sherpactl logs $(ARGS)
+	@./sherpactl logs $(ARGS)
 
 l: logs            ## logs の短縮（make l c e m / make l h）
 
 bootstrap:         ## ローカル利用ディレクトリ作成＋.env 用意＋ストア待ち
-	./scripts/install/bootstrap.sh
+	@./scripts/install/bootstrap.sh
 
 install-docker:    ## Docker Engine を入れる（sudo パスワードを1回入力）
-	bash scripts/install/install-docker.sh
+	@bash scripts/install/install-docker.sh
 
 test-unit:         ## 単体テスト（外部サービス不要・pytest -m unit）
 	SHERPA_USE_FIXTURES=1 $(PY) -m pytest tests/unit -m unit
@@ -246,19 +287,19 @@ api:               ## FastAPI 起動（dev 専用・fixtures フラグ ON＝架�
 endif
 
 serve:             ## FastAPI 起動（本番・fixtures 非参照。SHERPA_ENV=production で fixtures を指す設定があれば起動拒否＝継承フラグも遮断）。取り込みは別プロセス（make ingest-worker）
-	./scripts/run-api.sh serve
+	@./scripts/run-api.sh serve
 
 graph-reset-for-downgrade: ## 世代で絞らない旧版へ戻す前に流す。全部の資料フォルダのグラフ（Entity）と世代の印（SherpaMeta）を消す（確認の y 入力あり・旧版の次の取り込みでグラフを作り直す）
 	PYTHON_BIN="$(if $(filter .venv/bin/python,$(PY)),$(abspath $(PY)),$(if $(findstring /,$(PY)),$(PY),))" ./scripts/migration/graph-reset-for-downgrade.sh
 
 ingest-worker:     ## 取り込みワーカーを前面で起動（MODE=dev で開発モード・既定 serve）。api／serve の前面起動のときは、取り込みを進めるためにこれも別の端末で動かす（make start は両方を起動する）
-	./scripts/run-ingest-worker.sh $(if $(filter dev,$(MODE)),dev,serve)
+	@./scripts/run-ingest-worker.sh $(if $(filter dev,$(MODE)),dev,serve)
 
 answer-worker:     ## 回答のワーカーを前面で起動（MODE=dev で開発モード・既定 serve）。api／serve の前面起動のときは、チャットの回答のためにこれも別の端末で動かす（make start は起動する）
-	./scripts/run-answer-worker.sh $(if $(filter dev,$(MODE)),dev,serve)
+	@./scripts/run-answer-worker.sh $(if $(filter dev,$(MODE)),dev,serve)
 
 prod-check:        ## 本番 env/依存関係の軽い事前点検（SHERPA_ENV_FILE で env ファイル指定）
-	./scripts/check-production.sh
+	@./scripts/check-production.sh
 
 verify-kit:        ## オフラインキットの出荷ゲート（docker必須・搬入先相当ホストへ--network noneで実導入。ARGSでキットのパス指定可・既定dist/offline-kit）
 	./scripts/offline/verify_offline_kit_apt.sh $(ARGS)
@@ -324,19 +365,25 @@ package-build: notice
 	fi
 	rm -rf $(PACKAGE_STAGE)
 
+backup-plan:       ## バックアップの計画だけを表示（停止・保存なし）
+	@./scripts/backup.sh --dry-run
+
 backup:            ## データを退避（停止中のストア＋個人領域＋.env → data/backups/<日時>/。ARGS=--stop/--with-derived/--dry-run）
-	./scripts/backup.sh $(ARGS)
+	@./scripts/backup.sh $(ARGS)
 
 backup-check:      ## 控えの内容を検査する（make backup-check FROM=data/backups/<日時>・復元は行わない）
 	@test -n "$(FROM)" || { echo "使い方: make backup-check FROM=data/backups/<日時>"; exit 2; }
-	./scripts/restore.sh --check "$(FROM)"
+	@./scripts/restore.sh --check "$(FROM)"
 
 restore:           ## バックアップから戻す（make restore FROM=data/backups/<日時>・YES=1 で確認省略・既にある箱を置き換えるときは REPLACE=<箱の名前> も要る）
 	@test -n "$(FROM)" || { echo "使い方: make restore FROM=data/backups/<日時>"; exit 2; }
-	YES="$(YES)" REPLACE="$(REPLACE)" ./scripts/restore.sh "$(FROM)"
+	@YES="$(YES)" REPLACE="$(REPLACE)" ./scripts/restore.sh "$(FROM)"
 
 usage-backfill:    ## 既存のassistantメッセージをturn_metrics/turn_tool_statsへ一度だけ移す（冪等・複数回実行可）
 	./scripts/migration/usage-backfill.sh
+
+trace-text: export FORMAT := text
+trace-text: trace  ## 会話の調査記録を読みやすく表示（make trace-text CONV=123・本文や資料名を伏せるには MASK=1）
 
 trace:             ## 会話の各ターンを段・道具の呼び出し（時刻・引数・件数・打ち切り）・調べた経路と見つかった資料・トークン・調査台帳の流れ・評価の材料（質問と回答の時刻・時間の内訳・検索の種類ごとの回数と時間と失敗・全文検索の方式・実入力・会話の合計）で書き出す（make trace CONV=<会話番号>[,<会話番号>...] か SINCE=<YYYY-MM-DD> [UNTIL=<YYYY-MM-DD>]（日本時間・どちらか片方・会話は 500 件まで）[FORMAT=text（人が読むテキスト・既定は jsonl＝分析用・1 ターン 1 行＋会話ごとの合計の行）] [MASK=1 [MASK_MODELS=1]] [OUT=<出力ファイル>]・読み取りだけ・MASK=1 で本文や資料名を伏せる・MASK_MODELS=1 でモデル名も伏せる）
 	@case "$${CONV:-}" in *[!0-9,]*) echo "使い方: make trace CONV=<会話番号>[,<会話番号>...]（会話番号は数字とカンマだけ）"; exit 2;; esac; \
@@ -381,22 +428,25 @@ linux-systemd-check: ## Linux・systemd の確かめ（Docker の中の systemd 
 	./scripts/bench/linux_systemd_check.sh
 
 doctor:            ## 導入先の統合セットアップ検査（ストア疎通/ES版+kuromoji/設定/LLM最小プローブ/Codex経路・読み取り専用）。PROBE_CLOUD=1 で課金プロバイダの実接続も確認
-	PROBE_CLOUD="$(PROBE_CLOUD)" ./sherpactl doctor
+	@PROBE_CLOUD="$(PROBE_CLOUD)" ./sherpactl doctor
 
-upgrade-check:     ## 旧の環境を 0.20.0 へ上げるときの確かめ（make upgrade-check ARGS="before --live --out <記録>" ほか・命令は ARGS="--help"）。終了コード 0＝合格・1＝不合格・2＝使い方や接続の誤り
-	$(PY) scripts/migration/upgrade_check.py $(ARGS)
+upgrade-help:      ## 更新前後の確認方法を表示
+	@$(PY) scripts/migration/upgrade_check.py --help
+
+upgrade-check:     ## 旧の環境を 0.20.0 へ上げるときの確かめ（make upgrade-check ARGS="before --live --out <記録>" ほか・使い方は make upgrade-help）。終了コード 0＝合格・1＝不合格・2＝使い方や接続の誤り
+	@$(PY) scripts/migration/upgrade_check.py $(ARGS)
 
 sandbox-check:     ## Codex のサンドボックス（bubblewrap）の前提を確認（Ubuntu 23.10+ の AppArmor ユーザー名前空間制限・root不要）。直すには sudo bash scripts/install/setup-codex-sandbox.sh apply
-	./scripts/install/setup-codex-sandbox.sh check
+	@./scripts/install/setup-codex-sandbox.sh check
 
 codex-install:      ## 固定版 Codex CLI（scripts/install/codex-version.env）を tools/codex/ に導入（既に固定版なら何もしない・管理者権限不要。make start も同じ確認を行う）
-	./scripts/install/codex_install.sh
+	@./scripts/install/codex_install.sh
 
 codex-version:      ## 固定版と、tools/codex/・PATH 上に実際にある Codex CLI の版を表示（導入は行わない）
-	./scripts/install/codex_install.sh --check
+	@./scripts/install/codex_install.sh --check
 
 diag:              ## 解析用のログ回収バンドルを作る（機密を含めない・OSの一時領域）。ARGS で --days/--out 等を渡せる
-	./sherpactl diag $(ARGS)
+	@./sherpactl diag $(ARGS)
 
 nuke:              ## 完全初期化（ストア＋派生物＋個人領域＋OCR観測を消去。資料フォルダと .env は残す。確認は 2 回・端末必須。スクリプト用の省略は YES=I-UNDERSTAND-ALL-DATA-WILL-BE-DELETED・本番では不可）
 	YES="$(YES)" ./scripts/maintenance/nuke.sh

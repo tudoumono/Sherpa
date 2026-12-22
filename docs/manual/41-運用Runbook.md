@@ -646,7 +646,7 @@ DB を作り直して取り込み直す入れ替えでは、OCR（画像の中�
 1. **入れ替えの前**（古い環境で）: 書き出して、ファイルが壊れていないかを確かめる。
    ```bash
    make ocr-cache-export                       # 全部。WORLD=<資料フォルダ> で 1 つに絞れる・OUT=<ファイル> で置き場所を指定
-   make ocr-cache-import FROM=data/backups/ocr-cache-<日時>.jsonl.gz CHECK=1   # 確かめるだけ（DB には書かない）
+   make ocr-cache-check FROM=data/backups/ocr-cache-<日時>.jsonl.gz   # 確かめるだけ（DB には書かない）
    ```
    できるのは中身（`ocr-cache-<日時>.jsonl.gz`）と目録（`ocr-cache-<日時>.jsonl.gz.manifest.json`）の 2 つです。両方を入れ替えで消えない場所へ写します。
    中身には資料の画像から読んだ文字が入っています。原本と同じ扱いで保管してください。
@@ -782,7 +782,7 @@ grep -E '^(COMPOSE_PROJECT_NAME|SHERPA_COMPOSE_PROJECT)=' <設定ファイル>
    ```
 8. **（持ち越すときだけ）取り置きを読み込む**。資料フォルダを登録する前に流し、登録は前と同じ名前でします（詳しくは次の「OCR の読み取り結果の持ち越し」）。
    ```bash
-   make ocr-cache-import FROM=<保管したファイル> CHECK=1   # まず確かめるだけ
+   make ocr-cache-check FROM=<保管したファイル>   # まず確かめるだけ
    make ocr-cache-import FROM=<保管したファイル>
    ```
 9. **資料フォルダを登録して取り込む**。新しい DB なので管理者の再設定・資料フォルダの再登録が要ります。

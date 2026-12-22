@@ -19,3 +19,19 @@
 .publication .pub-comparison {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:16px}
 .publication .pub-comparison article {padding:14px; border:1px solid var(--border); border-radius:var(--radius)}
 .publication .pub-hit {padding:8px 0; border-bottom:1px solid var(--border); white-space:pre-wrap}
+#tab-publication {font-size:var(--text-small);line-height:1.65;font-variant-numeric:tabular-nums}
+#tab-publication h2,#tab-publication h3 {font-size:var(--text-body)}
+#tab-publication .pub-scroll,#tab-publication section {
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  margin:16px 0;
+}
+#tab-publication section {padding:16px 20px}
+#tab-publication section > :last-child {margin-bottom:0}
+#tab-publication thead th {background:var(--surface-2)}
+#tab-publication tbody th {color:var(--ink-2);font-weight:500}
+#tab-publication tbody tr:last-child > * {border:0}
+#tab-publication tbody tr:hover {background:var(--surface-2)}
+#tab-publication .pub-live {background:var(--accent-weak);padding:3px 9px;border-radius:6px}
+#tab-publication summary {color:var(--accent-ink)}

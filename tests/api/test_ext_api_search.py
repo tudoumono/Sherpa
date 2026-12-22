@@ -374,3 +374,13 @@ def test_ext_search_without_scope_is_422():
     r = client.post("/ext/v1/search", json={"world": "v1", "query": "税"}, headers=_h(_key("noscope")["key"]))
     assert r.status_code == 422, r.text
     assert "範囲" in r.text
+
+
+def test_wait_rejects_new_external_search_before_engine_call(monkeypatch):
+    from sherpa import update_wait
+    key = _key("wait")["key"]
+    monkeypatch.setattr(fused_search, "search", lambda *a, **kw: pytest.fail("search started"))
+    with store._connect(autocommit=True) as c:
+        c.execute("SELECT pg_advisory_lock(%s,%s)", (update_wait._NS, update_wait._GATE))
+        response = _search({"world": "v1", "query": "sample", "scope_all": True}, key)
+        assert response.status_code == 503

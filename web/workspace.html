@@ -18,16 +18,12 @@
   .upload-zone.drag{border-color:var(--accent,#1e3a6e);background:var(--accent-weak,#edf1f8)}
   .upload-zone input[type=file]{display:none}
   .upload-zone .hint{font-size:var(--text-small);color:var(--ink-2,#5b6573);margin-top:6px}
-  .upload-zone .uh{font-size:var(--text-body);font-weight:600;color:var(--ink-2,#374151);margin-bottom:4px}
   /* ファイル一覧 */
   .file-table{width:100%;border-collapse:collapse;font-size:var(--text-label)}
   .file-table th{text-align:left;font-size:var(--text-small);font-weight:600;color:var(--ink-3);
     padding:7px 10px;border-bottom:2px solid var(--border);white-space:nowrap}
   .file-table td{padding:9px 10px;border-bottom:1px solid var(--border);color:var(--ink);vertical-align:middle}
   .file-table tr:hover td{background:var(--surface-2)}
-  /* アップロード進捗 */
-  .progress-bar{height:4px;border-radius:2px;background:var(--accent,#1e3a6e);transition:width .2s}
-  .progress-wrap{height:4px;background:var(--surface-2);border-radius:2px;margin-top:8px;display:none}
   /* ラベル */
   .personal-badge{display:inline-block;font-size:var(--text-caption);font-weight:700;padding:2px 7px;border-radius:4px;
     background:var(--surface-2);color:var(--ink-3);border:1px solid var(--border);vertical-align:middle}
@@ -54,7 +50,6 @@
 .origin {display:inline-block;padding:3px 9px;border-radius:6px;background:var(--surface-2);color:var(--ink-2);font-size:13px;font-weight:500}
 .origin.ai {background:var(--accent-weak);color:var(--accent-ink)}
 .file-table a {color:var(--accent-ink);font-size:13px;text-underline-offset:3px;margin-right:16px}
-.file-table .del-btn {min-height:30px;font-size:13px}
 .file-table tr:last-child td {border-bottom:0}
 .empty-files {text-align:center;padding:24px;color:var(--ink-3)}
 
@@ -86,13 +81,10 @@
       <div class="card-body">
       <div class="upload-zone" id="dropzone">
         <input type="file" id="file-input" multiple accept=".txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.cbl,.cob,.cobol,.cpy,.copybook,.jcl,.sql,.py,.sh,.bat,.xlsx,.docx,.pptx,.pdf">
-        <div class="uh">クリックまたはドラッグ＆ドロップ</div>
+        <button type="button" class="btn-secondary">ファイルを選択</button> またはドラッグ＆ドロップ
         <div class="hint">テキスト系ファイル（.txt .md .csv .json .yaml .cbl .jcl 等）と、Excel・Word・PowerPoint（.xlsx .docx .pptx）・PDF（最大 10MB）。古い形式（.xls .doc .ppt）は受け付けません</div>
       </div>
-      <div class="progress-wrap" id="progress-wrap">
-        <div class="progress-bar" id="progress-bar" style="width:0%"></div>
-      </div>
-      <div id="upload-msg" style="font-size:var(--text-small);margin-top:6px;min-height:16px"></div>
+      <div id="upload-msg" role="status" style="font-size:var(--text-small);margin-top:6px;min-height:16px"></div>
       </div>
     </div>
 
@@ -106,7 +98,6 @@
         <button class="btn-ghost mini" id="refresh-files">更新</button>
       </div>
       <div id="file-list">
-        <div class="loading" role="status" style="padding:16px 0"><span class="spinner spinner-sm"></span><span>個人ワークスペースを読み込んでいます...</span></div>
       </div>
     </div>
 

@@ -145,7 +145,7 @@ async function testOpenaiEndpoint() {
   if (btn) btn.disabled = true;
   const res = $('openai-endpoint-test-res');
   res.className = 'tres muted';
-  res.innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>接続を確認中...</span></span>';
+  res.innerHTML = Sherpa.progressHTML({ label: '接続を確認中' });
   const body = { provider: 'openai', ...collectOpenaiEndpointPending() };
   // クラウドキー欄が OpenAI 選択中かつ入力中なら、それも一緒に試す（保存前のキーで試せるように）。
   if (selectedCloudProvider() === 'openai') {
@@ -176,7 +176,7 @@ async function testCentralOllama(purpose) {
   if (btn) btn.disabled = true;
   const res = $(embed ? 'embed-ollama-test-res' : 'cloud-ollama-test-res');
   res.className = 'tres muted';
-  res.innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>接続を確認中...</span></span>';
+  res.innerHTML = Sherpa.progressHTML({ label: '接続を確認中' });
   const central = (($('cloud-ollama-url') || {}).value || '').trim();
   const own = embed ? (($('embed-ollama-url') || {}).value || '').trim() : central;
   // 埋め込みの欄が空なら、保存後に使う接続先＝入力中の Ollama の接続先を試す
@@ -218,7 +218,7 @@ async function testCloudKey() {
   const provider = selectedCloudProvider();
   const res = $('cloud-key-test-res');
   res.className = 'tres muted';
-  res.innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>接続を確認中...</span></span>';
+  res.innerHTML = Sherpa.progressHTML({ label: '接続を確認中' });
   const body = { provider };
   const k = ($('cloud-key') || {}).value.trim();
   if (k) body[provider + '_api_key'] = k;

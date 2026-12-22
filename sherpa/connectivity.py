@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 
 from . import check_steps, connectivity_codex, connectivity_roundtrip, diagnostic_checks, model_diagnostics, ops_probes
 from .connectivity_base import (  # noqa: F401  確認の共通部品（他の部品・試験がここから引く）
@@ -66,11 +67,9 @@ class _Ctx:
         return self.sys
 
 
-def _check_postgres(ctx: _Ctx, paid: bool) -> dict:
-    from . import check_steps as steps, health, store
+def _postgres_host(ctx):
+    from . import store
 
-    steps.begin("PostgreSQL への接続", "認証", "確認用の問い合わせ")
-    host = None
     try:
         import psycopg.conninfo
         info = psycopg.conninfo.conninfo_to_dict(store._dsn())
@@ -80,6 +79,14 @@ def _check_postgres(ctx: _Ctx, paid: bool) -> dict:
             host = endpoint_of(f"{address}:{info.get('port') or 5432}")
     except Exception:
         host = None
+    return host
+
+
+def _check_postgres(ctx: _Ctx, paid: bool) -> dict:
+    from . import check_steps as steps, health
+
+    steps.begin("PostgreSQL への接続", "認証", "確認用の問い合わせ")
+    host = _postgres_host(ctx)
     try:
         health._ping_postgres()
     except Exception as e:
@@ -88,6 +95,53 @@ def _check_postgres(ctx: _Ctx, paid: bool) -> dict:
             steps.advance("PostgreSQL から応答がありました。")
         raise _Ng(reason, route=_DIRECT, host=host)
     return {"route": _DIRECT, "host": host}
+
+
+def _check_postgres_roundtrip(ctx: _Ctx, paid: bool) -> dict:
+    import psycopg
+
+    from . import store
+
+    host = _postgres_host(ctx)
+    check_steps.begin("PostgreSQL への接続", "書き込み", "読み取り", "更新", "削除", "削除後の確認", "変更の取り消し")
+    try:
+        with store._connect(connect_timeout=2, options="-c statement_timeout=2000 -c lock_timeout=1000") as conn:
+            check_steps.advance("PostgreSQL に接続しました。既存の会話や利用者の権限は未確認です。")
+            with conn.transaction(force_rollback=True):
+                _exercise_postgres(conn, uuid.uuid4().hex)
+    except (psycopg.errors.LockNotAvailable, psycopg.errors.QueryCanceled):
+        raise _Incomplete("PostgreSQL の処理が時間内に終わりませんでした。")
+    except (_Incomplete, _Ng):
+        raise
+    except Exception as exc:
+        raise _Ng(classify(exc), route=_DIRECT, host=host) from exc
+    check_steps.advance("確認用の変更を取り消しました。")
+    return {"route": _DIRECT, "host": host, "note": "専用の表のみを確認しました。既存の会話や利用者の権限は未確認です。"}
+
+
+def _exercise_postgres(conn, request_id):
+    params = (request_id,)
+    where = " WHERE kind='postgres' AND request_id=%s"
+    read = "SELECT profile FROM worker_diagnostic" + where
+    inserted = conn.execute(
+        "INSERT INTO worker_diagnostic (kind, request_id, profile, expires) "
+        "VALUES ('postgres', %s, 'sample', now() + interval '1 minute') ON CONFLICT (kind) DO NOTHING", params)
+    if inserted.rowcount != 1:
+        raise _Incomplete("確認用の行が使用中です。")
+    check_steps.advance("専用の表に架空のデータを1件書き込みました。")
+    if conn.execute(read, params).fetchone() != {"profile": "sample"}:
+        raise _Ng("書き込んだ内容と一致しません。")
+    check_steps.advance("書き込んだ内容と一致しました。")
+    conn.execute("UPDATE worker_diagnostic SET profile='updated'" + where, params)
+    if conn.execute(read, params).fetchone() != {"profile": "updated"}:
+        raise _Ng("更新後の内容と一致しません。")
+    check_steps.advance("更新した内容を読み取れました。")
+    if conn.execute("DELETE FROM worker_diagnostic" + where, params).rowcount != 1:
+        raise _Ng("確認用の行を削除できませんでした。")
+    check_steps.advance("確認用の行を1件削除しました。")
+    if conn.execute(read, params).fetchone() is not None:
+        raise _Ng("削除した行が残っています。")
+    check_steps.advance("削除した行が残っていないことを確認しました。")
 
 
 def _check_elasticsearch(ctx: _Ctx, paid: bool) -> dict:
@@ -197,6 +251,7 @@ def _probe(ctx, paid, kind):
 
 
 _EXTRA_CHECKS = (
+    ("store_roundtrip_postgres", "PostgreSQL で読み書きできるか（確認専用の表）", False, _check_postgres_roundtrip),
     ("sample_tools", "確認用の道具の定義・引数・結果を使った回答", None, lambda ctx, paid: _probe(ctx, paid, "tool")),
     ("image", "Codex の画像入力", None, lambda ctx, paid: _probe(ctx, paid, "image")),
     ("sandbox", "Bash・資料の読み取り・作業領域と権限", False, ops_probes.sandbox_check),
@@ -233,7 +288,9 @@ def _result(cid, label, paid):
 
 
 def _selected(path):
-    wanted = (*_PATH_CHECKS[path], *{"api": ("sandbox",), "codex": ("image", "sample_tools"), "ingest": ("convert",)}[path])
+    extras = {"api": ("sandbox", "store_roundtrip_postgres"), "codex": ("image", "sample_tools"),
+              "ingest": ("convert", "store_roundtrip_postgres")}
+    wanted = (*_PATH_CHECKS[path], *extras[path])
     checks = _CHECKS + _EXTRA_CHECKS
     return [c for c in checks if c[0] in wanted or (path == "codex" and c[0].startswith("degrade_"))]
 
@@ -280,7 +337,7 @@ def run_checks(include_paid: bool = False, *, path: str = "api", ids: list[str] 
                     r["paid"] = s.paid
             except Exception as e:
                 r.update(status="ng", reason=classify(e))
-        if ids is not None and cid.startswith("store_roundtrip_") and r["host"]:
+        if ids is not None and cid in {"store_roundtrip_es", "store_roundtrip_vector", "store_roundtrip_graph"} and r["host"]:
             from .es import base
             from .ingest import world_neo4j
             url = world_neo4j.default_neo4j_uri() if cid == "store_roundtrip_graph" else base._url()

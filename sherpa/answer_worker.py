@@ -159,12 +159,17 @@ def run(stop: threading.Event, *, worker_id: str | None = None) -> bool:
                                  name="answer-worker-recover")
     recoverer.start()
     codex_jobs_worker.start(worker_id)
+    from .answer_diagnostic import respond
+    next_probe = 0.0
     claimer = _Claimer(worker_id, version)
     failures = 0
     try:
         while not stop.is_set() and not lost.is_set():
             try:
                 claimer.cycle()
+                if time.monotonic() >= next_probe:
+                    next_probe = time.monotonic() + 2
+                    respond(version)
                 failures = 0
             except Exception as e:
                 failures += 1

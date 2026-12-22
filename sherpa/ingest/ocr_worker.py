@@ -584,11 +584,15 @@ def _worker_loop(args: Any, engine: Any, callbacks: tuple, heartbeat: Callable[[
         return ocr_rush.rush_pending(engine_profile_hash=engine.engine_profile_hash)
 
     from ..publication import binding, updates
+    from ..ocr_diagnostics import serve_pending
     retired = set()
     # 空きを見るときは、同時に起動したワーカーの生存の記録がそろうまで待ってから順位を読み直し、最初の仕事を取る
     if gate.min_free_mb > 0 and not stopping.wait(args.heartbeat_seconds):
         heartbeat("starting")
     while not stopping.is_set():
+        if not args.once and serve_pending(engine, gate, stopping, heartbeat, args.inference_timeout_seconds):
+            idle_unload.worked()
+            continue
         with updates.ocr_live() as available:
             if not available:
                 stopping.wait(args.poll_seconds)

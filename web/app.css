@@ -204,10 +204,3 @@ article [data-number] .heading-text{min-width:0;overflow-wrap:anywhere}
   #print-root .a-row{display:block}
   #print-root .sources a,#print-root .doc,#print-root .src-name{overflow-wrap:anywhere;word-break:break-all}
 }
-
-.page-loading{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:10000;
-  display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:24px;pointer-events:none;
-  color:var(--ink);background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);
-  font-size:var(--text-label);white-space:nowrap}
-body:has(.adm-loading) .page-loading{display:none}
-@media(prefers-reduced-motion:reduce){.page-loading .spinner{animation:none}}

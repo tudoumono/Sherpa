@@ -127,5 +127,7 @@ if ! sherpa_compose --profile ocr up -d --no-build --pull never --scale ocr-work
   echo "  【失敗】OCR ワーカーのコード更新に失敗しました。コードの読み取り権限と Docker の状態を確認してください。" >&2
   exit 1
 fi
-echo "    資料フォルダ（読み取り専用）: $SHERPA_OCR_WORLD_ROOT"
-echo "    モデル（読み取り専用）      : $MODEL_CACHE"
+if [ "${VERBOSE:-0}" = 1 ]; then
+  echo "    資料フォルダ（読み取り専用）: $SHERPA_OCR_WORLD_ROOT"
+  echo "    モデル（読み取り専用）      : $MODEL_CACHE"
+fi

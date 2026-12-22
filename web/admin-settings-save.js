@@ -124,7 +124,7 @@ async function save() {
   // 保存もキー削除待ちの世代を進める: この保存の応答が先に _view へ入るため、古い削除応答で巻き戻さない。
   _invalidateCloudKeyClear();
   $('save').disabled = true;
-  $('msg').innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>保存中...</span></span>';
+  $('msg').innerHTML = Sherpa.progressHTML({label:'保存中...'});
   const body = collectSettingsPatch(extKeysAllowedNow, codexSessionRetentionDays, embedParallel);
   const ocrTurnedOn = body.ocr_enabled === true;   // 切→入のときだけ送られる
   try {

@@ -78,7 +78,7 @@ def _open_keys(n: int, round_no: int, world: str, root: Path, workdir: Path) -> 
         home.mkdir(parents=True, exist_ok=True)
         st = SimpleNamespace(codex_home=home, _mcp_http=None, turn_uid=f"load-{round_no}-{i}", sp=scope_sel.ALL,
                              _ask_disabled=False, _layer=None, _rules=None, _mcp_budget_env={},
-                             _wall_clock_limit_s=600, uid=f"{USER_PREFIX}u{i}",
+                             _wall_clock_state={"hit": False}, _wall_clock_limit_s=600, uid=f"{USER_PREFIX}u{i}",
                              popen_env={})
         with worlds.pin_world_root(world, root):
             mcp_http_turn.open_turn(SimpleNamespace(world=world, conversation_id=None), st)

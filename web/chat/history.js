@@ -302,7 +302,7 @@ export async function resumeRunningTurn(cid, turns, world) {
   const question = (lastTurn && !lastTurn.trace) ? lastTurn.question : null;
   setSendButtonStopping(true);
   $('messages').setAttribute('aria-busy', 'true');
-  const thinking = appendAssistantRaw('<div class="thinking loading-inline" role="status"><span class="spinner spinner-sm"></span><span>回答を作成しています...</span></div>');
+  const thinking = appendAssistantRaw('<div class="thinking">' + Sherpa.progressHTML({label:'回答を作成しています...'}) + '</div>');
   startThinkingTicker(thinking);
   startFlow(question || '');
   subscribeTurn(thinking, world);

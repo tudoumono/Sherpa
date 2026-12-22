@@ -13,6 +13,7 @@ import os
 import queue
 import shutil
 import signal
+import tempfile
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Protocol
 
 from . import ocr_image, ocr_settings, ocr_workdir
-from .ocr_errors import OCRInferenceProcessError, OCRResourceExhaustedError, OCRUnavailableError, OCRWorkerError
+from .ocr_errors import OCRInferenceProcessError, OCRResourceExhaustedError, OCRStartupError, OCRUnavailableError, OCRWorkerError
 from ..canonical_json import canonical_json
 
 
@@ -252,6 +253,15 @@ def _paddle_input_suffix(media_type: str) -> str:
     return _PADDLE_SUFFIX_BY_MEDIA_TYPE.get((media_type or "").split(";")[0].strip().lower(), ".png")
 
 
+@lru_cache(maxsize=1)
+def _paddle_runtime(cache_home: str) -> tempfile.TemporaryDirectory:
+    """PaddleX の一時ファイルを推論プロセス内に分け、検証済みモデルだけを参照する。"""
+    runtime = tempfile.TemporaryDirectory(prefix="paddle-runtime-")
+    (Path(runtime.name) / "official_models").symlink_to(
+        Path(cache_home) / "official_models", target_is_directory=True)
+    return runtime
+
+
 class PaddleOCREngine:
     """offline cache 検証後だけ初期化できる固定 CPU PaddleOCR adapter。
 
@@ -265,7 +275,7 @@ class PaddleOCREngine:
         availability = paddle_availability(cache_home)
         if not availability.available:
             raise OCRUnavailableError(availability.unavailable_reason or "PaddleOCR unavailable")
-        os.environ["PADDLE_PDX_CACHE_HOME"] = availability.cache_home
+        os.environ["PADDLE_PDX_CACHE_HOME"] = _paddle_runtime(availability.cache_home).name
         os.environ["PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK"] = "True"
         from paddleocr import PaddleOCR
         threads = ocr_settings.cpu_threads()
@@ -317,12 +327,19 @@ class PaddleOCREngine:
         return OCRPrediction(lines)
 
 
+def _run_in_work_dir(work_dir: Path, target: Callable, *args) -> None:
+    """強制終了時も親が一時ファイルを回収できる場所で推論する。"""
+    tempfile.tempdir = str(work_dir.resolve())
+    target(*args)
+
+
 def _paddle_inference_child(cache_home: str, request_queue: Any, response_queue: Any) -> None:
     """Paddle runtime を FastAPI/worker supervisor から隔離する永続 child process。"""
     try:
         engine = PaddleOCREngine(Path(cache_home))
     except BaseException as exc:
-        response_queue.put({"kind": "startup_error", "error_type": exc.__class__.__name__})
+        response_queue.put({"kind": "startup_error", "error_type": exc.__class__.__name__,
+                            "errno": exc.errno if isinstance(exc, OSError) else None})
         return
     response_queue.put({"kind": "ready"})
     while True:
@@ -379,9 +396,10 @@ class PaddleProcessSupervisor:
         self.close()
         self._requests = self._context.Queue(maxsize=1)
         self._responses = self._context.Queue(maxsize=2)
+        self._work_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._process = self._context.Process(
-            target=self._process_target,
-            args=(self.cache_home, self._requests, self._responses),
+            target=_run_in_work_dir,
+            args=(self._work_dir, self._process_target, self.cache_home, self._requests, self._responses),
             name="sherpa-paddle-inference",
             daemon=True,
         )
@@ -389,7 +407,6 @@ class PaddleProcessSupervisor:
         self._process.start()
 
     def _write_input(self, image_bytes: bytes, media_type: str) -> Path:
-        self._work_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         path = self._work_dir / f"{uuid.uuid4().hex}{_paddle_input_suffix(media_type)}"
         path.write_bytes(image_bytes)
         return path
@@ -481,9 +498,7 @@ class PaddleProcessSupervisor:
                     self._child_ready = True
                     continue
                 if kind == "startup_error":
-                    raise OCRInferenceProcessError(
-                        f"Paddle inference child could not start ({response.get('error_type', 'unknown')})"
-                    )
+                    raise OCRStartupError(response.get("error_type", "unknown"), response.get("errno"))
                 if response.get("request_id") != request_id:
                     raise OCRInferenceProcessError("Paddle inference response id mismatch")
                 if kind == "result":

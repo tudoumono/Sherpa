@@ -134,9 +134,11 @@ def reserve_turn(*, turn_id: str, user_id: str, started_at: datetime, conversati
     """枠を数えてから `queued` の予約の行（`request` は空）を足す。断ったときはその種類（`missing`/`conversation`/`global`/`user`）を返し、行は足さない。
     ① 受付の lock ② 会話が在るか・同じ会話の終わっていないターン（`conversation_id` を渡したときだけ）③ 全体 ④ 利用者、の順に数える。
     """
+    from sherpa.update_wait import check_admission
     _ensure_table()
     with _connect() as c:
         _lock_admission(c)
+        check_admission(c)
         if conversation_id is not None and not c.execute(
                 "SELECT 1 FROM conversations WHERE id=%s AND deleted_at IS NULL", (conversation_id,)).fetchone():
             return "missing"

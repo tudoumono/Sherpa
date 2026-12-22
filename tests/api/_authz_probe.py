@@ -57,6 +57,7 @@ _PATH_PLACEHOLDER_OVERRIDES: dict[tuple[str, str], dict[str, str]] = {
 #   body の型を固定しない自前パース（`routers/chat.py::chat_message_feedback`）のため対象外・下の最小 body は認証チェックへ
 #   到達させるためだけの任意の妥当な値）
 _JSON_BODY: dict[tuple[str, str], dict] = {
+    ("POST", "/admin/chat-plugins/toggle"): {"id": "brief", "enabled": False},
     ("POST", "/admin/publication/{world}"): {"action":"mode","token":"x","mode":"important"},
     ("POST", "/admin/investigations"): {"question":"確認","target":"x"*64},
     ("PATCH", "/admin/investigations/{investigation}"): {"title":"確認","revision":1},

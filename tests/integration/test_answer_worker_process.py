@@ -348,3 +348,57 @@ def test_killed_worker_leaves_its_codex_job_failed_interrupted_and_returns_the_s
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def test_plugin_reload_reads_each_process_and_recovers_without_restart(env, tmp_path, monkeypatch):
+    import shutil
+
+    from sherpa import plugin_directory, store
+
+    web, worker = tmp_path / "web", tmp_path / "worker"
+    for root in (web, worker):
+        shutil.copytree(ROOT / "examples/chat-extensions/brief", root / "brief")
+    extra = worker / "export-notes"
+    extra.mkdir()
+    shutil.copyfile(ROOT / "examples/chat-extensions/export-notes/manifest.json", extra / "manifest.json")
+    monkeypatch.setenv("SHERPA_CHAT_EXTENSIONS_DIR", str(web))
+    monkeypatch.delenv("SHERPA_CHAT_EXTENSIONS", raising=False)
+    original = plugin_directory.switches()
+    client = _client()
+    proc = env.spawn_worker(env={"SHERPA_CHAT_EXTENSIONS_DIR": str(worker),
+                                 "SHERPA_CHAT_EXTENSIONS": ""})
+
+    def reload_items():
+        data = client.post("/admin/chat-plugins/reload").json()
+        assert data["worker_status"] == "ok"
+        brief, failed = data["items"]
+        assert failed["id"] == "export-notes" and "prompt.md" in failed["worker_error"]
+        return brief
+
+    try:
+        item = reload_items()
+        assert not item["enabled"] and not client.get("/chat/extensions").json()
+        initial = item["revision"]
+        toggle = "/admin/chat-plugins/toggle"
+        change = {"id": "brief", "enabled": True, "revision": initial}
+        assert item["worker_revision"] == initial
+        (web / "brief/prompt.md").write_text("新しい指示", encoding="utf-8")
+        changed = reload_items()
+        assert changed["revision"] != initial == changed["worker_revision"]
+        assert client.post(toggle, json=change).status_code == 409
+        shutil.copyfile(web / "brief/prompt.md", worker / "brief/prompt.md")
+        change["revision"] = changed["revision"]
+        assert client.post(toggle, json=change).json() == {"enabled": True}
+        assert reload_items()["enabled"]
+        panel, = client.get("/chat/extensions").json()
+        assert panel["revision"] == changed["revision"]
+        (web / "brief/prompt.md").unlink()
+        assert client.post(toggle, json=dict(change, enabled=False, revision=None)).json() == {"enabled": False}
+        shutil.copyfile(worker / "brief/prompt.md", web / "brief/prompt.md")
+        monkeypatch.setenv("SHERPA_CHAT_EXTENSIONS", "brief")
+        assert client.get("/chat/extensions").json() == []
+        assert not reload_items()["enabled"]
+        assert proc.poll() is None
+    finally:
+        store.set_system_settings("admin", {plugin_directory.SETTING: original})
+        AL.stop_worker(proc)

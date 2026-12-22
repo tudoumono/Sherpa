@@ -31,7 +31,7 @@ async function loadFiles() {
   $("file-count").textContent = "";
   if (!el) return;
   el.setAttribute('aria-busy', 'true');
-  el.innerHTML = '<div class="loading" role="status" style="padding:16px 20px"><span class="spinner spinner-sm"></span><span>個人ワークスペースを読み込んでいます...</span></div>';
+  el.innerHTML = Sherpa.progressHTML({label:'個人ワークスペースを読み込んでいます'});
   try {
     const data = await getJSON('/workspace/files');
     entries = (data.files || []).map(f => ({
@@ -72,16 +72,14 @@ document.addEventListener('click', async (ev) => {
 
 // ===== アップロード =====
 
-async function uploadFile(file) {
+async function uploadFile(file, done, total) {
   const msgEl = $('upload-msg');
-  const pw = $('progress-wrap');
-  const pb = $('progress-bar');
   if (msgEl) {
-    msgEl.setAttribute('role', 'status');
-    msgEl.innerHTML = `<span class="loading-inline"><span class="spinner spinner-sm"></span><span>アップロード中: ${esc(file.name)}</span></span>`;
+    msgEl.innerHTML = Sherpa.progressHTML({
+      label: 'アップロード中', detail: file.name, announce: false,
+      ...(total > 1 ? {done, total} : {}),
+    });
   }
-  if (pw) pw.style.display = '';
-  if (pb) pb.style.width = '30%';
   const fd = new FormData();
   fd.append('file', file, file.name);
   try {
@@ -89,22 +87,20 @@ async function uploadFile(file) {
     let data = null;
     try { data = await r.json(); } catch (_) {}
     if (!r.ok) throw new Error((data && (data.detail || data.message)) || `エラー (${r.status})`);
-    if (pb) pb.style.width = '100%';
     const savedName = (data && data.rel_path) || file.name;
     if (msgEl) msgEl.textContent = `アップロード完了: ${savedName}`;
     return true;
   } catch (e) {
     if (msgEl) msgEl.textContent = `エラー (${file.name}): ${e.message}`;
     return false;
-  } finally {
-    setTimeout(() => { if (pw) pw.style.display = 'none'; if (pb) pb.style.width = '0%'; }, 1200);
   }
 }
 
 async function handleFiles(fileList) {
   let ok = 0, ng = 0;
-  for (const f of Array.from(fileList)) {
-    const r = await uploadFile(f);
+  const files = Array.from(fileList);
+  for (const [index, file] of files.entries()) {
+    const r = await uploadFile(file, index, files.length);
     if (r) ok++; else ng++;
   }
   if (ok) $('filter').value = '';
@@ -152,7 +148,7 @@ function renderFiles() {
     return '<tr><td>'+name+'</td><td><span class="origin'+(f.origin==='AIが作成'?' ai':'')+'">'+f.origin+'</span></td>'+
       '<td>'+fmtSize(f.size)+'</td><td>'+fmtDate(new Date(f.created).toISOString())+'</td><td>'+(f.expires === Infinity ? '—' : fmtDate(new Date(f.expires).toISOString()))+'</td>'+
       '<td><a href="'+f.url+'" download="'+name+'" aria-label="'+name+' をダウンロード">ダウンロード</a>'+
-      '<button class="del-btn" data-fileid="'+f.id+'" data-name="'+name+'" aria-label="'+name+' を削除">削除</button></td></tr>';
+      '<button class="btn-ghost mini danger" data-fileid="'+f.id+'" data-name="'+name+'" aria-label="'+name+' を削除">削除</button></td></tr>';
   }).join('');
   $('file-list').innerHTML = '<table class="file-table"><thead><tr>'+headers+'<th scope="col">操作</th></tr></thead><tbody>'+cells+'</tbody></table>'+
     (rows.length ? '' : '<div class="empty-files">'+(query?'一致するファイルがありません。':'ファイルがありません。')+'</div>');

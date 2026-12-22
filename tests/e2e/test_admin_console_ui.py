@@ -28,6 +28,7 @@ _PAGES = (
     ("errors", "障害・警告", "直近30日間の回答の障害（最大500件）と、監査ログの最新500件"),
     ("logs", "ログ管理", "#tabpanel-logs"),
     ("audit", "監査ログ", "#audit-table"),
+    ("chat-plugins", "チャットプラグイン", "プラグインが見つかりません。配置先の各フォルダに manifest.json と prompt.md を置いて再読み込みしてください。"),
 )
 
 
@@ -38,6 +39,7 @@ def _install_console(page):
     check = {"id": "codex.codex_tools", "label": "資料一覧の取得", "group": "総合", "path": "codex",
              "may_charge": True, "temporary_write": False}
     responses = {
+        "admin/chat-plugins/reload": {"items": [], "worker_status": "ok", "checked_at": "2026-01-01T00:00:00Z"},
         "admin/ai": {"cloud_endpoint": {"kind": "openai", "base_url": "https://api.openai.com/v1", "assignable": True},
                      "connections": {"cloud": {"name": "試験用", "models": []}},
                      "image": {"openai": True}, "indices": [], "uses": [], "checks": {}, "revision": "sample"},

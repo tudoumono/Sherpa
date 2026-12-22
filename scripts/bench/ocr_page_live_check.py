@@ -170,10 +170,12 @@ def _ingest(src: Path) -> str | None:
 def _open_key(name: str, tmp: Path, scope: list[str] | None = None):
     """利用者 1 人の鍵を、回答の側と同じ `open_turn` で発行する。戻りはターンの状態（`_close_keys` に渡す）。"""
     from sherpa.providers.codex import mcp_http_turn
+    if scope is None:
+        scope = SCOPE.copy()
     home = tmp / "homes" / name
     home.mkdir(parents=True, exist_ok=True)
     st = SimpleNamespace(codex_home=home, _mcp_http=None, turn_uid=f"{USER_PREFIX}{name}", sp=scope, _ask_disabled=False,
-                         _layer=None, _rules=None, _mcp_budget_env={}, _wall_clock_limit_s=900,
+                         _layer=None, _rules=None, _mcp_budget_env={}, _wall_clock_state={"hit": False}, _wall_clock_limit_s=900,
                          uid=f"{USER_PREFIX}{name}", popen_env={})
     mcp_http_turn.open_turn(SimpleNamespace(world=WORLD, conversation_id=None), st)
     return st

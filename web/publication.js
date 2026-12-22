@@ -92,7 +92,7 @@
     form.inert = true;
     for (const item of targets) {
       const box = document.createElement('article');
-      box.textContent = 'データ' + item.slot + ' を検索中…';
+      box.innerHTML = Sherpa.progressHTML({label:'データ' + item.slot + ' を検索中…'});
       results.append(box);
       try {
         const res = await api('POST',url(s.world),{action:'search', slot:item.slot, query, token:s.token});
@@ -106,17 +106,23 @@
     form.inert = false;
   }
 
-  function showEmbedCost(world, live) {
-    const button = $('list')?.querySelector('[data-refresh]');
-    if (!button || button.dataset.refresh !== world) return;
+  function embedCost(live) {
     const provider = live?.provider?.toLowerCase();
     const local = provider === 'ollama';
     const off = live && !provider && !live.model;
     const name = {openai:'OpenAI', azure:'Azure OpenAI', custom:'外部接続先'}[provider];
-    button.classList.toggle('cost-caution', !local && !off);
-    button.closest('.folder-update').querySelector('#embed-cost').textContent = local ? 'Ollama で埋め込みを作成します。外部 API の利用料はかかりません。' : off ? '埋め込みの設定なし'
+    const message = local ? 'Ollama で埋め込みを作成します。外部 API の利用料はかかりません。' : off ? '埋め込みの設定なし'
       : name ? name + ' で埋め込みを作ると料金がかかる場合があります'
       : '埋め込みの接続先を確認できません。料金がかかる場合があります';
+    return {caution: !local && !off, message};
+  }
+
+  function showEmbedCost(world, live) {
+    const button = $('list')?.querySelector('[data-refresh]');
+    if (!button || button.dataset.refresh !== world) return;
+    const cost = embedCost(live);
+    button.classList.toggle('cost-caution', cost.caution);
+    button.closest('.folder-update').querySelector('#embed-cost').textContent = cost.message;
   }
 
   function render(s, message='') {
@@ -131,21 +137,27 @@
     }
     showEmbedCost(s.world, s.live);
     showRecovery(s.world, s.live, s.busy);
+    const buildCost = embedCost(s.next);
     const short = s.free_bytes != null && s.required_bytes > s.free_bytes;
     publicationLine(s);
     panel.innerHTML = `<div class="pub-row"><h2>検索データの公開</h2>${text(modes[s.mode])}
       <button type="button" data-pub="reload" class="btn-ghost mini">再読み込み</button></div>
       <p>資料の一覧・グラフ・全文検索はまとめて切り替わります。原本のフォルダは共通です。</p>
-      <div role="status">${text(message)} ${s.busy?'処理中です。':''} ${link('jobs','処理状況の詳細確認')}</div>
+      <div role="status">${text(message)} ${s.busy?Sherpa.progressHTML({label:'公開処理中です。',announce:false}):''} ${link('jobs','処理状況の詳細確認')}</div>
       ${s.failure?note(s.failure):''}
       ${compare(s)}${(s.blocked || []).map(note).join('')}
       <p>共有キャッシュ ${size(s.shared_bytes)}　空き ${size(s.free_bytes)}</p>
-      ${details(s)}${s.standby?btn('refresh',s.busy || short):''}${trial(s)}
-      <section><h2>資料の更新と再構築</h2>
-      <div class="pub-row">${btn('update',s.busy || short)} 公開中のデータだけを更新します。</div>
+      ${details(s)}
+      ${s.standby?`<div class="pub-row">${btn('refresh',s.busy || short)} ${text(embedCost(s.standby).message)}</div>`:''}
+      ${trial(s)}
+      <section><h2>公開中の資料を更新</h2>
+      <div class="pub-row">${btn('update',s.busy || short)} 待機中のデータは変わりません。</div>
+      <p>${text(embedCost(s.live).message)}</p></section>
+      <section><h2>別の検索データを準備</h2>
       <p>次回の構築　${text(label(s.next))}　必要な空き容量の見込み ${size(s.required_bytes)}</p>
+      <p>${text(buildCost.message)}</p>
       ${short?note('構築に必要な空き容量が足りません。'):''}
-      <div class="pub-row">${btn('build',s.busy || short,'btn-primary')}
+      <div class="pub-row">${btn('build',s.busy || short,buildCost.caution?'btn-primary cost-caution':'btn-primary')}
       ${link('model-settings','使用モデル設定')} ${link('vector-settings','ベクトル設定')}
       ${link('ingest-settings','公開方法を変更')}</div></section>`;
     clearTimeout(timer);
@@ -164,11 +176,11 @@
     if (action === 'switch') return [old,'埋め込み接続の確認で料金が発生する場合があります。','切り替え先　'+target, deltaText(s),
       '読み取り失敗 '+count(x.errors)+' 件、ベクトル未作成 '+count(x.missing)+' 件',
       '切り替え後の検索は新しいデータを使います。現在の公開先は待機中として残ります。切り替えますか？'].join('\n');
-    if (action === 'refresh') return [target,deltaText(s),'待機中の設定を維持して再取り込みします。公開先は変わりません。続けますか？'].join('\n');
-    if (action === 'update') return [old,deltaText({changes:s.live_changes ?? s.changes}),'公開中だけを差分更新します。待機中は変更しません。続けますか？'].join('\n');
+    if (action === 'refresh') return [target,deltaText(s),embedCost(x).message,'待機中の設定を維持して再取り込みします。公開先は変わりません。続けますか？'].join('\n');
+    if (action === 'update') return [old,deltaText({changes:s.live_changes ?? s.changes}),embedCost(s.live).message,'公開中だけを差分更新します。待機中は変更しません。続けますか？'].join('\n');
     return [old,'次回の設定　'+label(s.next),'公開方法　'+modes[s.mode],
       x ? target+' を上書きし、今の待機データには戻せなくなります。' : '',
-      '埋め込み料金が発生する場合があります。構築しますか？'].filter(Boolean).join('\n');
+      embedCost(s.next).message,'構築しますか？'].filter(Boolean).join('\n');
   }
 
   async function save(action) {
@@ -212,16 +224,16 @@
   async function fullStatus(world, id) {
     const check = crypto.getRandomValues(new Uint32Array(3)).join('-');
     const endpoint = url(world) + '?check=' + check;
-    const line = document.createElement('p');
+    const line = document.createElement('div');
     line.setAttribute('role','status');
-    line.textContent = '公開状態の確認を依頼中…';
+    line.innerHTML = Sherpa.progressHTML({label:'公開状態の確認を依頼中…'});
     panel.replaceChildren(line);
     const active = () => id === request && line.isConnected;
     async function poll() {
       if (!active()) return;
       try {
         const result = await api('GET',endpoint+'&view=progress',undefined,{timeoutMs:6000});
-        line.textContent = result.message || '確認結果を待っています。実行状況は未確認です。';
+        line.innerHTML = Sherpa.progressHTML({label:result.message || '確認結果を待っています。実行状況は未確認です。'});
       } catch {
         line.textContent = '進捗を取得できません。通信状態を確認してください。再接続中…';
       }

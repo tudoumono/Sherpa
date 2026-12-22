@@ -11,7 +11,9 @@
 <link rel="stylesheet" href="admin-ops.css">
 <link rel="stylesheet" href="admin-ai.css">
 <script>document.documentElement.dataset.theme=localStorage.getItem('sherpa-theme')||'light';</script>
+<link rel="stylesheet" href="update-wait.css">
 <script src="common.js"></script>
+<script src="update-wait.js"></script>
 <script src="nav-status.js"></script>
 <script src="nav.js"></script>
 </head>
@@ -26,6 +28,17 @@
       <details id="screen-help"><summary aria-label="説明">?</summary><p></p></details>
       <div id="tools"></div>
     </header>
+    <div id="update-wait" role="status" hidden>
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 6.5V12l4 2.5"/></svg>
+      <div>
+        <strong></strong><p></p>
+        <div class="stats">
+          <div>チャット<b></b></div><div>外部API<b></b></div>
+          <div>取り込み<b></b></div><div>待機時間<b></b></div>
+        </div>
+        <small></small>
+      </div>
+    </div>
     <div id="admin-background" role="status"></div>
     <div id="screen"></div>
   </main>
@@ -41,6 +54,7 @@
 <script src="admin-history.js"></script>
 <script src="admin-investigate-view.js"></script>
 <script src="admin-investigate.js"></script>
+<script src="admin-plugins.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>

@@ -22,7 +22,7 @@ class OutputError(ValueError):
     """利用者に表示できる固定文と位置情報だけで検査結果を伝える。"""
 
 
-def _read(folder: Path, name: str, limit: int) -> bytes:
+def read_file(folder: Path, name: str, limit: int) -> bytes:
     try:
         fd = open_file_nofollow_walk(folder, (name,))
         with os.fdopen(fd, "rb") as stream:
@@ -95,7 +95,7 @@ def _definition(folder, fmt):
         from jsonschema import Draft202012Validator
         from jsonschema.exceptions import SchemaError
 
-        schema = _json(_read(folder, "schema.json", _DEFINITION_BYTES))
+        schema = _json(read_file(folder, "schema.json", _DEFINITION_BYTES))
         if not isinstance(schema, dict) or not schema:
             raise ValueError
         _check_tree(schema)
@@ -105,7 +105,7 @@ def _definition(folder, fmt):
             raise ValueError from None
         spec["schema"] = schema
     elif fmt == "csv":
-        columns = _json(_read(folder, "columns.json", _DEFINITION_BYTES))
+        columns = _json(read_file(folder, "columns.json", _DEFINITION_BYTES))
         if not isinstance(columns, list) or not columns:
             raise ValueError
         if any(not isinstance(c, str) or not c.strip() or "\x00" in c or _formula(c) for c in columns):
@@ -124,10 +124,14 @@ def load_spec(folder: Path, formats: list[str]) -> dict[str, dict]:
         raise ValueError
     if len(set(formats)) != len(formats) or folder.is_symlink():
         raise ValueError
-    try:
-        return {fmt: _definition(folder, fmt) for fmt in formats}
-    except (RecursionError, ArithmeticError, ValueError, TypeError):
-        raise ValueError("出力形式と定義ファイルを確認してください。") from None
+    result = {}
+    for fmt in formats:
+        try:
+            result[fmt] = _definition(folder, fmt)
+        except (RecursionError, ArithmeticError, ValueError, TypeError):
+            filename = {"json": "schema.json", "csv": "columns.json"}.get(fmt, "manifest.json")
+            raise ValueError(f"{filename} の配置、読み取り権限、定義を確認してください。") from None
+    return result
 
 
 def instructions(spec: dict) -> str:
@@ -212,7 +216,7 @@ def validated_file(folder: Path, before: set, spec: dict, limit: int) -> tuple[P
         raise OutputError("フォルダやリンクは保存できません。")
     if candidate.suffix.lower() != "." + spec["format"]:
         raise OutputError("ファイルの拡張子が指定と違います。")
-    data = _read(folder, candidate.name, min(limit, _OUTPUT_BYTES))
+    data = read_file(folder, candidate.name, min(limit, _OUTPUT_BYTES))
     try:
         _validate(data, spec)
     except OutputError:

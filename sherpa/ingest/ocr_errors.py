@@ -47,6 +47,12 @@ class OCRInferenceProcessError(OCRWorkerError):
     retryable = True
 
 
+class OCRStartupError(OCRInferenceProcessError):
+    def __init__(self, error_type, os_error=None):
+        super().__init__(f"Paddle inference child could not start ({error_type})")
+        self.os_error = os_error
+
+
 class OCRResourceExhaustedError(OCRWorkerError):
     """子が強制終了（SIGKILL）または cgroup の OOM で消えた。同じ入力・同じ profile では繰り返さない。"""
     error_code = "engine_resource_exhausted"

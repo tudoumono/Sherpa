@@ -548,10 +548,12 @@ def enqueue_ingest_run(world, op, payload, fingerprint, app_version, *, keys=(),
     あるとき、`op`/`fingerprint` が一致すれば積まずに `("joined", 既存行)`、違えば `("conflict", 既存行)`。無ければ `("created", 新しい行)`。
     判定と INSERT は同じトランザクションの advisory lock で直列化する（同時の受付が 2 本とも通らない）。
     """
+    from sherpa.update_wait import check_admission
     _ensure()
     keys = list(dict.fromkeys([world, *keys]))
     with _connect() as c:
         c.execute("SELECT pg_advisory_xact_lock(%s)", (_ENQUEUE_LOCK_KEY,))
+        check_admission(c)
         close_dead_extracting(world, c, keys=keys)   # 持ち主の居ない回に合流して、依頼が空振りしないようにする
         existing = c.execute(
             "SELECT id, version, status, COALESCE(op, extraction_snapshot->>'op') AS op, fingerprint "

@@ -10,7 +10,9 @@
 <link rel="stylesheet" href="chat/evidence.css">
 <link rel="stylesheet" href="chat/answer-actions.css">
 <script>document.documentElement.dataset.theme = localStorage.getItem('sherpa-theme') || 'light';</script>
+<link rel="stylesheet" href="update-wait.css">
 <script src="common.js"></script>
+<script src="update-wait.js"></script>
 <script src="answer-kinds.js"></script>
 <script src="nav-status.js"></script>
 <script src="nav.js"></script>                      <!-- 共通の上部ナビ（コンポーネント）-->
@@ -134,6 +136,12 @@
     </div>
     <div class="messages" id="messages"></div>
     <div class="composer">
+      <div id="update-wait" role="status" hidden>
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 6.5V12l4 2.5"/></svg>
+        <div><strong>更新のため、新しい質問の受付を一時停止しています</strong>
+          <p>回答中の調査は続きます。過去の会話や資料も閲覧できます。</p>
+        </div>
+      </div>
       <div class="box">
         <textarea id="input" rows="1" placeholder="メッセージを入力（例: 消費税率を変えたい。影響は？）"></textarea>
         <button class="sendbtn" id="send" title="送信">↑</button>

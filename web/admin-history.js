@@ -50,11 +50,11 @@ function show(root,r){
     '開いた資料数':r.opened_unknown?'一部不明（確認できた資料 '+(r.opened_docs_count??'未計測')+'）':r.opened_docs_count,
     '呼び出し記録の欠け':r.call_log_missing,
     '評価':ratings[r.rating]||'未評価','理由':r.tags?.join('、')||'—','コメント':r.comment||'—'};
-  d.innerHTML='<div class="adm-row"><h2>回答 A-'+val(r.message_id)+'</h2><button class="adm-btn">閉じる</button></div>'+
+  d.innerHTML='<div class="adm-row"><h2>回答 A-'+val(r.message_id)+'</h2><button class="btn-secondary mini">閉じる</button></div>'+
     '<h3>質問</h3><pre>'+val(r.question)+'</pre><h3>回答'+(partial?'（保存分・表示範囲は不明）':'')+'</h3><pre>'+
     val(partial&&r.saved_body!=null?r.saved_body||'本文の記録なし':r.answer||'本文の記録なし')+'</pre>'+
     (partial&&r.saved_body!=null&&r.answer!==r.saved_body?'<details><summary>注記を含む保存内容</summary><pre>'+val(r.answer)+'</pre></details>':'')+
-    '<a href="#investigate" class="adm-btn">この回答を AI で調査</a><section class="adm-route" aria-live="polite">調査経路を取得中…</section><h3>記録</h3><table class="adm-table">'+
+    '<a href="#investigate" class="btn-secondary mini">この回答を AI で調査</a><section class="adm-route" aria-live="polite">調査経路を取得中…</section><h3>記録</h3><table class="adm-table">'+
     Object.entries(fields).map(([k,v])=>'<tr><th>'+k+'</th><td>'+val(v)+'</td></tr>').join('')+'</table><h3>ツール別の記録</h3>'+toolTable(r.tools);
   d.querySelector('button').onclick=()=>d.close();
   d.querySelector('a').onmousedown=e=>e.preventDefault();
@@ -77,10 +77,10 @@ async function answers(root){
     '<input name="user" placeholder="利用者 ID" aria-label="利用者 ID" size="12"><input name="model" aria-label="モデル名" placeholder="モデル名" size="14">'+
     '<select name="state" aria-label="終了状態">'+option('','全状態')+options(states)+'</select>'+
     '<select name="rating" aria-label="評価">'+options({all:'全評価',rated:'評価あり',none:'未評価',...ratings})+'</select>'+
-    '<input name="tag" aria-label="評価理由" placeholder="評価理由のタグ" size="14"><button class="adm-btn">絞り込む</button>'+
-    '<button class="adm-btn" type="reset">条件をクリア</button></form>'+
+    '<input name="tag" aria-label="評価理由" placeholder="評価理由のタグ" size="14"><button class="btn-secondary mini">絞り込む</button>'+
+    '<button class="btn-secondary mini" type="reset">条件をクリア</button></form>'+
     '<div class="adm-row">期間省略時は直近30日間（日本時間）。個人領域を含む会話は表示しません。'+
-    '<button class="adm-btn" data-dl="csv">CSV で保存</button><button class="adm-btn" data-dl="jsonl">JSONL で保存</button>'+
+    '<button class="btn-secondary mini" data-dl="csv">CSV で保存</button><button class="btn-secondary mini" data-dl="jsonl">JSONL で保存</button>'+
     '<a href="#feedback">評価の集計</a></div><p role="status"></p><div class="records"></div></section>';
   const form=root.querySelector('form'),status=root.querySelector('p'),target=root.querySelector('.records');
   let offset=0,sort='date',dir='desc',seq=0;
@@ -108,12 +108,12 @@ async function answers(root){
       status.textContent=items.length?(offset+1)+'〜'+(offset+items.length)+' 件を表示':'該当する保存済み回答はありません。';
       const labels={date:'日時',user:'利用者',model:'モデル',id:'質問',rating:'評価',state:'終了状態',duration:'時間',tools:'呼出',compressed:'圧縮'};
       target.innerHTML='<table class="adm-table"><thead><tr>'+Object.entries(labels).map(([k,v])=>'<th>'+
-        (['rating','state'].includes(k)?v:'<button class="adm-btn" data-sort="'+k+'">'+v+(sort===k?(dir==='desc'?' ↓':' ↑'):'')+'</button>')+'</th>').join('')+
+        (['rating','state'].includes(k)?v:'<button class="btn-secondary mini" data-sort="'+k+'">'+v+(sort===k?(dir==='desc'?' ↓':' ↑'):'')+'</button>')+'</th>').join('')+
         '</tr></thead><tbody>'+items.map((r,i)=>'<tr><td>'+val(new Date(r.created_at).toLocaleString('ja-JP'))+'</td><td>'+val(r.user_id)+'</td><td>'+val(r.model)+
-          '</td><td><button class="adm-btn" data-i="'+i+'">'+val(r.question?.slice(0,84)||('A-'+r.message_id))+'</button></td><td>'+
+          '</td><td><button class="btn-secondary mini" data-i="'+i+'">'+val(r.question?.slice(0,84)||('A-'+r.message_id))+'</button></td><td>'+
           val(ratings[r.rating]||'未評価')+'</td><td>'+val(endLabel(r))+'</td><td>'+
           val(r.duration_ms==null?null:(r.duration_ms/1000).toFixed(1)+'秒')+'</td><td>'+val(r.tool_calls_total)+'</td><td>'+val(r.compactions_total)+'</td></tr>').join('')+
-        '</tbody></table><div class="adm-row"><button class="adm-btn" data-prev>前へ</button><button class="adm-btn" data-next>次へ</button></div>';
+        '</tbody></table><div class="adm-row"><button class="btn-secondary mini" data-prev>前へ</button><button class="btn-secondary mini" data-next>次へ</button></div>';
       if(unsaved?.length)target.insertAdjacentHTML('beforeend','<h3>回答を保存せずに停止（監査記録の新しい順に最大50件）</h3>'+
         '<p>表示の有無は不明です。この一覧は保存用ファイルには含みません。</p>'+
         unsaved.map(r=>'<details><summary>'+val(Sherpa.fmtDateTime(r.stop_logged_at))+'　'+val(r.user_id)+'</summary><pre>'+val(r.question)+'</pre></details>').join(''));
@@ -165,7 +165,7 @@ async function errors(root){
     '<p role="status">'+warnings.map(val).join(' ')+'</p>'+
     (list.length?'<table class="adm-table"><thead><tr><th>種別</th><th>対象・原因</th><th>初回</th><th>最終</th><th>発生回数</th></tr></thead><tbody>'+
       list.map(({kind,target,reason,records})=>'<tr><td>'+kind+'</td><td><details><summary>'+val(target)+' ・ '+val(reason)+'</summary>'+
-        records.map(r=>kind==='回答'?'<p><button class="adm-btn" data-answer="'+val(r.message_id)+'">回答 A-'+val(r.message_id)+'</button> '+date(r)+'</p>':
+        records.map(r=>kind==='回答'?'<p><button class="btn-secondary mini" data-answer="'+val(r.message_id)+'">回答 A-'+val(r.message_id)+'</button> '+date(r)+'</p>':
           '<details><summary>監査 #'+val(r.id)+'　'+date(r)+'</summary><p>結果　'+val(r.outcome)+'　重要度　'+val(r.severity)+
           '<br>操作　'+val(r.action)+'<br>対象　'+val(r.resource_id||r.resource_type)+'<br>原因　'+val(reason)+
           (r.action.startsWith('ingest')?' <a href="#jobs">取り込み履歴</a>':'')+'</p></details>').join('')+

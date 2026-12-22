@@ -105,7 +105,7 @@
   async function run() {
     const world = $('version').value, btn = $('chk-btn');
     btn.disabled = true;
-    $('chk-out').innerHTML = '<div class="loading"><span class="spinner spinner-sm"></span>点検中…</div>';
+    $('chk-out').innerHTML = '<div class="loading">' + Sherpa.progressHTML({label:'点検中…'}) + '</div>';
     try {
       const data = await getJSON(`/worlds/${encodeURIComponent(world)}/folder-check`);
       if (world === $('version').value) render(world, data);

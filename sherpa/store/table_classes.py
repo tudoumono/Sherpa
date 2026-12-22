@@ -52,6 +52,7 @@ CLASSES: dict[str, str] = {
     "ocr_documents": REBUILDABLE,
     "ocr_result_cache": REBUILDABLE,
     # 一時的: 実行中の仕事の待ち行列・生存の印・実行中の回答の記録。
+    "worker_diagnostic": TRANSIENT,
     "ocr_jobs": TRANSIENT,
     "ocr_refresh_runs": TRANSIENT,
     "ingest_workers": TRANSIENT,

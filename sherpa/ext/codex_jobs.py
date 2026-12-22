@@ -17,6 +17,7 @@ from sherpa.ext.auth import _enforce_world_scope, require_api_key
 from sherpa.ext.common import ExtSourceItem, _resolve_world_or_error, request_scope, router
 from sherpa.ext.request_id import _REQUEST_ID_OPENAPI_HEADER, _validation_error_response, _XRequestIdIn
 from sherpa.store import codex_jobs as store_jobs
+from sherpa.update_wait import ensure_accepting
 
 _log = logging.getLogger("sherpa")
 
@@ -77,7 +78,7 @@ _CODEX_JOB_SUBMIT_RESPONSES = {
     422: _validation_error_response("webhook=true なのに鍵に通知先が登録されていない場合、範囲（scope_all か scope_paths）が無い・併用された場合、または不明な範囲（scope_paths）が指定された場合"),
     429: {"description": "レート制限を超過しました、または待ち列が上限（全体・鍵ごと）に達しています（`Retry-After` 秒後に再試行）",
           "headers": dict(_REQUEST_ID_OPENAPI_HEADER)},
-    503: {"description": "Codex が今実行できません（CLI未接続・未設定・サンドボックス不可等）",
+    503: {"description": "Codex が今実行できません（更新待ち・CLI未接続・未設定・サンドボックス不可等）",
           "headers": dict(_REQUEST_ID_OPENAPI_HEADER)},
 }
 
@@ -99,6 +100,7 @@ def ext_codex_job_submit(req: ExtCodexJobSubmitReq, request: Request,
         sp = request_scope(req.scope_paths, req.scope_all)
         audit.detail["prefix"] = scope_sel.key(sp)
         _enforce_world_scope(request, key, req.world)  # scope 外は世界の存在有無を明かさず先に 403
+        ensure_accepting()
         root = _resolve_world_or_error(req.world)
         try:
             if not scope_mod.valid_scope_paths(req.world, sp, root=root, strict=True):

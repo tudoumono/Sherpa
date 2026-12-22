@@ -11,6 +11,14 @@ from sherpa.api_models import system
 from . import base
 
 
+@base.extras_router.get("/update-wait", tags=["システム"])
+def update_wait_status(request: Request):
+    """更新待機中かを返す。処理件数と経過時間は管理者だけに返す。"""
+    from sherpa import update_wait
+    user = base._current_user(request)
+    return update_wait.status(user.get("role") == "admin")
+
+
 @base.extras_router.get("/health/summary", tags=["システム"], response_model=system.HealthSummaryResponse)
 def health_summary(request: Request):
     """バックエンド健全性のサマリを返す（全画面の状態ドット用・ログイン必須）。Postgres 停止時にも例外にならず down を返す（未ログインは 401）。"""

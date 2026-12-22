@@ -8,6 +8,7 @@
   const button = (label, action) => {
     const btn = h('button', label);
     btn.type = 'button';
+    btn.className = 'btn-ghost mini';
     btn.onclick = action;
     return btn;
   };
@@ -180,7 +181,7 @@
     }
     await refresh();
   }
-  const paths = {api:'Web アプリ', mcp:'検索・読み取り（MCP）', ingest:'取り込みワーカー', codex:'Codex', worker:'ワーカー', tools:'Codex の作業環境'};
+  const paths = {api:'Web アプリ', mcp:'検索・読み取り（MCP）', ingest:'取り込みワーカー', codex:'Codex', worker:'ワーカー', ocr:'OCR ワーカー', tools:'Codex の作業環境'};
   function report(run, selected) {
     const results = selected.size ? run.results.filter(r => selected.has(r.id)) : run.results;
     const save = button('選択結果を JSON で保存', () => {
@@ -247,14 +248,15 @@
     await refresh();
   }
 
+  const ocrScope = 'OCR の見本はワーカーが社内で読み取ります。外部 AI への送信・課金はありません。登録資料の読み取り（pdf_page_ocr）と待機中のジョブは対象外です。';
   const groups = [
     ['Elasticsearch ・ 全文検索', ['api.elasticsearch','ingest.elasticsearch','ingest.store_roundtrip_es','mcp.tools_es']],
     ['Neo4j ・ つながりの検索', ['api.neo4j','ingest.neo4j','ingest.store_roundtrip_graph','mcp.tools_graph']],
-    ['PostgreSQL ・ 会話とユーザーの保存', ['api.postgres','ingest.postgres']],
+    ['PostgreSQL ・ 会話とユーザーの保存', ['api.postgres','ingest.postgres','api.store_roundtrip_postgres','ingest.store_roundtrip_postgres']],
     ['意味検索と埋め込み', ['api.embed','ingest.embed','ingest.store_roundtrip_vector','mcp.tools_embed']],
     ['MCP ・ 資料の一覧と読み取り', ['mcp.tools_list','mcp.tools_docs','mcp.tools_read','mcp.tools_office']],
-    ['回答モデルと画像入力', ['codex','worker.answer']],
-    ['取り込み・ファイル変換・文字認識', ['ingest.convert','worker.ingest','worker.ocr']],
+    ['回答モデルと画像入力', ['codex','worker.answer','worker.answer_loop']],
+    ['取り込み・ファイル変換・文字認識', ['ingest.convert','worker.ingest','worker.ocr','ocr.image','ocr.pdf']],
     ['Codex の作業環境', ['api.sandbox']],
     ['図とグラフの作成', ['tools.dot','tools.mmdc','tools.matplotlib']],
     ['データ処理とコード検索', ['tools']],
@@ -283,6 +285,7 @@
       if (!selected.size) { message.textContent = '確認項目を選んでください。'; return; }
       const chosen=data.checks.filter(c=>selected.has(c.id));
       const note=[chosen.length+' 件を実行します。',...chosen.map(c=>paths[c.path]+' ・ '+c.label)];
+      if(chosen.some(c=>c.path==='ocr'))note.push(ocrScope);
       if(chosen.some(c=>c.temporary_write))note.push('確認用データの一時書き込みと削除を行います。');
       if(chosen.some(c=>c.id==='codex.codex_tools'))note.push('本番の資料一覧を取得し、設定中の回答モデルに渡すことがあります。');
       if(chosen.some(c=>c.may_charge))note.push(paid.checked?'外部 AI への送信と料金が発生する場合があります。':'有料の確認は除きます。');
@@ -316,7 +319,8 @@
         box.setAttribute('aria-label', c.label);
         box.onchange = () => { if (box.checked) selected.add(c.id); else selected.delete(c.id); run.textContent=selected.size?'選択した '+selected.size+' 件を確認':'選択した項目を確認'; renderHistory(); };
         const last = data.history.find(r => r.conditions.source === 'system' && r.results.some(x => x.id === c.id));
-        const result = last?.results.find(x => x.id === c.id);
+        const recorded = last?.results.find(x => x.id === c.id);
+        const result = recorded && c.path === 'ocr' ? {...recorded, note:null} : recorded;
         const past = !last ? '未実行' : last.settings_changed === true ? '設定変更前・再確認してください'
           : last.settings_changed === null ? '旧記録・設定未照合' : status(result);
         const repair = c.id === 'mcp.tools_es' && last && data.source_recheck?.run_id === last.run_id
@@ -368,6 +372,7 @@
             row.after(h('tr', cell));
           }
           const section = h('details', h('summary', h('strong', label), count, choose, only), grid);
+          if (items.some(c => c.path === 'ocr')) grid.before(h('p', ocrScope));
           section.className = 'ops-group';
           section.dataset.group = label;
           const problems = section.querySelectorAll('tbody > tr > td:last-child > div > [data-outcome="ng"],tbody > tr > td:last-child > div > [data-outcome="incomplete"]').length;

@@ -87,7 +87,7 @@ async function loadShareExistingList(cid) {
   const box = document.getElementById('share-existing-list');
   if (!box) return;
   const gen = ++_shareListGen;
-  box.textContent = '読み込み中...';
+  box.innerHTML = Sherpa.progressHTML({label:'共有先を確認しています…'});
   let html;
   try {
     const shares = await (await fetch(`/conversations/${cid}/shares`)).json();

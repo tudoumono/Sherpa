@@ -369,23 +369,29 @@ mem_budget_detect
 mem_budget_compute "$MB_TOTAL_DETECTED"
 echo ""
 echo "=== メモリの割り振り ==="
-memory_row "項目" "割り振り"
-memory_row "全体" "$(awk -v v="$MB_TOTAL" 'BEGIN {printf "%.1f GB", v/1024}')"
-memory_row "OSと余裕" "$(awk -v v="$MB_OS" 'BEGIN {printf "%.1f GB", v/1024}')"
-memory_row "Elasticsearchの作業用" "$(awk -v v="$MB_ES_HEAP" 'BEGIN {printf "%.2f GB", v/1024}')"
-memory_row "Elasticsearchの上限" "$(awk -v v="$MB_ES_LIMIT" 'BEGIN {printf "%.2f GB", v/1024}')"
-memory_row "Neo4jの作業用" "$(awk -v v="$MB_NEO_HEAP" 'BEGIN {printf "%.1f GB", v/1024}')"
-memory_row "Neo4jの一時保存" "$(awk -v v="$MB_NEO_PC" 'BEGIN {printf "%.1f GB", v/1024}')"
-if [ "$MB_NEO_TX" = 0 ]; then
-  memory_row "Neo4jの1回の書き込み" "上限なし"
+if [ "${VERBOSE:-0}" = 1 ]; then
+  memory_row "項目" "割り振り"
+  memory_row "全体" "$(awk -v v="$MB_TOTAL" 'BEGIN {printf "%.1f GB", v/1024}')"
+  memory_row "OSと余裕" "$(awk -v v="$MB_OS" 'BEGIN {printf "%.1f GB", v/1024}')"
+  memory_row "Elasticsearchの作業用" "$(awk -v v="$MB_ES_HEAP" 'BEGIN {printf "%.2f GB", v/1024}')"
+  memory_row "Elasticsearchの上限" "$(awk -v v="$MB_ES_LIMIT" 'BEGIN {printf "%.2f GB", v/1024}')"
+  memory_row "Neo4jの作業用" "$(awk -v v="$MB_NEO_HEAP" 'BEGIN {printf "%.1f GB", v/1024}')"
+  memory_row "Neo4jの一時保存" "$(awk -v v="$MB_NEO_PC" 'BEGIN {printf "%.1f GB", v/1024}')"
+  if [ "$MB_NEO_TX" = 0 ]; then
+    memory_row "Neo4jの1回の書き込み" "上限なし"
+  else
+    memory_row "Neo4jの1回の書き込み" "$(awk -v v="$MB_NEO_TX" 'BEGIN {printf "%.1f GB", v/1024}')"
+  fi
+  memory_row "LibreOffice 1本" "$(awk -v v="$MB_LO" 'BEGIN {printf "%.1f GB", v/1024}')"
+  memory_row "OCRワーカーの上限" "$(awk -v v="$MB_OCR" -v w="$MB_OCR_WORKERS" -v ww="$MB_OCR_WORKERS_WANTED" -v f="$MB_OCR_FIXED" -v au="$MB_OCR_AUTO" \
+    'BEGIN {printf "%.1f GB%s%s", v/1024, (au ? sprintf(" × %d本（自動）", w) : ((w > 1 || ww > 1) ? sprintf(" × %d本", w) : "")), (f ? "（指定値）" : "")}')"
+  memory_row "残り" "$(awk -v v="$MB_REST" 'BEGIN {printf "%.1f GB", v/1024}')"
+  echo "  注意: 残りはアプリ・取り込みワーカー・LibreOffice・PostgreSQLで使う目安です。"
 else
-  memory_row "Neo4jの1回の書き込み" "$(awk -v v="$MB_NEO_TX" 'BEGIN {printf "%.1f GB", v/1024}')"
+  awk -v t="$MB_TOTAL" -v r="$MB_REST" -v o="$MB_OCR" -v w="$MB_OCR_WORKERS" \
+    'BEGIN {printf "  全体 %.1f GB・OCR 上限 %.1f GB × %d本・残りの目安 %.1f GB\n", t/1024, o/1024, w, r/1024}'
+  echo "  内訳: make status-full"
 fi
-memory_row "LibreOffice 1本" "$(awk -v v="$MB_LO" 'BEGIN {printf "%.1f GB", v/1024}')"
-memory_row "OCRワーカーの上限" "$(awk -v v="$MB_OCR" -v w="$MB_OCR_WORKERS" -v ww="$MB_OCR_WORKERS_WANTED" -v f="$MB_OCR_FIXED" -v au="$MB_OCR_AUTO" \
-  'BEGIN {printf "%.1f GB%s%s", v/1024, (au ? sprintf(" × %d本（自動）", w) : ((w > 1 || ww > 1) ? sprintf(" × %d本", w) : "")), (f ? "（指定値）" : "")}')"
-memory_row "残り" "$(awk -v v="$MB_REST" 'BEGIN {printf "%.1f GB", v/1024}')"
-echo "  注意: 残りはアプリ・取り込みワーカー・LibreOffice・PostgreSQLで使う目安です。"
 if [ "$MB_REST" -lt 4096 ]; then
   echo "  注意: 残りが少ないため、メモリを増やすかOCRを止めてください。"
 fi

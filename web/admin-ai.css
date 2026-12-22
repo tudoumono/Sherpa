@@ -5,7 +5,8 @@
 .admin-ai details {display:inline; margin-left:8px; font-size:13px}
 .admin-ai summary {display:inline-block; cursor:pointer; border-radius:50%; border:1px solid #a4b6c6; width:20px; text-align:center}
 .admin-ai label:not(.ai-check) {display:block; margin:8px 0}
-.admin-ai input:not([type=checkbox]),.admin-ai select,.admin-ai textarea {display:block; width:min(100%,480px); margin-top:5px; font:inherit}
+.admin-ai input:not([type=checkbox]),.admin-ai select,.admin-ai textarea {display:block; width:min(100%,480px); margin-top:5px}
+.admin-ai input:not([type=checkbox]),.admin-ai textarea {font:inherit}
 .admin-ai textarea {width:100%; resize:vertical}
 .admin-ai .ai-bar,.admin-ai .ai-row {display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 0; overflow-wrap:anywhere}
 .admin-ai .ai-row + .ai-row {border-top:1px solid #e1e8ee}

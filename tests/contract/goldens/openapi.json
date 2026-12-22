@@ -5435,6 +5435,38 @@
         "title": "PinReq",
         "type": "object"
       },
+      "PluginToggle": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "required": [
+          "id",
+          "enabled"
+        ],
+        "title": "PluginToggle",
+        "type": "object"
+      },
       "PublicWorld": {
         "description": "公開用の資料フォルダ情報。",
         "properties": {
@@ -11968,6 +12000,58 @@
         ]
       }
     },
+    "/admin/chat-plugins/reload": {
+      "post": {
+        "operationId": "reload_chat_plugins_admin_chat_plugins_reload_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reload Chat Plugins"
+      }
+    },
+    "/admin/chat-plugins/toggle": {
+      "post": {
+        "operationId": "toggle_chat_plugin_admin_chat_plugins_toggle_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginToggle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Toggle Chat Plugin"
+      }
+    },
     "/admin/connectivity/check": {
       "post": {
         "description": "経路ごとに決まった確認を流す（管理者のみ・同時に 1 本・有料を含む実行は監査に残す）。",
@@ -15679,7 +15763,7 @@
             }
           },
           "503": {
-            "description": "Codex が今実行できません（CLI未接続・未設定・サンドボックス不可等）",
+            "description": "Codex が今実行できません（更新待ち・CLI未接続・未設定・サンドボックス不可等）",
             "headers": {
               "X-Request-Id": {
                 "description": "リクエスト追跡ID",
@@ -16153,7 +16237,7 @@
             }
           },
           "503": {
-            "description": "変換が混み合っています（Retry-After 秒後に再試行してください）",
+            "description": "更新待ちまたは混雑のため変換できません（Retry-After 秒後に再試行してください）",
             "headers": {
               "Retry-After": {
                 "description": "再試行までの目安秒数",
@@ -17790,6 +17874,26 @@
         "summary": "Share Click",
         "tags": [
           "会話共有"
+        ]
+      }
+    },
+    "/update-wait": {
+      "get": {
+        "description": "更新待機中かを返す。処理件数と経過時間は管理者だけに返す。",
+        "operationId": "update_wait_status_update_wait_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Update Wait Status",
+        "tags": [
+          "システム"
         ]
       }
     },

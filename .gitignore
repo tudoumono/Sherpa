@@ -54,3 +54,6 @@ deploy/Caddyfile
 
 # TERASOLUNA 評価用サンプル取得先（他人のコードはリポジトリに入れない・eval/terasoluna/fetch.sh で再取得）
 eval/terasoluna/src/
+
+# サーバー固有のチャットプラグイン
+/chat-extensions/

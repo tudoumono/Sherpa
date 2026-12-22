@@ -77,7 +77,7 @@
       <div class="spacer"></div>
       <button class="btn-ghost" id="export-csv">CSV</button>
       <button class="btn-ghost" id="export-jsonl">JSONL</button>
-      <span id="export-status" style="font-size:var(--text-small);color:var(--ink-3)" aria-live="polite"></span>
+      <div id="export-status" style="font-size:var(--text-small);color:var(--ink-3)" aria-live="polite"></div>
     </div>
 
     <div class="wrap2">
@@ -159,9 +159,9 @@
 
       <!-- ページネーション -->
       <div class="pager">
-        <button class="mini" id="prev-btn" disabled>← 前</button>
+        <button class="btn-ghost mini" id="prev-btn" disabled>← 前</button>
         <span class="info" id="pager-info"></span>
-        <button class="mini" id="next-btn" disabled>次 →</button>
+        <button class="btn-ghost mini" id="next-btn" disabled>次 →</button>
         <span class="info" id="result-count"></span>
       </div>
     </div>

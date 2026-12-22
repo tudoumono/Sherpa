@@ -33,8 +33,22 @@ function recoveryPanel(out, result, graph = false) {
   const badge = element('span', '（' + (jobStatusLabels[status] || status) + '）');
   const title = done ? task + '（完了）・' + mcp : task;
   const head = element('strong', title, badge);
-  out.append(head);
-  if (message) out.append(element('p', message));
+  if (status === 'running' || status === 'queued') {
+    const indicator = element('span');
+    indicator.className = 'spinner spinner-sm';
+    head.className = 'ui-progress-label';
+    const progress = element('div', indicator, head);
+    progress.className = 'ui-progress';
+    if (message) {
+      const detail = element('span', message);
+      detail.className = 'ui-progress-detail';
+      progress.append(detail);
+    }
+    out.append(progress);
+  } else {
+    out.append(head);
+    if (message) out.append(element('p', message));
+  }
   if (nodes != null && edges != null) out.append(element('small', `ノード ${nodes.toLocaleString()} 件・関係 ${edges.toLocaleString()} 件`));
   if (files != null) out.append(element('small', `原本 ${files.toLocaleString()} 件`));
   if (!stages?.length) return;

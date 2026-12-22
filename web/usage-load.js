@@ -12,9 +12,7 @@ async function load(period) {
   $('usage-export-detail').disabled = true;
   $('usage-stat-panels').hidden = true;
   $('usage-period-label').textContent = `${periodText(period)}を取得中…`;
-  $('usage-load-status').textContent = '利用統計を読み込んでいます…';
   setLoading();
-  $('review-stats').textContent = '見直しの集計を読み込んでいます…';
   document.querySelectorAll('.period-bar .filterchip').forEach((b) => {
     const on = !period.start && Number(b.dataset.days) === period.days;
     b.classList.toggle('on', on);
@@ -56,7 +54,7 @@ async function load(period) {
     $('usage-load-status').textContent = `取得時刻: ${new Date(_loadedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST`;
     $('usage-stat-panels').hidden = false;
     $('usage-export').disabled = false;
-    $('usage-export-detail').disabled = false;
+    $('usage-export-detail').disabled = $('usage-export-detail').hasAttribute('aria-busy');
     $('usage-tbody').setAttribute('aria-busy', 'false');
     showUsageTab(usageView().tab);
   } catch (e) {
@@ -79,10 +77,12 @@ $('usage-export').addEventListener('click', () => {
 
 $('usage-export-detail').addEventListener('click', async () => {
   const btn = $('usage-export-detail');
+  if (btn.hasAttribute('aria-busy') || !_stats) return;
+  btn.setAttribute('aria-busy', 'true');
   const label = btn.textContent;
   btn.disabled = true;
   btn.textContent = '作成中…';
-  $('usage-load-status').textContent = '明細ZIPを作成しています…';
+  $('usage-export-status').innerHTML = Sherpa.progressHTML({label:'明細ZIPを作成しています', announce:false});
   try {
     const r = await fetch('/admin/usage/export?' + periodApiQuery(_period));
     if (!r.ok) {
@@ -95,11 +95,12 @@ $('usage-export-detail').addEventListener('click', async () => {
     const m = cd.match(/filename="([^"]+)"/);
     const name = m ? m[1] : 'usage-detail.zip';
     Sherpa.downloadBlob(blob, name);
-    $('usage-load-status').textContent = `明細ZIPを保存しました: ${name}`;
+    $('usage-export-status').textContent = `明細ZIPを保存しました: ${name}`;
   } catch (e) {
-    $('usage-load-status').textContent = `明細ZIPの作成に失敗しました: ${String(e)}`;
+    $('usage-export-status').textContent = `明細ZIPの作成に失敗しました: ${String(e)}`;
     toast('明細ZIPの作成に失敗しました');
   } finally {
+    btn.removeAttribute('aria-busy');
     btn.disabled = !_stats;   // 作成中に期間が変わり読み込みが失敗していたら押せる状態へ戻さない
     btn.textContent = label;
   }

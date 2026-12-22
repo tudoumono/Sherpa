@@ -7,7 +7,7 @@
     `<label class="ai-check"><input type="checkbox" name="${name}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>${label}</label>`;
   const panel = (title, body, help = '') => `<section><h3>${title}${help ?
     `<details><summary aria-label="説明">？</summary><p>${help}</p></details>` : ''}</h3>${body}</section>`;
-  const submit = label => `<button type="submit" class="ai-save">${label}</button>`;
+  const submit = label => `<button type="submit" class="ai-save btn-primary mini">${label}</button>`;
   const input = (name, text, value, props = '') =>
     `<label>${text}<input name="${name}" value="${esc(value)}" ${props}></label>`;
   const number = (key, label, info, max) => input(key,

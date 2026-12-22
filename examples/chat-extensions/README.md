@@ -3,6 +3,17 @@
 [brief](brief/) は、利用者が選んだ共有資料を箇条書きか表で要約する例です。
 [manifest.json](brief/manifest.json) で画面と最初の質問を、[prompt.md](brief/prompt.md) で調べる手順と回答の形式を決めます。
 
+## 変更した定義を確認する
+
+「システム管理 → 試作（ベータ）→ チャットプラグイン」で、管理者が「定義を再読み込み」を押します。
+Web と回答ワーカーが、画面の「配置先」直下の各フォルダから manifest.json を探します。新しい ID は無効の状態で一覧に出ます。
+「同じ版」と表示されたら、内容を確認して「有効にする」を押します。「無効にする」で新しい利用を止められます。設定は ID ごとに保存され、ファイルを置き直しても引き継がれます。違う用途には新しい ID を使ってください。
+
+- 「同じ版」は両方の定義が一致したことを示します。未確認や版の違いが出たら、回答ワーカーの稼働状態と両方の配置先を確認します。
+- 「AI に渡す指示文」では、次の依頼に追加される指示と出力形式別の保存条件を確認できます。利用者の質問や過去の送信記録は表示しません。
+- 「JSON の出力定義」で項目と必須条件を確認します。複雑な条件は全文を確認してください。必ず出力する項目は、該当するオブジェクトの `properties` と `required` の両方に指定します。
+- ファイルを保存すると次のリクエストから読み直されます。開いていたチャットは画面を更新してください。実行前に版が変わった依頼は新しい定義に自動で切り替わりません。
+
 ## サンプルを試す
 
 ### 管理者が有効にする
@@ -10,19 +21,17 @@
 1. Slouch のルートで、開発用の新しいディレクトリにサンプルをコピーします。API と回答ワーカーの両方が読めて、信頼できる管理者だけが書き込める場所を使います。登録フォルダや個人ワークスペースの外に置いてください。
 
    ```bash
-   export SHERPA_CHAT_EXTENSIONS_DIR="$HOME/slouch-chat-extensions"
-   export SHERPA_CHAT_EXTENSIONS=brief
-   mkdir -p "$SHERPA_CHAT_EXTENSIONS_DIR"
-   mkdir "$SHERPA_CHAT_EXTENSIONS_DIR/brief" && cp examples/chat-extensions/brief/{manifest.json,prompt.md} "$SHERPA_CHAT_EXTENSIONS_DIR/brief/"
+   mkdir -p chat-extensions
+   cp -R examples/chat-extensions/brief chat-extensions/
    ```
 
-2. Slouch の Python 環境で、許可した機能を読み込めるか確かめます。`brief 要約する` に続いて定義の識別値が出ます。AI への送信はありません。
+2. Slouch の Python 環境で、配置した機能を読み込めるか確かめます。`brief 要約する` に続いて定義の識別値が出ます。AI への送信はありません。
 
    ```bash
    python -m sherpa.chat_extensions
    ```
 
-3. API と回答ワーカーの起動環境に、上の二つの変数を同じ値で設定し、両方を再起動します。サービスの設定には実際の絶対パスを書きます。別の機械で動かす場合は両方に同じ内容のファイルを配置します。画面を再読み込みしてください。
+3. 管理画面で「定義を再読み込み」→「有効にする」を押します。別の機械で動かす場合は両方に同じファイルを配置します。既定は Slouch 直下の `chat-extensions/` です。すでに `SHERPA_CHAT_EXTENSIONS_DIR` を指定している場合は、その場所を使ってください。
 
 有効にするとログインした全員に表示されます。利用できる資料は各利用者の権限に従います。
 入力値は質問に記録され、指示文とともに選択した AI に渡ります。外部接続の場合は外部送信になります。秘密情報を含めず、動作確認には試験用の資料を使ってください。
@@ -60,7 +69,7 @@
 1. 専用ディレクトリ内の `brief` を別名（例 `digest`）でコピーします。`manifest.json` の `id` をフォルダ名と一致させ、`name` も別の名前にします。
 2. `version` は 1 のまま、`base` で「調べる」なら `investigate`、「作る」なら `author` を指定します。モデルは通常どおり「調べ方」で選べます。
 3. サンプルの全キーを残し、必要な入力欄だけを `fields` に並べます。入力欄が不要なら `[]` にします。`prompt.md` には固定の指示を書きます。各欄のラベルと値は質問の末尾に自動で付くため、指示文では「形式」のようにラベルで参照します。変数の置換や独自コードの実行は行いません。
-4. `SHERPA_CHAT_EXTENSIONS=brief,digest` のように許可する ID をカンマ区切りで指定し、上と同じ手順で検査・反映します。停止するときは一覧から該当 ID を外します。すべて外すと追加機能は表示されません。
+4. 管理画面で「定義を再読み込み」を押し、新しい機能を選んで「有効にする」を押します。
 
 ### 読み込めないとき
 
@@ -82,14 +91,11 @@
 上の手順で `brief` を導入した環境に追加する例です。Slouch のルートで実行してください。
 
 ```bash
-export SHERPA_CHAT_EXTENSIONS_DIR="$HOME/slouch-chat-extensions"
-mkdir "$SHERPA_CHAT_EXTENSIONS_DIR/export-notes" &&
-  cp examples/chat-extensions/export-notes/{manifest.json,prompt.md,schema.json,columns.json} "$SHERPA_CHAT_EXTENSIONS_DIR/export-notes/"
-export SHERPA_CHAT_EXTENSIONS=brief,export-notes
+cp -R examples/chat-extensions/export-notes chat-extensions/
 python -m sherpa.chat_extensions
 ```
 
-ほかの機能も有効にしている場合は、現在の許可一覧に `export-notes` を追記します。検査結果に「資料を整理」が出たら、API と回答ワーカーの両方に設定とファイルを反映し、再起動して画面を読み直します。
+管理画面で「定義を再読み込み」を押し、「資料を整理」の出力定義を確認して有効にします。
 
 ### チャットで試す
 

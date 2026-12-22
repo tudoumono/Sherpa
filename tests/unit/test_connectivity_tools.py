@@ -207,7 +207,7 @@ def test_shared_failure_identifies_the_actual_stage_in_admin_results(fake, stage
     rows = list(ops_checks._run_group("mcp", items, False, "admin", {}, {}))
     assert len(rows) == len(items)
     assert all(row["failed_stage"] == stage for row in rows)
-    index = 2 if stage == "initialize" else 4
+    index = 3 if stage == "initialize" else 5
     for row in rows:
         steps = row["stages"]
         assert all(s["status"] == "ok" for s in steps[:index])
@@ -379,6 +379,12 @@ def test_checks_go_through_the_window_and_close_the_key(window, monkeypatch):
     def unavailable(*args, **kwargs):
         raise RuntimeError(SECRET_BODY)
 
+    from sherpa.providers.codex import write_stage
+    with monkeypatch.context() as patch:
+        patch.setattr(write_stage, "arm", unavailable)
+        failed = ct.run_server_checks(ids=["tools_list"])[0]
+        assert failed["failed_stage"] == "制限時間の設定" and SECRET_BODY not in str(failed)
+        assert [s["status"] for s in failed["stages"][:3]] == ["ok", "incomplete", "skipped"]
     monkeypatch.setattr(mcp_keys, "issue_key", unavailable)
     denied = ct.run_server_checks(ids=["tools_list"])
     assert denied[0]["failed_stage"] == "鍵の発行" and SECRET_BODY not in str(denied)
@@ -444,7 +450,7 @@ def test_search_timeout_keeps_completed_stages(fake):
     fake.cfg["mode"] = "hang"
     row = fake.run(ids=["tools_es"])["tools_es"]
     assert row["status"] == "incomplete"
-    assert [step["status"] for step in row["stages"]] == ["ok"] * 6 + ["incomplete"]
+    assert [step["status"] for step in row["stages"]] == ["ok"] * 7 + ["incomplete"]
     assert "時間切れ" in row["stages"][-1]["detail"]
 
 

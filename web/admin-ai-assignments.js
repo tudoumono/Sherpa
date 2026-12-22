@@ -104,7 +104,7 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
         <tbody>${rows}</tbody></table></div>
       <form data-action="methods">
         ${items.length === 1 ? '<p>他のAIを使うには、' + help + '</p>' : ''}
-        <div class="ai-bar"><button class="ai-save" ${selected < 0 || !dirty() ? 'disabled' : ''}>変更を確認して保存</button>
+        <div class="ai-bar"><button class="ai-save btn-primary mini" ${selected < 0 || !dirty() ? 'disabled' : ''}>変更を確認して保存</button>
         <button type="button" data-undo>取り消す</button>
         <a href="/ui/chat.html" target="_blank" rel="noopener">保存済みの調べ方をチャットで試す</a></div>
         <output></output></form>`;
@@ -116,7 +116,7 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
     dialog.innerHTML = `<h3>「${esc(items[i].label)}」に使うAIを変更</h3>
       <label>割り当てるAI<select>${assigned.map((x,j) => option(j, target(x) + ' ・ ' + items[j].label, i)).join('')}</select></label>
       <p aria-live="polite"></p><p>既定の調べ方を維持します。保存するまで反映されません。</p>
-      <div class="ai-bar"><button type="button">キャンセル</button><button type="button" class="ai-save" disabled>入れ替える</button></div>`;
+      <div class="ai-bar"><button type="button">キャンセル</button><button type="button" class="ai-save btn-primary mini" disabled>入れ替える</button></div>`;
     root.append(dialog);
     dialog.onclose = () => dialog.remove();
     const select = dialog.querySelector('select');

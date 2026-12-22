@@ -150,7 +150,7 @@ $('recheck-btn').addEventListener('click', () => {
   const btn = $('recheck-btn');
   const orig = btn.textContent;
   btn.disabled = true;
-  btn.innerHTML = '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>確認中...</span></span>';
+  btn.innerHTML = Sherpa.progressHTML({label:'確認中...'});
   showChecking();
   loadHealth(true).finally(() => { btn.disabled = false; btn.textContent = orig; });
 });
@@ -199,10 +199,11 @@ async function runSendCheck(includePaid) {
   if (_sending) return;
   _sending = true;
   const free = $('check-free-btn'), paid = $('check-paid-btn');
-  const origFree = free.textContent, origPaid = paid.textContent;
   free.disabled = true; paid.disabled = true;
-  (includePaid ? paid : free).innerHTML =
-    '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>確認中...</span></span>';
+  $('send-progress').innerHTML = Sherpa.progressHTML({
+    label: '実際の経路で接続を確認しています',
+    detail: includePaid ? '有料の確認を含みます' : '無料の確認のみです',
+  });
   try {
     const r = await fetch('/admin/connectivity/check', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -227,7 +228,7 @@ async function runSendCheck(includePaid) {
   } catch (e) {
     showSendFailed((e && e.message) || '通信に失敗しました');
   } finally {
-    free.textContent = origFree; paid.textContent = origPaid;
+    $('send-progress').replaceChildren();
     free.disabled = false; paid.disabled = false;
     _sending = false;
   }

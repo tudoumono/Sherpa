@@ -128,6 +128,8 @@ POLICY: dict[tuple[str, str], str] = {
     ("POST", "/admin/ops/tools"): "admin",
     ("GET", "/admin/ai"): "admin",
     ("PUT", "/admin/ai"): "admin",
+    ("POST", "/admin/chat-plugins/toggle"): "admin",
+    ("POST", "/admin/chat-plugins/reload"): "admin",
     ("GET", "/admin/ai/external-review"): "admin",
     ("PUT", "/admin/ai/external-review"): "admin",
     ("POST", "/admin/ai/use"): "admin",
@@ -252,6 +254,7 @@ POLICY: dict[tuple[str, str], str] = {
     ("GET", "/documents/download"): "login",
     ("GET", "/documents"): "login",
     ("GET", "/world-options"): "login",
+    ("GET", "/update-wait"): "login",
     ("GET", "/health/summary"): "login",
     # 利用者本人による自己発行/一覧/失効/回復。Cookie セッション認証（`_current_user`）・admin 不要。
     ("POST", "/ext/v1/keys"): "login",
@@ -268,6 +271,7 @@ POLICY: dict[tuple[str, str], str] = {
 
 # 「許可側」probe をスキップするルート（理由はモジュール docstring 参照）。
 DENY_ONLY: set[tuple[str, str]] = {
+    ("POST", "/admin/chat-plugins/toggle"),
     ("PATCH", "/admin/investigations/{investigation}"),
     ("POST", "/admin/investigations"),
     ("GET", "/admin/ops/disk"),
@@ -416,7 +420,7 @@ def test_policy_covers_all_routes():
     # admin=システム状態の「実際に送って確かめる」（POST /admin/connectivity/check）1件追加で47。
     # admin=資料の優先と除外（GET/PUT /admin/path-rules・GET /admin/path-rules/files）3件追加で50。
     # admin=ファイルの状態を更新（POST /worlds/{wid}/file-state）1件・ビルドの定義の印（GET/PUT /admin/build-marks）2件・取り込み run の確認（GET /ingest/runs/mark）1件追加で54。
-    assert len(ADMIN_ROUTES) == 85
+    assert len(ADMIN_ROUTES) == 87
     # ext_key=旧6＋Codex ジョブ API 4本（受付・状態・結果・取消・`C-EXT-CODEXJOB-*`）で10。
     # 簡易チャットの POST /ext/v1/answer の撤去（回答は Codex のジョブへ統一）で9。
     assert len(EXT_KEY_ROUTES) == 13
@@ -425,7 +429,7 @@ def test_policy_covers_all_routes():
     # login=Gemini・Bedrock のモデル取得・検証の撤去で48。
     # login=共有の期限延長（POST /conversation-shares/{id}/extend）1件追加で49。
     # login=画面が使わない直 API（/chat・/chat/stream・/chat/stream/stop・/qa/run・/troubleshoot/run・/impact/run・/impact/{aid}・/impact/{aid}/export.xlsx）8 ルートの撤去で41。
-    assert len(LOGIN_ROUTES) == 44
+    assert len(LOGIN_ROUTES) == 45
 
 
 def test_admin_routes_deny_for_anon_and_nonadmin_user():

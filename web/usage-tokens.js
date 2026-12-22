@@ -251,7 +251,6 @@ function applySortAndRender() {
 
 function setLoading() {
   $('usage-tbody').setAttribute('aria-busy', 'true');
-  $('usage-tbody').innerHTML = '<tr><td colspan="8"><div class="loading" role="status" style="padding:16px">'
-    + '<span class="spinner spinner-sm"></span><span>利用統計を読み込んでいます...</span></div></td></tr>';
+  $('usage-load-status').innerHTML = Sherpa.progressHTML({label:'利用統計を読み込んでいます',announce:false});
 }
 

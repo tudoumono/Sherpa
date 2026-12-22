@@ -136,6 +136,14 @@ const sections = [
    "監査ログ",
    "操作の記録を検索し、ファイルに保存できます。"
   ]
+ ],
+ [
+  "試作（ベータ）",
+  [
+   "chat-plugins",
+   "チャットプラグイン",
+   "配置先にプラグインごとのフォルダを置き、「定義を再読み込み」を押します。指示文と出力定義を確認して、有効・無効を切り替えます。サーバーの再起動は不要です。"
+  ]
  ]
 ];
 const {esc} = Sherpa;
@@ -143,7 +151,7 @@ const getJSON = (url,timeoutMs=15000) => Sherpa.api('GET',url,undefined,{timeout
 const menu = document.getElementById('sections');
 const tools = document.getElementById('tools');
 const pages = new Map();
-const link = (id,text) => '<a class="adm-btn" href="#'+id+'">'+esc(text)+'</a>';
+const link = (id,text) => '<a class="btn-secondary mini" href="#'+id+'">'+esc(text)+'</a>';
 const table = (cols,rows,empty) => '<table class="adm-table"><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+
   '</tr></thead><tbody>'+ (rows.length ? rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(String(x??'未計測'))+'</td>').join('')+'</tr>').join('') :
   '<tr><td colspan="'+cols.length+'">'+esc(empty)+'</td></tr>')+'</tbody></table>';
@@ -212,8 +220,7 @@ function drawDashboard(root,results){
     ],waiting?'確認中':'取得失敗'),link('checks','動作確認を開く'));
   if(waiting){
     const pending=['サービス','リソース','取り込み'].filter((_,i)=>results[i].status==='pending'||(i===2&&worlds?.some(w=>w.pending)));
-    const indicator=loading('ダッシュボードを更新中です。'+pending.join('・')+'を確認しています…');
-    indicator.removeAttribute('role');
+    const indicator=loading('ダッシュボードを更新中です。'+pending.join('・')+'を確認しています…',false);
     root.firstElementChild.append(indicator);
   }
 }
@@ -232,7 +239,7 @@ async function notices(root){
   ]),'通知先は登録されていません。')+'<p>通知先はキー発行時に指定します。URL のパスと署名鍵は表示しません。</p>',link('integrations','API キーの発行・失効'))+
     box('通知を許可する宛先',!settings?'許可する宛先を取得できませんでした。':'<form><label>ホスト名:ポートを1行に1つ入力してください。空欄ではすべての通知を止めます。'+
     '<textarea rows="4" class="adm-hosts" spellcheck="false" placeholder="hooks.example.com:443"></textarea></label>'+
-    '<div class="adm-row"><button type="submit" class="adm-btn" disabled>変更を保存</button><button type="reset" class="adm-btn">取り消す</button><output role="status"></output></div></form>')+
+    '<div class="adm-row"><button type="submit" class="btn-primary mini" disabled>変更を保存</button><button type="reset" class="btn-secondary mini">取り消す</button><output role="status"></output></div></form>')+
     box('通知履歴（直近100件）',log?table(['記録日時','キー','結果'],history.map(r=>[Sherpa.fmtDateTime(r.created_at),
       keys?names.get(String(r.resource_id))||'登録なし':'未確認',outcomes[r.action]]),'通知の記録はありません。'):'通知履歴を取得できませんでした。',link('audit','監査ログ'));
   if(!settings)return;
@@ -269,12 +276,10 @@ async function notices(root){
 const frames={logs:'admin-settings.html#logs',users:'admin-users.html',usage:'usage.html',audit:'audit.html',folders:'ingest.html',
   'ingest-settings':'admin-settings.html#ingest',advanced:'admin-settings.html#research',
   policies:'admin-settings.html#chat',integrations:'admin-settings.html#extkeys',feedback:'feedback.html',status:'status.html'};
-function loading(message){
+function loading(message,announce=true){
   const row=document.createElement('span');
   row.className='adm-loading';
-  row.setAttribute('role','status');
-  row.innerHTML='<span class="spinner" aria-hidden="true"></span>';
-  row.append(message);
+  row.innerHTML=Sherpa.progressHTML({label:message,announce});
   setTimeout(()=>{
     if(row.isConnected)row.append('　時間がかかっています。待っている間も別の画面を開けます。');
   },5000);
@@ -383,6 +388,7 @@ async function jobs(root){
   await Promise.all([rowsTask,resourceTask]);
 }
 let timer,current;
+let stopWatchingWait;
 async function openPage(){
   const id=pages.has(location.hash.slice(1))?location.hash.slice(1):'dashboard';
   if(current===id)return;
@@ -397,6 +403,9 @@ async function openPage(){
     history.replaceState(null,'','#'+current);return;
   }
   current=id;
+  stopWatchingWait?.();
+  Sherpa.showUpdateWait({waiting:false});
+  stopWatchingWait=id==='jobs'?Sherpa.watchUpdateWait(Sherpa.showUpdateWait):null;
   clearInterval(timer);
   const [title,help]=pages.get(id);
   document.title=title+' — Slouch';
@@ -426,7 +435,7 @@ async function openPage(){
     }
     busy=true;
     try{
-      const handler=({dashboard,jobs,notifications:notices,...window.AdminOps,...window.AdminAI,...window.AdminHistory,...window.AdminInvestigation})[id];
+      const handler=({dashboard,jobs,notifications:notices,...window.AdminOps,...window.AdminAI,...window.AdminHistory,...window.AdminInvestigation,'chat-plugins':window.adminChatPlugins})[id];
       if(!handler)throw Error();
       if(root.childElementCount)tools.querySelector('time')?.replaceChildren(loading(title+'を更新しています…'));
       const result=handler(root);
@@ -439,7 +448,7 @@ async function openPage(){
     }finally{busy=false;}
   };
   if(id==='dashboard'||id==='jobs'){
-    tools.innerHTML='<time></time><button class="adm-btn">今すぐ更新</button>';
+    tools.innerHTML='<time></time><button class="btn-secondary mini">今すぐ更新</button>';
     tools.querySelector('button').onclick=()=>render();
     timer=setInterval(()=>{if(!document.hidden)render(true);},30000);
   }

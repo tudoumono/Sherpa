@@ -22,6 +22,7 @@ from sherpa.chat_service import NO_SCOPE_MESSAGE, _ensure_conversation
 from sherpa.providers.base import PERSONAL_ONLY_REFUSED
 from sherpa.deps import _WorldField, _current_user, _resolve_world, validated_scope
 from sherpa.api_models import conv as api_models_conv
+from sherpa.update_wait import ensure_accepting
 
 # router に tags を持たせない（各デコレータの tags と二重になりルート表 golden が一致しなくなる）。
 chat_router = APIRouter()
@@ -189,6 +190,7 @@ def _start_question(req, u, w):
         raise HTTPException(422, NO_SCOPE_MESSAGE)
     if personal_only and not _codex_sandbox_enabled():  # シェルから資料フォルダや他の利用者のファイルを読めるため拒否する
         raise HTTPException(422, PERSONAL_ONLY_REFUSED)
+    ensure_accepting()
     # settings を一度だけ読み、Provider を同じスナップショットから準備する。接続先検証→可用性チェックの順で行い、受付（422判定）と背景実行本体へ同じ settings/snapshot を渡す。
     _provider, settings, sys_settings, tools_availability = _prepare_agentic_snapshot(
         uid, req.web_search, personal_only, tools=req.tools, **({"method_id": req.method_id, "role": u["role"]} if req.method_id else {}))

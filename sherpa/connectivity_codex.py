@@ -152,6 +152,8 @@ def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", 
                 http_turn = mcp_http_turn.open_key({**_mcp_env(_mcp_world(), scope_sel.ALL, True), **extra_env},
                                                    user_id="connectivity", world=_mcp_world(),
                                                    ttl_sec=_CODEX_TOOLS_TIMEOUT_S + 600.0)
+            except mcp_http_turn.McpPreparationError as exc:
+                raise target.ng(str(exc)) from exc
             except mcp_http_turn.McpHttpUnreachable:
                 raise target.ng("道具のサーバーが動いていない")
         try:

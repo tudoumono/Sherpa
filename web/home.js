@@ -100,7 +100,7 @@ function renderPostForm() {
           <div class="pform-row" style="align-items:center">
             <label class="checkbox" style="margin:0"><input type="checkbox" id="pf-pinned">📌 ピン留めする</label>
             <div class="spacer"></div>
-            <button class="mini" id="pf-cancel" type="button">キャンセル</button>
+            <button class="btn-ghost mini" id="pf-cancel" type="button">キャンセル</button>
             <button class="btn-primary" id="pf-submit">投稿</button>
           </div>
           <div class="pform-err" id="pf-err"></div>
@@ -163,9 +163,9 @@ function adminControlsHTML(item) {
   const pubLabel = item.published ? '非公開にする' : '公開する';
   return `
     <div class="ann-admin">
-      <button class="act-btn" data-edit="${item.id}">編集</button>
-      <button class="act-btn" data-toggle-pub="${item.id}">${esc(pubLabel)}</button>
-      <button class="act-btn danger" data-delete="${item.id}">削除</button>
+      <button class="btn-ghost mini" data-edit="${item.id}">編集</button>
+      <button class="btn-ghost mini" data-toggle-pub="${item.id}">${esc(pubLabel)}</button>
+      <button class="btn-ghost mini danger" data-delete="${item.id}">削除</button>
     </div>`;
 }
 
@@ -205,7 +205,7 @@ function editFormHTML(item) {
         </label>
         <div class="spacer"></div>
         <button class="btn-primary" data-save="${item.id}">保存</button>
-        <button class="mini" data-cancel="${item.id}">キャンセル</button>
+        <button class="btn-ghost mini" data-cancel="${item.id}">キャンセル</button>
       </div>
       <div class="pform-err" id="ef-err-${item.id}"></div>
     </div>`;
@@ -240,7 +240,7 @@ function renderList() {
 }
 
 async function loadAnnouncements() {
-  $('ann-list').innerHTML = '<div class="ann-empty"><span class="loading-inline"><span class="spinner spinner-sm"></span><span>読み込んでいます...</span></span></div>';
+  $('ann-list').innerHTML = Sherpa.progressHTML({label:'お知らせを読み込んでいます'});
   try {
     // admin は include_unpublished=1 で非公開記事も取得（再発見・再公開できるように）。
     const params = new URLSearchParams({ limit: '50' });
@@ -330,10 +330,10 @@ let _notifTimer = null;
 function notifItemHTML(n) {
   const icon = NOTIF_STATUS_ICON[n.status] || 'ℹ️';
   const link = n.link ? `<div class="notif-actions">
-      <a class="act-btn" href="${esc(n.link)}">共有を確認・延長する</a>
+      <a class="btn-ghost mini" href="${esc(n.link)}">共有を確認・延長する</a>
     </div>` : '';
   const action = n.action ? `<div class="notif-actions">
-      <button class="act-btn" data-notif-method="${esc(n.action.method)}" data-notif-path="${esc(n.action.path)}"
+      <button class="btn-ghost mini" data-notif-method="${esc(n.action.method)}" data-notif-path="${esc(n.action.path)}"
         data-notif-ask="${n.action.confirm ? '1' : ''}">${esc(n.action.label)}</button>
     </div>` : '';
   return `<div class="notif" data-notif="${esc(n.id)}">

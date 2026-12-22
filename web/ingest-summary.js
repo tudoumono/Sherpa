@@ -85,7 +85,7 @@ function failedFilesHtml(wid, ff, catalog, running) {
     // 実行中の読み取り直しの対象は「やり直し中…」、ほかの処理の実行中はボタンを押せなくする（終わると一覧を読み直す）。
     // 画像の読み取りの理由はこの操作では直らないため、ボタンを出さない。
     const action = running && running.rel === it.doc
-      ? '<span class="loading-inline" role="status"><span class="spinner spinner-sm"></span><span>やり直し中…</span></span>'
+      ? Sherpa.progressHTML({label:'やり直し中…'})
       : (it.reason === 'ocr_unavailable' || it.reason === 'ocr_failed') ? ''
       : `<button class="mini" data-reconvert-wid="${esc(wid)}" data-rel="${esc(it.doc)}">やり直す</button>`;
     const info = reasonInfo(catalog, it.reason);
@@ -147,51 +147,37 @@ function spanText(ms) {
   if (sec < 3600) return `${Math.floor(sec / 60)}分`;
   return `${Math.floor(sec / 3600)}時間${Math.floor(sec % 3600 / 60)}分`;
 }
-function stepNote(p) {
-  if (!p || !p.step_label) return '';
-  const now = Date.now();
-  const counts = p.step_total != null ? `${p.step_done != null ? p.step_done : 0}/${p.step_total}件`
-    : (p.step_done ? `${p.step_done}件` : '');
-  const started = Date.parse(p.step_started_at || '');
-  const updated = Date.parse(p.updated_at || '');
-  const parts = [`いまの作業: ${esc(p.step_label)}`];
-  if (counts) parts.push(esc(counts));
-  if (!isNaN(started)) parts.push(`経過 ${spanText(now - started)}`);
-  if (!isNaN(updated)) parts.push(`最終更新 ${spanText(now - updated)}前`);
-  const slow = !isNaN(updated) && now - updated >= INGEST_STEP_SLOW_MS
-    ? '<div class="muted">この段は時間がかかることがあります（ログ: make l）</div>' : '';
-  return `<div class="muted" style="margin-top:3px">${parts.join('・')}</div>${slow}`;
-}
 function stageMeter(p) {
   const sub = p.step_label && p.step_total > 0 && p.step_done != null;
   const [done, total] = sub ? [p.step_done, p.step_total] : [p.done, p.total];
   const age = Date.now() - Date.parse(p.updated_at);
-  const updated = !p.step_label && Number.isFinite(age) ? '最終更新 ' + spanText(age) + '前' : '';
-  const percent = total > 0 && done != null && done >= 0 && done <= total
-    ? Math.floor(done * 100 / total) : null;
-  if (percent == null) return updated ? '<small>' + updated + '</small>' : '';
-  const label = sub ? '今の作業' : 'この工程';
-  return `<div class="stage-meter"><progress aria-label="${label}" max="${total}" value="${done}"></progress>
-    <small>${label} ${percent}%・残り ${(total - done).toLocaleString()} 件　${updated}</small></div>`;
+  const started = p.step_label ? Date.parse(p.step_started_at) : NaN;
+  const measured = total > 0 && done != null && done >= 0 && done <= total;
+  const detail = [];
+  if (p.step_label && !sub) {
+    detail.push(p.step_label + (p.step_done != null ? `（${p.step_done} 件処理済み）` : ''));
+  }
+  if (measured) detail.push((sub ? '今の作業の残り ' : 'この工程の残り ') + (total - done).toLocaleString('ja-JP') + ' 件');
+  if (Number.isFinite(age)) detail.push('最終更新 ' + spanText(age) + '前');
+  if (age >= INGEST_STEP_SLOW_MS) detail.push('この工程は時間がかかることがあります');
+  return Sherpa.progressHTML({
+    label: sub ? p.step_label : p.stage_label || 'この工程の進み具合',
+    detail: detail.join(' ・ '),
+    elapsed: Number.isFinite(started) ? (sub ? '経過 ' : '今の作業の経過 ') + spanText(Date.now() - started) : '',
+    done, total,
+  });
 }
 function progressNote(s) {
   const p = s && s.running_progress;
-  if (!p) return '<span role="status">受付済み・最初の進捗を待っています。</span>';
-  // total 不明の段（走査中）は件数のみ「N件確認済み」表示。
-  const counts = (p.done != null && p.total != null) ? `（${esc(p.done)}/${esc(p.total)}）`
-    : (p.done != null ? `（${esc(p.done)}件確認済み）` : '');
+  if (!p) return Sherpa.progressHTML({label:'受付済み・最初の進捗を待っています。'});
   const idx = INGEST_STAGE_STEPS.findIndex(([k]) => k === p.stage);
-  if (idx < 0) {                                   // 未知の段（accepted/deleting 等）＝1行表示
-    return `<div class="muted" style="margin-top:3px"><span class="loading-inline" role="status">`
-      + `<span class="spinner spinner-sm"></span><span>${esc(p.stage_label)}${counts}</span></span></div>`
-      + stepNote(p) + stageMeter(p);
-  }
+  if (idx < 0) return stageMeter(p);
   const steps = INGEST_STAGE_STEPS.map(([k, label], i) => {
-    if (i < idx) return `<span class="step done">✓ ${esc(label)}</span>`;
-    if (i === idx) return `<span class="step now" role="status"><span class="spinner spinner-sm"></span>${esc(label)}${counts}</span>`;
-    return `<span class="step todo">${esc(label)}</span>`;
+    if (i < idx) return `<span class="step done">✓ ${esc(label.replace(/中$/, ""))}</span>`;
+    if (i === idx) return `<span class="step now" role="status">${esc(label.replace(/中$/, ""))}</span>`;
+    return `<span class="step todo">${esc(label.replace(/中$/, ""))}</span>`;
   }).join('<span class="step-arrow">→</span>');
-  return `<div class="muted ingest-steps" style="margin-top:3px">${steps}</div>${stepNote(p)}${stageMeter(p)}`;
+  return `<div class="muted ingest-steps" style="margin-top:3px">${steps}</div>${stageMeter(p)}`;
 }
 
 function lastCompletedHtml(s) {

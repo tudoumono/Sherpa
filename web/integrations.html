@@ -47,7 +47,7 @@
       <div class="card">
         <div class="card-head">外部アプリから Slouch を呼び出す</div>
         <p>共有資料の検索、原本の取得、文書の Markdown 変換、AI による調査を外部アプリから利用できます。</p>
-        <div class="endpoint"><b>API 接続先 URL</b><code id="endpoint"></code><button class="mini" id="copy-endpoint">コピー</button><span role="status" id="copied"></span></div>
+        <div class="endpoint"><b>API 接続先 URL</b><code id="endpoint"></code><button class="btn-ghost mini" id="copy-endpoint">コピー</button><span role="status" id="copied"></span></div>
         <ol>
           <li>下の「自分の API キー」で連携用のキーを発行します。</li>
           <li>OpenAPI 定義をダウンロードし、外部アプリに読み込みます。</li>
@@ -107,12 +107,12 @@
       <div id="ek-reveal" hidden>
         <div class="hint danger">このキーは今だけ表示されます。控えを保管してください（再表示はできません）。</div>
         <div id="ek-reveal-key"></div>
-        <button class="mini" id="ek-copy" type="button">コピー</button>
+        <button class="btn-ghost mini" id="ek-copy" type="button">コピー</button>
         <span class="tres muted" id="ek-copy-res"></span>
         <div id="ek-reveal-webhook" hidden style="margin-top:10px">
           <div class="hint danger">Webhook の署名検証用シークレットも今だけ表示されます（再表示はできません）。</div>
           <div id="ek-reveal-webhook-secret"></div>
-          <button class="mini" id="ek-copy-webhook-secret" type="button">コピー</button>
+          <button class="btn-ghost mini" id="ek-copy-webhook-secret" type="button">コピー</button>
           <span class="tres muted" id="ek-copy-webhook-secret-res"></span>
         </div>
       </div>

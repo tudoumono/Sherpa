@@ -153,19 +153,17 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.document
       <div class="card-head">資料フォルダを登録</div>
       <div class="card-body">
       <div class="muted" style="font-size:var(--text-label);margin-bottom:8px">
-        Windows のフォルダを指定すると、その中身をそのまま検索・分析できるようになります。
-        <b>ファイルの追加・編集・削除は今までどおり Windows のエクスプローラーで</b>行ってください
-        （ここでフォルダを作ったりアップロードはしません。変更は「ファイル一覧を更新」か「資料を取り込む」で反映）。
-        登録できるフォルダは<b>1つ</b>です。</div>
+        Windows のフォルダを<b>1つ</b>選びます。原本の追加・編集・削除はエクスプローラーで行い、変更後に「資料を取り込む」を押してください。</div>
       <div class="formrow">
-        <button class="btn-ghost" id="pickbtn">📁 フォルダを選ぶ…</button>
-        <span class="field" style="flex:1;min-width:200px"><label>表示名（任意・画面での呼び名）</label>
+        <button class="btn-secondary" id="pickbtn">フォルダを選ぶ…</button>
+        <span class="field" style="flex:1;min-width:200px"><label for="label">表示名（任意）</label>
           <input id="label" placeholder="未入力ならフォルダ名（例: 4期更改）"></span>
         <button class="btn-ghost" id="diffbtn" disabled>中身を確認</button>
-        <button class="btn-primary" id="regbtn" disabled>登録して取り込みを開始</button>
+        <button class="btn-primary cost-caution" aria-describedby="reg-cost" id="regbtn" disabled>登録して取り込みを開始</button>
       </div>
       <div class="muted" style="font-size:var(--text-small);margin-top:2px">
-        必要なディスク容量は推定値です。「中身を確認」は<b>登録せずに</b>何件取り込まれるかを見るだけです。表示名は画面での見た目だけで中身は変わりません。</div>
+        「中身を確認」で登録前に件数を確認できます。必要なディスク容量は推定値です。<br>
+        <span id="reg-cost">取り込み時に、埋め込みの接続先によっては料金がかかります。</span></div>
       <div class="chosen" id="chosen">選択中のフォルダ: <b>（未選択）</b></div>
       <div class="note" id="regmsg"></div>
       <div class="diskbox" id="regdisk" role="status" hidden></div>

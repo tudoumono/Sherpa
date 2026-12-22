@@ -67,6 +67,16 @@ $('forkbtn').addEventListener('click', () => {
   forkConversation(wid);
 });
 
+const normalPlaceholder = $('input').placeholder;
+export function setUpdateWaiting(waiting) {
+  if (S.updateWaiting === waiting) return;
+  S.updateWaiting = waiting;
+  $('update-wait').hidden = !waiting;
+  $('input').readOnly = waiting;
+  $('input').placeholder = waiting ? '受付再開までお待ちください' : normalPlaceholder;
+  if (!$('send').classList.contains('stopping')) $('send').disabled = waiting;
+}
+Sherpa.watchUpdateWait(({ waiting }) => setUpdateWaiting(waiting));
 $('send').addEventListener('click', sendOrStop);
 // IME の変換確定の Enter では送信しない（isComposing が無い組み合わせに備えて keyCode 229 も見る・usage.js と同じ）。
 // 入力欄を書いた分だけ広げる（上限は CSS の max-height・超えたら欄の中でスクロール）
@@ -116,7 +126,7 @@ async function uploadPersonalFilesFromChat(fileList) {
   if (btn) btn.disabled = true;
   if (status) {
     status.setAttribute('aria-busy', 'true');
-    status.innerHTML = '<span class="loading-inline"><span class="spinner spinner-sm"></span><span>個人ワークスペースへ保存しています...</span></span>';
+    status.innerHTML = Sherpa.progressHTML({label:'個人ワークスペースへ保存しています...'});
   }
   const ok = [], ng = [];
   for (const file of files) {

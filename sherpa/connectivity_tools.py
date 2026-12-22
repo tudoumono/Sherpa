@@ -60,6 +60,8 @@ class _HttpServer:
         try:
             self._turn = mcp_http_turn.open_key(env, user_id=uid, world=env.get("SHERPA_MCP_WORLD", ""),
                                                 ttl_sec=TOTAL_TIMEOUT_S + 600.0)
+        except mcp_http_turn.McpPreparationError as exc:
+            raise _Down(str(exc), exc.stage) from exc
         except mcp_http_turn.McpHttpUnreachable as exc:
             if exc.__cause__ is not None:
                 raise _Down("MCP には接続できましたが、確認用の鍵を発行できません", "鍵の発行") from exc

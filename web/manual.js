@@ -346,7 +346,7 @@ async function renderDoc(id) {
   document.querySelector('.manual-sections')?.remove();
   document.querySelector('.manual-nav [data-doc][aria-expanded]')?.removeAttribute('aria-expanded');
   const tagsHtml = `<div class="manual-tags">${(ch.tags || []).map((t) => `<span>${esc(t)}</span>`).join('')}</div>`;
-  article.innerHTML = `${tagsHtml}<p class="manual-loading">読み込み中...</p>`;
+  article.innerHTML = `${tagsHtml}${Sherpa.progressHTML({label:'マニュアルを読み込んでいます'})}`;
   highlightNav(ch.id);
   const main = document.querySelector('.manual-main');
 

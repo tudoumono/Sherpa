@@ -36,7 +36,10 @@
 #currentcard .folder-actions b {font-size:var(--text-body)}
 .folder-actions p {margin:3px 0 0;color:var(--ink-2)}
 .folder-actions > button {min-width:11em;white-space:normal}
-.folder-actions:has(.cost-caution) #embed-cost {color:var(--warn);font-weight:600}
+#reg-cost,.folder-actions:has(.cost-caution) #embed-cost {color:var(--warn)}
+#regcard .formrow {margin:18px 0 12px}
+#regcard .chosen {margin-top:14px;color:var(--ink-2)}
+#currentcard [data-del]:not(:hover) {border-color:transparent;color:var(--ink-2)}
 #currentcard .folder-repair:not([hidden]) {
   padding:14px 16px;
   background:var(--warn-bg);
@@ -61,24 +64,24 @@
   clip-path:polygon(0 0,39% 0,51% 18%,100% 18%,100% 100%,0 100%);
 }
 #currentcard .status-section > span {color:var(--ink);font-size:var(--text-body);font-variant-numeric:tabular-nums}
-.stage-meter {display:flex;align-items:center;gap:14px;margin:8px 0;font-variant-numeric:tabular-nums}
-.stage-meter progress {width: min(44%,420px);height:12px;accent-color:var(--accent)}
-.stage-meter small {color:var(--ink-2)}
+#currentcard .step.now {color:var(--accent-ink)}
+#currentcard .step.todo {opacity:1;color:var(--ink-2)}
+#currentcard .step {white-space:normal}
+#currentcard .active-run .ui-progress {margin:10px 0}
+#currentcard:has(.active-run) .ingest-flow {display:none}
 
 #currentcard .folder-update:not([hidden]) {
-  background:var(--accent-weak);
-  border:1px solid var(--border);
+  background:var(--surface);
+  border:1px solid var(--control-border);
+  border-left:4px solid var(--accent-ink);
   border-radius:var(--radius);
   padding:18px 20px;
-  gap:12px 20px;
+  gap:8px 20px;
 }
-#currentcard .folder-update:has(.cost-caution) {
-  background:var(--surface);
-  border-color:var(--control-border);
-}
+#currentcard .folder-update > button {grid-column:2;grid-row:1/4}
 #currentcard .folder-update b,.individual-title b {font-size:var(--text-section)}
 .ingest-flow {
-  grid-column:1/-1;
+  grid-column:1;
   display:flex;
   flex-wrap:wrap;
   gap:6px;
@@ -91,14 +94,12 @@
   align-items:center;
   gap:8px;
   color:var(--ink-2);
-  padding:5px 9px;
-  background:var(--surface-2);
-  border-radius:6px;
+  font-weight:600;
 }
 .ingest-flow li + li::before {content:"→";color:var(--ink-3)}
-.folder-update:has(.cost-caution) .embed-step {color:var(--warn);background:var(--warn-bg);font-weight:600}
-#currentcard #embed-cost {grid-column:1/-1;margin:0}
-.individual-title {display:flex;align-items:baseline;gap:16px;padding:20px 0 10px;flex-wrap:wrap}
+.folder-update:has(.cost-caution) .embed-step {color:var(--warn)}
+#currentcard #embed-cost {grid-column:1;margin:0}
+.individual-title {display:flex;align-items:baseline;gap:4px 16px;padding:22px 0 12px;flex-wrap:wrap}
 .individual-title span {font-size:var(--text-small);color:var(--ink-2)}
 #currentcard .individual-step:not([hidden]) {
   grid-template-columns:30px minmax(0,1fr) auto auto;
@@ -112,8 +113,17 @@
   background:var(--accent-weak);color:var(--accent-ink);font-weight:700;
 }
 .no-cost {
-  color:var(--ok);background:var(--ok-bg);font-size:var(--text-caption);
+  color:var(--ink-2);background:var(--surface-2);font-size:var(--text-caption);
   padding:3px 9px;border-radius:6px;font-weight:600;
 }
 #currentcard .graph-warning {color:var(--warn)}
 #currentcard .folder-individual[inert] {opacity:.65}
+
+@media (max-width:760px) {
+  #currentcard .folder-actions:not([hidden]) {grid-template-columns:minmax(0,1fr)}
+  #currentcard .folder-update > button {grid-column:1;grid-row:4}
+  #currentcard .individual-step:not([hidden]) {grid-template-columns:28px minmax(0,1fr) auto}
+  #currentcard .individual-step button {grid-column:2/-1;min-width:0}
+  #currentcard .folder-actions > button {min-width:0}
+  .tab {padding:8px}
+}

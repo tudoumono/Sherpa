@@ -114,3 +114,50 @@ def test_stop_only_app_keeps_answer_and_tool_server_units_running(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert sorted(log.read_text(encoding="utf-8").split("\n")[:-1]) == [
         "stop sherpa-answer.service", "stop sherpa-api.service", "stop sherpa-mcp.service"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("cancel", [True, False])
+def test_restart_drains_before_stop_or_preserves_app_on_cancel(tmp_path, cancel):
+    import signal
+    import sys
+    import time
+    from sherpa import store, update_wait
+
+    store.init_schema()
+    root, env = _app(tmp_path)
+    shutil.copy2(ROOT / "Makefile", root)
+    (root / "sherpa").symlink_to(ROOT / "sherpa", target_is_directory=True)
+    started = root / "started"
+    script = root / "scripts/start.sh"
+    script.write_text("#!/bin/sh\ntouch started\n")
+    script.chmod(0o700)
+    env.update(SHERPA_VENV=sys.prefix, SHERPA_PG_DSN=store._dsn(), FORCE="0")
+    pid = _spawn(tmp_path, ("app",))["app"]
+    process = None
+    log = tmp_path / "restart.log"
+    try:
+        with update_wait.synchronous_work(), log.open("w") as output_file:
+            process = subprocess.Popen(["make", "restart"], cwd=root, env=env, start_new_session=True,
+                                       stdout=output_file, stderr=subprocess.STDOUT, text=True)
+            deadline = time.monotonic() + 10
+            while "外部API 1件" not in log.read_text():
+                assert process.poll() is None and time.monotonic() < deadline
+                time.sleep(.1)
+            assert update_wait.status(False)["waiting"]
+            assert _alive(pid) and not started.exists()
+            if cancel:
+                os.killpg(process.pid, signal.SIGINT)
+                process.communicate(timeout=10)
+        process.wait(timeout=20)
+        assert not update_wait.status(False)["waiting"]
+        assert _alive(pid) == cancel and started.exists() != cancel
+        assert (process.returncode == 0) != cancel
+        if not cancel:
+            assert "待機完了" in log.read_text()
+    finally:
+        if process and process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait(timeout=10)
+        if _alive(pid):
+            os.kill(pid, 9)

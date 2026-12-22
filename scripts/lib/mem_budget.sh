@@ -365,7 +365,7 @@ mem_budget_detect() {
 }
 
 mem_budget_line() {
-  awk -v t="$MB_TOTAL" -v os="$MB_OS" -v esh="$MB_ES_HEAP" -v esl="$MB_ES_LIMIT" \
+  awk -v mode="${1:-}" -v t="$MB_TOTAL" -v os="$MB_OS" -v esh="$MB_ES_HEAP" -v esl="$MB_ES_LIMIT" \
       -v nh="$MB_NEO_HEAP" -v np="$MB_NEO_PC" -v tx="$MB_NEO_TX" -v nf="$MB_NEO_HEAP_FIXED$MB_NEO_PC_FIXED$MB_NEO_TX_FIXED" -v note="$MB_NEO_NOTE" \
       -v lo="$MB_LO" -v lw="$MB_LO_WORKERS" -v lb="$MB_LO_BATCH" -v ocr="$MB_OCR" -v rest="$MB_REST" -v ov="$MB_OCR_OVERRIDDEN" \
       -v of="$MB_OCR_FIXED" -v basis="$MB_OCR_BASIS" -v w="$MB_OCR_WORKERS" -v wm="$MB_OCR_WORKERS_MEM" -v ww="$MB_OCR_WORKERS_WANTED" -v au="${MB_OCR_AUTO:-0}" 'BEGIN{
@@ -379,6 +379,10 @@ mem_budget_line() {
     low = (rest < 4096 ? "。残りが少ないため、メモリを増やすか OCR を止めてください" : "")
     lwn = (lw > 1 ? sprintf("×%d本", lw) : "")
     lws = (lw > 1 ? sprintf("うち LibreOffice の 2 本目から %.1f。", lo * (lw - 1) / 1024) : "")
+    if (mode == "--warnings") {
+      if (cut low ig != "") print "注意: " substr(cut low ig, length("。") + 1)
+      exit
+    }
     printf "メモリの割り振り: 全体 %.1fGB・OS %.1f・ES ヒープ %.2f（上限 %.2f）・Neo4j ヒープ %.1f＋キャッシュ %.1f・書き込み上限 %s%s・LibreOffice %.1f%s（1 回に渡す原本 %dMB まで）・OCR 上限 %.1f%s%s・残り %.1fGB（%sWeb・取り込みワーカー・LibreOffice・PostgreSQL の目安）%s%s%s\n",
       t/1024, os/1024, esh/1024, esl/1024, nh/1024, np/1024, txs, nfx, lo/1024, lwn, lb, ocr/1024, tag, cnt, rest/1024, lws, cut, low, ig }'
 }
@@ -389,12 +393,16 @@ mem_budget_cpu_line() {
     echo "CPUの割り振り: CPU の数が取れないため割り振りません（OCR は SHERPA_OCR_CPUS・SHERPA_OCR_THREADS に書いた値だけを使います）"
     return 0
   fi
-  awk -v c="$MB_CPU_TOTAL" -v cpus="${MB_OCR_CPUS:-}" -v th="${MB_OCR_THREADS:-}" -v w="$MB_OCR_WORKERS" -v wm="$MB_OCR_WORKERS_MEM" \
+  awk -v mode="${1:-}" -v c="$MB_CPU_TOTAL" -v cpus="${MB_OCR_CPUS:-}" -v th="${MB_OCR_THREADS:-}" -v w="$MB_OCR_WORKERS" -v wm="$MB_OCR_WORKERS_MEM" \
       -v note="$MB_CPU_NOTE" -v au="${MB_OCR_AUTO:-0}" 'BEGIN{
     used = cpus * w
     left = c - used; if (left < 0) left = 0
     cut = (wm > w && !au ? sprintf("。OCR は %d本を CPU が足りないため %d本に減らしました", wm, w) : "")
     ig = (note != "" ? "。" note : "")
+    if (mode == "--warnings") {
+      if (ig != "") print "注意: " note
+      exit
+    }
     printf "CPUの割り振り: 全体 %d個・OCR 1本あたり 上限 %d個・スレッド %d×%d本・他に残す %d個%s%s\n", c, cpus, th, w, left, cut, ig }'
 }
 
@@ -403,15 +411,15 @@ mem_budget_cpu_line() {
 # Linux に直接入れた Docker は機械と同じ値になるので警告は出ない。割り振りの計算は変えない。
 mem_budget_resources() {
   [ -n "${MB_HOST:-}" ] || [ -n "${MB_DOCKER:-}" ] || return 0
-  awk -v hm="${MB_HOST:-}" -v hc="${MB_HOST_CPUS:-}" -v dm="${MB_DOCKER:-}" -v dc="${MB_DOCKER_CPUS:-}" 'BEGIN{
+  awk -v mode="${1:-}" -v hm="${MB_HOST:-}" -v hc="${MB_HOST_CPUS:-}" -v dm="${MB_DOCKER:-}" -v dc="${MB_DOCKER_CPUS:-}" 'BEGIN{
     hs = (hm != "" ? sprintf("メモリ %.1fGB", hm/1024) : "メモリ 不明")
     hs = hs (hc != "" ? sprintf("・CPU %d 個", hc) : "")
     ds = (dm != "" ? sprintf("メモリ %.1fGB", dm/1024) : "メモリ 不明")
     ds = ds (dc != "" ? sprintf("・CPU %d 個", dc) : "")
     if (dm == "" && dc == "") ds = "取得できませんでした"
-    printf "機械: %s ／ Docker に割り当てられた分: %s\n", hs, ds
     small_mem = (hm != "" && dm != "" && dm * 4 < hm * 3)
     small_cpu = (hc != "" && dc != "" && dc + 0 < hc + 0)
+    if (mode != "--warnings" || small_mem || small_cpu || dm == "") printf "機械: %s ／ Docker に割り当てられた分: %s\n", hs, ds
     if (small_mem || small_cpu) {
       what = (small_mem && small_cpu ? "メモリも CPU も" : (small_mem ? "メモリ" : "CPU"))
       printf "注意: Docker に割り当てられた%sが機械より小さいため、OCR などはその範囲でしか動けません。\n", what

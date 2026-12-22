@@ -50,7 +50,7 @@ def _worker(role: str) -> tuple[str, str, int | None]:
         enabled = ocr_switch.enabled()
         if enabled:
             steps.advance("OCR が有効です。")
-        summary = ocr_jobs.worker_availability_summary(ocr_engine.profile_hash()) if enabled else {}
+        summary = ocr_jobs.worker_availability_summary(ocr_engine.profile_hash(), timeout=2) if enabled else {}
         if enabled and summary.get("unavailable_reason") != "schema_not_ready":
             steps.advance("稼働記録を照会できました。")
             if summary.get("workers"):

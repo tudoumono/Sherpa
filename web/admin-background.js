@@ -69,7 +69,7 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
       const link = h('a', (run.model ? run.connection + ' / ' + run.model : titles[kind]) + '　' + title + '（' + count(run) + '）');
       link.dataset.outcome = severity;
       link.href = run.tool_id ? '#tool-settings' : pages[kind];
-      link.className = 'adm-btn';
+      link.className = 'btn-secondary mini';
       if (active(run)) {
         links.push(link);
       } else {
@@ -77,7 +77,7 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
           finished.delete(kind);
           notify();
         });
-        dismiss.className = 'adm-btn';
+        dismiss.className = 'btn-secondary mini';
         dismiss.setAttribute('aria-label', titles[kind] + 'の通知を閉じる');
         const group = h('div', link, dismiss);
         group.className = 'adm-row';
@@ -132,12 +132,13 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     const outcomeInfo = outcome(run);
     const badge = h('strong', outcomeInfo.title);
     badge.dataset.outcome = outcomeInfo.severity;
-    const heading = h('div', h('h2', title), badge, h('span', count(run)));
+    const heading = h('div', h('h2', title), badge);
     heading.className = 'adm-row';
     heading.setAttribute('role', 'status');
     panel.append(heading);
     const foldable = run.kind === 'system' && !panel.dataset.toolSettings;
     const folded = foldable && foldedRun === run.run_id;
+    if (!active(run) || folded) heading.append(h('span', count(run)));
     if (foldable && (active(run) || folded)) {
       const toggle = button(folded ? '結果を開く' : '結果を折りたたむ', () => {
         foldedRun = folded ? null : run.run_id;
@@ -148,11 +149,10 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
       heading.append(toggle);
     }
     if (active(run) && !folded) {
-      const progress = h('progress');
-      progress.max = run.total;
-      progress.value = run.results.length;
-      progress.setAttribute('aria-label', titles[run.kind] + 'の進捗');
-      panel.append(progress);
+      panel.insertAdjacentHTML('beforeend', Sherpa.progressHTML({
+        label: run.current ? '処理中　' + run.current : titles[run.kind] + 'の進捗',
+        done: run.results.length, total: run.total
+      }));
     } else if (!active(run)) {
       heading.append(button('結果を閉じる', () => setClosed(run, true)));
     }
@@ -169,7 +169,6 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     panel.append(h('small', '開始 ' + stamp(run.started_at) +
       (run.finished_at ? '　終了 ' + stamp(run.finished_at) : '')));
     if (active(run)) {
-      if (run.current) panel.append(h('p', '処理中　' + run.current));
       if (run.state === 'running') {
         const control = button('中止する', () => cancel(run, control, error));
         panel.append(h('p', '別の画面に移っても処理は続きます。', control));

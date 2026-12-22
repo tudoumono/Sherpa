@@ -40,8 +40,7 @@
 .adm-research aside :is(input,button){width:100%;margin:5px 0;padding:9px;text-align:left;overflow-wrap:anywhere}
 .adm-research aside small{display:block;color:var(--ink-2)}
 .adm-thread{display:flex;flex:1;min-width:0;flex-direction:column}
-.adm-investigation-progress{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:8px 0;padding:10px 14px;border-radius:9px;background:var(--accent-weak);color:var(--accent-ink);font-variant-numeric:tabular-nums}
-.adm-investigation-progress small{color:var(--ink-2)}
+.adm-investigation-progress{margin:8px 0}
 .adm-thread textarea{width:100%;border-radius:9px;padding:12px;font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--control-border)}
 .adm-thread textarea+.adm-row{justify-content:space-between;margin:8px 0}
 .adm-discussion{flex:1;min-height:100px;overflow:auto;padding:15px}
@@ -60,3 +59,31 @@
 .adm-table td:first-child{max-width:38rem}
 .adm-loading{display:flex;align-items:center;gap:10px;color:var(--ink-2);font-size:14px}
 #screen>.adm-loading,.admin-ai>.adm-loading{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:14px}
+
+#console:has(.adm-plugins) #screen-title::after,.adm-plugins .plugin-chip{
+  display:inline-block;padding:3px 9px;font-size:12px;font-weight:650;border-radius:6px;
+  color:var(--accent-ink);background:var(--accent-weak);vertical-align:middle;white-space:nowrap
+}
+#console:has(.adm-plugins) #screen-title::after{content:'試作（ベータ）';margin-left:12px}
+.adm-plugins .plugin-chip.same{color:var(--ok);background:var(--ok-bg)}
+.adm-plugins .plugin-note{padding:10px 14px;border-radius:8px;color:var(--warn);background:var(--warn-bg);margin:0 0 14px}
+.adm-plugins .plugin-note b{display:block}
+.adm-plugins :is(.plugin-list tr.selected, .plugin-list tbody tr:hover){background:var(--accent-weak)}
+.adm-plugins .plugin-list tr.selected td:first-child{box-shadow:inset 3px 0 var(--accent)}
+.adm-plugins .plugin-list tbody tr{cursor:pointer}
+.adm-plugins .plugin-list td{vertical-align:middle}
+.adm-plugins .plugin-list :is([data-toggle],td:nth-last-child(2)){white-space:nowrap}
+.adm-plugins .plugin-tabs button,.adm-plugins .plugin-list button[aria-pressed]{font:inherit;font-weight:600;background:none;border:0;color:var(--accent-ink);padding:0;cursor:pointer}
+.adm-plugins .plugin-tabs{display:flex;flex-wrap:wrap;gap:16px;border-bottom:1px solid var(--border);margin:8px 0 15px}
+.adm-plugins .plugin-tabs button{padding:9px 2px;color:var(--ink-2);border-bottom:3px solid transparent}
+.adm-plugins .plugin-tabs button[aria-pressed=true]{color:var(--accent-ink);border-color:var(--accent)}
+.adm-plugins :is(small,.plugin-help){color:var(--ink-2);font-size:13px}
+.adm-plugins .plugin-help{margin:0 0 12px}
+.adm-plugins .plugin-info{margin-left:auto}
+.adm-plugins details{margin-top:12px}
+.adm-plugins summary{cursor:pointer;color:var(--accent-ink);font-weight:600}
+.adm-plugins pre{padding:14px;border-radius:8px;background:var(--surface-2);font:13px/1.65 monospace;max-height:26rem;overflow:auto}
+.adm-plugins h3{font-size:15px;margin:0}
+.adm-plugins [role=status]:not(:empty){margin-bottom:12px}
+.adm-plugins .plugin-summary{padding:10px 14px;border-radius:8px;background:var(--accent-weak);color:var(--accent-ink);overflow-wrap:anywhere}
+.adm-plugins :is(td,pre){overflow-wrap:anywhere}

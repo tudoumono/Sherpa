@@ -43,7 +43,7 @@ function showRecovery(world, live, busy) {
   host.insertAdjacentHTML('afterbegin', repair + `<div class="folder-actions individual-step graph-step">
     <span class="step-no">2</span><div><b>グラフ</b><p id="graph-tip" class="${warning ? 'graph-warning' : ''}">${tip}</p></div>
     <span class="no-cost">AI利用料なし</span>
-    <button class="btn-ghost" data-graph-rebuild="${esc(world)}" aria-describedby="graph-tip" disabled>グラフのみ再構築</button></div>`);
+    <button class="btn-secondary" data-graph-rebuild="${esc(world)}" aria-describedby="graph-tip" disabled>グラフのみ再構築</button></div>`);
   host.onclick = handleRecoveryClick;
   if (source) attachRecovery(host, 'recheck', '[data-source-recheck]', watchSourceRecheck);
   if (graph) attachRecovery(host, 'graph', '[data-graph-rebuild]', watchGraphRebuild);

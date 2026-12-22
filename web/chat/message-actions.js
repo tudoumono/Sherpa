@@ -51,7 +51,7 @@ const _SLASH_WORD_FOR_LENS = { investigate: '内容', impact: '影響', troubles
 function onQuestionSubmit(e, toast) {
   const btn = e.target.closest('[data-ask-submit]'); if (!btn) return;
   const msg = btn.closest('.msg'), q = msg && msg._question;
-  if (!q || S.sending || S.es || !methodForSend()) return;
+  if (!q || S.updateWaiting || S.sending || S.es || !methodForSend()) return;
   const isConfirmFirst = typeof q.interaction_id === 'string' && q.interaction_id.startsWith('confirm-');
   const all = q.scope_all === true || (!('scope_all' in q) && Array.isArray(q.scope_paths) && !q.scope_paths.length);
   if (!scopeReady(isConfirmFirst ? all || q.scope_paths?.length : S.scopeAll || S.scope.length)) return;
@@ -137,7 +137,7 @@ function onFeedback(e, toast) {
 // 出典0件時の再検索案内: 案内ボタンを押すと該当設定を広げ、直前の質問（この回答の1つ手前の user 発言）をそのまま再送する（言葉から推定せず、利用者が選んで1回クリックで再検索）。
 function onRetry(e) {
   const btn = e.target.closest('.retry-hint-btn');
-  if (!btn || S.es || S.sending || !methodForSend()) return;
+  if (!btn || S.updateWaiting || S.es || S.sending || !methodForSend()) return;
   const msg = btn.closest('.msg'); if (!msg) return;
   // 壊れた data-retry-action を `{}` へ黙って縮退させず、解析失敗はここで例外にして止める。
   const action = JSON.parse(btn.dataset.retryAction);
