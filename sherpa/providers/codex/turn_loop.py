@@ -7,10 +7,11 @@ from ... import answer_kinds
 from .call_log import finalize_call_log
 from ..base import _log, _node
 from .late_schema import run_attempt
-from .mcp_http_turn import McpHttpUnreachable, finish_turn
+from .mcp_http_turn import McpHttpUnreachable, McpPreparationError, finish_turn
 from .codex_cli import RunFilesError, release_codex_home, write_run_files
-from . import write_stage
+from . import direct_fallback, write_stage
 from .continuation import _CONTINUE_PROMPT, _CONTINUE_PROMPT_SCHEMA, _TOOL_ZERO_PROMPT, _TOOL_ZERO_PROMPT_SCHEMA
+from .turn_prepare import relaunch_direct
 from .turn_state import TOOL_USE_UNUSED
 from .turn_candidates import (
     _absorb_call_facts,
@@ -141,14 +142,26 @@ def _continue_until_done(self, ctx, st, decision):
             break
 
 
+def _write_files(self, ctx, st, decision):
+    """実行のファイルを書いて窓口を開く。起動の直前に窓口が落ちていたら、1 回だけ直接読む形で組み直す。"""
+    try:
+        yield from write_run_files(self, ctx, st, decision)
+    except McpPreparationError:
+        raise
+    except McpHttpUnreachable:
+        if direct_fallback.refusal(st) is not None:
+            raise
+        relaunch_direct(self, ctx, st, decision)
+        yield from write_run_files(self, ctx, st, decision)
+
+
 def run_session(self, ctx, st, decision, env):
     """Codex の実行を 1 ターン分行う: ファイルの書き込み → 初回実行 → 作り直し → 継続ループ。
     例外は回収済みの本文を残して注記し、呼び出しの記録の事実の取り込み・記録のまとめと CODEX_HOME の後始末を行う。"""
     _all_parent_thread_ids = st._all_parent_thread_ids
-    codex_home = st.codex_home
     # prepare/agent（`ctx.turn_started_mono`/`_agent_start_mono`/`_agent_end_mono` から）は最初の Popen・最後の wait が確定してから finally ブロックでまとめて計算する。
     try:
-        yield from write_run_files(self, ctx, st, decision)
+        yield from _write_files(self, ctx, st, decision)
         yield from run_attempt(self, ctx, st, decision, bool(st.resume_sid))
         # この attempt が捕捉した thread_id を控える（直後の resume 失敗判定で `thread_id` が None へリセットされる前に控える）。
         if st.thread_id and st.thread_id not in _all_parent_thread_ids:
@@ -161,7 +174,7 @@ def run_session(self, ctx, st, decision, env):
         st._answer_notices.append(("run_files_failed", str(exc)))
     except McpHttpUnreachable as exc:
         st._stream_error = True
-        st._answer_notices.append(("mcp_http_unreachable", str(exc)))
+        st._answer_notices.append(("mcp_http_unreachable", direct_fallback.unreachable_text(st, exc)))
     except Exception as exc:
         st._stream_error = True
         st._answer_notices.append(f"調査の共通処理でエラーが発生しました（{type(exc).__name__}）。")
@@ -173,5 +186,5 @@ def run_session(self, ctx, st, decision, env):
         _absorb_call_facts(st)
         # 守ること: 呼び出しの記録は、置き場のある codex_home を消す前にまとめる。
         finalize_call_log(ctx, st)
-        if codex_home is not None:
+        if st.codex_home is not None:
             release_codex_home(ctx, st, env)

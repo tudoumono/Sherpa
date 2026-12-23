@@ -45,7 +45,7 @@ def _make(root: Path, files):
     (["tests/e2e/test_chat_ui.py"], ["web/chat/render.js"], ["tests/e2e/test_chat_ui.py"]),
     (["tests/unit/test_something.py"], ["tests/unit/test_something.py"], ["tests/unit/test_something.py"]),
     (["tests/unit/test_docs_gates.py"], ["docs/09-実装の現在地.md", "CLAUDE.md"], ["tests/unit/test_docs_gates.py"]),
-    (["tests/unit/test_check_sizes.py"], ["scripts/ci/check_sizes.py", "scripts/ci/arch_rules.toml", "scripts/ci/size_baseline.txt"],
+    (["tests/unit/test_check_sizes.py"], ["scripts/ci/check_sizes.py", "scripts/ci/size_growth.py", "scripts/ci/arch_rules.toml", "scripts/ci/size_baseline.txt"],
      ["tests/unit/test_check_sizes.py"]),
     (["tests/unit/test_world_graph_golden.py"], ["scripts/golden/graph_golden.py"],
      ["tests/unit/test_world_graph_golden.py"]),

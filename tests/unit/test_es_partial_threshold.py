@@ -304,3 +304,43 @@ def test_cloud_embedding_selected_but_unavailable_stops_like_the_full_rebuild(mo
     res = h.update("sig1")
     assert res["update"] == {"mode": "full", "reason": "version:embedding_cloud_unavailable"}
     assert res["error"] == "embedding_cloud_unavailable" and h.es.aliases[h.es.alias] == live
+
+
+@pytest.mark.parametrize("mode", ["partial", "full"])
+def test_deferred_update_reuses_verified_cache_without_requests(monkeypatch, tmp_path, mode):
+    from sherpa import embedding_choice, embeddings
+
+    h = _ready(monkeypatch, tmp_path, n_text=25)
+    before = h.es.indices[h.es.aliases[h.es.alias]]["docs"].values()
+    first = next(body for body in before if body["doc_id"] == "手順/t00.md")
+    h.world.text("手順/t01.md", ["手順書 0 の 0 行目 処理番号 JOB-0000"])
+    h.world.text("手順/t02.md", ["新しい本文"])
+    if mode == "full":
+        for i in range(3, 6):
+            h.world.text(f"手順/t{i:02d}.md", ["新しい本文"])
+    monkeypatch.setattr(embeddings, "embed", lambda *a, **kw: pytest.fail("延期中の送信"))
+    with embedding_choice.selected("defer"):
+        result = h.update("sig1")
+    assert result["update"]["mode"] == mode and not result.get("error"), result
+    after = h.es.indices[h.es.aliases[h.es.alias]]["docs"].values()
+    copied = next(body for body in after if body["doc_id"] == "手順/t01.md")
+    assert copied["embedding"] == first["embedding"]
+    assert result["vectors"] and result["reused"] and result["embedded"] == 0
+    assert result["vectors_missing"] == sum(body.get("vector_status") == "missing" for body in after)
+    assert result["vectors_missing"] == (1 if mode == "partial" else 4)
+
+
+def test_deferred_rebuild_does_not_probe_or_reuse_changed_destination(monkeypatch, tmp_path):
+    from sherpa import embedding_choice, embeddings
+    from _es_partial_world import EC
+
+    h = _ready(monkeypatch, tmp_path)
+    monkeypatch.setitem(EC, "url", "https://other.invalid")
+    monkeypatch.setattr(embeddings, "embed", lambda *a, **kw: pytest.fail("延期中の宛先確認"))
+    for i in range(4):
+        h.world.text(f"手順/t{i:02d}.md", ["新しい本文"])
+    with embedding_choice.selected("defer"):
+        result = h.update("sig1")
+    assert result["update"]["mode"] == "full" and not result.get("error"), result
+    assert not result["vectors"] and not result["reused"] and not result["embedded"]
+    assert result["vectors_missing"] > 0 and not result.get("embed_degraded")

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="650" viewBox="0 0 920 650" role="img" aria-labelledby="title"><title id="title">「資料を取り込む」を押した後の流れ</title>
+<style>text{font-family:"Hiragino Sans","Yu Gothic","Noto Sans CJK JP",sans-serif}</style>
+<rect width="100%" height="100%" rx="18" fill="#f2f6fa"/>
+<text x="26" y="40" fill="#132f49" font-size="23" font-weight="700">「資料を取り込む」を押した後の流れ</text>
+<text x="648" y="40" fill="#08685d" font-size="18" font-weight="700">保存先・残るもの</text>
+<rect x="22" y="62" width="574" height="86" rx="12" fill="white"/>
+<rect x="39" y="82" width="46" height="46" rx="12" fill="#e5effb"/>
+<path d="M2 19V5h7l2 3h11v11Z M2 10h20" transform="translate(47 90) scale(1.25)" stroke="#21538a" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="101" y="96" fill="#21538a" font-size="17" font-weight="700">01</text>
+<text x="140" y="97" fill="#132f49" font-size="21" font-weight="700">フォルダを確認</text>
+<text x="101" y="126" fill="#435e72" font-size="15.5" font-weight="400">追加・変更・削除されたファイルを調べます。</text>
+<path d="M62 150v17m-6-6 6 6 6-6" stroke="#21538a" stroke-width="2.5" fill="none"/>
+<rect x="641" y="62" width="258" height="86" rx="12" fill="#e2f3ef"/>
+<text x="661" y="96" fill="#08685d" font-size="19" font-weight="700">登録フォルダ</text>
+<text x="661" y="124" fill="#435e72" font-size="16" font-weight="400">原本は変更しません</text>
+<path d="M602 105h32" stroke="#08685d" stroke-width="2" fill="none"/>
+<rect x="22" y="171" width="574" height="86" rx="12" fill="white"/>
+<rect x="39" y="191" width="46" height="46" rx="12" fill="#e5effb"/>
+<path d="M5 21V3h9l5 5v13Z M14 3v6h5 M9 13h6 M9 17h5" transform="translate(47 199) scale(1.25)" stroke="#21538a" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="101" y="205" fill="#21538a" font-size="17" font-weight="700">02</text>
+<text x="140" y="206" fill="#132f49" font-size="21" font-weight="700">文書を読み取る</text>
+<text x="101" y="235" fill="#435e72" font-size="15.5" font-weight="400">Office・PDF は写しと検索用の断片を作ります。</text>
+<path d="M62 259v17m-6-6 6 6 6-6" stroke="#21538a" stroke-width="2.5" fill="none"/>
+<rect x="641" y="171" width="258" height="86" rx="12" fill="#e2f3ef"/>
+<text x="661" y="205" fill="#08685d" font-size="19" font-weight="700">サーバー上のファイル</text>
+<text x="661" y="233" fill="#435e72" font-size="16" font-weight="400">Markdown・断片など</text>
+<path d="M602 214h32m-6-5 6 5-6 5" stroke="#08685d" stroke-width="2" fill="none"/>
+<rect x="22" y="280" width="574" height="86" rx="12" fill="white"/>
+<rect x="39" y="300" width="46" height="46" rx="12" fill="#e5effb"/>
+<path d="M9 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M2 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M16 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M10 9l-4 6 M14 9l4 6 M8 18h8" transform="translate(47 308) scale(1.25)" stroke="#21538a" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="101" y="314" fill="#21538a" font-size="17" font-weight="700">03a</text>
+<text x="155" y="315" fill="#132f49" font-size="21" font-weight="700">つながりを登録</text>
+<text x="101" y="344" fill="#435e72" font-size="15.5" font-weight="400">呼び出し元や、文書とコードの関係を記録します。</text>
+<text x="102" y="383" fill="#21538a" font-size="14" font-weight="700">03a と 03b は並行して進みます</text>
+<rect x="641" y="280" width="258" height="86" rx="12" fill="#e2f3ef"/>
+<text x="661" y="314" fill="#08685d" font-size="19" font-weight="700">Neo4j</text>
+<text x="661" y="342" fill="#435e72" font-size="16" font-weight="400">資料どうしの関係</text>
+<path d="M602 323h32m-6-5 6 5-6 5" stroke="#08685d" stroke-width="2" fill="none"/>
+<rect x="22" y="389" width="574" height="86" rx="12" fill="white"/>
+<rect x="39" y="409" width="46" height="46" rx="12" fill="#e5effb"/>
+<path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M15 15l6 6 M7 8h6 M7 12h4" transform="translate(47 417) scale(1.25)" stroke="#21538a" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="101" y="423" fill="#21538a" font-size="17" font-weight="700">03b</text>
+<text x="155" y="424" fill="#132f49" font-size="21" font-weight="700">本文を検索に登録</text>
+<text x="101" y="453" fill="#435e72" font-size="15.5" font-weight="400">語句で探せるようにします。埋め込みは後回しにできます。</text>
+<path d="M62 477v17m-6-6 6 6 6-6" stroke="#21538a" stroke-width="2.5" fill="none"/>
+<rect x="357" y="399" width="222" height="30" rx="12" fill="#fff0d9"/>
+<text x="368" y="420" fill="#894212" font-size="15" font-weight="700">クラウド利用時は費用に注意</text>
+<rect x="641" y="389" width="258" height="86" rx="12" fill="#e2f3ef"/>
+<text x="661" y="423" fill="#08685d" font-size="19" font-weight="700">Elasticsearch</text>
+<text x="661" y="451" fill="#435e72" font-size="16" font-weight="400">本文の断片・ベクトル</text>
+<path d="M602 432h32m-6-5 6 5-6 5" stroke="#08685d" stroke-width="2" fill="none"/>
+<rect x="22" y="498" width="574" height="86" rx="12" fill="white"/>
+<rect x="39" y="518" width="46" height="46" rx="12" fill="#e5effb"/>
+<path d="M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M7 12l4 4 6-8" transform="translate(47 526) scale(1.25)" stroke="#21538a" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="101" y="532" fill="#21538a" font-size="17" font-weight="700">04</text>
+<text x="140" y="533" fill="#132f49" font-size="21" font-weight="700">結果を反映</text>
+<text x="101" y="562" fill="#435e72" font-size="15.5" font-weight="400">件数と結果を記録します。公開に確認が必要な場合もあります。</text>
+<rect x="641" y="498" width="258" height="86" rx="12" fill="#e2f3ef"/>
+<text x="661" y="532" fill="#08685d" font-size="19" font-weight="700">PostgreSQL</text>
+<text x="661" y="560" fill="#435e72" font-size="16" font-weight="400">資料台帳・公開記録</text>
+<path d="M602 541h32m-6-5 6 5-6 5" stroke="#08685d" stroke-width="2" fill="none"/>
+<text x="28" y="624" fill="#435e72" font-size="16" font-weight="400">ソースコードは原文を使います。画像の文字を読む処理（OCR）は設定に応じて別に進みます。</text>
+</svg>

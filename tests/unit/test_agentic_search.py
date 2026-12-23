@@ -2204,12 +2204,12 @@ class _FakeSession:
 
 class _FakeDriver:
     def __init__(self, session):
-        self._session = session
-
-    def session(self):
-        return self._session
+        self.session = lambda **kw: session
 
     def close(self):
+        pass
+
+    def verify_connectivity(self):
         pass
 
 

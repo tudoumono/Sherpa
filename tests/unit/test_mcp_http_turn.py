@@ -107,12 +107,12 @@ def test_unreachable_window_stops_the_turn_without_config_and_key(tmp_path, monk
     assert not (tmp_path / "home" / "config.toml").exists()
 
 
-def test_turn_with_no_window_fails_as_window_failure_and_does_not_start_codex(tmp_path, monkeypatch):
+def test_turn_with_no_window_reads_documents_directly_without_config_and_key(tmp_path, monkeypatch):
     _http(monkeypatch, _free_port())
     _, env, calls = G._t(tmp_path, monkeypatch, [G._st("TH-HW", G._final("答えです。"))], "hw-down", 32101)
-    assert calls == []
-    assert "mcp_http_unreachable" in [n["kind"] for n in env["notices"]]
-    assert env["completion"] == "failed"
+    assert len(calls) == 1 and not any("mcp_servers" in a for a in calls[0])
+    assert "mcp_http_unreachable" not in [n["kind"] for n in env.get("notices") or []]
+    assert env["completion"] != "failed"
 
 
 def test_key_made_before_a_stop_is_revoked(window, tmp_path, monkeypatch):

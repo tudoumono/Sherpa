@@ -10,16 +10,19 @@ import time
 
 _MAX_INPUT = 32 * 1024 * 1024
 _MAX_OUTPUT = 16 * 1024 * 1024
+_FORMAT, _PROTECTED, _MISSING, _LIMIT = 10, 11, 12, 13
 
 
 def lines(f, deadline):
     """開いた原本を子プロセスで解析し、完読できた場合だけ返す。"""
+    from . import failures
+
     if time.monotonic() >= deadline:
         raise TimeoutError
     f.seek(0)
     data = f.read(_MAX_INPUT + 1)
     if not data or len(data) > _MAX_INPUT:
-        raise ValueError("旧 Excel のサイズが範囲外です")
+        raise failures.ReadFailure("document_limit" if data else "document_format")
     try:
         result = subprocess.run(
             [sys.executable, "-I", "-B", __file__], input=data,
@@ -28,8 +31,11 @@ def lines(f, deadline):
         )
     except subprocess.TimeoutExpired:
         raise TimeoutError from None
+    except OSError:
+        raise failures.ReadFailure("reader_failed") from None
     if result.returncode:
-        raise ValueError("旧 Excel を読み取れません")
+        raise failures.ReadFailure({_FORMAT: "document_format", _PROTECTED: "document_protected",
+                           _MISSING: "reader_missing", _LIMIT: "document_limit"}.get(result.returncode, "reader_failed"))
     for line in io.BytesIO(result.stdout):
         if time.monotonic() >= deadline:
             raise TimeoutError
@@ -67,14 +73,13 @@ def _visible_cells(xlrd, book, sheet, clean):
             yield f"{name} {row + 1}行 {xlrd.cellname(row, col)}=" + " ".join(value.splitlines())
 
 
-def _read():
+def _read(xlrd):
     if sys.platform.startswith("linux"):
         import resource
 
         limit = 512 * 1024 * 1024
         resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
 
-    import xlrd
 
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     from sherpa import redact_keys
@@ -92,11 +97,20 @@ def _read():
                 data = (line + "\n").encode("utf-8")
                 remaining -= len(data)
                 if remaining < 0:
-                    raise ValueError
+                    sys.exit(_LIMIT)
                 output.write(data)
             if book.on_demand:
                 book.unload_sheet(index)
 
 
 if __name__ == "__main__":
-    _read()
+    try:
+        import xlrd
+        try:
+            _read(xlrd)
+        except xlrd.XLRDError as exc:
+            sys.exit(_PROTECTED if str(exc) == "Workbook is encrypted" else _FORMAT)
+        except xlrd.compdoc.CompDocError:
+            sys.exit(_FORMAT)
+    except ImportError:
+        sys.exit(_MISSING)

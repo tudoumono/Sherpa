@@ -96,10 +96,13 @@ def _patch_driver(monkeypatch, session):
         def session(self):
             return _Sess()
 
+        def verify_connectivity(self):
+            return None
+
         def close(self):
             pass
 
-    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth: _Driver())
+    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth, **kw: _Driver())
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
 
 
@@ -260,10 +263,13 @@ def test_neighbor_cards_recoverable_failure_returns_error_coded_empty_list(monke
         def session(self):
             raise ServiceUnavailable("boom")
 
+        def verify_connectivity(self):
+            return None
+
         def close(self):
             pass
 
-    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth: _Driver())
+    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth, **kw: _Driver())
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
     cards = ls.neighbor_cards("w1", "TAXCALC の ABEND", scope_paths=scope_sel.ALL)
     assert cards == []

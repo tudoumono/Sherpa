@@ -183,3 +183,62 @@ def test_empty_rules_are_green(tmp_path):
     _write(tmp_path, "sherpa/a.py", "import os\n")
     _write(tmp_path, "scripts/ci/size_baseline.txt", "")
     assert _run(tmp_path) == 0
+
+
+def _baseline_commit(root):
+    for args in (["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                                          "commit", "--no-gpg-sign", "-qm", "baseline"]):
+        subprocess.run(["git", *args], cwd=root, check=True)
+
+
+def test_growth_blocks_only_increasing_over_700(tmp_path, capsys):
+    _write(tmp_path, "scripts/ci/size_baseline.txt", "")
+    _write(tmp_path, "tests/example.py", "pass\n" * 701)
+    _baseline_commit(tmp_path)
+    for size, status in [(702, 1), (701, 0), (700, 0), (501, 0), (500, 0)]:
+        _write(tmp_path, "tests/example.py", "# changed\n" + "pass\n" * (size - 1))
+        assert _run(tmp_path, "--base", "HEAD") == status
+        output = capsys.readouterr().out
+        assert ("tests/example.py" in output) == (size > 500)
+    _write(tmp_path, "web/new.js", "// new\n" * 701)
+    assert _run(tmp_path, "--base", "HEAD") == 1
+    assert "web/new.js" in capsys.readouterr().out
+    assert _run(tmp_path, "--base", "unknown-ref") == 1
+
+
+def test_growth_warns_for_long_functions_with_real_syntax(tmp_path, capsys):
+    _write(tmp_path, "scripts/ci/size_baseline.txt", "")
+    _baseline_commit(tmp_path)
+    _write(tmp_path, "sherpa/example.py", _func("increment", 51))
+    _write(tmp_path, "web/example.js", "const render = () => {\n" + "  constText('}');\n" * 99 + "};\n")
+    assert _run(tmp_path, "--base", "HEAD") == 0
+    output = capsys.readouterr().out
+    assert "increment は 51 行" in output
+    assert "render は 101 行" in output
+
+
+def test_growth_follows_git_rename_and_checks_repaired_syntax(tmp_path, capsys):
+    _write(tmp_path, "scripts/ci/size_baseline.txt", "")
+    _write(tmp_path, "web/broken.js", "function old( {\n" * 110)
+    _write(tmp_path, "tests/old.py", "pass\n" * 800)
+    _baseline_commit(tmp_path)
+    subprocess.run(["git", "mv", "tests/old.py", "tests/moved.py"], cwd=tmp_path, check=True)
+    _write(tmp_path, "tests/moved.py", "pass\n" * 750)
+    _write(tmp_path, "web/broken.js", "function repaired() {\n" + "  work();\n" * 99 + "}\n")
+    assert _run(tmp_path, "--base", "HEAD") == 0
+    output = capsys.readouterr().out
+    assert "800 → 750" in output
+    assert "repaired は 101 行" in output
+
+
+def test_push_checks_previous_tip_even_when_history_diverged(tmp_path):
+    _write(tmp_path, "scripts/ci/size_baseline.txt", "")
+    _write(tmp_path, "tests/old.py", "pass\n" * 800)
+    _baseline_commit(tmp_path)
+    subprocess.run(["git", "switch", "-qc", "previous-tip"], cwd=tmp_path, check=True)
+    _write(tmp_path, "tests/old.py", "pass\n" * 710)
+    _baseline_commit(tmp_path)
+    subprocess.run(["git", "switch", "--detach", "-q", "HEAD^"], cwd=tmp_path, check=True)
+    _write(tmp_path, "tests/old.py", "pass\n" * 750)
+    assert _run(tmp_path, "--base", "previous-tip") == 0
+    assert _run(tmp_path, "--exact-base", "previous-tip") == 1

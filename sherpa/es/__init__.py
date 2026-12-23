@@ -6,5 +6,5 @@ Office／PDF は `{rel}.rag.md`（RAG 正本）をアンカー分割した本文
 設計: docs/design/rag.md「ES 索引の構成」
 """
 
-__all__ = ["base", "build", "doc_chunks", "doc_replace", "embed_cache", "embed_keep", "freshness", "indices", "missing_vectors", "partial",
+__all__ = ["base", "build", "checkpoints", "doc_chunks", "doc_replace", "embed_cache", "embed_keep", "freshness", "indices", "missing_vectors", "partial",
            "rag_chunks", "reading", "search"]

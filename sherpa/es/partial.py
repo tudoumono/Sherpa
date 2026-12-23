@@ -8,6 +8,7 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .. import embedding_choice
 from .. import corpus_docs, embeddings, es_publish, worlds
 from ..ingest import importance, substage
 from ..store import es_marks, replace_rows
@@ -159,7 +160,7 @@ def _decide(world: str, content_sig: str, row: ReplaceRow) -> _Decision:
     if reason := threshold_reason(changed=len(dec.changed) + len(dec.removed), published=published,
                                   deleted=stats[1], live=stats[0], failures=dec.marks.failures):
         return dec.full(reason)
-    if dec.ec is not None:
+    if dec.ec is not None and not embedding_choice.deferred():
         try:
             missing = _missing_vector_rels(dec.src)
         except Exception:
@@ -205,6 +206,7 @@ def _run_partial(world: str, dec: _Decision, content_sig: str, progress, row: Re
     ②〜④で止まったら複製を捨てる。止める要求は送る単位の前ごとと公開の前に確かめる。取り込みの run の中で空きが足りなければ `background.LowDiskStop`。
     守ること: 公開中の索引には断片を書かない・消さない。
     """
+    checkpoints._stop_point()
     plan = _plan_of(world, dec, progress)
     es_publish.set_write_block(dec.src, False)
     size = indices._store_bytes([dec.src])
@@ -256,7 +258,7 @@ def _result(world: str, idx: str, dec: _Decision, plan: doc_replace._Plan) -> di
         out["rag_degraded_by_reason"] = by_reason
     if missing:
         out["vectors_missing"] = missing
-    if dec.ec is not None and missing and not with_vec:
+    if dec.ec is not None and missing and not with_vec and not embedding_choice.deferred():
         out["embed_degraded"] = True
     if run.calls_made:
         out["embed_elapsed_ms"] = round(run.elapsed_ms)

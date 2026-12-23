@@ -99,6 +99,14 @@
 .ingest-flow li + li::before {content:"→";color:var(--ink-3)}
 .folder-update:has(.cost-caution) .embed-step {color:var(--warn)}
 #currentcard #embed-cost {grid-column:1;margin:0}
+.folder-embedding {
+  margin-top:12px;
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:0 20px;
+}
+.folder-embedding summary {cursor:pointer;padding:12px 0;font-weight:600;color:var(--accent-ink)}
+.folder-embedding .cost-caution {color:var(--warn)}
 .individual-title {display:flex;align-items:baseline;gap:4px 16px;padding:22px 0 12px;flex-wrap:wrap}
 .individual-title span {font-size:var(--text-small);color:var(--ink-2)}
 #currentcard .individual-step:not([hidden]) {

@@ -40,9 +40,12 @@ def _driver():
             return _neo4j_driver
         stale = _neo4j_driver
         from neo4j import GraphDatabase
+
+        from sherpa import graph_connection
         drv = GraphDatabase.driver(
             key[0], auth=(key[1], key[2]),
             notifications_min_severity="OFF",   # 未使用エッジ型の警告などを抑止
+            **graph_connection.limits(),
         )
         _neo4j_driver = drv
         _neo4j_driver_key = key
@@ -73,8 +76,9 @@ atexit.register(close_neo4j_driver)
 @contextmanager
 def neo4j_session():
     """Neo4j セッションの open/close。streaming は generator の内側で使うこと（iteration 前に session が閉じる）。
-    driver は共有し、session だけ毎回 open/close する。
+    driver は共有し、session だけ毎回 open/close する。接続の確かめは最初の問い合わせまで遅らせる。
     """
+    from sherpa import graph_connection
     drv = _driver()
     with drv.session() as s:
-        yield s
+        yield graph_connection.CheckedSession(s, drv, _neo4j_driver_config()[0])

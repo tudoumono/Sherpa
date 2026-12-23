@@ -69,6 +69,14 @@ case "$1 $2" in
     exit 0
     ;;
   "run --rm")
+    if [ -n "${FAKE_PG_RESTORE:-}" ] && [[ "$*" == *" xzf /b/"*"_pg.tar.gz "* ]]; then
+      for arg in "$@"; do
+        case "$arg" in
+          *:/b:ro) src="${arg%:/b:ro}" ;;
+          /b/*_pg.tar.gz) tar xOf "$src/${arg#/b/}" ./base/1/123 > "$FAKE_PG_RESTORE" || exit 1 ;;
+        esac
+      done
+    fi
     # 空きと大きさ: FAKE_DF_AVAIL_KB があれば df の答えを、FAKE_DU_KB があれば du の答えを返す。FAKE_XZF_FAIL で展開を失敗させる
     for a in "$@"; do
       case "$a" in

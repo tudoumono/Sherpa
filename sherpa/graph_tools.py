@@ -118,11 +118,8 @@ def _failure(field: str, error_code: str) -> dict:
 
 
 def _open_driver():
-    from neo4j import GraphDatabase
-
-    from .ingest import world_neo4j
-    env = world_neo4j._env()
-    return GraphDatabase.driver(env["uri"], auth=(env["user"], env["pw"]))
+    from . import graph_connection
+    return graph_connection.open_driver()
 
 
 def run(name: str, args: dict, world: str, scope_paths, layer=None, max_bytes: int | None = None, head_of=None) -> dict:

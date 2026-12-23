@@ -6,7 +6,7 @@ import os
 from typing import Callable
 
 from .. import redact_keys
-from . import base, guard, xlsx_extras
+from . import base, failures, guard, xlsx_extras
 
 
 # ---- Excel（openpyxl）----
@@ -125,8 +125,8 @@ def xlsx_sheets(f) -> dict:
                 entry["max_col"] = rec_c
             out.append(_sheet_entry(entry, ws))
         return {"sheets": out}
-    except Exception:
-        return {"error": "Excel を開けませんでした"}
+    except Exception as exc:
+        return failures.result(exc)
 
 
 class _PreadFile(io.RawIOBase):
@@ -308,8 +308,8 @@ def _xlsx_range(f, formula_f, sheet: str, range_a1: str | None, max_rows: int, m
         return err
     try:
         wb = base._cached_load(f, _load_workbook)
-    except Exception:
-        return {"error": "Excel を開けませんでした"}
+    except Exception as exc:
+        return failures.result(exc)
     if sheet not in wb.sheetnames:
         return {"error": "シートが見つかりません"}
     ws = wb[sheet]

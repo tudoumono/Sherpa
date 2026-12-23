@@ -109,6 +109,24 @@ def fix_sources_from_last(row: ReplaceRow | None, *, targets: tuple) -> ReplaceR
     return _confirmed(row)
 
 
+def can_fill(row: ReplaceRow | None, sig: str) -> bool:
+    """補充中の中断は、同じ原本・設定でほかの入れ替えが残っていないときだけ再開する。"""
+    if row is None:
+        return True
+    if row.kind != "build" or row.doc or row.items or row.old_things or replace_rows.doc_rows_left(row):
+        return False
+    return row.source_state == "collecting" or (
+        row.source_state == "fixed" and row.source_sig == sig
+        and row.settings == {**(_settings_of(row) or {}), "_fill_only": True})
+
+
+def mark_fill(row: ReplaceRow | None, sig: str, manifest: dict) -> None:
+    if row is not None and row.source_state == "collecting":
+        settings = {**(_settings_of(row) or {}), "_fill_only": True}
+        replace_rows.fix_sources(row, sig, manifest, settings, targets=())
+        _confirmed(row)
+
+
 def nothing_pending(row: ReplaceRow | None) -> bool:
     """変更なしの更新で済ませてよい行か。行が無い、または原本を集めている最中のまま（何も入れ替えていない）で、止まった 1 文書の行も残っていない。"""
     return row is None or (row.source_state == "collecting" and not replace_rows.doc_rows_left(row))

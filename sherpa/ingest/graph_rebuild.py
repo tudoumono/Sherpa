@@ -10,7 +10,7 @@ from contextlib import ExitStack, nullcontext
 import psycopg
 from fastapi import HTTPException
 
-from sherpa import ops_search_checks, store
+from sherpa import ops_search_checks, store, update_wait
 from sherpa.publication import binding, graph_sources, manifest, progress, sources, state
 from sherpa.store import replace_rows
 
@@ -43,6 +43,13 @@ def latest(world):
 
 
 def start(world, uid, tasks, current_id=None, request_id=None):
+    """受け付けた時点から処理の終わりまで、更新前の待機の対象に数える。"""
+    with ExitStack() as held:
+        held.enter_context(update_wait.synchronous_work(publication=world))
+        return _accept(world, uid, tasks, current_id, request_id, held)
+
+
+def _accept(world, uid, tasks, current_id, request_id, held):
     target = _target(world)
     if current_id is not None and current_id != target:
         raise HTTPException(409, "公開先が変わりました。画面を更新してください。")
@@ -57,7 +64,7 @@ def start(world, uid, tasks, current_id=None, request_id=None):
         store.audit(uid, "graph_rebuild_start", "world", world)
         queued = {"request_id": request_id or uuid.uuid4().hex, "status": "queued",
                    "message": "グラフの再構築を受け付けました。"}
-        tasks.add_task(_run, world, uid, target, bool(current_id))
+        tasks.add_task(_run, world, uid, target, bool(current_id), held.pop_all())
         _results[world] = (target, queued)
         return queued
 
@@ -98,7 +105,7 @@ def _snapshot(world, live, direct=None):
     return sig
 
 
-def _rebuild(world, live, direct, before_direct):
+def _rebuild(world, live, direct, before_direct, undo_direct):
     with store.world_lock(world, timeout_ms=3000):
         sig = _snapshot(world, live, direct)
         settings = {"graph": source_guard.graph_settings(world)}
@@ -123,8 +130,10 @@ def _rebuild(world, live, direct, before_direct):
                     raise Blocked("グラフの切り替え記録を確認できません。取り込み状況を確認してください。")
             except (Exception, replace_rows.ReplaceAborted):
                 current = replace_rows.read_row(row.id)
-                if current and current.items == {"graph": replace_rows.ITEM_PENDING}:
+                if current and current.items == {"graph": replace_rows.ITEM_PENDING} and not current.old_things:
                     replace_rows.drop_own(replace_rows.make_drop(row))
+                    if direct:
+                        undo_direct()
                 raise
             replace_rows.drop_own(drop)
             return counts
@@ -168,11 +177,19 @@ def _process(world, uid, target, allow_current=False):
             _publish(world, target, dict(status="running", message="原本を確認し、グラフを作り直しています。"))
             direct = {} if allow_current else None
 
+            was_pending = bool(live and live.get("graph_pending"))
+
             def before_direct():
                 live["graph_pending"] = True
                 state.save(conn, data, uid, "graph_from_originals_start")
 
-            nodes, edges = _rebuild(world, live, direct, before_direct)
+            def undo_direct():
+                # 切り替えていないグラフは、始める前と同じ条件で使える
+                if live.get("graph_pending") and not was_pending:
+                    live.pop("graph_pending")
+                    state.save(conn, data, uid, "graph_from_originals_undo")
+
+            nodes, edges = _rebuild(world, live, direct, before_direct, undo_direct)
             if direct:
                 direct["generation"] = graph_sources.generation(world)
                 if not direct["generation"]:
@@ -201,10 +218,10 @@ def _process(world, uid, target, allow_current=False):
             return dict(result, status="incomplete", message="MCP の接続とグラフ検索の動作確認を行ってください。")
 
 
-def _run(world, uid, target, allow_current=False):
+def _run(world, uid, target, allow_current, held):
     _publish(world, target, {"status": "running", "message": "公開先を確認しています。"})
     try:
-        with progress.track(world, "graph"):
+        with held, progress.track(world, "graph"):
             result = _process(world, uid, target, allow_current)
     except (Exception, replace_rows.ReplaceAborted) as exc:
         _log.warning("Graph rebuild: %s", type(exc).__name__)

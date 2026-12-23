@@ -81,3 +81,23 @@ def test_key_start_in_hidden_cell():
 
     data = _book(text(0, 1, "-----BEGIN PRIVATE KEY-----") + text(1, 0, "hidden-body"))
     assert "hidden-body" not in "".join(lines(io.BytesIO(data), time.monotonic() + 5))
+
+
+def test_encrypted_book_and_reader_failure_are_distinct(tmp_path, monkeypatch):
+    from sherpa import scope_sel, tool_dispatch, worlds
+    from sherpa.publication import sources
+
+    root = tmp_path.resolve()
+    path = root / "sample.xls"
+    monkeypatch.setenv("SHERPA_DERIVED_DIR", str(tmp_path / "derived"))
+    with worlds.pin_world_root("sample", root), sources.originals_only("sample"):
+        def read():
+            result, docs, *_ = tool_dispatch.run_tool("read_doc", {"doc_id": path.name}, "sample", scope_sel.ALL)
+            assert not docs and "private-details" not in str(result)
+            return result["error_code"]
+
+        path.write_bytes(_bof(5) + _record(0x2F, bytes(6)))
+        assert read() == "document_protected"
+        path.write_bytes(_book())
+        monkeypatch.setattr("sys.executable", str(root / "private-details"))
+        assert read() == "reader_failed"

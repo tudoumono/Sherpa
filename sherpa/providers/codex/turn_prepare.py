@@ -12,7 +12,7 @@ from ... import path_rules, scope_sel
 from ... import layer as layer_mod
 from ..base import _log, _node, _scope_evidence_kinds
 from .codex_cli import build_launch, log_turn_start, resolve_reasoning
-from . import personal_tools, sandbox, plan_ledger
+from . import direct_fallback, personal_tools, sandbox, plan_ledger
 from ...env_int import env_int
 from .sandbox import (
     _codex_sandbox_enabled,
@@ -203,28 +203,49 @@ def prepare_run(self, ctx, st, decision):
         yield from _not_run_result(ctx, decision, msg, "資料の読み取り準備に失敗",
                                    "素の Codex で直読の準備（秘匿ファイル列挙／範囲）に失敗")
         return True
-    _reset_tmp(st, run_dir)
+    # 起動前の準備で決まった値を `st` へ渡す（以後の段と `_attempt` は `st` から読む）。
+    st.ws_files, st._before_ws_files = ws_files, _before_ws_files
+    st._direct_roots, st._deny_roots, st._sensitive_deny, st._direct_read_ok = (
+        _direct_roots, _deny_roots, _sensitive_deny, _direct_read_ok)
+    # 守ること: 窓口の到達は、指示文・AGENTS.md・出力の形・起動の引数を組む前に確かめる
+    if direct_fallback.due(ctx, st):
+        direct_fallback.switch(ctx, st, "prepare")
+    _reset_tmp(st, st.run_dir)
+    _assemble_launch(self, ctx, st, decision)
+    log_turn_start(self, ctx, st)
+    return False
+
+
+def _assemble_launch(self, ctx, st, decision) -> None:
+    """依頼文・起動の引数を組んで `st` へ置く（起動の直前に直接読む形へ切り替えたら、もう一度呼ぶ）。"""
+    sp, _layer, _plain = st.sp, st._layer, st._plain
     # 個人ファイル（事前検索のヒット、または道具で探して読める名前の一覧）を足したプロンプトを組む。
     _codex_msg = personal_tools.prepare(ctx, st, ollama=self._ollama_base_url is not None)
+    if direct_fallback.personal_skipped(ctx, st):
+        _codex_msg += direct_fallback.PERSONAL_PROMPT
+
     def _build_prompt(with_history: bool) -> str:
         if st._personal.only:
             return self._prompt_personal(_codex_msg, with_history=with_history, lens=decision["lens"])
         if _plain:
             return self._prompt_plain(_codex_msg, decision["lens"], ctx.world, with_history=with_history,
-                                      doc_focus=ctx.doc_focus, scope_paths=sp)
+                                      doc_focus=ctx.doc_focus, scope_paths=sp, tools=not st._direct_fallback)
         return self._prompt_mcp(_codex_msg, decision["lens"], ctx.world,
-                                direct_read=_direct_read_ok, layer=_layer, with_history=with_history,
+                                direct_read=st._direct_read_ok, layer=_layer, with_history=with_history,
                                 doc_focus=ctx.doc_focus, scope_paths=sp)
     build_launch(self, ctx, st)
-    log_turn_start(self, ctx, st)
-    # 起動前の準備で決まった値を `st` へ渡す（以後の段と `_attempt` は `st` から読む）。
-    st.ws_files, st._before_ws_files = ws_files, _before_ws_files
-    st._direct_roots, st._deny_roots, st._sensitive_deny, st._direct_read_ok = (
-        _direct_roots, _deny_roots, _sensitive_deny, _direct_read_ok)
     # resume が成立する初回の試行（`build_launch` がセッション非永続で `resume_sid` を落とした場合を除く）は、Codex 側のセッションが履歴を持つため前置しない。新規セッションで始めるとき・resume 失敗後の作り直し（`_resume_fallback`）は履歴つきのプロンプトを使う。
     st.prompt_with_history = _build_prompt(True)
     st.prompt = _build_prompt(False) if st.resume_sid else st.prompt_with_history
     if st.resume_sid and not _plain and not st._personal.only and decision["lens"] != "author":
         from ... import research_followup
         st.prompt = research_followup.hint(ctx, st, self) + st.prompt
-    return False
+
+
+def relaunch_direct(self, ctx, st, decision) -> None:
+    """通常の形で起動を組んだ後に窓口が落ちたターンを、直接読む形で組み直す。"""
+    direct_fallback.reset_launch(st)
+    direct_fallback.switch(ctx, st, "launch")
+    _assemble_launch(self, ctx, st, decision)
+    st._activity_settings.update(schema_level=st._schema_level_effective, **direct_fallback.SETTINGS_MARK)
+    st._activity_settings.pop("late_schema", None)

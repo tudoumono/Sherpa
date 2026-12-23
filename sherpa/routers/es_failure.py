@@ -4,6 +4,7 @@ from __future__ import annotations
 # ES 反映の失敗理由（`es.build.index_world` の error 値）→ 利用者向けの平文。未知の値は内部の
 # 例外名や接続先を含みうるため原文を出さず汎用文にする。
 ES_ERROR_TEXT = {
+    "embedding_dim_unknown": "Ollama の埋め込みの次元が未確認です。通常の取り込みを行ってください",
     "embedding_cloud_unavailable": "検索に必要な AI に接続できませんでした",
     "embed_cache_write_failed": "一時データの保存に失敗しました（ディスクの空きを確認してください）",
     "delete_failed": "古い検索用データの入れ替えに失敗しました",
@@ -21,6 +22,8 @@ ES_ERROR_TEXT = {
     "memory_short": "空き・メモリが足りないため検索の索引を更新できませんでした。公開中の索引はそのままです",
     "fill_count_failed": "埋め込みが残っている件数を確認できませんでした",
     "fill_unavailable": "全文検索に接続できず、埋め込みの補充を実行できませんでした",
+    "fill_stale": "原本または索引が変わったため、埋め込みの補充を止めました。先に資料を取り込んでください",
+    "fill_incomplete": "埋め込みが残っています。接続先とモデルの設定を確認してください",
     "fill_failed": "埋め込みの補充中にエラーが発生しました",
     "count_failed": "検索の索引の件数を確かめられなかったため、更新を止めました。公開中の索引はそのままです",
     "search_failed": "入れ替える検索用データを調べられなかったため、更新を止めました。公開中の索引はそのままです",
@@ -35,7 +38,7 @@ ES_ERROR_TEXT = {
 }
 # 公開中の索引に触れる前に打ち切られる失敗＝直前までの索引が残る（作り直しは作りかけの世代を、入れ替えは複製を捨て、
 # 公開中の索引は消さない）。索引が無いかもしれない失敗（index_missing）と、ここに無い名前は「残る」と出さない。
-ES_ERRORS_OLD_INDEX_KEPT = frozenset({"embedding_cloud_unavailable", "embed_cache_write_failed",
+ES_ERRORS_OLD_INDEX_KEPT = frozenset({"embedding_cloud_unavailable", "embedding_dim_unknown", "embed_cache_write_failed",
                                        "human_md_es_sig_marker_drop_failed", "insufficient_space",
                                        "alias_swap_unknown", "clone_failed", "verify_failed",
                                        "alias_swap_failed", "es_overloaded", "memory_short", "count_failed",

@@ -28,6 +28,8 @@ cd "$ROOT"
 . "$ROOT/scripts/lib/restore_space.sh"
 # shellcheck source=scripts/lib/restore_state.sh
 . "$ROOT/scripts/lib/restore_state.sh"
+# shellcheck source=scripts/lib/restore_dirs.sh
+. "$ROOT/scripts/lib/restore_dirs.sh"
 sherpa_env_default SHERPA_COMPOSE_PROJECT COMPOSE_PROJECT_NAME
 
 note()  { echo "・ $*"; }
@@ -45,7 +47,7 @@ usage() {
           REPLACE（既にある箱を置き換えるときの箱の名前。復元先と一致しなければ止まる）
           前の復元が途中で止まっているときは、同じ控えならそのままやり直せる。違う控えは箱の名前の打ち込みが要る（YES=1 では進まない）
           ALLOW_SAME_PLACE（別の機械からの複製で、元の置き場と同じ場所を使ってよいと確かめた置き場の絶対パス。改行区切り）
-          SHERPA_USERS_DIR / SHERPA_DERIVED_DIR（既定は .env → data/users, data/derived）
+          SHERPA_USERS_DIR / SHERPA_CHAT_EXTENSIONS_DIR / SHERPA_DERIVED_DIR（既定は data/users, chat-extensions, data/derived）
 EOF
 }
 
@@ -93,153 +95,22 @@ USERS="$(effective_dir SHERPA_USERS_DIR data/users)" || { fail "復元を中止�
 DERIVED="$(effective_dir SHERPA_DERIVED_DIR data/derived)" || { fail "復元を中止します（何も変更していません）。"; exit 1; }
 fi
 SRC="$(abspath "$SRC")"
-MANIFEST="$SRC/MANIFEST"
-[ -d "$SRC" ] || { fail "バックアップディレクトリがありません: $SRC"; exit 1; }
-[ -f "$MANIFEST" ] || { fail "MANIFEST がありません（make backup で作ったディレクトリを指定してください）: $SRC"; exit 1; }
-[ ! -L "$MANIFEST" ] || { fail "MANIFEST は symlink を受け付けません: $MANIFEST"; exit 1; }
-grep -qx 'sherpa_backup=1' "$MANIFEST" || { fail "MANIFEST の形式が違います: $MANIFEST"; exit 1; }
-
-manifest_get() { grep -E "^$1=" "$MANIFEST" | head -1 | cut -d= -f2- || true; }
-
-SRC_PROJECT="$(manifest_get project)"
-[[ "$SRC_PROJECT" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || {
-  fail "MANIFEST の project 名が不正です: $SRC_PROJECT"; exit 1;
-}
-[ "$(manifest_get complete)" = 1 ] || {
-  fail "バックアップに完成印 complete=1 がありません（取得途中のディレクトリの疑い）: $SRC"; exit 1;
-}
-# --- 1. sha256 照合（何かを消す前に必ず） ---------------------------------------
-note "MANIFEST の sha256 を照合中..."
-if [ ! -d "$SRC/volumes" ] || [ -L "$SRC/volumes" ]; then
-  fail "PostgreSQL・Neo4j・Elasticsearch の volumes フォルダを確認できません。"
-  exit 1
-fi
-# 連想配列（bash 4+）は使わない（macOS 標準の bash は 3.2）。空白区切りの文字列＋case 照合で代用する。
-# 許可名に空白は含まれないため、空白を含む rel は一致せず拒否される＝fail-closed のままで安全性は変わらない。
-ALLOWED_LIST="env users.tar.gz derived.tar.gz"
-for suffix in pg neo4j es; do ALLOWED_LIST="$ALLOWED_LIST volumes/${SRC_PROJECT}_${suffix}.tar.gz"; done
-SEEN_LIST=""
-
-is_allowed() {  # $1=rel
-  local rel="$1" name
-  # shellcheck disable=SC2086  # ALLOWED_LIST は空白区切りの固定名の集合＝意図的な word-splitting
-  for name in $ALLOWED_LIST; do
-    case "$rel" in "$name") return 0 ;; esac
-  done
-  return 1
-}
-is_seen() {  # $1=rel
-  local rel="$1" name
-  # shellcheck disable=SC2086
-  for name in $SEEN_LIST; do
-    case "$rel" in "$name") return 0 ;; esac
-  done
-  return 1
-}
-mark_seen() { SEEN_LIST="$SEEN_LIST $1"; }
-
-SUM_COUNT=0
-while IFS= read -r line; do
-  [[ "$line" =~ ^([0-9a-f]{64})\ \ (.+)$ ]] || continue
-  expected="${BASH_REMATCH[1]}"
-  rel="${BASH_REMATCH[2]}"
-  if ! is_allowed "$rel"; then
-    fail "MANIFEST に許可されていない復元対象があります: $rel"
-    exit 1
-  fi
-  if is_seen "$rel"; then
-    fail "MANIFEST に同じ復元対象が重複しています: $rel"
-    exit 1
-  fi
-  payload="$SRC/$rel"
-  if [ ! -f "$payload" ] || [ -L "$payload" ]; then
-    fail "MANIFEST の復元対象が通常ファイルではありません: $rel"
-    exit 1
-  fi
-  note "$rel を照合中..."
-  actual="$(sherpa_sha256_hex "$payload")"
-  if [ "$actual" != "$expected" ]; then
-    fail "sha256 が一致しないファイルがあります: $rel"
-    fail "復元を中止します（何も変更していません）。"
-    exit 1
-  fi
-  mark_seen "$rel"
-  SUM_COUNT=$((SUM_COUNT + 1))
-done < <(sed -n '/^\[sha256\]$/,$p' "$MANIFEST")
-
-if [ "$SUM_COUNT" = 0 ]; then
-  fail "MANIFEST に sha256 が1件もありません（バックアップが途中で失敗している疑い）: $MANIFEST"
-  exit 1
-fi
-
-# checksum 対象外の追加 payload も拒否する。旧実装は volumes/*.tar.gz を glob していたため、
-# MANIFEST 外の victim.tar.gz を置くだけで任意名の Docker volume が削除対象になっていた。
-while IFS= read -r -d '' payload; do
-  rel="${payload#"$SRC/"}"
-  [ "$rel" = MANIFEST ] && continue
-  if ! is_allowed "$rel"; then
-    fail "MANIFEST にないファイルがあります: ${rel}（復元対象へ混入させないため中止）"
-    exit 1
-  fi
-  if ! is_seen "$rel"; then
-    fail "MANIFEST にないファイルがあります: ${rel}（sha256 未照合）"
-    exit 1
-  fi
-done < <(find "$SRC" -mindepth 1 ! -type d -print0)
-ok "sha256 照合OK（$SUM_COUNT ファイル・未登録 payload なし）"
-
-for required in users.tar.gz env "volumes/${SRC_PROJECT}_pg.tar.gz" "volumes/${SRC_PROJECT}_neo4j.tar.gz" "volumes/${SRC_PROJECT}_es.tar.gz"; do
-  if ! is_seen "$required"; then
-    fail "控えに必須の $required がありません。PostgreSQL（pg）・Neo4j・Elasticsearch（es）と個人領域・設定を同じ控えから揃えてください。何も変更していません。"
-    exit 1
-  fi
-done
-
-VOL_TARS=()
-for suffix in pg neo4j es; do
-  f="$SRC/volumes/${SRC_PROJECT}_${suffix}.tar.gz"
-  VOL_TARS+=("$f")
-done
-
-# tar 自体を全件読めることを、volume や現在の個人領域へ触る前に確認する。
-ARCHIVES=(${VOL_TARS[@]+"${VOL_TARS[@]}"})
-[ -f "$SRC/users.tar.gz" ] && ARCHIVES+=("$SRC/users.tar.gz")
-[ -f "$SRC/derived.tar.gz" ] && ARCHIVES+=("$SRC/derived.tar.gz")
-# 同じ 1 回の読みで、展開した後の大きさに使う項目の数も数える。大きさは控えの記録を使い、無ければ中身を数える。
-DOCKER_PAIRS=(); USERS_NEED_KB=0; DERIVED_NEED_KB=0
-for f in ${ARCHIVES[@]+"${ARCHIVES[@]}"}; do
-  case "${f#"$SRC/"}" in
-    users.tar.gz) kind=users ;;
-    derived.tar.gz) kind=derived ;;
-    *) kind="$(basename "$f" .tar.gz)"; kind="${kind#"${SRC_PROJECT}_"}" ;;
-  esac
-  note "${f#"$SRC/"} の内容を検査中..."
-  if ! measured="$("${PYTHON_BIN:-python3}" "$ROOT/scripts/lib/backup_archive.py" "$f" "$kind")"; then
-    fail "検査に失敗しました: ${f#"$SRC/"}。何も変更していません。"
-    exit 1
-  fi
-  kb="$(manifest_get "unpacked_kb_$kind")"
-  case "$kb" in
-    ''|*[!0-9]*)
-      note "控えに展開した後の大きさの記録が無いため、中身を数えています: ${f#"$SRC/"}"
-      kb="$measured" ;;
-  esac
-  case "$kind" in
-    users) USERS_NEED_KB="$kb" ;;
-    derived) DERIVED_NEED_KB="$kb" ;;
-    *) DOCKER_PAIRS+=("$kb") ;;
-  esac
-done
-
-if ! is_seen derived.tar.gz; then
-  warn "この控えに派生物は含まれていません。以前の変換済み資料が残っていると、復元した検索データと混ざるおそれがあります。"
-  warn "復元前に SHERPA_DERIVED_DIR に専用の空の場所を指定し、復元後は原本を確認して資料を取り込み直してください。"
-fi
+# shellcheck source=scripts/lib/restore_archives.sh
+. "$ROOT/scripts/lib/restore_archives.sh"
 if [ "$CHECK_ONLY" = 1 ]; then
   ok "控えの検査完了。3つのデータベースと個人領域・設定が揃っています。復元は行っていません。"
   exit 0
 fi
 
+PLUGINS=""
+if is_seen chat-extensions.tar.gz; then
+  PLUGINS="$(chat_extensions_dir "$SRC")" || exit 1
+else
+  current_plugins="$(effective_dir SHERPA_CHAT_EXTENSIONS_DIR chat-extensions)" || exit 1
+  targets=("$USERS")
+  if is_seen derived.tar.gz; then targets+=("$DERIVED"); fi
+  check_plugin_overlap "$current_plugins" "${targets[@]}" || exit 1
+fi
 # 復元先は起動と同じ名前の箱。控えに書かれた元の名前へは落とさない。
 sherpa_project || { fail "復元を中止します（何も変更していません）。"; exit 2; }
 PROJECT="$SHERPA_PROJECT"
@@ -289,6 +160,7 @@ check_restore_target() {  # $1=表示名 $2=復元先 $3=控えの中の tar
     exit 1
   fi
 }
+if [ -n "$PLUGINS" ]; then check_restore_target "プラグイン" "$PLUGINS" chat-extensions.tar.gz; fi
 check_restore_target "個人領域" "$USERS" users.tar.gz
 check_restore_target "派生物" "$DERIVED" derived.tar.gz
 if paths_overlap "$USERS" "$DERIVED"; then
@@ -307,7 +179,7 @@ if [ -z "$SRC_HOST" ] || [ -z "$NOW_HOST" ] || [ "$SRC_HOST" = "$NOW_HOST" ]; th
 clone_refuse() {  # $@=理由の行
   local line
   for line in "$@"; do fail "$line"; done
-  fail "  別の名前の環境へ写すときは、SHERPA_USERS_DIR・SHERPA_DERIVED_DIR を新しい置き場にしてください。何も変更していません。"
+  fail "  別の名前の環境へ写すときは、SHERPA_USERS_DIR・SHERPA_DERIVED_DIR・SHERPA_CHAT_EXTENSIONS_DIR を新しい置き場にしてください。何も変更していません。"
   fail "  設定を直すまで起動しないでください（make start しない）。"
   exit 1
 }
@@ -326,8 +198,12 @@ check_clone_place() {  # $1=元の置き場の表示名 $2=控えに書かれた
       "  元の環境で、今の版の make backup を使って控えを取り直してください（個人領域と派生物の両方の置き場を書きます）。"
   fi
   old_dir="$(abspath "$old_dir")"
-  for label in 個人領域 派生物; do
-    if [ "$label" = 個人領域 ]; then dir="$USERS"; else dir="$DERIVED"; fi
+  for label in 個人領域 派生物 プラグイン; do
+    case "$label" in
+      個人領域) dir="$USERS" ;;
+      派生物) dir="$DERIVED" ;;
+      プラグイン) dir="$PLUGINS"; [ -n "$dir" ] || continue ;;
+    esac
     paths_overlap "$dir" "$old_dir" || continue
     if [ "$SAME_MACHINE" = 1 ]; then
       clone_refuse "$label の置き場が、控えを取った元の環境（${SRC_PROJECT}）の${old_label}と同じ場所か重なっています: $dir / $old_dir"
@@ -347,6 +223,7 @@ check_clone_place() {  # $1=元の置き場の表示名 $2=控えに書かれた
 if [ "$SRC_PROJECT" != "$PROJECT" ]; then
   check_clone_place "個人領域" "$(manifest_get users_dir)"
   check_clone_place "派生物" "$(manifest_get derived_dir)"
+  if [ -n "$PLUGINS" ]; then check_clone_place "プラグイン" "$(manifest_get chat_extensions_dir)"; fi
 fi
 
 APP_RUNNING=""
@@ -440,6 +317,10 @@ check_space() {
     line="$(restore_space_host "$(dirname "$DERIVED")" || printf '\t')"
     lines="${lines}${lines:+$'\n'}派生物	${DERIVED_NEED_KB}	${line}"
   fi
+  if [ -n "$PLUGINS" ]; then
+    line="$(restore_space_host "$(dirname "$PLUGINS")" || printf '\t')"
+    lines="${lines}${lines:+$'\n'}プラグイン	${PLUGINS_NEED_KB}	${line}"
+  fi
   [ -n "$lines" ] || return 0
   echo "展開した後の大きさと空き:"
   printf '%s\n' "$lines" | restore_space_compare || rc=$?
@@ -462,6 +343,11 @@ elif [ ${#VOL_TARS[@]} -gt 0 ]; then
   echo "消す箱:            なし（新しく作る）"
 else
   echo "消す箱:            なし（控えに箱が無い）"
+fi
+if [ -n "$PLUGINS" ]; then
+  echo "プラグイン:        $PLUGINS  （今の内容は $PLUGINS.before-restore-$STAMP へ退避）"
+else
+  echo "プラグイン:        旧形式の控えのため現在の定義を残します。起動前に復元した利用設定と定義の組み合わせを確認してください。"
 fi
 [ -f "$SRC/users.tar.gz" ]   && echo "個人領域:          $USERS  （今の内容は $USERS.before-restore-$STAMP へ退避）"
 if [ -f "$SRC/derived.tar.gz" ]; then
@@ -572,52 +458,9 @@ for f in ${VOL_TARS[@]+"${VOL_TARS[@]}"}; do
 done
 
 # --- 4. 個人領域・派生物（今のものは退避してから展開） --------------------------------------
-restore_dir() {  # $1=tar $2=展開先
-  local tar="$1" dir="$2" parent tmp before
-  parent="$(dirname "$dir")"
-  before="$dir.before-restore-$STAMP"
-  if ! mkdir -p "$parent"; then
-    fail "復元先の親ディレクトリを作れません: $parent"
-    return 1
-  fi
-  if ! tmp="$(mktemp -d "$parent/.sherpa-restore-$(basename "$dir").XXXXXX")"; then
-    fail "復元用の一時ディレクトリを作れません: $parent"
-    return 1
-  fi
-  if ! tar xzf "$tar" -C "$tmp"; then
-    rm -rf -- "$tmp"
-    fail "展開に失敗しました: ${tar}（現在の $dir は変更していません）"
-    return 1
-  fi
-  if [ -e "$dir" ]; then
-    if ! mv "$dir" "$before"; then
-      rm -rf -- "$tmp"
-      fail "現在の内容を退避できません: $dir → $before"
-      return 1
-    fi
-    note "今の内容を退避: $before"
-  elif [ -L "$dir" ]; then
-    if ! mv "$dir" "$before"; then
-      rm -rf -- "$tmp"
-      fail "現在の symlink を退避できません: $dir → $before"
-      return 1
-    fi
-    note "今の symlink を退避: $before"
-  fi
-  if ! mv "$tmp" "$dir"; then
-    if [ -e "$before" ] || [ -L "$before" ]; then mv "$before" "$dir"; fi
-    rm -rf -- "$tmp"
-    fail "復元済みディレクトリへの切替に失敗しました: $dir"
-    return 1
-  fi
-  ok "$dir"
-}
-abort_dirs() {
-  fail "  原因を直してから、同じ控えで復元をやり直してください（それまで起動は断られます）。"
-  exit 1
-}
 if [ -f "$SRC/users.tar.gz" ]; then restore_dir "$SRC/users.tar.gz" "$USERS" || abort_dirs; fi
 if [ -f "$SRC/derived.tar.gz" ]; then restore_dir "$SRC/derived.tar.gz" "$DERIVED" || abort_dirs; fi
+if [ -n "$PLUGINS" ]; then restore_dir "$SRC/chat-extensions.tar.gz" "$PLUGINS" || abort_dirs; fi
 rm -f -- "$MARKER"
 
 # --- 5. env は上書きしない -----------------------------------------------------------------

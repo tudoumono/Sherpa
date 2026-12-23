@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Callable
 
 from .. import redact_keys
-from . import base, guard
+from . import base, failures, guard
 
 
 # ---- Word（python-docx）----
@@ -274,8 +274,8 @@ def docx_paragraphs(f, start: int = 0, count: int = 200,
         import docx
         from docx.table import Table as _DocxTable
         doc = base._cached_load(f, lambda ff: docx.Document(ff))
-    except Exception:
-        return {"error": "Word を開けませんでした"}
+    except Exception as exc:
+        return failures.result(exc)
     start, count, t_start, r_start = _docx_window_args(start, count, table_start, table_row_start)
     try:
         cleaner = redact_keys.KeyBlockRedactor(clean) if clean is not None else None
@@ -345,5 +345,5 @@ def docx_paragraphs(f, start: int = 0, count: int = 200,
         if start == 0 and t_start == 0 and r_start == 0:
             result.update(_docx_extras(doc, clean))
         return result
-    except Exception:
-        return {"error": "Word の読み取りに失敗しました"}
+    except Exception as exc:
+        return failures.result(exc)

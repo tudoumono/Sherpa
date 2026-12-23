@@ -36,6 +36,11 @@ def _request(kind, profile):
             claimed = row["claimed"]
             result = row["result"]
             if claimed and result:
+                from .ingest.ocr_sample import EXPECTED
+
+                expected = result.pop("sample_expected", None)
+                if result["status"] == "ok" and expected != EXPECTED[kind]:
+                    return _unknown("見本の確認", "日本語を含む見本の確認ができません。OCR ワーカーをアプリと同じ版に更新してください。")
                 result["stages"].insert(0, step("ワーカーへの依頼", "ok", "今回の見本の処理結果を受け取りました。"))
                 return result
             time.sleep(_POLL)

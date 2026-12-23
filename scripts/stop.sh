@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sherpa を全部停止する: アプリ（pid）→ 回答のワーカー（pid）→ 道具のサーバー（pid）→ 取り込みワーカー（pid）→ Caddy（pid）→ ストアと OCR ワーカー（docker compose --profile ocr down）の順。
+# Sherpa を全部停止する: 取り込みワーカー（pid）→ アプリ（pid）→ 回答のワーカー（pid）→ 道具のサーバー（pid）→ Caddy（pid）→ ストアと OCR ワーカー（docker compose --profile ocr down）の順。
 #
 #   ./scripts/stop.sh              # アプリ・回答のワーカー・道具のサーバー・取り込みワーカー・Caddy・ストア・OCR ワーカーを全部停止
 #   KEEP_STORES=1 ./scripts/stop.sh  # ストア（DB/検索）と OCR ワーカーは残し、アプリ・ワーカー・Caddy だけ停止
@@ -7,6 +7,7 @@
 #   STOP_ONLY=worker ./scripts/stop.sh # 取り込みワーカーだけ停止
 #   FORCE=1 ./scripts/stop.sh        # 取り込み中でも待たず、短い猶予（10 秒）で強制終了
 #
+# 全部を止めるときは、先に sherpa.update_wait が新規受付を止め、途中で切ると失われる処理（回答・外部 API・グラフの再構築など）の完了を待ちます（上限なし）。
 # 取り込み中は、取り込みワーカーが処理中の 1 件が終わるまで待ってから止まります（上限 SHERPA_STOP_WAIT 秒・既定 1800）。
 # アプリ（Web）は取り込みを持たないのですぐ止まります（前の版のアプリが取り込みを抱えているときだけ、その 1 件を待ちます）。
 # 強制終了や上限超えで途中になった取り込みは、次の起動で自動的に続きから再開します。
@@ -191,6 +192,7 @@ stop_systemd_units() {
   local units unit failed=0 spid start now last_active rc mpid
   units="$(pkg_systemd_active_units)"
   [ -n "$units" ] || return 0
+  units="$(printf '%s\n' "$units" | grep ingest || true) $(printf '%s\n' "$units" | grep -v ingest || true)"   # 取り込みワーカーを先に止める
   for unit in $units; do
     # 取り込みワーカー（sherpa-ingest*）・道具のサーバーと回答のワーカー（*mcp*・*answer*・全部を止めるときだけ）・それ以外（アプリ）で、STOP_ONLY の対象を分ける。
     case "$unit" in
@@ -299,7 +301,7 @@ if [ "$STOP_ONLY" = all ] && [ "$FORCE" != 1 ] && [ "${SLOUCH_DRAINED:-}" != 1 ]
      live_matching_pid "$WORKER_PID_FILE" "$WORKER_PROC_NEEDLE" >/dev/null ||
      [ -n "$(pkg_systemd_active_units)" ]
    }; then
-  sherpa_env_default SHERPA_PG_DSN DATABASE_URL PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD POSTGRES_PASSWORD
+  sherpa_env_default SHERPA_PG_DSN DATABASE_URL PGHOST PGPORT PGDATABASE PGUSER PGPASSWORD POSTGRES_PASSWORD SHERPA_RESUME_INTERRUPTED
   python_bin="${SHERPA_VENV:-$ROOT/.venv}/bin/python"
   if [ ! -x "$python_bin" ]; then
     echo "待機確認用の Python が見つかりません。実行環境を確認してください。" >&2
@@ -308,15 +310,16 @@ if [ "$STOP_ONLY" = all ] && [ "$FORCE" != 1 ] && [ "${SLOUCH_DRAINED:-}" != 1 ]
   exec "$python_bin" -m sherpa.update_wait
 fi
 stop_systemd_units
+# 取り込みワーカーは区切りまで時間がかかるため最初に止め、その間も画面を使えるようにする。
+if [ "$STOP_ONLY" != "app" ]; then
+  stop_pid "取り込みワーカー" "$WORKER_PID_FILE" "$WORKER_PROC_NEEDLE" worker
+fi
 if [ "$STOP_ONLY" != "worker" ]; then
   stop_pid "Slouch アプリ" "$APP_PID_FILE" "$APP_PROC_NEEDLE" app
 fi
 if [ "$STOP_ONLY" = "all" ]; then
   stop_pid "回答のワーカー" "$ANSWER_PID_FILE" "$ANSWER_PROC_NEEDLE" answer
   stop_pid "道具のサーバー" "$MCP_PID_FILE" "$MCP_PROC_NEEDLE"
-fi
-if [ "$STOP_ONLY" != "app" ]; then
-  stop_pid "取り込みワーカー" "$WORKER_PID_FILE" "$WORKER_PROC_NEEDLE" worker
 fi
 if [ "$STOP_ONLY" != "app" ]; then
   reaped="$(sherpa_reap_ingest_children)"

@@ -8,6 +8,7 @@ from pathlib import Path
 from .safe_open import open_file_nofollow_walk
 
 SETTING = "chat_plugin_switches"
+REVISIONS = "chat_plugin_revisions"
 
 
 def directory() -> Path:
@@ -49,16 +50,32 @@ def discover() -> list[str]:
         os.close(fd)
 
 
-def switches() -> dict[str, bool] | None:
+def _read(key: str):
     from .store import db
 
     db._ensure()
     with db._connect() as conn:
-        row = conn.execute("SELECT value FROM system_settings WHERE key=%s", (SETTING,)).fetchone()
+        row = conn.execute("SELECT value FROM system_settings WHERE key=%s", (key,)).fetchone()
     if not row:
         return None
-    values = row["value"]
-    if not isinstance(values, dict) or not all(valid_id(k) and type(v) is bool for k, v in values.items()):
+    if not isinstance(row["value"], dict):
+        raise ValueError("プラグインの設定を確認してください。")
+    return row["value"]
+
+
+def revisions() -> dict | None:
+    return _read(REVISIONS)
+
+
+def valid_revision(value) -> bool:
+    return isinstance(value, str) and bool(re.fullmatch("[a-f0-9]{64}", value))
+
+
+def switches() -> dict[str, bool] | None:
+    values = _read(SETTING)
+    if values is None:
+        return None
+    if not all(valid_id(k) and type(v) is bool for k, v in values.items()):
         raise ValueError("プラグインの利用設定を確認してください。")
     return values
 

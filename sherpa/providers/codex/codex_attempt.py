@@ -12,7 +12,7 @@ import time
 from ...mcp_server import LISTED_DOC_TOOLS, READ_DOC_TOOLS, compare_read_doc_ids
 from ..base import _answer_partial, _log, _node
 from . import personal_tools, process, skill_read, tool_detail, write_stage
-from .mcp_http_turn import ATTEMPT_HEADER, STATE_HTTP
+from .mcp_http_turn import ATTEMPT_HEADER, STATE_DIRECT, STATE_HTTP
 from .mcp import (
     GRAPH_SUMMARY_MAX_CHARS, _codex_ask_capture, _graph_schema_era_from_item, _graph_tool_failure, _graph_tool_summary, _mcp_neighbors_from,
 )
@@ -77,7 +77,7 @@ def _build_argv(st, use_resume: bool, shape: bool = False) -> list:
     # 窓口（url の設定）は env を持てないので、HTTP のヘッダーで渡す。
     if st._mcp_http is not None and st._mcp_http.state == STATE_HTTP:
         av += ["-c", f'mcp_servers.sherpa.http_headers.{ATTEMPT_HEADER}="{st._attempt_no}"']
-    else:
+    elif st._mcp_http is None or st._mcp_http.state != STATE_DIRECT:
         av += ["-c", f'mcp_servers.sherpa.env.SHERPA_MCP_ATTEMPT_NO="{st._attempt_no}"']
     if use_resume:
         sid = st.thread_id or st.resume_sid

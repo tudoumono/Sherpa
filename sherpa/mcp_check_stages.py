@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from .original_read import failures
+
 _COMMON = {
     "接続確認": ("MCP への接続", "MCP の窓口から応答がありました。"),
     "制限時間の設定": ("調査の制限時間", "チャットと同じ処理で調査の期限を設定しました。"),
@@ -19,17 +21,46 @@ _TOOLS = {
     "es_search": "意味の検索の呼び出し",
 }
 _REASONS = {
+    **failures.MESSAGES,
     "derived_unavailable": "原本のパスは確認できましたが、変換済み本文を開けません。公開中の変換データと読み取り権限を確認してください。",
     "invalid_doc": "一覧にある相対パスを開けません。原本の配置、読み取り権限、取り込み後の移動や除外設定を確認してください。",
     "clipped_empty": "応答の容量上限で原本の内容が省略されました。",
     "empty_text": "本文の先頭に読める文字がありません。変換結果と原本を確認してください。",
+    "read_io_failed": "資料を読み取れません。原本の配置と読み取り権限を確認してください。",
     "read_failed": "読み取りに失敗しました。取り込み状態と読み取り権限を確認してください。",
     "tool_busy": "道具が使用中です。時間をおいて再確認してください。",
-    "tool_deadline_exceeded": "処理が制限時間を超えました。",
     "bad_shape": "応答形式が不正です。MCP の版を確認してください。",
     "paid_embedding_blocked": "有料の埋め込みが許可されていないため実行しませんでした。",
     "embedding_target_changed": "確認中に埋め込みの設定が変わりました。再確認してください。",
 }
+
+DOCUMENT_ERRORS = {"document_format", "document_protected", "document_limit",
+                   "invalid_doc", "read_io_failed", "read_failed", "derived_unavailable", "empty_text"}
+_ERROR_KINDS = DOCUMENT_ERRORS | failures.MESSAGES.keys() | {
+    "tool_busy", "bad_shape", "tool_deadline_exceeded", "graph_start_not_found",
+    "embedding_target_changed", "paid_embedding_blocked", "graph_unavailable", "neo4j_unavailable",
+    "ledger_unavailable", "tool_not_found", "invalid_arguments", "access_denied", "not_found",
+}
+
+
+def kind_of(body) -> str:
+    from .original_read import base, guard
+    from .parts.read.kb_tools import missing_doc
+    err = body.get("error") if isinstance(body, dict) else None
+    code = body.get("error_code") if isinstance(body, dict) else None
+    if not code:
+        if err == missing_doc.INVALID_DOC_MESSAGE:
+            return "invalid_doc"
+        if err == base._TIME_ERROR["error"]:
+            return "tool_deadline_exceeded"
+        if err in (base._SIZE_ERROR["error"], guard._UNZIP_SIZE_ERROR["error"]):
+            return "document_limit"
+        if err == guard._OFFICE_OPEN_ERROR["error"]:
+            return "read_unknown"
+    for v in (code, err):
+        if isinstance(v, str) and v in _ERROR_KINDS:
+            return v
+    return "other"
 
 
 def step(label, status, detail):
@@ -40,8 +71,11 @@ def call_step(name):
     return step(f"{_TOOLS[name]}（{name}）", "skipped", "前の段階で停止したため実行していません。")
 
 
-def response(entry, result):
-    if result.ok:
+def response(entry, result, name):
+    if result.ok and name == "read_doc":
+        source = "原本から" if result.body.get("read_source") == "original" else ""
+        entry.update(status="ok", detail=f"対象の1件で{source}本文の先頭を確認しました。同じ形式の他の資料は未確認です。")
+    elif result.ok:
         entry.update(status="ok", detail="道具から正常な応答を受け取りました。")
     else:
         status = {"paid_embedding_blocked": "skipped", "embedding_target_changed": "incomplete",

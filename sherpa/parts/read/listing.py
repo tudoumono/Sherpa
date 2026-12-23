@@ -153,7 +153,6 @@ def _after_ingest(world: str, prefix: str, sp, layer, listed: set, pattern: str,
 def list_docs(args: dict, world: str, sp, layer, deadline: float | None, rules, max_bytes: int | None = None) -> tuple[dict, set]:
     """`list_docs` を実行し `(結果, 出典に載せる rel_path 集合)` を返す。"""
     from ... import doc_ledger  # 最後の取り込みの台帳（無ければ資料フォルダを走査）
-    docs: set = set()
     prefix = str(args.get("path_prefix") or "").strip().strip("/")
     pattern = str(args.get("name_pattern") or "").strip().lower()
     doctype_filter = str(args.get("doctype") or "").strip().lower()
@@ -192,8 +191,12 @@ def list_docs(args: dict, world: str, sp, layer, deadline: float | None, rules, 
     page = rows[offset:offset + limit]
     out = [{"rel_path": r["name"], "doctype": r.get("doctype"), "state": r.get("state", "ready")}
           for r in page]
-    for d in out:
-        docs.add(d["rel_path"])  # 一覧に出した分だけ出典（sources）に載せる
+    docs = {d["rel_path"] for d in out}
+    if listing.ledger_at and docs:
+        docs = documents.existing_rels(world, docs, deadline=deadline)
+        for d in out:
+            if d["rel_path"] not in docs:
+                d["original_unconfirmed"] = True
     shown_end = offset + len(out)
     truncated = shown_end < len(rows)
     result = {"count": len(rows), "offset": offset, "docs": out, "truncated": truncated,
@@ -210,15 +213,16 @@ def list_docs(args: dict, world: str, sp, layer, deadline: float | None, rules, 
         result["kind_unknown"] = shown_unknown
         result["kind_unknown_dropped"] = unknown_total - shown_unknown  # doctype／state の絞り込みで落とした分
         result["kind_unknown_notice"] = doc_ledger.kind_unknown_notice(unknown_total)
-    # 取り込みの後に置かれた資料（フォルダで絞ったとき・名前で台帳に無かったときだけ歩く。state は台帳の状態なので指定時は対象外）
-    if (prefix or (pattern and listing.ledger_at and not rows)) and not state_filter:
+    if any(d.get("original_unconfirmed") for d in out):
+        result["ledger_notice"] = "original_unconfirmed の資料は台帳上の場所で原本を確認できません。"
+    if (prefix or (pattern and listing.ledger_at and not rows) or (out and not docs)) and not state_filter:
         listed = {r["name"] for r in listing.rows}
         extra, n = _after_ingest(world, prefix, sp, layer, listed, pattern, doctype_filter, deadline, rules)
         _attach_after_ingest(result, docs, extra, n)
     elif listing.ledger_at:
         result["after_ingest_notice"] = "取り込み時点の一覧です。その後の追加分は未確認です。フォルダを指定し、状態の絞り込みを外すと追加分も確認できます。"
     if fit_list_docs(result, max_bytes):
-        docs = {d["rel_path"] for d in result.get("docs", [])} | {d["rel_path"] for d in result.get("after_ingest", [])}
+        docs.intersection_update(d["rel_path"] for key in ("docs", "after_ingest") for d in result.get(key, []))
     return result, docs
 
 

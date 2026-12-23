@@ -13,7 +13,7 @@ from .continuation import _pick_codex_headline
 from .impact_list import REASON_NO_RECORD, build_impact_list
 from .process import _CONTEXT_WINDOW_EXCEEDED_CODE, _read_last_message_fallback
 from .sandbox import _detect_chrome_path, _marp_bin
-from . import answer_body, plan_ledger, write_stage
+from . import answer_body, direct_fallback, plan_ledger, write_stage
 from .structured import split_review_preamble
 from .turn_candidates import _continuation_pending, own_status, _pick_structured_body
 from .turn_consts import (_CREATED_FILES_FAILURE_NOTE, _MARP_FAILURE_NOTE, _WALL_CLOCK_LIMIT_NOTE, _WALL_CLOCK_LIST_ONLY_NOTE, _WRITE_STAGE_NOTE)
@@ -228,6 +228,7 @@ def _decide_ending(ctx, st, env) -> None:
                        ("write_stage_refused", write_stage.refused(st))):
         if count:
             env["limits"] = {**(env.get("limits") or {}), key: count}
+    direct_fallback.put_notices(ctx, st, env)
     _put_common_notices(st, env)
 
 

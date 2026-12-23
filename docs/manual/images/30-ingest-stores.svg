@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="599" viewBox="0 0 920 599" role="img" aria-labelledby="title"><title id="title">どこに何が残る？</title>
+<style>text{font-family:"Hiragino Sans","Yu Gothic","Noto Sans CJK JP",sans-serif}</style>
+<rect width="100%" height="100%" rx="18" fill="#f2f6fa"/>
+<text x="26" y="40" fill="#132f49" font-size="23" font-weight="700">どこに何が残る？</text>
+<rect x="22" y="62" width="430" height="158" rx="12" fill="white"/>
+<rect x="41" y="80" width="46" height="46" rx="12" fill="#e5effb"/>
+<path d="M2 19V5h7l2 3h11v11Z M2 10h20" transform="translate(49 88) scale(1.25)" stroke="#21538a" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="102" y="96" fill="#21538a" font-size="15" font-weight="700">原本</text>
+<text x="102" y="123" fill="#132f49" font-size="21" font-weight="700">登録フォルダ</text>
+<text x="42" y="165" fill="#435e72" font-size="17" font-weight="400">元のファイルをそのまま保持します。</text>
+<text x="42" y="192" fill="#435e72" font-size="17" font-weight="400">出典の確認やダウンロードに使います。</text>
+<rect x="468" y="62" width="430" height="158" rx="12" fill="white"/>
+<rect x="487" y="80" width="46" height="46" rx="12" fill="#e5effb"/>
+<path d="M5 21V3h9l5 5v13Z M14 3v6h5 M9 13h6 M9 17h5" transform="translate(495 88) scale(1.25)" stroke="#21538a" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="548" y="96" fill="#21538a" font-size="15" font-weight="700">文書の写し</text>
+<text x="548" y="123" fill="#132f49" font-size="21" font-weight="700">サーバー上のファイル</text>
+<text x="488" y="165" fill="#435e72" font-size="17" font-weight="400">人が読む写し・検索用本文・中間データを</text>
+<text x="488" y="192" fill="#435e72" font-size="17" font-weight="400">md/、rag/、ir/ に分けて保存します。</text>
+<rect x="22" y="236" width="430" height="158" rx="12" fill="white"/>
+<rect x="41" y="254" width="46" height="46" rx="12" fill="#ddf4ee"/>
+<path d="M3 6a9 3 0 1 0 18 0a9 3 0 1 0-18 0v12a9 3 0 0 0 18 0V6 M3 12a9 3 0 0 0 18 0" transform="translate(49 262) scale(1.25)" stroke="#08685d" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="102" y="270" fill="#08685d" font-size="15" font-weight="700">管理記録</text>
+<text x="102" y="297" fill="#132f49" font-size="21" font-weight="700">PostgreSQL</text>
+<text x="42" y="339" fill="#435e72" font-size="17" font-weight="400">資料のパス、取り込みの進捗、公開先、</text>
+<text x="42" y="366" fill="#435e72" font-size="17" font-weight="400">原本を照合するための記録を管理します。</text>
+<rect x="468" y="236" width="430" height="158" rx="12" fill="white"/>
+<rect x="487" y="254" width="46" height="46" rx="12" fill="#ddf4ee"/>
+<path d="M9 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M2 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M16 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M10 9l-4 6 M14 9l4 6 M8 18h8" transform="translate(495 262) scale(1.25)" stroke="#08685d" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="548" y="270" fill="#08685d" font-size="15" font-weight="700">つながり</text>
+<text x="548" y="297" fill="#132f49" font-size="21" font-weight="700">Neo4j</text>
+<text x="488" y="339" fill="#435e72" font-size="17" font-weight="400">プログラムの呼び出しや文書との関係から、</text>
+<text x="488" y="366" fill="#435e72" font-size="17" font-weight="400">変更の影響が及ぶ範囲をたどります。</text>
+<rect x="22" y="410" width="430" height="158" rx="12" fill="white"/>
+<rect x="41" y="428" width="46" height="46" rx="12" fill="#ddf4ee"/>
+<path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M15 15l6 6 M7 8h6 M7 12h4" transform="translate(49 436) scale(1.25)" stroke="#08685d" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="102" y="444" fill="#08685d" font-size="15" font-weight="700">本文検索</text>
+<text x="102" y="471" fill="#132f49" font-size="21" font-weight="700">Elasticsearch</text>
+<text x="42" y="513" fill="#435e72" font-size="17" font-weight="400">本文の断片と作成済みのベクトルを使い、</text>
+<text x="42" y="540" fill="#435e72" font-size="17" font-weight="400">語句の一致や意味の近さで探します。</text>
+<rect x="468" y="410" width="430" height="158" rx="12" fill="white"/>
+<rect x="487" y="428" width="46" height="46" rx="12" fill="#ddf4ee"/>
+<path d="M3 8V3h5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5 M8 17l4-10 4 10 M10 14h4" transform="translate(495 436) scale(1.25)" stroke="#08685d" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"/>
+<text x="548" y="444" fill="#08685d" font-size="15" font-weight="700">OCR</text>
+<text x="548" y="471" fill="#132f49" font-size="21" font-weight="700">画像の文字読み取り</text>
+<text x="488" y="513" fill="#435e72" font-size="17" font-weight="400">認識結果を PostgreSQL に記録し、</text>
+<text x="488" y="540" fill="#435e72" font-size="17" font-weight="400">文字検索用の写しをサーバーに保存します。</text>
+</svg>

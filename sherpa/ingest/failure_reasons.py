@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-VECTOR_FILL_ERRORS = ("fill_count_failed", "fill_unavailable", "fill_failed")
+VECTOR_FILL_ERRORS = ("fill_count_failed", "fill_unavailable", "fill_failed", "fill_stale", "fill_incomplete")
 
 # 理由コード → 平文ラベル・対処（利用者が見る文言）
 REASON_CATALOG: dict[str, dict[str, str]] = {

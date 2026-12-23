@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import HTTPException
 
+from sherpa.embedding_choice import CostConfirmationRequired
 from sherpa.ingest import background
 from sherpa.update_wait import UpdateWaiting
 
@@ -17,11 +18,18 @@ def _dispatch(wid: str, op: str, fingerprint: str, payload: dict | None = None, 
     `initial_progress` は受付時に run 行へ書く進捗（省略時は `_initial_progress()`）。
     同じ資料フォルダに queued／extracting の run があり `op`/`fingerprint` が不一致なら 409、終了処理中（`background.stop_accepting()` 済み）は 503。
     """
+    if (payload or {}).get("embedding") == "defer":
+        from sherpa import embed_config
+        config = embed_config.cfg(probe=False) or {}
+        if config.get("provider") == "ollama" and not config.get("dim"):
+            raise HTTPException(409, "Ollama の埋め込みの次元が未確認のため、初回は通常の取り込みを行ってください。")
     try:
         accepted = background.submit(wid, op, fingerprint, payload, extra_keys=extra_registry_keys,
                                      created_by=created_by, progress=initial_progress or base._initial_progress())
         run_summary._run_state_forget(wid)
         return accepted
+    except CostConfirmationRequired as exc:
+        raise HTTPException(409, str(exc)) from exc
     except background.ConflictError as exc:
         raise HTTPException(409, "別の処理が実行中です。しばらくしてからもう一度お試しください") from exc
     except UpdateWaiting as exc:

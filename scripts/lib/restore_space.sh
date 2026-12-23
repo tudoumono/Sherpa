@@ -73,3 +73,31 @@ restore_space_compare() {
       exit short ? 1 : (nunk ? 2 : 0)
     }'
 }
+
+# プラグインの配置先は本体と同じく絶対パスで、親を含めリンクを辿らない。
+chat_extensions_dir() {
+  local value dir kb
+  value="$(sherpa_effective_env SHERPA_CHAT_EXTENSIONS_DIR)" || {
+    fail "SHERPA_CHAT_EXTENSIONS_DIR を読み取れません。"; return 1
+  }
+  dir="$("${PYTHON_BIN:-python3}" "$ROOT/scripts/lib/backup_archive.py" --plugins-dir "${value:-$(pwd -P)/chat-extensions}")" || return 1
+  dir="$(abspath "$dir")" || return 1
+  kb="$(effective_dir SHERPA_KB_DIR data/kb)" || return 1
+  if sherpa_path_within "$ROOT" "$dir"; then
+    fail "プラグインの配置先が広すぎます: $dir"; return 1
+  fi
+  set -- "$USERS" "$DERIVED" "$(abspath "$RUN_DIR")" "$(abspath "$(sherpa_dotenv_file)")" "$kb" "$1"
+  check_plugin_overlap "$dir" "$@" || return 1
+  printf '%s\n' "$dir"
+}
+
+check_plugin_overlap() {
+  local dir="$1" other
+  shift
+  "${PYTHON_BIN:-python3}" "$ROOT/scripts/lib/backup_archive.py" --check-overlap "$dir" "$@" || return 1
+  for other in "$@"; do
+    if sherpa_paths_overlap "$dir" "$other"; then
+      fail "プラグインの配置先が他の置き場と重なっています: $dir / $other"; return 1
+    fi
+  done
+}

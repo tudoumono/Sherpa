@@ -7,6 +7,7 @@ import contextlib
 import contextvars
 import time
 
+WRITE_TIMEOUT_S = 600.0   # ロック待ちを含む 1 トランザクションの上限
 _DEADLINE: contextvars.ContextVar[float | None] = contextvars.ContextVar("neo4j_query_deadline", default=None)
 
 

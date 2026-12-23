@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import http.client
+import time
 from dataclasses import dataclass
 from types import SimpleNamespace
 
@@ -15,6 +16,9 @@ from .mcp import _mcp_env, _toml_str
 
 KEY_ENV = "SHERPA_MCP_HTTP_KEY"   # 守ること: Codex のプロセスの環境変数でだけ鍵を渡す（config.toml・引数・モデルのシェルへ出さない）
 PROBE_SEC = 1.0
+PROBE_TRIES = 3
+PROBE_WAIT_SEC = 0.5
+PROBE_LIMIT_SEC = 3.0   # これを過ぎたら確かめ直さない
 CLOSE_TIMEOUT_SEC = 30.0
 TTL_MARGIN_SEC = 600.0
 NO_LIMIT_TTL_SEC = 24 * 3600.0
@@ -22,6 +26,7 @@ NO_LIMIT_TTL_SEC = 24 * 3600.0
 ATTEMPT_HEADER = "X-Sherpa-Attempt-No"
 STATE_HTTP = "http"
 STATE_UNREACHABLE = "unreachable"
+STATE_DIRECT = "direct_read"   # 窓口を使わず、資料を直接読む形へ切り替えたターン
 UNREACHABLE_MESSAGE = "道具のサーバーにつながらなかったため、今回は調べていません。しばらくしてからもう一度お試しください。"
 
 class McpHttpUnreachable(RuntimeError):
@@ -59,6 +64,21 @@ def _request(port: int, method: str, path: str, headers: dict, timeout: float) -
 def _reachable(port: int) -> bool:
     """そのポートで窓口が応答するか（別のものが応答していれば偽）。"""
     return endpoint.reachable(port, PROBE_SEC)
+
+
+def wait_reachable(port: int, stop_event=None) -> bool:
+    """窓口が応答するか。届かなければ短い間をおいて確かめ直す（合計数秒以内・停止の操作があればやめる）。"""
+    started = time.monotonic()
+    for left in range(PROBE_TRIES - 1, -1, -1):
+        if _reachable(port):
+            return True
+        if not left or time.monotonic() - started > PROBE_LIMIT_SEC:
+            break
+        if stop_event is None:
+            time.sleep(PROBE_WAIT_SEC)
+        elif stop_event.wait(PROBE_WAIT_SEC):
+            break
+    return False
 
 
 def _close_and_revoke(port: int, key: str, tag: str) -> None:
@@ -124,7 +144,7 @@ def open_turn(ctx, st) -> HttpTurn:
     port = endpoint.port_from_env()
     turn = HttpTurn(STATE_UNREACHABLE, port)
     st._mcp_http = turn
-    if not _reachable(port):
+    if not wait_reachable(port, getattr(ctx, "stop_event", None)):
         _log.warning("mcp http window unreachable conv=%s turn=%s", ctx.conversation_id, st.turn_uid)
         raise McpHttpUnreachable(UNREACHABLE_MESSAGE)
     try:

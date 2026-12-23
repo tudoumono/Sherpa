@@ -18133,6 +18133,18 @@
       "post": {
         "description": "資料フォルダを登録して取り込む（冪等・即受付し、取り込みは背景で継続する）。\n未登録→登録＋取り込み、登録済み（同一フォルダ）→登録はスキップして変更検知で再取り込み。受付応答の `world_id` は同期で確定する。多重クリックは既存 run の `run_id` へ合流する（`joined=True`）。\n登録元フォルダは全体で 1 本に限られ、別フォルダの競合登録や既存 world の横取りは原則として受付前に 409 になる（ごく短い窓で競合した場合は、受付後に背景で failed になりうる）。",
         "operationId": "world_create_worlds_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "defer_embedding",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Defer Embedding",
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -18710,6 +18722,31 @@
             "schema": {
               "title": "Wid",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "embedding",
+            "required": false,
+            "schema": {
+              "default": "normal",
+              "enum": [
+                "normal",
+                "defer",
+                "fill"
+              ],
+              "title": "Embedding",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirm_cost",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Confirm Cost",
+              "type": "boolean"
             }
           }
         ],

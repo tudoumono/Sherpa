@@ -41,6 +41,10 @@ def reload_chat_plugins(request: Request, response: Response):
     except (OSError, ValueError):
         raise HTTPException(503, "プラグインの配置先と読み取り権限を確認してください。") from None
     status, worker, problems = answer_diagnostic.plugin_revisions()
+    try:
+        recorded = plugin_directory.revisions() or {}
+    except ValueError:
+        recorded = None
     items = []
     for key in dict.fromkeys([*current, *errors, *worker, *problems]):
         if key in current:
@@ -53,8 +57,11 @@ def reload_chat_plugins(request: Request, response: Response):
         if key in problems:
             filename = "定義" if problems[key] == "definition" else problems[key]
             worker_error = f"回答ワーカーで {filename} を読み込めません。配置先、読み取り権限、内容を確認してください。"
+        baseline = recorded.get(key) if recorded is not None else None
+        invalid = recorded is None or (key in recorded and not plugin_directory.valid_revision(baseline))
         items.append(dict(details, id=key, enabled=key in active, worker_revision=worker.get(key), error=errors.get(key),
-                          worker_error=worker_error))
+                          worker_error=worker_error, revision_error=invalid,
+                          enabled_revision=None if invalid else baseline))
     store.audit(admin["uid"], "admin.chat_plugins.reload", "chat_plugins",
                 detail={"web_count": len(current), "errors": len(errors.keys() | problems.keys()), "worker_status": status,
                         "matches": sum(bool(i["revision"]) and i["revision"] == i["worker_revision"] for i in items)})
@@ -77,6 +84,8 @@ def toggle_chat_plugin(request: Request, change: PluginToggle):
     previous = plugin_directory.switches()
     active = plugin_directory.enabled(previous)
     if change.enabled:
+        if key in active:
+            raise HTTPException(409, "すでに有効です。再読み込みしてください。")
         status, worker, _ = answer_diagnostic.plugin_revisions()
         if status != "ok":
             raise HTTPException(503, "回答ワーカーの定義を確認できません。再読み込みしてください。")
@@ -86,9 +95,17 @@ def toggle_chat_plugin(request: Request, change: PluginToggle):
     elif key not in active:
         raise HTTPException(409, "すでに無効です。再読み込みしてください。")
     field = plugin_directory.SETTING
+    updates = {field: {**(previous or {}), key: change.enabled}}
+    expected = {field: previous}
+    if change.enabled:
+        try:
+            recorded = plugin_directory.revisions()
+        except ValueError:
+            raise HTTPException(409, "有効化時の比較記録が不正です。設定を確認してください。") from None
+        updates[plugin_directory.REVISIONS] = {**(recorded or {}), key: item.revision}
+        expected[plugin_directory.REVISIONS] = recorded
     try:
-        store.set_system_settings(admin["uid"], {field: {**(previous or {}), key: change.enabled}},
-                                  expected={field: previous})
+        store.set_system_settings(admin["uid"], updates, expected=expected)
     except SettingsChangedError:
         raise HTTPException(409, "利用設定が変更されました。再読み込みしてください。") from None
     return {"enabled": change.enabled}

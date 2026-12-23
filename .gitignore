@@ -57,3 +57,4 @@ eval/terasoluna/src/
 
 # サーバー固有のチャットプラグイン
 /chat-extensions/
+/chat-extensions.before-restore-*/

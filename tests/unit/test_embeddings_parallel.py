@@ -482,3 +482,33 @@ def test_preflight_rejection_is_not_counted_as_a_send(monkeypatch):
     c = {"provider": "openai", "key": "k", "model": "text-embedding-3-small", "dim": 1}
     assert embeddings.embed(["a"], c) is None
     assert calls == []
+
+
+@pytest.mark.parametrize("parallel", [1, 2])
+@pytest.mark.parametrize("status", [200, 400, 429, 504])
+def test_graph_failure_stops_pending_batches_and_retries_but_counts_inflight(monkeypatch, parallel, status):
+    from concurrent.futures import Future
+    from sherpa.es import checkpoints
+
+    graph = Future()
+    started = threading.Barrier(parallel, action=lambda: graph.set_result(ConnectionError()), timeout=2)
+    sends = []
+    metrics = {}
+
+    def post(url, headers, body, timeout):
+        sends.append(body["input"])
+        if not graph.done():
+            started.wait()
+        if status != 200:
+            raise _http_error(status)
+        return {"data": [{"index": i, "embedding": [1.0]} for i in range(len(body["input"]))],
+                "usage": {"prompt_tokens": 50, "total_tokens": 50}}
+
+    monkeypatch.setattr(llm, "openai_post_json", post)
+    monkeypatch.setattr(embeddings, "_sleep", lambda seconds: None)
+    config = {"provider": "openai", "model": "sample", "key": "k", "dim": 1, "batch": 50, "parallel": parallel}
+    with checkpoints.watch_graph(graph), pytest.raises(checkpoints.GraphWriteFailed):
+        embeddings.embed([str(i) for i in range(500)], config, metrics=metrics)
+    assert len(sends) == metrics["api_calls"] == parallel
+    if status == 200:
+        assert metrics["input_tokens"] == 50 * parallel

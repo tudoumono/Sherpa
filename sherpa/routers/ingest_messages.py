@@ -70,6 +70,7 @@ def last_failure_message(status: str | None, warnings: list[str], blocked: list[
         return f"前回の取り込みは、{ '・'.join(unreadable) } を読み取れなかったため停止しました"
     mappings = (
         ("graph_reflect_failed", "資料どうしの関係を書き込めませんでした"),
+        ("graph_repair_failed", "資料どうしの関係を作り直せませんでした"),
         ("ledger_", "資料の一覧を保存できませんでした"),
         ("es_index_failed", "検索できる状態に更新できませんでした"),
         ("reconcile_failed", "使われなくなった検索用データを片付けられませんでした"),

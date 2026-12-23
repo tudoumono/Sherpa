@@ -1,6 +1,14 @@
 """`scripts/ci/gate_slice.py` の対応表のうち、重要なファイルの一覧と、出力の固定（ゴールデン）の試験の分。"""
 from __future__ import annotations
 
+# 大きさ・依存の向きの検査（scripts/ci/check_sizes.py）とその規則・基準は、自分の単体テストを選ぶ。
+SIZE_CHECK_FILES = {
+    "scripts/ci/check_sizes.py",
+    "scripts/ci/size_growth.py",
+    "scripts/ci/arch_rules.toml",
+    "scripts/ci/size_baseline.txt",
+}
+
 # 認証・権限・秘匿・範囲の土台。固有の試験があっても、API の試験の全件と契約の試験（印 slow は関係する分）を足す。
 GUARD_FILES = {
     "sherpa/auth.py", "sherpa/front_auth.py", "sherpa/deps.py", "sherpa/safe_open.py", "sherpa/path_rules.py",

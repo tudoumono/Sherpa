@@ -158,8 +158,8 @@ def test_retry_hint_tools_button_resends_explicit_on_even_if_still_unavailable(p
     expect(page.locator("#messages")).to_contain_text("OFF にした検索を戻す")
 
     page.locator(".retry-hint-btn", has_text="OFF にした検索を戻す").click()
-    assert records["turn_starts"][-1].get("tools") == {"grep": True, "fulltext": True, "graph": True}
-    expect(page.locator("#messages")).to_contain_text("現在利用できません")
+    assert "tools" not in records["turn_starts"][-1], "使えない検索があっても断られないよう、使う指定は送らない"
+    expect(page.locator("#messages")).not_to_contain_text("現在利用できません")
 
 
 def test_inquiry_omits_tools_despite_availability_drift(page, web_base_url):
@@ -294,7 +294,7 @@ def test_confirm_first_resend_restores_tools_from_question_payload(page, web_bas
                                   "lens_source": "explicit", "lens_block": None,
                                   "tools": {"grep": False, "fulltext": False, "graph": True}})
     records = _confirm_first_resend(page, web_base_url, question, "原因を確認してから進めて。")
-    assert records["turn_starts"][1].get("tools") == {"grep": False, "fulltext": False, "graph": True}
+    assert records["turn_starts"][1].get("tools") == {"grep": False, "fulltext": False}
 
 
 _WEB_SEARCH_ELIGIBLE_SETTINGS = {
@@ -379,5 +379,5 @@ def test_confirm_first_resend_does_not_persist_override_as_explicit(page, web_ba
                                   "tools": {"grep": True, "fulltext": True, "graph": True}})
     records = _confirm_first_resend(page, web_base_url, question, "原因を確認してから進めて。")
     resend = records["turn_starts"][1]
-    assert resend.get("tools") == {"grep": True, "fulltext": True, "graph": True}
+    assert "tools" not in resend
     assert "tools_explicit" not in resend, "チップを触っていないのに明示状態として保存してはいけない"

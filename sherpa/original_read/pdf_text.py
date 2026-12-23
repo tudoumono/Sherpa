@@ -5,7 +5,7 @@ import re
 from typing import Callable
 
 from .. import image_input, redact_keys
-from . import base, page_spec
+from . import base, failures, page_spec
 
 
 # ---- PDF（pdfplumber）----
@@ -111,8 +111,8 @@ def pdf_pages(f, pages: str | None = _PDF_DEFAULT_PAGES,
         import pdfplumber
         f.seek(0)
         pdf = base._cached_load(f, lambda ff: pdfplumber.open(ff))
-    except Exception:
-        return {"error": "PDF を開けませんでした"}
+    except Exception as exc:
+        return failures.result(exc)
     try:
         cleaner = redact_keys.KeyBlockRedactor(clean) if clean is not None else None
         total = len(pdf.pages)
@@ -154,8 +154,8 @@ def pdf_pages(f, pages: str | None = _PDF_DEFAULT_PAGES,
                 and (it.get("image_count") or it.get("drawing_count") or it.get("no_text_layer"))]
         hint = {"view_pages": view, "view_hint": image_input.pdf_view_hint(_PDF_VIEW_HINT)} if view else {}
         return {"total": total, "pages": out, "truncated": truncated, **hint, **page_notes}
-    except Exception:
-        return {"error": "PDF の読み取りに失敗しました"}
+    except Exception as exc:
+        return failures.result(exc)
 
 
 def pdf_scan(f, visit: Callable[[int, str, dict], bool], clean: Callable[[str], str] | None = None,

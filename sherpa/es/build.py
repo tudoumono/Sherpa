@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from .. import embedding_choice
 from .. import corpus_docs, embeddings, worlds
 from ..ingest import importance, substage
 from .. import es_publish
@@ -336,7 +337,7 @@ def _rag_report(rag_degraded_docs: list, sender, run: _EmbedRun) -> dict:
         rag_report["rag_degraded_by_reason"] = by_reason
     if sender.missing:
         rag_report["vectors_missing"] = sender.missing  # ベクトル無しで入れたチャンク（次の同期で足す）
-    if run.ec is not None and run.had_eligible and sender.missing >= run.eligible_chunks:
+    if run.ec is not None and run.had_eligible and sender.missing >= run.eligible_chunks and not embedding_choice.deferred():
         rag_report["embed_degraded"] = True    # ベクトルを持つチャンクが 1 件も無い（全文検索のみ）
     return rag_report
 
@@ -346,6 +347,11 @@ def _confirm_and_swap(world: str, content_sig, row: ReplaceRow, sender, new_idx,
     """全バッチの成否を確かめて鮮度署名を確定し、付け替えを待つ索引を返す。失敗なら作りかけの物理索引を捨てて `(結果, None)`。"""
     n_docs, total_chunks, rag_degraded_docs, marks = counts
     substage.begin("es_swap", "全文索引を確定し、付け替えています", logger=base._embed_log)
+    if embedding_choice.deferred() and embed_feature_applies:
+        run.reused_total = sender.deferred_reused
+        run.eligible_chunks = sender.with_vectors + sender.missing
+        run.had_eligible = bool(run.eligible_chunks)
+        run.measure["bundle_count"] = run.eligible_chunks
     rag_report = _rag_report(rag_degraded_docs, sender, run)
 
     def _failure(error: str) -> dict:
@@ -425,6 +431,7 @@ def _write_marks(world: str, idx: str, marks: dict, row: ReplaceRow) -> None:
 def _index_world(world: str, settings, content_sig, progress, row: ReplaceRow) -> tuple[dict | None, Held | None]:
     """① 埋め込みの宛先を決める ② Pass1 で埋め込みを取る（接続先の障害で欠けたら止める） ③ キャッシュを整理する ④ 新しい物理索引を作る ⑤ Pass2 で送る ⑥ 確定して付け替えを待つ。
     `(結果, None)` か `(None, 付け替えを待つ索引)`。"""
+    checkpoints._stop_point()
     if not base.available():
         return {"available": False, "indexed": 0, "chunks": 0,
                 "embed_metrics": {"available": False,
@@ -432,6 +439,8 @@ def _index_world(world: str, settings, content_sig, progress, row: ReplaceRow) -
     # `cfg()` と `cloud_selected_but_unavailable()` を同じ system_settings スナップショットで呼ぶ（kill-switch 有効時は読まない）
     sys_s = base._embed_system_settings_snapshot()
     ec, abort, keep_embed_cache = es_publish.resolve_embed_target(world, base._settings(settings), sys_s)
+    if keep_embed_cache and embedding_choice.deferred():
+        return {"available": True, "indexed": 0, "chunks": 0, "error": "embedding_dim_unknown"}, None
     if abort:  # 何も作る前に打ち切る（既存索引を BM25 のみで置き換えない）
         return {"available": True, "indexed": 0, "chunks": 0, "error": "embedding_cloud_unavailable",
                 "embed_metrics": {"available": False,
@@ -448,14 +457,14 @@ def _index_world(world: str, settings, content_sig, progress, row: ReplaceRow) -
     if (err := _settle_last_switch(world, row)):
         return _stopped(err, run), None
     guard = embed_fill._EmbedGuard(world)
-    if ec is not None and (err := _embed_pass(world, docs, derived, rag_exts, progress, run, guard)):
+    if ec is not None and not embedding_choice.deferred() and (err := _embed_pass(world, docs, derived, rag_exts, progress, run, guard)):
         return _stopped(err, run), None
     if (failed := run.measure.get("destination_failed", 0)) and es_publish.index_has_vectors(world):
         # 守ること: 接続先の障害で欠けた索引を、ベクトルのある索引と入れ替えない（キャッシュも整理しない）
         base._embed_log.warning("es_index: 埋め込みの接続先の障害で %d 件を取れませんでした。公開中の索引を残して止めます（world=%s）",
                                 failed, world)
         return _stopped("embedding_incomplete", run, embed_failed=failed), None
-    if not _settle_embed_cache(world, ec, keep_embed_cache):
+    if not embedding_choice.deferred() and not _settle_embed_cache(world, ec, keep_embed_cache):
         return _stopped("embed_cache_write_failed", run), None
 
     # `ec` が有効なら、埋め込み対象チャンクが無い・取れなかったチャンクがある資料フォルダも「この構成」の索引なので emeta に埋め込み素性を書く

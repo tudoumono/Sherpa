@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import shutil
+from concurrent.futures import Future
+from contextlib import contextmanager
+from contextvars import ContextVar
 
-from .. import es_publish, worlds
+from .. import embed_request, es_publish, worlds
 from ..ingest import substage
 from . import base, indices
 
@@ -29,10 +32,36 @@ def _free_space_note(world: str):
     return note
 
 
+class GraphWriteFailed(embed_request.SendCancelled):
+    """並行するグラフ書き込みが失敗し、索引を公開できない。"""
+
+
+_graph_job: ContextVar[Future[Exception | None] | None] = ContextVar("es_graph_job", default=None)
+
+
+@contextmanager
+def watch_graph(job: Future[Exception | None]):
+    """同じ取り込みの非公開索引だけをグラフ書き込みの失敗で止める。"""
+    token = _graph_job.set(job)
+    send_token = embed_request._send_check.set(_check_graph)
+    try:
+        yield
+    finally:
+        embed_request._send_check.reset(send_token)
+        _graph_job.reset(token)
+
+
 def _stop_point() -> None:
-    """区切りで停止要求を確かめる（背景実行のスレッド以外では何もしない）。"""
+    """区切りで停止要求と並行するグラフ書き込みの失敗を確かめる。"""
     from ..ingest import background
     background.raise_if_stop_requested()
+    _check_graph()
+
+
+def _check_graph() -> None:
+    job = _graph_job.get()
+    if job is not None and job.done() and (job.exception() is not None or job.result() is not None):
+        raise GraphWriteFailed
 
 
 def _cache_free_bytes(world: str) -> int | None:

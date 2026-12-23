@@ -287,3 +287,15 @@ def test_worker_beat_writes_and_clears_state_file_for_stop_script(monkeypatch, t
         assert not state.exists()
     finally:
         background.unbind_run()
+
+
+def test_resume_preserves_embedding_choice_after_register_and_refresh(monkeypatch):
+    monkeypatch.setattr(store, "list_worlds_with_interrupted_latest_run", lambda: [
+        {"world_id": "w1", "op": "register", "payload": {"path": "/sample", "embedding": "defer"}},
+        {"world_id": "w2", "op": "refresh", "payload": {"embedding": "fill"}}])
+    jobs = []
+    monkeypatch.setattr(background, "submit",
+                        lambda wid, op, fp, payload, **kw: jobs.append((op, fp, payload)) or (1, False))
+    assert resume.resume_interrupted() == ["w1", "w2"]
+    assert jobs == [("refresh", '{"embedding": "defer"}', {"embedding": "defer"}),
+                    ("refresh", '{"embedding": "fill"}', {"embedding": "fill"})]

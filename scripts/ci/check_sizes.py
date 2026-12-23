@@ -316,9 +316,37 @@ def check_arch(root: Path, rules_path: Path) -> list[str]:
 
 # --- 入口 ----------------------------------------------------------------------------------
 
+def _update_baseline(args, root, baseline, over) -> int:
+    if args.init:
+        if baseline.exists():
+            print(f"NG 基準ファイルがすでにある: {baseline}")
+            return 1
+        write_baseline(baseline, over)
+        print(f"基準を作りました: {baseline}（{len(over)} 件）")
+        return 0
+    if not baseline.exists():
+        print(f"NG 基準ファイルが無い: {baseline}（初めてなら --init）")
+        return 1
+    base = read_baseline(baseline)
+    if args.absorb:
+        base = absorbed_baseline(over, base, measure_ref(root, args.absorb))
+    new, refused = lowered_baseline(over, base, args.accept_new)
+    for line in refused:
+        print(f"NG 基準に載せない（移しただけと対にできない）: {line}")
+    if refused:
+        return 1
+    write_baseline(baseline, new)
+    files = sum(1 for k in new if "::" not in k)
+    print(f"基準を書きました: {baseline}（ファイル {files} 件・関数 {len(new) - files} 件）")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="ファイル・関数の大きさの上限と部品の依存の向きを検査する")
     ap.add_argument("--root", default=str(Path(__file__).resolve().parents[2]), help="リポジトリのルート")
+    compare = ap.add_mutually_exclusive_group()
+    compare.add_argument("--base", default="", help="指定した枝との共通祖先からの増加を検査")
+    compare.add_argument("--exact-base", default="", help="指定したコミットからの増加を検査")
     ap.add_argument("--baseline", default=None, help=f"基準ファイル（既定 {DEFAULT_BASELINE}）")
     ap.add_argument("--rules", default=None, help=f"依存の規則（既定 {DEFAULT_RULES}）")
     ap.add_argument("--write-baseline", action="store_true", help="基準を今の値まで下げる・上限内に戻ったものを外す（上げない）")
@@ -334,32 +362,20 @@ def main(argv: list[str] | None = None) -> int:
     rules = Path(args.rules) if args.rules else root / DEFAULT_RULES
 
     over = measure_over_limit(root)
-    if args.init:
-        if baseline.exists():
-            print(f"NG 基準ファイルがすでにある: {baseline}")
-            return 1
-        write_baseline(baseline, over)
-        print(f"基準を作りました: {baseline}（{len(over)} 件）")
-        return 0
-    if not baseline.exists():
-        print(f"NG 基準ファイルが無い: {baseline}（初めてなら --init）")
-        return 1
-    if args.write_baseline:
-        base = read_baseline(baseline)
-        if args.absorb:
-            base = absorbed_baseline(over, base, measure_ref(root, args.absorb))
-        new, refused = lowered_baseline(over, base, args.accept_new)
-        for line in refused:
-            print(f"NG 基準に載せない（移しただけと対にできない）: {line}")
-        if refused:
-            return 1
-        write_baseline(baseline, new)
-        files = sum(1 for k in new if "::" not in k)
-        print(f"基準を書きました: {baseline}（ファイル {files} 件・関数 {len(new) - files} 件）")
-        return 0
-
+    if args.init or args.write_baseline or not baseline.exists():
+        return _update_baseline(args, root, baseline, over)
     failures = judge_sizes(over, read_baseline(baseline))
     failures += check_arch(root, rules)
+    ref = args.exact_base or args.base
+    if ref:
+        if __package__:
+            from . import size_growth
+        else:
+            import size_growth
+        try:
+            failures += size_growth.check(root, ref, _iter_files(root), _count_lines, exact=bool(args.exact_base))
+        except (OSError, subprocess.CalledProcessError, ImportError) as exc:
+            failures.append(f"基点 {ref} からの行数増加を確認できません（{type(exc).__name__}）")
     for line in failures:
         print(f"NG {line}")
     if failures:

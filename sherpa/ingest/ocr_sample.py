@@ -10,7 +10,7 @@ from . import ocr_input, ocr_router
 from .ocr_errors import OCRStartupError
 
 _SAMPLES = Path(__file__).with_name("ocr_samples")
-_EXPECTED = {"image": "APPLE 246", "pdf": "GREEN 357"}
+EXPECTED = {"image": "りんご APPLE 246", "pdf": "みどり GREEN 357"}
 _TEXT_LIMIT = 120
 
 
@@ -19,7 +19,7 @@ def _normalize(text: str) -> str:
 
 
 def run_sample(kind, engine, on_tick, timeout_seconds):
-    expected = _EXPECTED[kind]
+    expected = EXPECTED[kind]
     labels = ["PDF の1ページ目の画像化" if kind == "pdf" else "見本画像の読み込み", "OCR の実行", "文字の照合"]
     stages = [step(label, "skipped", "未実施です。") for label in labels]
 
@@ -74,4 +74,4 @@ def run_sample(kind, engine, on_tick, timeout_seconds):
     reason = f"「{expected}」を読み取れました。" if matched else f"読み取り結果が「{expected}」と一致しません。"
     status = "ok" if matched else "ng"
     stages[2] = step(labels[2], status, reason)
-    return {"status": status, "stages": stages, "reason": reason}
+    return {"status": status, "stages": stages, "reason": reason, "sample_expected": expected}

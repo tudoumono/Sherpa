@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -62,6 +63,8 @@ def test_stop_only_app_keeps_answer_worker_and_tool_server(tmp_path, only, stopp
                            capture_output=True, text=True, timeout=120)
         assert r.returncode == 0, r.stdout + r.stderr
         assert {n for n, pid in pids.items() if not _alive(pid)} == stopped, r.stdout
+        if only == "all":   # 区切りを待つ間も画面を使えるように、取り込みワーカーを先に止める
+            assert r.stdout.index("取り込みワーカー を停止") < r.stdout.index("Slouch アプリ を停止")
     finally:
         for pid in pids.values():
             if _alive(pid):
@@ -99,7 +102,7 @@ def test_stop_only_app_keeps_answer_and_tool_server_units_running(tmp_path):
     write_fake(bindir / "systemctl",
         '#!/bin/sh\ncase "$1" in\n'
         '  list-units) printf "%s\\n" "sherpa-api.service loaded active running a" "sherpa-mcp.service loaded active running m" '
-        '"sherpa-answer.service loaded active running w" ;;\n'
+        '"sherpa-answer.service loaded active running w" "sherpa-ingest.service loaded active running i" ;;\n'
         '  show) echo "$FAKE_WD" ;;\n'
         f'  stop) echo "stop $2" >> {log} ;;\n'
         'esac\n')
@@ -112,8 +115,9 @@ def test_stop_only_app_keeps_answer_and_tool_server_units_running(tmp_path):
     r = subprocess.run(["bash", "scripts/stop.sh"], cwd=root, env={**env, "STOP_ONLY": "all"},
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert sorted(log.read_text(encoding="utf-8").split("\n")[:-1]) == [
-        "stop sherpa-answer.service", "stop sherpa-api.service", "stop sherpa-mcp.service"]
+    stops = log.read_text(encoding="utf-8").split("\n")[:-1]
+    assert stops[0] == "stop sherpa-ingest.service"
+    assert sorted(stops[1:]) == ["stop sherpa-answer.service", "stop sherpa-api.service", "stop sherpa-mcp.service"]
 
 
 @pytest.mark.slow
@@ -134,6 +138,8 @@ def test_restart_drains_before_stop_or_preserves_app_on_cancel(tmp_path, cancel)
     script.chmod(0o700)
     env.update(SHERPA_VENV=sys.prefix, SHERPA_PG_DSN=store._dsn(), FORCE="0")
     pid = _spawn(tmp_path, ("app",))["app"]
+    version = uuid4().hex
+    _, queued = store.enqueue_ingest_run("sample-" + version, "refresh", {}, "fresh", version)   # 順番待ちは待たない
     process = None
     log = tmp_path / "restart.log"
     try:
@@ -145,6 +151,7 @@ def test_restart_drains_before_stop_or_preserves_app_on_cancel(tmp_path, cancel)
                 assert process.poll() is None and time.monotonic() < deadline
                 time.sleep(.1)
             assert update_wait.status(False)["waiting"]
+            assert "再起動後に続ける取り込み 1件（順番待ち 1件）" in log.read_text()
             assert _alive(pid) and not started.exists()
             if cancel:
                 os.killpg(process.pid, signal.SIGINT)
@@ -155,7 +162,10 @@ def test_restart_drains_before_stop_or_preserves_app_on_cancel(tmp_path, cancel)
         assert (process.returncode == 0) != cancel
         if not cancel:
             assert "待機完了" in log.read_text()
+            assert store.count_queued_runs(version)[0] == 1
     finally:
+        with store._connect(autocommit=True) as c:
+            c.execute("DELETE FROM ingest_runs WHERE id=%s", (queued["id"],))
         if process and process.poll() is None:
             os.killpg(process.pid, signal.SIGTERM)
             process.wait(timeout=10)

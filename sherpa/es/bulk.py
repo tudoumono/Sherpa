@@ -8,8 +8,9 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 
+from .. import embedding_choice
 from .. import embeddings
-from . import base, checkpoints, embed_cache
+from . import base, checkpoints, embed_cache, embed_keep
 
 
 # bulk 送信のバッチ境界（件数とバイト数の両方。`_bulk_batches` 参照）。1 本の `_bulk` に詰めるとメモリが際限なく増えるため
@@ -95,6 +96,8 @@ class _StreamingBulkSender:
         self._lock = threading.Lock()
         self.failed = False
         self.error: str | None = None
+        self.deferred_reused = 0
+        self.with_vectors = 0
         self.missing = 0  # ベクトル無し（`vector_status: missing`）で入れたチャンクの数
         _senders[world] = self
 
@@ -197,7 +200,11 @@ def _flush_doc_group(sender: _StreamingBulkSender, world: str, ids: list, bodies
         embed_positions = [i for i, skip in enumerate(no_embed) if not skip]
         if embed_positions:
             keys = [embed_cache._chunk_key(ec, texts[i]) for i in embed_positions]
-            hit = embed_cache._embed_cache_lookup_batch(world, keys, ec["dim"])
+            if embedding_choice.deferred():
+                hit = embed_keep.deferred_hits(world, ec, keys)
+                sender.deferred_reused += len(hit)
+            else:
+                hit = embed_cache._embed_cache_lookup_batch(world, keys, ec["dim"])
             for i, k in zip(embed_positions, keys):
                 v = hit.get(k)
                 if v is None:
@@ -205,6 +212,7 @@ def _flush_doc_group(sender: _StreamingBulkSender, world: str, ids: list, bodies
                     sender.missing += 1
                 else:
                     vec_by_idx[i] = v
+    sender.with_vectors += len(vec_by_idx)
     return sender.send_group(ids, bodies, vec_by_idx)
 
 

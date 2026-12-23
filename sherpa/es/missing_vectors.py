@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import time
 
+from .. import embedding_choice
 from .. import embeddings
 from ..ingest import substage
 from .. import es_publish
@@ -74,7 +75,7 @@ def fill_missing_vectors(world: str, settings: dict | None = None, *, ingest_no:
     before = count_missing_vectors(world)
     if before is None:
         return {"available": True, "filled": 0, "missing": None, "error": "count_failed"}
-    if not before:
+    if not before or embedding_choice.deferred():
         return {"available": True, "filled": 0, "missing": before}
     sys_s = base._embed_system_settings_snapshot()
     ec = embeddings.cfg(base._settings(settings), system_settings=sys_s)

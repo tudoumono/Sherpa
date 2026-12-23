@@ -303,7 +303,7 @@ def _warn_mcp_window_unreachable():
     if state == endpoint.OTHER:
         logging.getLogger("sherpa").warning(
             "道具のサーバーのポート（127.0.0.1:%s）を、道具のサーバーでない別のものが使っています。"
-            "そのプログラムを止めるか SHERPA_MCP_HTTP_PORT を変えてください。動いていない間は Codex の回答が失敗します", port)
+            "そのプログラムを止めるか SHERPA_MCP_HTTP_PORT を変えてください。停止中は、直接読める共有資料に限って調査を続けます", port)
     elif state != endpoint.WINDOW:
         logging.getLogger("sherpa").warning("道具のサーバー（127.0.0.1:%s）が応答しません。%s", port, MCP_HTTP_HINT)
 

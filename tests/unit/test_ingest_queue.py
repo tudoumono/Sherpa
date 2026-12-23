@@ -326,3 +326,53 @@ def test_queued_request_from_previous_version_is_restamped_so_the_new_worker_can
     monkeypatch.setitem(jobs.OPS, "refresh", _finish_op)
     assert ingest_worker.process_one("qtest-wk6", now) is True
     assert _row(run_id)["status"] == "auto_published"
+
+
+def test_settings_refresh_does_not_resume_deferred_charges():
+    wid = _PREFIX + "defer"
+    start, _ = background.submit(wid, "register", "initial", {"embedding": "defer"})
+    _finish_running(start, status="auto_published")
+    auto, _ = background.submit(wid, "refresh", "auto", {"inherit_embedding": True})
+    assert _row(auto)["payload"] == {"embedding": "defer"}
+    _finish_running(auto, status="auto_published")
+    from sherpa.embedding_choice import CostConfirmationRequired
+    with pytest.raises(CostConfirmationRequired):
+        background.submit(wid, "refresh", "manual", {})
+    confirmed, _ = background.submit(wid, "refresh", "confirmed", {"confirm_cost": True})
+    assert _row(confirmed)["payload"] == {"confirm_cost": True}
+    _finish_running(confirmed, status="auto_published")
+
+
+def test_deferred_rerun_requires_cost_confirmation_even_after_failed_delete():
+    from sherpa.embedding_choice import CostConfirmationRequired
+
+    wid = _PREFIX + "rerun"
+    start, _ = background.submit(wid, "register", "initial", {"embedding": "defer"})
+    _finish_running(start, status="auto_published")
+    delete, _ = background.submit(wid, "delete", "{}")
+    _finish_running(delete, status="failed")
+    with pytest.raises(CostConfirmationRequired):
+        background.submit(wid, "rerun", "{}")
+
+
+def test_deleted_registration_does_not_carry_deferral_to_same_id(tmp_path):
+    wid = _PREFIX + "reuse"
+    store.upsert_world(wid, str(tmp_path), label=wid)
+    start, _ = background.submit(wid, "register", "initial", {"embedding": "defer"})
+    _finish_running(start, status="auto_published")
+    delete, _ = background.submit(wid, "delete", "{}")
+    with store_db._connect() as c:
+        c.execute("UPDATE ingest_runs SET status='extracting' WHERE id=%s", (delete,))
+    _, removed = store.finish_ingest_run_and_delete_world(delete, wid, status="auto_published")
+    assert removed
+    new, _ = background.submit(wid, "register", "new", {"label": "new"})
+    assert _row(new)["payload"] == {"label": "new"}
+
+
+@pytest.mark.parametrize("op", ["reconvert", "rag_regenerate_rules", "rebind"])
+def test_individual_operation_keeps_deferral_and_payload(op):
+    wid = _PREFIX + "item"
+    start, _ = background.submit(wid, "refresh", "initial", {"embedding": "defer"})
+    _finish_running(start, status="auto_published")
+    later, _ = background.submit(wid, op, "next", {"uid": "sample"})
+    assert _row(later)["payload"] == {"uid": "sample", "embedding": "defer"}

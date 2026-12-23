@@ -638,6 +638,9 @@ def test_sync_stays_on_unchanged_path_when_signature_matches(monkeypatch, tmp_pa
                         lambda w: {"last_sig": sig, "last_manifest": {"a.md": [1, 2, 3]}, "last_doc_count": 1,
                                    "last_scan_report": text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())})
     monkeypatch.setattr(change_sync, "_derived_stale", lambda w: False)
+    from sherpa.es import base as es_base
+    monkeypatch.setattr(worlds, "derived_md_dir", lambda w: tmp_path / "no-office-files")
+    monkeypatch.setattr(es_base, "_http", lambda *args, **kw: {"count": 1})
     monkeypatch.setattr(freshness, "needs_reindex", lambda w, s: False)
     monkeypatch.setattr(world_neo4j, "load_world", lambda *a, **kw: None)   # 実 Neo4j との境界だけを外す
     monkeypatch.setattr(world_neo4j, "check_graph_counts", lambda *a, **kw: None)

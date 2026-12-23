@@ -6,7 +6,7 @@ import os
 import time
 from datetime import datetime, timezone
 
-from ... import scope_infer, store, text_encoding, worlds
+from ... import embedding_choice, scope_infer, store, text_encoding, worlds
 from .. import background, human_md_refresh, replace_guard, resolve_settings, substage; from ..derived import refresh, ocr_routes, sigs, arms_state
 from ...publication import binding
 from ...store import failed_docs
@@ -194,7 +194,8 @@ def sync(world, *, reflect=True, force=False, run_id=None, on_run_id=None, op: s
     finally:
         substage.unbind()
         stage_progress._close_stage_writers(writer_mark)
-    if (result.get("status") not in {"unavailable", "failed"} and not os.environ.get("SHERPA_TEST_DB_ISOLATED")
+    if (not embedding_choice.deferred() and not embedding_choice.fill_only()
+            and result.get("status") not in {"unavailable", "failed"} and not os.environ.get("SHERPA_TEST_DB_ISOLATED")
             and not background.stop_requested()):
         try:
             from .. import llm_render
@@ -243,6 +244,8 @@ def _sync_impl(world, *, reflect=True, force=False, run_id=None, on_run_id=None,
     row = store.get_world(world)
     prev = row.get("last_sig") if row else None
     replace_row = replace_guard.row_for_run(world, run_id)
+    if embedding_choice.fill_only():
+        return unchanged_sync.fill_only(sr, sig, manifest, prev, replace_row)
     live = binding.current(world) or {}
     if (not force and prev == sig and replace_guard.nothing_pending(replace_row)
             and not live.get("graph_source") and not live.get("graph_pending")

@@ -20,11 +20,11 @@ def test_pdf_is_one_scan_and_is_rendered_each_time():
         assert len(document) == 1
         page = document[0]
         assert page.get_textpage().count_chars() == 0
-    engine = _engine("green３５７")
+    engine = _engine("み ど り green３５７")
     for _ in range(2):
         result = ocr_sample.run_sample("pdf", engine, lambda: None, 17)
         assert result["status"] == "ok"
-        assert "green３５７" in result["stages"][1]["detail"]
+        assert "み ど り green３５７" in result["stages"][1]["detail"]
     assert engine.predict_monitored.call_count == 2
     for call in engine.predict_monitored.call_args_list:
         assert call.args[0].startswith(b"\x89PNG")
@@ -33,12 +33,25 @@ def test_pdf_is_one_scan_and_is_rendered_each_time():
 
 
 def test_image():
-    engine = _engine("APPLE 246")
+    engine = _engine("りんご APPLE 246")
     assert ocr_sample.run_sample("image", engine, lambda: None, 30)["status"] == "ok"
     assert engine.predict_monitored.call_args.args[0] == (ocr_sample._SAMPLES / "image.png").read_bytes()
 
 
-@pytest.mark.parametrize("text", ["", "GREEN 357", "x" * 1000])
+@pytest.mark.parametrize("kind,text", [
+    ("image", "APPLE 246"),
+    ("image", "りんこ APPLE 246"),
+    ("pdf", "GREEN 357"),
+    ("pdf", "みとり GREEN 357"),
+])
+def test_missing_or_incorrect_japanese_fails_only_matching(kind, text):
+    result = ocr_sample.run_sample(kind, _engine(text), lambda: None, 30)
+    assert result["status"] == "ng"
+    assert [s["status"] for s in result["stages"]] == ["ok", "ok", "ng"]
+    assert text in result["stages"][1]["detail"]
+
+
+@pytest.mark.parametrize("text", ["", "みどり GREEN 357", "x" * 1000])
 def test_wrong_or_empty_text(text):
     result = ocr_sample.run_sample("image", _engine(text), lambda: None, 30)
     assert result["status"] == "ng"
@@ -48,7 +61,7 @@ def test_wrong_or_empty_text(text):
 
 def test_missing_pdf(monkeypatch, tmp_path):
     monkeypatch.setattr(ocr_sample, "_SAMPLES", tmp_path)
-    engine = _engine("GREEN 357")
+    engine = _engine("みどり GREEN 357")
     result = ocr_sample.run_sample("pdf", engine, lambda: None, 30)
     assert [s["status"] for s in result["stages"]] == ["ng", "skipped", "skipped"]
     assert str(tmp_path) not in str(result)

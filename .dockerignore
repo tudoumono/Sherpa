@@ -21,3 +21,4 @@ data
 !.env.example
 
 chat-extensions
+chat-extensions.before-restore-*

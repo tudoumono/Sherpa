@@ -64,7 +64,7 @@ function recoveryPanel(out, result, graph = false) {
 
 function confirmSourceRecheck(row, result) {
   return confirm(`「${row.querySelector('.nm').textContent}」\n${result.root_path}\n公開先　データ${result.slot}\n`
-    + `現在の除外などの規則（${result.rule_count} 件）を含む読み取り条件で、対象の原本をすべて読み、ハッシュ値を照合します。\n`
+    + `現在の除外などの規則（${result.rule_count} 件）を含む読み取り条件で、公開時の原本すべての場所と内容（ハッシュ値）を照合します。追加した資料や別フォルダへのコピーは新たに登録しません。\n`
     + 'すべて一致した場合だけ記録を更新し、MCPで全文検索を確認します。全文検索（ES）の更新や埋め込みの作成は行いません。\n'
     + 'この読み取り条件を承認して再照合しますか？');
 }

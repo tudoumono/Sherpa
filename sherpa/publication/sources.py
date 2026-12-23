@@ -202,11 +202,13 @@ def graph_excluded(world):
         return None
     if not check.record.get("graph_source"):
         return excluded(world)
+    from sherpa import graph_connection
+
     from . import graph_sources
     with check.lock:
         if check.graph_result is _PENDING:
             try:
-                check.graph_result = frozenset() if graph_sources.matches(world, check.record) else None
+                check.graph_result = frozenset() if graph_sources.matches(world, check.record, graph_connection.open_driver) else None
             except Exception:
                 check.graph_result = None
         return check.graph_result

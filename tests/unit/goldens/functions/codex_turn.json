@@ -59,6 +59,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -147,6 +148,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -218,6 +220,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 87000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"8cd2275e21bded32\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"c54f2018d48ab06c\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -292,6 +295,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -363,6 +367,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -430,6 +435,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -499,6 +505,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -572,6 +579,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -640,6 +648,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -711,6 +720,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -784,6 +794,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -851,6 +862,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -961,6 +973,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -1054,6 +1067,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -1139,6 +1153,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -1229,6 +1244,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -1322,6 +1338,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -1411,6 +1428,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -1466,6 +1484,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -1517,6 +1536,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -1593,6 +1613,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_ASK_DISABLED\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"731c79d32daea714\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\", \"SHERPA_MCP_ASK_DISABLED\": \"1\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -1642,6 +1663,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -1719,6 +1741,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -1795,6 +1818,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -1837,6 +1861,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -1890,6 +1915,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"4da6540137385680\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -1963,6 +1989,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -2032,6 +2059,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -2097,6 +2125,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -2166,6 +2195,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -2238,6 +2268,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -2313,6 +2344,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -2386,6 +2418,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -2464,6 +2497,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -2555,6 +2589,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -2625,6 +2660,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -2699,6 +2735,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -2753,6 +2790,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"4da6540137385680\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -2831,6 +2869,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -2917,6 +2956,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -3016,6 +3056,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -3101,6 +3142,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 604, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -3160,6 +3202,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -3245,6 +3288,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -3334,6 +3378,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -3435,6 +3480,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -3513,6 +3559,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -3594,6 +3641,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -3672,6 +3720,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -3746,6 +3795,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -3897,6 +3947,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -4059,6 +4110,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_IMAGE_INPUT\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOLSET\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_PREFIXED\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"96ec0e30d44bb32f\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"8b386aebb32769f1\", \"SHERPA_MCP_TOOLSET\": \"plan\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -4133,6 +4185,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -4395,6 +4448,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": true, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TOOLSET\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"bba67ecfcb12d55e\", \"paths\": \"2defdc330fb17f77\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TOOLSET\": \"plain\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -4582,6 +4636,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -4652,6 +4707,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -4732,6 +4788,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -4997,6 +5054,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"live_workspace_rel_paths\", \"golden-u1\"]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_COVERAGE_NO_QUERY\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_PERSONAL_DIR\", \"SHERPA_MCP_PERSONAL_INDEX\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"7a9f392c53fa5784\", \"paths\": \"2c74400437c39ce2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\", \"SHERPA_MCP_COVERAGE_NO_QUERY\": \"1\"}]",
@@ -5076,6 +5134,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"live_workspace_rel_paths\", \"golden-u1\"]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_COVERAGE_NO_QUERY\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"80c8e2dbcbd856ec\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\", \"SHERPA_MCP_COVERAGE_NO_QUERY\": \"1\"}]",
@@ -5155,6 +5214,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_COVERAGE_NO_QUERY\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"80c8e2dbcbd856ec\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\", \"SHERPA_MCP_COVERAGE_NO_QUERY\": \"1\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -5229,6 +5289,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"61015b799334aa9d\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -5540,6 +5601,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -5616,6 +5678,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -5699,6 +5762,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -5789,6 +5853,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -5878,6 +5943,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -5951,6 +6017,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -6031,6 +6098,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -6123,6 +6191,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -6208,6 +6277,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -6292,6 +6362,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -6379,6 +6450,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -6482,6 +6554,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -6565,6 +6638,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -6644,6 +6718,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -6729,6 +6804,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -6817,6 +6893,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -6897,6 +6974,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -6968,6 +7046,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 605, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -7059,6 +7138,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -7144,6 +7224,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -7219,6 +7300,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -7312,6 +7394,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOLSET\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"f01d329acd2609f4\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TOOLSET\": \"plan\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -7402,6 +7485,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOLSET\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"f01d329acd2609f4\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TOOLSET\": \"plan\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -7461,6 +7545,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -7515,6 +7600,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -7597,6 +7683,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -7670,6 +7757,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -7724,6 +7812,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -7798,6 +7887,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -7891,6 +7981,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -7988,6 +8079,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -8082,6 +8174,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -8181,6 +8274,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -8261,6 +8355,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -8332,6 +8427,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -8409,6 +8505,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -8481,6 +8578,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -8565,6 +8663,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]",
@@ -8638,6 +8737,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -8713,6 +8813,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -8795,6 +8896,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]",
@@ -8874,6 +8976,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -8961,6 +9064,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 0}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -9039,6 +9143,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -9129,6 +9234,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -9201,6 +9307,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -9271,6 +9378,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -9344,6 +9452,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -9433,6 +9542,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -9526,6 +9636,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -9621,6 +9732,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -9810,6 +9922,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -9889,6 +10002,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -9964,6 +10078,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -10035,6 +10150,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -10189,6 +10305,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -10277,6 +10394,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOLSET\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"f01d329acd2609f4\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TOOLSET\": \"plan\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -10353,6 +10471,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -10436,6 +10555,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -10535,6 +10655,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -10624,6 +10745,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -10712,6 +10834,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -10804,6 +10927,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOLSET\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"f01d329acd2609f4\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TOOLSET\": \"plan\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -10878,6 +11002,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 1}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -10949,6 +11074,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": true, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TOOLSET\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"bba67ecfcb12d55e\", \"paths\": \"2defdc330fb17f77\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TOOLSET\": \"plain\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -11022,6 +11148,7 @@
   "db": [
    "[\"effective_style\", [], {\"plain\": true, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TOOLSET\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"bba67ecfcb12d55e\", \"paths\": \"2defdc330fb17f77\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_TOOLSET\": \"plain\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -11089,6 +11216,7 @@
   ],
   "db": [
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"3cd7e585566f8611\", \"paths\": \"d655b0f6750419d2\", \"rest\": \"61015b799334aa9d\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -11171,6 +11299,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -11247,6 +11376,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
@@ -11328,6 +11458,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -11406,6 +11537,7 @@
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
    "[\"mcp_http_probe\", 1.0]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"61015b799334aa9d\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",
    "[\"mcp_key_revoke\", \"smk-fake:<tmp>/.mcp_keys/1.json\"]"
@@ -11483,6 +11615,7 @@
   "db": [
    "[\"owns_conversation\", \"golden-u1\", 7]",
    "[\"effective_style\", [], {\"plain\": false, \"schema_level\": 2}]",
+   "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_http_probe\", 1.0]",
    "[\"mcp_key_issue\", \"golden-u1\", \"v1\", 6000, [\"SHERPA_MCP_ARMS\", \"SHERPA_MCP_CALL_LOG_DIR\", \"SHERPA_MCP_CONVERSATION_ID\", \"SHERPA_MCP_LEGACY_BACKEND\", \"SHERPA_MCP_READER_BUDGET_BYTES\", \"SHERPA_MCP_RESEARCH_DEADLINE\", \"SHERPA_MCP_SCOPE_ALL\", \"SHERPA_MCP_SEARCH_BUDGET_BYTES\", \"SHERPA_MCP_TMP_DIR\", \"SHERPA_MCP_TOOL_BUDGET_BYTES\", \"SHERPA_MCP_TOOL_MAX_HITS\", \"SHERPA_MCP_TOOL_WINDOW_CAP\", \"SHERPA_MCP_TURN_ID\", \"SHERPA_MCP_WORLD\", \"SHERPA_MCP_WORLD_ROOT\"], {\"keys\": \"c732ab24ae0e5f89\", \"paths\": \"d8fcf4ca1d1751d7\", \"rest\": \"fa49686a991b60c5\", \"SHERPA_MCP_CONVERSATION_ID\": \"7\", \"SHERPA_MCP_TURN_ID\": \"00000000000000000000000000000001\"}]",
    "[\"mcp_http\", \"POST\", \"/close\", [\"Authorization\"]]",

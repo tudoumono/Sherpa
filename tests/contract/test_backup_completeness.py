@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from test_backup_restore import (
+from _backup_support import (
     BACKUP, RESTORE, _log, _make_backup_dir, _marker, _named_env, _run, _untouched,
 )
 

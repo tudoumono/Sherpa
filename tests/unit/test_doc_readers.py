@@ -215,17 +215,6 @@ def test_xlsx_range_keeps_long_cell_whole(tmp):
     assert xlsx.xlsx_range(_open(p), "Sheet1", "A1:A1")["rows"][0][0] == "x" * 300
 
 
-@pytest.mark.parametrize("name, reader, error", [
-    ("broken.xlsx", lambda f: xlsx.xlsx_sheets(f), "Excel を開けませんでした"),
-    ("broken.docx", lambda f: word.docx_paragraphs(f), "Word を開けませんでした"),
-    ("broken.pptx", lambda f: slides.pptx_slides(f), "PowerPoint を開けませんでした"),
-])
-def test_broken_office_file_returns_error(tmp, name, reader, error):
-    p = tmp / name
-    p.write_bytes(b"not an office zip")
-    assert reader(_open(p)) == {"error": error}
-
-
 # ===== 伏せ字（状態付き鍵ブロック）は切り詰め・窓選択より先に原本の順序で掛かる =====
 
 def test_xlsx_range_clean_is_applied_before_cell_truncation(tmp):
@@ -344,6 +333,7 @@ def test_xlsx_sheets_encrypted_entry_with_secret_name_does_not_leak_or_raise(tmp
         zf.writestr(member, b"dummy content")
     _set_encrypted_flag(p, member)
     result = xlsx.xlsx_sheets(_open(p))
+    assert result["error_code"] == "document_protected"
     assert "SECRET" not in repr(result) and "error" in result
 
 

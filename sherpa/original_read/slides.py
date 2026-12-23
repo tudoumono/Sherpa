@@ -5,7 +5,7 @@ from itertools import islice
 from typing import Callable
 
 from .. import redact_keys
-from . import base, guard, page_spec
+from . import base, failures, guard, page_spec
 
 
 # ---- PowerPoint（python-pptx）----
@@ -104,8 +104,8 @@ def pptx_slides(f, pages: str | None = _PPTX_DEFAULT_PAGES,
     try:
         import pptx
         prs = base._cached_load(f, lambda ff: pptx.Presentation(ff))
-    except Exception:
-        return {"error": "PowerPoint を開けませんでした"}
+    except Exception as exc:
+        return failures.result(exc)
     try:
         cleaner = redact_keys.KeyBlockRedactor(clean) if clean is not None else None
 
@@ -144,5 +144,5 @@ def pptx_slides(f, pages: str | None = _PPTX_DEFAULT_PAGES,
                     item["unread_shapes"] = st["unread"]
                 out.append(item)
         return {"total": total, "slides": out, "truncated": truncated, **page_notes}
-    except Exception:
-        return {"error": "PowerPoint の読み取りに失敗しました"}
+    except Exception as exc:
+        return failures.result(exc)

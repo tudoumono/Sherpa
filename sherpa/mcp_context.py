@@ -129,6 +129,11 @@ _current: contextvars.ContextVar[McpContext | None] = contextvars.ContextVar("sh
 DEFAULT = McpContext()
 
 
+def is_check() -> bool:
+    """今の呼び出しが管理者の動作確認か（回答の調査ではない）。"""
+    return bool(current().get(CHECK_PAID_ENV))
+
+
 def current() -> McpContext:
     """いま処理している依頼の文脈。`use` の外では調べ用の入口の既定の文脈。"""
     return _current.get() or DEFAULT

@@ -2,7 +2,7 @@
 
 Web アプリは `background.submit` で操作名と引数を `ingest_runs` に積むだけで、ワーカーが `run_job` で同じ関数を呼ぶ。
 操作ごとの `payload` のキー: register＝`path`/`label`/`world_id`/`root`、rebind＝`path`/`label`、reconvert＝`rel`/`uid`、
-delete＝`uid`、refresh＝なし、rerun／rag_regenerate_rules＝なし。
+delete＝`uid`、refresh＝embedding（省略可）、rerun／rag_regenerate_rules＝なし。
 設計: docs/design/operations.md「取り込みワーカーと版の照合」
 """
 from __future__ import annotations
@@ -164,4 +164,6 @@ def run_job(op: str | None, world: str, payload: dict | None, run_id: int) -> No
         raise ValueError(f"未対応の取り込み操作です: {op}")
     from ..publication import updates
     updates.check(world, op)
-    fn(world, payload or {}, run_id)
+    from .. import embedding_choice
+    with embedding_choice.selected((payload or {}).get("embedding", "normal")):
+        fn(world, payload or {}, run_id)

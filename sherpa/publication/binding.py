@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -45,7 +46,7 @@ def schema(world):
 def connection_options(kw):
     value = _current.get()
     if value and secondary():
-        return {**kw, "options": (kw.get("options", "") + " -c search_path=" + schema(value[0]) + ",public").strip()}
+        return {**kw, "options": (kw.get("options", os.getenv("PGOPTIONS", "")) + " -c search_path=" + schema(value[0]) + ",public").strip()}
     return kw
 
 

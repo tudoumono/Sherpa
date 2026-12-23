@@ -125,3 +125,26 @@ def test_store_roundtrip_changes_world_signature():
         assert store.set_resolve_settings("p5_no_such_world", cfg) is False
     finally:
         store.delete_world_row(wid)
+
+
+def test_embedding_fill_requires_explicit_confirmation(client, stub):
+    path = "/worlds/w1/refresh?embedding=fill"
+    assert client.post(path).status_code == 422
+    assert not stub["dispatched"]
+    assert client.post(path + "&confirm_cost=true").status_code == 202
+    assert stub["dispatched"] == [("w1", "refresh")]
+
+
+def test_unmeasured_ollama_rejects_defer_without_probe(client, monkeypatch):
+    from sherpa import embed_config, store
+    from sherpa.ingest import background
+
+    def config(*, probe):
+        assert not probe
+        return {"provider": "ollama", "dim": None}
+
+    monkeypatch.setattr(store, "get_world", lambda wid: {"world_id": wid})
+    monkeypatch.setattr(embed_config, "cfg", config)
+    monkeypatch.setattr(background, "submit", lambda *a, **kw: pytest.fail("次元未確認で延期を受け付けた"))
+    response = client.post("/worlds/w1/refresh?embedding=defer")
+    assert response.status_code == 409 and "次元が未確認" in response.text

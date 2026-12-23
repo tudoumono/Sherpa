@@ -29,7 +29,7 @@ _EMBED_QUERY = "接続の確認"
 ROWS = (
     ("tools_list", "道具の一覧を取れるか"),
     ("tools_docs", "資料の一覧と検索（道具）"),
-    ("tools_read", "見出しと本文を読む（一覧から1件）"),
+    ("tools_read", "見出しと本文を読む（一覧から最大2件）"),
     ("tools_es", "全文検索（道具）"),
     ("tools_graph", "つながりの検索（道具）"),
     ("tools_office", "Office・PDF の見出しと本文を読む（旧Excelを含む対象形式から各1件）"),
@@ -38,9 +38,6 @@ ROWS = (
 BASE_TOOLS = ("list_docs", "folder_tree", "name_lookup", "ripgrep_search", "glob_search",
               "doc_outline", "read_doc", "read_around", "file_head")
 _OFFICE_SUFFIXES = connectivity_office.OFFICE_SUFFIXES
-_ERROR_KINDS = {"read_failed", "tool_busy", "bad_shape", "tool_deadline_exceeded", "graph_start_not_found",
-                "embedding_target_changed", "paid_embedding_blocked", "graph_unavailable", "neo4j_unavailable",
-                "ledger_unavailable", "tool_not_found", "invalid_arguments", "access_denied", "not_found"}
 
 
 class _Down(Exception):
@@ -138,20 +135,6 @@ class _Call:
         return not self.ok and self.kind == START_NOT_FOUND_ERROR
 
 
-def _kind_of(body) -> str:
-    from .parts.read.kb_tools import missing_doc
-    err = body.get("error") if isinstance(body, dict) else None
-    code = body.get("error_code") if isinstance(body, dict) else None
-    if err == missing_doc.INVALID_DOC_MESSAGE:
-        return "invalid_doc"
-    if code == "derived_unavailable":
-        return code
-    for v in (code, err):
-        if isinstance(v, str) and v in _ERROR_KINDS:
-            return v
-    return "other"
-
-
 class _Session:
     """1 回の確認で共有する、道具のサーバーと、道具の一覧・資料の一覧などの材料。期限（全体の上限）を持つ。"""
 
@@ -160,6 +143,7 @@ class _Session:
         self.host = host_of
         self.tools: set[str] = set()
         self.docs: list[dict] = []
+        self.added_docs: list[dict] = []
         self.docs_error: str | None = None
         self.list_stage: dict | None = None
         self.more_docs = False
@@ -191,7 +175,7 @@ class _Session:
         except (KeyError, IndexError, TypeError, ValueError):
             pass
         failed = bool(result.get("isError")) or (isinstance(body, dict) and bool(body.get("error")))
-        return _Call(not failed, _kind_of(body) if failed else None, body)
+        return _Call(not failed, trace.kind_of(body) if failed else None, body)
 
 
 def _calls(s, requests, *, prefix=""):
@@ -212,7 +196,7 @@ def _calls(s, requests, *, prefix=""):
             raise
         if result.ok and (issue := trace.read_error(name, args, result.body)):
             result = _Call(False, issue, None)
-        trace.response(entry, result)
+        trace.response(entry, result, name)
         if name == "list_docs" and result.ok and isinstance(result.body, dict) and result.body.get("walk_incomplete"):
             entry.update(status="incomplete", detail="資料の一部を列挙できません。確認できた範囲だけを調べます。")
         results.append((name, result))
@@ -248,10 +232,13 @@ def _list_docs(s: _Session) -> _Call:
     if listed.ok and isinstance(listed.body, dict) and isinstance(listed.body.get("docs"), list):
         s.more_docs = bool(listed.body.get("truncated") or listed.body.get("next_offset"))
         s.docs = [d for d in listed.body["docs"] if isinstance(d, dict) and isinstance(d.get("rel_path"), str)]
+        extra = listed.body.get("after_ingest")
+        s.added_docs = ([d for d in extra if isinstance(d, dict) and isinstance(d.get("rel_path"), str)]
+                        if isinstance(extra, list) else [])
     else:
         if listed.ok:
             listed = _Call(False, "bad_shape", None)
-        trace.response(s.list_stage, listed)
+        trace.response(s.list_stage, listed, "list_docs")
         s.docs_error = f"資料の一覧を取得できません（list_docs・{listed.kind}）"
     return listed
 
@@ -266,13 +253,16 @@ def _row_docs(s: _Session, paid: bool) -> dict:
 def _row_read(s: _Session, paid: bool) -> dict:
     if not s.docs:
         raise _Skip("資料が無いため流していない")
-    doc = min(s.docs, key=lambda d: (d.get("state") != "ready",
-                                     Path(d["rel_path"]).suffix.lower() in _OFFICE_SUFFIXES))
-    did = doc["rel_path"]
-    requests = [("doc_outline", {"doc_id": did}), ("read_doc", {"doc_id": did, "start_line": 1})]
-    if Path(did).suffix.lower() not in _OFFICE_SUFFIXES:
-        requests.append(("file_head", {"doc_id": did, "max_bytes": 200}))
-    calls = _calls(s, requests)
+    first = connectivity_office.sample_path(s.docs)
+    calls = _calls(s, connectivity_office.sample_requests(first), prefix="1件目・")
+    failures = {call.kind for _, call in calls if not call.ok}
+    if failures and failures <= trace.DOCUMENT_ERRORS:
+        other = connectivity_office.sample_path(s.docs + s.added_docs, exclude=first)
+        if other:
+            second = _calls(s, connectivity_office.sample_requests(other), prefix="2件目・")
+            if all(call.ok for _, call in second):
+                raise _Incomplete("1件目の読み取りに失敗しました。別の1件では見出しと本文の読み取りを確認しました。")
+            calls.extend(second)
     _fail(calls)
     return {"note": "・".join(n for n, _c in calls)}
 

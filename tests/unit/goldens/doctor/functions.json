@@ -1265,7 +1265,7 @@
    "mcp_http",
    "道具のサーバー（Codex の調べもの）",
    "ng",
-   "応答しません（127.0.0.1:18765）。道具のサーバーを起こしてください（make start、systemd なら sudo systemctl start sherpa-mcp.service）。動いていない間は Codex の回答が失敗します"
+   "応答しません（127.0.0.1:18765）。道具のサーバーを起こしてください（make start、systemd なら sudo systemctl start sherpa-mcp.service）。停止中は、直接読める共有資料に限って調査を続けます"
   ],
   "events": [
    ["mcp.http", "GET", "/mcp", 1.0]

@@ -362,3 +362,29 @@ def test_prefix_pushdown_returns_the_same_tool_results_as_reading_the_whole_ledg
     whole = [tool_dispatch.run_tool(n, a, world, sp, layer=ly)[0] for n, a, sp, ly in calls]
     for call, a, b in zip(calls, pushed, whole):
         assert a == b, call
+
+
+def test_moved_original_keeps_its_own_path_and_scope(world):
+    _ingest(world)
+    root = worlds.world_dir(world)
+    old = "gen1/design/spec_a.md"
+    new = "gen1/design/current.md"
+    (root / old).rename(root / new)
+    scope = ["gen1/design"]
+
+    def listing(args):
+        return tool_dispatch.run_tool("list_docs", args, world, scope)[:2]
+
+    result, cited = listing({})
+    assert result["count"] == 2
+    assert [d["rel_path"] for d in result["docs"] if d.get("original_unconfirmed")] == [old]
+    assert old not in cited and "gen1/design/notes.txt" in cited
+    assert "after_ingest" not in result
+    result, cited = listing({"offset": 1})
+    assert [d["rel_path"] for d in result["after_ingest"]] == [new]
+    assert cited == {new}
+    assert tool_dispatch.run_tool("read_doc", {"doc_id": old}, world, scope)[0].get("error")
+    assert "spec A" in str(tool_dispatch.run_tool("read_doc", {"doc_id": new}, world, scope)[0])
+    (root / new).rename(root / old)
+    result, cited = listing({})
+    assert old in cited and "ledger_notice" not in result

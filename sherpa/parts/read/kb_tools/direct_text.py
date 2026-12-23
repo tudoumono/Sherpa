@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from .... import redact_keys
-from ....original_read import DIRECT_FORMATS as _DIRECT_FORMATS, base as limits, guard
+from ....original_read import DIRECT_FORMATS as _DIRECT_FORMATS, base as limits, failures, guard
 from . import base, doc_paths, missing_doc
 
 
@@ -25,10 +25,11 @@ def _direct_buffer(f, ext, deadline):
         until = min(deadline, until)
     before = os.fstat(f.fileno())
     if before.st_size > limits._max_bytes():
-        return None, dict(limits._SIZE_ERROR)
+        return None, dict(limits._SIZE_ERROR, error_code="document_limit")
     if ext in {".xlsx", ".docx", ".pptx"}:
         error = guard._precheck_office(f)
         if error:
+            error.setdefault("error_code", "read_unknown" if error == guard._OFFICE_OPEN_ERROR else "document_limit")
             return None, error
     buf = io.BytesIO()
     cap = min(base._READ_AROUND_FILE_CAP_BYTES, 16 * 1024 * 1024)
@@ -39,13 +40,13 @@ def _direct_buffer(f, ext, deadline):
                 raise TimeoutError
             encoded = line.encode("utf-8")
             if len(encoded) > base._READ_LINE_MAX_BYTES or buf.tell() + len(encoded) + 1 > cap:
-                return None, {"error": "原本から取り出した本文が読み取り上限を超えました。"}
+                return None, {"error_code": "document_limit", "error": "原本から取り出した本文が読み取り上限を超えました。"}
             buf.write(encoded + b"\n")
     after = os.fstat(f.fileno())
     if (before.st_ctime_ns, before.st_size) != (after.st_ctime_ns, after.st_size):
         return None, {"error": "読み取り中に原本が変更されました。もう一度確認してください。"}
     if not buf.tell():
-        return None, {"error": "原本に読み取れる文字がありません。"}
+        return None, {"error_code": "empty_text", "error": "原本に読み取れる文字がありません。"}
     buf.seek(0)
     return buf, None
 
@@ -84,11 +85,9 @@ def open_original(world, doc_id, sp, deadline, error):
             buf, failure = _direct_buffer(f, ext, deadline)
         if buf is not None:
             return buf, None
-    except (TimeoutError, limits._TimeOver):
-        failure = {"error": "原本の読み取りが制限時間を超えました。"}
-    except Exception:
-        failure = {"error": "原本を開けません。ファイル形式、破損、パスワード保護を確認してください。"}
-    failure["error_code"] = "read_io_failed"
+    except Exception as exc:
+        return None, failures.result(exc)
+    failure.setdefault("error_code", "read_io_failed")
     return None, failure
 
 

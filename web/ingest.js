@@ -54,9 +54,16 @@ async function loadList() {
       + '<section class="folder-actions folder-update" aria-label="一括更新">'
       + '<div><b>通常の取り込み</b><p>登録フォルダ全体を確認し、資料の変更を一覧・グラフ・本文検索に反映します。</p></div>'
       + `<button class="btn-primary cost-caution" aria-describedby="embed-cost" data-refresh="${esc(w.world_id)}">資料を取り込む</button>`
-      + '<ol class="ingest-flow" aria-label="取り込みの流れ"><li>フォルダ確認</li><li>資料の読み取り</li><li>グラフ作成</li>'
-      + '<li class="embed-step">本文検索への登録・埋め込み</li><li>仕上げ</li></ol>'
+      + '<ol class="ingest-flow" aria-label="取り込みの流れ"><li>フォルダ確認</li><li>資料の読み取り</li><li>関係の解析</li>'
+      + '<li class="embed-step">グラフと本文検索に並行登録・埋め込み</li><li>仕上げ</li></ol>'
       + '<p id="embed-cost" role="status">接続先を確認中です。埋め込みに料金がかかる場合があります。</p></section>'
+      + '<details class="folder-embedding"><summary>埋め込みを後回しにする・不足分を作成する</summary>'
+      + '<div class="folder-actions"><div><b>本文検索を先に使う</b>'
+      + '<p>一覧とグラフも更新します。全体を作り直す場合も、本文と設定が一致し、接続先が同じと確認できる埋め込みは再利用します。</p></div>'
+      + `<button class="btn-secondary" data-choice="defer" data-world="${esc(w.world_id)}">埋め込みなしで取り込む</button></div>`
+      + '<div class="folder-actions"><div><b>埋め込みだけ追加</b>'
+      + '<p>原本と公開中の索引に変更がない場合に、不足分だけを作成します。</p></div>'
+      + `<button class="btn-secondary cost-caution" data-choice="fill" data-world="${esc(w.world_id)}">不足分を作成</button></div></details>`
       + '<section class="folder-individual" aria-label="個別更新"><div class="individual-title"><b>個別更新（任意）</b>'
       + '<span>必要な操作だけ選べます。両方行う場合は、一覧の更新後にグラフを再構築します。</span></div>'
       + '<div class="folder-actions individual-step"><span class="step-no">1</span>'
@@ -151,11 +158,14 @@ function setChosen(p) {
 async function register() {
   if (!_chosen) return;
   const path = _chosen, label = $('label').value.trim();
+  const defer = $('reg-defer').checked;
+  if (defer && !confirm('埋め込みを後回しにします。保存済みの埋め込みを再利用できない部分は、不足分を作成するまで意味で検索できません。次の通常取り込みでは費用がかかる場合があります。続けますか？')) return;
   $('regmsg').textContent = ''; $('regbtn').disabled = true; $('diffout').innerHTML = '';
   if (!await confirmDiskSpace($('regdisk'), { path })) { $('regbtn').disabled = !_chosen; return; }
   try {
     // 登録は即受付・取り込みは背景で継続する（`run_id`/`joined` のみ返る）。完了状況は下段（取り込み状況）の行が数秒間隔でポーリングして表示する（`loadStat` 参照）。
-    const res = await api('POST', '/worlds', { path, label: label || null });
+    const url = defer ? '/worlds?defer_embedding=true' : '/worlds';
+    const res = await api('POST', url, { path, label: label || null });
     $('regmsg').innerHTML = `✓ ${esc(res.note)}`;
     // 受付直後は資料フォルダ行がまだ `GET /worlds` に現れない（背景で作成中）ため、受付応答の `world_id` で楽観的なプレースホルダ行を即時表示する。
     // 実際の行（操作ボタン付き）は、行が現れ次第 `reloadAll` の `loadList()` が上書きする。
@@ -283,6 +293,8 @@ $('regbtn').addEventListener('click', register);
 $('diffbtn').addEventListener('click', checkDiff);
 $('list').addEventListener('click', (e) => {
   const fs = e.target.closest('[data-file-state]'); if (fs) return fileState(fs.dataset.fileState);
+  const choice = e.target.closest('[data-choice]');
+  if (choice) return refresh(choice.dataset.world, choice.dataset.choice);
   const rf = e.target.closest('[data-refresh]'); if (rf) return refresh(rf.dataset.refresh);
   const dl = e.target.closest('[data-del]'); if (dl) return removeWorld(dl.dataset.del);
   const rc = e.target.closest('[data-recount]'); if (rc) return recount(rc.dataset.recount);

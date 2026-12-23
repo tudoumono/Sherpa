@@ -404,7 +404,7 @@ class _FakeBatchSession:
         self.committed = True
         return result
 
-    def begin_transaction(self):
+    def begin_transaction(self, timeout=None):
         return _FakeExplicitTx(self, _FakeBatchTx(self.log, self.fail_on_call))
 
     def __enter__(self):
@@ -529,7 +529,7 @@ class _CommitFailingSession:
         self.errors = list(errors)
         self.attempts = 0
 
-    def begin_transaction(self):
+    def begin_transaction(self, timeout=None):
         session = self
 
         class _Tx:

@@ -263,17 +263,18 @@ def _app_and_worker(tmp_path: Path):
 
 
 @pytest.mark.slow
-def test_stop_waits_for_the_worker_but_not_for_the_web_app(tmp_path):
+def test_stop_keeps_the_web_app_until_the_worker_reaches_a_boundary(tmp_path):
     root, app, worker, term, release, env = _app_and_worker(tmp_path)
     try:
         stop = subprocess.Popen(["bash", "scripts/stop.sh"], cwd=root, env={**env, "SHERPA_STOP_WAIT": "60"},
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         time.sleep(14)
         assert stop.poll() is None and worker.poll() is None      # ワーカーは処理中の 1 件が終わるまで待たれる
-        assert term.exists()                                      # Web アプリは待たずに止まっている
+        assert not term.exists() and app.poll() is None           # 待っている間も Web アプリは使える
         release.write_text("", encoding="utf-8")                  # 処理中の 1 件が終わった
         out, err = stop.communicate(timeout=30)
         assert stop.returncode == 0, err
+        assert term.exists()
         assert "取り込み中の 1 件の完了を待っています（sub/dir/big.xls・経過" in out
         assert "強制終了" not in err
         worker.wait(timeout=10)

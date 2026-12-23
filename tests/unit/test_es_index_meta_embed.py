@@ -282,3 +282,36 @@ def test_prune_embed_cache_uses_a_table_not_a_python_set(monkeypatch, tmp_path):
     embed_cache._live_keys_reset(world)                              # 生きている鍵が 1 件も無い＝キャッシュごと消す
     embed_cache._prune_embed_cache(world)
     assert not p.exists()
+
+
+def test_deferred_index_preserves_mapping_without_embedding_or_pruning(monkeypatch, tmp_path):
+    from sherpa import embedding_choice
+    from sherpa.es import missing_vectors
+
+    bulk = _embed3_world(monkeypatch, tmp_path, n_docs=2, flush_chunks=1)
+    seen = {}
+    monkeypatch.setattr(indices, "ensure_index", lambda w, dim=None, emeta=None: seen.update(emeta) or True)
+    monkeypatch.setattr(embeddings, "embed", lambda *a, **kw: pytest.fail("延期中に埋め込みを要求した"))
+    monkeypatch.setattr(embed_cache, "_prune_embed_cache", lambda *a, **kw: pytest.fail("キャッシュを剪定した"))
+    monkeypatch.setattr(indices, "query_count", lambda *a: 2)
+    with embedding_choice.selected("defer"):
+        result = build.index_world("w", row=offline_row("w"))
+        assert result.get("error") is None
+        assert seen["dim"] == 3
+        assert result["vectors_missing"] == 2
+        assert [doc["vector_status"] for doc in bulk.bodies] == ["missing", "missing"]
+        assert missing_vectors.fill_missing_vectors("w", ingest_no=1)["missing"] == 2
+        assert embed_fill._embed_fill("w", ["test"], _EC) == ([None], 0, 0)
+    assert not embedding_choice.deferred()
+
+
+def test_deferred_index_stops_before_build_if_ollama_dimension_unknown(monkeypatch, tmp_path):
+    from sherpa import embedding_choice, es_publish
+
+    bulk = _embed3_world(monkeypatch, tmp_path, n_docs=2, flush_chunks=1)
+    monkeypatch.setattr(embeddings, "cfg", lambda *a, **kw: {"provider": "ollama", "model": "sample", "dim": None})
+    monkeypatch.setattr(es_publish, "index_has_vectors", lambda w: False)
+    with embedding_choice.selected("defer"):
+        result = build.index_world("w", row=offline_row("w"))
+    assert result["error"] == "embedding_dim_unknown"
+    assert not bulk.bodies

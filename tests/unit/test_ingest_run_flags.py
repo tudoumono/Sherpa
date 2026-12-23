@@ -1,12 +1,12 @@
 """取り込みの結果（`runs.full_run.run` の flags）に、派生物・アーカイブ・OCR の準備・孤児の掃除の失敗が載る。
 
-周辺の差し替えは `test_worker_sig_discipline.py` の fixture をそのまま使う。
+周辺の差し替えは `tests/_worker_pipeline.py` の fixture をそのまま使う。
 """
 from __future__ import annotations
 
 from sherpa import reconcile
 from sherpa.ingest import archive_extract; from sherpa.ingest.runs import full_run; from sherpa import worlds
-from tests.unit.test_worker_sig_discipline import _stub_pipeline  # noqa: F401
+from tests._worker_pipeline import _stub_pipeline  # noqa: F401
 
 
 def test_run_reports_archive_ocr_observation_and_cleanup_failures(monkeypatch):

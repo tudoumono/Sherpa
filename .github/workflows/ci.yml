@@ -37,6 +37,8 @@ jobs:
       SHERPA_USE_FIXTURES: "1"
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: ${{ matrix.part == 0 && '0' || '1' }}
 
       - uses: actions/setup-python@v6
         with:
@@ -54,8 +56,17 @@ jobs:
 
       - name: Check source size and lint
         if: matrix.part == 0
+        env:
+          COMPARE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          python scripts/ci/check_sizes.py
+          base="$COMPARE_BASE"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            base=$(git rev-parse --verify HEAD^ 2>/dev/null || git rev-parse HEAD)
+          fi
+          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$base"
+          fi
+          python scripts/ci/check_sizes.py --exact-base "$base"
           ruff check .
 
       - name: Run fast tests (300 seconds per parallel job)

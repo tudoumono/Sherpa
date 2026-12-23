@@ -30,10 +30,14 @@ def reading_conditions(world, root, rules=None):
     return digest([str(root.resolve()), st.st_dev, st.st_ino, path_rules.snapshot_env(world, rules)])
 
 
-def matches_settings(previous, resolve, expected):
-    """公開時のファイル明細に今の解析設定を適用し、当時の署名を再現できるか確かめる。"""
+def source_signature(previous, resolve):
+    """対象のファイル明細と解析設定から署名を作る。"""
     old = sorted((name, *values[:3]) for name, values in previous.items())
-    return not any(None in item for item in old) and source_scan._sig(old, resolve) == expected
+    return None if any(None in item for item in old) else source_scan._sig(old, resolve)
+
+
+def matches_settings(previous, resolve, expected):
+    return bool(expected) and source_signature(previous, resolve) == expected
 
 
 def _hash(root, rel, expected):
@@ -46,7 +50,8 @@ def _hash(root, rel, expected):
     return result
 
 
-def scan(world, cached=None):
+def scan(world, cached=None, *, hash_only=None):
+    """全体の変更検出用の署名と明細を返す。再照合では公開済みパスだけ本文を読む。"""
     snapshot = source_scan.world_state(world, progress=progress.counter("原本の一覧を確認中"))
     sig, files = snapshot
     if not sig or files is None or not snapshot.scan.walk.complete or any(
@@ -56,6 +61,8 @@ def scan(world, cached=None):
     try:
         progress.report("原本を確認中", 0, len(files))
         for n, (rel, value) in enumerate(files.items(), 1):
+            if hash_only is not None and rel not in hash_only:
+                continue
             previous = cached.get(rel) if cached else None
             if previous and len(previous) == 4 and previous[:3] == value:
                 value.append(previous[3])
@@ -67,6 +74,14 @@ def scan(world, cached=None):
     except OSError as exc:
         raise _error(409, "原本の読み取りに失敗しました。") from exc
     return sig, files, access
+
+
+def content_changes(previous, current):
+    """公開時のパス単位でサイズと内容を比較する。日時の差は無視する。"""
+    added = len(current.keys() - previous.keys())
+    removed = len(previous.keys() - current.keys())
+    changed = sum(current[k][2:] != previous[k][2:] for k in current.keys() & previous.keys())
+    return added, removed, changed
 
 
 def changes(previous, current):

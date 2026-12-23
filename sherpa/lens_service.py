@@ -9,7 +9,7 @@ import json
 import logging
 import re
 
-from . import citations, graph_coverage, path_rules, scope
+from . import citations, graph_connection, graph_coverage, path_rules, scope
 from .env_int import env_int
 from .graph_coverage import Coverage
 from .grep_tool import GrepDeadlineExceeded, grep_search
@@ -478,11 +478,7 @@ def neighbor_cards(world, term, scope_paths=None, kind=None, deadline=None, part
         return []
     driver = None
     try:
-        from neo4j import GraphDatabase
-
-        from .ingest import world_neo4j
-        env = world_neo4j._env()
-        driver = GraphDatabase.driver(env["uri"], auth=(env["user"], env["pw"]))
+        driver = graph_connection.open_driver()
         with driver.session() as s:
             # 3 件目（truncated_docs）は無視（agentic 経路は `ripgrep_search` が別途申告する）。
             anchor_names, cards, _truncated_docs = _troubleshoot_cards(
@@ -546,11 +542,7 @@ def neighbor_cards_graph_only(world, term, scope_paths=None, kind=None) -> list:
         return []
     driver = None
     try:
-        from neo4j import GraphDatabase
-
-        from .ingest import world_neo4j
-        env = world_neo4j._env()
-        driver = GraphDatabase.driver(env["uri"], auth=(env["user"], env["pw"]))
+        driver = graph_connection.open_driver()
         sp = scope.normalize_scope_paths(scope_paths)
         with driver.session() as s:
             coverage = Coverage()

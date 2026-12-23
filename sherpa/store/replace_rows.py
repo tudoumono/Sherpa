@@ -334,10 +334,21 @@ def own_row(world: str, *, kind: str = "build", run_id: int | None = None, doc: 
         yield read_row_for_run(world, lock_id, lock_ns=ns)
 
 
+# グラフだけの入れ替えで止まった行か。守ること: 台帳の下書きが残る行（グラフと台帳を一緒に入れ替える途中）は含めない。
+_GRAPH_ONLY_STOPPED = (
+    "r.doc='' AND r.kind='build' AND r.source_state='fixed' "
+    f"AND r.lock_ns IN ({REWRITE_NS}, {RUN_NS}) "
+    "AND jsonb_exists(r.items, 'graph') AND r.items - 'graph' = '{}'::jsonb "
+    f"AND r.old_things - 'graph' = '{{}}'::jsonb AND NOT {_LOCK_HELD} "
+    "AND NOT EXISTS (SELECT 1 FROM ingest_replacements o WHERE o.kb_id=r.kb_id AND o.world=r.world AND o.id<>r.id) "
+    "AND NOT EXISTS (SELECT 1 FROM name_ledger_built b WHERE b.world=r.world AND b.ingest_no=r.ingest_no)")
+
+
 @contextmanager
 def begin_rewrite(world: str, settings, *, targets=("rag", "graph", "es")):
     """LLM での書き換えの回が、with の間だけ自分の lock と行を持つ（`ingest_runs` には出さない）。同じ資料フォルダに行が 1 つでも残っていれば、受け継がずに None を渡す（書き換えを見送る）。
     新しい番号の行に、前回取り込んだ署名と一覧・書き換えの設定を同じトランザクションで確定する。項目は既定で `rag`・`graph`・`es`。`settings` は設定の値の dict か、行を作るときだけ呼ぶ引数なしの関数。
+    グラフだけを作り直すときは、グラフだけの入れ替えで止まった行に限り、項目の状態と旧世代の控えを残して新しい番号で持ち直す。
     """
     with _held(REWRITE_NS) as (conn, lock_id):
         with conn.transaction():
@@ -353,6 +364,14 @@ def begin_rewrite(world: str, settings, *, targets=("rag", "graph", "es")):
                     "ON CONFLICT (kb_id, world, doc) DO NOTHING RETURNING id",
                     (_KB_ID, world, REWRITE_NS, lock_id, w.get("last_sig") or "", Json(w.get("last_manifest") or {}),
                      Json(settings() if callable(settings) else settings), Json({t: ITEM_PENDING for t in targets}))).fetchone()
+            elif targets == ("graph",):
+                rec = conn.execute(
+                    "UPDATE ingest_replacements r SET ingest_no=nextval('ingest_no_seq'), lock_ns=%s, lock_id=%s, "
+                    "source_sig=COALESCE(w.last_sig, ''), source_list=COALESCE(w.last_manifest, '{}'::jsonb), settings=%s, "
+                    "rebuild_reason=NULL, updated_at=now() FROM worlds w "
+                    f"WHERE r.kb_id=%s AND r.world=%s AND w.kb_id=r.kb_id AND w.world_id=r.world AND {_GRAPH_ONLY_STOPPED} RETURNING r.id",
+                    (REWRITE_NS, lock_id, Json(settings() if callable(settings) else settings),
+                     _KB_ID, world)).fetchone()
         yield read_row(rec["id"]) if rec else None
 
 

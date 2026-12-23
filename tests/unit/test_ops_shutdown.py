@@ -45,6 +45,7 @@ def test_shutdown_stops_sandbox_probe(monkeypatch, tmp_path):
     cli = tmp_path / "codex"
     cli.write_text("#!/bin/sh\necho ready\nsleep 20\n")
     cli.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
     monkeypatch.setattr(sandbox, "_codex_sandbox_enabled", lambda: True)
     monkeypatch.setattr(sandbox, "_codex_clean_env", lambda *args: {"PATH": f"{tmp_path}:/bin"})
     launched = threading.Event()

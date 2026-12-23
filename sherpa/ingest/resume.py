@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timezone
 
@@ -29,7 +30,7 @@ def _start_sync(world_id: str, op: str = "refresh", payload: dict | None = None)
     from .runs import stage_progress
 
     _run_id, joined = background.submit(
-        world_id, op, "{}", payload,
+        world_id, op, json.dumps(payload or {}) if op == "refresh" else "{}", payload,
         progress={"stage": "accepted", "stage_label": stage_progress.STAGE_LABELS["accepted"],
                   "done": None, "total": None, "updated_at": datetime.now(timezone.utc).isoformat()})
     return not joined
@@ -61,7 +62,14 @@ def resume_interrupted() -> list[str]:
             _log.warning("ディスクの空きが少ないため止めた取り込みは自動では再開しません。空きを作ってから「更新」を押してください: world=%s", wid)
             continue
         try:
-            if _start_sync(wid, "delete", c.get("payload")) if op == "delete" else _start_sync(wid):
+            payload = c.get("payload") or {}
+            if op == "delete":
+                accepted = _start_sync(wid, "delete", payload)
+            elif "embedding" in payload:
+                accepted = _start_sync(wid, "refresh", {"embedding": payload["embedding"]})
+            else:
+                accepted = _start_sync(wid)
+            if accepted:
                 started.append(wid)
                 _log.info("中断していた取り込みを自動で再開します: world=%s（中断した run_id=%s）", wid, c.get("run_id"))
         except (background.ConflictError, background.ShuttingDownError):

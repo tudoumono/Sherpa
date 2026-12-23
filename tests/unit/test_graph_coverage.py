@@ -91,10 +91,13 @@ def _patch_driver(monkeypatch, session):
         def session(self):
             return _Sess()
 
+        def verify_connectivity(self):
+            return None
+
         def close(self):
             pass
 
-    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth: _Driver())
+    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth, **kw: _Driver())
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
 
 
@@ -169,10 +172,13 @@ def test_graph_neighbors_unavailable_and_reingest_are_named_by_the_same_kinds(mo
         def session(self):
             raise ServiceUnavailable("down")
 
+        def verify_connectivity(self):
+            return None
+
         def close(self):
             pass
 
-    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth: _Down())
+    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth, **kw: _Down())
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
     res, *_ = TD.run_tool("graph_neighbors", {"name": "TAXCALC"}, "w1", scope_sel.ALL)
     assert res["error_code"] == graph_coverage.KIND_GRAPH_UNAVAILABLE

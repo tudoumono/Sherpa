@@ -24,6 +24,41 @@
    "world": "golden_worker"
   },
   {
+   "call": "es",
+   "method": "GET",
+   "path": "/"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-golden_worker-f6a3dc787c"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/_cat/indices/sherpa-kb-golden_worker-f6a3dc787c*?format=json&h=index&expand_wildcards=all"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/_alias/sherpa-kb-golden_worker-f6a3dc787c"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c-g<GEN>/_mapping"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c-g<GEN>/_count"
+  },
+  {
+   "call": "es",
+   "method": "GET",
+   "path": "/sherpa-kb-golden_worker-f6a3dc787c-g<GEN>/_stats/docs"
+  },
+  {
    "call": "webhooks.notify_run_terminal",
    "doc_count": 6,
    "op": "sync",
@@ -282,6 +317,31 @@
    "stage": "graph_build",
    "stage_label": "関係グラフを構築中",
    "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "step": "es_plan",
+   "step_done": 0,
+   "step_label": "変わった文書を調べています",
+   "step_total": null,
+   "total": null
+  },
+  {
+   "done": 0,
+   "run_id": 1,
+   "stage": "es_index",
+   "stage_label": "全文索引に登録し、ベクトル化中",
+   "total": null
   }
  ],
  "raised": null,
@@ -313,6 +373,12 @@
    "scanning",
    "office_md",
    "graph_build"
+  ],
+  [
+   "scanning",
+   "office_md",
+   "graph_build",
+   "es_index"
   ]
  ],
  "tables": {
@@ -546,6 +612,15 @@
      },
      "docs": 6,
      "edges": 4,
+     "es": {
+      "available": null,
+      "chunks": null,
+      "embed_elapsed_ms": null,
+      "embedded": null,
+      "error": null,
+      "indexed": null,
+      "reused": null
+     },
      "failed_files": {
       "by_reason": {},
       "items": [],
@@ -576,6 +651,13 @@
      },
      "resource": "<VOLATILE>",
      "stage_timings": {
+      "es_index": {
+       "elapsed_ms": "<VOLATILE>",
+       "finished_at": "<VOLATILE>",
+       "mem": "<VOLATILE>",
+       "observed_at": "<VOLATILE>",
+       "started_at": "<VOLATILE>"
+      },
       "graph_build": {
        "elapsed_ms": "<VOLATILE>",
        "finished_at": "<VOLATILE>",

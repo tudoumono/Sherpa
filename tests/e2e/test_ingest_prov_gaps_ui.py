@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from mock_api import PREVIEW
 from playwright.sync_api import expect
-from test_ingest_ui import _doc, _open
+from _ingest_ui import _doc, _open
 
 
 def _row_with(prov, name="図.xlsx"):

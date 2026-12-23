@@ -2,7 +2,7 @@
 #
 # `make` だけを打つと、下の一覧（help）が出ます。
 .PHONY: help-all start-full status-full restart-full restart-web-full restart-worker-full up-full bootstrap-full
-.PHONY: backup-plan ocr-cache-check upgrade-help trace-text
+.PHONY: backup-plan migration-check ocr-cache-check upgrade-help trace-text
 .PHONY: help graph-reset-for-downgrade hooks dev-setup start stop restart restart-web restart-worker status ingest-status check-ports up down ps logs l bootstrap install-docker ocr-models ocr-retry ocr-cache-export ocr-cache-import \
         api serve ingest-worker answer-worker prod-check verify-kit verify-extension dist package-full package-app nuke notice notice-check \
         test test-unit test-api test-contract test-slow test-integration test-e2e \
@@ -224,15 +224,15 @@ test: test-unit test-api test-contract test-integration  ## 単体＋API＋契�
 # --- 開発ハーネスのゲート（段階表は docs/20-開発ハーネス.md §5） ------------------------------
 
 # 枝の名前は、シェルに解釈させないよう環境変数で渡す。
-gate-slice gate-plan gate-merge gate-merge-plan: export GATE_BASE := $(value BASE)
+gate-slice gate-plan gate-merge gate-merge-plan gate-ci: export GATE_BASE := $(value BASE)
 gate-slice gate-plan: export GATE_SINCE := $(value SINCE)
 gate-slice:         ## 変更ファイルから該当テストを自動選択して実行（BASE=<ref> 既定 main。SINCE=<前に流したコミット> で残りだけ）
-	$(PY) scripts/ci/check_sizes.py
+	$(PY) scripts/ci/check_sizes.py --base "$$GATE_BASE"
 	$(PY) scripts/ci/gate_slice.py --base "$$GATE_BASE" $(if $(value SINCE),--since "$$GATE_SINCE")
 
 gate-plan:          ## gate-slice が選ぶテスト・理由・予想の時間・検収に使える前の結果だけを表示（実行しない。BASE・SINCE は gate-slice と同じ）
 	$(PY) scripts/ci/gate_slice.py --base "$$GATE_BASE" $(if $(value SINCE),--since "$$GATE_SINCE") --dry-run
-	$(PY) scripts/ci/check_sizes.py
+	$(PY) scripts/ci/check_sizes.py --base "$$GATE_BASE"
 
 # set -euo pipefail を使う target の shell。bash の場所は OS で違う（macOS は /bin/bash）ので PATH から解決する。
 BASH_BIN := $(shell command -v bash 2>/dev/null || echo /bin/bash)
@@ -254,7 +254,7 @@ gate-ci: SHELL := $(BASH_BIN)
 gate-ci:            ## CI用（ruff+単体・契約の slow 以外の全件・予算チェック込み・Postgres serviceのみ前提）
 	set -euo pipefail; \
 	. scripts/lib/gate_budget.sh; \
-	$(PY) scripts/ci/check_sizes.py ; \
+	$(PY) scripts/ci/check_sizes.py --base "$$GATE_BASE" ; \
 	ruff check . ; \
 	gate_run_unit_contract_budgeted "$(PY)"
 
@@ -429,6 +429,9 @@ linux-systemd-check: ## Linux・systemd の確かめ（Docker の中の systemd 
 
 doctor:            ## 導入先の統合セットアップ検査（ストア疎通/ES版+kuromoji/設定/LLM最小プローブ/Codex経路・読み取り専用）。PROBE_CLOUD=1 で課金プロバイダの実接続も確認
 	@PROBE_CLOUD="$(PROBE_CLOUD)" ./sherpactl doctor
+
+migration-check:   ## 移行前後の原本・台帳と検索先を検査（JSON=1 で記録を標準出力、BEFORE=記録 で比較）
+	@$(PY) -B -m scripts.migration.check_publication
 
 upgrade-help:      ## 更新前後の確認方法を表示
 	@$(PY) scripts/migration/upgrade_check.py --help

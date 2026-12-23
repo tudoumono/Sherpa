@@ -279,7 +279,7 @@ def _write_world(session, apply):
     """
     for attempt in range(1, _WRITE_ATTEMPTS + 1):
         try:
-            with session.begin_transaction() as tx:
+            with session.begin_transaction(timeout=neo4j_deadline.WRITE_TIMEOUT_S) as tx:
                 result = apply(tx)
                 tx.commit()
                 return result

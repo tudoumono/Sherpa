@@ -25,3 +25,18 @@ def candidate(docs, suffix):
 def read_requests(tool, path):
     requests = [(tool, {"doc_id": path})] if tool else []
     return [*requests, ("doc_outline", {"doc_id": path}), ("read_doc", {"doc_id": path, "start_line": 1})]
+
+
+def sample_path(docs, *, exclude=None):
+    doc = min((d for d in docs if d["rel_path"] != exclude),
+              key=lambda d: (bool(exclude and d.get("original_unconfirmed")),
+                             d.get("state") != "ready", Path(d["rel_path"]).suffix.lower() in OFFICE_SUFFIXES),
+              default=None)
+    return doc["rel_path"] if doc else None
+
+
+def sample_requests(did):
+    requests = read_requests(None, did)
+    if Path(did).suffix.lower() not in OFFICE_SUFFIXES:
+        requests.append(("file_head", {"doc_id": did, "max_bytes": 200}))
+    return requests

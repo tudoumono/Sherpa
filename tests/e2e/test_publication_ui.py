@@ -142,7 +142,7 @@ def test_folder_actions_use_live_embedding_and_separate_repairs(page, web_base_u
     expect(page.locator("#embed-cost")).to_contain_text("Azure OpenAI")
     expect(page.locator("[data-refresh].cost-caution")).to_have_count(1)
     expect(page.locator(".folder-actions button")).to_have_text(
-        ["資料を取り込む", "ファイル一覧を更新", "グラフのみ再構築"])
+        ["資料を取り込む", "埋め込みなしで取り込む", "不足分を作成", "ファイル一覧を更新", "グラフのみ再構築"])
     assert not any(url.endswith("/source-recheck") for url in requests)
     expect(page.locator("[data-graph-rebuild]")).to_be_enabled()
     expect(page.locator("[data-rag-rules]")).to_have_count(0)

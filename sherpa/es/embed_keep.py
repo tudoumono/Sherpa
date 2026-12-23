@@ -168,6 +168,15 @@ def _read_target(world: str, ident: str) -> tuple[str, list] | None:
     return (row[0], refs) if all(r is not None for r in refs) else None
 
 
+def deferred_hits(world: str, ec: dict, keys: list) -> dict:
+    """延期中は、保存した印で宛先の一致を確認できる分だけ再利用する。"""
+    sig = _dest_sig(ec)
+    row = _read_target(world, _ident(ec))
+    if sig is None or row is None or row[0] != sig:
+        return {}
+    return embed_cache._embed_cache_lookup_batch(world, keys, ec["dim"], in_use=True)
+
+
 def write_target(world: str, ec: dict, refs: list) -> None:
     """今の宛先の印と、縮めた決まった文のベクトル `refs` を書く（書けなくても進む＝次の回でまた確かめる）。"""
     sig = _dest_sig(ec)

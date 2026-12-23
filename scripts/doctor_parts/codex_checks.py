@@ -274,7 +274,7 @@ def check_codex_sandbox(codex_required: bool) -> base.CheckResult:
 def check_mcp_http(codex_required: bool) -> base.CheckResult:
     """Codex に渡す道具のサーバー（HTTP の窓口・127.0.0.1）が応答するか。Codex を使わない構成
     （`codex_required`＝`sherpa.codex_usage.codex_backends` で判定済み）は `skip`。応答しない・そのポートを窓口でないものが
-    使っているときは `ng` にし、起こし方を添える（動いていない間は Codex の回答が失敗する）。"""
+    使っているときは `ng` にし、起こし方を添える（動いていない間、Codex は検索機能なしで答える）。"""
     cid, label = "mcp_http", "道具のサーバー（Codex の調べもの）"
     from sherpa.health import MCP_HTTP_HINT
     from sherpa.mcp_http import endpoint

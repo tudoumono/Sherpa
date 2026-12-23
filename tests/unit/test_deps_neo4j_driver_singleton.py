@@ -51,6 +51,9 @@ class _FakeDriver:
         self.kw = kw
         self.closed = False
 
+    def verify_connectivity(self):
+        return None
+
     def close(self):
         self.closed = True
 

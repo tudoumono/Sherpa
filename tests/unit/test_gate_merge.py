@@ -52,7 +52,7 @@ def repo(base_repo, tmp_path, monkeypatch):
     root = Path(shutil.copytree(base_repo, tmp_path / "repo"))
     monkeypatch.chdir(root)
     monkeypatch.setattr(gate_run, "_LOCK_DIR", tmp_path / "locks")
-    monkeypatch.setattr(gate_merge, "_static_checks", lambda _root: True)
+    monkeypatch.setattr(gate_merge, "_static_checks", lambda _root, _base: True)
     monkeypatch.setattr(gate_run, "missing_services", lambda _suites: [])
     monkeypatch.setattr(gate_merge.shutil, "which", lambda _name: "/bin/ruff")
     state = {"code": 0, "skipped": 0, "ran": [], "during": None}

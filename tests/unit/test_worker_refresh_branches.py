@@ -17,128 +17,18 @@ from __future__ import annotations
 
 import contextlib
 from types import SimpleNamespace
-
 import openpyxl
 import pytest
 
-from sherpa import corpus_docs, json_io, scope_infer, store, text_encoding, worlds; from sherpa.es import build, base, freshness, missing_vectors
-from sherpa.ingest import world_neo4j; from sherpa.ingest.runs import graph_reflect, full_run, change_sync, es_step; from sherpa import webhooks; from sherpa.ingest.derived import ocr_routes, sigs, refresh, publish, human_refresh
+from sherpa import corpus_docs, json_io, store, text_encoding, worlds
+from sherpa.es import base, freshness
+from sherpa.ingest import world_neo4j
+from sherpa.ingest.runs import full_run, change_sync
+from sherpa.ingest.derived import ocr_routes, sigs, refresh, publish
 from tests._ingest_stubs import sync_offline as _sync
-from tests._replace_row import use_offline_rows, offline_row
-
-
-@pytest.fixture(autouse=True)
-def _offline_rows(monkeypatch):
-    use_offline_rows(monkeypatch)
-
-
-@pytest.fixture(autouse=True)
-def _ocr_on(monkeypatch):
-    """OCR の既定は切。この file は OCR を入れた状態の挙動を見る。"""
-    monkeypatch.setattr("sherpa.store.get_system_settings", lambda **kw: {"ocr_enabled": True})
-
-
-def _build_world(tmp_path):
-    wd = tmp_path / "world"
-    wd.mkdir()
-    dmd = tmp_path / "derived"
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "明細"
-    ws["A1"], ws["B1"] = "No", "内容"
-    ws["A2"], ws["B2"] = 1, "サンプル内容"
-    wb.save(wd / "a.xlsx")
-    rep = publish.build_derived(wd, dmd, row=offline_row("w"))
-    assert rep["evidence_ir_failed"] == 0 and rep["rag_failed"] == 0
-    return wd, dmd
-
-
-def _bump_marker(dmd, name):
-    marker = dmd / name
-    marker.write_text(marker.read_text(encoding="utf-8") + ";simulated-version-bump", encoding="utf-8")
-
-
-def _fake_es_meta_req(calls: list):
-    # 外部境界（実 ES への通信）を遮断する。`index_world` を短絡しても bulk 成功後の
-    # `confirm_human_md_meta` が GET→PUT で `_req` を呼ぶため、(method, path) を記録する。
-    def _req(method, path, body=None, **kw):
-        calls.append((method, path))
-        return {"index": {"mappings": {}}} if path.endswith("/_mapping") else {}
-    return _req
-
-
-def _index_world_returns(monkeypatch, **result):
-    monkeypatch.setattr(build, "index_world",
-                        lambda world, content_sig=None, **kw: {"available": True, "indexed": 1, "chunks": 1, **result})
-
-
-def _capture_finish(monkeypatch) -> list:
-    finished: list[dict] = []
-    monkeypatch.setattr(store, "finish_ingest_run",
-                        lambda run_id, **kw: finished.append({"run_id": run_id, **kw}))
-    return finished
-
-
-def _flag_reasons(finished) -> list:
-    return [f.get("reason") for f in finished[0]["extraction_snapshot"].get("flags", [])]
-
-
-@pytest.fixture
-def _stub(monkeypatch, tmp_path):
-    """`_sync_impl()` を DB/Neo4j/ES 無しで駆動する。部品 `derived`/派生ファイルは実物のまま。"""
-    wd, dmd = _build_world(tmp_path)
-    calls: dict[str, list] = {"run": [], "world_state": [], "index_world": [], "needs_reindex": [], "reflect_graph": [],
-                              "req": []}
-
-    # Neo4j 反映（`_reflect_graph_after_rag_rewrite`）とグラフ修復（`check_graph_counts`）は実 Neo4j に
-    # 触れるため差し替える（後者は整合済み None を返し、本ファイルの対象外の修復分岐を発火させない）。
-    monkeypatch.setattr(graph_reflect, "_reflect_graph_after_rag_rewrite",
-                        lambda world, **_kw: calls["reflect_graph"].append(world))
-    monkeypatch.setattr(world_neo4j, "check_graph_counts", lambda *a, **kw: None)
-
-    monkeypatch.setattr(
-        full_run, "world_state",
-        lambda world, **kw: calls["world_state"].append(world) or ("sig", {}))
-    settled_report = text_encoding.stamp_detect_version(corpus_docs.empty_scan_report())
-    monkeypatch.setattr(store, "get_world",
-                        lambda world: {"last_sig": "sig", "last_manifest": {}, "last_doc_count": 0,
-                                       "last_scan_report": settled_report})
-    monkeypatch.setattr(change_sync, "_derived_stale", lambda world: False)
-    monkeypatch.setattr(worlds, "world_dir", lambda world: wd)
-    monkeypatch.setattr(worlds, "derived_md_dir", lambda world: dmd)
-
-    @contextlib.contextmanager
-    def _noop_lock(world_id):
-        yield
-    monkeypatch.setattr(store, "world_lock", _noop_lock)
-    monkeypatch.setattr(change_sync.failed_docs, "note_missing_sidecars", lambda world, rels: None)
-    monkeypatch.setattr(store, "update_ingest_run_snapshot", lambda run_id, snapshot: None)
-
-    monkeypatch.setattr(base, "_req", _fake_es_meta_req(calls["req"]))
-
-    def _index_world(world, content_sig=None, **kw):
-        calls["index_world"].append(content_sig)
-        return {"available": True, "indexed": 1, "chunks": 1}
-    monkeypatch.setattr(build, "index_world", _index_world)
-
-    def _needs_reindex(world, sig, **kw):
-        calls["needs_reindex"].append(sig)
-        return False
-    monkeypatch.setattr(freshness, "needs_reindex", _needs_reindex)
-    monkeypatch.setattr(missing_vectors, "fill_missing_vectors",
-                        lambda world, settings=None, **kw: {"available": True, "filled": 0, "missing": 0})
-
-    def _run(world, **kw):
-        calls["run"].append({"reflect": kw.get("reflect", True)})
-        return {"status": "auto_published", "ledger": 0, "flags": []}
-    monkeypatch.setattr(full_run, "run", _run)
-    monkeypatch.setattr(full_run, "_run_locked", _run)
-
-    return {"calls": calls, "wd": wd, "dmd": dmd}
-
-
-def _rag_md(stub) -> str:
-    return (stub["dmd"].parent / "rag" / "a.xlsx.rag.md").read_text(encoding="utf-8")
+from tests._replace_row import offline_row
+from tests.unit._worker_refresh import _ocr_on, _offline_rows, _refresh_world  # noqa: F401
+from tests.unit._worker_refresh import _bump_marker, _capture_finish, _flag_reasons, _index_world_returns, _rag_md
 
 
 # ---- ⓪①: 全再構築の優先分岐 ----
@@ -550,127 +440,6 @@ def test_failed_scan_retry_rewalks_and_skips_save_when_a_file_was_added(tmp_path
     assert writes == []
 
 
-def test_sync_human_md_only_drift_still_reaches_es_repair_same_call(_stub, monkeypatch):
-    # human_md drift で `refresh_human_md` が "handled" を返しても、同じ sync 内で ES の自己修復まで到達する
-    # （rag_chunks が無効な文書は legacy `{rel}.md` へ縮退するため、ここで打ち切ると ES が古いまま残る）。
-    dmd = _stub["dmd"]
-    monkeypatch.setattr(sigs, "_current_human_md_sig", lambda: "bumped-human-md-version")
-    assert human_refresh.human_md_sig_drift(_stub["wd"], dmd) is True
-    monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: True)
-
-    res = _sync("w")
-    assert human_refresh.human_md_sig_drift(_stub["wd"], dmd) is False
-    assert _stub["calls"]["index_world"] == ["sig"]
-    assert res["status"] == "unchanged" and res["changed"] is False
-
-
-def test_sync_unchanged_es_repair_progress_throttled_and_dedupes_same_value(_stub, monkeypatch):
-    # unchanged 分岐の ES 自己修復の progress は `_run_locked` 側と同じ「100 件間隔の間引き＋同値抑止」を適用する。
-    monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: True)
-
-    def _index_world_holdback(world, *, content_sig=None, run_id=None, progress=None, **kw):
-        for done in (0, 1, 1, 2, 150, 150, 300, 300):
-            progress(done, 300)
-        return {"available": True, "indexed": 300, "chunks": 300}
-    monkeypatch.setattr(es_step, "index_world_with_human_md_holdback", _index_world_holdback)
-
-    recorded: list[dict] = []
-    monkeypatch.setattr(store, "update_ingest_run_progress", lambda run_id, payload: recorded.append(payload))
-    monkeypatch.setattr(store, "finish_ingest_run", lambda *a, **k: None)
-    monkeypatch.setattr(webhooks, "notify_run_terminal", lambda *a, **k: None)
-
-    res = _sync("w", run_id=999)
-    assert res["status"] == "unchanged"
-    # total == 300 で絞り、直前のステージ遷移記録（total=None）を除外する
-    done_values = [r["done"] for r in recorded if r["stage"] == "es_index" and r["total"] == 300]
-    assert done_values == [0, 150, 300]
-
-
-def test_sync_self_heal_success_confirms_human_md_markers_and_finalizes_run(_stub, monkeypatch):
-    # ES 自己修復の index_world 成功で `.human_md_es_sig` と ES の `_meta.human_md_sig` を確定する
-    # （meta を放置すると次回 sync が古い値を検知して再索引し続け、収束しない）。受付 run は auto_published。
-    dmd = _stub["dmd"]
-    finished = _capture_finish(monkeypatch)
-    monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: True)
-    meta_calls: list[str] = []
-    monkeypatch.setattr(freshness, "confirm_human_md_meta", lambda world: meta_calls.append(world) or True)
-
-    res = _sync("w", run_id=999)
-
-    assert res["status"] == "unchanged"
-    marker = dmd / ".human_md_es_sig"
-    assert marker.is_file()
-    assert marker.read_text(encoding="utf-8").strip() == sigs._current_human_md_sig()
-    assert meta_calls == ["w"]
-    assert len(finished) == 1 and finished[0]["run_id"] == 999
-    assert finished[0]["status"] == "auto_published"
-    # 実行した工程の所要時間と取得できた計数を snapshot に残す。返していない embedded はキーごと省略
-    snap = finished[0]["extraction_snapshot"]
-    assert "scanning" in snap["stage_timings"] and "es_index" in snap["stage_timings"]
-    assert snap["stage_timings"]["scanning"]["elapsed_ms"] >= 0
-    assert snap["counts"]["es_indexed"] == 1
-    assert snap["counts"]["scanned"] == 0                   # `world_state` フェイクの manifest={} 由来
-    assert snap["counts"]["scan_passes"] == 1
-    assert "embedded_chunks" not in snap["counts"]
-
-
-def test_sync_self_heal_bulk_errors_skips_marker_and_records_failure(_stub, monkeypatch):
-    # 部分失敗なら `.human_md_es_sig` を確定せず（次回 sync が再試行）、失敗を ingest_runs へ記録する。
-    dmd = _stub["dmd"]
-    recorded: list[dict] = []
-    monkeypatch.setattr(store, "add_ingest_run", lambda world, **kw: recorded.append({"world": world, **kw}))
-    monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: True)
-    _index_world_returns(monkeypatch, error="bulk_errors")
-
-    res = _sync("w")
-    assert res["status"] == "failed"
-    marker = dmd / ".human_md_es_sig"
-    assert not marker.is_file()
-    assert len(recorded) == 1
-    assert recorded[0]["status"] == "failed"
-    assert recorded[0]["extraction_snapshot"]["error"] == "bulk_errors"
-
-    _index_world_returns(monkeypatch)   # 次回 sync で直る
-    assert _sync("w")["status"] == "unchanged"
-    assert marker.is_file()
-    assert len(recorded) == 1           # 成功時は失敗記録を増やさない
-
-
-def test_sync_self_heal_failure_with_run_id_folds_into_same_run_not_a_new_one(_stub, monkeypatch):
-    new_runs: list[dict] = []
-    monkeypatch.setattr(store, "add_ingest_run", lambda world, **kw: new_runs.append({"world": world, **kw}))
-    finished = _capture_finish(monkeypatch)
-    monkeypatch.setattr(freshness, "needs_reindex", lambda world, sig, **kw: True)
-    monkeypatch.setattr(build, "index_world",
-                        lambda world, content_sig=None, **kw: {"available": True, "error": "bulk_errors"})
-
-    res = _sync("w", run_id=999)
-    assert res["status"] == "failed"
-    assert new_runs == []                                  # 別 run は作られない
-    assert len(finished) == 1 and finished[0]["run_id"] == 999
-    assert finished[0]["status"] == "failed"
-    assert any(r and r.startswith("es_repair_failed") for r in _flag_reasons(finished))
-
-
-def test_index_world_holdback_drops_marker_before_reindex_prevents_stale_confirmation(_stub, monkeypatch):
-    # 確定済みの `.human_md_es_sig` から別の再索引が走り bulk が部分失敗しても、再索引前にマーカーを
-    # 無効化しているので確定値は残らず、bulk が直るまで pending のまま再索引され続ける。
-    wd, dmd = _stub["wd"], _stub["dmd"]
-    assert sigs.confirm_human_md_es_sig(wd, dmd) is True
-    assert sigs.human_md_es_sig_drift(dmd) is False
-
-    _index_world_returns(monkeypatch, error="bulk_errors")
-    for _ in range(2):
-        esr = es_step.index_world_with_human_md_holdback("w", content_sig="sig", row=offline_row("w"))
-        assert esr.get("error") == "bulk_errors"
-        assert sigs.human_md_es_sig_drift(dmd) is True
-
-    _index_world_returns(monkeypatch)
-    esr3 = es_step.index_world_with_human_md_holdback("w", content_sig="sig", row=offline_row("w"))
-    assert not esr3.get("error")
-    assert sigs.human_md_es_sig_drift(dmd) is False
-
-
 def test_derived_dir_missing_skips_sidecar_and_drift_check(_stub, monkeypatch):
     empty_dir = _stub["dmd"].parent / "no-such-derived-dir"
     monkeypatch.setattr(worlds, "derived_md_dir", lambda world: empty_dir)
@@ -848,24 +617,6 @@ def test_sidecar_missing_records_only_affected_doc_under_lock(_stub, monkeypatch
     assert _sync("w")["status"] == "unchanged"
     assert events[-3:] == ["lock", [], "unlock"]
     assert not _stub["calls"]["run"] and not _stub["calls"]["index_world"]
-
-
-@pytest.mark.parametrize("error", ["bulk_failed", None])
-def test_refresh_never_runs_two_index_builds_in_one_sync(_stub, monkeypatch, error):
-    _bump_marker(_stub["dmd"], ".rag_sig")
-    calls = []
-
-    def index(world, **kw):
-        calls.append(world)
-        return {"available": True, "indexed": 1, "chunks": 1, "embedded": 4, "error": error}
-
-    monkeypatch.setattr(build, "index_world", index)
-    monkeypatch.setattr(freshness, "needs_reindex", lambda *a: True)
-    finished = _capture_finish(monkeypatch)
-    assert _sync("w", run_id=999)["status"] == "failed"
-    assert calls == ["w"]
-    summary = finished[0]["extraction_snapshot"]["es"]
-    assert summary["embedded"] == 4 and summary["error"] == (error or "index_not_confirmed")
 
 
 @pytest.mark.parametrize("drift_attr, refresh_attr, refresh_result, reason_check", [

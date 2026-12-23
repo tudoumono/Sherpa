@@ -4,7 +4,7 @@ function setIngestActions(world_id, actions) {
   const row = document.querySelector(`[data-wid="${world_id}"]`);
   if (!row || !actions) return;
   const selectors = {
-    recount: `[data-recount="${world_id}"]`, file_state: `[data-file-state="${world_id}"]`, refresh: `[data-refresh="${world_id}"]`,
+    recount: `[data-recount="${world_id}"]`, file_state: `[data-file-state="${world_id}"]`, refresh: `[data-refresh="${world_id}"], [data-choice][data-world="${world_id}"]`,
     delete: `[data-del="${world_id}"]`,
     reconvert: `[data-reconvert-wid="${world_id}"]`,
   };
@@ -68,6 +68,8 @@ async function loadStat(world_id) {                   // 各行の状況を非�
       ? `<p class="danger">参照元フォルダに接続できません。${asOf ? esc(asOf) + ' の記録を表示しています。' : '現在の件数は確認できません。'}</p>` : '';
     el.innerHTML = offline + summaryNote(s, world_id);
     if (detailOpen) { const d = el.querySelector('details.adv'); if (d) d.open = true; }
+    const normal = el.closest('[data-wid]')?.querySelector('[data-refresh]');
+    if (normal) normal.dataset.missing = String((s.ingest_notices || []).some(n => n.code === 'es_vectors_missing'));
     setIngestActions(world_id, s.actions);
     _statusAlerts.set(world_id, statusAlertMessages(s));
     renderNoticeCenter();
@@ -124,17 +126,28 @@ async function removeWorld(world_id) {
 }
 
 // ---- 今すぐ更新（変更検知して再取り込み）----
-async function refresh(world_id) {
+async function refresh(world_id, choice) {
+  const costPrompt = '埋め込みの不足分も含めて取り込みます。クラウドでは料金がかかる場合があります。続けますか？';
+  const ask = !choice && document.querySelector(`[data-refresh="${CSS.escape(world_id)}"]`)?.dataset.missing !== 'false';
+  if (ask && !confirm(costPrompt)) return;
+  const fill = choice === 'fill';
+  if (fill && !confirm('公開中の索引の不足分を埋め込み先に送信します。クラウドでは料金がかかる場合があります。作成しますか？')) return;
+  if (choice === 'defer' && !confirm('今回は埋め込みを作りません。保存済みの埋め込みを再利用できない部分は、不足分を作成するまで意味で検索できません。次の通常取り込みでは埋め込みを作成し、費用がかかる場合があります。続けますか？')) return;
+  const suffix = fill ? '?embedding=fill&confirm_cost=true' : choice === 'defer' ? '?embedding=defer'
+    : ask || choice === 'confirmed' ? '?confirm_cost=true' : '';
   $('listmsg').innerHTML = '';
-  if (!await confirmDiskSpace($('listdisk'), { world_id })) return;
+  if (!fill && !await confirmDiskSpace($('listdisk'), { world_id })) return;
   $('listmsg').innerHTML = Sherpa.progressHTML({label:'取り込みを受け付けています...'});
   try {
     // 更新は即受付・再取り込みは背景で継続する。進捗・完了は行のポーリング（loadStat）が示す。
-    const res = await api('POST', `/worlds/${encodeURIComponent(world_id)}/refresh`);
+    const res = await api('POST', `/worlds/${encodeURIComponent(world_id)}/refresh${suffix}`);
     $('listmsg').innerHTML = `✓ ${esc(res.note)}`;
     // 更新受付後は下段も再同期し、対象の資料フォルダの状況を表示する。
     reloadAll(world_id);
   } catch (e) {
+    if (!choice && !ask && e.message.includes('埋め込みの費用を確認') && confirm(costPrompt)) {
+      return refresh(world_id, 'confirmed');
+    }
     $('listmsg').innerHTML = `<span class="danger">取り込みを開始できません: ${esc(e.message)}</span>`;
   }
 }

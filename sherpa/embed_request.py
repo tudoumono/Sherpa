@@ -11,6 +11,7 @@ import threading
 import time
 import urllib.error
 from array import array
+from collections.abc import Callable
 
 from . import embed_shrink, embed_vectors, llm
 
@@ -30,6 +31,19 @@ _ollama_legacy_urls: set = set()  # `/v1/embeddings` が 404 で、`/api/embed` 
 _switch_lock = threading.Lock()
 # 専用ログ（sherpa.embed）
 _log = logging.getLogger("sherpa.embed")
+
+
+class SendCancelled(Exception):
+    """呼び出し元が後続の埋め込み送信を中止した。"""
+
+
+_send_check: contextvars.ContextVar[Callable[[], None] | None] = contextvars.ContextVar("embed_send_check", default=None)
+
+
+def check_send() -> None:
+    check = _send_check.get()
+    if check is not None:
+        check()
 
 
 def request_timeout(c: dict | None) -> int:
@@ -153,6 +167,7 @@ def _post_embeddings(post, url: str, headers: dict, body: dict, timeout: int, pr
     付けずに送っても失敗するときは切り替えず、その失敗をそのまま送出する。
     """
     from . import metering
+    check_send()
     if url in _float_only_urls:
         return post(url, headers, body, timeout)
     try:
@@ -162,6 +177,7 @@ def _post_embeddings(post, url: str, headers: dict, body: dict, timeout: int, pr
             raise
         exc.close()
     metering.acc_add(None)  # 400 で終わった試行も物理送信として数える
+    check_send()
     r = post(url, headers, body, timeout)
     _note_switch(_float_only_urls, url,
                  "embedding endpoint rejected encoding_format=base64 (400); sending float from now on: provider=%s", provider)
@@ -196,6 +212,7 @@ def _embed_batch_once(texts: list, c: dict, timeout: int = _TIMEOUT) -> list | N
                 else:
                     metering.acc_add(metering.usage_from_openai_embed(r))
                     return embed_vectors._parse_openai_embeddings(r, len(texts), c.get("dim"))
+            check_send()
             r = llm.post_json(llm.ollama_url(base, "/api/embed"), llm.JSON_HEADERS,
                               {"model": c["model"], "input": texts}, timeout)
         if base not in _ollama_legacy_urls:
@@ -224,6 +241,7 @@ def _embed_batch(texts: list, c: dict, deadline: float | None = None) -> list | 
                 _note_failure(EmbedFailure("deadline"))
                 return None  # 1 秒未満では送らない
             timeout = min(request_timeout(c), int(remaining))
+        check_send()
         try:
             got = _embed_batch_once(texts, c, timeout)
             if deadline is not None and time.monotonic() > deadline:
@@ -232,6 +250,8 @@ def _embed_batch(texts: list, c: dict, deadline: float | None = None) -> list | 
             if got is None:
                 _note_failure(EmbedFailure("invalid"))
             return got
+        except SendCancelled:
+            raise
         except Exception as exc:
             # 失敗した試行も物理送信として数える（トークンは不明なので `acc_add(None)`）。送信前ガードの拒否は送っていないので数えない
             if not isinstance(exc, llm.PreflightRejected):
@@ -250,6 +270,7 @@ def _embed_batch(texts: list, c: dict, deadline: float | None = None) -> list | 
             if time.monotonic() + wait > give_up_at:
                 _log_embed_failure(c, exc)
                 return None
+            check_send()
             retries += 1
             status, error_type, _error_code = _safe_failure_fields(exc)
             _log.warning(

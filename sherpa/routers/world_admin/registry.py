@@ -13,7 +13,7 @@ from . import base, models, dispatch
 
 @base.worlds_router.post("/worlds", tags=["資料フォルダ(World)管理"], response_model=folders.WorldIngestAcceptedResponse,
                          status_code=202)
-def world_create(req: models.WorldReq, request: Request):
+def world_create(req: models.WorldReq, request: Request, defer_embedding: bool = False):
     """資料フォルダを登録して取り込む（冪等・即受付し、取り込みは背景で継続する）。
     未登録→登録＋取り込み、登録済み（同一フォルダ）→登録はスキップして変更検知で再取り込み。受付応答の `world_id` は同期で確定する。多重クリックは既存 run の `run_id` へ合流する（`joined=True`）。
     登録元フォルダは全体で 1 本に限られ、別フォルダの競合登録や既存 world の横取りは原則として受付前に 409 になる（ごく短い窓で競合した場合は、受付後に背景で failed になりうる）。
@@ -54,9 +54,10 @@ def world_create(req: models.WorldReq, request: Request):
 
     display_label = req.label or Path(root).name
 
-    fp = base._fingerprint({"root": root, "label": display_label, "world_id": wid})
+    choice = {"embedding": "defer"} if defer_embedding else {}
+    fp = base._fingerprint({"root": root, "label": display_label, "world_id": wid, **choice})
     # `world_id=wid`（受付時に確定した値）・`root=root`（canonical・再解決しない）を渡し、受付応答の判断に使った値と実際に登録される値を一致させる。
-    run_id, joined = dispatch._dispatch(wid, "register", fp, {"path": req.path, "label": req.label, "root": root},
+    run_id, joined = dispatch._dispatch(wid, "register", fp, {"path": req.path, "label": req.label, "root": root, **choice},
                                extra_registry_keys=extra_registry_keys)
     if not joined:
         disk_estimate.log_start("register", root, wid if existing else None)

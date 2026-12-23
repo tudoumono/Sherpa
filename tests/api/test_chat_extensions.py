@@ -236,10 +236,14 @@ def test_admin_reload_checks_worker_and_actual_prompt_without_restart(enabled, t
     folder = _output_manifest(tmp_path, ["json", "md"])
     schema = {"type": "object", "properties": {"note": {"type": "string"}}, "required": []}
     previous = None
-    for required in ([], ["note"]):
-        schema["required"] = required
-        (folder / "schema.json").write_text(json.dumps(schema))
-        (folder / "prompt.md").write_text("架空の本文から要点をまとめる" + str(len(required)))
+    for change in ("initial", "prompt", "schema"):
+        if change == "prompt":
+            (folder / "prompt.md").write_text("架空の本文から要点をまとめる", encoding="utf-8")
+        else:
+            if change == "schema":
+                schema["properties"]["担当"] = {"type": "string"}
+                schema["required"] = ["note", "担当"]
+            (folder / "schema.json").write_text(json.dumps(schema))
         with ThreadPoolExecutor(1) as pool:
             pending = pool.submit(client.post, "/admin/chat-plugins/reload")
             for _ in range(100):
@@ -257,15 +261,20 @@ def test_admin_reload_checks_worker_and_actual_prompt_without_restart(enabled, t
         assert "note" not in str(panel) and item["prompt"] not in str(panel)
         if previous:
             assert client.post("/chat/turns", json=body).status_code == 409
+            with pytest.raises(ext.Unavailable):
+                chat_run.run_fn_factory_from_request(dict(body, uid="admin", settings=None, sys_settings=None))(1)
         previous = item["revision"]
         body["lens"] = "author"
         body["extension"].update(revision=previous, output="json")
-        _, settings = ext.prepare(dict(body, scope_paths=[], layer="both"), {})
+        message, settings = ext.prepare(dict(body, scope_paths=[], layer="both"), {})
         provider = CodexProvider(ollama_base_url="http://localhost:11434")
         ext.apply({"provider": provider, "target": "ollama"}, settings["_chat_extension"])
         output = item["outputs"][0]
         assert json.loads(output["schema_text"]) == output["schema"] == schema
         assert provider.system_prompt.strip() == output["full_prompt"]
+        actual = provider._prompt_mcp(message, "author", TEST_WORLD_ID, scope_paths=scope_sel.ALL)
+        assert json.dumps(schema, ensure_ascii=False) in actual
+        assert provider._extension_output["schema"] == schema
     with store._connect() as conn:
         entry = conn.execute("SELECT detail FROM audit_log WHERE action='admin.chat_plugins.reload' "
                              "ORDER BY id DESC LIMIT 1").fetchone()

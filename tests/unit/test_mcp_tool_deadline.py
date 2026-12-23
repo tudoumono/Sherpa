@@ -168,10 +168,13 @@ def test_graph_neighbors_anchor_grep_receives_deadline(slow_world, monkeypatch):
         def session(self):
             return _Session()
 
+        def verify_connectivity(self):
+            return None
+
         def close(self):
             pass
 
-    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth: _Driver())
+    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth, **kw: _Driver())
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
     monkeypatch.setattr(ls, "read_unresolved", lambda *a, **k: {"available": False, "items": [], "omitted": 0})
 
@@ -338,10 +341,13 @@ def _fake_neo4j(monkeypatch, rows, queries=None):
         def session(self):
             return _Session()
 
+        def verify_connectivity(self):
+            return None
+
         def close(self):
             pass
 
-    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth: _Driver())
+    monkeypatch.setattr(neo4j_mod.GraphDatabase, "driver", lambda uri, auth, **kw: _Driver())
     monkeypatch.setattr(world_neo4j, "_env", lambda: {"uri": "bolt://x", "user": "u", "pw": "p"})
     monkeypatch.setattr(ls, "read_unresolved", lambda *a, **k: {"available": False, "items": [], "omitted": 0})
 

@@ -218,7 +218,9 @@ def _finish_unchanged(sr, sig, manifest, es_summary, refresh_outcome, refresh_fa
     if _finalize_reasons:
         fill_only = (not refresh_outcome and not graph_repair_failure and
                      (es_summary or {}).get("error") in failure_reasons.VECTOR_FILL_ERRORS)
-        sr.finalize_if_unused("failed", _finalize_reasons, unpublished=fill_only,
+        # グラフを直せなかっただけで何も入れ替えていなければ行を残さない（次の「更新」もグラフの照合からやり直す）
+        graph_only = graph_repair_failure is not None and len(_finalize_reasons) == 1
+        sr.finalize_if_unused("failed", _finalize_reasons, unpublished=fill_only or graph_only,
                               stage_timings=_stage_timings, counts=_counts, es_summary=es_summary)
     elif sr.es_unreachable:
         sr.finalize_if_unused("auto_published_with_flags", ["es_unreachable"],
@@ -232,3 +234,36 @@ def _finish_unchanged(sr, sig, manifest, es_summary, refresh_outcome, refresh_fa
         return {"world": world, "changed": False, "status": "failed", "ledger": 0,
                 "flags": [{"doc": None, "action": "warn", "reason": reason} for reason in _finalize_reasons]}
     return {"world": world, "changed": False, "status": "unchanged", "ledger": 0}
+
+
+def fill_only(sr, sig, manifest, previous, row):
+    """公開中の本文を変えず、同じ原本と索引で不足しているベクトルだけを補う。"""
+    world = sr.world
+    with store.world_lock(world):
+        sr.stage_writer.start("es_index")
+        sr.progress("es_index")
+        allowed = sig == previous and replace_guard.can_fill(row, sig)
+        if not allowed:
+            fill = {"error": "fill_stale"}
+        elif not es_base.available():
+            fill = {"error": "unavailable", "available": False}
+        else:
+            stale = freshness.needs_reindex(world, sig)
+            if stale is not False:
+                fill = {"error": "fill_stale" if stale else "unavailable"}
+            else:
+                replace_guard.mark_fill(row, sig, manifest)
+                fill = es_step._fill_missing_vectors_step(world, es_publish.read_ingest_no(world))
+                if fill.get("skipped") or (not fill.get("error") and fill.get("missing") != 0):
+                    fill["error"] = "fill_incomplete"
+        chunks = indices.count(world) if not fill.get("error") else None
+        if chunks is None and not fill.get("error"):
+            fill["error"] = "count_failed"
+        prior = es_step._previous_es_summary(world) or {}
+        retained = {k: prior[k] for k in ("rag_degraded", "rag_degraded_by_reason") if k in prior}
+        summary = es_step._with_fill({"available": True, "chunks": chunks, **retained}, fill, world)
+        error = summary.get("error")
+        reasons = [f"es_repair_failed:{error}"] if error else []
+        sr.finalize_if_unused("failed" if error else "auto_published", reasons,
+                              stage_timings=sr.stage_timings, es_summary=summary, unpublished=bool(error) and allowed)
+        return {"world": world, "changed": False, "status": "failed" if error else "unchanged", "ledger": 0}

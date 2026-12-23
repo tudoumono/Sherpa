@@ -29,10 +29,11 @@ def test_plugin_reload_separates_worker_and_web_and_disposes_prompt(page, web_ba
     expect(screen.locator("img")).to_have_count(0)
     schema["properties"]["question"] = {"type": "string"}
     schema["required"].append("question")
-    plugins[0].update(revision="c" * 64, worker_revision="c" * 64, prompt="新しい指示")
+    plugins[0].update(enabled_revision="a" * 64, revision="c" * 64, worker_revision="c" * 64, prompt="新しい指示")
     reload = page.get_by_role("button", name="定義を再読み込み")
     reload.click()
     expect(screen).to_contain_text("同じ版")
+    expect(screen).to_contain_text("有効化後に変更あり")
     expect(screen).to_contain_text("新しい指示")
     expect(screen).to_contain_text("新しい必須項目「question」")
     schema["properties"]["disabled"] = False
@@ -51,6 +52,7 @@ def test_plugin_reload_separates_worker_and_web_and_disposes_prompt(page, web_ba
     expect(screen).to_contain_text("manifest.json")
     screen.get_by_role("button", name="出題").click()
     screen.get_by_role("button", name="AI に渡す指示文").click()
+    expect(screen).to_contain_text("有効化後に変更あり")
     expect(screen).to_contain_text("新しい指示")
     page.locator('#sections a[href="#dashboard"]').click()
     expect(page.locator("#screen-title")).to_have_text("ダッシュボード")

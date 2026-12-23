@@ -26,7 +26,7 @@ _LEVELS = {"ok": 0, "degraded": 1, "down": 2}
 
 _STORE_HINT = "make up（docker compose up -d）でストアを再起動してください"
 MCP_HTTP_HINT = ("道具のサーバーを起こしてください（make start、systemd なら sudo systemctl start sherpa-mcp.service）。"
-                 "動いていない間は Codex の回答が失敗します")
+                 "停止中は、直接読める共有資料に限って調査を続けます")
 ANSWER_WORKER_HINT = ("回答のワーカーを起こしてください（make start、systemd なら sudo systemctl start sherpa-answer.service）。"
                       "動いていない間はチャットの回答を受け付けません")
 

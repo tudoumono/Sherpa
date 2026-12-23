@@ -661,22 +661,21 @@ def _check_close_order(run: TurnRun) -> cc.CheckResult:
 
 
 def _check_unreachable() -> cc.CheckResult:
-    label = "(f) 窓口を起こさずにターンを流すと、Codex を起動せず mcp_http_unreachable で止まる"
-    run = _run_turn(_steps())
+    label = "(f) 窓口を起こさずにターンを流すと、Codex が道具なしで動き、回答に接続の警告を出さない"
+    run = _run_turn([_Step("shell", command="echo mcp-http-live-shell-done")])
     results = [e for e in run.events if isinstance(e, dict) and e.get("type") == "_result"]
     blob = json.dumps(run.events, ensure_ascii=False, default=str)
-    problems = []
-    if run.codex_argvs:
-        problems.append("Codex が起動されました")
-    if run.fake.model.requests:
-        problems.append(f"偽のモデルに要求が {run.fake.model.requests} 件届きました")
-    if "mcp_http_unreachable" not in blob:
-        problems.append("結果に mcp_http_unreachable がありません")
-    if not results:
-        problems.append("_result イベントがありません")
-    if problems:
-        return cc.CheckResult("f", label, False, " / ".join(problems))
-    return cc.CheckResult("f", label, True, "codex exec の起動 0 件・偽のモデルへの要求 0 件・結果に mcp_http_unreachable")
+    if run.fake.model.failures or "mcp-http-live-shell-done" not in (run.fake.model.outputs.get(0) or ""):
+        return cc.CheckResult("f", label, False, "シェルの実行結果を確認できません")
+    if any("mcp_servers" in a for argv in run.codex_argvs for a in argv) or run.key is not None:
+        return cc.CheckResult("f", label, False, "道具のサーバーの設定か鍵が渡されました")
+    if any(ns == _MCP_NAMESPACE for ns, _ in run.fake.model.tool_names):
+        return cc.CheckResult("f", label, False, "tools に Slouch の道具が出ています")
+    if "direct_read_only" in blob or "mcp_http_unreachable" in blob:
+        return cc.CheckResult("f", label, False, "回答に不要な接続の警告が出ています")
+    if not results or (results[-1].get("env") or {}).get("completion") != "complete":
+        return cc.CheckResult("f", label, False, "回答が完了していません")
+    return cc.CheckResult("f", label, True, f"codex exec の起動 {len(run.codex_argvs)} 件・道具の設定と鍵なし・接続の警告なし")
 
 
 def _personal_setup() -> None:

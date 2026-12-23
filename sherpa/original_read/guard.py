@@ -8,7 +8,7 @@ import struct
 import zipfile
 import zlib
 
-from . import base
+from . import base, failures
 
 
 # ---- zip 展開サイズ上限（xlsx/docx/pptx は zip・zip bomb 対策・既定 200 MiB）----
@@ -45,6 +45,8 @@ def _zip_bounds_error(f) -> dict | None:
         return dict(_UNZIP_SIZE_ERROR)
     total = 0
     for info in infos:
+        if info.flag_bits & 1:
+            return failures.result(failures.ReadFailure("document_protected"))
         if info.file_size > _MAX_SINGLE_ENTRY_BYTES:
             return dict(_UNZIP_SIZE_ERROR)
         total += info.file_size

@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextlib import ExitStack
 from uuid import uuid4
 
 import psycopg
 from fastapi import HTTPException
 
-from sherpa import ops_search_checks, path_rules, store, worlds
+from sherpa import ops_search_checks, path_rules, store, update_wait, worlds
 from sherpa.es import indices
 from sherpa.ingest import resolve_settings, source_scan
 from sherpa.store import replace_rows
@@ -60,6 +61,13 @@ def latest(world):
 
 
 def start(world, actor, token, tasks):
+    """受け付けた時点から処理の終わりまで、更新前の待機の対象に数える。"""
+    with ExitStack() as held:
+        held.enter_context(update_wait.synchronous_work(publication=world))
+        return _accept(world, actor, token, tasks, held)
+
+
+def _accept(world, actor, token, tasks, held):
     try:
         view = current_context(world, state.read(world))
     except Blocked as exc:
@@ -75,7 +83,7 @@ def start(world, actor, token, tasks):
         store.audit(actor, "publication.recheck_start", "world", world)
         queued = dict(status="queued", message="原本の再照合を受け付けました。")
         _results[world] = (token, queued, manifest.digest(token))
-        tasks.add_task(_run, world, actor, token)
+        tasks.add_task(_run, world, actor, token, held.pop_all())
     return {**view, **queued}
 
 
@@ -85,12 +93,10 @@ def check_hashes(previous):
 
 
 def _match(previous, files):
-    check_hashes(previous)
-    added = len(files.keys() - previous.keys())
-    removed = len(previous.keys() - files.keys())
-    changed = sum(previous[k][2:] != files[k][2:] for k in previous.keys() & files.keys())
-    if added or removed or changed:
+    added, removed, changed = manifest.content_changes(previous, files)
+    if removed or changed:
         raise Blocked(f"原本に追加 {added} 件、削除 {removed} 件、内容変更 {changed} 件があります。記録は変更していません。")
+    return {name: files[name] for name in previous} if added else files
 
 
 def needed(world, live, previous, files, sig, access):
@@ -99,16 +105,23 @@ def needed(world, live, previous, files, sig, access):
     if not expected or (sig == expected and access == live.get("access")):
         return False
     try:
-        _match(previous, files)
+        check_hashes(previous)
+        matched = _match(previous, files)
     except Blocked:
         return False
-    return sig == expected or manifest.matches_settings(previous, resolve_settings.signature_of(world), expected)
+    if matched == previous and access == live.get("access"):
+        return False
+    return manifest.matches_settings(previous, resolve_settings.signature_of(world), expected)
 
 
 def check_settings(world, live, previous):
-    expected = live.get("verified_source_sig", live["sig"])
-    if not manifest.matches_settings(previous, resolve_settings.signature_of(world), expected):
+    if not live.get("sig"):
+        raise Blocked("公開時の原本の識別情報がありません。公開記録を確認してください。")
+    expected = live.get("verified_source_sig", live.get("sig"))
+    resolve = resolve_settings.signature_of(world)
+    if not manifest.matches_settings(previous, resolve, expected):
         raise Blocked("公開時と解析機能の版や解決設定が異なるため、原本の再照合だけでは復旧できません。")
+    return resolve
 
 
 def check_index(world, live):
@@ -136,13 +149,18 @@ def _verify_and_save(c, world, data, actor, token, stages):
         raise Blocked("未完了の取り込みがあります。取り込み状況を確認してください。")
     previous = state.files(world, live)
     # 復元先では日時とサイズが一致しても、保存済みのハッシュを流用しない。
-    sig, files, access = manifest.scan(world)
+    check_hashes(previous)
+    resolve = check_settings(world, live, previous)
+    sig, files, access = manifest.scan(world, hash_only=previous)
     progress.report("内容と解析設定を照合中", len(files))
-    _match(previous, files)
-    check_settings(world, live, previous)
+    matched = _match(previous, files)
+    added = len(files) - len(matched)
     if _token(world, data, access) != token:
         raise Blocked("照合中に登録フォルダまたは読み取り条件が変更されました。")
-    stages.append(dict(label="原本の照合", status="ok", detail=f"{len(files)} 件の相対パスと内容が一致しました。"))
+    detail = f"公開時の {len(matched)} 件の相対パスと内容が一致しました。"
+    if added:
+        detail += f"追加の {added} 件は公開対象に含めていません。"
+    stages.append(dict(label="原本の照合", status="ok", detail=detail))
     progress.report("全文索引を確認中")
     check_index(world, live)
     stages.append(dict(label="全文索引", status="ok", detail="公開時の索引の印と件数が一致しました。"))
@@ -152,14 +170,15 @@ def _verify_and_save(c, world, data, actor, token, stages):
     _confirm(world, data, token)
     # sig は既存の ES と取り込み台帳の照合用。復元先の読み取りに使う署名だけを分ける。
     stamp = live.get("graph_source")
-    live.update(verified_source_sig=sig, access=access, id=str(uuid4()), verified_at=state.now())
+    verified = manifest.source_signature(matched, resolve) if added else sig
+    live.update(verified_source_sig=verified, access=access, id=str(uuid4()), verified_at=state.now())
     if stamp and stamp.get("sig") == sig and stamp.get("access") == access:
         stamp["id"] = live["id"]
     elif stamp:
         live["graph_pending"] = True
     progress.report("照合結果を保存中", len(files))
-    state.save(c, data, actor, "recheck", target=live, items=files)
-    return len(files)
+    state.save(c, data, actor, "recheck", target=live, items=matched)
+    return len(matched)
 
 
 def _publish(world, token, result):
@@ -175,8 +194,8 @@ def matches_job(world, token, reference):
         return bool(saved and saved[0] == token and saved[2] == reference)
 
 
-def _run(world, actor, token):
-    with progress.track(world, "recheck"):
+def _run(world, actor, token, held):
+    with held, progress.track(world, "recheck"):
         _execute(world, actor, token)
 
 

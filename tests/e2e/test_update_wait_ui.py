@@ -1,4 +1,6 @@
 """更新待機中の質問の保護と管理画面での進行状況。"""
+import pytest
+
 from _chat_page import Q_IMPACT, SSE, _send, _sse_body, expect
 from mock_api import install_api_mocks
 from test_admin_console_ui import _install_console
@@ -52,15 +54,22 @@ def test_wait_rejection_before_poll_restores_draft(page, web_base_url):
     expect(page.locator("#input")).to_have_value("  次の質問  ")
 
 
-def test_jobs_only_displays_wait_counts(page, web_base_url):
+@pytest.mark.parametrize("auto, text", [
+    (True, "取り込み 4 件（順番待ち 3 件を含む）は、次の起動後に続けます"),
+    (False, "取り込み 3 件（順番待ち 3 件を含む）は、次の起動後に続けます。中断する取り込み 1 件は自動では再開しません"),
+])
+def test_jobs_only_displays_wait_counts(page, web_base_url, auto, text):
     _install_console(page)
     page.route("**/update-wait", lambda route: route.fulfill(json={
-        "waiting": True, "chat": 2, "external": 1, "ingest": 0, "elapsed": 222, "action": "stop",
+        "waiting": True, "chat": 2, "external": 0, "maintenance": 1, "ingest": 0, "resuming": 1, "queued": 3,
+        "auto_resume": auto,
+        "elapsed": 222, "action": "stop",
     }))
     page.goto(f"{web_base_url}/admin.html#jobs")
     banner = page.locator("#update-wait")
     expect(banner).to_contain_text("残り 3 件")
     expect(banner).to_contain_text("自動で停止")
-    expect(banner.locator("b")).to_have_text(["2 件", "1 件", "0 件", "3 分 42 秒"])
+    expect(banner).to_contain_text(text)
+    expect(banner.locator("b")).to_have_text(["2 件", "0 件", "1 件", "0 件", "3 分 42 秒"])
     page.locator('#sections a[href="#dashboard"]').click()
     expect(banner).to_be_hidden()

@@ -51,6 +51,19 @@ def _stage_label() -> str:
         return ""
 
 
+_log_only = ContextVar("substage_log_only", default=False)
+
+
+@contextmanager
+def log_only():
+    """並行する書き込みの進捗はログに残し、主処理の進捗を上書きしない。"""
+    token = _log_only.set(True)
+    try:
+        yield
+    finally:
+        _log_only.reset(token)
+
+
 _observer = ContextVar("step_observer", default=None)
 
 
@@ -157,6 +170,9 @@ def begin(key: str, label: str, total: int | None = None, *, logger: logging.Log
     """小さな段を始める。前の小さな段が残っていれば閉じる。`note`（省略可）は途中のログの行に添える一言を返す関数。"""
     global _cur
     st = Step(key, label, total, logger or _default_log, note)
+    if _log_only.get():
+        st.observer = None
+        return st
     with _lock:
         _end_locked(quiet=False)
         _cur = st
@@ -181,6 +197,10 @@ def current(key: str) -> Step | None:
 
 def end(st: Step | None = None, *, quiet: bool = False, failed: bool = False) -> None:
     """小さな段を閉じる（`st` が動いている段でなければ何もしない・省略すれば今動いている段）。`quiet` は書き先を更新しない（段の切替で次の書き込みが上書きするとき）。"""
+    if _log_only.get():
+        if st is not None:
+            st.ended = True
+        return
     with _lock:
         if st is not None and st is not _cur:
             return

@@ -62,6 +62,32 @@ _HISTORY_VOICE_NOTE = (
     "点検・台帳・前回の回答・答え直したことの経緯には触れない。）"
 )
 _NO_FILES_SENTENCE = answer_kinds.NO_FILES_SENTENCE
+# 素の Codex の指示文のうち、道具のサーバーがあるターンだけの文。
+_PLAIN_GRAPH_SENTENCE = (
+    "MCP サーバ『sherpa』の graph_neighbors（呼び出し／コピー／参照のつながり）の"
+    "ツールも使ってよいが、必須ではない。"
+)
+# ask_user の使い方・確認ID の再質問禁止は AGENTS.md（`codex_agents_md.AGENTS_MD`）と同じ文言。
+_PLAIN_ASK_SENTENCE = (
+    "調査範囲・目的・選択肢が曖昧で、確認しないと結果が大きく変わる場合だけ ask_user でユーザに確認する"
+    "（例: 影響分析で起点や影響先が複数候補に割れるとき、確実な波及が0件で要確認だけになったときは、"
+    "対象の絞り込みを ask_user で確認してよい）。"
+    "**依頼文に「確認してから進めて」（同義: 確認してから／聞いてから進めて）が含まれる場合は、"
+    "調査より先に必ず ask_user で要件を確認してから進める**"
+    "（通常はシステムが先に確認カードを出すので、届いた依頼にこの句が残っていて「確認ID:」が"
+    "無いときだけ自分で ask_user する）。"
+    "（質問は1実行につき1回まで・質問後は追加調査をせず、ここまでに確認できたことをまとめて終了する）。"
+    "**ただし依頼に「確認ID:」が含まれる場合は前の質問への回答なので、上の指示より再質問禁止を優先し、"
+    "ask_user は使わずその回答に従って進める**（同じことを再度聞かない＝再質問ループ防止）。"
+)
+# 道具のサーバーに届かず、直接読む形へ切り替えたターンの文（`direct_fallback`）。
+_DIRECT_ONLY_SENTENCE = (
+    "**今回は資料の検索・関係グラフ・利用者への確認の道具は使えない（前のやり取りで使っていても呼ばない）。"
+    "資料はシェルで直接読む。**確かめられなかったことは『未確認』と書き、"
+    "依頼があいまいなときは、どう解釈したかと確認したい点を回答に書く。"
+)
+_NO_DERIVED_LINE = ("- 変換済みテキストは今回使えない。Word・Excel・PowerPoint・PDF・画像の中身は読めないので、"
+                    "必要な資料の名前を挙げて『未確認』と書く。\n")
 
 
 def _slot(i: int) -> str:
@@ -164,20 +190,26 @@ class CodexProvider(Provider):
         return (f"{sysp}{instructions}{self._history_block(with_history)}"
                 f"{self._selection_block(scope_paths)}{task.heading}{message}")
 
-    def _prompt_plain(self, message, lens, world, with_history: bool = True, doc_focus: bool = False, scope_paths=None):
+    def _prompt_plain(self, message, lens, world, with_history: bool = True, doc_focus: bool = False, scope_paths=None,
+                      tools: bool = True):
         """素の Codex（`plain`）向けプロンプト。Slouch の調べ方の上乗せ（MCP ツール一覧・list_docs 誘導・investigate スキル誘導・台帳・影響調査の手順・原因調査の症状語の指示）は持たず、Codex 本来の調べ方（シェルで直接読む）に任せる。
+        `tools` が偽（直接読む形へ切り替えたターン）なら、道具の使い方の文を外し、使えないことを書く。
         containment（範囲・秘匿は読まない）・出典書式・ask_user の使い方は AGENTS.md（`codex_agents_md.AGENTS_MD_PLAIN`）と重複しても多層防御として置く。
         """
         sysp = (self.system_prompt + "\n\n") if self.system_prompt else ""
         from ... import worlds
-        base = (
-            "あなたは社内ナレッジ調査エージェントです。シェル（rg・sed・cat など）で次の資料"
-            "フォルダを直接読んで調べてください。\n"
-            f"- 原本: {_slot(0)}\n"
+        from ...publication import sources
+        derived = (
             "- 変換済みテキスト（Word・Excel・PowerPoint・PDF・画像。原本の代わりにこちらを読む。どちらも"
             "原本と同じフォルダ構成・UTF-8）: "
             f"{_slot(1)}（「<元のファイル名>.rag.md」・正本）と "
             f"{_slot(2)}（「<元のファイル名>.md」）\n"
+        ) if tools or sources.derived_roots(world) else _NO_DERIVED_LINE
+        base = (
+            "あなたは社内ナレッジ調査エージェントです。シェル（rg・sed・cat など）で次の資料"
+            "フォルダを直接読んで調べてください。\n"
+            f"- 原本: {_slot(0)}\n"
+            f"{derived}"
             "- ソース（.c・.bas・COBOL・JCL など）は Shift_JIS（CP932）のことが多い。日本語の語で"
             "探すときは CP932 と確認したソースに `rg -E sjis` を使う（英数字の名前はそのままで当たる）。"
             "rg が無ければ `grep -rn` を使い、探す語を `iconv -t CP932` で変換してから探す。"
@@ -189,30 +221,20 @@ class CodexProvider(Provider):
             f"{_READ_ONLY_SENTENCE}"
             "作業用のファイルは"
             "このディレクトリ直下に作らず `.tmp/` の下に作る。"
-            "MCP サーバ『sherpa』の graph_neighbors（呼び出し／コピー／参照のつながり）の"
-            "ツールも使ってよいが、必須ではない。"
+            f"{_PLAIN_GRAPH_SENTENCE if tools else _DIRECT_ONLY_SENTENCE}"
             "利用者向けに整理して日本語で答えてください。確定した事実と推定は分けて書く。"
             # 出典の書き方は AGENTS.md（`codex_agents_md.AGENTS_MD`）と同じ文言。
             "回答の最後に『参照した資料:』の行を置き、実際に開いて根拠にした資料を1行1件、"
             "資料フォルダからの相対パス（例 `第2期改修/02_設計/xxx.xlsx`）で列挙する。"
             "Slouchがこれを出典（原本ダウンロード）に変換する。派生MD／rag.mdを見た場合も原本のパスで書く。"
-            # ask_user の使い方・確認ID の再質問禁止は AGENTS.md（`codex_agents_md.AGENTS_MD`）と同じ文言。
-            "調査範囲・目的・選択肢が曖昧で、確認しないと結果が大きく変わる場合だけ ask_user でユーザに確認する"
-            "（例: 影響分析で起点や影響先が複数候補に割れるとき、確実な波及が0件で要確認だけになったときは、"
-            "対象の絞り込みを ask_user で確認してよい）。"
-            "**依頼文に「確認してから進めて」（同義: 確認してから／聞いてから進めて）が含まれる場合は、"
-            "調査より先に必ず ask_user で要件を確認してから進める**"
-            "（通常はシステムが先に確認カードを出すので、届いた依頼にこの句が残っていて「確認ID:」が"
-            "無いときだけ自分で ask_user する）。"
-            "（質問は1実行につき1回まで・質問後は追加調査をせず、ここまでに確認できたことをまとめて終了する）。"
-            "**ただし依頼に「確認ID:」が含まれる場合は前の質問への回答なので、上の指示より再質問禁止を優先し、"
-            "ask_user は使わずその回答に従って進める**（同じことを再度聞かない＝再質問ループ防止）。"
+            f"{_PLAIN_ASK_SENTENCE if tools else ''}"
             "**途中経過だけの応答（「次に〜を調べます」など）で終えない。調査を最後まで進めてから、"
             "結論と根拠を最終回答として書く。**"
         )
         _prompt = answer_kinds.kind(lens).prompt
-        return (sysp + self._tool_names(base + _prompt.task, (_kb_hint_abs(world, layout_hint=False),
-                                                              worlds.derived_rag_dir(world), worlds.derived_md_dir(world)))
+        task = _prompt.task if tools else _prompt.task.replace(answer_kinds.ASK_BEFORE_AUTHOR, "")
+        return (sysp + self._tool_names(base + task, (_kb_hint_abs(world, layout_hint=False),
+                                                   worlds.derived_rag_dir(world), worlds.derived_md_dir(world)))
                 + f"{self._history_block(with_history)}{self._selection_block(scope_paths, plain=True)}"
                 f"{_DOC_FOCUS_SENTENCE if doc_focus and _prompt.doc_focus else ''}{_prompt.heading}{message}")
 

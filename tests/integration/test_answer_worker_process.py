@@ -353,8 +353,10 @@ def test_killed_worker_leaves_its_codex_job_failed_interrupted_and_returns_the_s
 def test_plugin_reload_reads_each_process_and_recovers_without_restart(env, tmp_path, monkeypatch):
     import shutil
 
-    from sherpa import plugin_directory, store
+    from sherpa import answer_diagnostic, plugin_directory, store
 
+    # 別プロセスの確認に、API試験の常駐スレッドが代理で返信しないようにする。
+    monkeypatch.setattr(answer_diagnostic.relay, "reply_to_answer_probe", lambda version: None)
     web, worker = tmp_path / "web", tmp_path / "worker"
     for root in (web, worker):
         shutil.copytree(ROOT / "examples/chat-extensions/brief", root / "brief")
@@ -364,6 +366,7 @@ def test_plugin_reload_reads_each_process_and_recovers_without_restart(env, tmp_
     monkeypatch.setenv("SHERPA_CHAT_EXTENSIONS_DIR", str(web))
     monkeypatch.delenv("SHERPA_CHAT_EXTENSIONS", raising=False)
     original = plugin_directory.switches()
+    recorded = plugin_directory.revisions()
     client = _client()
     proc = env.spawn_worker(env={"SHERPA_CHAT_EXTENSIONS_DIR": str(worker),
                                  "SHERPA_CHAT_EXTENSIONS": ""})
@@ -390,8 +393,18 @@ def test_plugin_reload_reads_each_process_and_recovers_without_restart(env, tmp_
         change["revision"] = changed["revision"]
         assert client.post(toggle, json=change).json() == {"enabled": True}
         assert reload_items()["enabled"]
+        assert reload_items()["enabled_revision"] == changed["revision"]
         panel, = client.get("/chat/extensions").json()
         assert panel["revision"] == changed["revision"]
+        for root in (web, worker):
+            (root / "brief/prompt.md").write_text("両方が変更された指示", encoding="utf-8")
+        after = reload_items()
+        assert after["revision"] == after["worker_revision"] != after["enabled_revision"]
+        assert after["enabled_revision"] == changed["revision"]
+        assert client.post(toggle, json=dict(change, revision=after["revision"])).status_code == 409
+        assert plugin_directory.revisions()["brief"] == changed["revision"]
+        store.set_system_settings("admin", {plugin_directory.REVISIONS: {"brief": "broken"}})
+        assert reload_items()["revision_error"]
         (web / "brief/prompt.md").unlink()
         assert client.post(toggle, json=dict(change, enabled=False, revision=None)).json() == {"enabled": False}
         shutil.copyfile(worker / "brief/prompt.md", web / "brief/prompt.md")
@@ -400,5 +413,5 @@ def test_plugin_reload_reads_each_process_and_recovers_without_restart(env, tmp_
         assert not reload_items()["enabled"]
         assert proc.poll() is None
     finally:
-        store.set_system_settings("admin", {plugin_directory.SETTING: original})
+        store.set_system_settings("admin", {plugin_directory.SETTING: original, plugin_directory.REVISIONS: recorded})
         AL.stop_worker(proc)

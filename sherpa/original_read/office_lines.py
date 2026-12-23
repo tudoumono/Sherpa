@@ -6,7 +6,7 @@ from contextlib import closing
 from zipfile import ZipFile
 
 from .. import redact_keys
-from . import base, pdf_outline, xlsx
+from . import base, failures, pdf_outline, xlsx
 
 
 def _check(deadline):
@@ -31,14 +31,14 @@ def _sheet(ws, deadline, clean):
         for number, cells in parser.parse():
             _check(deadline)
             if not 1 <= number <= xlsx._XLSX_MAX_ROWS:
-                raise ValueError
+                raise failures.ReadFailure("document_format")
             if hidden is None:
                 hidden = set()
                 for attrs in parser.column_dimensions.values():
                     if attrs.get("hidden") in ("1", "true", "on"):
                         start, end = int(attrs["min"]), int(attrs["max"])
                         if not 1 <= start <= end <= xlsx._XLSX_MAX_COLS:
-                            raise ValueError
+                            raise failures.ReadFailure("document_format")
                         hidden.update(range(start, end + 1))
             row = parser.row_dimensions.pop(str(number), {})
             show = ws.sheet_state == "visible" and row.get("hidden") not in ("1", "true", "on")
@@ -47,14 +47,14 @@ def _sheet(ws, deadline, clean):
             for cell in cells:
                 _check(deadline)
                 if not 1 <= cell["column"] <= xlsx._XLSX_MAX_COLS:
-                    raise ValueError
+                    raise failures.ReadFailure("document_format")
                 if cell["value"] is None:
                     continue
                 value = _single(clean(str(cell["value"])))
                 if show and cell["column"] not in hidden:
                     size += len(value)
                     if size > xlsx._XLSX_TOTAL_CHARS_MAX:
-                        raise ValueError
+                        raise failures.ReadFailure("document_limit")
                     values.append(value)
             if values:
                 yield f"# [{title} {number}行] " + "\t".join(values)
@@ -91,7 +91,7 @@ def _word(f, deadline, clean):
             if pieces:
                 yield f"# [段落{number}] " + _single(clean("".join(pieces)))
         if paragraphs.root.tag != qn("w:document"):
-            raise ValueError
+            raise failures.ReadFailure("document_format")
 
 
 def _shape_text(shapes, deadline):
@@ -140,7 +140,7 @@ def _pdf(f, deadline, clean):
             _check(deadline)
             with lock, closing(pdf[index]) as page, closing(page.get_textpage()) as text:
                 if text.count_chars() > xlsx._XLSX_TOTAL_CHARS_MAX:
-                    raise ValueError
+                    raise failures.ReadFailure("document_limit")
                 content = text.get_text_bounded()
             for number, part in enumerate(content.splitlines(), 1):
                 _check(deadline)
@@ -165,5 +165,5 @@ def office_lines(f, ext, deadline):
         _check(limit)
     except TimeoutError:
         raise
-    except Exception:
-        raise ValueError("原本を読み取れませんでした") from None
+    except Exception as exc:
+        raise failures.ReadFailure(failures.classify(exc)) from None

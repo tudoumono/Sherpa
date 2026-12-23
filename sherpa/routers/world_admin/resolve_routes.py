@@ -160,7 +160,8 @@ def world_resolve_settings_put(wid: str, req: ResolveSettingsReq, request: Reque
         # ② 「今すぐ更新」と同じ経路・同じ排他で取り込み直しを起こす。待機扱いは別の処理が実行中（409）だけ。
         # それ以外の失敗（受付停止の 503 など）は保存を取り消し、戻したことを監査に残して同じ状態コードを返す
         try:
-            _run_id, joined = dispatch._dispatch(wid, "refresh", base._fingerprint({}))
+            payload = {"inherit_embedding": True}
+            _run_id, joined = dispatch._dispatch(wid, "refresh", base._fingerprint(payload), payload)
             refresh_started = not joined
         except HTTPException as exc:
             if exc.status_code != 409:

@@ -14,7 +14,7 @@ from ... import mcp_guidance
 from ... import answer_kinds, codex_agents_md, codex_skills, image_input, investigation_ledger, mcp_view_record, tool_call_log, tool_names
 from ... import depth_profile as depth_profile_mod
 from ..base import _log, _log_chat_usage, _log_codex, _node, _usage_meta
-from . import fixed_input, late_schema, personal_tools, sandbox, tool_env
+from . import direct_fallback, fixed_input, late_schema, personal_tools, sandbox, tool_env
 from .activity import exec_failure_counts as _codex_exec_failure_counts
 from .activity import summarize_turn as _summarize_codex_activity
 from .process import _CONTEXT_WINDOW_EXCEEDED_CODE
@@ -192,10 +192,10 @@ def write_run_files(self, ctx, st, decision):
             (codex_home / "config.toml").unlink(missing_ok=True)
         except Exception:
             pass
-        _http_turn = open_turn(ctx, st)
+        _http_turn = st._mcp_http if st._direct_fallback else open_turn(ctx, st)
         sandbox._write_codex_authoring_config(
             codex_home, sandbox._kb_roots_for_deny(ctx.world), _reason,
-            True, ctx.world, sp, self._web_search, _ask_disabled,
+            not st._direct_fallback, ctx.world, sp, self._web_search, _ask_disabled,
             ollama_base_url=self._ollama_base_url, system_settings=self._system_settings,
             direct_read_roots=_direct_roots, sensitive_deny=_sensitive_deny, rules=st._rules,
             deny_roots=_deny_roots,
@@ -425,11 +425,11 @@ def log_turn_start(self, ctx, st):
         else _openai_endpoint_kind(self._system_settings)
     _depth_label = (ctx.scope_meta or {}).get("depth_profile") or "standard"
     # 予算/上限の各値は `_mcp_budget_env`（`_resolve_mcp_budget` が1回だけ解決した実効値）からそのまま読む（ログ用に別計算しない）。`budget_total`／`max_calls`／`window_source`／`window_cli` は行の形（キー名）だけ残し、値は常に "none"（統計側がキー名を読むため）。
-    _codex_mode_label = "plain" if _plain else "standard"
+    _codex_mode_label = "plain" if _plain and (not st._direct_fallback or sandbox.codex_mode(self._system_settings) == "plain") else "standard"
     _log_codex.info(
         "start conv=%s uid=%s mode=%s config=%s depth=%s "
         "schema_level=%s model=%s reasoning=%s budget_per_result=%s budget_total=%s "
-        "max_hits=%s window_cap=%s max_calls=%s window_source=%s window_cli=%s",
+        "max_hits=%s window_cap=%s max_calls=%s window_source=%s window_cli=%s%s",
         ctx.conversation_id, uid, _codex_mode_label, _codex_config_kind,
         _depth_label, _schema_level_effective, self.model, _reason,
         _mcp_budget_env.get("SHERPA_MCP_TOOL_BUDGET_BYTES", "-"),
@@ -438,13 +438,14 @@ def log_turn_start(self, ctx, st):
         _mcp_budget_env.get("SHERPA_MCP_TOOL_WINDOW_CAP", "-"),
         "none",
         "none",
-        "none")
+        "none", " mcp_fallback=direct_read" if st._direct_fallback else "")
     # 利用統計 activity.settings: 開始行と同じ実行時解決済み値をそのまま使う（"-" は取れない値として None）。
     _activity_settings = {
         "provider": "codex", "mode": _codex_mode_label, "config": _codex_config_kind,
         "model": self.model,
         "reasoning": _reason, "depth": _depth_label,
         "schema_level": _schema_level_effective, **({"late_schema": True} if st._late_schema else {}),
+        **(direct_fallback.SETTINGS_MARK if st._direct_fallback else {}),
         "budget_per_result": _int_or_none(_mcp_budget_env.get("SHERPA_MCP_TOOL_BUDGET_BYTES")),
         "max_hits": _int_or_none(_mcp_budget_env.get("SHERPA_MCP_TOOL_MAX_HITS")),
         "window_cap": _int_or_none(_mcp_budget_env.get("SHERPA_MCP_TOOL_WINDOW_CAP")),

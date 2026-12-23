@@ -8,6 +8,7 @@
 #
 # 取るもの（<SHERPA_BACKUP_DIR>/<YYYYmmdd-HHMMSS>/）:
 #   volumes/<vol>.tar.gz ×3   ストアのボリューム（<project>_pg / _neo4j / _es）
+#   chat-extensions.tar.gz   プラグイン定義（未作成なら空）
 #   users.tar.gz              個人領域（SHERPA_USERS_DIR・既定 data/users）
 #   derived.tar.gz            派生物（--with-derived 時のみ・SHERPA_DERIVED_DIR）
 #   env                       .env のコピー（API キー等の秘密を含む → dir 0700 / file 0600）
@@ -47,7 +48,7 @@ usage() {
   --dry-run       計画だけ表示して何も書かない
 環境変数: SHERPA_BACKUP_DIR（既定 data/backups）/ COMPOSE_PROJECT_NAME（箱の名前。無ければ docker-compose.yml の name）
           SHERPA_COMPOSE_PROJECT（書くなら COMPOSE_PROJECT_NAME と同じ値。食い違えば何もせずに止まる）
-          SHERPA_USERS_DIR / SHERPA_DERIVED_DIR / SHERPA_ENV_FILE（.env の場所）
+          SHERPA_USERS_DIR / SHERPA_DERIVED_DIR / SHERPA_CHAT_EXTENSIONS_DIR / SHERPA_ENV_FILE（.env の場所）
 EOF
 }
 
@@ -96,6 +97,7 @@ USERS_SET="$(sherpa_effective_env SHERPA_USERS_DIR || true)"
 DERIVED_SET="$(sherpa_effective_env SHERPA_DERIVED_DIR || true)"
 USERS="$(effective_dir SHERPA_USERS_DIR data/users)" || { fail "バックアップを中止します（何も書いていません）。"; exit 1; }
 DERIVED="$(effective_dir SHERPA_DERIVED_DIR data/derived)" || { fail "バックアップを中止します（何も書いていません）。"; exit 1; }
+PLUGINS="$(chat_extensions_dir "$(abspath "${SHERPA_BACKUP_DIR:-data/backups}")")" || exit 1
 # 控える箱は起動と同じ名前の箱。食い違えば何もせずに止まる。
 sherpa_project || { fail "バックアップを中止します（何も書いていません）。"; exit 2; }
 PROJECT="$SHERPA_PROJECT"
@@ -211,6 +213,11 @@ if [ "$WITH_DERIVED" = 1 ]; then
 else
   echo "派生物:        含めない（--with-derived で含める。再取り込みで再生成可）"
 fi
+if [ -d "$PLUGINS" ]; then
+  echo "プラグイン:    $PLUGINS"
+else
+  echo "プラグイン:    ${PLUGINS}（未作成のため空で保存）"
+fi
 echo ".env:          $ENV_FILE$( [ -f "$ENV_FILE" ] || echo '  (無し→控えを作らずに止まる)')"
 echo "ワークイメージ: $IMAGE"
 echo ""
@@ -271,6 +278,7 @@ MANIFEST="$DEST/MANIFEST"
   echo "host=$(hostname)"
   echo "project=$PROJECT"
   echo "work_image=$IMAGE"
+  echo "chat_extensions_dir=$PLUGINS"
   echo "users_dir=$USERS"
   echo "derived_dir=$DERIVED"
   echo "env_file=$ENV_FILE"
@@ -324,6 +332,9 @@ elif [ "$WITH_DERIVED" = 1 ]; then
   tar czf "$DEST/derived.tar.gz" --files-from /dev/null
   ok "derived.tar.gz（空）"
 fi
+note "プラグインを退避中: $PLUGINS"
+"${PYTHON_BIN:-python3}" "$ROOT/scripts/lib/backup_archive.py" --backup-plugins "$PLUGINS" "$DEST/chat-extensions.tar.gz"
+check_archive "$DEST/chat-extensions.tar.gz" plugins
 check_archive "$DEST/users.tar.gz" users
 if [ "$WITH_DERIVED" = 1 ]; then check_archive "$DEST/derived.tar.gz" derived; fi
 if [ -f "$ENV_FILE" ]; then
@@ -345,10 +356,10 @@ if [ ${#UNPACKED[@]} -gt 0 ]; then printf '%s\n' "${UNPACKED[@]}" >> "$MANIFEST"
   if [ ${#PAYLOAD_FILES[@]} -gt 0 ]; then sherpa_sha256_files "${PAYLOAD_FILES[@]}"; fi
 ) >> "$MANIFEST"
 # 途中失敗したディレクトリを復元元に使わせない。全 payload の checksum を書き終えた最後にだけ完成印を付ける。
-REQUIRED=(users.tar.gz env "${VOLUMES[@]}")
+REQUIRED=(users.tar.gz chat-extensions.tar.gz env "${VOLUMES[@]}")
 if [ "$WITH_DERIVED" = 1 ]; then REQUIRED+=(derived.tar.gz); fi
 for required in "${REQUIRED[@]}"; do
-  case "$required" in users.tar.gz|derived.tar.gz|env) ;; *) required="volumes/$required.tar.gz" ;; esac
+  case "$required" in users.tar.gz|derived.tar.gz|chat-extensions.tar.gz|env) ;; *) required="volumes/$required.tar.gz" ;; esac
   if ! awk -v file="$required" 'length($1)==64 && $2==file {found=1} END {exit !found}' "$MANIFEST"; then
     fail "$required の照合記録がありません。完成印は付けません。"
     exit 1

@@ -142,13 +142,14 @@ def test_get_latest_es_run_summary_select_requires_es_key_and_published(monkeypa
     """ES 専用の最新反映クエリは `published_at IS NOT NULL` と `extraction_snapshot ? 'es'` の
     両方を条件にする——台帳 replace 失敗で published_snapshot だけ持つ run（ES 未到達）を
     最新反映扱いにしない。"""
-    from sherpa.store import ingest as ingest_store
+    from sherpa.store import ingest_history as history
     conn = _Connection()
-    monkeypatch.setattr(ingest_store, "_ensure", lambda: None)
-    monkeypatch.setattr(ingest_store, "_connect", lambda: conn)
+    monkeypatch.setattr(history, "_ensure", lambda: None)
+    monkeypatch.setattr(history, "_connect", lambda: conn)
     monkeypatch.setattr(conn, "execute", lambda sql, params=None: (conn.calls.append((sql, params)), _Cursor(one=None))[1])
 
-    ingest_store.get_latest_es_run_summary("w1")
+    from sherpa.store import ingest
+    ingest.get_latest_es_run_summary("w1")
 
     sql, params = conn.calls[0]
     assert "published_at IS NOT NULL" in sql

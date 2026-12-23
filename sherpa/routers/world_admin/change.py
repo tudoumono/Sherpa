@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import BackgroundTasks, HTTPException, Request
 
+from sherpa.embedding_choice import Choice
 from sherpa import disk_estimate, doc_ledger, store, world_admin_service, worlds
 from sherpa.routers.ingest_messages import refuse_while_unfinished
 from sherpa.api_models import folders
@@ -32,16 +33,20 @@ def world_rebind(wid: str, req: models.RebindReq, request: Request):
 
 @base.worlds_router.post("/worlds/{wid}/refresh", tags=["資料フォルダ(World)管理"],
                          response_model=folders.WorldIngestAcceptedResponse, status_code=202)
-def world_refresh(wid: str, request: Request):
+def world_refresh(wid: str, request: Request, embedding: Choice = "normal", confirm_cost: bool = False):
     """「今すぐ取り込み直す」を即受付する（背景実行）。変更があったときだけ再取り込みする（変更検知・即反映）。多重クリックは既存 run へ合流する。"""
     base._require_admin(base._current_user(request))
     row = store.get_world(wid)
     if not row:
         raise HTTPException(404, "資料フォルダが見つかりません")
 
-    fp = base._fingerprint({})
-    run_id, joined = dispatch._dispatch(wid, "refresh", fp)
-    if not joined:
+    if embedding == "fill" and not confirm_cost:
+        raise HTTPException(422, "埋め込みの費用を確認してください。")
+    payload = {"embedding": embedding} if embedding != "normal" else {}
+    if embedding == "normal" and confirm_cost:
+        payload["confirm_cost"] = True
+    run_id, joined = dispatch._dispatch(wid, "refresh", base._fingerprint(payload), payload)
+    if not joined and embedding != "fill":
         disk_estimate.log_start("refresh", row["root_path"], wid)
     return {"ok": True, "world_id": wid, "run_id": run_id, "joined": joined,
             "note": "既存の更新に合流しました。" if joined

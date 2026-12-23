@@ -49,7 +49,7 @@ def _guard(monkeypatch, sig):
     return calls
 
 
-@pytest.mark.parametrize("change", ["edit", "rename", "add", "missing_hash", "wrong_index", "settings"])
+@pytest.mark.parametrize("change", ["edit", "rename", "replace_with_copy", "missing_hash", "wrong_index", "settings"])
 def test_refuse_unverified_originals(registered, monkeypatch, change):  # noqa: F811
     world, root, writes, _ = registered
     data = state.ensure(world)
@@ -62,8 +62,10 @@ def test_refuse_unverified_originals(registered, monkeypatch, change):  # noqa: 
         os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
     elif change == "rename":
         path.rename(root / "new.txt")
-    elif change == "add":
-        (root / "new.txt").write_text("one")
+    elif change == "replace_with_copy":
+        (root / "other").mkdir()
+        (root / "other" / "one.txt").write_bytes(path.read_bytes())
+        path.write_text("two")
     elif change == "settings":
         from sherpa.ingest import source_scan
         monkeypatch.setattr(source_scan.graph, "MENTION_SCHEMA_VERSION", "changed")
@@ -129,3 +131,58 @@ def test_only_offer_recheck_for_identical_contents(registered, monkeypatch):  # 
     path.write_text("two")
     assert not offered()
     assert calls and not writes
+
+
+def test_recheck_keeps_only_published_paths_with_copies(registered, monkeypatch):  # noqa: F811
+    world, root, writes, _ = registered
+    live = state.ensure(world)["live"]
+    calls = _guard(monkeypatch, live["sig"])
+    path = root / "one.txt"
+    (root / "other").mkdir()
+    copy = root / "other" / "one.txt"
+    copy.write_bytes(path.read_bytes())
+    (root / "added.txt").write_text("new")
+
+    def snapshot():
+        with _as_admin():
+            return client.get("/admin/publication/" + world).json()
+
+    assert not snapshot()["live"]["source_recheck_needed"]
+    os.utime(path, (10, 10))
+    assert snapshot()["live"]["source_recheck_needed"]
+    result = _request(world)
+    assert result["verified"] and result["files"] == 1
+    assert "追加" in result["stages"][0]["detail"]
+    updated = state.read(world)["live"]
+    assert updated["sig"] == live["sig"]
+    assert set(state.files(world, updated)) == {"one.txt"}
+    view = snapshot()
+    assert not view["live"]["source_recheck_needed"]
+    assert view["live_changes"]["added"] == ["added.txt", "other/one.txt"]
+    with binding.bind(world, updated):
+        assert sources.available(world)
+    copy.write_text("changed")
+    with binding.bind(world, updated):
+        assert sources.available(world)
+    assert _request(world)["files"] == 1
+    assert calls and not writes
+
+
+@pytest.mark.parametrize("missing", ["sig", "last_sig"])
+def test_recheck_never_fills_missing_signature(registered, monkeypatch, missing):  # noqa: F811
+    world, root, writes, _ = registered
+    data = state.ensure(world)
+    live = data["live"]
+    calls = _guard(monkeypatch, live["sig"])
+    if missing == "sig":
+        live.pop("sig")
+        with store._connect() as c:
+            state.save(c, data, "admin", "test")
+    else:
+        with store.world_lock(world):
+            store.set_world_sig(world, "")
+    (root / "added.txt").write_text("one")
+    before = state.read(world)
+    result = _request(world)
+    assert not result["verified"] and result["status"] == "failed"
+    assert state.read(world) == before and not writes and not calls

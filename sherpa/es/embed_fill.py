@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import time
 
+from .. import embedding_choice
 from .. import embeddings
 from . import base, checkpoints, embed_cache, embed_keep
 
@@ -81,10 +82,16 @@ def _embed_fill(world: str, texts: list, ec, guard: _EmbedGuard | None = None, *
     for k, t in zip(keys, texts):
         key_text.setdefault(k, t)
     cache_started = time.monotonic()
-    filled = embed_cache._embed_cache_lookup_batch(world, list(key_text), dim, in_use=not rebuild)  # 形状検証済みの既存ベクトルだけ再利用
+    deferred = embedding_choice.deferred()
+    if deferred:
+        filled = embed_keep.deferred_hits(world, ec, list(key_text))
+    else:
+        filled = embed_cache._embed_cache_lookup_batch(world, list(key_text), dim, in_use=not rebuild)  # 形状検証済みの既存ベクトルだけ再利用
     if metrics is not None:
         metrics["bundle_count"] = metrics.get("bundle_count", 0) + len(texts)
         metrics["cache_lookup_ms"] = metrics.get("cache_lookup_ms", 0.0) + (time.monotonic() - cache_started) * 1000
+    if deferred:
+        return [filled.get(k) for k in keys], len(filled), 0
     need = [k for k in key_text if k not in filled]
     verdict = None
     if guard is None or not (guard.gave_up or guard.checked):

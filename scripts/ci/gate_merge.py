@@ -90,8 +90,8 @@ def _blockers(root: Path, plan: Plan) -> list[str]:
     return stop + [f"{name} に届きません（試験が飛ばされ、確かめたことになりません）" for name in gate_run.missing_services(suites)]
 
 
-def _static_checks(root: Path) -> bool:
-    commands = ([sys.executable, "scripts/ci/check_sizes.py"], ["ruff", "check", "."])
+def _static_checks(root: Path, base: str) -> bool:
+    commands = ([sys.executable, "scripts/ci/check_sizes.py", "--base", base], ["ruff", "check", "."])
     return all([subprocess.run(c, cwd=root).returncode == 0 for c in commands])
 
 
@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         return 4
     with held:
         sys.stdout.flush()
-        clean = _static_checks(root)
+        clean = _static_checks(root, plan.base)
         record = gate_run.new_record(root, plan.base or head, set())
         if args.measure == "split":
             record = gate_run.run(root, plan.commands, record, split=True)

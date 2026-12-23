@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from scripts.ci import gate_run  # noqa: E402 (木の根を sys.path に載せた後で import する)
 from scripts.ci.gate_refs import RefIndex, changed_fixtures, has_slow_tests  # noqa: E402
-from scripts.ci.gate_table import CRITICAL_FILES, GOLDEN_TESTS_OF, GUARD_FILES  # noqa: E402
+from scripts.ci.gate_table import CRITICAL_FILES, GOLDEN_TESTS_OF, GUARD_FILES, SIZE_CHECK_FILES  # noqa: E402
 
 # --- (a) 対応表: ファイルパスのパターン → テストパスのパターン -------------------------------
 _RE_TOP_LEVEL = re.compile(r"^sherpa/([^/]+)\.py$")
@@ -33,12 +33,6 @@ _RE_ROUTERS = re.compile(r"^sherpa/(?:routers/|(ext)/)([^/]+)\.py$")
 _RE_WEB_CHAT = re.compile(r"^web/chat/")
 _RE_WEB_PAGE = re.compile(r"^web/([^/]+)\.[^/.]+$")
 _RE_TESTS = re.compile(r"^tests/")
-# 大きさ・依存の向きの検査（scripts/ci/check_sizes.py）とその規則・基準は、自分の単体テストを選ぶ。
-_SIZE_CHECK_FILES = {
-    "scripts/ci/check_sizes.py",
-    "scripts/ci/arch_rules.toml",
-    "scripts/ci/size_baseline.txt",
-}
 # 人が読む文書。ほかの場所の .md（同梱のスキル・架空の資料）は、動きや試験の入力になるものとして扱う。
 _RE_DOCS = re.compile(r"^(docs/|\.claude/|[^/]+$)|(^|/)README\.md$", re.IGNORECASE)
 _RE_ANY_MD = re.compile(r"\.md$", re.IGNORECASE)
@@ -179,7 +173,7 @@ def _structural_candidates(file: str) -> tuple[bool, list[tuple[str, str]]]:
         matched = True
         candidates.append(("dir", m.group(1)))
 
-    if file in _SIZE_CHECK_FILES:
+    if file in SIZE_CHECK_FILES:
         matched = True
         candidates.append(("glob", "unit/test_check_sizes.py"))
 

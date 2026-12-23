@@ -331,7 +331,9 @@ export async function send(override, resendText, defaultMessage = '') {
     body.lens = normalizeLens(ov0.lens ?? S.lens);
     if (hasDocFocus(body.lens) && ov0.doc_focus) body.doc_focus = true;
     if (ov0.depth_profile && ov0.depth_profile !== 'standard') body.depth_profile = ov0.depth_profile;
-    if (ov0.tools) body.tools = ov0.tools;
+    // 守ること: 使わない指定だけを送る（「使う」と明示すると、落ちている検索があるときに受付で断られる）
+    const off = Object.entries(ov0.tools || {}).filter(([, on]) => on === false);
+    if (off.length) body.tools = Object.fromEntries(off);
   }
   if (S.personal && !sendAll && !sendPaths.length) body.lens = normalizeLens(ov0.lens ?? S.lens);
   if (validation) {

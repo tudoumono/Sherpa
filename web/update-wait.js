@@ -30,17 +30,24 @@ Sherpa.watchUpdateWait = function (onChange) {
 
 Sherpa.showUpdateWait = function (state) {
   const banner = document.getElementById('update-wait');
+  const waits = [state.chat, state.external, state.maintenance, state.ingest];
   if (!state.waiting || !['restart', 'stop'].includes(state.action) ||
-      ![state.chat, state.external, state.ingest, state.elapsed].every(n => Number.isSafeInteger(n) && n >= 0)) {
+      ![...waits, state.resuming, state.queued, state.elapsed].every(n => Number.isSafeInteger(n) && n >= 0)) {
     banner.hidden = true;
     return;
   }
   banner.hidden = false;
   const action = state.action === 'stop' ? '停止' : '再起動';
-  banner.querySelector('strong').textContent = '更新待機中　残り ' + (state.chat + state.external + state.ingest) + ' 件';
-  banner.querySelector('p').textContent = '新しい依頼の受付を停止しています。すべての処理が終わると自動で' + action + 'します。';
+  const remaining = waits.reduce((sum, n) => sum + n, 0);
+  const manual = state.auto_resume ? 0 : state.resuming;
+  const deferred = state.resuming + state.queued - manual;
+  banner.querySelector('strong').textContent = remaining ? '更新待機中　残り ' + remaining + ' 件' : action + 'の準備中';
+  banner.querySelector('p').textContent = '新しい依頼の受付を停止しています。' +
+    (remaining ? '次の処理が終わると自動で' + action + 'します。' : '取り込みを区切りのよい所で止めてから' + action + 'します。') +
+    (deferred ? '取り込み ' + deferred + ' 件（順番待ち ' + state.queued + ' 件を含む）は、次の起動後に続けます。' : '') +
+    (manual ? '中断する取り込み ' + manual + ' 件は自動では再開しません。起動後に「登録フォルダ」の「資料を取り込む」を押してください。' : '');
   const counts = banner.querySelectorAll('b');
-  [state.chat, state.external, state.ingest].forEach((n, i) => { counts[i].textContent = n + ' 件'; });
-  counts[3].textContent = Math.floor(state.elapsed / 60) + ' 分 ' + state.elapsed % 60 + ' 秒';
+  waits.forEach((n, i) => { counts[i].textContent = n + ' 件'; });
+  counts[4].textContent = Math.floor(state.elapsed / 60) + ' 分 ' + state.elapsed % 60 + ' 秒';
   banner.querySelector('small').textContent = '5 秒ごとに更新　·　待機の解除は' + action + 'を実行した端末で行います。';
 };

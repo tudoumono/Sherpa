@@ -24,7 +24,8 @@ def test_shared_turn_uses_graph_only_for_hints_unless_required(monkeypatch):
     with pytest.raises(ConfigurationError):
         with chat_run._chat_session(scope_sel.ALL, {"graph": True}, {}):
             pytest.fail("必須のグラフの設定エラーを無視した")
-    monkeypatch.setattr(runtime_deps, "_driver", lambda: SimpleNamespace(session=lambda: FakeSession()))
+    monkeypatch.setattr(runtime_deps, "_driver", lambda: SimpleNamespace(
+        session=lambda: FakeSession(), verify_connectivity=lambda: None))
     with chat_run._chat_session(scope_sel.ALL, {}, {}) as hints:
         assert hints.run("RETURN 1") == [1]
 

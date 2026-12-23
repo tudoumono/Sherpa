@@ -45,7 +45,7 @@ class CodexTurnState:
         "_turn_t0", "_started_ns", "_plain", "users_dir", "uid", "run_dir",
         "answer", "_body", "_ending", "_body_chosen", "_limits_merged", "ran", "_codex_silent_failure", "_codex_stopped_early", "_stream_error",
         "codex_question", "codex_usage", "_agent_start_mono", "_agent_end_mono",
-        "_wall_clock_limit_s", "_wall_clock_state", "_resume_fallback_happened", "_mcp_http",
+        "_wall_clock_limit_s", "_wall_clock_state", "_resume_fallback_happened", "_mcp_http", "_direct_fallback",
         "_graph_schema_era_error", "_mcp_error_codes", "_mcp_tool_result_clipped",
         "_mcp_search_truncated", "_mcp_tool_calls_exhausted", "_mcp_coverage_write_failed",
         "_ask_disabled", "_personal",
@@ -121,6 +121,7 @@ class CodexTurnState:
 
     def _init_tool_activity(self, ctx) -> None:
         self._mcp_http = None  # HTTP の窓口を選んだターンの `HttpTurn`
+        self._direct_fallback = False  # 窓口に届かず、資料を直接読む形へ切り替えたか（`direct_fallback`。設定の素のモードと区別する）
         # `graph_neighbors`・`graph_resolve`・`graph_impact` の mcp_tool_call item が旧世代グラフの構造化エラー（`_graph_schema_era_from_item`）を運んできたら捕まえる。調査は止めない（Codex は grep/原本読取ツールを使える）。「縮退した」という印として、終了後の env に冒頭告知と統計フラグを載せる。
         self._graph_schema_era_error = None
         # 子（worker/evaluator）が呼び出しの記録の事実で報告した障害コード（`mcp_server._FAULT_CODES`）。

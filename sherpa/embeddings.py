@@ -120,7 +120,10 @@ def _embed_batch_worker(batch: list, c: dict, deadline: float | None = None) -> 
     from . import metering
     metering.acc_begin()
     started = time.monotonic()
-    vecs = embed_request._send_batch(batch, c, deadline)
+    try:
+        vecs = embed_request._send_batch(batch, c, deadline)
+    except embed_request.SendCancelled:
+        vecs = None  # 送信済みの計量を合算してから親で中止を確かめる
     elapsed_ms = (time.monotonic() - started) * 1000
     tokens, calls = metering.acc_end()
     return vecs, tokens, calls, elapsed_ms
@@ -226,6 +229,7 @@ def embed(texts: list, c: dict, *, user_id: str | None = None, world: str | None
         if len(batches) >= 2 and parallel > 1:
             results = (_embed_batches_parallel(batches, c, parallel, metrics=api_measure) if deadline is None
                        else _embed_batches_parallel(batches, c, parallel, metrics=api_measure, deadline=deadline))
+            embed_request.check_send()
             if results is None:
                 return None
             for (origins, _batch), vecs in zip(batches, results):
@@ -239,6 +243,7 @@ def embed(texts: list, c: dict, *, user_id: str | None = None, world: str | None
                 started = time.monotonic()
                 vecs = embed_request._send_batch(batch, c, deadline)
                 api_measure["api_cumulative_ms"] += (time.monotonic() - started) * 1000
+                embed_request.check_send()
                 if not isinstance(vecs, list) or len(vecs) != len(batch):
                     embed_request._note_failure(embed_request.EmbedFailure("invalid"))
                     return None

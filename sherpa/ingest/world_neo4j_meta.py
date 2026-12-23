@@ -78,7 +78,8 @@ def read_unparsed_sources(session, world_id) -> dict | None:
     return info if isinstance(info, dict) else None
 
 
-def check_graph_counts(world_id, uri, user, password, build_marks_sig: str = "") -> str | None:
+def check_graph_counts(world_id, uri, user, password, build_marks_sig: str = "",
+                       *, counts: dict | None = None) -> str | None:
     """保存済み `:SherpaMeta` の世代・件数スタンプを実際のグラフ内容と照合する（`load_world` が刻む値と対）。
 
     作り直しが要る理由コードを返す。整合していれば `None`。
@@ -124,6 +125,8 @@ def check_graph_counts(world_id, uri, user, password, build_marks_sig: str = "")
                 return "count_mismatch"
             if (meta.get("bms") or "") != (build_marks_sig or ""):
                 return "build_marks_changed"
+            if counts is not None:
+                counts.update(nodes=actual_nc, edges=actual_ec)
             return None
     finally:
         driver.close()

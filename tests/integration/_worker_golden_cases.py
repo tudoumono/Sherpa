@@ -264,8 +264,19 @@ def g_rerun(ctx):
 def h1_fail_graph_load(ctx):
     _prep(ctx)
     _edit_source(ctx)
+    from concurrent.futures import ThreadPoolExecutor
+
     ctx.neo.fail_load = RuntimeError("neo4j fault injection")
-    return ctx.capture(_sync(ctx))
+    submit = ThreadPoolExecutor.submit
+
+    def immediate(pool, *args, **kwargs):
+        job = submit(pool, *args, **kwargs)
+        job.result(timeout=5)
+        return job
+
+    # このケースでは索引着手前にグラフの失敗が確定する順序に固定する。
+    with mock.patch.object(ThreadPoolExecutor, "submit", immediate):
+        return ctx.capture(_sync(ctx))
 
 
 @case

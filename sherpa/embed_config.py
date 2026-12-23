@@ -6,7 +6,7 @@ import os
 import time
 import urllib.parse
 
-from . import embed_request, embed_vectors, llm
+from . import embedding_choice, embed_request, embed_vectors, llm
 
 
 # 1 回の要求の待ち時間（システム設定 `embed_request_timeout_s`）と 1 回に送る件数の上限（`embed_batch_size`）の既定・範囲
@@ -132,7 +132,7 @@ def ollama_embed_dim(url: str, model: str, *, probe: bool = True, index_dim: int
     key = (url, model)
     if key in _ollama_dim_cache:
         return _ollama_dim_cache[key]
-    if not probe:
+    if not probe or embedding_choice.deferred():
         return index_dim
     failed_at = _ollama_dim_failed.get(key)
     if failed_at is not None and time.monotonic() - failed_at < _OLLAMA_DIM_FAIL_TTL:

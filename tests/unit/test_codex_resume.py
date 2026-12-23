@@ -127,7 +127,8 @@ def test_session_id_persist_failure_is_fail_open(monkeypatch):
         raise RuntimeError("db unreachable")
 
     monkeypatch.setattr(store, "set_session_id", _boom)
-    events = list(CS.stream_message(session=None, message="失敗しても続く", conversation_id=cid, scope_paths=scope_sel.ALL, ))
+    events = list(CS.stream_message(session=None, message="失敗しても続く", conversation_id=cid,
+                                    scope_paths=scope_sel.ALL, tools_availability={"graph": True}))
     answer = next(e for e in events if e.get("type") == "answer")
     shaped = answer["message"]["answer"]
     assert shaped["body"] == "ok"

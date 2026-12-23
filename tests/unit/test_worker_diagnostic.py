@@ -30,7 +30,7 @@ def engine(monkeypatch):
 
 def test_fresh_pdf_result_and_worker_isolation(engine):
     engine.predict_monitored.return_value = ocr_engine.OCRPrediction(
-        [ocr_engine.EngineLine("GREEN 357", 1, [0, 0, 10, 10], "example")])
+        [ocr_engine.EngineLine("みどり GREEN 357", 1, [0, 0, 10, 10], "example")])
     gate = Mock()
     gate.check.return_value = ocr_memgate.GO
     with ThreadPoolExecutor(1) as pool:
@@ -40,7 +40,7 @@ def test_fresh_pdf_result_and_worker_isolation(engine):
                 break
             threading.Event().wait(0.01)
         row, = future.result(timeout=3)
-    assert row["status"] == "ok" and "GREEN 357" in row["reason"]
+    assert row["status"] == "ok" and "みどり GREEN 357" in row["reason"]
     engine.predict_monitored.assert_called_once()
     assert not relay.claim(engine.engine_profile_hash)
 
@@ -157,3 +157,20 @@ def test_answer_worker_reloads_plugins_without_restart(tmp_path, monkeypatch):
             assert revisions != previous
             assert not relay.read(key)
             previous = revisions
+
+
+@pytest.mark.parametrize("expected", [None, "APPLE 246"])
+def test_old_sample_success_cannot_confirm_japanese(engine, expected):
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(ocr_diagnostics.run, ["image"], {"ocr_enabled": True})
+        for _ in range(60):
+            job = relay.claim(engine.engine_profile_hash)
+            if job:
+                result = {"status": "ok", "stages": [], "reason": "APPLE 246"}
+                if expected is not None:
+                    result["sample_expected"] = expected
+                relay.finish(job["request_id"], result)
+                break
+            threading.Event().wait(0.01)
+        row, = future.result(timeout=3)
+    assert row["status"] == "incomplete" and "日本語" in row["reason"]

@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import corpus_docs, embeddings, es_publish, worlds
+from .. import corpus_docs, embedding_choice, embeddings, es_publish, worlds
 from ..ingest import importance
 from ..store import es_marks
 from ..store.replace_rows import ReplaceRow
@@ -476,7 +476,7 @@ def _tidy_after_swap(world: str, idx: str, ec, plan: _Plan) -> None:
     """⑥ 切り替えの後の片付け（失敗しても成功のまま）。複製の書き込み禁止を外し、使われなくなった埋め込みのキャッシュのキーを消す。"""
     if not es_publish.set_write_block(idx, False):
         _log.warning("es_index: 入れ替えた索引の書き込み禁止を外せませんでした（次の足し直しで外します）: %s", idx)
-    if plan.drop_keys:
+    if plan.drop_keys and not embedding_choice.deferred():
         try:
             embed_cache._embed_cache_delete_keys(world, plan.drop_keys)
         except Exception:

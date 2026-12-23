@@ -161,4 +161,4 @@ route Mount /ui/manual-src [] manual-src deps=-
 route Mount /ui [] ui deps=-
 middleware PublicationMiddleware
 middleware ExtRequestMiddleware
-openapi sha256=c0fa7330d7b21aa18113075c73a17b1149eee0b857b016a122f74ef984c5eab8
+openapi sha256=1fd9b3fa32cd4c870d8c3ecaf3b55fefb49cfea91c6411580e1030a14e9ae4ed

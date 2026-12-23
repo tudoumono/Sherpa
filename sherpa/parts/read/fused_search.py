@@ -226,13 +226,9 @@ def _es_hit(h) -> dict:
 
 @contextmanager
 def _neo4j_session():
-    """fused_search 専用の Neo4j セッション（`sherpa.api.neo4j_session` は循環のため import しない）。接続情報は `world_neo4j._env()` と同じ。"""
-    from neo4j import GraphDatabase
-
-    from ...ingest.world_neo4j import _env
-    e = _env()
-    drv = GraphDatabase.driver(e["uri"], auth=(e["user"], e["pw"]),
-                               notifications_min_severity="OFF")
+    """fused_search 専用の Neo4j セッション（`sherpa.api.neo4j_session` は循環のため import しない）。接続は `graph_connection` に任せる。"""
+    from ... import graph_connection
+    drv = graph_connection.open_driver(notifications_min_severity="OFF")
     try:
         with drv.session() as s:
             yield s

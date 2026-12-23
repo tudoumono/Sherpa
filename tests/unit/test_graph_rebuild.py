@@ -83,7 +83,7 @@ def test_direct_graph_does_not_unlock_search_or_survive_source_change(tmp_path, 
     source = tmp_path / "sample.cbl"
     source.write_text("first")
     monkeypatch.setattr(source_scan.worlds, "world_dir", lambda w: tmp_path)
-    monkeypatch.setattr(graph_sources, "generation", lambda w: "generation")
+    monkeypatch.setattr(graph_sources, "generation", lambda w, connect: "generation")
     monkeypatch.setattr(rebuild.manifest, "reading_conditions", lambda w, root: "access")
     with rebuild.resolve_settings.pinned(world, settings={}):
         stamp = dict(id="one", sig=source_scan.world_signature(world), access="access", generation="generation")

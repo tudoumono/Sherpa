@@ -20,6 +20,12 @@ function workerMessage(status) {
   return '回答ワーカーの定義を確認できません。稼働状況を確認し、再読み込みしてください。';
 }
 
+function baseline(item) {
+  if (!item.revision || item.revision_error) return '比較できません';
+  if (!item.enabled_revision) return '比較記録なし';
+  return item.enabled_revision === item.revision ? '有効化時と一致' : '有効化後に変更あり';
+}
+
 function inventory(items, status, index) {
   if (!items.length) return '<section class="adm-box">プラグインが見つかりません。配置先の各フォルダに manifest.json と prompt.md を置いて再読み込みしてください。</section>';
   const rows = items.map((item, i) => {
@@ -30,7 +36,7 @@ function inventory(items, status, index) {
     return `<tr class="${index === i ? 'selected' : ''}">
       <td><button aria-pressed="${index === i}">${esc(item.name || item.id)}</button></td>
       <td>${esc(item.action || '—')}</td><td>${esc(item.error ? '—' : formats || 'チャット本文')}</td>
-      <td>${chip(result, result === '同じ版')}</td><td><code>${short(item.revision)}</code></td>
+      <td>${chip(result, result === '同じ版')}</td><td><code>${short(item.revision)}</code><br>${chip(baseline(item), !!item.revision && item.enabled_revision === item.revision)}</td>
       <td>${enabled ? '有効' : '無効'}</td>
       <td><button class="btn-secondary mini" data-toggle ${blocked ? 'disabled title="両方で同じ版を確認すると有効にできます"' : ''}>
         ${enabled ? '無効にする' : '有効にする'}</button></td></tr>`;
@@ -89,7 +95,9 @@ function revisionPanel(item, status) {
   const worker = status !== 'ok' ? '未確認' : item.worker_revision || '読み込まれていません';
   return `<table class="adm-table"><thead><tr><th>読み込み先</th><th>版</th></tr></thead>
     <tbody><tr><td>Web（受付）</td><td><code>${esc(item.revision || '読み込み失敗')}</code></td></tr>
-    <tr><td>回答ワーカー（生成）</td><td><code>${esc(worker)}</code></td></tr></tbody></table>`;
+    <tr><td>前回の有効化時</td><td><code>${esc(item.revision_error ? '比較記録が不正です' : item.enabled_revision || '比較記録なし')}</code></td></tr>
+    <tr><td>回答ワーカー（生成）</td><td><code>${esc(worker)}</code></td></tr></tbody></table>
+    <p class="plugin-help">管理画面で有効にしたときの定義・指示文・出力設定と、現在の Web の内容を比べます。変更の有無だけを示し、変更者や正当性は判定しません。再読み込みでは比較記録を更新しません。</p>`;
 }
 
 function details(container, item, status, state) {

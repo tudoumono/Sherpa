@@ -6,14 +6,14 @@ import logging
 import time
 from pathlib import Path
 
-from ... import corpus_docs, scope_infer, store, text_encoding, worlds; from ...es import base, partial
+from ... import corpus_docs, scope_infer, store, text_encoding, worlds; from ...es import base, checkpoints, partial
 from .. import archive_extract, background, graph, graph_doc_mentions, ledger_step, ocr_text_sync, replace_guard, resolve_settings, resource_meter, scan_pdf_ocr_status, substage, world_neo4j; from ..derived import publish, ocr_routes
 from ...store.replace_rows import ReplaceRow
 from .. import es_reflect
 from ..run_flags import reconcile_flags
 from ..run_flags import office_flags as _office_flags
 from ..source_scan import _Scan, _state_of, world_state
-from . import stage_progress, summaries, es_step, ledger_rows, graph_reflect, ocr_catchup, run_state
+from . import unpublished, stage_progress, summaries, es_step, ledger_rows, graph_reflect, ocr_catchup, run_state
 
 # MD 変換（取り込み進行ログ）は専用ログ（sherpa.ingest.convert）へまとめる（`sherpa/log_setup.py`・`derived/base.py` と同じ系統）
 _log = logging.getLogger("sherpa.ingest.convert")
@@ -92,7 +92,7 @@ def _run_locked_body_impl(world, *, replace_row: ReplaceRow, reflect, created_by
             return _publish_without_reflect(rs)
         return _publish_window(rs) or _stage_es_after(rs) or _stage_finalize(rs)
     finally:
-        _discard_unpublished(rs)
+        unpublished.discard_unpublished(rs)
 
 
 def _build_unpublished(rs) -> dict | None:
@@ -100,27 +100,14 @@ def _build_unpublished(rs) -> dict | None:
     res = _stage_derived(rs)
     if res is not None:
         return res
-    stages = (_stage_graph, _stage_ledger_draft) + ((_stage_graph_write, _stage_es_build) if rs.reflect else ())
     with worlds.reading_staged_derived(rs.world) if rs.derived_staged else contextlib.nullcontext():
-        for stage in stages:
+        for stage in (_stage_graph, _stage_ledger_draft):
             res = stage(rs)
             if res is not None:
                 return res
+        if rs.reflect:
+            return unpublished.build_indexes(rs, _stage_graph_write, _stage_es_build)
     return None
-
-
-def _discard_unpublished(rs) -> None:
-    """公開しないまま回を終えるとき、作ったステージングと付け替えていない索引を捨てる（公開中には触れない）。
-    グラフの書いた世代は次の書き込みが消す。"""
-    if rs.derived_staged:
-        rs.derived_staged = False
-        publish.discard_staging(worlds.derived_md_dir(rs.world))
-    held, rs.es_held = rs.es_held, None
-    if held is not None:
-        try:
-            held.discard()
-        except Exception:
-            _log.warning("付け替えていない索引を捨てられませんでした（次の作り直しの前に消します）: world=%s", rs.world, exc_info=True)
 
 
 def _stage_scan(rs, scan) -> dict | None:
@@ -235,7 +222,7 @@ def _stage_ledger_draft(rs) -> dict | None:
     return None
 
 
-def _stage_graph_write(rs) -> dict | None:
+def _stage_graph_write(rs) -> Exception | None:
     """④ グラフを公開しない世代へ小分けに書き、組んだときの言及の辞書の控えをその世代と結び付けて保存する（切り替えは窓）。書く前の失敗では旧グラフが見え続ける。"""
     world, replace_row = rs.world, rs.replace_row
     neo4j_t0 = time.monotonic()
@@ -255,22 +242,10 @@ def _stage_graph_write(rs) -> dict | None:
             if save is not None:
                 save(rs.graph_draft)
     except Exception as e:
-        return _graph_failed(rs, e, neo4j_t0)
-    rs.neo4j_duration_sec = time.monotonic() - neo4j_t0
+        return e
+    finally:
+        rs.neo4j_duration_sec = time.monotonic() - neo4j_t0
     return None
-
-
-def _graph_failed(rs, e: Exception, neo4j_t0: float) -> dict:
-    """グラフの書き込み・切り替えの失敗を記録して回を終える。理由に接続先（ホスト:ポート・認証情報は含めない）と、メモリ不足なら上げる設定名を添える。"""
-    target = summaries._target_of(rs.neo4j_env["uri"] if rs.neo4j_env else "")
-    mem = world_neo4j.is_memory_pool_error(e)
-    name = world_neo4j.MEMORY_POOL_ERROR if mem else e.__class__.__name__
-    reason = f"graph_reflect_failed:{name}@{target}" + (f"（{world_neo4j.MEMORY_POOL_HINT}）" if mem else "")
-    return rs.record("failed", extra_flags=[{"doc": None, "action": "blocked", "reason": reason}],
-                     drep=rs.drep,
-                     neo4j_summary={"error": f"{name}@{target}",
-                                   **({"hint": world_neo4j.MEMORY_POOL_HINT} if mem else {}),
-                                   "duration_sec": round(rs.neo4j_duration_sec + time.monotonic() - neo4j_t0, 3)})
 
 
 def _stage_es_build(rs) -> dict | None:
@@ -285,9 +260,11 @@ def _stage_es_build(rs) -> dict | None:
         rs.esr = replace_guard.indexed_es(replace_row)
         if rs.esr is None:
             rs.esr, rs.es_held = partial.build_world(world, content_sig=sig, progress=rs.es_progress, row=replace_row)
+    except checkpoints.GraphWriteFailed:
+        return None  # 合流後にグラフの失敗として記録する
     except background.StopRequested as e:                   # 停止要求・空きの不足＝ES の区切りで止まった。何も公開していない（次回は作り直す）
         _log.info("ES 索引の区切りで取り込みを中断しました: world=%s・%s", world, str(e) or "停止要求")
-        return rs.record("failed", interrupted=True, extra_flags=_office_flags(rs.drep), drep=rs.drep, stop=background.stop_record(e))
+        return background.stop_record(e)
     except Exception as e:
         rs.esr = {"available": None, "error": f"{e.__class__.__name__}@{summaries._target_of(base._url())}"}
     return None
@@ -382,7 +359,8 @@ def _stage_graph_switch(rs) -> dict | None:
     try:
         rs.n, rs.m = world_neo4j.switch_world(draft, env["uri"], env["user"], env["pw"], row=rs.replace_row, tidy=False)
     except Exception as e:
-        return _graph_failed(rs, e, t0)
+        rs.neo4j_duration_sec += time.monotonic() - t0
+        return unpublished.graph_failed(rs, e)
     rs.graph_switched = True
     rs.neo4j_duration_sec += time.monotonic() - t0
     return None

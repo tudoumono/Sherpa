@@ -123,7 +123,7 @@ def format_turn(row: dict) -> list[str]:
             return _safe(v, _WORD)
         lines.append("  設定: " + " ".join(f"{k}={_setting(st[k])}" for k in (
             "provider", "mode", "config", "model", "reasoning", "depth",
-            "schema_level", "budget_per_result", "max_hits", "window_cap") if k in st)
+            "schema_level", "budget_per_result", "max_hits", "window_cap", "mcp_fallback") if k in st)
                      + f" 版={_version(act.get('app_version'))}")
     inv = row.get("investigation") if isinstance(row.get("investigation"), dict) else None
     if inv is not None and inv.get("ledger") == "plan":
