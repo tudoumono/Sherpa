@@ -2219,8 +2219,8 @@ def _patch_neo4j_driver(monkeypatch, session):
 
 
 def test_run_tool_graph_neighbors_three_graph_states(monkeypatch):
-    """世代不一致は例外で終端させず MCP 側と同じ機械可読コードで返す・接続断は別コード（回復可能）・空（未構築）は
-    例外にも障害コードにもならない（近傍 0 件）。"""
+    """旧形式、接続断、未構築を別々に判定する。"""
+    monkeypatch.setenv("NEO4J_URI", "bolt://graph-states.invalid:7687")
     from neo4j.exceptions import ServiceUnavailable
     _patch_neo4j_driver(monkeypatch, _FakeSession("old-era"))
     res, docs, cites, cards = TD.run_tool("graph_neighbors", {"name": "請求"}, "v1", scope_sel.ALL)
