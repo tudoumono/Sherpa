@@ -39,6 +39,8 @@ python3 slouch-install.pyz app.zip --root Sherpa --plan
 python3 slouch-install.pyz app.zip --root Sherpa
 ```
 
+0.20.25 から初めてこの事前確認を使うときも、更新先の ZIP と一緒に作った `slouch-install.pyz` で上の 2 行を実行してください。旧版の `make upgrade` は旧版の確認方法で動きます。
+
 ### 次の更新から
 
 `Sherpa/` の中で実行します。依存が変わった場合は、フルの ZIP を指定します。
@@ -47,6 +49,10 @@ python3 slouch-install.pyz app.zip --root Sherpa
 make upgrade-plan FILE=../app.zip
 make upgrade FILE=../app.zip
 ```
+
+アプリだけの更新では、計画時と適用時に、配布物の要求、前回の導入記録、現在の環境を停止前に照合します。合わない部品があれば、表示された版や実行権限を確認し、直してから計画をやり直してください。Ubuntu の調査ツールの `jq` と `libjq1` は、末尾の修正番号だけが異なり、導入済みの番号が要求と前回の記録の両方以上なら、そのまま使えます。例えば要求が `1.7.1-3ubuntu0.24.04.3` で導入済みが `1.7.1-3ubuntu0.24.04.4` なら、これだけを理由にフルの ZIP を持ち込む必要はありません。
+
+フルの ZIP は不足部品も導入するため、導入後に実測します。停止後の失敗で旧版へ自動では戻りません。更新前の配布物も手元に残してください。
 
 `FILE` を省略する場合は、`Sherpa/updates/` に `.zip` か `.tar.gz` を **1 件だけ**置き、対応する `.sha256` を隣に置きます。
 

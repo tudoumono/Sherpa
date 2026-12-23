@@ -26,7 +26,7 @@ CODEX_VERSION = "0.0.1"
 REAL_FILES = (
     "install.sh", "INSTALL.md", "scripts/start.sh", "scripts/run-api.sh", "scripts/stop.sh",
     "scripts/lib/run-common.sh", "scripts/check-production.sh", "scripts/lib/install_state.sh",
-    "scripts/lib/pkg_tool.py", "scripts/lib/req_hash.sh", "scripts/lib/codex_pin.sh",
+    "scripts/lib/pkg_tool.py", "scripts/lib/pkg_compat.py", "scripts/lib/req_hash.sh", "scripts/lib/codex_pin.sh",
     "scripts/lib/portable_tools.py", "scripts/install/node-version.env", "tools/marp/package-lock.json",
 )
 
@@ -590,9 +590,12 @@ def test_chromium_fingerprint_reads_the_app_folder_first(tmp_path: Path, monkeyp
     import pkg_tool
     monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    (tmp_path / "home" / ".cache" / "ms-playwright" / "chromium-1000").mkdir(parents=True)
+    exe = tmp_path / "home/.cache/ms-playwright/chromium-1000/chrome-linux64/chrome"
+    _write(exe, "x", 0o644)
+    assert pkg_tool._measure_chromium(tmp_path, False, "linux_x86_64") is None
+    exe.chmod(0o755)
     assert pkg_tool._measure_chromium(tmp_path, False, "linux_x86_64") == "chromium-1000"
-    (tmp_path / "tools" / "ms-playwright" / "chromium-1300").mkdir(parents=True)
+    _write(tmp_path / "tools/ms-playwright/chromium-1300/chrome-linux64/chrome", "x", 0o755)
     assert pkg_tool._measure_chromium(tmp_path, False, "linux_x86_64") == "chromium-1300"
 
 

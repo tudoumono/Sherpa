@@ -7,12 +7,14 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 
-from pkg_tool import PKG_INFO, PKG_MANIFEST, info_fingerprint, mismatches, read_kv, record_fingerprint, sha256_file
+from pkg_compat import app_mismatches
+from pkg_tool import PKG_INFO, PKG_MANIFEST, info_fingerprint, measure_expected, read_kv, record_fingerprint, run_text, sha256_file
 from upgrade_archive import unpack
 
 RECORD = "data/.installed"
@@ -71,6 +73,19 @@ def changes(root, new):
     return {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
 
 
+def measure_live(root, system, expected):
+    images = any(k.startswith("docker_image/") for k in expected)
+    if not images or os.getenv("SHERPA_DOCKER") or not shutil.which("docker") or run_text(["docker", "info"]) is not None:
+        return measure_expected(root, system, False, expected, app_update=True)
+    if run_text(["sudo", "-n", "docker", "info"]) is None:
+        raise ValueError("Docker を確認できません。起動状態と実行権限を確認し、sudo が必要なら sudo -v 後にやり直してください。")
+    os.environ["SHERPA_DOCKER"] = "sudo -n docker"
+    try:
+        return measure_expected(root, system, False, expected, app_update=True)
+    finally:
+        del os.environ["SHERPA_DOCKER"]
+
+
 def check_release(root, info, install):
     target = version(info["version"])
     system = os.environ.get("SHERPA_INSTALL_PLATFORM") or f"{sys.platform}_{platform.machine()}"
@@ -87,9 +102,15 @@ def check_release(root, info, install):
         raise ValueError("現在の配布物と導入記録が一致しません。")
     if target < version(record.get("version", "")):
         raise ValueError("旧版への更新はできません。切り戻し手順を参照してください。")
-    if info["kind"] == "app" and (record.get("platform") != system or
-                                  mismatches(expected, record_fingerprint(record), "前回の記録")):
-        raise ValueError("依存する部品が変わっています。フルの配布物を指定してください。")
+    if info["kind"] == "app":
+        if record.get("platform") != system:
+            raise ValueError(f"導入先が異なります。前回={record.get('platform')} / 今回={system}。フルの配布物を確認してください。")
+        measured = measure_live(root, system, expected)
+        bad = app_mismatches(expected, record_fingerprint(record), measured)
+        if bad:
+            raise ValueError("\n".join(bad + [
+                "更新前の照合で中止しました。導入済みの部品と実行権限を確認し、依存が変わった場合はフルの配布物を指定してください。"
+            ]))
 
 
 def restart_args(root):

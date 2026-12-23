@@ -131,3 +131,33 @@ def test_full_update_replaces_kit_before_install(tmp_path, packages):
     invoke(tmp_path, full, "--root", root)
     assert (root / "dist/offline-kit/wheels/new.whl").is_file()
     assert list((root / "dist").glob("offline-kit.previous-*/wheels/dummy.whl"))
+
+
+@pytest.mark.slow
+def test_live_dependency_missing_before_stop(tmp_path, packages):
+    root, archive, _ = packages
+    (root / "tools/codex/bin/codex").unlink()
+    for flags in (("--plan",), ()):
+        message = invoke(tmp_path, archive, "--root", root, *flags, ok=False)
+        assert "codex_version" in message and "今の環境" in message
+        assert not (root / "data/order").exists()
+        assert (root / "app.py").read_text() == "one"
+
+
+def test_preflight_measures_docker_with_sudo(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts/lib"))
+    import upgrade
+
+    monkeypatch.delenv("SHERPA_DOCKER", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    docker = tmp_path / "docker"
+    docker.write_text("#!/bin/sh\nexit 1\n")
+    docker.chmod(0o755)
+    expected = {"docker_image/sample:1": "sha256:abc"}
+    with pytest.raises(ValueError, match="sudo -v"):
+        upgrade.measure_live(tmp_path, PLATFORM, expected)
+    sudo = tmp_path / "sudo"
+    sudo.write_text('#!/bin/sh\n[ "$1 $2" = "-n docker" ] || exit 1\necho sha256:abc\n')
+    sudo.chmod(0o755)
+    assert upgrade.measure_live(tmp_path, PLATFORM, expected) == expected
+    assert "SHERPA_DOCKER" not in os.environ

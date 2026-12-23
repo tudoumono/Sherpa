@@ -6,7 +6,6 @@ Docker は外部の境界だけ SHERPA_DOCKER の偽のコマンドに差し替�
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import io
 import json
 import shutil
@@ -21,11 +20,7 @@ import pytest
 
 from _fake_bin import write_fake
 
-ROOT = Path(__file__).resolve().parents[2]
-_spec = importlib.util.spec_from_file_location("pkg_tool_fp", ROOT / "scripts" / "lib" / "pkg_tool.py")
-pkg_tool = importlib.util.module_from_spec(_spec)
-sys.modules["pkg_tool_fp"] = pkg_tool
-_spec.loader.exec_module(pkg_tool)
+from scripts.lib import pkg_tool
 
 
 @pytest.fixture(scope="module")
@@ -269,3 +264,66 @@ def test_save_that_never_ends_stops_at_the_deadline(docker, monkeypatch):
     started = time.monotonic()
     assert pkg_tool._measure_docker_image("img:1", "sha256:want") is None
     assert time.monotonic() - started < 6
+
+
+@pytest.mark.parametrize("required,previous,live,ok", [
+    ("3", "3", "4", True),
+    ("3", "4", "10", True),
+    ("4", "3", "4", True),
+    ("3", "4", "3", False),
+    ("4", "3", "3", False),
+    ("3", "3", "4~local", False),
+])
+def test_jq_ubuntu_revision(required, previous, live, ok):
+    def tools(rev):
+        return {"analysis_tools": f"jq=1.7.1-3ubuntu0.24.04.{rev},miller=1"}
+
+    issues = pkg_tool.app_mismatches(tools(required), tools(previous), tools(live))
+    assert bool(issues) is not ok
+    if not ok:
+        assert "今の環境" in issues[0] and f".04.{live}" in issues[0]
+
+
+@pytest.mark.parametrize("group,package,base", [
+    ("analysis_tools", "jq", "1.7.1-3ubuntu0.22.04"),
+    ("analysis_tools", "jq", "1.7.2-3ubuntu0.24.04"),
+    ("analysis_tools", "miller", "1.7.1-3ubuntu0.24.04"),
+    ("docker_engine", "jq", "1.7.1-3ubuntu0.24.04"),
+])
+def test_unrelated_package_versions_stay_strict(group, package, base):
+    expected = {group: f"{package}=1.7.1-3ubuntu0.24.04.3"}
+    got = {group: f"{package}={base}.4"}
+    assert pkg_tool.app_mismatches(expected, expected, got)
+
+
+def test_linux_analysis_measures_only_installed_packages(tmp_path, monkeypatch):
+    for name in ("dot", "mlr", "jq", "dpkg-query"):
+        path = tmp_path / name
+        path.write_text("#!/bin/sh\necho 'installed jq=1.7.1-3ubuntu0.24.04.4'\necho 'config-files miller=1'\n")
+        path.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    expected = {"analysis_tools": "jq=1.7.1-3ubuntu0.24.04.3,miller=1"}
+    got = pkg_tool.measure_expected(tmp_path, "linux_x86_64", False, expected, app_update=True)
+    issues = pkg_tool.app_mismatches(expected, expected, got)
+    assert len(issues) == 1 and "miller" in issues[0] and "未検出" in issues[0]
+
+
+def test_ocr_model_files_must_match_worker_digest(tmp_path, monkeypatch):
+    from sherpa.ingest.ocr_engine import _tree_digest
+
+    monkeypatch.delenv("SHERPA_OCR_MODEL_CACHE", raising=False)
+    lock = tmp_path / "docker/ocr-models.lock.json"
+    lock.parent.mkdir()
+    model = tmp_path / "data/ocr-models/official_models/sample"
+    model.mkdir(parents=True)
+    weights = model / "weights"
+    weights.write_bytes(b"sample")
+    lock.write_text(json.dumps({"models": [{"name": "sample", "tree_sha256": _tree_digest(model)}]}))
+    (model / ".cache").mkdir()
+    (model / ".cache/metadata").touch()
+    expected = {"ocr_models": pkg_tool.sha256_file(lock)}
+    assert pkg_tool.measure_expected(tmp_path, "linux_x86_64", False, expected) == expected
+    weights.write_bytes(b"broken")
+    assert pkg_tool.measure_expected(tmp_path, "linux_x86_64", False, expected)["ocr_models"] is None
+    weights.unlink()
+    assert pkg_tool.measure_expected(tmp_path, "linux_x86_64", False, expected)["ocr_models"] is None

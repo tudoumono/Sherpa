@@ -8,7 +8,7 @@ def build(output):
     output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.write(lib / "upgrade.py", "__main__.py")
-        for name in ("upgrade_archive.py", "pkg_tool.py"):
+        for name in ("upgrade_archive.py", "pkg_tool.py", "pkg_compat.py"):
             archive.write(lib / name, name)
     print(f"初回はこのファイルも一緒に搬入してください。 {output}")
 

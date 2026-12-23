@@ -30,6 +30,11 @@ import time
 from pathlib import Path
 from typing import Callable
 
+if __package__:
+    from .pkg_compat import app_mismatches, mismatches, ocr_models_match, sha256_file
+else:
+    from pkg_compat import app_mismatches, mismatches, ocr_models_match, sha256_file
+
 PKG_INFO = "PACKAGE-INFO"
 PKG_MANIFEST = "PACKAGE-MANIFEST.sha256"
 TOP = "Sherpa"
@@ -46,9 +51,6 @@ EXCLUDE_PREFIXES = (
 KIT_SKIP_TOP = ("app",)
 
 PLATFORMS = ("linux_x86_64", "darwin_arm64", "darwin_x86_64")
-# 値が「複数の名前の集合」の部品。期待の集合が実際の集合に含まれていれば合う。
-SET_COMPONENTS = frozenset({"chromium", "libreoffice", "fonts", "docker_engine", "analysis_tools"})
-
 ANALYSIS_TOOLS = {"graphviz": "dot", "jq": "jq", "miller": "mlr"}
 NODE_PACKAGES = {"marp": "@marp-team/marp-cli", "ast-grep": "@ast-grep/cli",
                  "mmdc": "@mermaid-js/mermaid-cli", "puppeteer": "puppeteer"}
@@ -58,14 +60,6 @@ DEFAULT_DARWIN_PYTHON = "3.12"
 # ---------------------------------------------------------------------------
 # 共通
 # ---------------------------------------------------------------------------
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -477,7 +471,14 @@ def _measure_chromium(root: Path, _prev: bool, _p: str) -> str | None:
                         if exe.is_file() and os.access(exe, os.X_OK):
                             return exe.parents[4].name
                 continue
-            names = sorted(p.name for p in base.iterdir() if p.name.startswith("chromium"))
+            names = []
+            for entry in base.glob("chromium*"):
+                if entry.name.startswith("chromium-"):
+                    exe = entry / "chrome-linux64/chrome"
+                    if not exe.is_file() or not os.access(exe, os.X_OK):
+                        continue
+                names.append(entry.name)
+            names.sort()
         except OSError:
             continue
         if names:
@@ -486,16 +487,16 @@ def _measure_chromium(root: Path, _prev: bool, _p: str) -> str | None:
 
 
 def _dpkg_tokens(names: list[str]) -> str | None:
-    out = run_text(["dpkg-query", "-W", "-f", "${Package}=${Version}\\n", *names])
-    if out is None:
-        # 一部が未導入だと非 0 で終わるが、入っている分は出力される
-        try:
-            r = subprocess.run(["dpkg-query", "-W", "-f", "${Package}=${Version}\\n", *names],
-                               capture_output=True, text=True, timeout=60)
-            out = r.stdout
-        except (OSError, subprocess.SubprocessError):
-            return None
-    return ",".join(sorted(line for line in out.splitlines() if line))
+    try:
+        result = subprocess.run(
+            ["dpkg-query", "-W", "-f", "${db:Status-Status} ${Package}=${Version}\\n", "--", *names],
+            capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode not in (0, 1):
+        return None
+    return ",".join(sorted(line.removeprefix("installed ") for line in result.stdout.splitlines()
+                           if line.startswith("installed ")))
 
 
 def _measure_fonts(_root: Path, _prev: bool, _p: str, expected: str = "") -> str | None:
@@ -661,7 +662,7 @@ def _measure_docker_image(ref: str, expected: str = "", *, app_update: bool = Fa
 def _measure_ocr_models(root: Path, _prev: bool, _p: str) -> str | None:
     cache = Path(os.environ.get("SHERPA_OCR_MODEL_CACHE") or root / "data" / "ocr-models")
     lock = root / "docker" / "ocr-models.lock.json"
-    if not (cache / "official_models").is_dir() or not lock.is_file():
+    if not lock.is_file() or not ocr_models_match(cache, lock):
         return None
     return sha256_file(lock)
 
@@ -708,21 +709,6 @@ def measure_component(root: Path, platform: str, prev: bool, name: str, expected
         return SIMPLE_MEASURES[name](root, prev, platform)
     except (OSError, ValueError, KeyError):
         return None
-
-
-def mismatches(expected: dict[str, str], actual: dict[str, str | None], label: str) -> list[str]:
-    bad = []
-    for name, want in sorted(expected.items()):
-        got = actual.get(name)
-        if got is None:
-            bad.append(f"{name}: {label}を測れません（欠けている）")
-        elif name in SET_COMPONENTS:
-            missing = sorted(set(want.split(",")) - set(got.split(",")))
-            if missing:
-                bad.append(f"{name}: {label}に無い部品があります: {','.join(missing)}")
-        elif got != want:
-            bad.append(f"{name}: パッケージ={want} / {label}={got}")
-    return bad
 
 
 # ---------------------------------------------------------------------------
@@ -897,10 +883,9 @@ def cmd_fp_app(args: argparse.Namespace) -> int:
     if not record_path.is_file():
         print("前回の成功したインストールの記録がありません（初回導入にはフルのパッケージが必要です）。", file=sys.stderr)
         return 1
-    recorded = {k: v for k, v in record_fingerprint(read_kv(record_path)).items()}
+    recorded = record_fingerprint(read_kv(record_path))
     measured = measure_expected(root, args.platform, args.prev, expected, app_update=True)
-    bad = mismatches(expected, {k: recorded.get(k) for k in expected}, "前回の記録")
-    bad += mismatches(expected, measured, "今の環境")
+    bad = app_mismatches(expected, recorded, measured)
     if bad:
         print("\n".join(bad), file=sys.stderr)
         return 1
