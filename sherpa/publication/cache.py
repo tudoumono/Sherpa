@@ -23,6 +23,18 @@ def _same_model(a, b):
     return all(sa.get(k) and sa[k] == sb.get(k) for k in ("provider", "model", "dimensions", "target"))
 
 
+def _proven(world, record, conn):
+    """`conn`（もう一方の側）のベクトルを `record` の側で使ってよいか。Infinity は同じ名前のまま中身が替わりうるので、両側の控えで確かめる。"""
+    from ..es import embed_keep
+
+    settings = record["settings"]
+    if settings["provider"] != "infinity":
+        return True
+    ec = {"provider": settings["provider"], "model": settings["model"], "dim": settings["dimensions"], "url": settings.get("url")}
+    with binding.select(world, record):
+        return embed_keep.same_target(world, ec, conn)
+
+
 def _source(world, record):
     from . import state
 
@@ -66,6 +78,8 @@ def copy_missing(world, keys, dim):
         uri, kind, table = location
         with closing(sqlite3.connect(uri, uri=True, timeout=1, factory=embed_cache._EmbedConn)) as conn:
             conn.kind, conn.table = kind, table
+            if not _proven(world, record, conn):
+                return {}
             embed_cache._read_vectors(conn, list(names), dim, vectors)
     except (sqlite3.Error, OSError, ValueError):
         return {}
@@ -85,6 +99,8 @@ def shared_bytes(world, data):
         if not left or not right:
             return 0
         with closing(sqlite3.connect(right[0], uri=True, timeout=1)) as conn:
+            if not _proven(world, current, conn):
+                return 0
             conn.execute("ATTACH DATABASE ? AS published", (left[0],))
             src, dst = prefix(current), prefix(other)
             row = conn.execute(

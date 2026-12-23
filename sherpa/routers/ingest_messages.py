@@ -77,6 +77,8 @@ def last_failure_message(status: str | None, warnings: list[str], blocked: list[
         ("office_md", "Office 資料を読み取れませんでした"),
         ("reconvert_", "指定した資料を読み取り直せませんでした"),
         ("rebind_", "参照先を変更できませんでした"),
+        ("infinity_unavailable", "割り当てた Infinity の埋め込みを確認できませんでした。「AI接続管理」で確認してから、"
+                                 "埋め込みを後回しにせずに登録してください"),
         ("unexpected_error", "想定外のエラーで最後まで終わりませんでした"),
     )
     for prefix, message in mappings:

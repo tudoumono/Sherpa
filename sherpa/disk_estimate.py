@@ -583,8 +583,8 @@ def _embed_dim(world_id: str | None = None) -> tuple[int, bool]:
     if os.environ.get("SHERPA_DISABLE_EMBED"):
         return 0, True
     try:
-        from . import embeddings
-        cfg = embeddings.cfg()
+        from . import embed_infinity, embeddings
+        cfg = embeddings.cfg() if world_id or not embed_infinity.assignment(store.get_system_settings()) else {"dim": None}
     except Exception:
         return _DEFAULT_EMBED_DIM, False
     if not cfg:

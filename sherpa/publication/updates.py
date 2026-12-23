@@ -1,4 +1,5 @@
 """既存の更新処理を公開中の検索データに限定する。"""
+import logging
 from contextlib import ExitStack, contextmanager
 
 from fastapi import HTTPException
@@ -8,6 +9,11 @@ from sherpa import store
 from . import binding, manifest, state
 
 _GUIDE = "登録フォルダの「検索データの公開」で確認してください。"
+_log = logging.getLogger("sherpa")
+
+
+class RegisterRefused(RuntimeError):
+    """割り当てた埋め込み先を使えないため、取り込みを始めずに新規登録を断った。"""
 
 
 def check(world, op, *, data=None, executing=False):
@@ -49,10 +55,72 @@ def run(world, op, callback):
             result = callback()
             if op == "delete" and result:
                 state.clear(world, locked_state=pair)
-            elif op == "rebind" or (isinstance(result, dict) and result.get("status") in {
-                    "auto_published", "auto_published_with_flags"}):
+            elif (op == "rebind" or _published(result)) and not _confirmed(world, live):
                 state.record_update(world, locked_state=pair)
             return result
+
+
+def _published(result):
+    return isinstance(result, dict) and result.get("status") in {"auto_published", "auto_published_with_flags"}
+
+
+def _confirmed(world, before):
+    """中断した初回の再開で、取り込みの成功と一緒に公開記録も確定済みか（`state.first_update`）。"""
+    return before["sig"] is None and state.read(world)["live"]["sig"] is not None
+
+
+def refuse_deferred_register(system):
+    """Infinity の次元は送信しないと測れないため、割り当てがある初回登録では後回しを受け付けない。"""
+    from sherpa import embed_infinity
+    if embed_infinity.assignment(system):
+        raise RegisterRefused("Infinity の埋め込みの次元が未確認のため、初回は通常の取り込みを行ってください。")
+
+
+def register(world, callback):
+    """新規登録の初回取り込みを、割り当て済みの Infinity に固定する。割り当てが無ければ従来の設定で取り込む。"""
+    from sherpa import embed_infinity, embedding_choice
+
+    if store.list_worlds_db():
+        return callback()  # 競合の拒否は登録処理に任せ、既存の公開状態に触れない
+    state.clear(world, unregistered=True)  # 登録の無いフォルダに残った公開状態を引き継がない
+    system = store._read_system_settings_fresh()
+    if not embed_infinity.assignment(system):
+        return callback()
+    if embedding_choice.deferred():
+        refuse_deferred_register(system)
+    live = dict(state.new_slot("A", _measured_settings(world, system)), status="ready")
+    try:
+        # 公開状態は `store.upsert_world` が登録行と一緒に作り、取り込みの成功と一緒に確定する。それまでは DB に何も残さない
+        with (state.locked(world, initialize=False), binding.exclusive(world, live["slot"]),
+              binding.select(world, live)):
+            return callback()
+    except BaseException:
+        _discard_unregistered(world)
+        raise
+
+
+def _measured_settings(world, system):
+    """許可を確かめ、次元を測った設定を返す。確かめられなければ、他の接続先を使わずに断る。"""
+    from sherpa import embed_config, embed_infinity
+
+    from . import models
+    settings = models.settings(world)
+    if settings["provider"] == embed_infinity.PROVIDER:
+        with binding.select(world, state.new_slot("A", settings)):
+            config = embed_config.cfg(system_settings=system)
+        if config and config.get("dim"):
+            return {**settings, "dimensions": config["dim"]}
+    raise RegisterRefused("割り当てた Infinity の埋め込みを確認できないため、登録を中止しました。"
+                          "「AI接続管理」で接続と動作を確認してください。")
+
+
+def _discard_unregistered(world):
+    """登録が取り消されたときだけ公開状態も消す。行が残る場合は、再開時も同じ接続先を使うために残す。"""
+    try:
+        if not store.get_world(world):
+            state.clear(world, unregistered=True)
+    except Exception:
+        _log.warning("取り消した登録の公開状態を片付けられませんでした: world=%s", world, exc_info=True)
 
 
 @contextmanager

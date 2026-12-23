@@ -77,6 +77,8 @@ _PARAMS_ES_SEARCH = {"type": "object", "properties": {
              "description": "検索方式"},
     "exact": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}],
               "description": "識別子の完全一致（項目ID・画面ID・帳票ID など。文字列または配列）"},
+    "rerank": {"type": "boolean",
+               "description": "true で hybrid の結果を質問との関連度で並べ替える（既定 false・exact とは併用不可）。結果の rerank.status が applied 以外なら元の順位"},
     "path_prefix": {"type": "string",
                     "description": "フォルダで絞る。検索範囲の内側だけを狭められ、範囲は広がらない"}},
     "required": []}

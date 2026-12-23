@@ -1,4 +1,4 @@
-"""使用モデル設定から旧版の外部送信の確認を行う。"""
+"""調べ方の設定から旧版の外部送信の確認を行う。"""
 from __future__ import annotations
 
 import pytest

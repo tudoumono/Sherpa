@@ -221,7 +221,9 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
       }
     }
     panel.append(error);
-    if (run.results.length) {
+    // 調べ方の設定では要約だけを示す。
+    const summaryOnly = panel.closest('.admin-ai[data-page="model-settings"]');
+    if (run.results.length && !summaryOnly) {
       const rows = results(run);
       panel.append(run.results.length > 6 && current.filter.run !== run.run_id && !active(run) && !['ng', 'incomplete'].includes(outcomeInfo.severity)
         ? h('details', h('summary', '確認結果を見る'), rows) : rows);

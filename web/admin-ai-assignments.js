@@ -43,28 +43,10 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
       (a.ops_model ? '<form data-action="ops_reset">' + submit('専用指定を解除してシステム既定に戻す') + '<output></output></form>' : ''));
   }
 
-  function choices(s, a) {
-    const rows = [];
-    for (const [addr, c] of Object.entries(a.connections)) {
-      for (const m of c.models.filter(x => x.embed)) {
-        const active = addr === a.embed?.[0] && m.name === a.embed?.[1];
-        rows.push(`<form data-action="embed" class="ai-row" data-addr="${esc(addr)}" data-model="${esc(m.name)}">
-          <strong>${esc(m.name)}</strong><span>${esc(c.name)}</span>
-          ${active ? '<b>使用中</b>' + (addr !== 'cloud' && s.embed_provider.effective === 'auto' ?
-            submit('この Ollama に固定') : '') : submit('このモデルを使う')}
-          <button name="check">動作確認</button><output></output></form>`);
-      }
-    }
-    return panel('調べ方とAIの割り当て', '<div data-methods></div><div data-templates></div>') + operations(a) + panel('埋め込み',
-      '<p>クラウドの埋め込みは自動選択です。中央キーがないときは Ollama を使用します。キーを追加した後も同じ Ollama を使う場合は、先に固定してください。</p>' +
-      (rows.join('') || '<p>モデル登録で用途を指定してください。</p>'));
-  }
-
-  function indices(a) {
-    return panel('検索索引との照合', a.indices.map(i =>
-      `<div class="ai-row"><strong>${esc(i.world)}</strong><span>${esc(i.model)} ${i.dim ? esc(i.dim) + '次元' : ''}</span>
-      <b>${esc(i.status)}</b></div>`).join('') || '<p>登録済みの資料フォルダはありません。</p>');
-  }
+  const methodPanel = () => panel('調べ方とAIの割り当て',
+    '<div data-methods></div><div data-templates></div>' +
+    '<p>質問と資料は、割り当てたAIの接続先に送ります。接続先により利用料金が発生する場合があります。</p>' +
+    '<p>動作確認は結果の要約だけを表示します。原因と段階別の結果は「<a href="#checks">動作確認</a>」で確認できます。</p>');
 
   function diagnosticDetails(a, addr, name) {
     const rows = a.check_diagnostics?.[addr]?.[name] || [];
@@ -83,8 +65,7 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
     const result = a.checks?.[x.addr]?.[x.name];
     return `<form data-action="assigned" data-addr="${esc(x.addr)}" data-model="${esc(x.name)}">
       <strong data-check-row data-outcome="${esc(result || 'skipped')}">${esc(AdminOps.background.resultLabel(result, a.check_failures?.[x.addr]?.[x.name]))}</strong>
-      <button name="check" ${busy ? 'disabled' : ''}>動作確認</button><output></output>
-      ${diagnosticDetails(a, x.addr, x.name)}</form>`;
+      <button name="check" ${busy ? 'disabled' : ''}>動作確認</button><output></output></form>`;
   }
 
   function render({ root, items, assigned, selected, a, destination, old, proposal, help, dirty }) {
@@ -359,5 +340,5 @@ const createAdminAIAssignments = ({ esc, option, panel, submit }) => {
     return { dirty: state.dirty, apply: next => confirmChanges(state, next) };
   }
 
-  return { choices, indices, assignments, diagnosticDetails };
+  return { methodPanel, operations, checkForm, assignments, diagnosticDetails };
 };

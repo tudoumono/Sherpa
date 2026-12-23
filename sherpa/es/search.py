@@ -10,7 +10,7 @@ from .. import es_publish
 from ..es_query import classify_exception as _classify_query_exception
 from ..es_query import run_search as _search_req
 from ..publication import sources
-from . import base, rag_chunks, reading
+from . import base, embed_keep, rag_chunks, reading
 
 
 # `search()` が ES へ送る size の上限（資料検索のヒット数の既定 `parts.read.kb_tools.base.MAX_HITS` を下回らない固定値）
@@ -89,7 +89,26 @@ def _embed_query(q: str, ec: dict, world: str):
     expected = context.get(mcp_context.CHECK_EMBED_ENV)
     if expected and expected != mcp_context.check_embed_id(ec):
         raise mcp_context.CheckEmbeddingBlocked("embedding_target_changed")
-    return es_priority.embed_memo(q, ec, world, lambda: embeddings.embed([q], ec, world=world, deadline_s=ec.get("search_deadline_s", _search_embed_timeout_s())))
+    infinity = ec.get("provider") == "infinity"
+    texts, ec = embed_keep.with_refs(q, ec) if infinity else ([q], ec)
+    vectors = es_priority.embed_memo(q, ec, world, lambda: embeddings.embed(texts, ec, world=world, deadline_s=ec.get("search_deadline_s", _search_embed_timeout_s())))
+    if infinity and vectors and not embed_keep.refs_match(ec.get("index_refs"), vectors[1:]):
+        base._log.warning("es_index.search: 索引を作ったときと同じモデルと確かめられないため、意味検索を使いません（world=%s）", world)
+        raise embed_keep.EmbedModelMismatch(world)
+    return vectors
+
+
+def _query_vector(q: str, ec: dict, world: str, meta: dict, system_settings: dict | None) -> tuple[list | None, str | None]:
+    """質問のベクトル（ES へ渡す形）か、使えない理由。Infinity は、索引を作ったときと中身の違うモデルなら `vector_feature_mismatch`。"""
+    ec = {**ec, "search_deadline_s": _search_embed_timeout_s(system_settings)}
+    if ec.get("provider") == "infinity":
+        ec["index_refs"] = meta.get("embed_refs")
+    try:
+        qv = _embed_query(q, ec, world)
+    except embed_keep.EmbedModelMismatch:
+        return None, "vector_feature_mismatch"
+    qb = embeddings.vector_to_es_bytes(qv[0]) if qv else None
+    return qb, "query_embed_failed" if qb is None else None
 
 
 def _keyword_clause(q: str) -> dict:
@@ -311,16 +330,12 @@ def search(world: str, query: str, scope_paths=None, k: int = 20, settings: dict
         if not allow_keyword:
             return [], "es_query_failed"
         ec, reason = None, "es_query_failed"
-    same = bool(ec) and (meta.get("embed_provider") == ec["provider"]
-                         and meta.get("embed_model") == ec["model"] and meta.get("dim") == ec["dim"]
-                         and meta.get("embed_algo") == embeddings.EMBEDDING_INPUT_ALGORITHM_ID
-                         and meta.get("quant") == embeddings.ES_VECTOR_QUANT)
+    same = bool(ec) and es_publish.embed_feature_matches(ec, meta)
     if ec and not same:
         # 索引のベクトル素性が現在の埋め込み設定と合わない（再索引待ち）。kNN は打てないので BM25 のみへ縮退し、クエリ埋め込みも呼ばない。理由を返して静かな縮退にしない
         reason = "vector_feature_mismatch"
     if same:  # 索引のベクトル素性が一致する時だけ kNN
-        qv = _embed_query(q, {**ec, "search_deadline_s": _search_embed_timeout_s(sys_s)}, world)
-        qb = embeddings.vector_to_es_bytes(qv[0]) if qv else None
+        qb, reason = _query_vector(q, ec, world, meta, sys_s)  # 通信の失敗・モデルの不一致は理由を付けて BM25 へ
         if qb is not None:
             # ① BM25（ハイライト付き）を先に引く。失敗は kNN を打たず BM25 失敗の reason で返す
             try:
@@ -337,8 +352,6 @@ def search(world: str, query: str, scope_paths=None, k: int = 20, settings: dict
                 return _mark_keyword_all(_parse_hits(bm25_res)), "hybrid_query_failed"
             # ③ アプリ側で RRF 融合（設計: docs/design/rag.md「融合検索（RRF）」）④ kNN だけで出たヒットにも語が一致するかを付け直す
             return _mark_keyword_matches(world, q, _fuse_hybrid(bm25_res, knn_res, k, exact)), None
-        else:
-            reason = "query_embed_failed"  # クエリ埋め込みの通信失敗 → BM25 へ
     try:
         return _mark_keyword_all(_parse_hits(_search_req(world, bm25))), reason
     except Exception as exc:
@@ -374,15 +387,11 @@ def search_knn_only(world: str, query: str, scope_paths=None, k: int = 20,
         return [], es_publish.no_embedding_reason(ec, meta_failed, sys_s)
     if meta is None:
         return [], "es_query_failed"  # 索引の素性を読めない＝ベクトル設定の不一致とは別の障害
-    if not (meta.get("embed_provider") == ec["provider"]
-            and meta.get("embed_model") == ec["model"] and meta.get("dim") == ec["dim"]
-            and meta.get("embed_algo") == embeddings.EMBEDDING_INPUT_ALGORITHM_ID
-            and meta.get("quant") == embeddings.ES_VECTOR_QUANT):
+    if not es_publish.embed_feature_matches(ec, meta):
         return [], "vector_feature_mismatch"  # 索引素性ズレ
-    qv = _embed_query(q, {**ec, "search_deadline_s": _search_embed_timeout_s(sys_s)}, world)
-    qb = embeddings.vector_to_es_bytes(qv[0]) if qv else None
+    qb, reason = _query_vector(q, ec, world, meta, sys_s)
     if qb is None:
-        return [], "query_embed_failed"
+        return [], reason
     flt = es_priority.scope_filters(rules, scope_paths, _prio_only)  # `search()` と同一の範囲フィルタ
     _exclude_stale(flt, excluded)
     lfilt = layer_mod.es_filter(layer)

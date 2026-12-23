@@ -15,7 +15,7 @@ const sections = [
   ]
  ],
  [
-  "AI設定",
+  "AI接続管理",
   [
    "connections",
    "接続先登録",
@@ -25,16 +25,14 @@ const sections = [
    "profiles",
    "モデル登録",
    "接続先からモデルを取得するか、名前を入力して用途を選びます。"
-  ],
+  ]
+ ],
+ [
+  "チャット・調査",
   [
    "model-settings",
-   "使用モデル設定",
-   "登録済みのモデルから用途ごとの既定を選びます。"
-  ],
-  [
-   "tool-settings",
-   "ツールの有効無効",
-   "追加ツールを全利用者向けに設定し、架空データで動作を確認します。"
+   "調べ方の設定",
+   "チャットで選べる調べ方と、それぞれに使うAI、既定の調べ方を設定します。"
   ],
   [
    "chat-options",
@@ -42,9 +40,9 @@ const sections = [
    "回答の既定値、同時実行数、質問例を設定します。"
   ],
   [
-   "vector-settings",
-   "ベクトル設定",
-   "埋め込みの次元と処理量、待ち時間を調整します。"
+   "tool-settings",
+   "ツールの有効無効",
+   "追加ツールを全利用者向けに設定し、架空データで動作を確認します。"
   ]
  ],
  [
@@ -58,6 +56,11 @@ const sections = [
    "ingest-settings",
    "取り込み設定",
    "Office の変換方法と画像の文字の読み取りを設定します。"
+  ],
+  [
+   "vector-settings",
+   "検索設定",
+   "資料の検索に使う埋め込みと再ランキングのモデルを設定します。"
   ],
   [
    "jobs",
@@ -420,8 +423,10 @@ async function openPage(){
   previous.replaceWith(root);
   root.parentElement.scrollTop=0;
   tools.replaceChildren();
-  const related={connections:['profiles'],profiles:['connections','model-settings'],
-    'model-settings':['profiles','chat-options','vector-settings'],'vector-settings':['model-settings','jobs'],
+  const related={investigate:['profiles'],connections:['profiles','checks'],
+    profiles:['connections','model-settings','vector-settings','checks'],
+    'model-settings':['profiles','chat-options','checks'],'chat-options':['model-settings'],
+    'vector-settings':['profiles','ingest-settings','jobs','checks'],'ingest-settings':['vector-settings'],
     checks:['tool-settings'],'tool-settings':['checks'],integrations:['notifications'],folders:['jobs'],advanced:['checks'],answers:['errors']};
   for(const item of related[id]||[])tools.insertAdjacentHTML('beforeend',link(item,pages.get(item)[0]));
   if(frames[id]){frame(root,id);return;}

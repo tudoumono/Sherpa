@@ -96,10 +96,12 @@ def fail_close_if_extracting(run_id, *, reason: str, interrupted: bool = False, 
 def finish_ingest_run_and_confirm_world(run_id, world, *, status, extraction_snapshot=None,
                                         published_snapshot=None, source_doc_ids=None,
                                         sig=None, manifest=None, doc_count=None,
-                                        scan_report=None, resolve_sig=None, failed_docs=None, drop) -> dict:
+                                        scan_report=None, resolve_sig=None, failed_docs=None,
+                                        publication=None, drop) -> dict:
     """run の完了確定と world 側の署名/manifest/doc_count/scan_report 確定を同一トランザクションで行う。
     `resolve_sig`＝このグラフが使った解決範囲の設定のハッシュ（`worlds.resolve_applied_sig` へ書く・None なら更新しない）。
     `failed_docs`（`{rel: 理由}`）を渡すと、失敗の一覧（`world_failed_docs`）も同じトランザクションで置き換える。
+    `publication`（`publication.state.first_update` の戻り値）を渡すと、初回の公開記録も同じトランザクションで確定する（保存できなければ成功も取り消す）。
     `drop`＝入れ替えの行を同じトランザクションで消す印（`replace_guard.final_check` の戻り値か、消さないなら None）。既定値は持たない。
     回が `extracting` でなければ（lock を失い他で閉じられた回）何も確定せず `RowLockLost`。
     `sig` が None なら world 側の UPDATE は行わない。scan_report 等の計算は呼び出し前に済ませておくこと（トランザクション内は軽量な UPDATE 2本のみ）。
@@ -138,6 +140,9 @@ def finish_ingest_run_and_confirm_world(run_id, world, *, status, extraction_sna
             c.execute(f"UPDATE worlds SET {', '.join(sets)} WHERE kb_id=%s AND world_id=%s", params)
         if failed_docs is not None:
             replace_failed_docs_in(c, world, failed_docs)
+        if publication is not None:
+            from ..publication import state
+            state.save_update(c, *publication)
         if drop is not None:
             drop_in(c, drop)
         return rec

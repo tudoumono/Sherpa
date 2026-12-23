@@ -60,6 +60,8 @@ def embed_feature_matches(ec: dict | None, meta: dict) -> bool:
     have = (meta.get("embed_provider"), meta.get("embed_model"), meta.get("dim"), meta.get("embed_algo"), meta.get("quant"))
     if ec is None:
         return have == (None,) * 5
+    if have[0] == ec["provider"] == "infinity" and (meta.get("embed_url") != ec["url"] or not meta.get("embed_refs")):
+        return False  # 同じ名前のモデルでも、接続先が違う・中身を照合する控えが無い索引は同じとみなさない
     if ec.get("dim") is None:
         return not any(have[:3]) or (have[0], have[1], have[3], have[4]) == (
             ec["provider"], ec["model"], embeddings.EMBEDDING_INPUT_ALGORITHM_ID, embeddings.ES_VECTOR_QUANT)

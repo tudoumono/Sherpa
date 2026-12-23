@@ -1,4 +1,4 @@
-"""使用モデル設定の公開範囲、既定の割り当てと登録時の確認結果。"""
+"""調べ方の設定の公開範囲、既定の割り当てと登録時の確認結果。"""
 from __future__ import annotations
 
 import hashlib
@@ -6,7 +6,7 @@ import json
 
 from fastapi import HTTPException
 
-from sherpa import ai_targets, chat_methods, model_catalog, model_diagnostics, store
+from sherpa import ai_targets, chat_methods, infinity_keys, model_catalog, model_diagnostics, store
 
 _ACTION = "admin.model.check"
 
@@ -65,7 +65,14 @@ def assignment(system, after, req):
 def _signature(system, addr, model):
     target = chat_methods.binding(system, addr, model["name"])
     features = [bool(model.get(k)) for k in ("chat", "image", "embed")]
+    if model.get("rerank"):  # 既存のモデルの確認結果を引けるよう、使うときだけ加える
+        features.append("rerank")
+    kind = ((system.get("ai_registry") or {}).get(addr) or {}).get("kind")
+    if kind:  # 同じ URL・同名の Ollama の確認結果と分ける。種別の無い接続先の署名は変えない
+        features.append(kind)
     conditions = [target, features, system.get("codex_image_input"), system.get("embed_dim")]
+    if mark := infinity_keys.marks(system).get(addr):  # 鍵を入れ替えたら、前の鍵での確認結果を使わない
+        conditions.append(mark)
     return hashlib.sha256(json.dumps(conditions, sort_keys=True).encode()).hexdigest()
 
 
@@ -97,7 +104,7 @@ def summary(system, connections):
     prior_runs = None
     for addr, conn in connections.items():
         for model in conn["models"]:
-            if not (model.get("chat") or model.get("embed")) or not history:
+            if not (model.get("chat") or model.get("embed") or model.get("rerank")) or not history:
                 continue
             try:
                 signature = _signature(system, addr, model)

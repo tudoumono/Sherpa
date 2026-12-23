@@ -49,11 +49,11 @@ def _abs_kb_or_derived(raw_value: str | None, subpath: str) -> str:
 
 def _settings_snapshot_env(excluded_key: str) -> dict:
     """親が読んだ全体設定とシステムの処理の設定（`store.get_system_run_settings`）の写しを env にする。DB が読めないときは全体設定を空にする。
-    守ること: 写しにどの利用者の個人設定（個人のキーを含む）も入れない。
+    守ること: 写しにどの利用者の個人設定（個人のキーを含む）も、道具が使わない Infinity の鍵も入れない。
     """
-    from ... import store
+    from ... import infinity_keys, store
     try:
-        system = {k: v for k, v in store.get_system_settings().items() if k != excluded_key}
+        system = {k: v for k, v in store.get_system_settings().items() if k not in (excluded_key, infinity_keys.SETTING)}
     except Exception:
         system = {}
     return {store.CHILD_SNAPSHOT_ENV: json.dumps({"system": system, "user": store.get_system_run_settings()})}

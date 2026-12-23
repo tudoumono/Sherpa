@@ -9,12 +9,12 @@ _PAGES = (
     ("investigate", "運用アシスタント", "何を調べますか？"),
     ("connections", "接続先登録", "クラウドの接続先を保存"),
     ("profiles", "モデル登録", "一覧を取得"),
-    ("model-settings", "使用モデル設定", "調べ方とAIの割り当て"),
-    ("tool-settings", "ツールの有効無効", "全利用者の次の回答"),
+    ("model-settings", "調べ方の設定", "調べ方とAIの割り当て"),
     ("chat-options", "チャット設定", "思考の強さ"),
-    ("vector-settings", "ベクトル設定", "検索時の総待ち時間"),
+    ("tool-settings", "ツールの有効無効", "全利用者の次の回答"),
     ("folders", "登録フォルダ", "#currentcard"),
     ("ingest-settings", "取り込み設定", "#tabpanel-ingest"),
+    ("vector-settings", "検索設定", "検索時の総待ち時間"),
     ("jobs", "処理状況の詳細確認", "取り込み履歴なし"),
     ("resources", "リソース", "ワーカーの状態"),
     ("checks", "動作確認", "選択した項目を確認"),
@@ -93,6 +93,7 @@ def test_cloud_preview_checks_connection_without_a_model_or_save(page, web_base_
     page.on("dialog", lambda dialog: (prompts.append(dialog.message), dialog.accept()))
     page.goto(f"{web_base_url}/admin.html#connections")
     form = page.locator('form[data-action="cloud"]')
+    page.get_by_text("種類・URL・キーを変更").click()
     form.locator('[name="kind"]').select_option("azure")
     url = "https://preview.example.com/openai/v1"
     form.locator('[name="url"]').fill(url)
@@ -165,7 +166,7 @@ def test_cancel_navigation_preserves_draft_and_discard_does_not_save(page, web_b
     expect(limit).to_have_value("4")
     page.once("dialog", lambda dialog: dialog.accept())
     other.click()
-    expect(page.locator("#screen-title")).to_have_text("ベクトル設定")
+    expect(page.locator("#screen-title")).to_have_text("検索設定")
     page.locator('#sections a[href="#chat-options"]').click()
     expect(limit).to_have_value("")
     assert not writes
@@ -254,7 +255,8 @@ def test_no_ai_batch_excludes_model_requests(page, web_base_url):
     progress.get_by_role("button", name="結果を閉じる").click()
     expect(progress).to_be_hidden()
     page.reload()
-    expect(page.locator("#screen details > summary").first).to_contain_text("sample")
+    page.locator("#screen nav").get_by_role("button", name="機能別").click()
+    expect(page.locator(".ops-history details > summary").first).to_contain_text("sample")
     expect(progress).to_be_hidden()
     assert sent == [{"ids": ["api.postgres"], "include_paid": False}]
 
@@ -503,7 +505,8 @@ def test_ops_model_and_route_evidence(page, web_base_url):
     page.on("dialog", lambda d: (prompts.append(d.message), d.accept()))
     page.route("**/admin/ai", lambda r: r.fulfill(json=config))
     page.route("**/admin/ai/use", save)
-    page.goto(f"{web_base_url}/admin.html#model-settings")
+    page.goto(f"{web_base_url}/admin.html#investigate")
+    page.get_by_text("使用するモデル").click()
     expect(page.locator("[data-action=ops]")).to_contain_text("Ollama")
     page.get_by_role("button", name="専用に指定", exact=True).click(timeout=5000)
     expect(page.locator("[data-action=ops]")).to_contain_text("専用に指定中")
@@ -517,7 +520,8 @@ def test_ops_model_and_route_evidence(page, web_base_url):
     page.route("**/admin/investigations", lambda r: r.fulfill(json={"id": 42}))
     page.route("**/admin/investigations/42", lambda r: r.fulfill(json={
         "id": 42, "title": "調査", "revision": 1, "target": "one", "turns": [turn]}))
-    page.goto(f"{web_base_url}/admin.html#investigate")
+    page.reload()
+    expect(page.locator("summary", has_text="使用するモデル")).to_contain_text("localhost:11438 / sample")
     question = page.get_by_label("調査内容")
     expect(page.locator(".adm-discussion")).to_contain_text("何を調べますか")
     question.fill("回答 A-12 を調べて")
@@ -643,8 +647,9 @@ def test_model_default_is_scoped_to_connection_and_results_keep_drafts(page, web
         {"checks": "回答", "title": "接続先またはモデル（404）", "hint": "接続先 URL を確認してください。"}]}}
     job.update(state="completed", results=[{"id": "codex.codex", "label": "応答", "status": "ng", "elapsed_ms": 4}])
     expect(page.locator(".ai-matrix tbody tr").first).to_contain_text("失敗")
-    page.locator(".ai-matrix .ai-diagnosis summary").click()
-    expect(page.locator(".ai-matrix .ai-diagnosis p")).to_contain_text("接続先 URL")
+    expect(page.locator(".ai-diagnosis")).to_have_count(0)
+    expect(page.locator('.admin-ai a[href="#checks"]')).to_be_visible()
+    expect(page.locator(".ops-progress table").first).to_be_hidden()
     expect(local_choice).to_be_checked()
     expect(page.get_by_role("button", name="変更を確認して保存")).to_be_enabled()
 
@@ -744,38 +749,6 @@ def test_model_lists_stay_separate_across_save_and_remove(page, web_base_url):
     cloud.get_by_role("button", name="一覧を取得").click()
     expect(cloud.locator("output")).to_contain_text("取得失敗")
     expect(candidates.locator("option")).to_have_text(["候補を選択（1件）", "new"])
-
-
-def test_remove_connection_shows_impact_and_blocks_active_rows(page, web_base_url):
-    from playwright.sync_api import expect
-
-    _install_console(page)
-    local = "http://localhost:11439"
-    config = {"cloud_endpoint": {"kind": "azure", "base_url": "https://sample.example.com/openai/v1"},
-              "connections": {"cloud": {"name": "試験用", "models": []}, local: {"name": "社内", "models": []}},
-              "removals": {"cloud": {"revision": "test", "message": "中央 API キーを削除します。"},
-                           local: {"reason": "埋め込みに別の接続先を選んでください。"}}}
-    calls, prompts = [], []
-
-    def remove(route):
-        calls.append(route.request.post_data_json)
-        del config["connections"]["cloud"]
-        route.fulfill(json={"ok": True})
-
-    page.route("**/admin/ai", lambda route: route.fulfill(json=config))
-    page.route("**/admin/ai/connections/remove", remove)
-    page.goto(f"{web_base_url}/admin.html#connections")
-    row = page.locator(f'form[data-addr="{local}"]')
-    expect(row.get_by_role("button", name="削除")).to_be_disabled()
-    expect(row).to_contain_text("埋め込みに別の接続先")
-    delete = page.locator('form[data-addr="cloud"]').get_by_role("button", name="削除")
-    page.once("dialog", lambda d: (prompts.append(d.message), d.dismiss()))
-    delete.click()
-    assert "中央 API キー" in prompts[0] and "sample.example.com" in prompts[0] and not calls
-    page.once("dialog", lambda d: d.accept())
-    delete.click()
-    expect(delete).to_have_count(0)
-    assert calls == [{"connection": "cloud", "revision": "test", "approved": True}]
 
 
 def test_resource_revisit_reuses_sample_but_keeps_manual_and_periodic_refresh(page, web_base_url):

@@ -15,15 +15,23 @@ from .es_marks import drop_world_in as _drop_es_marks_in
 def upsert_world(world_id, root_path, label=None, storage_mode="external_reference") -> dict:
     """world の参照バインドを登録/更新する。`label=None` の更新は既存 label を保持する（COALESCE）。
     同じ root を別 world に登録すると `worlds_root` UNIQUE 違反になる（呼び出し側が事前に 409 で防ぐ）。
+    公開先を選んだ新規登録では、最初の公開状態も同じトランザクションで作る（片方だけが残る状態を作らない）。更新では公開状態に触れない。
     """
+    from ..publication import binding
+
     _ensure()
     with _connect() as c:
-        return c.execute(
+        row = c.execute(
             "INSERT INTO worlds (kb_id, world_id, root_path, label, storage_mode) VALUES (%s,%s,%s,%s,%s) "
             "ON CONFLICT (kb_id, world_id) DO UPDATE SET root_path=EXCLUDED.root_path, "
             "  label=COALESCE(EXCLUDED.label, worlds.label), storage_mode=EXCLUDED.storage_mode, updated_at=now() "
-            "RETURNING world_id, root_path, label, storage_mode, created_at, updated_at",
+            "RETURNING world_id, root_path, label, storage_mode, created_at, updated_at, (xmax = 0) AS inserted",
             (_KB_ID, world_id, root_path, label, storage_mode)).fetchone()
+        record = binding.current(world_id)
+        if row.pop("inserted") and record:
+            from ..publication import state
+            state.begin(c, world_id, record)
+        return row
 
 
 def rebind_bind_invalidate_sig(world_id, root_path, label=None,

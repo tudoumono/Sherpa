@@ -12,7 +12,7 @@ import time
 import uuid
 from datetime import UTC, datetime
 
-from . import check_steps, app_version, connectivity, connectivity_tools, model_diagnostics, ops_resources, store
+from . import check_steps, app_version, connectivity, connectivity_tools, infinity_checks, infinity_keys, model_diagnostics, ops_resources, store
 from .connectivity_base import endpoint_of
 from .es import base
 from .ingest import connectivity_relay, world_neo4j
@@ -21,7 +21,8 @@ from .mcp_http import endpoint
 from .providers.codex import tool_env
 
 running = threading.Lock()
-_MODEL_IDS = {"codex.codex", "codex.sample_tools", "codex.image", "api.embed", "api.sandbox"}
+_MODEL_IDS = {"codex.codex", "codex.sample_tools", "codex.image", "api.embed", "api.sandbox",
+              *(item["id"] for item in infinity_checks.ITEMS)}
 
 
 class Busy(Exception):
@@ -41,6 +42,8 @@ def _conditions(settings):
                "embed_parallel", "ai_registry", "openai_base_url", "ollama_url", "ollama_embed_url")}
     if disabled := tool_env.disabled_names(settings):
         options[tool_env.DISABLED_KEY] = sorted(disabled)
+    if marks := infinity_keys.marks(settings):
+        options[infinity_keys.SETTING] = marks
     payload = json.dumps([conditions, options], sort_keys=True).encode()
     conditions["revision"] = hashlib.sha256(payload).hexdigest()
     return conditions
@@ -94,6 +97,8 @@ def investigation_checks(items):
 
 
 def _group(path, ids, paid, uid, settings, run_settings):
+    if path == infinity_checks.KIND:
+        return infinity_checks.run(ids, settings)
     if path == "ocr":
         from . import ocr_diagnostics
         return ocr_diagnostics.run(ids, settings)
@@ -119,7 +124,8 @@ def checked_rows(path, items, paid, uid, settings, run_settings):
         raise
     except (OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
         logging.getLogger(__name__).warning("動作確認を完了できません path=%s error=%s", path, type(exc).__name__)
-        return [{"id": item["id"], "label": item["label"], "path": path, "status": "incomplete",
+        target = infinity_checks.result_target(**settings[infinity_checks.TARGET]) if path == infinity_checks.KIND else {}
+        return [{**target, "id": item["id"], "label": item["label"], "path": path, "status": "incomplete",
                  "reason": "実行元から確認結果を取得できませんでした", "failed_stage": "結果の取得",
                  "stages": [], "host": None, "note": None, "route": None, "elapsed_ms": None,
                  "paid": paid and item.get("may_charge", False)} for item in items]
@@ -150,6 +156,7 @@ def _run_group(path, items, paid, uid, settings, run_settings):
             (stage["label"] for stage in stages if stage["status"] in ("ng", "incomplete")), cid)
         yield {"stages": stages,
                **({"recheck_ref": row["recheck_ref"]} if item["id"] == "mcp.tools_es" and row.get("recheck_ref") else {}),
+               **({"target": row["target"]} if row.get("target") else {}),
                "host": host, "id": item["id"], "label": item["label"], "status": status, "path": path,
                "elapsed_ms": row.get("elapsed_ms") or (elapsed if len(items) == 1 else 0),
                "reason": row.get("reason"), "note": note, "route": row.get("route"),
@@ -161,15 +168,17 @@ def validate_model_ids(ids):
         raise ValueError("モデルの確認項目を選び直してください")
 
 
-def select_items(ids):
-    selected = [item for item in catalog() if item["id"] in ids]
+def select_items(ids, *, model=False):
+    """`model` は登録モデルを指定した確認。相手のモデルが要る項目は、システム全体の確認では選べない。"""
+    items = catalog() + (infinity_checks.ITEMS if model else [])
+    selected = [item for item in items if item["id"] in ids]
     if not selected or len(selected) != len(set(ids)):
         raise ValueError("確認項目を選び直してください")
     return selected
 
 
 def run_checks(ids: list[str], include_paid: bool, uid: str, *, settings=None, run_settings=None):
-    selected = select_items(ids)
+    selected = select_items(ids, model=settings is not None)
     if not running.acquire(blocking=False):
         raise Busy()
     try:

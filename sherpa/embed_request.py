@@ -90,6 +90,8 @@ _failure_sink: contextvars.ContextVar[list | None] = contextvars.ContextVar("emb
 
 # 件数を減らして送り直せる送信が立てる、待ち時間切れの受け皿（立っていなければ待ち時間切れも今までどおり再送する）
 _timeout_sink: contextvars.ContextVar[list | None] = contextvars.ContextVar("embed_timeout_sink", default=None)
+# 分割した後の 1 回ごとの送信を包む `(部分, 送信) -> ベクトル群か None`（無ければそのまま送る）。並列ワーカーへはコンテキストごと渡る
+_send_wrap: contextvars.ContextVar[Callable | None] = contextvars.ContextVar("embed_send_wrap", default=None)
 
 
 def _note_failure(failure: EmbedFailure) -> None:
@@ -220,6 +222,10 @@ def _embed_batch_once(texts: list, c: dict, timeout: int = _TIMEOUT) -> list | N
                          "ollama has no /v1/embeddings (404); using /api/embed from now on")
         metering.acc_add(metering.usage_from_ollama_embed(r))
         return r.get("embeddings") if isinstance(r, dict) else None
+    if c["provider"] == "infinity":
+        from . import embed_infinity
+        check_send()
+        return embed_infinity.send(texts, c, timeout)
 
 
 def _embed_batch(texts: list, c: dict, deadline: float | None = None) -> list | None:
@@ -281,11 +287,21 @@ def _embed_batch(texts: list, c: dict, deadline: float | None = None) -> list | 
 
 
 def _send_batch(batch: list, c: dict, deadline: float | None) -> list | None:
-    """1 バッチを送る。待ち時間切れなら、その回の中で件数を半分にして送り直す（`embed_shrink`）。"""
+    """1 バッチを送る。待ち時間切れなら、その回の中で件数を半分にして送り直す（`embed_shrink`）。
+    守ること: Infinity の包みの無い送信（質問や比べる文と、決まった文）は分けない。別の要求では、同じモデルが答えたと言えない。
+    """
+    wrap = _send_wrap.get()
+
+    def send(part):
+        return _embed_batch(part, c) if deadline is None else _embed_batch(part, c, deadline)
+
+    if wrap is None and c.get("provider") == "infinity":
+        return send(batch)
+
     def once(part, timed_out):
         token = _timeout_sink.set(timed_out)
         try:
-            return _embed_batch(part, c) if deadline is None else _embed_batch(part, c, deadline)
+            return send(part) if wrap is None else wrap(part, send)
         finally:
             _timeout_sink.reset(token)
     return embed_shrink.send_halving(batch, once, embed_shrink.state_of(c, c.get("batch", embed_vectors._BATCH)))

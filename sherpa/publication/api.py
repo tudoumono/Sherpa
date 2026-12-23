@@ -215,7 +215,7 @@ def _work(c, data, cmd, actor, snapshot):
             else:
                 runtime.build(world, target, cmd.action, actor)
                 sig, items, access = manifest.scan(world, source[1])
-                if (sig, items, access) != source or settings != runtime.settings(world):
+                if (sig, items, access) != source or runtime.changed(settings, runtime.settings(world)):
                     raise HTTPException(409, "構築中に原本または設定が変わりました。再確認してください。")
                 target.update(status="ready", sig=sig, access=access, updated_at=state.now())
                 data[key] = target

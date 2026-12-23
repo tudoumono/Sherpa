@@ -7,7 +7,7 @@ import time
 import uuid
 from datetime import UTC, datetime
 
-from . import ops_checks, ops_resources, ops_schedule, ops_stop, store
+from . import infinity_checks, ops_checks, ops_resources, ops_schedule, ops_stop, store
 from .store.settings import pinned_system_settings
 
 _log = logging.getLogger("sherpa")
@@ -165,15 +165,19 @@ def start_disk(uid):
         raise
 
 
-def start_checks(ids, include_paid, uid, *, settings=None, model=None, connection=None, on_complete=None):
+def start_checks(ids, include_paid, uid, *, settings=None, model=None, connection=None, items=None, on_complete=None):
+    """`items` は呼び出し元が登録と照合した、項目ごとに相手（`target`）を持つ確認。`ids` の代わりに渡す。"""
+    if items:
+        ids = [item["id"] for item in items]
     if model is not None:
         ops_checks.validate_model_ids(ids)
-    selected = ops_checks.select_items(ids)
+    selected = items or ops_checks.select_items(ids, model=model is not None)
     if not ops_checks.running.acquire(blocking=False):
         raise ops_checks.Busy()
     try:
         if model is None:
-            settings = store.get_system_settings()
+            if settings is None:
+                settings = store.get_system_settings()
             target = {"tool_id": selected[0]["id"]} if len(selected) == 1 and selected[0]["path"] == "tools" else {}
             job = _Job(uid, "system", len(selected), **target)
         else:
@@ -183,7 +187,9 @@ def start_checks(ids, include_paid, uid, *, settings=None, model=None, connectio
         run = {"run_id": job.run_id, "started_at": job.start["started_at"], "conditions": conditions}
         if model is not None:
             run.update(model=model, connection=connection)
-        store.audit(uid, "admin.ops.start", "connectivity", job.run_id, detail={**run, "ids": list(dict.fromkeys(ids))})
+        targets = {"targets": [{"id": item["id"], **item["target"]} for item in items]} if items else {}
+        store.audit(uid, "admin.ops.start", "connectivity", job.run_id,
+                    detail={**run, "ids": list(dict.fromkeys(ids)), **targets})
 
         def check():
             with pinned_system_settings(settings):
@@ -204,9 +210,10 @@ def _check_items(job, run, selected, settings, defaults, on_complete):
         return " ／ ".join(item["label"] for item in items) or None
 
     def check(item):
-        row, = ops_checks.checked_rows(item["path"], [item], run["conditions"]["include_paid"],
-                                       job.uid, settings, defaults)
-        return row
+        target = item.get("target")
+        chosen = {**settings, infinity_checks.TARGET: {**target, "registered_only": True}} if target else settings
+        row, = ops_checks.checked_rows(item["path"], [item], run["conditions"]["include_paid"], job.uid, chosen, defaults)
+        return {**row, "target": target} if target else row
 
     def record(row, active):
         if not ops_stop.stopping():

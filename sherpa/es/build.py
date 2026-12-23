@@ -247,8 +247,8 @@ def _settle_last_switch(world: str, row: ReplaceRow) -> str | None:
     return None
 
 
-def _index_meta_for(world: str, ec, embed_feature_applies: bool) -> dict:
-    """新しい索引の `_meta` に刻む値（`content_sig` は入れない）。"""
+def _index_meta_for(world: str, ec, embed_feature_applies: bool, refs: str | None = None) -> dict:
+    """新しい索引の `_meta` に刻む値（`content_sig` は入れない）。`refs` は Infinity のモデルの中身を照合する控え。"""
     human_md_sig = freshness._human_md_config_sig(world)
     if human_md_sig == freshness._HUMAN_MD_PENDING_SENTINEL:
         # pending センチネルは meta に書かず `None` にする（確定した版だけを書く。bulk 成功後に呼び出し元がマーカーを確定する）
@@ -266,6 +266,10 @@ def _index_meta_for(world: str, ec, embed_feature_applies: bool) -> dict:
         emeta.update({"embed_provider": ec["provider"], "embed_model": ec["model"], "dim": ec["dim"],
                       "embed_algo": embeddings.EMBEDDING_INPUT_ALGORITHM_ID,  # 前処理アルゴリズム版（`_chunk_key` と同じ材料）
                       "quant": embeddings.ES_VECTOR_QUANT})  # ES へ渡すベクトルの縮め方
+        if ec["provider"] == "infinity":
+            emeta["embed_url"] = ec["url"]
+            if refs:
+                emeta["embed_refs"] = refs
     return emeta
 
 
@@ -459,11 +463,20 @@ def _index_world(world: str, settings, content_sig, progress, row: ReplaceRow) -
     guard = embed_fill._EmbedGuard(world)
     if ec is not None and not embedding_choice.deferred() and (err := _embed_pass(world, docs, derived, rag_exts, progress, run, guard)):
         return _stopped(err, run), None
-    if (failed := run.measure.get("destination_failed", 0)) and es_publish.index_has_vectors(world):
-        # 守ること: 接続先の障害で欠けた索引を、ベクトルのある索引と入れ替えない（キャッシュも整理しない）
+    if (failed := run.measure.get("destination_failed", 0)) and (ec["provider"] == "infinity" or es_publish.index_has_vectors(world)):
+        # 守ること: 接続先の障害で欠けた索引を、ベクトルのある索引と入れ替えない（キャッシュも整理しない）。
+        # Infinity は公開中の索引が無くても止める（モデルを確かめられないキャッシュだけの索引を作らない）
         base._embed_log.warning("es_index: 埋め込みの接続先の障害で %d 件を取れませんでした。公開中の索引を残して止めます（world=%s）",
                                 failed, world)
         return _stopped("embedding_incomplete", run, embed_failed=failed), None
+    refs = None
+    if ec is not None and ec["provider"] == "infinity":  # キャッシュの整理は控えごと消しうるので、その前に読む
+        has_vectors = bool(run.embedded_total or run.reused_total)
+        refs = embed_keep.index_refs(world, ec, has_vectors=has_vectors)
+        if refs is None and has_vectors:
+            return _stopped("embedding_incomplete", run), None
+        if refs is None and embedding_choice.deferred():  # 控えの無い索引へ入れ替えると、後から補充も意味検索もできない
+            return _stopped("embed_model_unconfirmed", run), None
     if not embedding_choice.deferred() and not _settle_embed_cache(world, ec, keep_embed_cache):
         return _stopped("embed_cache_write_failed", run), None
 
@@ -475,7 +488,7 @@ def _index_world(world: str, settings, content_sig, progress, row: ReplaceRow) -
         return _stopped("delete_failed", run), None
 
     dim = ec["dim"] if embed_feature_applies else None
-    emeta = _index_meta_for(world, ec, embed_feature_applies)
+    emeta = _index_meta_for(world, ec, embed_feature_applies, refs)
     checkpoints._space_point(world)  # 古い索引を消す前に空きを確かめる（対象が 0 件でも止める）
     if (short := _rebuild_space_shortfall(world)):  # 空きが足りなければ古い索引に触れず止める
         return _stopped("insufficient_space", run, **short), None

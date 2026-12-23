@@ -105,7 +105,7 @@ class _RunState:
     def record(self, status, reflected=None, ledger=0, extra_flags=(), drep=None,
                es_summary=None, neo4j_summary=None,
                confirm_sig=None, confirm_manifest=None, confirm_doc_count=None,
-               confirm_scan_report=None, interrupted=False, stop=None):
+               confirm_scan_report=None, confirm_publication=None, interrupted=False, stop=None):
         world, run_id, op = self.world, self.run_id, self.op
         stop = stop or {}
         fl = list(stop.get("flags", [])) + list(self.flags) + list(extra_flags)   # 止めた理由は切り詰めの外に落とさない
@@ -161,6 +161,7 @@ class _RunState:
                 sig=confirm_sig, manifest=confirm_manifest, doc_count=confirm_doc_count,
                 scan_report=confirm_scan_report, resolve_sig=self.applied_resolve_sig,
                 drop=replace_guard.final_check(self.replace_row),
+                **({"publication": confirm_publication} if confirm_publication is not None else {}),
                 **({"failed_docs": failed_docs} if failed_docs is not None else {}))
             if failed_docs is not None:
                 failed_list._write_failed_docs_marker(world)

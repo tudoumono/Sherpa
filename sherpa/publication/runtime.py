@@ -11,7 +11,7 @@ from sherpa.ingest import source_guard, world_neo4j, world_neo4j_meta
 from sherpa.store import failed_docs
 
 from . import binding, cache, storage
-from .models import existing, settings  # noqa: F401
+from .models import changed, existing, settings  # noqa: F401
 
 
 def _size(world):
@@ -104,7 +104,7 @@ def preflight(world, slot, actor, live):
             raise HTTPException(409, "埋め込みモデルを使用できません。接続先を確認してください。")
         slot["settings"]["dimensions"] = ec["dim"]
     check_index_space(world, live, slot)
-    verify_target(world, slot, actor)
+    verify_target(world, slot, actor, False)  # これから作るので、前の索引とは照合しない
 
 
 def build(world, slot, action, actor):
@@ -140,11 +140,19 @@ def search(world, slot, query):
                 for r in rows]
 
 
-def verify_target(world, slot, actor):
+def verify_target(world, slot, actor, built=True):
+    """埋め込み先の応答を確かめる。`built` なら、Infinity のモデルが索引を作ったときと同じかも照合する。"""
     from sherpa import embeddings
+    from sherpa.es import embed_keep
 
     with binding.select(world, slot):
         cfg = embed_config.cfg(probe=False, index_dim=slot["settings"]["dimensions"])
-        vectors = cfg and embeddings.embed(["接続確認"], cfg, user_id=actor, world=world, deadline_s=12)
+        check = bool(built and cfg and cfg["provider"] == "infinity")
+        texts, ec = embed_keep.with_refs("接続確認", cfg) if check else (["接続確認"], cfg)
+        vectors = cfg and embeddings.embed(texts, ec, user_id=actor, world=world, deadline_s=12)
         if not vectors or len(vectors[0]) != cfg["dim"]:
             raise HTTPException(409, "切り替え先の埋め込みモデルの応答を確認できません。")
+        if check:
+            meta, _failed = indices._index_meta_read(world)
+            if not embed_keep.refs_match((meta or {}).get("embed_refs"), vectors[1:]):
+                raise HTTPException(409, "切り替え先の埋め込みモデルが、検索データの作成時と同じか確認できません。検索データを作り直してください。")

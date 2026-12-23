@@ -24,6 +24,7 @@ _OK = {"available": True, "chunks": 5, "error": None}
     ("meta_update_failed", True, "更新の印を書けなかった"),
     ("index_stale", True, "今の資料と合っていなかった"),
     ("embedding_failed", True, "AI の処理が終わらなかった"),
+    ("embed_model_unconfirmed", True, "後回しにせず"),
     ("chunk_read_failed", True, "本文を読めなかった"),
     ("es_unreachable", True, "状態を確かめられなかった"),
     ("index_missing", False, "索引が見つからなかった"),

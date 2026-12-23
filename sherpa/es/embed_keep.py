@@ -3,12 +3,13 @@
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import math
 import sqlite3
 
-from .. import embeddings, es_publish, llm
+from .. import embedding_choice, embeddings, es_publish, llm
 from . import base, embed_cache, indices
 
 _SAME_MIN_COSINE = 0.98   # 比べる組が、全部この値以上で近ければ同じモデルとみなす
@@ -86,7 +87,8 @@ def plan(world: str, dim: int) -> dict:
 def feature(ec: dict | None) -> str:
     """設定 `ec` で作った索引に刻まれる埋め込みの素性を、1 つの文字列にしたもの（埋め込みなしも 1 つの素性）。"""
     values = (None,) * 5 if ec is None else (
-        ec["provider"], ec["model"], ec["dim"], embeddings.EMBEDDING_INPUT_ALGORITHM_ID, embeddings.ES_VECTOR_QUANT)
+        ec["provider"], ec["model"], ec["dim"], embeddings.EMBEDDING_INPUT_ALGORITHM_ID, embeddings.ES_VECTOR_QUANT,
+        *([ec["url"]] if ec["provider"] == "infinity" else []))
     return json.dumps(values, ensure_ascii=False)
 
 
@@ -94,7 +96,9 @@ def published_feature(meta: dict | None) -> str | None:
     """公開中の索引の印 `meta` の埋め込みの素性（`feature` と同じ形）。索引が無ければ None。"""
     if meta is None:
         return None
-    return json.dumps([meta.get(k) for k in ("embed_provider", "embed_model", "dim", "embed_algo", "quant")], ensure_ascii=False)
+    names = ("embed_provider", "embed_model", "dim", "embed_algo", "quant",
+             *(["embed_url"] if meta.get("embed_provider") == "infinity" else []))
+    return json.dumps([meta.get(k) for k in names], ensure_ascii=False)
 
 
 def settle(world: str, index_meta: dict | None) -> None:
@@ -135,7 +139,8 @@ def release(world: str, ec: dict | None, index_meta: dict | None) -> int:
 
 
 def _ident(ec: dict) -> str:
-    return f"{ec['provider']}|{ec['model']}|{ec['dim']}|{embeddings.EMBEDDING_INPUT_ALGORITHM_ID}"
+    ident = f"{ec['provider']}|{ec['model']}|{ec['dim']}|{embeddings.EMBEDDING_INPUT_ALGORITHM_ID}"
+    return f"{ident}|{_dest_sig(ec)}" if ec["provider"] == "infinity" else ident
 
 
 def _dest_sig(ec: dict) -> str | None:
@@ -156,16 +161,72 @@ def _read_target(world: str, ident: str) -> tuple[str, list] | None:
     if conn is None:
         return None
     try:
+        return _target_row(conn, ident)
+    finally:
+        conn.close()
+
+
+def _target_row(conn, ident: str) -> tuple[str, list] | None:
+    try:
         row = conn.execute("SELECT sig, refs FROM target WHERE ident = ?", (ident,)).fetchone()
     except sqlite3.Error:
         return None
-    finally:
-        conn.close()
-    if not row or not isinstance(row[1], bytes) or len(row[1]) % len(REF_TEXTS):
+    refs = _split_refs(row[1]) if row else None
+    return (row[0], refs) if refs else None
+
+
+def _split_refs(raw) -> list | None:
+    """つないで保存した決まった文のベクトルを 1 件ずつに戻す。形が違えば None。"""
+    if not isinstance(raw, bytes) or len(raw) % len(REF_TEXTS):
         return None
-    n = len(row[1]) // len(REF_TEXTS)
-    refs = [embeddings.quantized_from_bytes(row[1][i * n:(i + 1) * n], n) for i in range(len(REF_TEXTS))]
-    return (row[0], refs) if all(r is not None for r in refs) else None
+    n = len(raw) // len(REF_TEXTS)
+    refs = [embeddings.quantized_from_bytes(raw[i * n:(i + 1) * n], n) for i in range(len(REF_TEXTS))]
+    return refs if all(r is not None for r in refs) else None
+
+
+def _same_refs(news: list, olds: list) -> bool:
+    return len(news) == len(olds) and all(
+        a is not None and len(a) == len(b) and _cosine(a, b) >= _SAME_MIN_COSINE for a, b in zip(news, olds))
+
+
+def same_target(world: str, ec: dict, conn) -> bool:
+    """今の側のキャッシュと、開いてある別の側のキャッシュ `conn` が、同じモデルのものと決まった文で確かめられるか。"""
+    ident = _ident(ec)
+    mine, other = _read_target(world, ident), _target_row(conn, ident)
+    return bool(mine and other) and _same_refs(mine[1], other[1])
+
+
+def index_refs(world: str, ec: dict, *, has_vectors: bool) -> str | None:
+    """索引の `_meta.embed_refs` に刻む、決まった文のベクトル。控えが無ければ、ベクトルの無い索引のときだけ今の宛先で作る
+    （ベクトルがあるのに控えが無いと、同じモデルで作ったと言えない）。後回しでは送れないので、公開中の索引の素性が同じときだけその控えを引き継ぐ。"""
+    row = _read_target(world, _ident(ec))
+    if row is None and embedding_choice.deferred():
+        meta, failed = indices._index_meta_read(world)
+        same = not failed and meta is not None and es_publish.embed_feature_matches(ec, meta)
+        return meta["embed_refs"] if same and _stored_refs(meta["embed_refs"]) else None
+    if row is None and not has_vectors:
+        _compare(world, ec, [], [])
+        row = _read_target(world, _ident(ec))
+    return base64.b64encode(b"".join(r.tobytes() for r in row[1])).decode() if row else None
+
+
+def with_refs(text: str, ec: dict) -> tuple[list, dict]:
+    """`text` と決まった文を 1 回の要求で送るための `(文, 接続設定)`。件数の設定が小さくても分けない（別の要求では同じモデルが答えたと言えない）。"""
+    return [text, *REF_TEXTS], {**ec, "batch": embeddings._BATCH}
+
+
+def _stored_refs(stored) -> list | None:
+    """索引に刻んだ `stored`（`index_refs`）を決まった文のベクトルに戻す。無い・壊れていれば None。"""
+    try:
+        return _split_refs(base64.b64decode(stored, validate=True))
+    except (TypeError, ValueError):
+        return None
+
+
+def refs_match(stored, vectors: list) -> bool:
+    """索引に刻んだ `stored`（`index_refs`）と、今の宛先の決まった文のベクトルが同じモデルのものか。`stored` が無い・壊れていれば False。"""
+    olds = _stored_refs(stored)
+    return bool(olds) and _same_refs([embeddings.quantize_vector(embeddings.to_vector(v)) for v in vectors], olds)
 
 
 def deferred_hits(world: str, ec: dict, keys: list) -> dict:
@@ -209,6 +270,7 @@ def _cosine(a, b) -> float:
 def _index_samples(world: str, ec: dict) -> list | None:
     """公開中の索引の素性が今の設定と同じなら、ベクトルを持つ文を 3 件まで `[(文, キャッシュのベクトルか索引の断片 ID)]`。
     素性が違う・索引が無い・ベクトルを持つ文が無いなら []。索引や文を読めない・索引が無いと確かめられなければ None。
+    Infinity の索引にベクトルを持つ文が無ければ（後回しの後）、索引に刻んだ決まった文の控えを返す。
     """
     meta, failed = indices._index_meta_read(world)
     if failed:
@@ -223,6 +285,8 @@ def _index_samples(world: str, ec: dict) -> list | None:
         return None
     if not all(isinstance(h.get("_source"), dict) for h in hits):
         return None
+    if not hits and ec["provider"] == "infinity":
+        return list(zip(REF_TEXTS, _stored_refs(meta.get("embed_refs")) or []))
     rows = [(h.get("_id"), (h.get("_source") or {}).get("vector_text") or (h.get("_source") or {}).get("text")) for h in hits]
     rows = [(i, t) for i, t in rows if isinstance(i, str) and isinstance(t, str) and t]
     if len(rows) != len(hits):
@@ -261,17 +325,57 @@ def _compare(world: str, ec: dict, texts: list, olds: list) -> str | None:
         if cos is None:
             return UNCHECKED
         if cos < _SAME_MIN_COSINE:
-            base._embed_log.warning("es_index: 同じ名前で中身の違うモデルのようです。更新を止めます（world=%s・%s）",
-                                    world, embeddings.describe(ec))
-            raise EmbedModelMismatch(world)
+            raise mismatch(world, ec)
     write_target(world, ec, q[len(texts):])
     return None
+
+
+def mismatch(world: str, ec: dict) -> EmbedModelMismatch:
+    """違うモデルと分かったことをログに残し、送出する例外を返す。"""
+    base._embed_log.warning("es_index: 同じ名前で中身の違うモデルのようです。更新を止めます（world=%s・%s）",
+                            world, embeddings.describe(ec))
+    return EmbedModelMismatch(world)
+
+
+def send_refs(world: str, ec: dict, verdict: str | None) -> list | None:
+    """送信ごとに比べる、決まった文の縮めたベクトル。`NEW` なら今の宛先で作り（まだ保存しない）、ほかは保存した印から読む。無ければ None。"""
+    if verdict != NEW:
+        row = _read_target(world, _ident(ec))
+        return row[1] if row else None
+    q = [embeddings.quantize_vector(embeddings.to_vector(v)) for v in embeddings.embed(list(REF_TEXTS), ec, world=world) or []]
+    return q if q and all(v is not None for v in q) else None
+
+
+def checked_send(ec: dict, olds: list) -> tuple:
+    """作成中に中身が替わったモデルを見つける送り方。`(決まった文の分だけ件数を空けた接続設定, 送信の包み, 違ったら印の入るリスト)`。
+    守ること: 1 回の要求は件数の設定を超えない。入りきらなければ決まった文を減らし、上限が 1 件なら本文の直後に別の要求で確かめる。
+    """
+    limit = ec.get("batch", embeddings._BATCH)
+    n = max(1, min(len(REF_TEXTS), limit - 1))
+    refs = list(REF_TEXTS[:n])
+    differed: list = []
+
+    def wrap(part, send):
+        if limit > 1:
+            got = send(refs + part)
+        else:
+            body = send(part)
+            after = send(refs) if body is not None else None
+            got = [*after, *body] if after is not None else None
+        if got is None:
+            return None
+        if not _same_refs([embeddings.quantize_vector(embeddings.to_vector(v)) for v in got[:n]], olds[:n]):
+            differed.append(True)
+            return None
+        return got[n:]
+
+    return {**ec, "batch": max(1, limit - n)}, wrap, differed
 
 
 def check_target(world: str, ec: dict, hits: dict, key_text: dict) -> str | None:
     """新しい分を送る前に、今の宛先が前と同じモデルかを確かめ終える。違えば `EmbedModelMismatch`。
     返値は None（確かめた・確かめ不要）・`NEW`（比べる相手が無い）・`UNCHECKED`（確かめられない）。
-    ① 印が今の宛先と同じなら None ② 印が違えば、決まった文を計算し直して前のベクトルと比べる
+    ① 印が今の宛先と同じなら None（Infinity は同じ名前のまま中身が替わりうるので、同じ宛先でも②で比べる） ② 印が違えば、決まった文を計算し直して前のベクトルと比べる
     ③ 素性の行が無ければ、キャッシュに当たった文があれば 3 件まで比べる、無ければ（キャッシュが空のときも）公開中の索引
        （素性が同じときだけ）の文で比べる。索引の素性が違う・索引が無いなら `NEW`、読めなければ `UNCHECKED`。
     """
@@ -280,7 +384,7 @@ def check_target(world: str, ec: dict, hits: dict, key_text: dict) -> str | None
         return None
     row = _read_target(world, _ident(ec))
     if row is not None:
-        return None if row[0] == sig else _compare(world, ec, [], row[1])
+        return None if row[0] == sig and ec["provider"] != "infinity" else _compare(world, ec, [], row[1])
     if hits:
         keys = [k for k in key_text if k in hits][:_CHECK_N]
         return _compare(world, ec, [key_text[k] for k in keys], [hits[k] for k in keys])
@@ -289,4 +393,5 @@ def check_target(world: str, ec: dict, hits: dict, key_text: dict) -> str | None
         return UNCHECKED
     if not samples:
         return NEW
-    return _compare(world, ec, [t for t, _o in samples], [o for _t, o in samples])
+    texts = [t for t, _o in samples]   # 決まった文は `_compare` が必ず送るので、重ねて渡さない
+    return _compare(world, ec, [] if texts == list(REF_TEXTS) else texts, [o for _t, o in samples])

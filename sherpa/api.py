@@ -11,6 +11,8 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import (
     get_swagger_ui_html,
     get_swagger_ui_oauth2_redirect_html,
@@ -133,6 +135,16 @@ async def _world_registry_unavailable(request: Request, exc: worlds.WorldRegistr
                                         request.url.path, type(exc.__cause__).__name__)
     return JSONResponse(status_code=503,
                         content={"detail": "資料フォルダの参照先を確認できませんでした（一時的な障害の可能性があります）"})
+
+
+@app.exception_handler(RequestValidationError)
+async def _invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """入力の形の誤りを 422 にする。守ること: 鍵を受け取る AI 接続先の経路では、入力値を応答に戻さない。"""
+    if "/admin/ai" not in request.url.path:
+        return await request_validation_exception_handler(request, exc)
+    # loc の 3 つ目以降には、入力した辞書のキーが入る
+    detail = [{"type": e["type"], "loc": list(e["loc"][:2]), "msg": e["msg"]} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
 # 前段のヘッダーの形（`SHERPA_AUTH_MODE=front_header`）では登録しない経路（自前のログイン・利用者の管理・会話の共有リンク）

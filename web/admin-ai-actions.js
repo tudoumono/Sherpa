@@ -54,7 +54,10 @@ const createAdminAIActions = ({ api }) => {
     if (result.stages) output.append(AdminOps.diagnostic({status:'ok', stages:result.stages}));
   }
 
-  async function fetchModels({ conn, addr, a, output, revision, button, f, updateCandidates }) {
+  async function fetchModels({ conn, addr, a, output, revision, button, data, f, updateCandidates }) {
+    if (button === 'probe' && (data.secret || data.clear)) {
+      throw new Error('接続確認には保存済みのキーを使います。先に変更を保存してください。');
+    }
     if (button === 'probe' && !confirm(conn.name + '（' + (addr === 'cloud' ? a.cloud_endpoint.base_url : addr) + '）に接続して認証・応答を確認します。実行しますか？')) return;
     output.innerHTML = Sherpa.progressHTML({ label: button === 'probe' ? '接続を確認中' : 'モデル一覧を取得中' });
     const result = await api('/admin/ai/models', { revision, connection: addr, approved: true });
@@ -68,36 +71,44 @@ const createAdminAIActions = ({ api }) => {
     output.textContent = '';
   }
 
-  async function saveOperations({ action, a, addr, model, revision, view }) {
+  async function saveOperations({ action, a, addr, model, revision }) {
     if (action === 'ops_revoke' || action === 'ops_reset') {
       const inherited = a.ops_inherited;
       const message = action === 'ops_revoke' ?
         '運用アシスタントの外部送信の許可を解除します。専用指定は残ります。再承認するまで調査はできません。' :
         '専用指定とその送信許可を解除し、システム既定に戻します。\n' +
           (inherited ? inherited.host + ' / ' + inherited.model : '既定のAIは現在利用できません。');
-      if (!confirm(message + (view.dataset.unsaved ? '\n未保存の変更は破棄されます。' : '') + '\n続けますか？')) return;
-    } else if (view.dataset.unsaved && !confirm('調べ方の未保存の変更を破棄して、運用アシスタントのモデルを指定しますか？')) return;
+      if (!confirm(message + '\n続けますか？')) return;
+    }
     await api('/admin/ai/use', { revision, connection: addr || '', model: model || '', purpose: action, approved: true });
     return true;
   }
 
-  async function useModel({ button, action, view, addr, a, conn, item, model, output, revision, methods }) {
-    if (action === 'embed' && button !== 'check' && methods?.dirty() &&
-        !confirm('未保存の調べ方の変更は破棄されます。埋め込みの設定に進みますか？')) return;
+  const PURPOSES = { embed: '次回の検索データ作成', rerank: '再ランキング' };
+  const EFFECTS = {
+    embed: '新規フォルダの初回登録か、次に検索データを構築するときに、資料の本文をこの接続先に送ります。',
+    rerank: '比較や任意の実行のときだけ、質問と検索候補の本文をこの接続先に送ります。通常の検索の順位は変わりません。',
+  };
+  const discard = view => view.dataset.unsaved ? '\nこの画面の未保存の変更は破棄されます。' : '';
+
+  async function useModel({ button, action, view, addr, a, conn, item, model, output, revision }) {
     const check = button === 'check';
-    if (!check && action === 'embed' && view.dataset.unsaved &&
-      !confirm('調べ方の未保存の変更を破棄して埋め込みを変更しますか？')) return;
     const target = addr === 'cloud' ? a.cloud_endpoint.base_url : addr;
     const tests = check && [item.chat && 'Codex の応答と確認用の道具', item.image && 'テスト画像',
-      item.embed && '埋め込み用の短文'].filter(Boolean).join('、');
+      item.embed && '埋め込み用の短文', item.rerank && '再ランキング用の架空の質問と候補'].filter(Boolean).join('、');
     if (check && !tests) throw new Error('確認する用途を選択してください。');
-    if (!confirm(conn.name + '（' + target + '） / ' + (item?.name || model) + (check ?
-      ' で「' + tests + '」を試します。料金が発生する場合があります。実行しますか？' :
-      ' を使用します。以降の処理でこの接続先に資料が送信される場合があります。' +
-      (action === 'embed' ? '索引の再作成が必要になる場合があります。' : '')))) return;
+    const message = check ? ' で「' + tests + '」を試します。料金が発生する場合があります。実行しますか？' :
+      conn.kind === 'infinity' ? ' を' + PURPOSES[action] + '用に指定します。保存だけでは、現在の取り込みと検索は変わりません。' +
+        EFFECTS[action] + '料金は接続先の契約によります。' + discard(view) + '\n保存しますか？' :
+        ' を使用します。以降の処理でこの接続先に資料が送信される場合があります。' +
+        '検索索引の再作成が必要になる場合があります。' + discard(view);
+    if (!confirm(conn.name + '（' + target + '） / ' + (item?.name || model) + message)) return;
     output.textContent = check ? '動作確認中…' : '保存中…';
+    // 保存済みと同じ Infinity のモデルは、下書きではなく登録済みとして確認する。
+    const registered = conn.kind === 'infinity' && item && conn.models.some(m =>
+      m.name === item.name && ['embed', 'rerank'].every(use => !!m[use] === !!item[use]));
     const body = { revision, connection: addr, model: item?.name || model,
-      draft: action === 'assigned' ? undefined : item, approved: true,
+      draft: action === 'assigned' || registered ? undefined : item, approved: true,
       purpose: check ? 'check' : action };
     if (check) {
       await AdminOps.background.start('model', () => api('/admin/ai/use?background=true', body));
@@ -109,11 +120,34 @@ const createAdminAIActions = ({ api }) => {
     return true;
   }
 
+  async function resetAssignment({ action, a, view, revision }) {
+    const purpose = action.replace('_reset', '');
+    const [addr, name] = a.assignments[purpose];
+    if (!confirm(PURPOSES[purpose] + '用の指定（' + a.connections[addr].name + ' / ' + name + '）を解除します。' +
+      '現在の取り込みと検索は変わりません。' + discard(view) + '\n解除しますか？')) return;
+    await api('/admin/ai/use', { revision, connection: '', model: '', purpose: action, approved: true });
+    return true;
+  }
+
+  function keyChange(url, data) {
+    const key = data.secret?.trim();
+    if (key && data.clear) throw new Error('キーの登録と削除は同時に行えません。');
+    if (key && !url.startsWith('https://')) {
+      throw new Error('API キーは https:// の接続先だけに登録できます。');
+    }
+    return key || data.clear ? { infinity_keys: { [url]: key || '' } } : {};
+  }
+
   async function saveConnection({ action, data, next, button, conn, addr, revision, a, view }) {
+    let keys = {};
     if (action === 'add') {
       const url = data.url.trim().replace(/\/+$/, '');
       if (Object.hasOwn(next, url)) throw new Error('登録済みの接続先です。');
       next[url] = { name: data.name.trim(), models: [] };
+      if (data.kind === 'infinity') {
+        next[url].kind = 'infinity';
+        keys = keyChange(url, data);
+      }
     } else if (action === 'edit') {
       if (button === 'remove') {
         const plan = a.removals?.[addr];
@@ -123,9 +157,12 @@ const createAdminAIActions = ({ api }) => {
         if (!confirm(conn.name + '（' + url + '）を削除しますか？\n' + plan.message + unsaved)) return;
         await api('/admin/ai/connections/remove', { connection: addr, revision: plan.revision, approved: true });
         return true;
-      } else conn.name = data.name.trim();
+      }
+      conn.name = data.name.trim();
+      if (conn.kind === 'infinity') keys = keyChange(addr, data);
+      if (data.clear && !confirm(conn.name + ' に保存したキーを削除します。認証が必要な接続先には接続できなくなります。削除しますか？')) return;
     }
-    await api('/admin/ai', { revision, connections: next }, 'PUT');
+    await api('/admin/ai', { revision, connections: next, ...keys }, 'PUT');
     return true;
   }
 
@@ -144,7 +181,7 @@ const createAdminAIActions = ({ api }) => {
     const i = conn.models.findIndex(m => m.name === model);
     const prior = conn.models[i];
     const change = { revision, connections: next, approved: true };
-    if (prior && !item.chat && !item.embed && button !== 'remove') {
+    if (prior && !item.chat && !item.embed && !item.rerank && button !== 'remove') {
       throw new Error('用途をすべて外す場合は「登録解除」を押してください。');
     }
     if (button === 'remove') {
@@ -172,7 +209,7 @@ const createAdminAIActions = ({ api }) => {
     } else if (prior?.audience || item.label || item.description) {
       if (!item.chat) Object.assign(item, { label: prior.label, description: prior.description });
       if (!item.label) throw new Error('未割り当てに戻す調べ方の表示名を入力してください。');
-      if (!confirm('「' + item.label + '」を未割り当てとして使用モデル設定に残します。利用者や外部アプリからは選べません。保存しますか？')) return;
+      if (!confirm('「' + item.label + '」を未割り当てとして「調べ方の設定」に残します。利用者や外部アプリからは選べません。保存しますか？')) return;
       releaseMethod(change, a, item, true);
     }
     if (button !== 'remove') conn.models[i < 0 ? conn.models.length : i] = item;
@@ -243,6 +280,16 @@ const createAdminAIActions = ({ api }) => {
     return true;
   }
 
+  function readModel(f, data) {
+    const checked = name => !!f.elements[name]?.checked;
+    const text = name => (data[name] || '').trim();
+    const item = { name: text('model'), chat: checked('chat'), embed: checked('embed'), image: checked('image'),
+      external: checked('external'), audience: text('audience'), label: text('label'), description: text('description') };
+    if (f.elements.rerank) item.rerank = checked('rerank');
+    if (!item.chat) Object.assign(item, { audience: '', label: '', description: '', external: false, image: false });
+    return item;
+  }
+
   function submitForm(context, f, button, output) {
     const { a } = context;
     const data = Object.fromEntries(new FormData(f));
@@ -250,15 +297,8 @@ const createAdminAIActions = ({ api }) => {
     const revision = a?.revision;
     const next = structuredClone(a?.connections);
     const conn = next?.[addr];
-    const item = action === 'model' ? { name: data.model.trim(), chat: f.elements.chat.checked,
-      embed: f.elements.embed.checked, image: f.elements.image.checked,
-      external: f.elements.external.checked, audience: data.audience, label: data.label.trim(), description: data.description.trim() } :
-      action === 'assigned' ? conn.models.find(m => m.name === model) :
-      button === 'check' ? { name: model, chat: action === 'chat', embed: action === 'embed',
-        image: action === 'chat' && conn.models.find(m => m.name === model).image } : null;
-    if (action === 'model' && !item.chat) {
-      Object.assign(item, { audience: '', label: '', description: '', external: false, image: false });
-    }
+    const item = action === 'model' ? readModel(f, data) :
+      action === 'assigned' ? conn.models.find(m => m.name === model) : null;
     if (item && button !== 'fetch' && button !== 'remove' && item.name !== model &&
       conn.models.some(m => m.name === item.name)) throw new Error('この接続先に登録済みのモデルです。');
     const request = { ...context, f, button, output, data, action, addr, model, revision, next, conn, item };
@@ -273,7 +313,8 @@ const createAdminAIActions = ({ api }) => {
     if (action === 'cloud') return cloud(request);
     if (action === 'add' && button === 'preview') return previewOllama(request);
     if (button === 'fetch' || button === 'probe') return fetchModels(request);
-    if (button === 'check' || action === 'chat' || action === 'embed') return useModel(request);
+    if (action === 'embed_reset' || action === 'rerank_reset') return resetAssignment(request);
+    if (button === 'check' || action === 'embed' || action === 'rerank') return useModel(request);
     if (action === 'add' || action === 'edit') return saveConnection(request);
     return saveModel(request);
   }

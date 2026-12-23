@@ -75,7 +75,7 @@ function legacyOllama(u) {
   if (!plan) return '';
   const action = plan.confirmation
     ? `<button class="act-btn" data-release="${esc(u.uid)}">旧Ollama設定を解除</button>`
-    : '<small>「AI設定 → 使用モデル設定」で全員向けのチャットの既定を確認してください。</small>';
+    : '<small>「チャット・調査 → <a target="_top" href="admin.html#model-settings">調べ方の設定</a>」で全員向けのチャットの既定を確認してください。</small>';
   return `<div style="white-space:normal;overflow-wrap:anywhere">旧Ollama接続先<br>${esc(plan.previous)}<br>${action}</div>`;
 }
 

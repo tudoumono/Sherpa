@@ -36,3 +36,24 @@ def test_same_model_on_other_connection_does_not_keep_standby_alive():
     reg["http://local:11434"]["models"] = []
     with pytest.raises(HTTPException, match="待機中"):
         references.validate(data, {}, {"ai_registry": reg})
+
+
+@pytest.mark.parametrize("slot, label", [("live", "公開中"), ("standby", "待機中")])
+def test_infinity_model_is_protected_at_its_own_connection(slot, label):
+    addr, other = "http://gpu.internal:7997", "http://gpu.internal:7998"
+    data = {"live": None, "standby": None,
+            slot: {"slot": "B", "settings": {"provider": "infinity", "url": addr, "model": "demo"}}}
+
+    def registry(embed):
+        return {url: {"kind": "infinity", "models": [{"name": "demo", "embed": on, "rerank": True}]}
+                for url, on in ((addr, embed), (other, True))}
+
+    before = {"ollama_allowlist": ["gpu.internal:7997"],
+              "model_catalog": {"ollama": {"embed": {"allowed": ["demo", "local"], "default": "local"}}}}
+    references.validate(data, before, {"ai_registry": registry(True)})
+    # 同名の Ollama モデルを一覧から外す操作は、Infinity の検索データに影響しない。
+    references.validate(data, before, {"model_catalog": {"ollama": {"embed": {"allowed": ["local"], "default": "local"}}}})
+    for update in ({"ai_registry": registry(False)}, {"ai_registry": {}}, {"ollama_allowlist": []}):
+        with pytest.raises(HTTPException, match=label) as exc:
+            references.validate(data, before, update)
+        assert exc.value.status_code == 409

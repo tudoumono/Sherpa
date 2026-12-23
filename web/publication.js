@@ -110,7 +110,7 @@
     const provider = live?.provider?.toLowerCase();
     const local = provider === 'ollama';
     const off = live && !provider && !live.model;
-    const name = {openai:'OpenAI', azure:'Azure OpenAI', custom:'外部接続先'}[provider];
+    const name = {openai:'OpenAI', azure:'Azure OpenAI', infinity:'Infinity', custom:'外部接続先'}[provider];
     const message = local ? 'Ollama で埋め込みを作成します。外部 API の利用料はかかりません。' : off ? '埋め込みの設定なし'
       : name ? name + ' で埋め込みを作ると料金がかかる場合があります'
       : '埋め込みの接続先を確認できません。料金がかかる場合があります';
@@ -158,7 +158,7 @@
       <p>${text(buildCost.message)}</p>
       ${short?note('構築に必要な空き容量が足りません。'):''}
       <div class="pub-row">${btn('build',s.busy || short,buildCost.caution?'btn-primary cost-caution':'btn-primary')}
-      ${link('model-settings','使用モデル設定')} ${link('vector-settings','ベクトル設定')}
+      ${link('vector-settings','検索設定')}
       ${link('ingest-settings','公開方法を変更')}</div></section>`;
     clearTimeout(timer);
     if (s.busy) timer = setTimeout(() => load(s.world), 5000);

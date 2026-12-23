@@ -1613,7 +1613,13 @@
       },
       "Checks": {
         "properties": {
+          "approved": {
+            "default": false,
+            "title": "Approved",
+            "type": "boolean"
+          },
           "ids": {
+            "default": [],
             "items": {
               "type": "string"
             },
@@ -1626,11 +1632,23 @@
             "default": false,
             "title": "Include Paid",
             "type": "boolean"
+          },
+          "models": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ModelTarget"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Models",
+            "type": "array"
+          },
+          "revision": {
+            "default": "",
+            "title": "Revision",
+            "type": "string"
           }
         },
-        "required": [
-          "ids"
-        ],
         "title": "Checks",
         "type": "object"
       },
@@ -1668,7 +1686,10 @@
               "ops",
               "ops_reset",
               "ops_approve",
-              "ops_revoke"
+              "ops_revoke",
+              "embed_reset",
+              "rerank",
+              "rerank_reset"
             ],
             "title": "Purpose",
             "type": "string"
@@ -1791,6 +1812,15 @@
       "Connection": {
         "additionalProperties": false,
         "properties": {
+          "kind": {
+            "default": "",
+            "enum": [
+              "",
+              "infinity"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "models": {
             "items": {
               "$ref": "#/components/schemas/Model"
@@ -4996,12 +5026,45 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "rerank": {
+            "default": false,
+            "title": "Rerank",
+            "type": "boolean"
           }
         },
         "required": [
           "name"
         ],
         "title": "Model",
+        "type": "object"
+      },
+      "ModelTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "title": "Connection",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "use": {
+            "enum": [
+              "embed",
+              "rerank"
+            ],
+            "title": "Use",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection",
+          "model",
+          "use"
+        ],
+        "title": "ModelTarget",
         "type": "object"
       },
       "OcrRemaining": {
@@ -5590,6 +5653,23 @@
             "maxProperties": 100,
             "title": "Connections",
             "type": "object"
+          },
+          "infinity_keys": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "format": "password",
+                  "type": "string",
+                  "writeOnly": true
+                },
+                "maxProperties": 100,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infinity Keys"
           },
           "method_order": {
             "anyOf": [

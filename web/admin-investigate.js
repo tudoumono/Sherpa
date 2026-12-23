@@ -10,7 +10,9 @@ function quote(id,text){
 const {node,button,renderThread,investigationView}=investigationUI;
 function showDestination(send,state){
   const d=state.info.destination;
-  send.previousElementSibling.textContent=d?d.kind+' / '+d.host+' / '+d.model:state.info.problem;
+  const label=d?d.kind+' / '+d.host+' / '+d.model:state.info.problem;
+  send.previousElementSibling.textContent=label;
+  state.modelName.textContent=label;
   send.disabled=!d||state.busy||!!state.savedId;
 }
 function bindHistory({query,who,list,send,input,fail},state,open){
@@ -101,10 +103,22 @@ function bindSubmit(view,state,refresh,open){
   input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}};
   return submit;
 }
+// 調査画面は root の先頭の入力やボタンを使うため、モデルの設定はその外に置く。
+function modelSettings(changed){
+  const settings=node('details',null,'adm-box'),summary=node('summary','使用するモデル　'),body=node('div');
+  const modelName=node('b','確認中');
+  summary.append(modelName,node('span','　変更'));
+  settings.append(summary,body);
+  settings.ontoggle=()=>{if(settings.open)AdminAI.openOperations(body,changed);};
+  return {settings,modelName};
+}
 async function investigate(root){
-  const view=investigationView(root,pending?.draft??draft);
+  const {settings,modelName}=modelSettings(()=>refresh().catch(fail));
+  const body=node('div');
+  root.replaceChildren(settings,body);
+  const view=investigationView(body,pending?.draft??draft);
   const {panel,input,query,head,fail}=view;
-  const state={record:null,info:undefined,busy:false,opening:0};
+  const state={record:null,info:undefined,busy:false,opening:0,modelName};
   const refresh=bindHistory(view,state,open);
   async function open(id,force=false){
     if(state.busy&&!force)return;

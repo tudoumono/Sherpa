@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .... import citations, grep_ocr, grep_tool, mcp_context, path_rules; from ....es import search
 from ....ingest import text_kind
-from . import base, hit_state, parent_return
+from . import base, hit_state, parent_return, rerank_hits
 
 # `ripgrep_search` の tool result に載せる「打切りで探せていない文書」の件数上限（ツール結果のバイト予算を圧迫しないため）
 _TRUNCATED_DOCS_MAX = 20
@@ -37,6 +37,7 @@ class _Fetched:
     mode_used: str | None = None
     es_hits: list = field(default_factory=list)
     valid_es_hits: list = field(default_factory=list)
+    rerank: dict | None = None  # es_search のみ・再ランキングを求めた検索の実行結果（求めなければ None）
     body_hits: int = 0  # ripgrep_search のみ・本文の当たりの数（OCR の当たりは本文とは別の枠）
     ocr_pending: int | None = None  # ripgrep_search のみ・範囲の中で OCR が済んでいない画像を持つ文書の数
 
@@ -152,6 +153,8 @@ def _es_fetch(args: dict, world: str, sp, layer, deadline: float | None, max_hit
         return {"hits": [], "error": "mode は hybrid、keyword、vector のどれかを指定してください。"}
     if mode in ("hybrid", "vector") and not q.strip() and search.normalize_exact(args.get("exact")):
         return {"hits": [], "error": "指定した検索方式には query が必要です。完全一致だけなら mode を省略してください。"}
+    if not isinstance(args.get("rerank"), (bool, type(None))):
+        return {"hits": [], "error": "rerank は true か false を指定してください。"}
     sp_es, prefix_error = base._narrow_scope_by_prefix(sp, args.get("path_prefix"))
     if prefix_error:
         return {"hits": [], "error": prefix_error}
@@ -166,9 +169,12 @@ def _es_fetch(args: dict, world: str, sp, layer, deadline: float | None, max_hit
     cap_reached = len(es_hits) >= used_max_hits
     excluded = {"not_current": 0, "unreadable": 0, "withheld": 0}
     valid_es_hits, hit_ranks = _es_valid_hits(world, es_hits, deadline, excluded)
-    return _Fetched(hits=_es_hit_dicts(valid_es_hits), hit_ranks=hit_ranks, used_max_hits=used_max_hits,
-                    cap_reached=cap_reached, degrade_reason=degrade_reason, excluded=excluded,
-                    mode_used=mode_used, es_hits=es_hits, valid_es_hits=valid_es_hits)
+    fetched = _Fetched(hits=_es_hit_dicts(valid_es_hits), hit_ranks=hit_ranks, used_max_hits=used_max_hits,
+                       cap_reached=cap_reached, degrade_reason=degrade_reason, excluded=excluded,
+                       mode_used=mode_used, es_hits=es_hits, valid_es_hits=valid_es_hits)
+    if rerank_hits.requested(args):
+        rerank_hits.apply(q, world, sp_es, layer, deadline, search.normalize_exact(args.get("exact")), fetched)
+    return fetched
 
 
 def _grep_fetch(args: dict, world: str, sp, layer, deadline: float | None, max_hits: int | None, q: str,
@@ -355,6 +361,7 @@ def _view_marks(name: str, out: list, any_clipped: bool, layer, fetched: _Fetche
             view.update(fetched_chunks=len(fetched.es_hits), returned_docs=len({h["doc_id"] for h in fetched.valid_es_hits}), fetch_cap=fetched.used_max_hits)
     if name == "es_search":
         view["mode_used"] = fetched.mode_used
+        view.update({"rerank": fetched.rerank} if fetched.rerank else {})
         if layer != "docs":  # 層が code を含む。ソースは ES に入っていないので、探し方を案内する（エラーにはしない）
             view["notice"] = _ES_NO_SOURCE_NOTICE
     if fetched.degrade_reason:  # es_search のみ・BM25 継続時の縮退理由

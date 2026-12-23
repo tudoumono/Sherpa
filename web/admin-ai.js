@@ -13,7 +13,14 @@
   const number = (key, label, info, max) => input(key,
     `${label} <small>既定 ${esc(info.default)} ・ 現在 ${esc(info.effective)}</small>`, info.configured,
     `type="number" step="${key === 'search_embed_timeout_s' ? 'any' : 1}" min="${info.min || 1}" max="${info.max || max}" placeholder="${esc(info.default)}"`);
-  const { choices, indices, assignments, diagnosticDetails } = createAdminAIAssignments({ esc, option, panel, submit });
+  const fold = (label, body, name = '') =>
+    `<details class="ai-method"><summary${name ? ' aria-label="' + name + '"' : ''}>${label}</summary>${body}</details>`;
+  const { methodPanel, operations, checkForm, assignments, diagnosticDetails } =
+    createAdminAIAssignments({ esc, option, panel, submit });
+  const { connections, bindConnections, showAddKind, refreshConnections, protocol, target, isInfinity } =
+    createAdminAIConnections({ esc, option, box, panel, submit, input, fold });
+  const { searchModels, indices, indexWarning } =
+    createAdminAISearch({ esc, panel, submit, fold, checkForm, protocol, target, isInfinity });
   const submitForm = createAdminAIActions({ api });
 
   async function api(path, data, method = 'POST', minimal = false) {
@@ -59,36 +66,11 @@
       <button type="button" data-reset>この画面を既定に戻す</button>${submit('変更を保存')}</div></form>`;
   }
 
-  function removeControl(a, addr) {
-    const plan = a.removals?.[addr];
-    if (!plan) return '';
-    return '<button name="remove" formnovalidate' + (plan.reason ? ' disabled' : '') + '>削除</button>' +
-      (plan.reason ? '<small class="ai-remove-reason">' + esc(plan.reason) + '</small>' : '');
-  }
-
-  function connections(s, a) {
-    const e = { ...s.openai_endpoint.effective, ...a.cloud_endpoint };
-    const cloud = e.kind === 'custom' ? '<p>旧接続先を使用中です。移行までは保存値を維持します。</p>' :
-      `<form data-action="cloud"><label>種類<select name="kind">${option('openai', 'OpenAI', e.kind)}
-      ${option('azure', 'Azure OpenAI', e.kind)}</select></label>
-      <div data-azure ${e.kind === 'azure' ? '' : 'hidden'}>
-      ${input('url', '接続先 URL', e.kind === 'azure' ? e.base_url : '')}
-      ${input('version', 'API バージョン', e.api_version)}
-      <label>認証<select name="auth">${['api-key', 'bearer'].map(v => option(v, v, e.auth_header)).join('')}</select></label></div>
-      ${input('secret', '中央 API キー（' + (s.cloud.openai_key_set ? '登録済み・空欄で維持' : '未登録') + '）', '', 'type="password" autocomplete="new-password"')}
-      ${s.cloud.openai_key_set ? box('clear', '保存したキーを削除する', false) : ''}
-      <button name="preview">保存前に接続確認</button>
-      ${submit('クラウドの接続先を保存')}<output></output></form>`;
-    return panel('クラウド', cloud, '中央の接続先は1件です。接続先を変更するときは、新しいキーを入力してください。') +
-      panel('登録済みの接続先', Object.entries(a.connections).map(([addr, c]) =>
-        `<form data-action="edit" data-addr="${esc(addr)}" class="ai-row">
-        ${input('name', '表示名', c.name, 'required maxlength="80"')}
-        <span>${esc(addr === 'cloud' ? e.base_url : addr)}<br>${c.models.length}モデル</span>
-        ${submit('名前を保存')}<button name="probe">接続確認</button>
-        <span data-remove>${removeControl(a, addr)}</span><output></output></form>`).join('') || '<p>登録済みの接続先はありません。</p>',
-      '削除する前に、解除される設定を確認できます。使用中の接続先は、先に割り当てを変更してください。') +
-      panel('Ollama を追加', `<form data-action="add" class="ai-row">${input('name', '表示名', '', 'required maxlength="80"')}
-        ${input('url', '接続先 URL', '', 'required type="url" placeholder="http://localhost:11434"')}<button name="preview" formnovalidate>保存前に接続確認</button>${submit('登録')}<output></output></form>`);
+  function searchSettings(s, a) {
+    const slot = '<div data-indices>' + (a.indices ? indices(a) : '検索索引の使用状況を確認中です。') + '</div>';
+    return searchModels(s, a) + panel('検索の詳細設定',
+      '<p>処理量と待ち時間の調整、検索索引との照合を行います。通常は初期値のまま使えます。</p>' +
+      fold('詳細を表示', tuning(s, true) + slot, '検索の詳細設定を表示'));
   }
 
   function templatePicker(a, m) {
@@ -97,11 +79,35 @@
       a.templates.map((t, i) => option(i, t.label)).join('') + '</select></label>';
   }
 
+  function infinityModels(a, addr) {
+    const row = m => {
+      const refs = a.uses.filter(([id, name]) => id === addr && name === m?.name);
+      const locked = use => refs.some(r => r[2] === use);
+      return `<form data-action="model" data-search-only class="ai-row" data-addr="${esc(addr)}" data-model="${esc(m?.name)}">
+        <div>${input('model', m ? 'モデル名' : '手入力または取得した候補', m?.name,
+          'required maxlength="128" ' + (refs.length ? 'readonly' : ''))}
+        ${m ? '' : '<div data-candidates hidden></div>'}
+        <small>${esc(refs.map(r => r[3]).join(' ・ '))}</small></div>
+        ${box('embed', '埋め込み', m?.embed, locked('embed'))}
+        ${box('rerank', '再ランキング', m?.rerank, locked('rerank'))}
+        ${submit(m ? '保存' : '登録')}
+        <button name="check">動作確認</button>
+        ${m ? '<small data-saved-check></small>' : '<button name="fetch" formnovalidate>一覧を取得</button>'}
+        ${m && !refs.length ? '<button name="remove" formnovalidate>登録解除</button>' : ''}
+        <output></output></form>`;
+    };
+    return panel(esc(a.connections[addr].name), `<p>Infinity ・ ${esc(addr)}</p>
+      <p>登録したモデルは「<a href="#vector-settings">検索設定</a>」で指定できます。登録や指定だけでは、公開中の検索は切り替わりません。</p>` +
+      a.connections[addr].models.map(row).join('') + row(null),
+      '動作確認は入力中の値を保存せずに、架空の短文を送って試します。用途は埋め込みと再ランキングだけです。');
+  }
+
   function profiles(s, a) {
-    const hint = a.chat_default_legacy ? 'Ollama の専用モデルが未設定です。使用モデル設定でチャットの既定を選んでください。' :
-      'チャットの既定は「使用モデル設定」で変更できます。接続先の標準モデルは、調べ方を指定しない処理に使います。';
+    const hint = a.chat_default_legacy ? 'Ollama の専用モデルが未設定です。「調べ方の設定」でチャットの既定を選んでください。' :
+      'チャットの既定は「調べ方の設定」で変更できます。接続先の標準モデルは、調べ方を指定しない処理に使います。';
     return `<div><p>${hint}</p><a href="/ui/chat.html" target="_blank" rel="noopener">保存済みの調べ方をチャットで試す</a></div>` +
       Object.entries(a.connections).map(([addr, c]) => {
+      if (isInfinity(a, addr)) return infinityModels(a, addr);
       const image = a.image[addr === 'cloud' ? 'openai' : 'ollama'];
         const azure = addr === 'cloud' && a.cloud_endpoint.kind === 'azure';
         const guide = azure ? '<p>この接続先に登録した Azure のデプロイ名を入力してください。一覧のモデル名と異なる場合は、デプロイ名を手入力します。</p>' : '';
@@ -128,7 +134,7 @@
             <small>全員に公開したチャット用の調べ方だけを、調査権限のある外部APIキーで選べます。</small>
             ${input('label', '調べ方の表示名', m?.label, 'maxlength="40"')}
             <label>利用者向けの説明<textarea name="description" maxlength="240" rows="2">${esc(m?.description)}</textarea></label>
-            <small>「使用モデル設定」と同じ調べ方です。公開をやめると、調べ方は未割り当てに戻ります。</small>
+            <small>「調べ方の設定」と同じ調べ方です。公開をやめると、調べ方は未割り当てに戻ります。</small>
             <small>表示名と説明はチャットの「調べ方」に表示されます。選んだ人の質問と資料をこのモデルに送ります。詳細にモデル名を表示します。</small>
           </details>
           ${submit(m ? '保存' : '登録')}
@@ -178,7 +184,7 @@
       const form = cell.closest('form');
       const {addr, model} = form.dataset;
       form.querySelector('.ai-diagnosis')?.remove();
-      form.insertAdjacentHTML('beforeend', diagnosticDetails(a, addr, model));
+      if (view.dataset.page !== 'model-settings') form.insertAdjacentHTML('beforeend', diagnosticDetails(a, addr, model));
       const result = a.checks?.[addr]?.[model];
       const label = AdminOps.background.resultLabel(result, a.check_failures?.[addr]?.[model]);
       cell.textContent = cell.hasAttribute('data-check-row') ? label : result ? '保存済みの設定での確認　' + label : '';
@@ -266,12 +272,15 @@
         }
       }
       if (row?.dataset.action === 'model' && event.target.name === 'template') selectTemplate(row, a);
-      if (row?.dataset.action === 'model' && ['chat', 'audience', 'model', 'label', 'template'].includes(event.target.name)) {
+      if (row?.dataset.action === 'model' && row.elements.external && ['chat', 'audience', 'model', 'label', 'template'].includes(event.target.name)) {
         const external = row.elements.external;
         external.disabled = !row.elements.chat.checked || row.elements.audience.value !== 'all';
         if (external.disabled || ['model', 'label'].includes(event.target.name)) external.checked = false;
       }
-      if (event.target.name === 'kind') view.querySelector('[data-azure]').hidden = event.target.value !== 'azure';
+      if (event.target.name === 'kind') {
+        if (row.dataset.action === 'add') showAddKind(row);
+        else row.querySelector('[data-azure]').hidden = event.target.value !== 'azure';
+      }
     };
     view.onclick = event => {
       if (!event.target.hasAttribute('data-reset')) return;
@@ -314,7 +323,10 @@
           const retry = document.createElement('button');
           retry.type = 'button';
           retry.textContent = '現在の設定を再取得';
-          retry.onclick = () => open(view.parentElement, context.page, false);
+          retry.onclick = () => {
+            open(view.parentElement, context.page, false, undefined, context.changed);
+            context.changed?.();
+          };
           notice.append(retry);
           for (const form of view.querySelectorAll('form')) form.inert = true;
           return;
@@ -340,10 +352,8 @@
       if (!view.isConnected) return;
       if (full.revision !== a.revision || !full.indices) throw Error();
       Object.assign(a, { indices: full.indices, uses: full.uses, removals: full.removals });
-      for (const cell of view.querySelectorAll('[data-remove]')) {
-        cell.innerHTML = removeControl(a, cell.closest('form').dataset.addr);
-      }
-      for (const form of view.querySelectorAll('form[data-action=model]')) {
+      refreshConnections(view, a);
+      for (const form of view.querySelectorAll('form[data-action=model]:not([data-search-only])')) {
         const { addr, model } = form.dataset;
         if (!model) continue;
         const used = a.uses.some(([id, name, use]) => id === addr && name === model && use === 'embed');
@@ -356,31 +366,47 @@
       }
       const warning = view.querySelector('[data-impact]');
       if (warning) warning.textContent = impact();
-      if (['vector-settings', 'model-settings'].includes(page)) slot.innerHTML = indices(a);
-      else slot.textContent = a.indices.some(i => i.unavailable) ? '一部の索引を確認できないため、解除を制限しています。' : '';
+      if (page === 'vector-settings') {
+        slot.innerHTML = indices(a);
+        view.querySelector('[data-index-warning]').textContent = indexWarning(a);
+      } else slot.textContent = a.indices.some(i => i.unavailable) ? '一部の索引を確認できないため、解除を制限しています。' : '';
     } catch {
-      slot.textContent = '検索索引の使用状況を確認できません。設定を再読み込みしてください。';
+      if (!view.isConnected) return;
+      const message = '検索索引の使用状況を確認できません。設定を再読み込みしてください。';
+      slot.textContent = message;
+      refreshConnections(view, a, true);
+      const warning = view.querySelector('[data-index-warning]');
+      if (warning) warning.textContent = message;
     }
   }
 
-  async function open(root, page, saved = false, lists = new Map()) {
+  const bodies = {
+    connections, profiles,
+    'model-settings': (s, a) => methodPanel() + panel('旧版からの移行に伴う送信先の確認',
+      fold('詳細を表示', '<div data-external-review aria-live="polite"></div>', '旧版からの移行に伴う送信先の確認を表示')),
+    'chat-options': s => tuning(s, false),
+    'vector-settings': searchSettings,
+    operations: (s, a) => operations(a),
+  };
+
+  async function open(root, page, saved = false, lists = new Map(), changed = null) {
     const view = document.createElement('div');
     view.className = 'admin-ai';
+    view.dataset.page = page;
     root.replaceChildren(view);
     view.append(adminLoading('設定を読み込んでいます…'));
     try {
-      const [s, a] = await Promise.all([api('/admin/settings'), page === 'chat-options' ? null : api('/admin/ai', null, 'GET', true)]);
+      const [s, a] = await Promise.all([
+        ['model-settings', 'operations'].includes(page) ? null : api('/admin/settings'),
+        page === 'chat-options' ? null : api('/admin/ai', null, 'GET', true)]);
       if (!view.isConnected) return;
-      const pending = a?.indices === null;
-      const indexPanel = a && !pending && ['vector-settings', 'model-settings'].includes(page) ? indices(a) : '';
-      const body = page === 'connections' ? connections(s, a) : page === 'profiles' ? profiles(s, a) :
-        page === 'model-settings' ? choices(s, a) +
-          panel('旧版からの移行に伴う送信先の確認', '<div data-external-review aria-live="polite"></div>') + indexPanel :
-        tuning(s, page === 'vector-settings') + indexPanel;
-      view.innerHTML = `<div role="status">${saved ? '保存しました。' : ''}</div>${body}`;
+      const pending = a?.indices === null && ['connections', 'profiles', 'vector-settings'].includes(page);
+      view.innerHTML = `<div role="status">${saved ? '保存しました。' : ''}</div>${bodies[page](s, a)}`;
       if (pending) {
-        view.insertAdjacentHTML('beforeend', '<div data-indices>検索索引の使用状況を確認中です。</div>');
-        for (const form of view.querySelectorAll('form[data-action=model]')) {
+        if (!view.querySelector('[data-indices]')) {
+          view.insertAdjacentHTML('beforeend', '<div data-indices>検索索引の使用状況を確認中です。</div>');
+        }
+        for (const form of view.querySelectorAll('form[data-action=model]:not([data-search-only])')) {
           if (!form.dataset.model) continue;
           if (form.elements.embed.checked) form.elements.embed.disabled = true;
           form.elements.model.readOnly = true;
@@ -392,11 +418,13 @@
       if (page === 'model-settings') bindAdminExternalReview({ view, api, esc, targets: a.target_revision });
       const methods = page === 'model-settings' && assignments(view, a);
       const updateCandidates = page === 'profiles' && bindCandidates(view, a, lists);
-      if (page === 'profiles' || page === 'model-settings') watchChecks(view, a);
+      if (page === 'connections') bindConnections(view);
+      if (['profiles', 'model-settings', 'vector-settings'].includes(page)) watchChecks(view, a);
       const { initial, impact } = bindInputs(view, s, a);
       if (pending) loadIndices(view, a, page, impact);
-      bindSubmit(view, { view, page, a, methods, initial, impact, updateCandidates }, () => {
-        if (root.contains(view)) return open(root, page, true, lists);
+      bindSubmit(view, { view, page, a, methods, initial, impact, updateCandidates, changed }, () => {
+        changed?.();
+        if (root.contains(view)) return open(root, page, true, lists, changed);
       });
     } catch (error) {
       view.textContent = '設定を取得できません。' + error.message;
@@ -404,4 +432,5 @@
   }
   window.AdminAI = Object.fromEntries(['connections', 'profiles', 'model-settings', 'chat-options', 'vector-settings']
     .map(page => [page, root => open(root, page)]));
+  window.AdminAI.openOperations = (root, changed) => open(root, 'operations', false, undefined, changed);
 })();

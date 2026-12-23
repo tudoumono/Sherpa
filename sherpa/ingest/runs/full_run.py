@@ -466,10 +466,12 @@ def _stage_finalize(rs) -> dict:
         # doc_count は外部公開 discovery（/ext/v1/capabilities）の事前集計値で、成功確定でだけ更新する（`None` は前回値を保持する）
         confirm_doc_count = scan_rep.get("document_count") if scan_rep is not None else None
     ocr_text_sync.drop_after_publish(world, manifest)       # 守ること: 明細を確定する前に必ず照らす（再開した回も）
+    from ...publication import state
+    publication = state.first_update(world, sig) if rs.finalize else None
     return rs.record(status, reflected={"nodes": rs.n, "edges": rs.m}, ledger=rs.written, extra_flags=extra,
                      drep=rs.drep, es_summary=es_summary, neo4j_summary=neo4j_summary,
                      confirm_sig=sig, confirm_manifest=manifest,
-                     confirm_doc_count=confirm_doc_count, confirm_scan_report=scan_rep)
+                     confirm_doc_count=confirm_doc_count, confirm_scan_report=scan_rep, confirm_publication=publication)
 
 
 def _build_derived(world, *, row: ReplaceRow, world_sig: str | None = None, progress=None,

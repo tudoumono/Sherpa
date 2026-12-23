@@ -7,6 +7,7 @@ from fastapi import HTTPException, Request
 
 from sherpa import disk_estimate, file_state, store, world_admin_service
 from sherpa.api_models import folders
+from sherpa.publication import updates
 
 from . import base, models, dispatch
 
@@ -40,6 +41,11 @@ def world_create(req: models.WorldReq, request: Request, defer_embedding: bool =
             raise base._world_admin_http_error(world_admin_service.WorldAdminConflictError(
                 "資料フォルダは1本だけ登録できます。"
                 "別のフォルダに変更する場合は、先に登録済みのフォルダを削除してください。"))
+        if defer_embedding:
+            try:
+                updates.refuse_deferred_register(store._read_system_settings_fresh())
+            except updates.RegisterRefused as exc:
+                raise HTTPException(409, str(exc)) from exc
         if req.world_id:
             if not base.valid_world(req.world_id):
                 raise HTTPException(422, "不正な識別子")

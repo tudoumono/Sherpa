@@ -81,6 +81,10 @@
 .ops-check-actions > div:empty,.ops-check-actions > p:empty {display:none}
 .ops-check-actions > p {flex-basis:100%;margin:0}
 .ops-check-actions label {white-space:nowrap}
+:is(.ops-filters,.ops-check-actions label)[hidden] {display:none}
+.ops-filters label {display:flex;align-items:center;gap:6px;white-space:nowrap}
+.ops-filters select {max-width:20em}
+.ops-group > summary strong small {font-weight:400}
 #console > main:has(.ops-check-actions) {scroll-padding-top:72px}
 @media (max-width:1000px) {
   #console > main:has(.ops-check-actions) {scroll-padding-top:128px}

@@ -35,10 +35,21 @@ def test_ops_cloud_assignment_reapproval_revoke_and_reset(page, web_base_url):
                 config.update(ops_model=None)
         route.fulfill(json={"ok": True})
 
-    page.on("dialog", lambda d: (prompts.append(d.message), d.dismiss() if "未保存" in d.message else d.accept()))
+    def investigations(route):
+        target = {**status, "target": status["model"]} if status["available"] else None
+        route.fulfill(json={"items": [], "checks": [], "destination": target, "problem": status["reason"]})
+
+    page.on("dialog", lambda d: (prompts.append(d.message), d.accept()))
     page.route("**/admin/ai", lambda r: r.fulfill(json=config))
     page.route("**/admin/ai/use", save)
-    page.goto(f"{web_base_url}/admin.html#model-settings")
+    page.route("**/admin/investigations?*", investigations)
+    page.goto(f"{web_base_url}/admin.html#investigate")
+    expect(page.locator(".adm-discussion")).to_contain_text("何を調べますか")
+    current = page.locator("summary", has_text="使用するモデル")
+    expect(current).to_contain_text("以前の指定です")
+    question = page.get_by_label("調査内容")
+    question.fill("入力中の質問")
+    current.click()
     panel = page.locator(".admin-ai section").filter(has=page.get_by_role("heading", name="運用アシスタント"))
     expect(panel).to_contain_text("以前の指定です")
     expect(panel).to_contain_text("未承認")
@@ -48,13 +59,6 @@ def test_ops_cloud_assignment_reapproval_revoke_and_reset(page, web_base_url):
     expect(panel.get_by_text("監査記録", exact=False)).to_be_visible()
     old = panel.get_by_role("button", name="再承認して指定")
     new = panel.get_by_role("button", name="外部送信を許可して専用に指定")
-    default = page.get_by_role("radio", name="assist-b を既定にする")
-    default.click()
-    old.click()
-    assert len(prompts) == 1 and "未保存" in prompts[0] and not posts
-    expect(default).to_be_checked()
-    page.locator("[data-undo]").click()
-    prompts.clear()
 
     for name, button in zip(names, [old, new], strict=True):
         button.click()
@@ -63,6 +67,8 @@ def test_ops_cloud_assignment_reapproval_revoke_and_reset(page, web_base_url):
         assert not prompts
         expect(panel).to_contain_text("承認済み")
         expect(panel).to_contain_text("admin-test")
+        expect(current).to_contain_text(name)
+        expect(question).to_have_value("入力中の質問")
         assert posts[-1] == dict(purpose="ops_approve", revision=str(len(posts)-1), connection="cloud", model=name, approved=True)
 
     panel.get_by_role("button", name="外部送信の許可を解除").click()

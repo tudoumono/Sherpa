@@ -50,6 +50,12 @@ const bindAdminExternalReview = ({ view, api, esc, targets }) => {
     return confirm(lines.join('\n\n') + '\n\n変更しますか？');
   }
 
+  // 対応が必要な状態を、閉じた詳細の中に隠さない。
+  function reveal() {
+    const details = root.closest('details');
+    if (details) details.open = true;
+  }
+
   function render(review) {
     if (review.state === 'not_required') {
       return '<strong>移行時の確認は不要です。</strong>この設定による送信の制限はありません。<p>クラウドへの送信は各機能の設定とシステム全体の通信制限に従います。</p>';
@@ -76,9 +82,11 @@ const bindAdminExternalReview = ({ view, api, esc, targets }) => {
     try {
       const review = await api(path, change, 'PUT');
       if (review.actions.length && (!targets || targets !== review.target_revision)) {
+        reveal();
         root.textContent = '画面のAI設定と送信先が一致しません。ページを再読み込みして、送信先を確認してください。';
         return;
       }
+      if (review.broken || (review.state === 'pending' && review.actions.length)) reveal();
       root.innerHTML = render(review);
       root.onclick = async event => {
         const action = event.target.dataset.reviewAction;
@@ -93,6 +101,7 @@ const bindAdminExternalReview = ({ view, api, esc, targets }) => {
         }
       };
     } catch (error) {
+      reveal();
       root.innerHTML = '<p role="alert">外部送信の状態を確認できません。' + esc(error.message) + '</p>' +
         '<button type="button">状態を再取得</button>';
       root.querySelector('button').onclick = () => update();

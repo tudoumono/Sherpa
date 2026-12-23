@@ -20,8 +20,17 @@ _log = logging.getLogger("sherpa")
 
 def _register(world: str, payload: dict, run_id: int) -> None:
     # `world_id`・`root` は受付時に確定した値を使い、受付の判断と実際に登録される値を一致させる。
-    world_admin_service.register_or_rerun(payload["path"], label=payload.get("label"), world_id=world,
-                                          root=payload["root"], run_id=run_id)
+    from ..publication import updates
+    try:
+        world_admin_service.register_or_rerun(payload["path"], label=payload.get("label"), world_id=world,
+                                              root=payload["root"], run_id=run_id)
+    except world_admin_service.WorldAdminUnavailableError as exc:
+        if not isinstance(exc.__cause__, updates.RegisterRefused):
+            raise
+        _log.warning("新規登録を始めずに中止しました: world=%s run_id=%s %s", world, run_id, exc)
+        replace_guard.finish_run(world, run_id, status="failed", nothing_swapped=True, extraction_snapshot={
+            "flags": [{"doc": None, "action": "blocked", "reason": "infinity_unavailable"}]})
+        webhooks.notify_run_terminal(world, run_id, "register", "failed")
 
 
 def _refresh(world: str, payload: dict, run_id: int) -> None:

@@ -11,7 +11,7 @@ from psycopg.types.json import Jsonb
 from sherpa import store
 from sherpa.store.db import _connect
 
-from . import manifest
+from . import binding, manifest
 
 
 def _error(code, text):
@@ -74,15 +74,27 @@ def ensure(world):
         if sig == slot["sig"] and (initial is None or not any(manifest.changes(initial, current).values())):
             initial = current
             slot["access"] = access
+    with _connect() as c:
+        data = _insert(c, world, slot)
+        if data and initial is not None:
+            _save_files(c, world, slot, initial)
+        return data or _read(c, world)
+
+
+def _insert(c, world, slot):
+    """最初の公開状態を保存する。既にあれば何も変えずに None。"""
     data = {"world": world, "mode": "important", "live": slot, "standby": None,
             "busy": False, "revision": 0}
-    with _connect() as c:
-        inserted = c.execute(
-            "INSERT INTO public.search_publications(world,state) VALUES (%s,%s) ON CONFLICT DO NOTHING RETURNING world",
-            (world, Jsonb(data))).fetchone()
-        if inserted and initial is not None:
-            _save_files(c, world, slot, initial)
-        return data if inserted else _read(c, world)
+    inserted = c.execute(
+        "INSERT INTO public.search_publications(world,state) VALUES (%s,%s) ON CONFLICT DO NOTHING RETURNING world",
+        (world, Jsonb(data))).fetchone()
+    return data if inserted else None
+
+
+def begin(c, world, slot):
+    """新規登録の行を作る接続で、使う設定を保存する。中断後の再開も同じ設定を使う。"""
+    if not _insert(c, world, slot):
+        raise _error(409, "公開状態が変わりました。もう一度確認してください。")
 
 
 def save(c, data, actor, action, *, target=None, items=None, failed=False):
@@ -150,27 +162,48 @@ def requires_confirmation(world):
     return manifest.major(previous, current)
 
 
+def _updated(world, data, expected):
+    """取り込んだ署名 `expected` の原本を確かめ、保存する公開状態と明細を返す（保存はしない）。"""
+    target = data["live"]
+    sig, items, access = manifest.scan(world, files(world, target))
+    if sig != expected:
+        raise _error(409, "更新中に原本が変わりました。再度取り込んでください。")
+    from sherpa.es import missing_vectors
+    target.setdefault("metrics", {})["vectors_missing"] = missing_vectors.count_missing_vectors(world)
+    target.update(id=str(uuid.uuid4()), sig=sig, access=access, updated_at=now(), status="ready")
+    target["published_at"] = target.get("published_at") or target["updated_at"]
+    return data, items
+
+
+def save_update(c, data, items):
+    save(c, data, "system", "sync", target=data["live"], items=items)
+
+
 def record_update(world, *, locked_state=None):
     if not read(world):
         return
     with (nullcontext(locked_state) if locked_state else locked(world)) as (c, data):
-        target = data["live"]
-        sig, items, access = manifest.scan(world, files(world, target))
-        if (store.get_world(world) or {}).get("last_sig") != sig:
-            raise _error(409, "更新中に原本が変わりました。再度取り込んでください。")
-        from sherpa.es import missing_vectors
-        target.setdefault("metrics", {})["vectors_missing"] = missing_vectors.count_missing_vectors(world)
-        target.update(id=str(uuid.uuid4()), sig=sig, access=access, updated_at=now(), status="ready")
-        save(c, data, "system", "sync", target=target, items=items)
+        save_update(c, *_updated(world, data, (store.get_world(world) or {}).get("last_sig")))
 
 
-def clear(world, *, locked_state=None):
+def first_update(world, sig):
+    """初回の取り込みなら、成功と同じトランザクションで `save_update` に渡す内容を返す。初回でなければ None。
+    走査に時間がかかるため、トランザクションの前に呼ぶ。"""
+    live = binding.current(world) or {}
+    if live.get("status") != "ready" or live.get("sig") is not None:
+        return None
+    return _updated(world, read(world), sig)
+
+
+def clear(world, *, locked_state=None, unregistered=False):
+    """公開状態を消す。`unregistered` では、確認後に登録されたフォルダの状態を消さずに 409 で止める。"""
     if not read(world):
         return
     with (nullcontext(locked_state) if locked_state else locked(world)) as (c, data), c.transaction():
         row = c.execute("DELETE FROM public.search_publications WHERE world=%s "
-                        "AND (state->>'revision')::bigint=%s RETURNING world",
-                        (world, data["revision"])).fetchone()
+                        "AND (state->>'revision')::bigint=%s "
+                        "AND NOT (%s AND EXISTS (SELECT 1 FROM public.worlds WHERE world_id=%s)) RETURNING world",
+                        (world, data["revision"], unregistered, world)).fetchone()
         if not row:
             raise _error(409, "公開状態が変わりました。もう一度確認してください。")
         store._audit_insert(c, "system", "publication.clear", "world", world)

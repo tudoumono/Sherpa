@@ -78,6 +78,10 @@ def _swap(page):
     page.locator("dialog.ai-swap select").select_option(index=1)
 
 
+def _ops_model(page):
+    page.locator('#screen summary:has-text("使用するモデル")').click()
+
+
 def _changed_rules(page):
     _files(page)
     page.frame_locator("#screen iframe").locator("select[data-set]").first.select_option("priority")
@@ -260,7 +264,7 @@ def _console_steps(admin, scene):
         admin("24-history", "以前の調査を探す", "investigate", 'button:has-text("調査履歴")', size=(510, 230)),
         admin("24-key", "キーを発行する前の確認", "integrations", "frame:#ext-key-issue-open"),
         admin("24-open", "システム管理の入口", "dashboard", 'a[href="admin.html"]', size=(840, 155)),
-        admin("24-jobs", "取り込み履歴を開く", "jobs"),
+        admin("24-jobs", "処理状況の詳細確認を開く", "jobs"),
         admin("24-limits", "利用制限を開く", "policies"),
         admin("24-usage", "利用統計を開く", "usage"),
         admin("24-errors", "障害と警告を確認する", "errors"),
@@ -268,14 +272,14 @@ def _console_steps(admin, scene):
         admin("24-api", "API公開設定を開く", "integrations"),
         admin("24-notices", "外部への通知を開く", "notifications"),
         admin("24-chat", "チャット設定を開く", "chat-options"),
-        admin("24-vector", "ベクトル設定を開く", "vector-settings"),
+        admin("24-vector", "検索設定を開く", "vector-settings"),
         admin("24-ingest", "取り込み設定を開く", "ingest-settings"),
         admin("24-advanced", "詳細設定を開く", "advanced"),
         admin("24-connections", "接続先登録を開く", "connections"),
         admin("24-profiles", "モデル登録を開く", "profiles"),
-        admin("24-models", "使用モデル設定を開く", "model-settings", size=(1130, 530)),
-        admin("24-ops-model", "運用アシスタントに専用のAIを指定する", "model-settings",
-              '#screen button:has-text("専用に指定")', size=(1130, 435)),
+        admin("24-models", "調べ方の設定を開く", "model-settings", size=(1130, 530)),
+        admin("24-ops-model", "運用アシスタントに専用のAIを指定する", "investigate",
+              '#screen button:has-text("専用に指定")', setup=_ops_model, size=(1130, 435)),
         admin("24-checks", "AIへの送信なしで動作確認する", "checks", '#screen button:has-text("AI 送信なし")'),
         admin("24-investigate", "運用アシスタントを開く", "investigate", size=(1000, 410)),
         admin("24-answers", "回答履歴を開く", "answers"),

@@ -24,7 +24,7 @@ CRITICAL_FILES = GUARD_FILES | {
     "sherpa/llm_hosts.py", "sherpa/connectivity_codex.py", "sherpa/chat_prepare.py",
     "sherpa/embed_request.py", "sherpa/embed_config.py", "sherpa/embed_vectors.py",
     "sherpa/llm.py", "sherpa/embeddings.py", "sherpa/webhooks.py", "sherpa/outbox_sender.py", "sherpa/store/outbox.py",
-    "sherpa/proxy_bypass.py", "sherpa/ai_targets.py",
+    "sherpa/proxy_bypass.py", "sherpa/ai_targets.py", "sherpa/infinity.py",
     "sherpa/connectivity.py", "sherpa/connectivity_base.py", "sherpa/providers/codex/sandbox.py",
     "sherpa/external_send_review.py", "sherpa/send_target.py", "sherpa/store/external_send.py",
     # 個人ファイル・共有

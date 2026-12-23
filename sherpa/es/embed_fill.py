@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 
 from .. import embedding_choice
+from .. import embed_request
 from .. import embeddings
 from . import base, checkpoints, embed_cache, embed_keep
 
@@ -25,14 +26,19 @@ def _destination_fault(sink: list) -> bool:
     return not (f is not None and f.kind == "http" and f.status in _TEXT_FAULT_STATUSES)
 
 
-def _embed_noting(texts: list, ec, world: str, metrics: dict) -> tuple:
-    """`embeddings.embed` を呼び、`(ベクトル群, 接続先の障害か)` を返す。"""
+def _embed_noting(texts: list, ec, world: str, metrics: dict, olds: list | None = None) -> tuple:
+    """`embeddings.embed` を呼び、`(ベクトル群, 接続先の障害か)` を返す。`olds` があれば送信ごとに同じモデルかを確かめ、違えば `EmbedModelMismatch`。"""
     sink: list = []
+    sent, wrap, differed = embed_keep.checked_send(ec, olds) if olds else (ec, None, [])
     token = embeddings._failure_sink.set(sink)
+    wrap_token = embed_request._send_wrap.set(wrap)
     try:
-        new = embeddings.embed(texts, ec, world=world, metrics=metrics)
+        new = embeddings.embed(texts, sent, world=world, metrics=metrics)
     finally:
+        embed_request._send_wrap.reset(wrap_token)
         embeddings._failure_sink.reset(token)
+    if differed:
+        raise embed_keep.mismatch(world, ec)
     return new, (not new and _destination_fault(sink))
 
 
@@ -61,6 +67,19 @@ class _EmbedGuard:
         """宛先を確かめられなかった: この処理の残りでは確かめも送りもしない。"""
         self.consecutive = max(self.consecutive, _EMBED_GIVE_UP_AFTER)
         _embed_failed_at[self.world] = time.monotonic()
+
+
+def _check_target(world: str, ec, guard: _EmbedGuard | None, filled: dict, key_text: dict, need: list) -> tuple:
+    """`(embed_keep.check_target の返値, 送信ごとに比べる決まった文のベクトル)`。後ろは Infinity で送る分があるときだけ（ほかは None）。"""
+    verdict = None
+    if guard is None or not (guard.gave_up or guard.checked):
+        verdict = embed_keep.check_target(world, ec, filled, key_text)
+        if guard is not None and verdict is None:
+            guard.checked = True
+    if ec["provider"] != "infinity" or not need or verdict == embed_keep.UNCHECKED or (guard is not None and guard.gave_up):
+        return verdict, None
+    olds = embed_keep.send_refs(world, ec, verdict)
+    return (verdict if olds else embed_keep.UNCHECKED), olds
 
 
 def _embed_fill(world: str, texts: list, ec, guard: _EmbedGuard | None = None, *,
@@ -93,18 +112,16 @@ def _embed_fill(world: str, texts: list, ec, guard: _EmbedGuard | None = None, *
     if deferred:
         return [filled.get(k) for k in keys], len(filled), 0
     need = [k for k in key_text if k not in filled]
-    verdict = None
-    if guard is None or not (guard.gave_up or guard.checked):
-        verdict = embed_keep.check_target(world, ec, filled, key_text)
-        if guard is not None and verdict is None:
-            guard.checked = True
+    verdict, olds = _check_target(world, ec, guard, filled, key_text, need)
     if verdict == embed_keep.UNCHECKED:
         if guard is not None:
             guard.give_up()
-        if metrics is not None and need:
-            metrics["destination_failed"] = metrics.get("destination_failed", 0) + len(need)
+        # Infinity の作り直しでは、モデルを確かめられないキャッシュの分も取れなかった数に入れる（呼び出し元が索引の作成を止める）
+        lost = len(key_text) if rebuild and ec["provider"] == "infinity" else len(need)
+        if metrics is not None and lost:
+            metrics["destination_failed"] = metrics.get("destination_failed", 0) + lost
         return [filled.get(k) for k in keys], len(key_text) - len(need), 0
-    refs = list(embed_keep.REF_TEXTS) if verdict == embed_keep.NEW else []  # 最初に取れたまとまりに混ぜて印を書く
+    refs = list(embed_keep.REF_TEXTS) if verdict == embed_keep.NEW and not olds else []  # 最初に取れたまとまりに混ぜて印を書く
     embedded = 0
     if need:
         total = len(need)
@@ -119,7 +136,7 @@ def _embed_fill(world: str, texts: list, ec, guard: _EmbedGuard | None = None, *
             batch_keys = need[start:start + _EMBED_FLUSH_CHUNKS]
             api_metrics: dict = {}
             api_started = time.monotonic()
-            new, fault = _embed_noting(refs + [key_text[k] for k in batch_keys], ec, world, api_metrics)
+            new, fault = _embed_noting(refs + [key_text[k] for k in batch_keys], ec, world, api_metrics, olds)
             ref_vecs, new = (new[:len(refs)], new[len(refs):]) if new else ([], new)
             if fault and metrics is not None:
                 metrics["destination_failed"] = metrics.get("destination_failed", 0) + len(batch_keys)
@@ -149,6 +166,9 @@ def _embed_fill(world: str, texts: list, ec, guard: _EmbedGuard | None = None, *
             if refs:
                 embed_keep.write_target(world, ec, [embeddings.quantize_vector(embeddings.to_vector(v)) for v in ref_vecs])
                 refs = []
+            if olds and verdict == embed_keep.NEW:
+                embed_keep.write_target(world, ec, olds)
+                verdict = None
             filled.update(q_map)
             embedded += len(new_map)
             if guard is not None:

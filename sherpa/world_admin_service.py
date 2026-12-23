@@ -185,7 +185,9 @@ def register_or_rerun(path: str, *, label: str | None = None, world_id: str | No
     selected_id = _validate_world_id(world_id or generate_world_id(display_label, root))
     _reject_reserved_namespace(selected_id)
     try:
-        result = worlds.register(selected_id, root, label=display_label, run_id=run_id, on_run_id=on_run_id)
+        from .publication import updates
+        result = updates.register(selected_id, lambda: worlds.register(
+            selected_id, root, label=display_label, run_id=run_id, on_run_id=on_run_id))
     except worlds.WorldConflict as exc:
         raise WorldAdminConflictError(str(exc)) from exc
     except RuntimeError as exc:  # 取り込み失敗（fail-closed・行は残らない）

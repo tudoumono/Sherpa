@@ -200,8 +200,8 @@ def _compare_rows(args, res: dict) -> list[dict]:
 
 
 def _result_marks(res: dict, error_kind) -> dict:
-    """結果の欄にある縮退の理由（`degrade_reason`）と期限の印（`deadline`: 途中まで返した `partial`／期限で止まった `stopped`）。"""
-    out: dict = {}
+    """結果の欄にある縮退の理由（`degrade_reason`）・再ランキングの実行結果（`rerank`）・期限の印（`deadline`: 途中まで返した `partial`／期限で止まった `stopped`）。"""
+    out: dict = {"rerank": dict(res["rerank"])} if isinstance(res.get("rerank"), dict) else {}
     reason = res.get("degrade_reason")
     if isinstance(reason, str) and _ERROR_KIND_RE.match(reason):
         out["degrade_reason"] = reason
@@ -779,8 +779,8 @@ def route_rows(merged: MergedCallLog) -> tuple[list[dict], int]:
 
 
 def route_marks(row: dict) -> dict:
-    """記録の行の結果の印（縮退の理由・期限・外側の切り詰め・例外のコード）のうち、閉じた値のものだけ。"""
-    out: dict = {}
+    """記録の行の結果の印（縮退の理由・再ランキングの実行結果・期限・外側の切り詰め・例外のコード）のうち、閉じた値のものだけ。"""
+    out: dict = {"rerank": row["rerank"]} if isinstance(row.get("rerank"), dict) else {}
     reason = row.get("degrade_reason")
     if isinstance(reason, str) and _ERROR_KIND_RE.match(reason):
         out["degrade_reason"] = reason

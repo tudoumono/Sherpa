@@ -33,6 +33,7 @@ ES_ERROR_TEXT = {
     "embedding_failed": "検索に必要な AI の処理が終わらなかったため、入れ替えませんでした。直前の索引はそのまま使えます",
     "embedding_incomplete": "検索に必要な AI に接続できず、一部を準備できなかったため、検索の索引を入れ替えませんでした。直前の索引はそのまま使えます。接続できるようになってから、もう一度更新してください",
     "embed_model_mismatch": "検索に必要な AI の接続先が変わり、同じ名前で中身の違うモデルになっているようなので、更新を止めました。直前の索引はそのまま使えます。接続先を前に戻すか、違う名前のモデルを選んでください",
+    "embed_model_unconfirmed": "前と同じ埋め込みモデルか確かめられないため、検索の索引を入れ替えませんでした。埋め込みを後回しにせず、通常の取り込みを行ってください",
     "chunk_read_failed": "資料の本文を読めなかったため、入れ替えませんでした。直前の索引はそのまま使えます",
     "es_unreachable": "検索の索引の状態を確かめられなかったため（起動の途中など）、更新を見送りました。公開中の索引はそのままです。次の更新でもう一度入れます",
 }
@@ -43,7 +44,8 @@ ES_ERRORS_OLD_INDEX_KEPT = frozenset({"embedding_cloud_unavailable", "embedding_
                                        "alias_swap_unknown", "clone_failed", "verify_failed",
                                        "alias_swap_failed", "es_overloaded", "memory_short", "count_failed",
                                        "search_failed", "meta_update_failed", "index_stale", "embedding_failed",
-                                       "chunk_read_failed", "es_unreachable", "embedding_incomplete", "embed_model_mismatch"})
+                                       "chunk_read_failed", "es_unreachable", "embedding_incomplete", "embed_model_mismatch",
+                                       "embed_model_unconfirmed"})
 
 
 def es_index_chunks(es: dict):

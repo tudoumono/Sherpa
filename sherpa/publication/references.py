@@ -26,8 +26,9 @@ def _uses(data):
         if not cfg.get("model"):
             continue
         label = "構築中" if data.get("target") == key else name
-        addr = cfg["url"] if cfg.get("provider") == "ollama" else "cloud"
-        yield addr, cfg["model"], f"{label}の検索データ{slot['slot']}"
+        provider = cfg.get("provider")
+        addr = cfg["url"] if provider in ("ollama", "infinity") else "cloud"
+        yield addr, cfg["model"], f"{label}の検索データ{slot['slot']}", provider
 
 
 def published_uses():
@@ -35,7 +36,7 @@ def published_uses():
     for row in store.list_worlds_db():
         data = state.read(row["world_id"])
         if data:
-            result.extend((addr, name, "embed", label) for addr, name, label in _uses(data))
+            result.extend((addr, name, "embed", label) for addr, name, label, _ in _uses(data))
     return result
 
 
@@ -68,14 +69,14 @@ def _cloud_lost(before, after, updates):
 
 def validate(data, before, updates):
     after = {**before, **updates}
-    for addr, name, label in _uses(data):
+    for addr, name, label, provider in _uses(data):
         if addr == "cloud" and _CLOUD.intersection(updates) and _cloud_lost(before, after, updates):
             raise HTTPException(409, f"{label}の接続先を変更・解除できません。")
         if addr != "cloud" and _LOCAL.intersection(updates) and _allowed(addr, before) and not _allowed(addr, after):
             raise HTTPException(409, f"{label}の接続先を許可先に残してください。")
         if "ai_registry" in updates and not _registered(after.get("ai_registry"), addr, name):
             raise HTTPException(409, f"{label}の埋め込みモデルは解除できません。")
-        if "model_catalog" in updates and name in _models(before, addr) - _models(after, addr):
+        if provider != "infinity" and "model_catalog" in updates and name in _models(before, addr) - _models(after, addr):
             raise HTTPException(409, f"{label}のモデルを使用可能な一覧に残してください。")
 
 

@@ -115,5 +115,16 @@ def descriptions(defs: list[dict], *, gpt6: bool, local: bool, standard: bool) -
             desc += "読むときは各 rel_path を省略せず doc_id に渡す。"
             if any(d["name"] == "docx_paragraphs" for d in defs):
                 desc += "Word の段落と表は docx_paragraphs で原本を確認。"
+        entry = _without_unassigned_rerank(entry) if name == "es_search" else entry
         result.append(tool_names.qualify_descriptions({**entry, "description": desc}, local))
     return result
+
+
+def _without_unassigned_rerank(entry: dict) -> dict:
+    """再ランキングのモデルが割り当てられていなければ、使えない引数を一覧に出さない。"""
+    from . import rerank
+    if rerank.assigned():
+        return entry
+    schema = entry["inputSchema"]
+    properties = {k: v for k, v in schema["properties"].items() if k != "rerank"}
+    return {**entry, "inputSchema": {**schema, "properties": properties}}

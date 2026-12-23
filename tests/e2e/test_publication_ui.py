@@ -149,6 +149,21 @@ def test_folder_actions_use_live_embedding_and_separate_repairs(page, web_base_u
     assert not sent
 
 
+def test_infinity_cost_names_provider_and_keeps_caution(page, web_base_url):
+    infinity = dict(provider="infinity", model="example", dimensions=1024)
+    sent = _setup(page, live=dict(infinity, slot="A", id="one", status="ready"), next=infinity)
+    message = "Infinity で埋め込みを作ると料金がかかる場合があります"
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    expect(page.locator("#embed-cost")).to_have_text(message)
+    expect(page.locator("[data-refresh].cost-caution")).to_have_count(1)
+    page.locator("#tabbtn-publication").click()
+    expect(page.locator('[data-pub="build"].cost-caution')).to_have_count(1)
+    prompts = []
+    page.once("dialog", lambda d: (prompts.append(d.message), d.dismiss()))
+    page.locator('[data-pub="build"]').click()
+    assert message in prompts[0] and not sent
+
+
 def test_graph_format_mismatch_only_on_live_slot(page, web_base_url):
     live = dict(provider="ollama", slot="A", id="one", status="ready", graph_format_mismatch=True)
     _setup(page, live=live)

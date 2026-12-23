@@ -79,7 +79,7 @@ def test_service_group_selection_is_exact(page, web_base_url):
     groups = page.locator(".ops-group")
     expect(groups).to_have_count(10)
     expect(page.locator(".ops-group input")).to_have_count(len(items))
-    page.get_by_role("button", name="機能別をすべて選択").click()
+    page.get_by_role("button", name="表示中をすべて選択").click()
     expect(page.locator(".ops-group input:checked")).to_have_count(len(items))
     neo = groups.filter(has_text="Neo4j")
     neo.get_by_role("button", name="このグループだけ").click()

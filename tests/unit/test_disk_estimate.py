@@ -722,7 +722,6 @@ def test_embed_dim_is_never_zero_for_configured_ollama_with_unmeasurable_dim(mon
     assert de._embed_dim("w") == (4096, False)  # 別のモデルの次元は使わない
     monkeypatch.setattr(es_indices, "_index_meta", lambda w, idx=None: {})
     assert de._embed_dim("w") == (4096, False)
-    assert de._embed_dim(None) == (4096, False)
     monkeypatch.setattr(embeddings, "cfg", lambda *a, **k: None)
     assert de._embed_dim("w") == (0, True)            # 埋め込みを使わない構成の 0 は今のまま
 

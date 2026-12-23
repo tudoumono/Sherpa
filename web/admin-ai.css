@@ -23,6 +23,11 @@
 .admin-ai .ai-method[hidden] {display:none}
 .admin-ai .ai-method summary {width:auto; border:0; color:#155b65; text-decoration:underline}
 .admin-ai .ai-method[open] {flex-basis:100%}
+.admin-ai section > .ai-method {display:block}
+.admin-ai section section {padding:16px 0 0; border:0}
+.admin-ai button[hidden] {display:none}
+.admin-ai .ai-kind {display:flex; align-items:center; gap:6px; color:#596b80}
+.admin-ai h4.ai-kind {margin:18px 0 4px; color:inherit}
 .admin-ai .ai-diagnosis {display:block; flex-basis:100%; margin:0; white-space:normal; max-width:46em}
 .admin-ai .ai-diagnosis summary {display:list-item; width:auto; border:0; text-align:left; color:#963b23}
 .admin-ai .ai-diagnosis p {margin:6px 0; line-height:1.6}
@@ -31,6 +36,7 @@
 .admin-ai .ai-matrix table {width:100%; border-collapse:collapse; text-align:left}
 .admin-ai .ai-matrix th,.admin-ai .ai-matrix td {padding:12px 10px; border-bottom:1px solid #e1e8ee; overflow-wrap:anywhere}
 .admin-ai .ai-matrix th,.admin-ai .ai-matrix td:nth-child(n+3) {white-space:nowrap}
+.admin-ai .ai-matrix td.ai-impact {white-space:normal; min-width:12em}
 .admin-ai .ai-matrix small {display:block; margin-top:4px}
 .admin-ai .ai-matrix .chosen {background:#edf8f5}
 .admin-ai .ai-matrix input[type=radio] {width:17px; height:17px; accent-color:#155b65}

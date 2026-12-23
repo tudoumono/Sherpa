@@ -49,6 +49,16 @@ def _post(world, action, status=200, token=None, **fields):
     return response.json()
 
 
+def test_dimension_measured_during_build_is_not_a_setting_change(registered, monkeypatch):
+    world, _root, _writes, future = registered
+    future.update(provider="infinity", dimensions=None)
+    monkeypatch.setattr(runtime, "preflight", lambda w, slot, *args: slot["settings"].update(dimensions=4))
+    with _as_admin():
+        assert _post(world, "build")["standby"]["dimensions"] == 4
+        assert _post(world, "switch")["live"]["slot"] == "B"
+        assert _post(world, "switch")["live"]["slot"] == "A"
+
+
 def test_standby_preserves_settings_and_refuses_stale_confirmation(registered):
     world, root, writes, future = registered
     with _as_admin():

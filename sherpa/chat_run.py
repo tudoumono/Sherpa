@@ -8,7 +8,7 @@ import json
 import logging
 import threading
 
-from sherpa import answer_shape, keys, scope_sel, send_target, store
+from sherpa import answer_shape, infinity_keys, keys, scope_sel, send_target, store
 from sherpa import stop_kind as stop_kind_mod
 from sherpa.chat_service import _save_investigation_record, stream_message
 from sherpa.runtime_deps import _USERS_DIR, neo4j_session
@@ -197,7 +197,9 @@ def _turn_run_fn(message: str, world: str, uid: str,
 
 
 def _without_keys(snapshot: dict | None) -> dict | None:
-    return None if snapshot is None else {k: v for k, v in snapshot.items() if k not in _KEY_SETTING_FIELDS and k != external_send.KEY}
+    # Infinity の鍵は回答の実行で使わないので、抜いたまま読み直さない。
+    omitted = _KEY_SETTING_FIELDS | {external_send.KEY, infinity_keys.SETTING}
+    return None if snapshot is None else {k: v for k, v in snapshot.items() if k not in omitted}
 
 
 def turn_request(message: str, world: str, uid: str,

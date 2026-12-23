@@ -35,7 +35,7 @@
 .adm-dialog{background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:15px;max-height:85vh;width:min(800px,90vw);overflow-wrap:anywhere}
 .adm-dialog::backdrop{background:#11182769}
 @media(max-width:780px){#console:not([hidden]){grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#sections{display:flex;white-space:nowrap;padding:6px}#sections h2{position:absolute;clip-path:inset(100%)}#console>main{padding:12px}}
-.adm-research{display:flex;gap:14px;height:calc(100dvh - 155px);min-height:460px}
+.adm-research{display:flex;gap:14px;height:calc(100dvh - 232px);min-height:460px}
 .adm-research aside{width:min(28%,320px)}
 .adm-research aside :is(input,button){width:100%;margin:5px 0;padding:9px;text-align:left;overflow-wrap:anywhere}
 .adm-research aside small{display:block;color:var(--ink-2)}

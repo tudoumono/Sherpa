@@ -1,7 +1,7 @@
 """検索時と再取り込み時に構築時の埋め込み先を復元する。認証情報は保存しない。"""
 from __future__ import annotations
 
-from sherpa import embed_config, keys, llm, store
+from sherpa import embed_config, embed_infinity, keys, llm, store
 from . import binding
 
 _BUILD_KEYS = ("arms_enabled", "legacy_backend", "ocr_enabled", "rag_llm_render")
@@ -12,7 +12,29 @@ def _target(system, url):
 
 
 def settings(world):
+    """次回の作成に使う設定。Infinity の割り当てがあればそれを使う（次元は作成の直前に測るので、ここでは不明）。"""
     system = store._read_system_settings_fresh()
+    chosen = embed_infinity.assignment(system)
+    if not chosen:
+        return _current(world, system)
+    url = chosen["connection"]
+    return {"provider": embed_infinity.PROVIDER, "model": chosen["model"], "dimensions": None,
+            "target": _target(system, url), "url": url, "build": _build(system)}
+
+
+def changed(before, now):
+    """作成の前後で設定が変わったか。`now` の次元が不明なら、作成時に測った次元とは比べない。"""
+    if now.get("provider") == embed_infinity.PROVIDER and now.get("dimensions") is None:
+        now = {**now, "dimensions": before.get("dimensions")}
+    return before != now
+
+
+def _build(system):
+    return {k: system.get(k) for k in _BUILD_KEYS if k in system}
+
+
+def _current(world, system):
+    """現行の検索の設定。Infinity の割り当ては影響しない。"""
     with binding.select(world, None):
         ec = embed_config.cfg(system_settings=system, probe=False) or {}
     provider = ec.get("provider")
@@ -20,20 +42,22 @@ def settings(world):
     if provider == "openai":
         provider = llm.openai_endpoint_kind(system)
     return {"provider": provider, "model": ec.get("model"), "dimensions": ec.get("dim"),
-            "target": _target(system, url), "url": url,
-            "build": {k: system.get(k) for k in _BUILD_KEYS if k in system}}
+            "target": _target(system, url), "url": url, "build": _build(system)}
 
 
 def existing(world):
     from sherpa.es import indices
 
-    result = settings(world)
+    system = store._read_system_settings_fresh()
+    result = _current(world, system)
     meta = indices._index_meta(world) or {}
     if meta.get("embed_provider"):
         provider = "openai" if result["provider"] in {"azure", "custom"} else result["provider"]
         if meta["embed_provider"] != provider:
             result["target"] = None
             result["provider"] = meta["embed_provider"]
+            if provider_url := meta.get("embed_url"):
+                result.update(url=provider_url, target=_target(system, provider_url))
         result.update(model=meta.get("embed_model"), dimensions=meta.get("dim"))
     return result
 
@@ -48,10 +72,21 @@ def configured(record, system, user, *, probe, index_dim):
     dim = saved.get("dimensions") or index_dim
     common = {"model": model, "parallel": embed_config.effective_embed_parallel(system),
               **embed_config._tuning(system)}
-    if provider == "ollama":
+    if provider in ("ollama", embed_infinity.PROVIDER):
         if not url:
             return None
-        llm.assert_ollama_url_allowed(url, system_settings=system)
+        try:  # 使えない接続先は例外にせず、検索が語句だけで続けられるようにする
+            if provider == "ollama":
+                llm.assert_ollama_url_allowed(url, system_settings=system)
+            else:
+                embed_infinity.require_allowed(system, url, model)
+        except llm.PreflightRejected:
+            return None
+    if provider == embed_infinity.PROVIDER:
+        if not dim and probe:
+            dim = embed_infinity.dimension(url, model, timeout_s=embed_config.effective_embed_request_timeout(system))
+        return dict(common, provider=provider, url=url, dim=dim)
+    if provider == "ollama":
         actual = embed_config.ollama_embed_dim(url, model, probe=probe, index_dim=dim,
                                               timeout_s=embed_config.effective_embed_request_timeout(system))
         if actual and dim and actual != dim:

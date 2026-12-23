@@ -12,8 +12,8 @@ from sherpa import agent_constructs, chat_methods, keys, llm, model_catalog, sto
 
 MODEL_KEY = "ops_model"
 APPROVAL_KEY = "ops_external_approval"
-_CHOOSE = "使用モデル設定で運用アシスタントの接続先を確認し、専用モデルを選び直してください。"
-_APPROVE = "運用アシスタントの外部送信が未承認です。使用モデル設定で「再承認して指定」または「外部送信を許可して専用に指定」を押し、外部送信を許可してください。"
+_CHOOSE = "「運用アシスタント」の画面で接続先を確認し、専用モデルを選び直してください。"
+_APPROVE = "運用アシスタントの外部送信が未承認です。「運用アシスタント」の画面で「再承認して指定」または「外部送信を許可して専用に指定」を押し、外部送信を許可してください。"
 
 
 def selectable(connections, addr, model):

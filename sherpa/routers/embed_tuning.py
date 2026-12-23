@@ -109,6 +109,21 @@ def validated_updates(provided: dict) -> dict:
     return out
 
 
+def _infinity_index(s, meta):
+    """Infinity で作った索引の状態。現在の既定ではなく、構築に使った登録モデルと照合する。"""
+    from sherpa import embeddings
+    addr = meta.get("embed_url")
+    if not addr:
+        return {"status": "確認できません", "unavailable": True}
+    conn = (s.get("ai_registry") or {}).get(addr) or {}
+    if conn.get("kind") != "infinity" or not any(
+            m["name"] == meta.get("embed_model") and m.get("embed") for m in conn["models"]):
+        return {"status": "設定を確認してください", "url": addr}
+    same = (meta.get("embed_algo") == embeddings.EMBEDDING_INPUT_ALGORITHM_ID
+            and meta.get("quant") == embeddings.ES_VECTOR_QUANT)
+    return {"status": "一致" if same else "不一致・再取り込みが必要", "url": addr}
+
+
 def indices(s):
     from sherpa import embeddings, store
     from sherpa.es import reading
@@ -121,7 +136,9 @@ def indices(s):
         row = {"world": wid, "status": "確認できません" if failed else "索引なし"}
         if failed:
             row["unavailable"] = True
-        if meta:
+        if meta and meta.get("embed_provider") == "infinity":
+            row.update(model=meta.get("embed_model"), provider="infinity", dim=meta.get("dim"), **_infinity_index(s, meta))
+        elif meta:
             ec = embeddings.cfg(None, system_settings=s, probe=False, index_dim=meta.get("dim"))
             same = ec and all(meta.get(k) == v for k, v in {
                 "embed_provider": ec["provider"], "embed_model": ec["model"], "dim": ec["dim"],

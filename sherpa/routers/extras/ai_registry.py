@@ -10,18 +10,18 @@ from typing import Literal
 
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, SecretStr, StrictBool
 
-from sherpa import ai_targets, chat_methods, image_input, keys, llm, model_catalog, ops_approval, store
+from sherpa import ai_targets, chat_methods, image_input, infinity_keys, keys, llm, model_catalog, ops_approval, store
 from sherpa.publication import references
 from sherpa.store.external_decisions import target_revision
 from sherpa.store.settings import SettingsChangedError
 
-from . import base, connection_removal, probes, settings, settings_check
+from . import base, connection_removal, infinity_connections, probes, settings, settings_check
 
 _KEY = "ai_registry"
 _TEMPLATES = "chat_method_templates"
-_TRACKED = (_KEY, _TEMPLATES, model_catalog.OLLAMA_INHERITANCE_DISABLED,
+_TRACKED = (_KEY, _TEMPLATES, infinity_connections.ASSIGNMENTS_KEY, model_catalog.OLLAMA_INHERITANCE_DISABLED,
             ops_approval.MODEL_KEY, ops_approval.APPROVAL_KEY, chat_methods.DEFAULT_KEY,
             "arms_enabled", "cloud_connection_removed", chat_methods.ORDER_KEY,
             "model_catalog", "ollama_url", "ollama_embed_url", "embed_provider", "codex_default_model_provider", "cloud_provider", "openai_endpoint_kind", "openai_base_url",
@@ -32,6 +32,7 @@ class Model(BaseModel, extra="forbid"):
     name: str = Field(min_length=1, max_length=128)
     chat: StrictBool = False
     embed: StrictBool = False
+    rerank: StrictBool = False
     image: StrictBool = False
     external: StrictBool = False
     audience: Literal["", "all", "admin"] = ""
@@ -41,6 +42,7 @@ class Model(BaseModel, extra="forbid"):
 
 class Connection(BaseModel, extra="forbid"):
     name: str = Field(min_length=1, max_length=80)
+    kind: Literal["", "infinity"] = ""
     models: list[Model] = Field(max_length=500)
 
 
@@ -54,6 +56,7 @@ class Registry(BaseModel, extra="forbid"):
     templates: list[MethodTemplate] | None = Field(default=None, max_length=500)
     revision: str
     connections: dict[str, Connection] = Field(max_length=100)
+    infinity_keys: dict[str, SecretStr] | None = Field(default=None, max_length=100)
     chat_default: tuple[str, str] | None = None
     approved: StrictBool = False
 
@@ -62,7 +65,8 @@ class Choice(BaseModel, extra="forbid"):
     revision: str
     connection: str
     model: str
-    purpose: Literal["chat", "embed", "check", "ops", "ops_reset", "ops_approve", "ops_revoke"]
+    purpose: Literal["chat", "embed", "check", "ops", "ops_reset", "ops_approve", "ops_revoke",
+                     "embed_reset", "rerank", "rerank_reset"]
     approved: StrictBool = False
     draft: Model | None = None
 
@@ -80,7 +84,7 @@ def _admin(request):
 
 
 def _revision(s):
-    values = {k: s.get(k) for k in _TRACKED}
+    values = {**{k: s.get(k) for k in _TRACKED}, infinity_keys.SETTING: infinity_keys.marks(s)}
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 
@@ -122,7 +126,7 @@ def registry(s):
                 continue
             item = next((m for m in models if m["name"] == name), None)
             if item is None:
-                item = Model(name=name).model_dump()
+                item = Model(name=name).model_dump(exclude={"rerank"})
                 models.append(item)
             item["chat" if use == "codex" else "embed"] = True
             if use == "codex" and name == default:
@@ -194,10 +198,19 @@ def _uses(s, indices):
         default = model_catalog.resolve_model(provider, "embed", None, s)
         if default and not any(r[:3] == (addr, default, "embed") for r in refs):
             refs.append((addr, default, "embed", "埋め込み（提供元の既定）"))
-    for index in indices:
-        if index.get("model"):
-            refs.append(("cloud" if index["provider"] == "openai" else embed, index["model"], "embed", "検索索引"))
-    return refs
+    return refs + _index_uses(s, indices) + infinity_connections.assignment_uses(s)
+
+
+def _index_uses(s, indices):
+    addresses = {"openai": "cloud", "ollama": _addresses(s)[1]}
+    return [(index.get("url") if index["provider"] == "infinity" else addresses.get(index["provider"]),
+             index["model"], "embed", "検索索引") for index in indices if index.get("model")]
+
+
+def embed_uses(s):
+    """検索索引と公開・待機・構築中の検索データが使う埋め込みと、確かめられない索引があるか。次回用の指定は含めない。"""
+    indices = _indices(s)
+    return _index_uses(s, indices) + references.published_uses(), any(row.get("unavailable") for row in indices)
 
 
 def ensure_references(s, before, after, indices):
@@ -218,6 +231,7 @@ def ensure_references(s, before, after, indices):
 
 
 def selection(s, addr, name, purpose, *, temporary=False):
+    infinity_connections.refuse_unsupported(s.get(_KEY), addr)
     if purpose == "chat" and not temporary:
         models = registry(s).get(addr, {}).get("models", [])
         if any(m["name"] == name and m.get("audience") == "admin" for m in models):
@@ -256,12 +270,12 @@ def _save(user, s, updates):
     settings._refuse_silent_embed_switch(user, updates)
     try:
         with references.protect(updates):
-            expected = {k: s.get(k) for k in _TRACKED}
+            expected = {k: s.get(k) for k in (*_TRACKED, infinity_keys.SETTING)}
             if updates.get(ops_approval.APPROVAL_KEY) or _KEY in updates:
                 expected.update({k: s.get(k) for k in ("openai_api_key", keys.KEY_TARGET_FIELD)})
             store.set_system_settings(user["uid"], updates, secret_keys=frozenset({
-                _KEY, chat_methods.DEFAULT_KEY, ops_approval.MODEL_KEY, ops_approval.APPROVAL_KEY,
-                "openai_api_key", keys.KEY_TARGET_FIELD, chat_methods.ORDER_KEY,
+                _KEY, infinity_connections.ASSIGNMENTS_KEY, chat_methods.DEFAULT_KEY, ops_approval.MODEL_KEY, ops_approval.APPROVAL_KEY,
+                "openai_api_key", keys.KEY_TARGET_FIELD, chat_methods.ORDER_KEY, infinity_keys.SETTING,
             }), expected=expected)
     except SettingsChangedError:
         raise HTTPException(409, "設定が変更されました。再読み込みしてください。")
@@ -299,6 +313,7 @@ def get_ai(request: Request):
             **method_assignments.summary(s, connections), "revision": revision, "target_revision": target_revision(s),
             "cloud_endpoint": {"kind": kind, "base_url": url,
                                "assignable": kind in ("openai", "azure") and bool(keys.openai_key_target(s))},
+            "assignments": infinity_connections.assigned(s), "infinity_key_set": infinity_keys.configured(s),
             "connections": connections, "indices": None if minimal else indices, "uses": uses, "removals": removals,
             "legacy_ollama": _legacy_ollama(s), "local": _addresses(s)[0], "embed": [target.base or "cloud", target.model] if target else None,
             "image": {p: image_input.codex_image_input({"codex_image_input": s.get("codex_image_input")}, ollama=p == "ollama") for p in ("openai", "ollama")}}
@@ -317,7 +332,12 @@ def remove_connection(req: Discovery, request: Request):
     return _save(user, s, connection_removal.updates(s, connections, addr, preview, req.revision))
 
 
-def _validate_model(m):
+def _validate_model(m, kind=""):
+    if kind == infinity_connections.KIND:
+        infinity_connections.check_model(m)
+        return
+    if m.rerank:
+        raise HTTPException(422, "再ランキングは Infinity の接続先のモデルだけに指定できます。")
     if m.external and (not m.chat or m.audience != "all"):
         raise HTTPException(422, "外部から選べるのは全員に公開したチャット用の調べ方だけです。")
     pattern = model_catalog.CODEX_MODEL_NAME_RE if m.chat else model_catalog.MODEL_NAME_RE
@@ -329,7 +349,7 @@ def _pending_templates(req, system, labels):
     existing = system.get(_TEMPLATES, [])
     if req.templates is None:
         if any(m["label"] in labels for m in existing):
-            raise HTTPException(409, "同名の未割り当ての調べ方があります。使用モデル設定でAIを割り当てるか、表示名を変更してください。")
+            raise HTTPException(409, "同名の未割り当ての調べ方があります。「調べ方の設定」でAIを割り当てるか、表示名を変更してください。")
         return {}
     if not req.approved:
         raise HTTPException(422, "調べ方の変更を確認してください。")
@@ -349,11 +369,13 @@ def register(req: Registry, request: Request):
     from . import method_assignments
     user = _admin(request)
     s = _current(req.revision)
-    after = req.model_dump()["connections"]
+    after = infinity_connections.stored_form(req.model_dump()["connections"])
     before = registry(s)
     if req.method_order is not None:
+        if req.infinity_keys:
+            raise HTTPException(422, "API キーと調べ方の順番は別々に保存してください。")
         return _save(user, s, method_assignments.validate_order(s, before, req))
-    if req.templates is not None and not req.chat_default and after == before:
+    if req.templates is not None and not req.chat_default and not req.infinity_keys and after == before:
         labels = {m["label"] for conn in before.values() for m in conn["models"] if m.get("audience")}
         return _save(user, s, _pending_templates(req, s, labels))
     default = ai_targets.codex_target({}, s)
@@ -362,6 +384,7 @@ def register(req: Registry, request: Request):
     labels = set()
     seen = set()
     for addr, conn in req.connections.items():
+        infinity_connections.check_connection(s, before, addr, conn.kind, _addresses(s))
         if addr != "cloud" and settings_check._validate_central_ollama_url(addr) != addr:
             raise HTTPException(422, "Ollama の接続先を確認してください。")
         identity = chat_methods.endpoint_id(addr)
@@ -373,7 +396,7 @@ def register(req: Registry, request: Request):
         seen.add(conn.name.strip())
         names = set()
         for m in conn.models:
-            _validate_model(m)
+            _validate_model(m, conn.kind)
             if m.name in names:
                 raise HTTPException(422, "この接続先に登録済みのモデルです。")
             names.add(m.name)
@@ -389,7 +412,7 @@ def register(req: Registry, request: Request):
                 old = before.get(addr, {}).get("models", [])
                 if m.audience == "admin" or any(x["name"] == m.name and x.get("audience") == "all" for x in old):
                     raise HTTPException(409, "チャットの既定を変更してから公開を停止してください。")
-    after = req.model_dump()["connections"]
+    after = infinity_connections.stored_form(req.model_dump()["connections"])
     bindings = {m["label"]: (addr, m["name"]) for addr, conn in before.items()
                 for m in conn["models"] if m.get("audience") == "all" and m.get("label")}
     for addr, conn in after.items():
@@ -406,11 +429,13 @@ def register(req: Registry, request: Request):
                 model["external_target"] = target
     indices = _verified_indices(s) if _needs_index_check(before, after) else []
     ensure_references(s, before, after, indices)
-    return _save(user, s, {_KEY: after, **_stop_inheritance(s, before, after), **_pending_templates(req, s, labels),
+    return _save(user, s, {_KEY: after, **infinity_keys.updates(s, after, req.infinity_keys), **_stop_inheritance(s, before, after), **_pending_templates(req, s, labels),
                            **method_assignments.assignment(s, after, req)})
 
 
-def _check_plan(s, addr, model):
+def _check_plan(s, addr, model, registered_only=False):
+    if infinity_connections.is_infinity(s.get(_KEY), addr):
+        return infinity_connections.check_plan(s, addr, model, registered_only)
     _validate_model(model)
     ids = []
     pending = {**s, _KEY: registry(s)}
@@ -437,15 +462,22 @@ def use_model(req: Choice, request: Request, background: bool = False):
     connections = registry(s)
     if req.purpose in ("ops", "ops_reset", "ops_approve", "ops_revoke"):
         return _save(user, s, ops_approval.updates(s, user["uid"], req))
+    if req.purpose in ("embed_reset", "rerank_reset"):
+        return _save(user, s, infinity_connections.release(s, req))
     if addr not in connections or not req.approved:
         raise HTTPException(422, "登録した接続先と実行の承認を確認してください。")
     model = next((m for m in connections[addr]["models"] if m["name"] == req.model), None)
     if req.purpose == "chat":
-        raise HTTPException(422, "使用モデル設定で全員に公開した調べ方を選んでください。")
+        raise HTTPException(422, "「調べ方の設定」で全員に公開した調べ方を選んでください。")
     if req.purpose != "check":
-        if req.draft or not model or not model[req.purpose]:
+        if req.draft or not model or not model.get(req.purpose):
             raise HTTPException(422, "この用途には登録されていません。")
-        return _save(user, s, selection(s, addr, req.model, req.purpose))
+        if infinity_connections.is_infinity(connections, addr):
+            return _save(user, s, infinity_connections.assign(s, addr, req.model, req.purpose))
+        updates = selection(s, addr, req.model, req.purpose)
+        if infinity_connections.assigned(s)[req.purpose]:
+            updates.update(infinity_connections.without(s, req.purpose))
+        return _save(user, s, updates)
     from sherpa import ops_background, ops_checks
     if req.draft:
         if req.draft.name != req.model:
@@ -455,11 +487,11 @@ def use_model(req: Choice, request: Request, background: bool = False):
         candidate = Model(**model)
     else:
         raise HTTPException(422, "登録モデルを確認してください。")
-    ids, pending = _check_plan(s, addr, candidate)
+    ids, pending = _check_plan(s, addr, candidate, registered_only=req.draft is None)
     uid = user["uid"]
 
     def record(run):
-        if candidate.chat or candidate.embed:
+        if candidate.chat or candidate.embed or candidate.rerank:
             from . import method_assignments
             method_assignments.record(s, addr, candidate, ids, run, uid)
 
@@ -482,6 +514,8 @@ def discover(req: Discovery, request: Request):
     s = _current(req.revision)
     if not req.approved or req.connection not in registry(s):
         raise HTTPException(422, "接続先と実行の承認を確認してください。")
+    if infinity_connections.is_infinity(s.get(_KEY), req.connection):
+        return infinity_connections.list_models(user["uid"], s, req.connection)
     if req.connection != "cloud":
         return probes.admin_ollama_test(probes.OllamaTestReq(ollama_url=req.connection), request)
     store.audit(user["uid"], "openai_endpoint.models", "system_settings", None)
