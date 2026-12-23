@@ -44,7 +44,7 @@ INFO_FORMAT = "1"
 # 圧縮ファイルに入れないもの（.env・data/・.venv・tools/ の実行物・オフライン資材の置き場は別に扱う）。
 EXCLUDE_PREFIXES = (
     "tests", "fixtures", "scripts/bench", "scripts/golden", "scripts/refactor",
-    ".git", ".env", "data", ".venv", ".venv.prev", "dist",
+    ".git", ".env", "data", "updates", ".venv", ".venv.prev", "dist",
     "tools/node", "tools/codex", "tools/marp/node_modules",
 )
 # 資材のうち圧縮ファイルに入れないもの（古い方式のアプリ本体の tar.gz）。

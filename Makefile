@@ -2,7 +2,7 @@
 #
 # `make` だけを打つと、下の一覧（help）が出ます。
 .PHONY: help-all start-full status-full restart-full restart-web-full restart-worker-full up-full bootstrap-full
-.PHONY: upgrade upgrade-plan offline-package upgrade-package
+.PHONY: upgrade-at upgrade-status upgrade-cancel upgrade upgrade-plan offline-package upgrade-package
 .PHONY: backup-plan migration-check ocr-cache-check upgrade-help trace-text
 .PHONY: help graph-reset-for-downgrade hooks dev-setup start stop restart restart-web restart-worker status ingest-status check-ports up down ps logs l bootstrap install-docker ocr-models ocr-retry ocr-cache-export ocr-cache-import \
         api serve ingest-worker answer-worker prod-check verify-kit verify-extension dist package-full package-app nuke notice notice-check \
@@ -84,7 +84,10 @@ else
 		'' '作業前に確認する' \
 		'  make backup-plan      保存の計画だけを確認（停止・保存なし）' \
 		'  make upgrade-plan     配布物を照合して停止の有無を表示（FILE=配布ファイル）' \
-		'  make upgrade          配布物で更新（必要なら BACKUP=1）' \
+		'  make upgrade          配布物で更新（控えは BACKUP=app で本体、BACKUP=1 でデータ）' \
+		'  make upgrade-at       更新を予約（TIME="年-月-日 時:分"）' \
+		'  make upgrade-status   更新予約・結果を確認' \
+		'  make upgrade-cancel   開始前の予約を取り消す' \
 		'  make upgrade-help     更新前後の確認方法を表示' \
 		'' 'コマンド一覧' \
 		'  make help-all         保守・開発を含む全コマンドとオプション'
@@ -346,8 +349,16 @@ PACKAGE_COMMIT := $(shell v="$$(cat VERSION 2>/dev/null)"; if printf '%s' "$$v" 
 # 展開の前に単独で流せる事前確認（圧縮ファイルの隣に .sha256 つきで置く）。
 PACKAGE_PRECHECK = sherpa-$(PACKAGE_VERSION)-precheck-$(PACKAGE_COMMIT).sh
 
-upgrade upgrade-plan: export UPGRADE_FILE := $(value FILE)
-upgrade upgrade-plan: export UPGRADE_BACKUP := $(value BACKUP)
+upgrade-at upgrade upgrade-plan: export UPGRADE_FILE := $(value FILE)
+upgrade-at upgrade upgrade-plan: export UPGRADE_BACKUP := $(value BACKUP)
+upgrade-at: export UPGRADE_TIME := $(value TIME)
+upgrade-at:  ## アプリの更新を予約（TIME="年-月-日 時:分"）
+	@python3 scripts/lib/upgrade_schedule.py schedule
+upgrade-status:  ## 更新予約と直近の結果を表示
+	@python3 scripts/lib/upgrade_schedule.py status
+upgrade-cancel:  ## 開始前の更新予約を取り消す
+	@python3 scripts/lib/upgrade_schedule.py cancel
+
 upgrade upgrade-plan:  ## 配布物を照合し更新（upgrade-plan は確認のみ）
 	@python3 scripts/lib/upgrade.py $(if $(filter upgrade-plan,$@),--plan) -- "$$UPGRADE_FILE"
 

@@ -26,9 +26,17 @@ def test_wait_preserves_stop_and_draft_until_resume(page, web_base_url):
         _send(page, Q_IMPACT)
     draft = page.locator("#input")
     draft.fill("次の質問")
+    state["scheduled_time"] = "09:30"
+    page.clock.fast_forward(5000)
+    expect(page.locator("#update-notice")).to_contain_text("09:30")
+    expect(page.locator("#update-notice")).to_be_visible()
+    expect(draft).to_be_editable()
     state["waiting"] = True
     page.clock.fast_forward(5000)
     expect(page.locator("#update-wait")).to_be_visible()
+    expect(page.locator("#update-paused")).to_be_visible()
+    expect(page.locator("#update-notice")).to_be_hidden()
+    del state["scheduled_time"]
     send = page.locator("#send")
     expect(send).to_have_text("■")
     send.click()

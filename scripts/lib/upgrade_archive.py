@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import re
 import stat
 import tarfile
@@ -10,11 +11,11 @@ import zlib
 from pathlib import Path
 
 _MANIFEST = "PACKAGE-MANIFEST.sha256"
-_PROTECTED = (".git", ".env", ".venv", ".venv.prev", "data", "users", "chat-extensions",
+_PROTECTED = (".git", ".env", ".venv", ".venv.prev", "data", "users", "chat-extensions", "updates",
               "tools/node", "tools/codex", "tools/marp/node_modules")
 
 
-def _verify_checksum(archive, stream):
+def _verify_checksum(archive, stream, expected=None):
     sidecar = archive.with_name(archive.name + ".sha256")
     if not sidecar.is_file() or sidecar.is_symlink():
         raise ValueError("配布物の隣に同じ名前の .sha256 を置いてください。")
@@ -22,6 +23,8 @@ def _verify_checksum(archive, stream):
         checksum = re.fullmatch(rb"([0-9a-fA-F]{64}) [ *]([^\r\n]+)\r?\n?", check.read(4096))
     if not checksum or checksum[2] != archive.name.encode():
         raise ValueError(".sha256 の形式または配布ファイル名が一致しません。")
+    if expected is not None and checksum[1].lower().decode() != expected:
+        raise ValueError("予約後に配布物が変更されました。")
     digest = hashlib.sha256()
     for block in iter(lambda: stream.read(1024 * 1024), b""):
         digest.update(block)
@@ -114,7 +117,7 @@ def _check_info(root):
         raise ValueError("配布物の種類とオフライン資材の有無が一致しません。")
 
 
-def unpack(archive: Path, dest: Path) -> Path:
+def unpack(archive: Path, dest: Path, *, expected=None) -> Path:
     """呼び出し側が用意した専用の一時領域へ展開し、照合済みの Sherpa を返す。"""
     if not archive.is_file() or archive.is_symlink():
         raise ValueError("配布ファイルを指定してください。")
@@ -122,7 +125,7 @@ def unpack(archive: Path, dest: Path) -> Path:
         raise ValueError("展開先には空の作業フォルダを指定してください。")
     root = dest / "Sherpa"
     with archive.open("rb") as stream:
-        _verify_checksum(archive, stream)
+        _verify_checksum(archive, stream, expected)
         root.mkdir(parents=True, mode=0o700)
         try:
             if archive.suffix.lower() == ".zip":
@@ -136,3 +139,26 @@ def unpack(archive: Path, dest: Path) -> Path:
     _check_files(root, hashes)
     _check_info(root)
     return root
+
+
+def backup_app(root, target, files):
+    """導入済みの配布ファイルだけをアプリ単体の形式で保存する。"""
+    info = (root / "PACKAGE-INFO").read_bytes().replace(b"\nkind=full\n", b"\nkind=app\n")
+    lines = [hashlib.sha256(info).hexdigest() + "  PACKAGE-INFO\n"]
+    entries = []
+    for name, digest in files.items():
+        if name == "PACKAGE-INFO" or name.startswith("dist/offline-kit/"):
+            continue
+        _relative("Sherpa/" + name, False)
+        path = root / name
+        if path.resolve() != path or not path.is_file():
+            raise ValueError("アプリの控えに含められないファイルがあります。")
+        lines.append(f"{digest}  {name}\n")
+        entries.append(name)
+    with tarfile.open(target, "x:gz") as tar:
+        for name, data in [("PACKAGE-INFO", info), (_MANIFEST, "".join(lines).encode())]:
+            entry = tarfile.TarInfo("Sherpa/" + name)
+            entry.size = len(data)
+            tar.addfile(entry, io.BytesIO(data))
+        for name in entries:
+            tar.add(root / name, "Sherpa/" + name, recursive=False)

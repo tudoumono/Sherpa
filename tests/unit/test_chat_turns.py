@@ -108,10 +108,13 @@ def _reserved_row(uid: str, cid: int | None) -> str:
     return turn_id
 
 
-def _event_row() -> str:
+@pytest.fixture(name="tid")
+def event_row(db):
     """会話の決まった実行中の行（出来事の読み書きの試験用）。"""
     uid = _uid()
-    return _reserved_row(uid, _conv(uid))
+    tid = _reserved_row(uid, _conv(uid))
+    yield tid
+    chat_runs.cancel_reservation(tid)
 
 
 def _events(turn_id: str) -> list[dict]:
@@ -127,9 +130,8 @@ def _v2_node() -> dict:
                           metrics={"tool_bytes": 42}, evidence_ids=["ev-1", "ev-2"])
 
 
-def test_events_carry_payloads_unmodified_in_order_without_dedup(db):
+def test_events_carry_payloads_unmodified_in_order_without_dedup(tid):
     """v1・v2 のノードが混ざっても、同じ id が 2 回来ても、中身を解釈せずに順に全部運ぶ。SSE に流す文字列は JSON の直列化そのもの。"""
-    tid = _event_row()
     v1 = {"type": "node", "id": "tool-1", "kind": "tool", "label": "検索", "detail": "active", "status": "active"}
     v2 = _v2_node()
     again = {**v1, "detail": "done", "status": "done"}
@@ -142,9 +144,8 @@ def test_events_carry_payloads_unmodified_in_order_without_dedup(db):
     assert [s for s, _ in chat_events.read_after(tid, 2)[1]] == [3]
 
 
-def test_event_trim_by_count_keeps_first_and_latest_and_counts_dropped(db, monkeypatch):
+def test_event_trim_by_count_keeps_first_and_latest_and_counts_dropped(tid, monkeypatch):
     monkeypatch.setattr(chat_events, "MAX_EVENTS", 5)
-    tid = _event_row()
     chat_events.append(tid, {"type": "trace_meta", "trace_version": 2})
     for i in range(10):
         chat_events.append(tid, {"type": "node", "id": f"n{i}"})
@@ -156,9 +157,8 @@ def test_event_trim_by_count_keeps_first_and_latest_and_counts_dropped(db, monke
     assert (row["event_count"], row["events_trimmed"]) == (5, 6)
 
 
-def test_event_trim_by_bytes_keeps_first_and_latest(db, monkeypatch):
+def test_event_trim_by_bytes_keeps_first_and_latest(tid, monkeypatch):
     monkeypatch.setattr(chat_events, "MAX_BYTES", 5000)
-    tid = _event_row()
     first = {"type": "trace_meta", "trace_version": 2}
     chat_events.append(tid, first)
     for i in range(10):
@@ -168,9 +168,8 @@ def test_event_trim_by_bytes_keeps_first_and_latest(db, monkeypatch):
     assert sum(len(json.dumps(e, ensure_ascii=False).encode()) for e in out) <= 5000
 
 
-def test_event_trim_degenerate_two_events_stops_safely(db, monkeypatch):
+def test_event_trim_degenerate_two_events_stops_safely(tid, monkeypatch):
     monkeypatch.setattr(chat_events, "MAX_BYTES", 100)
-    tid = _event_row()
     first = {"type": "trace_meta", "trace_version": 2}
     huge = {"type": "node", "id": "huge", "detail": "x" * 1000}
     chat_events.append(tid, first)

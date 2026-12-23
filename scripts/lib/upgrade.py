@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import fcntl
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ import time
 
 from pkg_compat import app_mismatches
 from pkg_tool import PKG_INFO, PKG_MANIFEST, info_fingerprint, measure_expected, read_kv, record_fingerprint, run_text, sha256_file
-from upgrade_archive import unpack
+from upgrade_archive import backup_app, unpack
 
 RECORD = "data/.installed"
 LIST = "data/.installed-manifest"
@@ -187,6 +188,8 @@ def apply(root, stage, args):
             stage.rename(root)
             run(root, "bash", "install.sh")
         return
+    if getattr(args, "scheduled", False) and info["kind"] != "app":
+        raise ValueError("予約できるのはアプリ単体の配布物です。フル更新は手動で実行してください。")
     new = manifest(stage / PKG_MANIFEST)
     changed = changes(root, new)
     probe = check_release(root, info, False, changed=bool(changed))
@@ -195,24 +198,33 @@ def apply(root, stage, args):
         return
     # VERSION が変わると、稼働中の取り込みワーカーは次の処理を開始しない。
     docs = {"README.md", "CHANGELOG.md", "INSTALL.md", "NOTICE.md", "sbom.cdx.json", "THIRD-PARTY-LICENSES.txt"}
-    docs_only = (info["kind"] == "app" and not args.backup and changed <= new.keys()
+    docs_only = (info["kind"] == "app" and args.backup != "1" and changed <= new.keys()
                  and all(p in docs or p.startswith("docs/") for p in changed))
     restart = [] if docs_only else restart_args(root)
     action = "停止不要" if docs_only else ("更新待機後に停止・再起動" if restart else "停止状態を維持")
     print(f"{read_kv(root / RECORD)['version']} → {info['version']}（{info['kind']}） 変更 {len(changed)} 件")
-    print(f"{action} ／ バックアップ{'あり' if args.backup else 'なし'}", flush=True)
+    label = {"1": "データ", "app": "アプリ本体のみ", "0": "なし"}[args.backup]
+    print(f"{action} ／ バックアップ {label}", flush=True)
     if args.plan:
-        return
-    if not docs_only:
-        run(root, "make", "stop")
-    if args.backup:
-        run(root, "make", "backup")
-    if not docs_only and probe and run_text(probe) is None:
-        print("Docker を利用できなくなったため、ファイルを差し替えずに中止します。", file=sys.stderr)
-        if restart:
+        return not docs_only
+    if args.backup == "app":
+        save_app(root)
+    stopped = False
+    try:
+        if not docs_only:
+            run(root, "make", "stop")
+            stopped = True
+        if args.backup == "1":
+            run(root, "make", "backup")
+        if not docs_only and probe and run_text(probe) is None:
+            raise ValueError("Docker の起動状態と権限を確認し、sudo が必要なら sudo -v 後にやり直してください。")
+    except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+        print(f"ファイルを差し替えずに中止します。{exc}", file=sys.stderr)
+        if restart and (isinstance(exc, ValueError) or
+                        (getattr(args, "scheduled", False) and (stopped or not restart_args(root)))):
             print("更新前の設定で旧版を起動します。", flush=True)
             run(root, "make", "start", *restart)
-        raise ValueError("Docker の起動状態と権限を確認し、sudo が必要なら sudo -v 後にやり直してください。")
+        raise
     replace_files(root, stage, changed & new.keys(), info["kind"] == "full")
     if docs_only:
         temp = stage / "list.tmp"
@@ -226,6 +238,40 @@ def apply(root, stage, args):
     print("更新を完了しました。")
 
 
+def save_app(root):
+    directory = root / "data/backups"
+    if directory.resolve() != directory:
+        raise ValueError("控えの保存先にリンクは使えません。")
+    directory.mkdir(mode=0o700, exist_ok=True)
+    name = f"app-0.20.{version(read_kv(root / RECORD)['version'])}-{time.time_ns()}.tar.gz"
+    with tempfile.TemporaryDirectory(dir=directory) as work:
+        target = Path(work) / name
+        backup_app(root, target, manifest(root / LIST))
+        target.chmod(0o600)
+        sidecar = Path(work) / (name + ".sha256")
+        sidecar.write_text(f"{sha256_file(target)}  {name}\n")
+        target.rename(directory / name)
+        sidecar.rename(directory / sidecar.name)
+    print(f"アプリの控えを保存しました。 {directory / name}", flush=True)
+
+
+def backup_mode():
+    value = os.getenv("UPGRADE_BACKUP") or "0"
+    if value not in ("0", "1", "app"):
+        raise ValueError("BACKUP は app（本体）、1（データ）、0（なし）のいずれかです。")
+    return value
+
+
+@contextmanager
+def locked(directory):
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", nargs="?")
@@ -234,11 +280,14 @@ def main():
     mode.add_argument("--install", type=Path)
     parser.add_argument("--plan", action="store_true")
     parser.add_argument("--backup", action="store_true")
+    parser.add_argument("--backup-app", action="store_true")
     args = parser.parse_args()
-    backup = os.environ.get("UPGRADE_BACKUP", "")
-    if backup not in ("", "0", "1"):
-        parser.error("バックアップを作成する場合は BACKUP=1 を指定してください。")
-    args.backup |= backup == "1"
+    if args.backup and args.backup_app:
+        parser.error("控えの種類は一つだけ指定してください。")
+    try:
+        args.backup = "1" if args.backup else "app" if args.backup_app else backup_mode()
+    except ValueError as exc:
+        parser.error(str(exc))
     root = (args.install or args.root or Path.cwd()).absolute()
     if root.is_symlink():
         parser.error("導入先の実フォルダを指定してください。")
@@ -246,14 +295,10 @@ def main():
     try:
         archive = select_file(root, args.file)
         parent = root.parent if args.install else root
-        fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with locked(parent):
             print(f"配布物を照合しています。 {archive.name}", flush=True)
             with tempfile.TemporaryDirectory(dir=parent, prefix=".slouch-") as work:
                 apply(root, unpack(archive, Path(work)), args)
-        finally:
-            os.close(fd)
     except KeyboardInterrupt:
         print("中断しました。更新状態を確認してください。", file=sys.stderr)
         return 130

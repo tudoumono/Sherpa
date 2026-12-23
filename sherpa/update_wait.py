@@ -4,11 +4,13 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from pathlib import Path
 
 import psycopg
 
@@ -118,14 +120,35 @@ def _waiter_name(action):
     return f"slouch-{action}" + ("" if _auto_resume() else "-manual")
 
 
+_SCHEDULE = Path(__file__).resolve().parents[1] / "data/run/upgrade-schedule.json"
+
+
+def _scheduled_notice(path: Path, now: float) -> dict[str, str]:
+    """再起動の15分前から、サーバーの予定時刻だけを知らせる。"""
+    try:
+        if not path.is_file():
+            return {}
+        schedule = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    if not isinstance(schedule, dict) or schedule.get("state") != "pending" or schedule.get("restart") is not True:
+        return {}
+    when = schedule.get("when")
+    if type(when) not in (int, float) or not now < when <= now + 900:
+        return {}
+    return {"scheduled_time": time.strftime("%H:%M", time.localtime(when))}
+
+
 def status(admin):
     with _connect(connect_timeout=3, options="-c statement_timeout=2000") as c:
         row = c.execute(f"""
             SELECT application_name, extract(epoch FROM clock_timestamp()-backend_start)::int AS elapsed
               FROM pg_stat_activity WHERE pid IN (SELECT l.pid {_LOCKS} AND mode='ExclusiveLock')
         """, (_NS, _GATE)).fetchone()
-        if not row or not admin:
-            return {"waiting": bool(row)}
+        if not row:
+            return {"waiting": False, **_scheduled_notice(_SCHEDULE, time.time())}
+        if not admin:
+            return {"waiting": True}
         action = "restart" if row["application_name"].startswith("slouch-restart") else "stop"
         return {"waiting": True, **counts(c), **deferred(c), "auto_resume": not row["application_name"].endswith("-manual"),
                 "elapsed": max(0, row["elapsed"]), "action": action}

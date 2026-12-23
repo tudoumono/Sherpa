@@ -1,4 +1,5 @@
 """更新待機中の受付と終了時の自動解除。"""
+import json
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -6,6 +7,24 @@ import pytest
 
 from sherpa import store, update_wait as wait
 from sherpa.store import chat_runs, codex_jobs
+
+
+def test_update_notice_only_before_pending_restart(tmp_path):
+    path = tmp_path / "upgrade-schedule.json"
+    when = 1800000000
+    assert wait._scheduled_notice(path, when - 1) == {}
+    for invalid in (b"{", b"[]", b"\xff"):
+        path.write_bytes(invalid)
+        assert wait._scheduled_notice(path, when - 1) == {}
+    schedule = {"state": "pending", "when": when, "restart": True, "path": "private"}
+    path.write_text(json.dumps(schedule))
+    for now in (when - 901, when, when + 1):
+        assert wait._scheduled_notice(path, now) == {}
+    for now in (when - 900, when - 1):
+        assert wait._scheduled_notice(path, now) == {"scheduled_time": datetime.fromtimestamp(when).strftime("%H:%M")}
+    for change in ({"state": "cancelled"}, {"restart": False}, {"restart": "true"}, {"when": str(when)}):
+        path.write_text(json.dumps(schedule | change))
+        assert wait._scheduled_notice(path, when - 1) == {}
 
 
 def test_drain_admission_and_resume():

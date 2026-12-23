@@ -68,15 +68,24 @@ $('forkbtn').addEventListener('click', () => {
 });
 
 const normalPlaceholder = $('input').placeholder;
-export function setUpdateWaiting(waiting) {
+export function setUpdateWaiting(waiting, scheduledTime) {
+  const notice = $('update-notice');
+  const upcoming = !waiting && !!scheduledTime;
+  $('update-wait').hidden = !waiting && !upcoming;
+  $('update-paused').hidden = !waiting;
+  notice.hidden = !upcoming;
+  if (upcoming) {
+    const title = `${scheduledTime}（サーバー時刻）に更新のため再起動を予定しています`;
+    const strong = notice.querySelector('strong');
+    if (strong.textContent !== title) strong.textContent = title;
+  }
   if (S.updateWaiting === waiting) return;
   S.updateWaiting = waiting;
-  $('update-wait').hidden = !waiting;
   $('input').readOnly = waiting;
   $('input').placeholder = waiting ? '受付再開までお待ちください' : normalPlaceholder;
   if (!$('send').classList.contains('stopping')) $('send').disabled = waiting;
 }
-Sherpa.watchUpdateWait(({ waiting }) => setUpdateWaiting(waiting));
+Sherpa.watchUpdateWait(({ waiting, scheduled_time }) => setUpdateWaiting(waiting, scheduled_time));
 $('send').addEventListener('click', sendOrStop);
 // IME の変換確定の Enter では送信しない（isComposing が無い組み合わせに備えて keyCode 229 も見る・usage.js と同じ）。
 // 入力欄を書いた分だけ広げる（上限は CSS の max-height・超えたら欄の中でスクロール）
