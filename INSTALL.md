@@ -39,7 +39,7 @@ python3 slouch-install.pyz app.zip --root Sherpa --plan
 python3 slouch-install.pyz app.zip --root Sherpa
 ```
 
-0.20.25 から初めてこの事前確認を使うときも、更新先の ZIP と一緒に作った `slouch-install.pyz` で上の 2 行を実行してください。旧版の `make upgrade` は旧版の確認方法で動きます。
+0.20.26 以前からの更新で、ファイル差し替え直前の sudo 認証の再確認を使うときも、更新先の ZIP と一緒に作った `slouch-install.pyz` で上の 2 行を実行してください。旧版の `make upgrade` は旧版の確認方法で動きます。
 
 ### 次の更新から
 

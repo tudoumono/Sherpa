@@ -1,4 +1,6 @@
 """配布資材と導入先の依存関係を照合する。"""
+from __future__ import annotations
+
 import hashlib
 import json
 from pathlib import Path

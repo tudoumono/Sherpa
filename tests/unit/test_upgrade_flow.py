@@ -3,6 +3,8 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
+from pathlib import Path
 
 import pytest
 from test_package_install import FAKE_INSTALLER, PLATFORM, ROOT, build, make_kit, make_source
@@ -39,15 +41,26 @@ def invoke(base, *args, fail="", ok=True):
 
 
 @pytest.fixture
-def packages(tmp_path):
+def packages(tmp_path, request, monkeypatch):
     (tmp_path / "empty.env").touch()
     (tmp_path / "fake.sh").write_text(FAKE_INSTALLER)
     installer(tmp_path / "slouch-install.pyz")
     kit = make_kit(tmp_path)
+    if getattr(request, "param", None) == "docker":
+        fake = tmp_path / "initial-docker"
+        fake.write_text("#!/bin/sh\necho sha256:abc\n")
+        fake.chmod(0o755)
+        monkeypatch.setenv("SHERPA_DOCKER", str(fake))
+        images = kit / "docker-images"
+        images.mkdir()
+        meta = tmp_path / "manifest.json"
+        meta.write_text('[{"RepoTags":["sample:1"],"Config":"abc.json"}]')
+        with tarfile.open(images / "image.tar", "w") as tar:
+            tar.add(meta, arcname="manifest.json")
     old = source(tmp_path, "old", "one", "before")
     for rel in ("scripts/lib/upgrade.py", "scripts/lib/upgrade_archive.py"):
         (old / rel).unlink()
-    (old / "Makefile").write_text("stop:\n\t@./scripts/stop.sh\nbackup:\n\t@./scripts/backup.sh\n")
+    (old / "Makefile").write_text("start:\n\t@./scripts/start.sh\nstop:\n\t@./scripts/stop.sh\nbackup:\n\t@./scripts/backup.sh\n")
     first = package_zip(build(tmp_path, old, kit, "full", "0.20.24"))
     invoke(tmp_path, first, "--install", "Sherpa")
     root = tmp_path / "Sherpa"
@@ -159,5 +172,53 @@ def test_preflight_measures_docker_with_sudo(tmp_path, monkeypatch):
     sudo = tmp_path / "sudo"
     sudo.write_text('#!/bin/sh\n[ "$1 $2" = "-n docker" ] || exit 1\necho sha256:abc\n')
     sudo.chmod(0o755)
-    assert upgrade.measure_live(tmp_path, PLATFORM, expected) == expected
+    assert upgrade.measure_live(tmp_path, PLATFORM, expected) == (expected, ["sudo", "-n", "docker", "info"])
     assert "SHERPA_DOCKER" not in os.environ
+    monkeypatch.setenv("SHERPA_DOCKER", "sudo docker")
+    assert upgrade.measure_live(tmp_path, PLATFORM, expected) == (expected, ["sudo", "-n", "docker", "info"])
+    assert os.environ["SHERPA_DOCKER"] == "sudo docker"
+
+
+@pytest.mark.slow
+def test_same_package_does_not_require_live_dependencies(tmp_path, packages):
+    root, archive, _ = packages
+    invoke(tmp_path, archive, "--root", root)
+    (root / "tools/codex/bin/codex").unlink()
+    for flags in (("--plan",), ("--backup",)):
+        assert "同じ配布物" in invoke(tmp_path, archive, "--root", root, *flags)
+    assert (root / "data/order").read_text().splitlines() == ["stop", "start"]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("packages", ["docker"], indirect=True)
+@pytest.mark.parametrize("running", [True, False])
+def test_sudo_expiry_before_replacement(tmp_path, packages, monkeypatch, running):
+    root, archive, _ = packages
+    if not running:
+        (root / "data/run/api.pid").unlink()
+    monkeypatch.delenv("SHERPA_DOCKER", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+    (tmp_path / "docker").write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "sudo").write_text(
+        '#!/bin/sh\n[ "$1 $2" = "-n docker" ] || exit 1\n'
+        'grep -q backup "$FAKE_ROOT/data/order" 2>/dev/null && exit 1\necho sha256:abc\n')
+    for name in ("docker", "sudo"):
+        (tmp_path / name).chmod(0o755)
+    result = invoke(tmp_path, archive, "--root", root, "--backup", ok=False)
+    assert "sudo" in result
+    assert (root / "app.py").read_text() == "one"
+    assert not (root / "data/.installing").exists()
+    assert (root / "data/order").read_text().splitlines() == ["stop", "backup"] + (["start"] if running else [])
+    if running:
+        assert (root / "data/listener").read_text().strip() == "0 127.0.0.1 8011"
+
+
+def test_installer_imports_with_python39(tmp_path):
+    python = shutil.which("python3.9")
+    if not python and sys.platform == "darwin" and Path("/usr/bin/python3").is_file():
+        python = "/usr/bin/python3"
+    if not python or subprocess.check_output([python, "-V"], text=True).split()[1].split(".")[:2] != ["3", "9"]:
+        pytest.skip("Python 3.9 がない環境")
+    path = tmp_path / "slouch-install.pyz"
+    installer(path)
+    subprocess.run([python, str(path), "--help"], cwd=tmp_path, check=True, capture_output=True)

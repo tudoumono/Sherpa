@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -75,18 +76,26 @@ def changes(root, new):
 
 def measure_live(root, system, expected):
     images = any(k.startswith("docker_image/") for k in expected)
-    if not images or os.getenv("SHERPA_DOCKER") or not shutil.which("docker") or run_text(["docker", "info"]) is not None:
-        return measure_expected(root, system, False, expected, app_update=True)
-    if run_text(["sudo", "-n", "docker", "info"]) is None:
+    previous = os.getenv("SHERPA_DOCKER")
+    command = shlex.split(previous or "docker") if images else []
+    if images and not previous and shutil.which("docker") and run_text(["docker", "info"]) is None:
+        command = ["sudo", "docker"]
+    if not command or Path(command[0]).name != "sudo":
+        return measure_expected(root, system, False, expected, app_update=True), None
+    probe = [command[0], "-n", *command[1:], "info"]
+    if run_text(probe) is None:
         raise ValueError("Docker を確認できません。起動状態と実行権限を確認し、sudo が必要なら sudo -v 後にやり直してください。")
-    os.environ["SHERPA_DOCKER"] = "sudo -n docker"
+    os.environ["SHERPA_DOCKER"] = shlex.join(probe[:-1])
     try:
-        return measure_expected(root, system, False, expected, app_update=True)
+        return measure_expected(root, system, False, expected, app_update=True), probe
     finally:
-        del os.environ["SHERPA_DOCKER"]
+        if previous is None:
+            del os.environ["SHERPA_DOCKER"]
+        else:
+            os.environ["SHERPA_DOCKER"] = previous
 
 
-def check_release(root, info, install):
+def check_release(root, info, install, *, changed=True):
     target = version(info["version"])
     system = os.environ.get("SHERPA_INSTALL_PLATFORM") or f"{sys.platform}_{platform.machine()}"
     expected = info_fingerprint(info, system)
@@ -105,12 +114,15 @@ def check_release(root, info, install):
     if info["kind"] == "app":
         if record.get("platform") != system:
             raise ValueError(f"導入先が異なります。前回={record.get('platform')} / 今回={system}。フルの配布物を確認してください。")
-        measured = measure_live(root, system, expected)
+        if not changed:
+            return
+        measured, probe = measure_live(root, system, expected)
         bad = app_mismatches(expected, record_fingerprint(record), measured)
         if bad:
             raise ValueError("\n".join(bad + [
                 "更新前の照合で中止しました。導入済みの部品と実行権限を確認し、依存が変わった場合はフルの配布物を指定してください。"
             ]))
+        return probe
 
 
 def restart_args(root):
@@ -177,7 +189,7 @@ def apply(root, stage, args):
         return
     new = manifest(stage / PKG_MANIFEST)
     changed = changes(root, new)
-    check_release(root, info, False)
+    probe = check_release(root, info, False, changed=bool(changed))
     if not changed:
         print("同じ配布物です。更新も停止も不要です。")
         return
@@ -195,6 +207,12 @@ def apply(root, stage, args):
         run(root, "make", "stop")
     if args.backup:
         run(root, "make", "backup")
+    if not docs_only and probe and run_text(probe) is None:
+        print("Docker を利用できなくなったため、ファイルを差し替えずに中止します。", file=sys.stderr)
+        if restart:
+            print("更新前の設定で旧版を起動します。", flush=True)
+            run(root, "make", "start", *restart)
+        raise ValueError("Docker の起動状態と権限を確認し、sudo が必要なら sudo -v 後にやり直してください。")
     replace_files(root, stage, changed & new.keys(), info["kind"] == "full")
     if docs_only:
         temp = stage / "list.tmp"
