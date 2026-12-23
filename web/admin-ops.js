@@ -184,10 +184,10 @@
   const paths = {api:'Web アプリ', mcp:'検索・読み取り（MCP）', ingest:'取り込みワーカー', codex:'Codex', worker:'ワーカー', ocr:'OCR ワーカー', tools:'Codex の作業環境'};
   function report(run, selected) {
     const results = selected.size ? run.results.filter(r => selected.has(r.id)) : run.results;
-    const save = button('選択結果を JSON で保存', () => {
+    const save = results => {
       Sherpa.downloadBlob(new Blob([JSON.stringify({...run, results}, null, 2)], {type:'application/json'}),
                           'checks-' + run.run_id + '.json');
-    });
+    };
     const marker = run.settings_changed === true ? '設定変更前' : run.settings_changed === false ? '過去の実行' : '実行時点';
     const labels={version:'バージョン',cloud_provider:'クラウド',codex_default_model_provider:'回答の既定',
       openai_endpoint_kind:'接続方式',openai_base_url:'クラウド接続先',ollama_url:'Ollama',
@@ -207,8 +207,8 @@
       details.append(run.error || '',
       h('p',scope + (run.conditions.include_paid == null ? '' : run.conditions.include_paid ? ' ・ 有料経路を許可' : ' ・ 有料経路を除外')),
       h('details',h('summary','実行時の設定'),table(['項目','記録された値'],values)),
-      table(['確認 ID','接続先','結果','所要時間','失敗段階','詳細'], results.map(r =>
-        [r.id, r.host || '—', status(r), r.elapsed_ms == null ? '—' : r.elapsed_ms + ' ms', r.failed_stage || '—', diagnostic(r, true)])), save);
+      background.checkReport(run, results, items => table(['確認 ID','接続先','結果','所要時間','失敗段階','詳細'], items.map(r =>
+        [r.id, r.host || '—', status(r), r.elapsed_ms == null ? '—' : r.elapsed_ms + ' ms', r.failed_stage || '—', diagnostic(r, true)])), {}, save));
     }, {once:true});
     return details;
   }

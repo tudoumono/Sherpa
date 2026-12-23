@@ -432,5 +432,6 @@ def _run_search(name: str, args: dict, world: str, sp, layer, deadline: float | 
         elif excluded:
             view["notice"] = (view.get("notice", "") + " 変更・未確認の原本に対応する変換済み本文と、展開済み資料・OCRは検索の対象外です。").strip()
     elif name == "es_search" and fetched.degrade_reason == "es_unavailable" and sources.excluded(world) is None:
+        view["source_unavailable"] = True
         view["notice"] = sources.unavailable_reason(world) + " 原本は一覧と直接読み取りで確認してください。"
     return (view, docs, cites, cards)

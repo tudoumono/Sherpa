@@ -93,7 +93,7 @@ def test_cancel_stops_before_next_check_and_keeps_results(auth_disabled, monkeyp
         if kind == "model":
             accepted = admin.post(_MODEL, json=_choice())
         else:
-            accepted = admin.post(_CHECKS, json={"ids": ["api.postgres", "api.elasticsearch"]})
+            accepted = admin.post(_CHECKS, json={"ids": ["api.postgres", "api.store_roundtrip_postgres"]})
         assert accepted.status_code == 202
         assert entered.wait(timeout=5)
         run_id = accepted.json()["run_id"]
@@ -143,14 +143,14 @@ def test_web_shutdown_keeps_completed_items_and_never_starts_the_next_check(auth
 
     def probe(paid, *, ids, **kwargs):
         calls.extend(ids)
-        if ids == ["elasticsearch"]:
+        if ids == ["sandbox"]:
             entered.set()
             assert resume.wait(timeout=5)
         return [{"id": ids[0], "status": "ok"}]
 
     monkeypatch.setattr(connectivity, "run_checks", probe)
     admin = TestClient(app)
-    accepted = admin.post(_CHECKS, json={"ids": ["api.postgres", "api.elasticsearch", "api.neo4j"]})
+    accepted = admin.post(_CHECKS, json={"ids": ["api.postgres", "api.sandbox", "codex.codex"]})
     assert accepted.status_code == 202
     try:
         assert entered.wait(timeout=5)
@@ -161,7 +161,7 @@ def test_web_shutdown_keeps_completed_items_and_never_starts_the_next_check(auth
     run = admin.get(_STATUS).json()["system"]
     assert run["state"] == "interrupted" and run["finished_at"]
     assert [r["id"] for r in run["results"]] == ["api.postgres"]
-    assert calls == ["postgres", "elasticsearch"]
+    assert calls == ["postgres", "sandbox"]
     assert ops_background._restore("system") == run
     assert ops_checks.history(run["run_id"])[0]["state"] == "interrupted"
 

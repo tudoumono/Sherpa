@@ -88,15 +88,61 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     if (warning.textContent) notices.append(warning);
   }
 
+  function saveCsv(run, rows) {
+    const records = [['開始日時', '実行状態', '確認 ID', '確認項目', '結果', '所要時間（ミリ秒）', '失敗段階', '理由',
+      '段階', '段階の結果', '詳細']];
+    for (const row of rows) {
+      for (const step of row.stages?.length ? row.stages : [null]) {
+        records.push([stamp(run.started_at), states[run.state], row.id, row.label || row.id, resultLabel(row.status),
+          row.elapsed_ms, row.failed_stage, row.reason, step?.label, step && resultLabel(step.status), step?.detail]);
+      }
+    }
+    function cell(value) {
+      const text = String(value ?? '').replace(/[\r\n]+/g, ' ').replace(/"/g, '""');
+      return '"' + (/^[\s\x00-\x1f]*[=+@\-＝＋＠－]/.test(text) ? "'" : '') + text + '"';
+    }
+    const csv = records.map(record => record.map(cell).join(',')).join('\r\n');
+    Sherpa.downloadBlob(new Blob(['\uFEFF', csv, '\r\n'], {type:'text/csv;charset=utf-8'}),
+      'checks-' + run.run_id + '.csv');
+  }
+
+  function checkReport(run, rows, grid, filter = {}, exportJson) {
+    const only = h('input');
+    only.type = 'checkbox';
+    only.checked = filter.run === run.run_id;
+    const content = h('div');
+    const visible = () => only.checked ? rows.filter(row => row.status === 'ng') : rows;
+    const save = button('表示結果を CSV で保存', () => saveCsv(run, visible()));
+    const controls = h('div', h('label', only, ' 失敗のみ'), save);
+    const json = exportJson && button('選択結果を JSON で保存', () => exportJson(visible()));
+    if (json) controls.append(json);
+    controls.className = 'adm-row';
+    function draw() {
+      const chosen = visible();
+      save.disabled = !chosen.length;
+      if (json) json.disabled = only.checked && !chosen.length;
+      content.replaceChildren(chosen.length ? grid(chosen) :
+        h('p', only.checked ? '失敗した項目はありません。' : '確認結果はありません。'));
+    }
+    only.onchange = () => {
+      filter.run = only.checked ? run.run_id : null;
+      draw();
+    };
+    draw();
+    return h('div', controls, content);
+  }
+
   function results(run) {
     if (run.kind === 'disk') {
       return table(['対象', '使用量'], run.results.map(r => [r.label, bytes(r.bytes)]));
     }
     const order = ['ng', 'incomplete', 'skipped', 'ok'];
     const rows = [...run.results].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
-    return table(['確認項目', '結果', '所要時間', '詳細'], rows.map(r => [
-      h('div', r.label, h('small', r.id)), status(r), r.elapsed_ms + ' ms',
+    const grid = items => table(['確認項目', '結果', '所要時間', '詳細'], items.map(r => [
+      h('div', r.label, h('small', r.id)), status(r), r.elapsed_ms == null ? '—' : r.elapsed_ms + ' ms',
       diagnostic(r, true)]));
+    return run.kind === 'system' && !current.panel.dataset.toolSettings
+      ? checkReport(run, rows, grid, current.filter) : grid(rows);
   }
 
   async function cancel(run, control, error) {
@@ -177,7 +223,7 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     panel.append(error);
     if (run.results.length) {
       const rows = results(run);
-      panel.append(run.results.length > 6 && !active(run) && !['ng', 'incomplete'].includes(outcomeInfo.severity)
+      panel.append(run.results.length > 6 && current.filter.run !== run.run_id && !active(run) && !['ng', 'incomplete'].includes(outcomeInfo.severity)
         ? h('details', h('summary', '確認結果を見る'), rows) : rows);
     }
   }
@@ -256,7 +302,7 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
   function watch(kind, panel, toggle, reload) {
     if (!panel.isConnected) return;
     panel.className = 'adm-box admin-ops ops-progress';
-    current = { kind, panel, toggle, reload };
+    current = { kind, panel, toggle, reload, filter: {} };
     if (kind === 'disk') {
       current.reopen = button('前回の計測結果を表示', () => setClosed(latest.disk, false));
       panel.before(current.reopen);
@@ -272,5 +318,5 @@ const createAdminBackground = ({ request, h, button, bytes, stamp, status, table
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
     if (!current) refresh();
   }
-  return { init, watch, start, summary, resultLabel };
+  return { init, watch, start, summary, resultLabel, checkReport };
 };

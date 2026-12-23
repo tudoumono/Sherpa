@@ -1,4 +1,6 @@
 """段階別の動作確認と履歴の再表示。"""
+import pytest
+
 from test_admin_console_ui import _install_console, _run
 
 
@@ -141,3 +143,69 @@ def test_fold_running_system_results_and_close_when_done(page, web_base_url):
     expect(panel.locator("table")).to_be_hidden()
     panel.get_by_role("button", name="結果を閉じる").click()
     expect(panel).to_be_hidden()
+
+
+@pytest.mark.slow
+def test_failed_checks_csv_and_live_filter(page, web_base_url):
+    import csv
+    import json
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    rows = [{"id": "api." + state, "label": state, "status": state, "elapsed_ms": 7}
+            for state in ("ok", "incomplete", "skipped")]
+    job = _run("system", 4, rows, conditions={"source": "system"})
+    page.route("**/admin/ops/background", lambda r: r.fulfill(json={"system": job}))
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": [], "history": [job]}))
+    page.goto(f"{web_base_url}/admin.html#checks")
+    panel = page.locator(".ops-progress")
+    only = panel.get_by_role("checkbox", name="失敗のみ")
+    only.check()
+    expect(panel).to_contain_text("失敗した項目はありません。")
+    expect(panel).to_contain_text("未完了 1件")
+    expect(panel.get_by_role("button", name="表示結果を CSV で保存")).to_be_disabled()
+    rows.append({"id": "api.check", "label": "接続", "status": "ng", "elapsed_ms": 12, "failed_stage": "応答",
+                 "reason": ' =1+1,"失敗"\r\n次行', "host": "hidden.invalid", "route": "hidden-route",
+                 "stages": [{"label": "送信", "status": "ok", "detail": "送信済み"},
+                            {"label": "応答", "status": "ng", "detail": "@失敗"}]})
+    job.update(state="completed")
+    expect(panel.get_by_role("button", name="結果を閉じる")).to_be_visible()
+    expect(only).to_be_checked()
+    expect(page.locator("#screen details > summary").filter(has_text="sample").first).to_contain_text("失敗 1件")
+    summary = page.locator("#screen details > summary").filter(has_text="sample").first
+    summary.click()
+    history = summary.locator("..")
+    history.get_by_role("checkbox", name="失敗のみ").check()
+    expect(history.get_by_role("button", name="選択結果を JSON で保存")).to_be_visible()
+    with page.expect_download() as saved:
+        history.get_by_role("button", name="選択結果を JSON で保存").click()
+    assert json.loads(saved.value.path().read_text())["results"] == rows[-1:]
+    for area in (panel, history):
+        expect(area.locator("table:visible tbody tr")).to_have_count(1)
+        assert area.locator(".ops-diagnostic:visible").bounding_box()["width"] > 320
+        with page.expect_download() as download:
+            area.get_by_role("button", name="表示結果を CSV で保存").click()
+        raw = download.value.path().read_bytes()
+        assert raw.startswith(b"\xef\xbb\xbf") and raw.count(b"\r\n") == 3 and b"hidden" not in raw
+        first, second = csv.DictReader(raw.decode("utf-8-sig").splitlines())
+        assert first["理由"] == """' =1+1,"失敗" 次行"""
+        assert first["確認 ID"] == second["確認 ID"] == "api.check"
+        assert first["段階の結果"] == "成功" and second["段階の結果"] == "失敗"
+        assert second["詳細"] == "'@失敗" and second["所要時間（ミリ秒）"] == "12"
+        area.get_by_role("checkbox", name="失敗のみ").uncheck()
+        expect(area.locator("table:visible tbody tr")).to_have_count(4)
+
+
+def test_failed_run_without_items_keeps_history_download(page, web_base_url):
+    import json
+    from playwright.sync_api import expect
+
+    _install_console(page)
+    job = _run("system", 1, [], state="failed", conditions={"source": "system"})
+    page.route("**/admin/ops/checks", lambda r: r.fulfill(json={"checks": [], "history": [job]}))
+    page.goto(f"{web_base_url}/admin.html#checks")
+    page.locator("#screen details > summary").filter(has_text="sample").first.click()
+    expect(page.get_by_role("button", name="表示結果を CSV で保存")).to_be_disabled()
+    with page.expect_download() as download:
+        page.get_by_role("button", name="選択結果を JSON で保存").click()
+    assert json.loads(download.value.path().read_text()) == job

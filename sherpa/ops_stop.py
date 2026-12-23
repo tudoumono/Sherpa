@@ -5,17 +5,18 @@ import logging
 import subprocess
 import threading
 import time
+from contextvars import ContextVar
 
 _guard = threading.Lock()
 _workers: dict[threading.Thread, threading.Event] = {}
-_local = threading.local()
+_stop = ContextVar("ops_stop", default=None)
 
 
 def start(name, task, *args):
     stop = threading.Event()
 
     def run():
-        _local.stop = stop
+        _stop.set(stop)
         try:
             task(*args)
         finally:
@@ -42,13 +43,13 @@ def shutdown(timeout=5.0):
 
 
 def stopping() -> bool:
-    stop = getattr(_local, "stop", None)
+    stop = _stop.get()
     return stop is not None and stop.is_set()
 
 
 def communicate(proc, timeout, prompt=None):
     """停止時は呼び出し元の時間切れ時と同じ経路で子プロセス群を回収する。"""
-    if not hasattr(_local, "stop"):
+    if _stop.get() is None:
         return proc.communicate(prompt, timeout=timeout)
     deadline = time.monotonic() + timeout
     while not stopping():

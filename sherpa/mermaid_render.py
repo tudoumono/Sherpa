@@ -75,7 +75,7 @@ def _permission_failure(text: bytes) -> str | None:
     return reason
 
 
-def _mermaid_failure(stderr: bytes) -> str:
+def _mermaid_failure(stderr: bytes, returncode: int | None = None) -> str:
     """ブラウザの出力は返さず、決まった原因と案内だけを表示する。"""
     text = stderr.lower()
     if b"bwrap:" in text and b"namespace" in text:
@@ -102,7 +102,19 @@ def _mermaid_failure(stderr: bytes) -> str:
         return "Chromium の起動に失敗しました。起動を妨げた原因は特定できませんでした"
     if b"target closed" in text:
         return "描画が完了する前に Chromium との接続が終了しました。起動時と描画中のどちらで終了したかは不明です"
-    return "Mermaid CLI で図を作成できませんでした。Node.js と Chromium の導入を確認してください"
+    if b"parse error on line" in text or b"no diagram type detected" in text:
+        return "Mermaid CLI が図の記述を解釈できませんでした。図の種類と要素名を確認してください"
+    if b"protocolerror" in text or b"protocol error (" in text:
+        return "Chromium に送った描画用の命令が失敗しました。Mermaid CLI と Chromium の組み合わせを確認してください"
+    if b"epipe" in text or b"econnreset" in text:
+        return "描画中にプロセス間の通信が切れました。描画プロセスが途中で終了していないか確認してください"
+    if b"javascript heap out of memory" in text:
+        return "描画中に JavaScript のメモリが不足しました。実行環境のメモリ制限を確認してください"
+    if returncode is not None and returncode < 0:
+        return f"描画プロセスがシグナル {-returncode} で停止しました。実行環境の制限を確認してください"
+    status = f"（終了コード {returncode}）" if returncode is not None else ""
+    stage = "Mermaid CLI が図の作成を開始した後" if b"generating single mermaid chart" in text else "通信を隔離した後"
+    return f"{stage}に描画処理が失敗しました{status}。原因は特定できませんでした"
 
 
 def _source(kind, nodes, edges) -> str:
@@ -150,7 +162,7 @@ def _run(root: Path, env: ToolEnv, stop) -> None:
     with (root / "errors").open("w+b") as errors:
         try:
             proc = subprocess.Popen(argv, env=variables, cwd=root, start_new_session=True,
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errors)
+                                    stdin=subprocess.DEVNULL, stdout=errors, stderr=errors)
         except OSError:
             raise MermaidError("isolation", _ISOLATION) from None
         with proc:
@@ -183,8 +195,13 @@ def _run(root: Path, env: ToolEnv, stop) -> None:
                 raise MermaidError("isolation", "描画環境専用の /proc を準備できませんでした。Linux のマウント制限を確認してください")
             raise MermaidError("isolation", _ISOLATION)
         if proc.returncode:
+            size = errors.seek(0, os.SEEK_END)
             errors.seek(0)
-            raise MermaidError("render", _mermaid_failure(errors.read(65536)))
+            detail = errors.read(131072 if size <= 131072 else 65536)
+            if size > 131072:
+                errors.seek(size - 65536)
+                detail += b"\n" + errors.read(65536)
+            raise MermaidError("render", _mermaid_failure(detail, proc.returncode))
 
 
 def _png(path: Path) -> bytes:

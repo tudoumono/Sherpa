@@ -23,7 +23,7 @@ _TOOLS = {
 _REASONS = {
     **failures.MESSAGES,
     "derived_unavailable": "原本のパスは確認できましたが、変換済み本文を開けません。公開中の変換データと読み取り権限を確認してください。",
-    "invalid_doc": "一覧にある相対パスを開けません。原本の配置、読み取り権限、取り込み後の移動や除外設定を確認してください。",
+    "invalid_doc": "一覧の取得後、MCP で読み取り対象を確認できませんでした。原本の配置・権限・除外設定を確認してください。破損の有無は未確認です。",
     "clipped_empty": "応答の容量上限で原本の内容が省略されました。",
     "empty_text": "本文の先頭に読める文字がありません。変換結果と原本を確認してください。",
     "read_io_failed": "資料を読み取れません。原本の配置と読み取り権限を確認してください。",
@@ -144,6 +144,39 @@ def search_failure(body):
         if isinstance(value, str) and value in messages:
             return messages[value]
     return "検索に失敗しました。MCP の実行記録と公開中のデータを確認してください。"
+
+
+_EMBED_NG = {"query_embed_failed": "道具のサーバーから埋め込みの接続先に届かない",
+             "embedding_cloud_unavailable": "埋め込みの設定を解決できない（選んだ接続先のキー・接続先・モデルを確認）"}
+_EMBED_SKIP = {"embedding_not_configured": "埋め込みは使っていない",
+               "vector_feature_mismatch": "索引の埋め込みが今の設定と違う（作り直し待ち）ため流していない"}
+
+
+def es_issue(body, mode):
+    vector = mode == "vector"
+    if body.get("error_code"):
+        return "ng", search_failure(body)
+    reason = body.get("degrade_reason")
+    if body.get("source_unavailable") is True:
+        operation = "質問の埋め込みと意味の検索" if vector else "キーワード検索"
+        return "incomplete", (f"公開時の原本と照合できず、MCP は{operation}を実行していません。"
+                              "全文検索の「照合する資料」で公開時の記録を確認してください。")
+    if reason in ("es_unavailable", "es_query_failed", "es_query_rejected"):
+        return ("incomplete" if vector else "ng"), search_failure(body)
+    if vector and isinstance(reason, str):
+        if reason in _EMBED_NG:
+            return "ng", _EMBED_NG[reason]
+        if reason in _EMBED_SKIP:
+            return "skipped", _EMBED_SKIP[reason]
+    if body.get("deadline_exceeded") or body.get("too_broad"):
+        return "incomplete", "対象が多いか制限時間に達したため、検索を終えられませんでした。"
+    # キーワードだけの検索では質問の埋め込みを使わない。
+    embedding_only = isinstance(reason, str) and (reason in _EMBED_NG or reason in _EMBED_SKIP)
+    if body.get("mode_used", mode) != mode or (reason and (vector or not embedding_only)):
+        return "incomplete", "指定した検索方式での完了を確認できません。MCP の実行記録を確認してください。"
+    if not isinstance(body.get("hits"), list):
+        return "incomplete", "検索結果の一覧がありません。MCP の応答形式を確認してください。"
+    return None
 
 
 def es_document(search, sample, body):

@@ -214,3 +214,30 @@ def test_proc_mount_denied_stops_before_rendering(monkeypatch, tools):
     with pytest.raises(renderer.MermaidError, match="/proc") as exc:
         renderer.render("sequence", _NODES, _EDGES, env=tools)
     assert exc.value.stage == "isolation" and "/private" not in str(exc.value)
+
+
+@pytest.mark.parametrize("detail,code,expected", [
+    (b"Generating single mermaid chart", 1, "図の作成を開始した後"),
+    (b"", 127, "終了コード 127"),
+    (b"", -9, "シグナル 9"),
+    (b"Parse error on line 4", 1, "図の記述"),
+    (b"ProtocolError: Protocol error (Page.captureScreenshot)", 1, "命令が失敗"),
+    (b"Error: read ECONNRESET", 1, "通信が切れ"),
+    (b"JavaScript heap out of memory", 1, "メモリが不足"),
+])
+def test_render_failure_identifies_only_known_details(detail, code, expected):
+    reason = renderer._mermaid_failure(detail + b" /private/sample", code)
+    assert expected in reason and "/private" not in reason
+
+
+def test_last_browser_error_survives_verbose_output(monkeypatch, tools):
+    def launch(argv, *, cwd, stdout, stderr, **kwargs):
+        (cwd / "started").touch()
+        stdout.write(b"Generating single mermaid chart\n")
+        stderr.write(b"warning\n" * 20000 + b"Error: write EPIPE /private/sample")
+        return MagicMock(returncode=1)
+
+    monkeypatch.setattr(subprocess, "Popen", launch)
+    with pytest.raises(renderer.MermaidError, match="通信が切れ") as exc:
+        renderer.render("sequence", _NODES, _EDGES, env=tools)
+    assert exc.value.stage == "render" and "/private" not in str(exc.value)

@@ -197,7 +197,8 @@ def _calls(s, requests, *, prefix=""):
         if result.ok and (issue := trace.read_error(name, args, result.body)):
             result = _Call(False, issue, None)
         trace.response(entry, result, name)
-        if name == "list_docs" and result.ok and isinstance(result.body, dict) and result.body.get("walk_incomplete"):
+        if name == "list_docs" and result.ok and isinstance(result.body, dict) and (
+                result.body.get("walk_incomplete") or result.body.get("after_ingest_unchecked")):
             entry.update(status="incomplete", detail="資料の一部を列挙できません。確認できた範囲だけを調べます。")
         results.append((name, result))
     return results
@@ -230,7 +231,7 @@ def _list_docs(s: _Session) -> _Call:
     finally:
         s.list_stage = s.stages[-1]
     if listed.ok and isinstance(listed.body, dict) and isinstance(listed.body.get("docs"), list):
-        s.more_docs = bool(listed.body.get("truncated") or listed.body.get("next_offset"))
+        s.more_docs = any(listed.body.get(k) for k in ("truncated", "next_offset", "after_ingest_truncated"))
         s.docs = [d for d in listed.body["docs"] if isinstance(d, dict) and isinstance(d.get("rel_path"), str)]
         extra = listed.body.get("after_ingest")
         s.added_docs = ([d for d in extra if isinstance(d, dict) and isinstance(d.get("rel_path"), str)]
@@ -251,19 +252,25 @@ def _row_docs(s: _Session, paid: bool) -> dict:
 
 
 def _row_read(s: _Session, paid: bool) -> dict:
-    if not s.docs:
-        raise _Skip("資料が無いため流していない")
-    first = connectivity_office.sample_path(s.docs)
+    docs, stale = connectivity_office.candidates(s.docs, s.added_docs)
+    connectivity_office.original_check(s.stages, stale, docs)
+    if not docs:
+        if stale:
+            raise _Incomplete(s.stages[-1]["detail"])
+        raise _Skip("確認した一覧に読み取り候補がありません")
+    first = connectivity_office.sample_path(docs)
     calls = _calls(s, connectivity_office.sample_requests(first), prefix="1件目・")
     failures = {call.kind for _, call in calls if not call.ok}
     if failures and failures <= trace.DOCUMENT_ERRORS:
-        other = connectivity_office.sample_path(s.docs + s.added_docs, exclude=first)
+        other = connectivity_office.sample_path(docs, exclude=first)
         if other:
             second = _calls(s, connectivity_office.sample_requests(other), prefix="2件目・")
             if all(call.ok for _, call in second):
                 raise _Incomplete("1件目の読み取りに失敗しました。別の1件では見出しと本文の読み取りを確認しました。")
             calls.extend(second)
     _fail(calls)
+    if stale:
+        raise _Incomplete("読み取りは成功しましたが、台帳の場所で原本を確認できない候補があります。")
     return {"note": "・".join(n for n, _c in calls)}
 
 
@@ -290,7 +297,12 @@ def _search_call(s: _Session, tool: str, args: dict) -> _Call:
         step["detail"] = exc.reason
         raise
     body = got.body if isinstance(got.body, dict) else {}
-    if got.not_found:
+    if tool == "es_search" and got.ok:
+        issue = trace.es_issue(body, args["mode"])
+        if issue:
+            step.update(status=issue[0], detail=issue[1])
+            return got
+    if got.not_found and tool.startswith("graph_"):
         step.update(status="ok", detail="道具は応答しました。指定の起点は該当なしです。")
     elif not got.ok or body.get("error_code") or body.get("degrade_reason") in (
             "es_unavailable", "es_query_failed", "es_query_rejected"):
@@ -341,13 +353,6 @@ def _row_es(s: _Session, paid: bool) -> dict:
     return _search_result(s, "es_search")
 
 
-# 意味の検索の縮退の理由 → 行の結果。ここに無い理由（ES が使えない など）は全文検索の行が受け持つ。
-_EMBED_NG = {"query_embed_failed": "道具のサーバーから埋め込みの接続先に届かない",
-             "embedding_cloud_unavailable": "埋め込みの設定を解決できない（選んだ接続先のキー・接続先・モデルを確認）"}
-_EMBED_SKIP = {"embedding_not_configured": "埋め込みは使っていない",
-               "vector_feature_mismatch": "索引の埋め込みが今の設定と違う（作り直し待ち）ため流していない"}
-
-
 def _embed_for_check(env: dict):
     from . import store
     try:
@@ -384,15 +389,15 @@ def _row_embed(s: _Session, paid: bool) -> dict:
     if got.kind == "paid_embedding_blocked":
         raise _Skip("道具のサーバーでは有料の設定のため流していない", paid=True)
     _fail([("es_search", got)])
-    reason = got.body.get("degrade_reason") if isinstance(got.body, dict) else None
-    if reason in _EMBED_NG:
-        raise _Ng(_EMBED_NG[reason], host=host, paid=provider == "openai")
-    if reason in _EMBED_SKIP:
-        raise _Skip(_EMBED_SKIP[reason], host=host)
-    if reason:
-        raise _Incomplete("意味の検索を確認できません。全文検索の状態と索引を確認してください。")
-    if not isinstance(got.body, dict) or not isinstance(got.body.get("hits"), list):
-        raise _Incomplete("意味の検索結果の一覧がありません。MCP の応答形式を確認してください。")
+    issue = trace.es_issue(got.body if isinstance(got.body, dict) else {}, "vector")
+    if issue:
+        status, detail = issue
+        s.stages[-1].update(status=status, detail=detail)
+        if status == "ng":
+            raise _Ng(detail, host=host, paid=provider == "openai")
+        if status == "skipped":
+            raise _Skip(detail, host=host)
+        raise _Incomplete(detail)
     _stage(s, "意味の検索", "ok", "検索機能の制限は報告されていません。")
     return {"note": note, "host": host, "paid": provider == "openai"}
 
@@ -491,40 +496,16 @@ def _row_graph(s: _Session, paid: bool) -> dict:
 
 
 def _row_office(s: _Session, paid: bool) -> dict:
-    selected = []
-    calls = []
-    incomplete = False
-    for suffix, (label, tool) in connectivity_office.FORMATS.items():
-        if tool and tool not in s.tools:
-            _stage(s, label, "skipped", "この形式の原本を読む道具が利用できません。")
-            continue
-        path = connectivity_office.candidate(s.docs, suffix)
-        if not path and s.more_docs:
-            filters = {"name_pattern": suffix, "limit": 50}
-            if suffix == ".xls":
-                filters["doctype"] = "Excel(旧)"
-            request = ("list_docs", filters)
-            result = _calls(s, [request], prefix=label + " ・ ")[0]
-            calls.append(result)
-            listed = result[1]
-            if not listed.ok:
-                continue
-            docs = listed.body.get("docs") if isinstance(listed.body, dict) else None
-            if not isinstance(docs, list):
-                s.stages[-1].update(status="incomplete", detail="候補の一覧を確認できません。")
-                incomplete = True
-                continue
-            path = connectivity_office.candidate(docs, suffix)
-        if path:
-            selected.append((label, tool, path))
-        else:
-            _stage(s, label, "skipped", "確認した候補にこの形式の資料がないため未確認です。")
+    def query(request, label):
+        return _calls(s, [request], prefix=label + " ・ ")[0]
+
+    selected, calls, incomplete = connectivity_office.select_formats(s, query)
     for label, tool, path in selected:
         requests = connectivity_office.read_requests(tool, path)
         calls.extend(_calls(s, requests, prefix=label + " ・ "))
     _fail(calls)
     if incomplete:
-        raise _Incomplete("Office・PDF の候補を確認できません")
+        raise _Incomplete("Office・PDF の候補に原本を確認できない資料、または一覧の取得が未完了の形式があります。")
     if not selected:
         raise _Skip("確認した候補に読み取り対象の Office・PDF がありません")
     return {"note": "・".join(tool or "旧Excel（.xls）" for _, tool, _ in selected)}

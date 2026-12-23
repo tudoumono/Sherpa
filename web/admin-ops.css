@@ -45,6 +45,8 @@
 #console .admin-ai output:has(.ops-diagnostic) .ops-stages {white-space:normal}
 #console .admin-ai .ops-diagnostic > summary {border-radius:0}
 .ops-diagnostic {container-type:inline-size}
+.admin-ops table:has(.ops-diagnostic) th:last-child {width:42%}
+.ops-progress table:has(.ops-diagnostic) th:last-child {width:60%}
 .ai-diagnosis .ops-stages li {grid-template-columns:5em 1fr}
 .ai-diagnosis .ops-stages li div {grid-column:1/-1}
 @container (max-width: 590px) {

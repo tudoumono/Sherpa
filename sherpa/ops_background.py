@@ -7,7 +7,7 @@ import time
 import uuid
 from datetime import UTC, datetime
 
-from . import ops_checks, ops_resources, ops_stop, store
+from . import ops_checks, ops_resources, ops_schedule, ops_stop, store
 from .store.settings import pinned_system_settings
 
 _log = logging.getLogger("sherpa")
@@ -112,11 +112,11 @@ class _Job:
             _latest[self.kind] = {**run, "current": label}
             return True
 
-    def append(self, row):
+    def append(self, row, current=None):
         store.audit(self.uid, "admin.background.item", "background", self.run_id, detail=row)
         with _guard:
             run = _latest[self.kind]
-            _latest[self.kind] = {**run, "results": [*run["results"], row], "current": None}
+            _latest[self.kind] = {**run, "results": [*run["results"], row], "current": current}
 
     def _finish(self, state):
         final = {**self.start, "state": state, "finished_at": _now(), "error": _ERRORS.get(state)}
@@ -199,18 +199,24 @@ def _check_items(job, run, selected, settings, defaults, on_complete):
     started = time.monotonic()
     results = []
     state = "completed"
-    try:
-        for item in selected:
-            if not job.begin(item["label"]):
-                state = "interrupted" if ops_stop.stopping() else "cancelled"
-                break
-            row, = ops_checks.checked_rows(item["path"], [item], run["conditions"]["include_paid"],
-                                           job.uid, settings, defaults)
-            if ops_stop.stopping():
-                state = "interrupted"
-                break
-            job.append(row)
+
+    def labels(items):
+        return " ／ ".join(item["label"] for item in items) or None
+
+    def check(item):
+        row, = ops_checks.checked_rows(item["path"], [item], run["conditions"]["include_paid"],
+                                       job.uid, settings, defaults)
+        return row
+
+    def record(row, active):
+        if not ops_stop.stopping():
+            job.append(row, labels(active))
             results.append(row)
+
+    try:
+        ops_schedule.run(selected, lambda items: job.begin(labels(items)), check, record)
+        if job.cancelled():
+            state = "interrupted" if ops_stop.stopping() else "cancelled"
     except Exception:
         state = "failed"
         raise
