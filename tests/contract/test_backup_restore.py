@@ -156,7 +156,7 @@ def test_installer_backs_up_before_touching_dependencies_and_docs_describe_it():
     body = s[fn:s.index("\n}\n", fn)]
     assert "scripts/backup.sh" in body and "SHERPA_BACKUP_BEFORE_SWITCH" in body
     assert "バックアップを取れませんでした（ストアが動いています）" in body and "make stop のあと make backup" in body
-    assert "3)" in body and "exit 1" in body   # 稼働中=exit 3 は警告して続行・それ以外の失敗は中止
+    assert "3) fail" in body and "SHERPA_BACKUP_BEFORE_SWITCH:-0" in body
     assert "docker ps" not in body   # project 名の解決は backup.sh に委ねる
     assert 'SHERPA_ENV_FILE="$bk_env"' in body   # 空白入り path を分割しない
     # 依存の入れ替え（退避・準備）より前に呼ぶ

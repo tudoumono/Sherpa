@@ -3,6 +3,13 @@
 各版の主な変更と、入れ替え時の注意を記す。書式は [Keep a Changelog](https://keepachangelog.com/) に準拠する。
 旧版ごとの詳しい手順、個別の修正、試験の記録は [v0.20.0 公開時の変更履歴全文](https://github.com/tudoumono/Slouch/blob/v0.20.0/CHANGELOG.md) を参照。
 
+## [0.20.25] - 2026-12-23
+
+- Linux 向けに、オフライン資材を収集してフル版の ZIP を作る `make offline-package` と、収集済みの資材を使ってアプリ版の ZIP を作る `make upgrade-package` を追加しました。
+- 配布版では `make upgrade-plan` で停止の要否を確認し、`make upgrade` で更新できます。実行版が変わる場合は処理の区切りを待ち、稼働中だったアプリを同じ待受先とポートで再起動します。0.20.24 からの初回は [導入・更新手順](INSTALL.md) に従って `slouch-install.pyz` を使います。
+- **更新前のバックアップは既定で取りません。** 必要な場合は初回の更新で `--backup`、以後は `make upgrade BACKUP=1`、手動の導入では `SHERPA_BACKUP_BEFORE_SWITCH=1 ./install.sh` を指定してください。
+- Ollama の収集・梱包・導入対象をモデルデータに限定し、フル更新時に古い資材が混ざらないようにしました。
+
 ## [0.20.24] - 2026-12-23
 
 - 動作確認の結果を失敗などの状態で絞り込み、表示中の結果を JSON で保存できます。接続先が重ならない項目は最大3件まで並行して確認します。

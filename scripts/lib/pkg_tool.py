@@ -779,12 +779,12 @@ def collect_entries(source: Path, kit: Path | None) -> list[tuple[str, Path]]:
     if kit is not None:
         for dirpath, dirnames, filenames in os.walk(kit):
             rel_dir = Path(dirpath).relative_to(kit)
-            if rel_dir == Path("."):
-                dirnames[:] = sorted(d for d in dirnames if d not in KIT_SKIP_TOP)
-            else:
-                dirnames[:] = sorted(dirnames)
+            dirnames[:] = sorted(d for d in dirnames if rel_dir.parts or d not in KIT_SKIP_TOP)
             for name in sorted(filenames):
                 rel = (Path(KIT_REL) / rel_dir / name).as_posix()
+                if rel_dir.parts[:1] == ("ollama",) and not rel.startswith((
+                        f"{KIT_REL}/ollama/dot-ollama/models/blobs/", f"{KIT_REL}/ollama/dot-ollama/models/manifests/")):
+                    continue
                 entries.append((rel, Path(dirpath) / name))
     return entries
 

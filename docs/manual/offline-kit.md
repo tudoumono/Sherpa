@@ -84,7 +84,7 @@ apt 系の資材（python3 系・Docker Engine・フォント・Chromium のシ�
 | Docker イメージ：Neo4j | `docker pull neo4j:5-community` → `docker save` | `dist/offline-kit/docker-images/neo4j-5-community.tar` |
 | Docker イメージ：Elasticsearch（kuromoji 焼込） | `docker/elasticsearch/Dockerfile` を `docker build` → `docker save` | `dist/offline-kit/docker-images/es-kuromoji-8.19.20.tar` |
 | Docker Engine 本体 | 素の対象OSコンテナでリポジトリ追加（download.docker.com）→`apt-get install --download-only` | `dist/offline-kit/docker-engine/debs/`（鍵: `docker-engine/docker.asc`） |
-| Ollama モデルデータ（任意・本体バイナリは含まない） | `ollama pull <model>` 後、`~/.ollama` をコピー | `dist/offline-kit/ollama/dot-ollama/` |
+| Ollama モデルデータ（任意・本体バイナリは含まない） | `ollama pull <model>` 後、`~/.ollama/models` の blobs と manifests だけをコピー | `dist/offline-kit/ollama/dot-ollama/` |
 | フォント：Noto Sans CJK JP | 素の対象OSコンテナで `apt-get install --download-only`（SIL OFL 1.1・バンドル可） | `dist/offline-kit/fonts/noto-cjk-debs/` |
 | フォント：HackGen | GitHub releases API から最新 zip（通常版優先）を解決してダウンロード（SIL OFL 1.1・バンドル可） | `dist/offline-kit/fonts/hackgen/` |
 | jq・Miller・Graphviz | 対象 OS のパッケージと依存を収集 | `dist/offline-kit/analysis/debs/` |
@@ -174,6 +174,17 @@ Noto Sans CJK JP（`apt-get install --download-only` で .deb 一式）と HackG
 自動収集します。どちらも SIL Open Font License 1.1 でバンドル・再配布が許諾されています。将来 `.woff2` 等の
 自前 Web フォントを画面表示に採用した場合は、`dist/offline-kit/fonts/` に置いて閉域側の静的配信に含めてください。
 
+## ZIP で搬入する場合
+
+下記の収集環境を用意し、配布する版のリポジトリ直下で、目的に合うコマンドを一つ実行します。
+
+| 目的 | コマンド |
+|---|---|
+| 初回導入、または依存する部品が変わる更新 | `make offline-package` で資材を収集し、フルの ZIP を作る |
+| 部品が変わらない更新 | `make upgrade-package` でアプリだけの ZIP を作る。照合には収集済みの `dist/offline-kit/` が必要 |
+
+`.tar.gz` と ZIP の両方を作るため、作成側に両方を置ける空き容量を確保します。搬入前に下記の出荷確認を行い、`dist/` の **ZIP、同名の `.zip.sha256`、`slouch-install.pyz`** を一緒に搬入します。初回は事前確認用のスクリプトと照合ファイルも持ち込みます。閉域側の操作は [導入・更新手順](../../INSTALL.md) を参照してください。
+
 ## オンライン側: 資材の作成
 
 > 収集は **Ubuntu 24.04（x86_64）の Linux 上**で実行する（VM/物理/WSL2 は問わない）。実行前の
@@ -213,7 +224,7 @@ Docker が使えない収集マシンの場合は `--skip-docker` を付けて D
 先頭の項目は `PACKAGE-INFO`（種類・版・コミット・プラットフォームごとの依存の指紋）、次が
 `PACKAGE-MANIFEST.sha256`（アプリのファイル一覧）です。`.env`・`data/`・`.venv`・`tools/` の実行物は入りません。
 `make package-app` はアプリだけの圧縮ファイルを作りますが、指紋を資材から求めるため `dist/offline-kit/` が必要です。
-**搬入するのは圧縮ファイルと `.sha256` だけ**です（チェックアウト全体を移送する必要はありません）。
+手動で展開するときは圧縮ファイルと `.sha256` を搬入します（チェックアウト全体を移送する必要はありません）。
 
 **搬入前に `make verify-kit` を必ず通してください**（`scripts/offline/verify_offline_kit_apt.sh`）。docker で
 「搬入先に近いホスト」（インストール直後の Ubuntu Server 24.04 GA 相当）を用意し、`--network none` で
@@ -223,7 +234,7 @@ Docker が使えない収集マシンの場合は `--skip-docker` を付けて D
 
 ## 閉域側: セットアップ手順
 
-導入も更新も**同じ手順**です（照合 → 展開 → `./install.sh` → 確認 → `make start`）。同じ手順書がパッケージの
+以下は `.tar.gz` を使う手動手順です（照合 → 展開 → `./install.sh` → 確認 → `make start`）。同じ手順書がパッケージの
 `INSTALL.md` にも入っています。以下の `<作業フォルダ>`・`<圧縮ファイル名>`・`<サーバー>`・`<SHERPA_PORT>` は、
 ご利用の環境の値に読み替えてください。
 
@@ -351,9 +362,8 @@ systemd で常駐化する場合は、同梱の `deploy/systemd/sherpa-api.servi
    `sudo systemctl stop <ユニット名>` を促すメッセージが出ます）。
 2. 同じ作業用のフォルダに新しい圧縮ファイルを置き、導入の 1 と同じく**照合してから展開**します
    （`Sherpa/` が上書きされます）。
-3. そのあとは導入の 2〜5 と同じです。更新のインストールは、作業の前にデータのバックアップを自動で取ります
-   （`SHERPA_BACKUP_BEFORE_SWITCH=0` で抑止。**ストアが動いていると取らずに警告して続行**するので、更新前に
-   `make stop` してから実行するのが安全です。停止中なのにバックアップに失敗したときはインストールを中止します）。
+3. そのあとは導入の 2〜5 と同じです。更新前の控えは既定では取りません。
+   必要な場合はストアまで止めて `SHERPA_BACKUP_BEFORE_SWITCH=1 ./install.sh` を実行します。
    バックアップが守るのはデータ（DB・個人領域・設定）で、アプリ・`.venv`・`tools/` は含みません。
 4. **前の版の圧縮ファイルは、更新が確認できるまで作業用のフォルダに残してください**（元に戻すため）。
 
@@ -456,8 +466,8 @@ fc-cache -f
 # 11) Ollama（同梱した場合。同梱するのは「モデルデータ」のみで、ollama 本体バイナリは
 #     含まれない＝別途ホストへ導入しておくこと。導入方法はネットワーク有無・OSで変わるため
 #     組織の標準手順に従う）
-mkdir -p ~/.ollama
-cp -a dist/offline-kit/ollama/dot-ollama/. ~/.ollama/
+mkdir -p ~/.ollama/models
+cp -a dist/offline-kit/ollama/dot-ollama/models/{blobs,manifests} ~/.ollama/models/
 ollama list   # 取り込んだモデルが見えることを確認
 
 # 12) env 設定（本番配置と同じ場所・40-運用の手順と揃える）

@@ -500,10 +500,10 @@ echo ""
 # 11. Ollama モデルデータ（~/.ollama へコピー）
 # ---------------------------------------------------------------------------
 _step "11. Ollama モデルデータ"
-if [ -d "$OUT/ollama/dot-ollama" ]; then
+if [ -d "$OUT/ollama/dot-ollama/models" ]; then
   OLLAMA_HOME="${OLLAMA_MODELS_DIR:-$HOME/.ollama}"
-  mkdir -p "$OLLAMA_HOME"
-  cp -a "$OUT/ollama/dot-ollama/." "$OLLAMA_HOME/"
+  mkdir -p "$OLLAMA_HOME/models"
+  cp -a "$OUT/ollama/dot-ollama/models/blobs" "$OUT/ollama/dot-ollama/models/manifests" "$OLLAMA_HOME/models/"
   ok "Ollama モデルデータを導入しました: $OLLAMA_HOME"
   note "ollama 本体バイナリは含まれません。別途このホストへ導入してください。"
 else

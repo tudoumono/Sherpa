@@ -10,7 +10,7 @@
 # ② インストール中の印（data/.installing）を置く（成功したときだけ消す）
 # ③ 展開したファイルを PACKAGE-MANIFEST.sha256 で照合する
 # ④ このプラットフォームの指紋の項目があるか確かめる
-# ⑤ 更新なら、データのバックアップを取る
+# ⑤ 更新時は指定された場合だけデータのバックアップを取る
 # ⑥ app: 依存の指紋を照合する（合わなければ依存に触れず止まる）
 #    full: .venv と tools の実行物を脇へ退避し、最終の場所で作り直す（Linux=同梱の資材でオフライン／
 #          macOS=オンライン・Python と Codex のあと scripts/install/install_macos_parts.sh が Node・marp・Chromium・
@@ -19,7 +19,7 @@
 # ⑦ 前回の一覧にあって今回無い古いファイルを、ハッシュが一致するものだけ片付ける
 # ⑧ 記録（版・コミット・指紋・ファイル一覧）を更新して印を消す
 #
-# 環境変数: SHERPA_BACKUP_BEFORE_SWITCH=0（更新前の自動バックアップを抑止）／PYTHON_BIN（venv を作る Python）
+# 環境変数: SHERPA_BACKUP_BEFORE_SWITCH=1（更新前にバックアップを取得）／PYTHON_BIN（venv を作る Python）
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -183,7 +183,7 @@ swap_sets() {
 
 # --- ⑤ 更新前のバックアップ（データだけ・アプリと .venv／tools は含まない） ---
 backup_before_install() {
-  [ "${SHERPA_BACKUP_BEFORE_SWITCH:-1}" != 0 ] || return 0
+  [ "${SHERPA_BACKUP_BEFORE_SWITCH:-0}" != 0 ] || return 0
   [ -f "$RECORD" ] || return 0
   local bk_env="${SHERPA_ENV_FILE:-}" rc=0
   if [ -z "$bk_env" ] && [ -f /etc/sherpa/sherpa.env ]; then bk_env=/etc/sherpa/sherpa.env; fi
@@ -195,7 +195,7 @@ backup_before_install() {
   fi
   case "$rc" in
     0) ok "更新前のバックアップを取りました（戻すには make restore FROM=<バックアップの dir>）。" ;;
-    3) warn "バックアップを取れませんでした（ストアが動いています）。make stop のあと make backup を推奨します。インストールは続けます。" ;;
+    3) fail "バックアップを取れませんでした（ストアが動いています）。make stop のあと make backup を実行してください。"; exit 1 ;;
     *) fail "更新前のバックアップに失敗したため（exit=${rc}）、インストールを中止します。原因を直して ./install.sh をやり直してください。"
        exit 1 ;;
   esac

@@ -83,7 +83,7 @@ usage() {
 オプション:
   --fetch                pip download・docker pull/build/save・フォント/Node/Chromium/LibreOffice/
                           Docker Engine/Python実行系 の取得を実際に実行する（既定は実行計画の表示のみ）
-  --with-ollama <model>   指定した Ollama モデルを pull し、~/.ollama を収集資材へ
+  --with-ollama <model>   指定モデルを pull し、~/.ollama/models の blobs と manifests を収集
                           コピーする（既定は案内表示のみ。--fetch と併用可否は問わない）
   --skip-docker           Docker イメージ（postgres/neo4j/es）の収集をスキップする
   --skip-docker-engine    Docker Engine 本体 .deb の収集をスキップする
@@ -708,20 +708,20 @@ if [ -n "$WITH_OLLAMA" ]; then
     exit 1
   fi
   OLLAMA_HOME="${OLLAMA_MODELS_DIR:-$HOME/.ollama}"
-  if [ -d "$OLLAMA_HOME" ]; then
-    note "$OLLAMA_HOME を $OUT/ollama/dot-ollama/ へコピーします..."
+  if [ -d "$OLLAMA_HOME/models/blobs" ] && [ -d "$OLLAMA_HOME/models/manifests" ]; then
     reset_dir "$OUT/ollama/dot-ollama"
-    cp -a "$OLLAMA_HOME/." "$OUT/ollama/dot-ollama/"
+    mkdir -p "$OUT/ollama/dot-ollama/models"
+    cp -a "$OLLAMA_HOME/models/blobs" "$OLLAMA_HOME/models/manifests" "$OUT/ollama/dot-ollama/models/"
     ok "Ollama モデルデータ: $OUT/ollama/dot-ollama/（本体バイナリは含まない）"
   else
-    fail "$OLLAMA_HOME が見つかりません（OLLAMA_MODELS_DIR で場所を指定できます）。"
+    fail "$OLLAMA_HOME/models に blobs と manifests が見つかりません（OLLAMA_MODELS_DIR で場所を指定できます）。"
     exit 1
   fi
 else
   note "[計画] このマシンに ollama を導入し、モデルを pull して ~/.ollama のモデルデータを収集します。"
   note "  1) https://ollama.com/download から Linux 用インストーラを取得・実行（ネットワーク要）"
   note "  2) ollama pull <model>            例: ollama pull gpt-oss:20b"
-  note "  3) ~/.ollama を $OUT/ollama/dot-ollama/ へコピー"
+  note "  3) ~/.ollama/models の blobs と manifests を収集"
   note "→ 2〜3 をこのスクリプトに行わせるには --with-ollama <model> を指定してください。"
   note "  （モデルは数GB〜数十GBになるため、既定では自動 pull しません。ollama 本体バイナリは"
   note "   このスクリプトでは収集しません＝閉域側ホストへ別途導入してください）"

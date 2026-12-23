@@ -2,6 +2,7 @@
 #
 # `make` だけを打つと、下の一覧（help）が出ます。
 .PHONY: help-all start-full status-full restart-full restart-web-full restart-worker-full up-full bootstrap-full
+.PHONY: upgrade upgrade-plan offline-package upgrade-package
 .PHONY: backup-plan migration-check ocr-cache-check upgrade-help trace-text
 .PHONY: help graph-reset-for-downgrade hooks dev-setup start stop restart restart-web restart-worker status ingest-status check-ports up down ps logs l bootstrap install-docker ocr-models ocr-retry ocr-cache-export ocr-cache-import \
         api serve ingest-worker answer-worker prod-check verify-kit verify-extension dist package-full package-app nuke notice notice-check \
@@ -82,6 +83,8 @@ else
 		'  make restart-full     再起動時の起動手順を詳しく表示' \
 		'' '作業前に確認する' \
 		'  make backup-plan      保存の計画だけを確認（停止・保存なし）' \
+		'  make upgrade-plan     配布物を照合して停止の有無を表示（FILE=配布ファイル）' \
+		'  make upgrade          配布物で更新（必要なら BACKUP=1）' \
 		'  make upgrade-help     更新前後の確認方法を表示' \
 		'' 'コマンド一覧' \
 		'  make help-all         保守・開発を含む全コマンドとオプション'
@@ -342,6 +345,22 @@ PACKAGE_COMMIT := $(shell v="$$(cat VERSION 2>/dev/null)"; if printf '%s' "$$v" 
 
 # 展開の前に単独で流せる事前確認（圧縮ファイルの隣に .sha256 つきで置く）。
 PACKAGE_PRECHECK = sherpa-$(PACKAGE_VERSION)-precheck-$(PACKAGE_COMMIT).sh
+
+upgrade upgrade-plan: export UPGRADE_FILE := $(value FILE)
+upgrade upgrade-plan: export UPGRADE_BACKUP := $(value BACKUP)
+upgrade upgrade-plan:  ## 配布物を照合し更新（upgrade-plan は確認のみ）
+	@python3 scripts/lib/upgrade.py $(if $(filter upgrade-plan,$@),--plan) -- "$$UPGRADE_FILE"
+
+offline-package:  ## Linux でオフライン資材を収集し初回導入用 ZIP を作成
+	./scripts/offline/make_offline_kit.sh --fetch
+	$(MAKE) package-full
+	$(PY) scripts/offline/package_zip.py "dist/sherpa-$(PACKAGE_VERSION)-full-$(PACKAGE_COMMIT).tar.gz"
+	$(PY) scripts/offline/build_installer.py
+
+upgrade-package:  ## 収集済みの資材を使いアプリ更新用 ZIP を作成
+	$(MAKE) package-app
+	$(PY) scripts/offline/package_zip.py "dist/sherpa-$(PACKAGE_VERSION)-app-$(PACKAGE_COMMIT).tar.gz"
+	$(PY) scripts/offline/build_installer.py
 
 package-full:      ## フルのパッケージを生成（dist/sherpa-<版>-full-<コミット>.tar.gz＋.sha256）。初回導入・依存が変わる更新用
 	$(MAKE) package-build PACKAGE_KIND=full
