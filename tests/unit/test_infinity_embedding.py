@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import io
 import json
+import threading
 import urllib.error
 from types import SimpleNamespace
 
@@ -251,10 +252,24 @@ def _cached(slot):
 
 @pytest.mark.parametrize("parallel", [1, 4])
 @pytest.mark.parametrize("limit", [1, 2, 3, 4, 50])
-def test_model_replaced_during_the_build_is_stopped_before_its_vectors_are_cached(env, limit, parallel):
+def test_model_replaced_during_the_build_is_stopped_before_its_vectors_are_cached(env, monkeypatch, limit, parallel):
     b = env.slots["standby"]
     env.system.update(embed_batch_size=limit, embed_parallel=parallel)
     env.swap_on = "本文3"   # 2 つ目のまとまり（本文2・本文3）の途中
+    first_saved = threading.Event()
+    write, send = embed_cache._embed_cache_write_batch, llm.urlopen_no_redirect
+
+    def record(*args, **kw):
+        write(*args, **kw)
+        first_saved.set()
+
+    def swap_after_first(request, timeout=None):   # 先に送った要求でも、最初のまとまりを書いた後に替わる順に固定する
+        if "本文3" in json.loads(request.data)["input"]:
+            assert first_saved.wait(3)
+        return send(request, timeout)
+
+    monkeypatch.setattr(embed_cache, "_embed_cache_write_batch", record)
+    monkeypatch.setattr(llm, "urlopen_no_redirect", swap_after_first)
     assert _build(b)["error"] == "embed_model_mismatch"
     assert env.es["B"].created == [] and env.es["B"].published is None
     assert max(env.sizes) <= limit
@@ -267,7 +282,8 @@ def test_model_replaced_during_the_build_is_stopped_before_its_vectors_are_cache
 
 def test_model_replaced_while_a_timed_out_request_is_split_is_not_cached(env):
     b = env.slots["standby"]
-    env.replies = [None, TimeoutError()]   # 決まった文だけの最初の送信は通り、本文 2 件の送信が時間切れになる
+    env.system["embed_parallel"] = 1   # 時間切れになる要求を、最初の本文の送信に固定する
+    env.replies = [None, TimeoutError()]  # 決まった文だけの最初の送信は通り、本文 2 件の送信が時間切れになる
     env.swap_on = "本文1"
     assert _build(b)["error"] == "embed_model_mismatch"
     assert _sent(env) == ["本文0", "本文1"] and _cached(b) == {}

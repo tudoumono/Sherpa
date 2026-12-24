@@ -78,6 +78,11 @@ def stop_requested() -> bool:
     return _stop_event.is_set() and getattr(_tls, "run_id", None) is not None
 
 
+def stop_signal() -> threading.Event | None:
+    """この run の停止要求のイベント（取り込みの run のスレッド以外は None）。`stop_requested` が効かない、run の送信用のスレッドへ渡す。"""
+    return _stop_event if in_run() else None
+
+
 def raise_if_stop_requested() -> None:
     """区切り（1 ファイル・1 段の前）で呼ぶ。停止要求が立っていれば `StopRequested`。"""
     if stop_requested():

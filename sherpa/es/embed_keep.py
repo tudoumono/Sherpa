@@ -190,7 +190,7 @@ def _same_refs(news: list, olds: list) -> bool:
 
 
 def same_target(world: str, ec: dict, conn) -> bool:
-    """今の側のキャッシュと、開いてある別の側のキャッシュ `conn` が、同じモデルのものと決まった文で確かめられるか。"""
+    """今の側のキャッシュと、開いてある別の側のキャッシュ `conn` が、同じモデルのものと、保存済みの決まった文で確かめられるか。"""
     ident = _ident(ec)
     mine, other = _read_target(world, ident), _target_row(conn, ident)
     return bool(mine and other) and _same_refs(mine[1], other[1])

@@ -58,6 +58,32 @@ def _stop_point() -> None:
     _check_graph()
 
 
+@contextmanager
+def watch_stop():
+    """この中の埋め込みの送信（モデルの照合を含む）では、送る直前にこの run の停止要求も確かめる。取り込みのスレッドで入り、contextvars で送信のスレッドへ渡る。
+    停止要求のとき、送る直前ではどのスレッドでも `SendCancelled`（送信の失敗として再送・計量されない）。取り込みのスレッドがここを出るときに `StopRequested` へ替える。"""
+    from ..ingest import background
+    before, stop = embed_request._send_check.get(), background.stop_signal()
+    if stop is None:
+        yield
+        return
+
+    def check() -> None:
+        if stop.is_set():
+            raise embed_request.SendCancelled
+        if before is not None:
+            before()
+
+    token = embed_request._send_check.set(check)
+    try:
+        yield
+    except embed_request.SendCancelled:
+        background.raise_if_stop_requested()
+        raise
+    finally:
+        embed_request._send_check.reset(token)
+
+
 def _check_graph() -> None:
     job = _graph_job.get()
     if job is not None and job.done() and (job.exception() is not None or job.result() is not None):

@@ -631,7 +631,7 @@ def test_partial_update_reports_mismatch_by_name(monkeypatch):
     monkeypatch.setattr(doc_replace, "_embed", mismatch)
     plan = doc_replace._Plan()
     doc = doc_replace._DocPlan("a.md", None)
-    assert doc_replace._send_group(W, None, _ec(), [("id", {}, "本文", False)], plan, doc) == "embed_model_mismatch"
+    assert doc_replace._send_group(W, None, _ec(), [(doc, [("id", {}, "本文", False)])], plan) == "embed_model_mismatch"
 
 
 def test_keys_used_by_a_lookup_leave_the_kept_list(env):

@@ -139,6 +139,7 @@ def _read_vectors(conn, keys, dim, out):
 
 
 def _embed_cache_lookup_batch(world: str, keys: list, dim: int, *, in_use: bool = False) -> dict:
+    """自分の側のキャッシュを引き、無い分は同じモデルと確かめられた別の側から複製する。"""
     from ..publication import cache
 
     out = _lookup_local(world, keys, dim, in_use=in_use)

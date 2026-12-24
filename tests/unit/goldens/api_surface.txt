@@ -5,6 +5,7 @@ name HTTPException class
 name JSONResponse class
 name Path class
 name Request class
+name RequestValidationError class
 name StaticFiles class
 name WORKSPACE_MAINTENANCE_INTERVAL_SEC constant
 name _CREDENTIAL_SEED_MARKER_KEY constant
@@ -44,6 +45,7 @@ name _ensure_initial_admin function
 name _env_explicit_endpoint_mismatches function
 name _env_int_in_range function
 name _gc_orphan_workspace_files function
+name _invalid_request function
 name _key_seed_switches_embed function
 name _last_embed_switch_hold constant
 name _last_key_seed_hold constant
@@ -114,6 +116,7 @@ name os module
 name path_rules_admin module
 name publication_api module
 name publication_middleware module
+name request_validation_exception_handler function
 name scope_mod module
 name shares module
 name store module
@@ -161,4 +164,4 @@ route Mount /ui/manual-src [] manual-src deps=-
 route Mount /ui [] ui deps=-
 middleware PublicationMiddleware
 middleware ExtRequestMiddleware
-openapi sha256=1fd9b3fa32cd4c870d8c3ecaf3b55fefb49cfea91c6411580e1030a14e9ae4ed
+openapi sha256=98549fd1e89cbb8533ea616c0e55f21bca5cfb125aea764ae46cf31c55ad5a53

@@ -12,7 +12,7 @@ from .. import corpus_docs, embedding_choice, embeddings, es_publish, worlds
 from ..ingest import importance
 from ..store import es_marks
 from ..store.replace_rows import ReplaceRow
-from . import base, indices, embed_cache, embed_fill, embed_keep, rag_chunks, doc_chunks, bulk, checkpoints, doc_marks, freshness
+from . import base, indices, embed_ahead, embed_cache, embed_fill, embed_keep, rag_chunks, doc_chunks, bulk, checkpoints, doc_marks, freshness
 
 _log = logging.getLogger("sherpa")
 _SCROLL_PAGE = 1000
@@ -193,9 +193,28 @@ def _embed(world: str, texts: list, ec, plan: _Plan) -> tuple:
     return out
 
 
-def _send_group(world: str, sender, ec, group: list, plan: _Plan, doc: _DocPlan) -> str | None:
-    """断片のひとまとまりに埋め込みを付けて送る。失敗なら理由（取れなければ `embedding_failed`。`plan.whole` ならベクトル無しで入れる。
+def _embed_parts(world: str, parts: list, ec, plan: _Plan) -> tuple:
+    """`parts`（`[(文書, 断片の列)]`）の埋め込みの対象をまとめて `_embed` へ渡す。返値は `_embed` と同じ。
+    複数の文書をまとめた送信が失敗したら、文書ごとに取り直す（1 文書の失敗でほかの文書のベクトルを欠かさない）。"""
+    by_doc = [ts for ts in ([c[2] for c in chunks if not c[3]] for _doc, chunks in parts) if ts]
+    texts = [t for ts in by_doc for t in ts]
+    if len(by_doc) == 1:
+        return _embed(world, texts, ec, plan)
+    failed, consecutive = plan.guard.failed_groups, plan.guard.consecutive
+    out = _embed(world, texts, ec, plan)
+    if plan.guard.failed_groups == failed:   # 取れたか、宛先を確かめられず送っていない
+        return out
+    plan.guard.consecutive = consecutive     # 見限りの回数は、文書ごとの失敗で数える
+    plan.measure["bundle_count"] -= len(texts)
+    got = [_embed(world, ts, ec, plan) for ts in by_doc]
+    return [v for vecs, _r, _e in got for v in vecs], sum(g[1] for g in got), sum(g[2] for g in got)
+
+
+def _send_group(world: str, sender, ec, parts: list, plan: _Plan) -> str | None:
+    """断片のひとまとまり `parts`（`[(文書, 断片の列)]`）に埋め込みを付けて送る。失敗なら理由（取れなければ `embedding_failed`。`plan.whole` ならベクトル無しで入れる。
     キャッシュの分が今の宛先と違うモデルなら `embed_model_mismatch`）。"""
+    group = [c for _doc, chunks in parts for c in chunks]
+    owners = [doc for doc, chunks in parts for _c in chunks]
     ids = [g[0] for g in group]
     bodies = [g[1] for g in group]
     texts = [g[2] for g in group]
@@ -203,7 +222,7 @@ def _send_group(world: str, sender, ec, group: list, plan: _Plan, doc: _DocPlan)
     vec_by_idx: dict = {}
     if ec is not None and embed_idx:
         try:
-            vecs, reused, embedded = _embed(world, [texts[i] for i in embed_idx], ec, plan)
+            vecs, reused, embedded = _embed_parts(world, parts, ec, plan)
         except embed_keep.EmbedModelMismatch:
             return "embed_model_mismatch"
         if any(v is None for v in vecs) and not plan.whole:
@@ -217,40 +236,93 @@ def _send_group(world: str, sender, ec, group: list, plan: _Plan, doc: _DocPlan)
         plan.reused += reused
         plan.embedded += embedded
         plan.keys.update(embed_cache._chunk_key(ec, texts[i]) for i in embed_idx)
-        n_vec = sum(embeddings.vector_to_es_bytes(v) is not None for v in vec_by_idx.values())
-        plan.vectors += n_vec
-        doc.vectors += n_vec
-    doc.new_ids.update(ids)
+        for i, v in vec_by_idx.items():
+            if embeddings.vector_to_es_bytes(v) is not None:
+                plan.vectors += 1
+                owners[i].vectors += 1
+    for doc, cid in zip(owners, ids):
+        doc.new_ids.add(cid)
     plan.chunks += len(ids)
     return None if sender.send_group(ids, bodies, vec_by_idx) else (sender.error or "bulk_failed")
 
 
 def _send_new(world: str, idx: str, ec, plan: _Plan) -> str | None:
-    """文書ごとに読み手を作り、新しい断片を `_EMBED_FLUSH_CHUNKS` 件ずつ複製 `idx` へ送る。読めない文書があれば理由を返す。送り手は成功・失敗どちらでも閉じる。
+    """新しい断片を複製 `idx` へ送る。読めない文書があれば理由を返す。送り手は成功・失敗どちらでも閉じる。
+    部分更新（`plan.whole`）で Infinity の並列が 2 以上なら、小さい文書の断片をまたいでまとめる。ほかは文書ごとに送る。
     送る単位の前ごとに空きを確かめる（`checkpoints._space_point`）。
-    守ること: 読み手は 1 文書ずつ作る（本文を同時に持つのは 1 文書分まで）。
+    守ること: 読み手は 1 文書ずつ作る（本文を同時に持つのは 1 文書分と、上限のあるまとまりまで）。
     """
     sender = bulk._StreamingBulkSender(world, idx)
     try:
-        for n, doc in enumerate(plan.docs, start=1):
-            reader, rerr = _chunk_reader(world, doc, plan)
-            if rerr:
-                return rerr
-            while True:
-                group = list(itertools.islice(reader, embed_fill._EMBED_FLUSH_CHUNKS))
-                if not group:
-                    break
-                if plan.whole:
-                    checkpoints._stop_point()
-                checkpoints._space_point(world)
-                err = _send_group(world, sender, ec, group, plan, doc)
-                if err:
-                    return _sender_error(sender, err)
-            if plan.progress is not None:
-                plan.progress(n, len(plan.docs))
+        bundled = plan.whole and ec is not None and embed_ahead.parallel_of(ec) > 1
+        err = (_send_bundled if bundled else _send_each)(world, sender, ec, plan)
+        if err:
+            return err
         return None if sender.finish() else _sender_error(sender, "bulk_failed")
     finally:
         sender.close()
+
+
+def _send_each(world: str, sender, ec, plan: _Plan) -> str | None:
+    """文書ごとに、断片を `_EMBED_FLUSH_CHUNKS` 件ずつ送る。失敗なら理由。"""
+    for n, doc in enumerate(plan.docs, start=1):
+        reader, rerr = _chunk_reader(world, doc, plan)
+        if rerr:
+            return rerr
+        while True:
+            group = list(itertools.islice(reader, embed_fill._EMBED_FLUSH_CHUNKS))
+            if not group:
+                break
+            if plan.whole:
+                checkpoints._stop_point()
+            checkpoints._space_point(world)
+            err = _send_group(world, sender, ec, [(doc, group)], plan)
+            if err:
+                return _sender_error(sender, err)
+        if plan.progress is not None:
+            plan.progress(n, len(plan.docs))
+    return None
+
+
+def _send_bundled(world: str, sender, ec, plan: _Plan) -> str | None:
+    """`_bundles` のまとまりごとに送る。失敗なら理由。進捗は、断片を送り終えた文書の分だけ 1 件ずつ進める。
+    守ること: どの埋め込みの送信の直前にも停止要求を確かめる（`checkpoints.watch_stop`）。"""
+    done = 0
+    with checkpoints.watch_stop():
+        for parts, finished in _bundles(world, plan):
+            if parts:
+                checkpoints._stop_point()
+                checkpoints._space_point(world)
+                err = _send_group(world, sender, ec, parts, plan)
+                if err:
+                    return _sender_error(sender, err)
+            if plan.progress is not None:
+                for n in range(done + 1, finished + 1):
+                    plan.progress(n, len(plan.docs))
+            done = finished
+    return None
+
+
+def _bundles(world: str, plan: _Plan):
+    """部分更新の断片を、文書の順のまま `_EMBED_FLUSH_CHUNKS` 件・本文 `_ES_BULK_BATCH_MAX_BYTES` バイトまでにまとめ、
+    `([(文書, 断片の列)], ここまでで読み終えた文書の数)` を順に返す。1 件で上限を超える断片は、それだけで 1 つのまとまりにする。
+    守ること: 1 文書を読み切ってから次の読み手を作る。"""
+    parts: list = []
+    count = size = 0
+    for n, doc in enumerate(plan.docs):
+        checkpoints._stop_point()
+        reader, _err = _chunk_reader(world, doc, plan)   # 部分更新では、読めない文書も error にならない
+        for chunk in reader:
+            n_bytes = len(chunk[2].encode()) + len((chunk[1].get("text") or "").encode())
+            if parts and (count >= embed_fill._EMBED_FLUSH_CHUNKS or size + n_bytes > bulk._ES_BULK_BATCH_MAX_BYTES):
+                yield parts, n
+                parts, count, size = [], 0, 0
+            if not parts or parts[-1][0] is not doc:
+                parts.append((doc, []))
+            parts[-1][1].append(chunk)
+            count += 1
+            size += n_bytes
+    yield parts, len(plan.docs)
 
 
 def _sender_error(sender, err: str) -> str:

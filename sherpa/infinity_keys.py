@@ -9,7 +9,6 @@ import secrets
 from collections.abc import Mapping
 from urllib.parse import urlparse
 
-from fastapi import HTTPException
 from pydantic import SecretStr
 
 from . import infinity
@@ -37,6 +36,8 @@ def updates(system, connections, changes: Mapping[str, SecretStr] | None = None)
     """保存後の接続先 `connections` に合わせた鍵の更新。登録から外れた URL の鍵は残さない。
     `changes` は URL ごとの新しい鍵（空文字は削除）。無い URL の鍵は変えない。
     """
+    from fastapi import HTTPException  # 回答のワーカーもこのモジュールを読むため、設定の保存時にだけ読む
+
     before = system.get(SETTING) or {}
     registered = {addr for addr, conn in connections.items() if conn.get("kind") == KIND}
     rows = {addr: row for addr, row in before.items() if addr in registered}

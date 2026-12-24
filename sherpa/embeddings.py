@@ -129,15 +129,25 @@ def _embed_batch_worker(batch: list, c: dict, deadline: float | None = None) -> 
     return vecs, tokens, calls, elapsed_ms
 
 
-def _embed_batches_parallel(batches: list[tuple[list, list]], c: dict, parallel: int,
-                            metrics: dict | None = None, deadline: float | None = None) -> list[list] | None:
+def send_ahead(texts: list, c: dict, pool: concurrent.futures.Executor) -> list | None:
+    """`embed` と同じ分け方で `pool` に送信だけを始める。返した future は、同じ `texts`・`c` の `embed(futures=...)` で受け取る。分けられない文なら None。"""
+    try:
+        batches = list(embed_vectors._window_batches(texts, c.get("batch", embed_vectors._BATCH)))
+    except (TypeError, UnicodeError, ValueError):
+        return None
+    return [pool.submit(contextvars.copy_context().run, _embed_batch_worker, batch, c) for _origins, batch in batches]
+
+
+def _embed_batches_parallel(batches: list[tuple[list, list]], c: dict, parallel: int, metrics: dict | None = None,
+                            deadline: float | None = None, futures: list | None = None) -> list[list] | None:
     """有界スレッドプールで複数バッチを並列送信する（`origins` による順序復元は呼び出し元）。
     一部でも失敗したら None。早期打ち切り時も、走り始めたバッチは完了を待つ（未着手だけ cancel）。
     ワーカーは `contextvars.copy_context().run()` で起動する（`llm.no_proxy_requests()` を伝播させるため）。
+    `futures`（`send_ahead`）を渡すと、新しく送らずにその結果を受け取る（取り消し済みを含めば失敗）。
     """
     from . import metering
     results: list[list | None] = [None] * len(batches)
-    failed = False
+    failed = futures is not None and any(future.cancelled() for future in futures)
     merged: set = set()
     future_to_index: dict = {}
 
@@ -152,13 +162,17 @@ def _embed_batches_parallel(batches: list[tuple[list, list]], c: dict, parallel:
                 metering.acc_merge(tokens, calls)
         return vecs, tokens, calls
 
-    executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(parallel, len(batches)))
+    executor = None
     try:
-        for index, (_origins, batch) in enumerate(batches):
-            ctx = contextvars.copy_context()
-            future = executor.submit(ctx.run, _embed_batch_worker, batch, c, *(() if deadline is None else (deadline,)))
-            future_to_index[future] = index
-        for future in concurrent.futures.as_completed(future_to_index):
+        if futures is not None:
+            future_to_index.update((future, index) for index, future in enumerate(futures))
+        else:
+            executor = concurrent.futures.ThreadPoolExecutor(max_workers=min(parallel, len(batches)))
+            for index, (_origins, batch) in enumerate(batches):
+                ctx = contextvars.copy_context()
+                future = executor.submit(ctx.run, _embed_batch_worker, batch, c, *(() if deadline is None else (deadline,)))
+                future_to_index[future] = index
+        for future in () if failed else concurrent.futures.as_completed(future_to_index):
             index = future_to_index[future]
             try:
                 vecs, _tokens, _calls = _merge(future)
@@ -172,7 +186,10 @@ def _embed_batches_parallel(batches: list[tuple[list, list]], c: dict, parallel:
                 break
             results[index] = vecs
     finally:
-        executor.shutdown(wait=True, cancel_futures=True)
+        if executor is not None:
+            executor.shutdown(wait=True, cancel_futures=True)
+        else:   # プールはほかのまとまりも使うので閉じない
+            concurrent.futures.wait([future for future in future_to_index if not future.cancel()])
         # 早期打ち切り後に完了した実行中バッチの計測も記録に載せる
         for future in future_to_index:
             if future.done() and not future.cancelled():
@@ -201,10 +218,11 @@ def embed_with_failure(texts: list, c: dict, *, user_id: str | None = None, worl
 
 
 def embed(texts: list, c: dict, *, user_id: str | None = None, world: str | None = None,
-          metrics: dict | None = None, deadline_s: float | None = None) -> list | None:
+          metrics: dict | None = None, deadline_s: float | None = None, futures: list | None = None) -> list | None:
     """テキスト群 → ベクトル群（順序対応）。一部でも失敗したら None（ベクトル無効＝BM25 へ）。
     バッチループ全体を `metering.acc_begin()`／`acc_end()` で囲み、`kind='embed'` で 1 呼び出し 1 行記録する。
     `deadline_s`（省略可）: 呼び出し全体の総期限（秒）。通信の応答待ちと再送をこの残り時間で打ち切り、間に合わなければ None。取り込みは渡さない。
+    `futures`（省略可）: 同じ `texts`・`c` で `send_ahead` が始めた送信。新しく送らずに受け取り、検証と計量は同じように行う。
     """
     if not isinstance(c, dict) or not texts or not isinstance(texts, list) or any(not isinstance(text, str) for text in texts):
         return None
@@ -226,9 +244,8 @@ def embed(texts: list, c: dict, *, user_id: str | None = None, world: str | None
         parallel = c.get("parallel")
         if not isinstance(parallel, int) or isinstance(parallel, bool) or parallel < 1:
             parallel = 1
-        if len(batches) >= 2 and parallel > 1:
-            results = (_embed_batches_parallel(batches, c, parallel, metrics=api_measure) if deadline is None
-                       else _embed_batches_parallel(batches, c, parallel, metrics=api_measure, deadline=deadline))
+        if futures is not None or (len(batches) >= 2 and parallel > 1):
+            results = _embed_batches_parallel(batches, c, parallel, metrics=api_measure, deadline=deadline, futures=futures)
             embed_request.check_send()
             if results is None:
                 return None

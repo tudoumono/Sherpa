@@ -51,6 +51,7 @@ def send(texts: list, c: dict, timeout: float) -> list:
     if remaining <= 0:
         embed_request._note_failure(embed_request.EmbedFailure("deadline"))
         raise llm_hosts.PreflightRejected("設定の読み直しで期限を過ぎたため送信しません")
+    embed_request.check_send()  # 設定の読み直しを待つ間の停止要求で、本文を送らない
     try:
         vectors = infinity.embed(endpoint, model, texts, allowed_urls=[url], dimension=c.get("dim"), timeout=remaining)
     except infinity.InfinityError as exc:
