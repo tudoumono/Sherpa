@@ -44,7 +44,9 @@ class _MissingEs:
         if path.endswith("/_count"):
             return {"count": len(self.missing())}
         if "/_search?scroll=" in path:
-            ids, step = self.missing(), body["size"]
+            # 先頭を塞ぐ試験では、並行して書き込んだ順にかかわらず同じページを返す。
+            ids = sorted(self.missing(), key=lambda i: self.rows[i]["text"])
+            step = body["size"]
             self.pages = [ids[s:s + step] for s in range(0, len(ids), step)]
             self.opened += 1
             return self._page()

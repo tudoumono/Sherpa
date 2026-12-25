@@ -88,7 +88,7 @@ def _pptx_slide_notes(notes, slide_part: str, root) -> tuple[list[str], dict[int
     return heading_lines, by_child
 
 
-def _pptx_md(p: Path) -> str | None:
+def _pptx_md(p: Path, *, ir=None) -> str | None:
     """PPTX の人間向け MD。
 
     図形・画像・OLE などの状態・関係・未解析／未対応の通知は、Evidence IR から作り、その図形の文字の直後に「※」の行で足す。
@@ -101,7 +101,7 @@ def _pptx_md(p: Path) -> str | None:
     cache: dict[str, list[str]] = {}
     with zipfile.ZipFile(p) as z:
         order = _slide_order(z)
-        notes = _pptx_notes(p, z)
+        notes = _pptx_notes(p, z, ir)
         for i, n in enumerate(order, 1):
             root = ET.fromstring(z.read(n))
             figures = metafile_text.pptx_slide_figures(p, n, cache)
@@ -124,11 +124,11 @@ def _pptx_md(p: Path) -> str | None:
     return "\n\n".join(out) if out else None
 
 
-def _pptx_notes(p: Path, z: zipfile.ZipFile):
+def _pptx_notes(p: Path, z: zipfile.ZipFile, ir=None):
     """PPTX の注記の元（Evidence IR）。作れなければ None。位置の言葉に使うスライドの大きさも渡す。"""
     from ..ooxml import powerpoint as pptx_ooxml
 
-    return human_refresh._evidence_notes(p, slide_size=pptx_ooxml.slide_size(z), inline=True)
+    return human_refresh._evidence_notes(p, ir=ir, slide_size=pptx_ooxml.slide_size(z), inline=True)
 
 
 # ---- 幾何オクルージョン（覆い図形の座標判定・pptx）----
@@ -217,6 +217,8 @@ def _bbox_intersection_ratio(inner: tuple, outer: tuple) -> float:
     """`inner` 矩形が `outer` 矩形とどれだけ重なるか（交差面積 ÷ inner 面積・0.0-1.0）。"""
     ix0, iy0, ix1, iy1 = inner
     ox0, oy0, ox1, oy1 = outer
+    if ox1 <= ix0 or ix1 <= ox0 or oy1 <= iy0 or iy1 <= oy0:     # 大半の組は離れているので先に外す
+        return 0.0
     inner_area = max(0, ix1 - ix0) * max(0, iy1 - iy0)
     if inner_area <= 0:
         return 0.0

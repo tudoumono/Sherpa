@@ -184,9 +184,10 @@ def _conv_cache_content_lookup(cache_root: Path, content_hash: str, pipeline_sig
         return None
     stale: list[str] = []
     try:
+        # 全件は取り出さない（同じ内容の写しが多いと、写しの数の二乗になる）
         rows = conn.execute(
             "SELECT rel FROM slots WHERE content_hash = ? AND pipeline_sig = ? AND source_ext = ? ORDER BY rel",
-            (content_hash, pipeline_sig, source_ext)).fetchall()
+            (content_hash, pipeline_sig, source_ext))
         for (slot_rel,) in rows:
             if exclude_rel is not None and slot_rel == exclude_rel:
                 continue
@@ -198,6 +199,7 @@ def _conv_cache_content_lookup(cache_root: Path, content_hash: str, pipeline_sig
                 continue
             hit = _conv_cache_validate_slot(meta, content_dir, slot_rel)
             if hit is not None:
+                rows.close()
                 if stale:
                     with conn:
                         conn.executemany("DELETE FROM slots WHERE rel = ?", ((rel,) for rel in stale))

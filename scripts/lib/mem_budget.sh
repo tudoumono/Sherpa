@@ -107,7 +107,7 @@ mem_budget_docker_info() {
 # .env から取り込む設定（未設定のときだけ）。呼び出し側は sherpa_env_default を個別に呼ばずこれを使う。
 mem_budget_load_env() {
   sherpa_env_default SHERPA_OCR_MEMORY_LIMIT SHERPA_OCR_MEMORY_FIXED SHERPA_OCR_WORKERS \
-    SHERPA_OCR_CPUS SHERPA_OCR_THREADS \
+    SHERPA_OCR_MIN_FREE_MB SHERPA_OCR_CPUS SHERPA_OCR_THREADS \
     SHERPA_OCR_MODEL SHERPA_OCR_DET_LIMIT_TYPE SHERPA_OCR_DET_LIMIT_SIDE_LEN SHERPA_OCR_MAX_IMAGE_SIDE SHERPA_OCR_MAX_IMAGE_PIXELS SHERPA_OCR_REC_BATCH_SIZE \
     SHERPA_OCR_ONEDNN SHERPA_OCR_MAX_PIXELS SHERPA_OCR_MAX_INPUT_BYTES \
     SHERPA_NEO4J_HEAP_FIXED SHERPA_NEO4J_PAGECACHE_FIXED SHERPA_NEO4J_TX_MEMORY_MAX \
@@ -270,6 +270,11 @@ mem_budget_compute() {
   fi
   [ "$ocr_default" -gt "$pool" ] && ocr_default="$pool"
   [ "$ocr_default" -lt 256 ] && ocr_default=256
+  # 軽量モデル 1 本の実測枠。旧形式の変換と重なるときは実行時の空き判定で譲る。
+  if [ "$MB_OCR_BASIS" = model_small ] && [ "$avail" -ge 3072 ] && [ "$ocr_default" -lt 1536 ] &&
+     [ -n "$(_mb_posint "$(_mb_norm "${SHERPA_OCR_MIN_FREE_MB:-2048}")")" ]; then
+    ocr_default=1536
+  fi
   MB_OCR_OVERRIDDEN=0
   MB_OCR_FIXED=0
   MB_OCR="$ocr_default"

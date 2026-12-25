@@ -205,6 +205,16 @@ def mention_edges_for_doc(rel: str, text: str, mdict: dict, min_len: int, max_pe
         flags.append({"reason": "mention_overflow", "doc": rel, "count": overflow})
 
 
+def _names_by_top(mdict: dict) -> dict:
+    """言及の辞書をトップフォルダごとの `{トップフォルダ: {名前: [候補, ...]}}` に分ける（候補の並びは保つ）。
+    文書ごとに他のトップフォルダの同名を走査しないため。"""
+    out: dict = {}
+    for name, targets in mdict.items():
+        for target in targets:
+            out.setdefault(top_folder(target[1]), {}).setdefault(name, []).append(target)
+    return out
+
+
 def mention_pass(world_dir, world_id: str, defs: dict, aliases: dict, files, nodes: dict,
                   edges: list, flags: list) -> dict:
     """Pass3: 資料文書（`branch=="office"`）を辞書と突合し言及エッジを張る。作った辞書（`_mention_dictionary` の 1 つ目）を返す。
@@ -219,9 +229,10 @@ def mention_pass(world_dir, world_id: str, defs: dict, aliases: dict, files, nod
         flags.append({"reason": "mention_ambiguous_names", "count": ambiguous_count})
     if not mdict:
         return mdict
+    by_top = _names_by_top(mdict)
     with substage.step("graph_mentions", "資料の言及を突き合わせています") as st:
         for rel, text in office_texts(world_dir, world_id, files, flags, tick=st.tick):
-            mention_edges_for_doc(rel, text, mdict, min_len, max_per_doc, world_id, nodes, edges, flags)
+            mention_edges_for_doc(rel, text, by_top.get(top_folder(rel), {}), min_len, max_per_doc, world_id, nodes, edges, flags)
     return mdict
 
 

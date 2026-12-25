@@ -257,6 +257,25 @@ def test_mention_links_only_within_the_same_top_folder(tmp_path, monkeypatch):
         assert e["doc"] == "g1/note.md"
 
 
+def test_mention_work_per_doc_does_not_grow_with_same_names_in_other_top_folders(tmp_path, monkeypatch):
+    """同じ名前が多数のトップフォルダにあっても、線は自分のトップフォルダだけに張り、文書ごとに他の分を走査しない。"""
+    tops = [f"g{i:02d}" for i in range(20)]
+    files = {f"{t}/a.fk": "x" for t in tops}
+    files |= {f"{t}/note{n}.md": "この文書は SOMENAME に言及する。" for t in tops for n in range(5)}
+    wd = _world(tmp_path, {**files, "root.md": "この文書は SOMENAME に言及する。"})
+    monkeypatch.setattr(registry, "_ANALYZERS",
+                        (_FakeAnalyzer({f"{t}/a.fk": _def("Module", "SOMENAME") for t in tops}),))
+    calls = []
+    top_folder = mention.top_folder
+    monkeypatch.setattr(mention, "top_folder", lambda rel: calls.append(rel) or top_folder(rel))
+
+    _, edges, flags = world_graph.build_world(wd, "w")
+    assert flags == []
+    assert sorted((e["doc"], e["dst"]) for e in _mention_edges(edges)) == sorted(
+        (f"{t}/note{n}.md", world_graph._cid("Module", "w", f"{t}/a.fk", "SOMENAME")) for t in tops for n in range(5))
+    assert len(calls) < len(files) * 5            # 文書数 × トップフォルダ数（100 × 20）に比例しない
+
+
 # ---- 1文書あたりの言及エッジ上限 ---------------------------------------------------------------
 
 def test_mention_overflow_caps_edges_and_flags_the_excess(tmp_path, monkeypatch):

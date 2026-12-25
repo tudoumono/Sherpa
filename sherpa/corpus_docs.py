@@ -33,37 +33,31 @@ _UNREADABLE_DOCTYPE_LABEL = "読み取り不可"
 _ARCHIVE_DOCTYPE_LABEL = "アーカイブ(zip/tar)"
 
 
-def _archive_row(rel: str, world: str) -> dict:
+def _archive_row(rel: str, world: str, manifest=None) -> dict:
     """アーカイブ自身の台帳 1 行。`archive_extract.sync_world_archives` が `worlds.archive_manifest_path(world)` へ書いたサマリから組み立てる。
     マニフェストに行が無ければ `state="unreadable"`／`reason="archive_pending"`（一覧から消さない）。
     更新を読めず前回の展開物を残している行（`last_sync_error`）は `state="unreadable"`／`reason="archive_sync_failed"`（展開済みに見せない）。
+    `manifest`＝読み込み済みのマニフェスト（省略すれば読む）。
     """
-    manifest = json_io.read_json(worlds.archive_manifest_path(world), default={})
+    if manifest is None:
+        manifest = json_io.read_json(worlds.archive_manifest_path(world), default={})
     summary = manifest.get(rel) if isinstance(manifest, dict) else None
+    row = {"name": rel, "path": rel, "doctype": _ARCHIVE_DOCTYPE_LABEL, "branch": "archive",
+           "analyzer": None, "state": "unreadable", "label": "展開待ち", "reason": "archive_pending",
+           "md_path": None, **_scope_meta(rel)}
     if not isinstance(summary, dict):
-        return {"name": rel, "path": rel, "doctype": _ARCHIVE_DOCTYPE_LABEL, "branch": "archive",
-               "analyzer": None, "state": "unreadable", "label": "展開待ち", "reason": "archive_pending",
-               "md_path": None, **_scope_meta(rel)}
-    status = summary.get("status")
+        return row
+    from .ingest.failure_reasons import REASON_CATALOG as _RC
     if summary.get("last_sync_error"):                      # 更新を読めず、前回展開した内容を残している
-        from .ingest.failure_reasons import REASON_CATALOG as _RC
-        return {"name": rel, "path": rel, "doctype": _ARCHIVE_DOCTYPE_LABEL, "branch": "archive",
-               "analyzer": None, "state": "unreadable", "label": _RC["archive_sync_failed"]["label"],
-               "reason": "archive_sync_failed", "md_path": None, **_scope_meta(rel)}
-    if status == "ok":
+        return {**row, "label": _RC["archive_sync_failed"]["label"], "reason": "archive_sync_failed"}
+    if summary.get("status") == "ok":
         extracted = summary.get("extracted_count", 0)
         skipped = (summary.get("skipped_sensitive", 0) + summary.get("skipped_nested", 0)
                   + summary.get("skipped_traversal", 0) + summary.get("skipped_symlink", 0))
         label = f"展開済み（{extracted}件" + (f"・対象外{skipped}件" if skipped else "") + "）"
-        return {"name": rel, "path": rel, "doctype": _ARCHIVE_DOCTYPE_LABEL, "branch": "archive",
-               "analyzer": None, "state": "ready", "label": label, "reason": None,
-               "md_path": None, **_scope_meta(rel)}
-    from .ingest.failure_reasons import REASON_CATALOG as _RC
+        return {**row, "state": "ready", "label": label, "reason": None}
     reason = summary.get("reason") or "other"
-    label = _RC.get(reason, _RC["other"])["label"]
-    return {"name": rel, "path": rel, "doctype": _ARCHIVE_DOCTYPE_LABEL, "branch": "archive",
-           "analyzer": None, "state": "unreadable", "label": label, "reason": reason,
-           "md_path": None, **_scope_meta(rel)}
+    return {**row, "label": _RC.get(reason, _RC["other"])["label"], "reason": reason}
 
 
 class _HeadUnreadable(Exception):
@@ -894,6 +888,7 @@ def _iter_world_documents(world: str, include_rag: bool = False, *, root=None, d
     # アーカイブ取り込み: `worlds.archives_dir(world)` は zip/tar(.gz)/tgz の展開先。展開木の構成がそのまま doc_id になり、通常の文書と同じ分類・MD 参照が成立する
     entries = files if files is not None else si.safe_files(
         wd, deadline=deadline, also=worlds.archives_dir(world))
+    archive_manifest = None  # 最初のアーカイブで 1 回だけ読む（行ごとに読むと、アーカイブの数の二乗になる）
     for rp, rel in entries:
         if importance.is_importance_control_path(rel):  # 重要度設定ファイル自体は文書として扱わない
             continue
@@ -904,7 +899,9 @@ def _iter_world_documents(world: str, include_rag: bool = False, *, root=None, d
                 _log.warning(
                     "iter_world_documents: 秘匿名のため対象外にしました（アーカイブ・doctype=対象外）")
                 continue
-            yield _archive_row(rel, world)
+            if archive_manifest is None:
+                archive_manifest = json_io.read_json(worlds.archive_manifest_path(world), default={})
+            yield _archive_row(rel, world, archive_manifest)
             continue
         ext = rp.suffix.lower()
         # コード判定は拡張子だけでなく accepts() まで見て確定する（`scan_report`／`status_document_doctype` と同じ `classify_document()` を共有）

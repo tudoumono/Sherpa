@@ -356,7 +356,12 @@ def _publish_conversion_failure(run: build_run._BuildRun, fs: build_run._FileSta
         fs.human_md_sig_for_rel = sigs._current_human_md_sig()
     # 画像だけのXLSXは旧rendererがNoneでもEvidence/RAGを先に残す。
     if ext in base.EVIDENCE_EXT and evidence_build._evidence_arm_selected(ext, arm_name):
-        notice_md = build_evidence._generate_evidence(run, rp, rel)
+        pre = fs.pre                         # 文字の層が無い PDF は、先読みの子が Evidence・描画まで済ませている
+        prerendered = pre.rendered if pre is not None else None
+        if prerendered is not None:
+            run.prefetch.claim(rel)
+        notice_md = build_evidence._generate_evidence(
+            run, rp, rel, precomputed_evidence=pre.evidence if pre is not None else None, prerendered=prerendered)
         if rel in run.source_failure_notices and notice_md is not None:
             _publish_parse_failure_notice(run, fs, notice_md)
         elif (notice_md is not None and ext == ".pdf" and arm_name == "pdf_text"

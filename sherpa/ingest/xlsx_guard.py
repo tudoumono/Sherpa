@@ -10,6 +10,7 @@ from xml.etree import ElementTree as ET
 
 _REF_RE = re.compile(r"^\$?([A-Za-z]+)\$?(\d+)$")
 _MAX_DEPTH = 64
+_READ_BYTES = 16 * 1024   # 上限を超えたとき、余分に展開せず止まるため小さく読む
 
 
 def _col_num(col: str) -> int:
@@ -58,24 +59,42 @@ def cell_load(rp: Path, cap: int) -> int | None:
         return None
 
 
+class _StopReading(Exception):
+    """深すぎる入れ子か上限超えで、読み取りを途中で止める合図。"""
+
+
+class _LoadCounter:
+    """XMLParser の受け手: 要素の木を作らず、深さとセル数・面積だけを数える。"""
+
+    def __init__(self, total: int, cap: int) -> None:
+        self.total, self.cap, self.depth = total, cap, 0
+
+    def start(self, tag: str, attrib: dict[str, str]) -> None:
+        self.depth += 1
+        if self.depth > _MAX_DEPTH:
+            self.total = self.cap + 1
+            raise _StopReading
+        local = tag.rsplit("}", 1)[-1]
+        if local == "c":
+            self.total += 1
+        elif local in ("mergeCell", "hyperlink"):   # openpyxl はどちらも範囲の全セルを作る
+            self.total += merge_area(attrib.get("ref", ""))
+        if self.total > self.cap:
+            raise _StopReading
+
+    def end(self, tag: str) -> None:
+        self.depth -= 1
+
+
 def _sheet_load(zf: zipfile.ZipFile, name: str, total: int, cap: int) -> int:
     """1 シートの実セル数・結合範囲・ハイパーリンクの範囲の面積を `total` に足す。深すぎる入れ子と `cap` 超えは `cap + 1` 以上を返す。"""
+    counter = _LoadCounter(total, cap)
+    parser = ET.XMLParser(target=counter)
     with zf.open(name) as fh:
-        stack: list[ET.Element] = []
-        for event, elem in ET.iterparse(fh, events=("start", "end")):
-            if event == "end":
-                stack.pop()
-                if stack:
-                    stack[-1].clear()   # 読み終えた子を捨ててメモリを一定に保つ
-                continue
-            stack.append(elem)
-            if len(stack) > _MAX_DEPTH:
-                return cap + 1
-            local = elem.tag.rsplit("}", 1)[-1]   # 属性は開いた時点で読む（子が閉じると親の属性は消える）
-            if local == "c":
-                total += 1
-            elif local in ("mergeCell", "hyperlink"):   # openpyxl はどちらも範囲の全セルを作る
-                total += merge_area(elem.get("ref", ""))
-            if total > cap:
-                return total
-    return total
+        try:
+            while chunk := fh.read(_READ_BYTES):
+                parser.feed(chunk)
+            parser.close()   # 途中で切れた XML はここで ParseError になる
+        except _StopReading:
+            pass
+    return counter.total

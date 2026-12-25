@@ -588,14 +588,13 @@ def _pptx_walk(
 
 def _pptx_overlaps(builder: _Builder, positioned: list[tuple[str, list[int | float], int]]) -> None:
     elements_by_id = {element.element_id: element for element in builder.ir.elements}
+    # groupは子の包含bboxであり、業務上のoverlayではない。子との重複relationを水増ししない。
+    positioned = [
+        item for item in positioned
+        if (element := elements_by_id.get(item[0])) is not None and element.type != "group"
+    ]
     for index, (left_id, left_bbox, left_z) in enumerate(positioned):
         for right_id, right_bbox, right_z in positioned[index + 1:]:
-            left_element, right_element = elements_by_id.get(left_id), elements_by_id.get(right_id)
-            if left_element is None or right_element is None:
-                continue
-            # groupは子の包含bboxであり、業務上のoverlayではない。子との重複relationを水増ししない。
-            if left_element.type == "group" or right_element.type == "group":
-                continue
             intersection = _bbox_intersection(left_bbox, right_bbox)
             if intersection is None:
                 continue

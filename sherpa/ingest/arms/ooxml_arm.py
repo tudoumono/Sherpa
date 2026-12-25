@@ -1,7 +1,7 @@
 """OOXML アーム（docx/pptx/xlsx を扱う既定アーム・値の権威）。受理判定と来歴メタ（method/confidence/notes）の付与を担い、変換ロジックは部品 `derived`／本モジュール（決定的・LLM 不使用）にある。
 
 - docx/xlsx: `word/document.xml`／`excel.py` を歩いて document-ir（`_build_docx_ir`／`_build_xlsx_ir`）を1回だけ構築し、人間向け MD（`human_md.render_docx`/`render_xlsx`）と `ArmResult.document` の両方に使い回す。IR 構築に失敗すれば未対応（fail-safe）。
-- pptx: `derived.convert.to_markdown` へ委譲して MD を作り、document-ir（`_build_pptx_ir`）は MD 生成とは独立に並行構築する。
+- pptx: document-ir（`_build_pptx_ir`）を 1 回だけ構築し、`derived.convert.to_markdown` へ委譲する MD の注記にも使う（IR の失敗は MD を止めない）。
 抽出は共通生抽出層（`sherpa/ingest/ooxml/word.py`・`powerpoint.py`・`excel.py`）の純関数を消費する。
 設計: docs/design/rag.md「アーム一覧」
 """
@@ -84,16 +84,16 @@ class OoxmlArm:
         p = Path(path)
         ext = p.suffix.lower()
         if ext == ".pptx":  # pptx は `derived.convert.to_markdown` に委譲する
-            md = derived_convert.to_markdown(path)
+            notes: list[str] = []
+            try:
+                document = _build_pptx_ir(p)  # MD の注記と `ArmResult.document` で使い回す
+            except Exception as e:  # IR 生成の失敗は握りつぶして md 継続（fail-safe）
+                document = None
+                notes.append(f"document_ir_failed:{_document_ir_failure_detail(p, e)}")
+            md = derived_convert.to_markdown(path, pptx_ir=document)
             if md is None:
                 return None
-            notes: list[str] = pptx_flat.provenance_note(md)
-            document = None
-            try:
-                document = _build_pptx_ir(p)
-            except Exception as e:  # IR 生成の失敗は握りつぶして md 継続（fail-safe）
-                notes.append(f"document_ir_failed:{_document_ir_failure_detail(p, e)}")
-            return ArmResult(md=md, method="ooxml", confidence=1.0, notes=notes, document=document)
+            return ArmResult(md=md, method="ooxml", confidence=1.0, notes=pptx_flat.provenance_note(md) + notes, document=document)
         if ext not in _EXTS:
             return None
         # docx/xlsx: document-ir を1回だけ構築し、人間向け MD 生成と `ArmResult.document` に使い回す（独立に行うと xlsx の2回ロードを倍払いする）。IR 構築に失敗すれば未対応（MD だけ生き残る経路は無い）。

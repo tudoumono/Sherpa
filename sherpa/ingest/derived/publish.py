@@ -43,16 +43,17 @@ def build_derived(wd, derived, *, row: ReplaceRow, progress: Callable[[int, int]
 
 
 def build_staged(wd, derived, *, progress: Callable[[int, int], None] | None = None,
-                 world_sig: str | None = None, world: str | None = None, walk=None) -> dict:
+                 world_sig: str | None = None, world: str | None = None, walk=None, on_file=None) -> dict:
     """`build_derived` の公開の前まで。3 層をステージングへ作り切って残す（公開中には触れない）。`error` を返すときと例外ではステージングを残さない。
-    公開は `publish_staged`、公開せずに捨てるのは `discard_staging`。
+    公開は `publish_staged`、公開せずに捨てるのは `discard_staging`。`on_file` は `_build_derived_into_staging` 参照。
     設計: docs/design/data.md「全体の取り込みの段の順と公開の窓」
     """
     published, published_rag, published_ir, staging, staging_rag, staging_ir = _layer_dirs(derived)
     all_staging = (staging, staging_rag, staging_ir)
     try:
         rep = build._build_derived_into_staging(wd, derived, progress=progress, world=world,
-                                          **({"walk": walk} if walk is not None else {}))
+                                          **({"walk": walk} if walk is not None else {}),
+                                          **({"on_file": on_file} if on_file is not None else {}))
     except BaseException:
         for s in all_staging:
             shutil.rmtree(s, ignore_errors=True)

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..env_int import env_int
-from . import mem_free
+from . import mem_free, ocr_settings
 
 _log = logging.getLogger("sherpa")
 
@@ -19,6 +19,8 @@ MEMINFO = mem_free.MEMINFO
 CGROUP_V2_LIMIT = Path("/sys/fs/cgroup/memory.max")
 CGROUP_V1_LIMIT = Path("/sys/fs/cgroup/memory/memory.limit_in_bytes")
 DEFAULT_NEED_MB = 2048
+# 設計: docs/design/operations.md「OCR はメモリが足りないときどうなるか」
+LIGHT_START_NEED_MB = 1536
 _MB = 1024 ** 2
 MAX_JITTER_SECONDS = 30.0
 
@@ -96,10 +98,33 @@ def container_need_mb(
     return DEFAULT_NEED_MB
 
 
+def _light_settings() -> bool:
+    """必要量を実測で確かめた軽い設定の範囲か（`scripts/lib/mem_budget.sh` の `_mb_ocr_light` と同じ条件）。"""
+    return (
+        ocr_settings.model_set() is ocr_settings.OCR_MODEL_SETS["small"]
+        and ocr_settings.det_limit_type() == "max"
+        and ocr_settings.det_limit_side_len() <= 1280
+        and ocr_settings.max_image_side() <= 2560
+        and ocr_settings.max_image_pixels() <= 6_000_000
+        and ocr_settings.rec_batch_size() == 1
+        and not ocr_settings.onednn()
+        and ocr_settings.max_input_pixels() <= 40_000_000
+        and ocr_settings.max_input_bytes() <= 64 * _MB
+    )
+
+
+def light_start_need_mb(need_mb: int) -> int:
+    """順位 0 が始めるときに見込む量（MB）。軽い設定なら実測の枠。2048 より大きい上限が決められた環境はその値のまま。"""
+    if need_mb <= DEFAULT_NEED_MB and _light_settings():
+        return min(need_mb, LIGHT_START_NEED_MB)
+    return need_mb
+
+
 class MemGate:
     """仕事を取る前の確かめ（確かめる場所は主ループの 1 か所だけ）。
 
-    順位 r のワーカーの譲る線＝max(設定, 回答用に残す線)＋r×1 本の必要量、始める線＝譲る線＋1 本の必要量。
+    順位 r のワーカーの譲る線＝max(設定, 回答用に残す線)＋r×1 本の必要量、始める線＝譲る線＋1 本の必要量
+    （順位 0 だけは `light_start_need_mb`）。
     ① 設定 0・空きを読めない環境は常に通す（読めない環境は最初の 1 回だけ警告）
     ② モデルを載せていない: 空き ≥ 始める線なら通す
     ③ モデルを載せている: 空き ≥ 譲る線なら通す。下回れば手放して待つ
@@ -120,6 +145,7 @@ class MemGate:
         self.min_free_mb = env_int("SHERPA_OCR_MIN_FREE_MB", 2048, 0, 1048576) if min_free_mb is None else min_free_mb
         total_mb = read_total()
         self.need_mb = container_need_mb(total_mb=total_mb) if need_mb is None else need_mb
+        self.start_need_mb = light_start_need_mb(self.need_mb) if need_mb is None else need_mb
         self.reserve_mb = mem_free.answer_reserve_bytes(total_mb * _MB) // _MB if total_mb else 0
         self.rank = 0
         self._read = read_available
@@ -141,7 +167,7 @@ class MemGate:
     @property
     def start_mb(self) -> int:
         """始める線（MB）。"""
-        return self.yield_mb + self.need_mb
+        return self.yield_mb + (self.start_need_mb if self.rank == 0 else self.need_mb)
 
     def set_rank(self, worker_id: str, live_worker_ids: list[str] | None) -> None:
         """順位＝生きているワーカーを worker_id の順に並べた中の自分の位置。読めなかった（None）ときは前の順位のまま・自分が無ければ 0。"""

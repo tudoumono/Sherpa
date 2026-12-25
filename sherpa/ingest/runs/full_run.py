@@ -6,7 +6,7 @@ import logging
 import time
 from pathlib import Path
 
-from ... import corpus_docs, scope_infer, store, text_encoding, worlds; from ...es import base, checkpoints, partial
+from ... import corpus_docs, scope_infer, store, text_encoding, worlds; from ...es import base, checkpoints, embed_early, partial
 from .. import archive_extract, background, graph, graph_doc_mentions, ledger_step, ocr_text_sync, replace_guard, resolve_settings, resource_meter, scan_pdf_ocr_status, substage, world_neo4j; from ..derived import publish, ocr_routes
 from ...store.replace_rows import ReplaceRow
 from .. import es_reflect
@@ -92,6 +92,8 @@ def _run_locked_body_impl(world, *, replace_row: ReplaceRow, reflect, created_by
             return _publish_without_reflect(rs)
         return _publish_window(rs) or _stage_es_after(rs) or _stage_finalize(rs)
     finally:
+        if rs.early_embed is not None:
+            rs.early_embed.close()
         unpublished.discard_unpublished(rs)
 
 
@@ -165,9 +167,11 @@ def _stage_derived(rs) -> dict | None:
     world = rs.world
     rs.progress("office_md", done=0, total=None)
     rs.route_drift = ocr_routes.ocr_route_refresh_needed(worlds.derived_md_dir(world))
+    rs.early_embed = embed_early.EarlyEmbed(world) if rs.reflect else None
     try:
         drep = _build_derived(world, row=rs.replace_row, world_sig=rs.sig, progress=rs.office_progress,
-                              **({"walk": rs.walk} if rs.walk is not None else {}))
+                              **({"walk": rs.walk} if rs.walk is not None else {}),
+                              **({"on_file": rs.early_embed.add} if rs.early_embed is not None else {}))
     except background.StopRequested:                        # 停止要求＝1 件ごとの区切りで止まった。何も公開していない
         _log.info("停止要求により MD 化の区切りで取り込みを中断しました: world=%s", world)
         return rs.record("failed", interrupted=True)
@@ -258,8 +262,13 @@ def _stage_es_build(rs) -> dict | None:
     try:
         # `content_sig` は冒頭で確定済みの `sig` をそのまま渡す（再計算すると全木の再走査になり、ABA で PG と ES の署名が食い違う）
         rs.esr = replace_guard.indexed_es(replace_row)
+        early = rs.early_embed
+        if rs.esr is None and early is not None:
+            rs.esr = early.finish()   # 先の送信に失敗していれば、送り直さず索引を作らない
         if rs.esr is None:
-            rs.esr, rs.es_held = partial.build_world(world, content_sig=sig, progress=rs.es_progress, row=replace_row)
+            rs.esr, rs.es_held = partial.build_world(
+                world, content_sig=sig, progress=rs.es_progress, row=replace_row,
+                **({"early": early.run} if early is not None and early.run is not None else {}))
     except checkpoints.GraphWriteFailed:
         return None  # 合流後にグラフの失敗として記録する
     except background.StopRequested as e:                   # 停止要求・空きの不足＝ES の区切りで止まった。何も公開していない（次回は作り直す）
@@ -475,15 +484,15 @@ def _stage_finalize(rs) -> dict:
 
 
 def _build_derived(world, *, row: ReplaceRow, world_sig: str | None = None, progress=None,
-                   walk: scope_infer.WalkSnapshot | None = None) -> dict:
+                   walk: scope_infer.WalkSnapshot | None = None, on_file=None) -> dict:
     """資料フォルダの Office を決定的 MD にして派生領域のステージングへ作る（公開は窓の `_publish_derived`）。未解決は no-op。`progress` は `derived.publish.build_staged` の per-file 進捗コールバック（done, total）へ転送する。
-    `walk` は同じ取り込みで走査済みの本体の列挙（`derived.publish.build_staged` が歩き直さずに使う）。前の回が公開まで済ませていれば作り直さない（`resumed`）。"""
+    `walk` は同じ取り込みで走査済みの本体の列挙（`derived.publish.build_staged` が歩き直さずに使う）。前の回が公開まで済ませていれば作り直さない（`resumed`）。`on_file` も `derived.publish.build_staged` へ渡す。"""
     wd = worlds.world_dir(world)
     if not wd:
         return {"converted": 0, "failed": 0, "unsupported": 0, "by_ext": {}}
     rep = replace_guard.derived_if_done(row, world) or publish.build_staged(
         wd, worlds.derived_md_dir(world), world_sig=world_sig, progress=progress, world=world,
-        **({"walk": walk} if walk is not None else {}))
+        **({"walk": walk} if walk is not None else {}), **({"on_file": on_file} if on_file is not None else {}))
     replace_guard.note_derived(row, rep)
     return rep
 

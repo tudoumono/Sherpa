@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from _es_index_meta import _NEIGHBOR_KEYS, _doc, _index_env, _path_rules_without_db
 
-from sherpa import corpus_docs
+from sherpa import corpus_docs, doc_text, json_io
 from sherpa import worlds as sherpa_worlds
-from sherpa.es import build, row_groups
+from sherpa.es import build, doc_chunks, row_groups
 from sherpa.es import rag_chunks as es_rag_chunks
 from tests._replace_row import offline_row
 
@@ -241,6 +241,42 @@ def test_validate_rag_chunks_does_not_slurp_jsonl_via_read_text(monkeypatch, tmp
 
     monkeypatch.setattr(Path, "read_text", _guarded)
     assert row_groups._validate_rag_chunks(p, md, "a.docx", {})[3] is None
+
+
+def _doc_records(derived):
+    chunks, degraded = doc_chunks._iter_doc_chunk_records("w", _doc("a.docx"), derived, frozenset({".docx"}))
+    return list(chunks or ()), degraded
+
+
+def test_small_document_is_read_once_and_large_one_twice_with_same_records(monkeypatch, tmp_path):
+    kinds = ["paragraph", "paragraph", "table_record", "table_record", "image"]
+    rows = [{"chunk_id": f"rc{i}", "source_rel_path": "a.docx", "content_type": kind, "parent_id": "t1",
+             "body": f"品名: 部品{i}", "section_path": ["見出し1"],
+             "citations": [{"locator": {"sheet": "S1", "cell_range": f"A{i + 1}"}}]} for i, kind in enumerate(kinds)]
+    p, _md = _rag_pair(tmp_path, rows=rows, chunks=[(f"rc{i}", f"本文{i}") for i in range(len(kinds))])
+    size = sum(len(line) for line in p.read_text(encoding="utf-8").splitlines())
+    opened = []
+    real = json_io.open_text_maybe_gzip
+    monkeypatch.setattr(json_io, "open_text_maybe_gzip", lambda path, **kw: opened.append(path) or real(path, **kw))
+    results = {}
+    for cap, reads in ((size, 1), (size - 1, 2), (0, 2)):            # 上限ちょうどまで使い回し、超えたら全行を読み直す
+        monkeypatch.setattr(es_rag_chunks, "_RAG_CHUNKS_KEEP_MAX_CHARS", cap)
+        opened.clear()
+        results[cap] = _doc_records(tmp_path)
+        assert len(opened) == reads
+    assert results[size] == results[size - 1] == results[0]
+    assert [body["chunk_id"] for _i, body, _t, _s in results[size][0]] == [f"rc{i}" for i in range(len(kinds))]
+
+
+@pytest.mark.parametrize("cap", [0, 1024 * 1024])
+def test_broken_last_row_yields_no_rag_records(monkeypatch, tmp_path, cap):
+    p, _md = _rag_pair(tmp_path)
+    p.write_text(json.dumps(_ROW1) + "\nnot json\n", encoding="utf-8")
+    monkeypatch.setattr(es_rag_chunks, "_RAG_CHUNKS_KEEP_MAX_CHARS", cap)
+    monkeypatch.setattr(doc_text, "read_world_doc_text", lambda w, d: "縮退の本文")
+    records, degraded = _doc_records(tmp_path)
+    assert degraded == {"doc": "a.docx", "reason": "invalid_json"}
+    assert [text for _i, _b, text, _s in records] == ["縮退の本文"]
 
 
 # ---- index_world: rag_chunks 優先・縮退・報告 ----

@@ -2,11 +2,9 @@
 from __future__ import annotations
 
 import itertools
-import json
 import re
 from pathlib import Path
 
-from .. import json_io
 from ..ingest import ocr_router
 from . import rag_chunks
 
@@ -371,10 +369,11 @@ def _row_group_entries(group: list, head_lines: list):
         yield es_id, {**body, "row_group_head_chunk_id": head_body["chunk_id"]}, text, True
 
 
-def _iter_rag_chunk_entries(rag_path: Path, rel: str, anchors: dict, base_meta: dict):
+def _iter_rag_chunk_entries(rag_path: Path, rel: str, anchors: dict, base_meta: dict, rows: list | None = None):
     """事前に `_rag_chunks_validate()` が `reason=None` を返した `rag_path` をもう一度走査し、`(id, body, text, skip_embed)` を 1 件ずつ yield する。検証済みの `rag_path`／`anchors` でのみ呼ぶ。
+    `rows`（省略可）: 検証が `keep` に残した全行。あればファイルを開かずに使う。
     `text` は埋め込みの文字。表の行は連続する行を、表の行でないチャンクは同じ領域・同じ節・同じ種類の連続するチャンクを
-    `_BODY_GROUP_MAX_CHARS` 字までまとまりに束ね、先頭だけがまとまりの文字を持ち、残りは `skip_embed`（`_row_group_entries`）。持つメモリはまとまり 1 つ分まで。
+    `_BODY_GROUP_MAX_CHARS` 字までまとまりに束ね、先頭だけがまとまりの文字を持ち、残りは `skip_embed`（`_row_group_entries`）。読み直すときに持つメモリはまとまり 1 つ分まで。
     """
     group: list = []
     head_lines: list = []
@@ -382,63 +381,58 @@ def _iter_rag_chunk_entries(rag_path: Path, rel: str, anchors: dict, base_meta: 
     group_bytes = 0
     body_group: list = []
     body_chars = 0
-    with json_io.open_text_maybe_gzip(rag_path) as f:
-        for raw_line in rag_chunks.iter_capped_lines(f):
-            line = raw_line.strip()
-            if not line:
+    for row in rag_chunks._iter_rows(rag_path) if rows is None else rows:
+        cid = row["chunk_id"]
+        text = anchors[cid]
+        body = {**base_meta, "chunk_id": cid, "text": text}
+        locator = rag_chunks._chunk_locator(row)
+        if locator is not None:
+            body["locator"] = locator
+        body.update(rag_chunks._chunk_context_meta(row))  # 隣接キー（無ければ何も足さない）
+        body.update(rag_chunks._chunk_structure_meta(row))  # 構造の欄（無ければ何も足さない）
+        es_id = rag_chunks._rag_chunk_es_id(rel, cid)
+        kind = row.get("content_type")
+        if kind not in _ROW_GROUP_KINDS:
+            yield from _row_group_entries(group, head_lines) if group else ()
+            group = []
+            body_kind = _body_group_kind(kind)
+            section = tuple(row.get("section_path") or ())
+            if body_group:
+                head = body_group[0][3]
+                body_line = _body_group_line(text)
+                if (body_kind != _body_group_kind(head.get("content_type"))
+                        or row.get("parent_id") != head.get("parent_id")
+                        or section != tuple(head.get("section_path") or ())
+                        or body_chars + len(body_line) + 1 > _BODY_GROUP_MAX_CHARS):
+                    yield from _row_group_entries(body_group, [])
+                    body_group = []
+            if body_kind is None:
+                yield es_id, body, text, False
                 continue
-            row = json.loads(line)
-            cid = row["chunk_id"]
-            text = anchors[cid]
-            body = {**base_meta, "chunk_id": cid, "text": text}
-            locator = rag_chunks._chunk_locator(row)
-            if locator is not None:
-                body["locator"] = locator
-            body.update(rag_chunks._chunk_context_meta(row))  # 隣接キー（無ければ何も足さない）
-            body.update(rag_chunks._chunk_structure_meta(row))  # 構造の欄（無ければ何も足さない）
-            es_id = rag_chunks._rag_chunk_es_id(rel, cid)
-            kind = row.get("content_type")
-            if kind not in _ROW_GROUP_KINDS:
-                yield from _row_group_entries(group, head_lines) if group else ()
+            if not body_group:
+                body_line = text
+                body_chars = len(text)
+            else:
+                body_chars += len(body_line) + 1
+            body_group.append((es_id, body, text, row, body_line))
+            continue
+        yield from _row_group_entries(body_group, []) if body_group else ()
+        body_group = []
+        fields = _row_fields(row, text)
+        if group:
+            head = group[0][3]
+            row_line = _row_group_line(row, fields, columns)
+            if (row.get("parent_id") != head.get("parent_id") or kind != head.get("content_type")
+                    or len(group) >= _ROW_GROUP_MAX_ROWS
+                    or group_bytes + len(row_line.encode("utf-8")) + 1 > _ROW_GROUP_MAX_BYTES):
+                yield from _row_group_entries(group, head_lines)
                 group = []
-                body_kind = _body_group_kind(kind)
-                section = tuple(row.get("section_path") or ())
-                if body_group:
-                    head = body_group[0][3]
-                    body_line = _body_group_line(text)
-                    if (body_kind != _body_group_kind(head.get("content_type"))
-                            or row.get("parent_id") != head.get("parent_id")
-                            or section != tuple(head.get("section_path") or ())
-                            or body_chars + len(body_line) + 1 > _BODY_GROUP_MAX_CHARS):
-                        yield from _row_group_entries(body_group, [])
-                        body_group = []
-                if body_kind is None:
-                    yield es_id, body, text, False
-                    continue
-                if not body_group:
-                    body_line = text
-                    body_chars = len(text)
-                else:
-                    body_chars += len(body_line) + 1
-                body_group.append((es_id, body, text, row, body_line))
-                continue
-            yield from _row_group_entries(body_group, []) if body_group else ()
-            body_group = []
-            fields = _row_fields(row, text)
-            if group:
-                head = group[0][3]
-                row_line = _row_group_line(row, fields, columns)
-                if (row.get("parent_id") != head.get("parent_id") or kind != head.get("content_type")
-                        or len(group) >= _ROW_GROUP_MAX_ROWS
-                        or group_bytes + len(row_line.encode("utf-8")) + 1 > _ROW_GROUP_MAX_BYTES):
-                    yield from _row_group_entries(group, head_lines)
-                    group = []
-            if not group:
-                head_lines, columns = _row_group_head_lines(row, text, fields)
-                row_line = _row_group_line(row, fields, columns)
-                group_bytes = len("\n".join(head_lines).encode("utf-8"))
-            group.append((es_id, body, text, row, row_line))
-            group_bytes += len(row_line.encode("utf-8")) + 1
+        if not group:
+            head_lines, columns = _row_group_head_lines(row, text, fields)
+            row_line = _row_group_line(row, fields, columns)
+            group_bytes = len("\n".join(head_lines).encode("utf-8"))
+        group.append((es_id, body, text, row, row_line))
+        group_bytes += len(row_line.encode("utf-8")) + 1
     if group:
         yield from _row_group_entries(group, head_lines)
     if body_group:

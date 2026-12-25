@@ -17,7 +17,7 @@ from ..es_publish import discard_building as _discard_building
 from ..es_publish import drop_stale_physicals as _drop_stale_physicals
 from ..es_publish import rebuild_space_shortfall as _rebuild_space_shortfall
 from ..store import es_marks
-from . import base, indices, checkpoints, freshness, embed_cache, embed_fill, embed_keep, rag_chunks, doc_chunks, bulk, doc_marks
+from . import base, indices, checkpoints, freshness, embed_cache, embed_fill, embed_keep, rag_chunks, doc_chunks, bulk, doc_feed, doc_marks
 from . import embed_ahead
 
 # 埋め込みの途中で索引を作り始めるのは、この件数がキャッシュに入ってから（送り手は最後の 1 本を持ち越すので、2 まとまり目から送れる）。
@@ -45,7 +45,7 @@ def index_world(world: str, settings: dict | None = None, content_sig: str | Non
       - Pass1（埋め込みのみ）: `_iter_doc_chunk_records()` でチャンクを 1 件ずつ受け取り、embed 対象テキストを `_EMBED_FLUSH_CHUNKS` 件程度に束ねて `_embed_fill()` を呼ぶ。生きている鍵はキャッシュ DB の `live` 表へ溜める。
       - Pass2（bulk 送信）: 同じ `docs` をもう一度走査して id／body／text を 1 件ずつ受け取り、`_EMBED_FLUSH_CHUNKS` 件程度のグループに束ね、対象チャンクだけキャッシュから embedding を引いて `_StreamingBulkSender` で新しい物理索引へ流す。
       キャッシュの剪定（現存チャンクと残す一覧だけへ縮める）は Pass1 直後に `_prune_embed_cache()` で 1 回だけ行う。
-      - Infinity で並列 2 以上なら、Pass1 の途中で索引を作り、キャッシュに入った分まで Pass2 を先に進める（`_Writer.advance`）。
+      - Infinity で並列 2 以上なら、Pass1 の途中で索引を作り、キャッシュに入った分まで Pass2 を先に進める（`_Writer.advance`）。Pass1 が組み立てた断片は、上限の中で Pass2 へ渡す（`doc_feed.DocFeed`）。
     - 区切りで停止要求を確かめる（Pass1 の `_EMBED_FLUSH_CHUNKS` 件ごと・Pass2 の bulk ごと）。止まったときは作りかけの物理索引を消して `background.StopRequested` を投げる（マーカーと `content_sig` は確定しない＝次の取り込みで作り直す。埋め込みはキャッシュ済みの分を飛ばして続きから取る）。
     - `progress`（省略可）: Pass1 は文書 1 件処理するたび、Pass2 は文書グループを flush するたびに `progress(done_docs, total_docs)` を呼ぶ（`total_docs` は `docs` の長さ）。Pass2 開始時に `progress(0, total_docs)` を 1 回呼ぶ。Pass2 の `done_docs` は対象外（チャンク 0 件）の文書も 1 件に数えるので、`indexed` とは別の目盛り。Pass1→Pass2 の切替で一度小さく戻るため、単調増加を前提にしない。呼び出しの間引きは呼び出し元の責務。
     - 付け替えた後に、公開した索引の ES の部分更新の控え（文書ごとの中身の印・`store.es_marks`）を丸ごと書く。
@@ -70,14 +70,15 @@ class Held:
 
 
 def build_index(world: str, settings: dict | None = None, content_sig: str | None = None,
-                progress: Callable[[int, int], None] | None = None, *, row: ReplaceRow) -> tuple[dict | None, Held | None]:
+                progress: Callable[[int, int], None] | None = None, *, row: ReplaceRow,
+                early: _EmbedRun | None = None) -> tuple[dict | None, Held | None]:
     """`index_world` の付け替えの前まで（新しい物理索引を作って全件入れ、確かめて鮮度署名を刻む）。
-    `(None, 付け替えを待つ索引)` か、付け替えるものが無い・失敗したときの `(結果, None)` を返す。
+    `(None, 付け替えを待つ索引)` か、付け替えるものが無い・失敗したときの `(結果, None)` を返す。`early` は先に送った分の数え（`embed_early`）。
     設計: docs/design/data.md「全体の取り込みの段の順と公開の窓」
     """
     indices._building.pop(world, None)
     try:
-        res, held = _index_world(world, settings, content_sig, progress, row)
+        res, held = _index_world(world, settings, content_sig, progress, row, early)
         if held is None and world in indices._building:  # 埋め込みと重ねて作った索引を残したまま打ち切った
             bulk._close_sender(world)
             _discard_building(world)
@@ -107,9 +108,24 @@ class _EmbedRun:
     saved: int = 0               # 先頭から続けて全部キャッシュに入った、埋め込みの対象の断片の数
     complete: bool = True        # ここまでに取れなかった断片が無いか（偽になったら `saved` を増やさない）
     embed_done: bool = False     # Pass1 とその確かめが終わったか
+    consecutive: int = 0   # 先行送信の最後の連続失敗数
+    carried: int = 0             # 先に送って `embedded_total` に数えた分のうち、Pass1 がまだキャッシュから拾っていない数
+    refused: set = field(default_factory=set)   # 先に送って、文そのもののせいで取れなかったキー（Pass1 では送り直さない）
 
     def __post_init__(self) -> None:
         self.distinct_inputs = 0 if self.ec is None else None
+
+    def carry(self, early: _EmbedRun) -> None:
+        """MD 化と並行して先に送った分の数え（`embed_early`）を引き継ぐ。断片の数は Pass1 が全部数え直す。"""
+        self.embedded_total = self.carried = early.embedded_total
+        self.elapsed_ms, self.calls_made, self.refused = early.elapsed_ms, early.calls_made, early.refused
+        self.measure = {k: v for k, v in early.measure.items() if k != "bundle_count"}
+
+    def add_reused(self, reused: int) -> None:
+        """キャッシュから拾った数を足す。先に送った分は新しく取った数に入っているので、再利用に数えない。"""
+        own = min(reused, self.carried)
+        self.carried -= own
+        self.reused_total += reused - own
 
     def may_send(self, eligible: int) -> bool:
         """先頭から `eligible` 件目までの埋め込みの対象を、ES へ送ってよいか。"""
@@ -163,7 +179,7 @@ def _flush_embed(world: str, buf: list, run: _EmbedRun, guard, keys: list | None
         world, buf, run.ec, guard, stop_points=True, metrics=run.measure, rebuild=True, keys=keys, **ahead)
     run.elapsed_ms += (time.monotonic() - _t0) * 1000
     run.calls_made = True
-    run.reused_total += reused
+    run.add_reused(reused)
     run.embedded_total += embedded
     try:
         embed_cache._live_keys_add(world, keys)
@@ -181,12 +197,12 @@ class _EarlyVectorsLost(Exception):
     """Pass1 の途中で先に送る分の、保存済みのはずのベクトルをキャッシュから読めなかった。"""
 
 
-def _embed_pass(world: str, docs: list, derived, rag_exts, progress, run: _EmbedRun, guard, advance=None) -> str | None:
+def _embed_pass(world: str, docs: list, feed: doc_feed.DocFeed, progress, run: _EmbedRun, guard, advance=None) -> str | None:
     """Pass1 を流し、打ち切るときは失敗の名前を返す（キャッシュ DB に書けない・違うモデルのキャッシュ・先に送る分のベクトルを読めない）。
     先読みする回は、照合も本文も、どの送信の直前にも停止要求を確かめる。"""
     try:
         with checkpoints.watch_stop() if embed_ahead.parallel_of(run.ec) > 1 else nullcontext():
-            return None if _embed_docs(world, docs, derived, rag_exts, progress, run, guard, advance) else "embed_cache_write_failed"
+            return None if _embed_docs(world, docs, feed, progress, run, guard, advance) else "embed_cache_write_failed"
     except embed_keep.EmbedModelMismatch:
         return "embed_model_mismatch"
     except embed_fill.EmbedCacheWriteFailed:
@@ -197,11 +213,13 @@ def _embed_pass(world: str, docs: list, derived, rag_exts, progress, run: _Embed
         return "embedding_incomplete"
 
 
-def _embed_docs(world: str, docs: list, derived, rag_exts, progress, run: _EmbedRun, guard, advance=None) -> bool:
+def _embed_docs(world: str, docs: list, feed: doc_feed.DocFeed, progress, run: _EmbedRun, guard, advance=None) -> bool:
     """Pass1: 文書を一巡して、埋め込みの対象のテキストを `_EMBED_FLUSH_CHUNKS` 件ごとに埋め込む。キャッシュ DB に書けなければ False。"""
     total_docs = len(docs)
     try:
         embed_cache._live_keys_reset(world)
+        if run.refused:
+            embed_cache._live_keys_add(world, list(run.refused))
     except OSError:
         base._embed_log.warning("es_index: embed キャッシュの準備に失敗（world=%s）——索引の作成前に中止する", world)
         return False
@@ -210,7 +228,7 @@ def _embed_docs(world: str, docs: list, derived, rag_exts, progress, run: _Embed
     pass1_step = substage.begin("embed_vectors", "埋め込みを取っています", total=total_docs, logger=base._embed_log)
     with closing(embed_ahead.Ahead(world, run, guard, partial(_flush_embed, world, run=run, guard=guard, advance=advance))) as ahead:
         for d in docs:
-            chunk_iter, _degraded = doc_chunks._iter_doc_chunk_records(world, d, derived, rag_exts)
+            chunk_iter = feed.read(d)
             if chunk_iter is None:
                 continue
             for _cid, _body, t, skip in chunk_iter:
@@ -218,6 +236,10 @@ def _embed_docs(world: str, docs: list, derived, rag_exts, progress, run: _Embed
                     continue
                 run.had_eligible = True
                 run.eligible_chunks += 1
+                if run.refused and embed_cache._chunk_key(run.ec, t) in run.refused:
+                    run.complete = False
+                    run.measure["bundle_count"] = run.measure.get("bundle_count", 0) + 1
+                    continue
                 buf.append(t)
                 if len(buf) >= embed_fill._EMBED_FLUSH_CHUNKS:
                     if not ahead.put(buf):
@@ -333,7 +355,7 @@ class _BulkProgress:
             self.progress(done, self.total)
 
 
-def _bulk_steps(world: str, docs: list, derived, rag_exts, res_map, progress, sender, run: _EmbedRun):
+def _bulk_steps(world: str, docs: list, feed: doc_feed.DocFeed, progress, sender, run: _EmbedRun):
     """Pass2 のジェネレータ: チャンクを 1 件ずつ受け取り、`_EMBED_FLUSH_CHUNKS` 件ごとにグループ化して bulk 送信する。
     次に送るグループの埋め込みがまだキャッシュに入りきっていなければ yield して待つ。守ること: Pass1 が終わる（`run.embed_done`）まで return しない。
     戻りは `(索引した文書数, チャンク数, rag を使えなかった文書の内訳, ES の部分更新の控え {rel: DocMark})`。"""
@@ -353,8 +375,9 @@ def _bulk_steps(world: str, docs: list, derived, rag_exts, res_map, progress, se
     shown = _BulkProgress(world, len(docs), progress, run)
     shown.show(0)
     for d in docs:
-        mark = doc_marks.doc_mark(world, d, derived, rag_exts, res_map)
-        chunk_iter, degraded_entry = doc_chunks._iter_doc_chunk_records(world, d, derived, rag_exts, res_map)
+        while feed.waiting():
+            yield
+        mark, chunk_iter, degraded_entry = feed.take(d)
         if degraded_entry is not None:
             rag_degraded_docs.append(degraded_entry)
         if (e := doc_marks.entry(mark, chunk_iter, degraded_entry)) is not None:
@@ -547,7 +570,8 @@ def _write_marks(world: str, idx: str, marks: dict, row: ReplaceRow) -> None:
         base._log.warning("es_index: 部分更新の控えを書けませんでした（次の更新は全体を作り直します）: world=%s", world, exc_info=True)
 
 
-def _index_world(world: str, settings, content_sig, progress, row: ReplaceRow) -> tuple[dict | None, Held | None]:
+def _index_world(world: str, settings, content_sig, progress, row: ReplaceRow,
+                 early: _EmbedRun | None = None) -> tuple[dict | None, Held | None]:
     """① 埋め込みの宛先を決める ② Pass1 で埋め込みを取る（接続先の障害で欠けたら止める） ③ キャッシュを整理する ④ 新しい物理索引を作る ⑤ Pass2 で送る ⑥ 確定して付け替えを待つ。
     Infinity で並列 2 以上なら、④と⑤の途中までを②と重ねる（`_Writer.advance`・作った索引は、打ち切れば `build_index` が捨てる）。
     `(結果, None)` か `(None, 付け替えを待つ索引)`。"""
@@ -574,12 +598,18 @@ def _index_world(world: str, settings, content_sig, progress, row: ReplaceRow) -
     res_map = importance.resolve_for_world(world, root=wd) if wd else {}
 
     run = _EmbedRun(ec)
+    if early is not None and ec is not None:
+        run.carry(early)
     if (err := _settle_last_switch(world, row)):
         return _stopped(err, run), None
     guard = embed_fill._EmbedGuard(world)
-    writer = _Writer(world, run, row, (docs, derived, rag_exts, res_map), progress)
+    if early is not None:
+        guard.consecutive = early.consecutive
+    lapped = ec is not None and not embedding_choice.deferred() and embed_ahead.parallel_of(ec) > 1
+    feed = doc_feed.DocFeed(world, derived, rag_exts, res_map, share=lapped)
+    writer = _Writer(world, run, row, (docs, feed), progress)
     if ec is not None and not embedding_choice.deferred() and (err := _embed_pass(
-            world, docs, derived, rag_exts, progress, run, guard, writer.advance if embed_ahead.parallel_of(ec) > 1 else None)):
+            world, docs, feed, progress, run, guard, writer.advance if lapped else None)):
         return _stopped(err, run), None
     if (failed := run.measure.get("destination_failed", 0)) and (ec["provider"] == "infinity" or es_publish.index_has_vectors(world)):
         # 守ること: 接続先の障害で欠けた索引を、ベクトルのある索引と入れ替えない（キャッシュも整理しない）。

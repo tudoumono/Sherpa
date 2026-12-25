@@ -54,6 +54,10 @@ def last_failure_message(status: str | None, warnings: list[str], blocked: list[
     """直近の失敗理由コードを、画面と API の利用者向けの一文へ畳み込む。"""
     if status != "failed":
         return None
+    if "delete_busy" in warnings:
+        return "検索データが使用中のため登録解除できませんでした。検索や資料の読み込みが終わってから再度お試しください。"
+    if any(w.startswith("delete_failed:") for w in warnings):
+        return "登録解除に失敗しました。処理状況と取り込みワーカーのログを確認してください。"
     low_disk = next((w for w in warnings if w.startswith("low_disk_stop:")), None)
     if low_disk:
         return ("前回の取り込みは、ディスクの空きが少ないため停止しました"

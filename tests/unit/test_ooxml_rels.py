@@ -11,7 +11,7 @@ import pytest
 pytestmark = pytest.mark.unit
 
 from sherpa.ingest import metafile_text; from sherpa.ingest.evidence import package
-from sherpa.ingest.ooxml import excel, word
+from sherpa.ingest.ooxml import excel_parts, word
 
 _REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 _IMG = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
@@ -40,7 +40,7 @@ def test_internal_targets_resolved_and_external_dropped():
     zf = _zip()
     entries = {_RELS_NAME: _RELS_XML}
     expected = {"rId1": "xl/media/a.png", "rId2": "xl/media/b.png", "rId4": "xl/drawings/c/d.xml", "rId5": "../up.png"}
-    assert excel._load_rels(zf, _PART) == expected
+    assert excel_parts._load_rels(zf, _PART) == expected
     assert package._relationships(entries, _PART) == expected
     assert package._relationship_records(entries, _PART)["rId1"] == {"target": "xl/media/a.png", "type": _IMG}
     assert set(package._relationship_records(entries, _PART)) == set(expected)
@@ -64,6 +64,6 @@ def test_raw_targets_kept_for_word_and_external_hashed_for_images():
 
 def test_missing_or_broken_rels_is_empty():
     zf = _zip()
-    assert excel._load_rels(zf, "xl/none.xml") == {} and metafile_text._rels(zf, "xl/none.xml") == {}
+    assert excel_parts._load_rels(zf, "xl/none.xml") == {} and metafile_text._rels(zf, "xl/none.xml") == {}
     assert package._relationships({_RELS_NAME: b"<broken"}, _PART) == {}
     assert word.load_rels(zf, "xl/none.xml") == {}

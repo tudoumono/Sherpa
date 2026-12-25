@@ -247,3 +247,39 @@ def test_only_graph_format_mismatch_offers_rebuild(registered, monkeypatch, issu
     monkeypatch.setattr(runtime.world_neo4j_meta, "check_graph_counts", lambda *a: issue)
     _, mismatch = runtime._integrity(world, live, store.get_world(world))
     assert mismatch is (issue == "era_mismatch")
+
+
+def test_unregister_waits_for_reader_then_runs_only_once(registered):
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+    from sherpa.publication import binding, updates
+
+    world = registered[0]
+    live = state.ensure(world)["live"]
+    calls = []
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with binding.bind(world, live):
+            task = pool.submit(updates.run, world, "delete", lambda: calls.append(world) or True)
+            with pytest.raises(TimeoutError):
+                task.result(timeout=0.25)
+            assert not calls
+        assert task.result(timeout=3)
+    assert calls == [world] and state.read(world) is None
+
+
+def test_unregister_busy_preserves_registration_and_reports_cause(registered, monkeypatch):
+    from sherpa.ingest import jobs
+    from sherpa.publication import binding, updates
+
+    world, root = registered[:2]
+    live = state.ensure(world)["live"]
+    monkeypatch.setattr(updates, "_DELETE_WAIT_MS", 80)
+    with _as_admin() as uid, binding.bind(world, live):
+        run = store.start_ingest_run(world)
+        jobs.run_job("delete", world, {"uid": uid}, run["id"])
+        response = client.get(f"/worlds/{world}/status")
+        assert response.status_code == 200
+        result = response.json()
+        assert result["last_run_status"] == "failed"
+        assert "使用中" in result["last_failure_message"]
+    assert store.get_world(world) and state.read(world)["live"] == live
+    assert (root / "one.txt").read_text() == "one"

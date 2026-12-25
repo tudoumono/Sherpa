@@ -27,6 +27,21 @@ def top_folder(rel: str):
     return top_of(rel)
 
 
+def _nearest(same, ref_rel, ps, rel_of=lambda c: c) -> list:
+    """`ref_rel` から最短距離にある候補を、元の並びのまま全部返す（2 件以上なら呼び出し側が曖昧とする）。"""
+    if len(same) <= 1:
+        return same
+    dist = distance_of(ps)
+    best, near = None, []
+    for c in same:
+        d = dist(ref_rel, rel_of(c))
+        if best is None or d < best:
+            best, near = d, [c]
+        elif d == best:
+            near.append(c)
+    return near
+
+
 def resolve_nearest(defs, kind, name, ref_rel, ps=None):
     """`defs[(kind,name)]` の候補 rel から ref_rel に最も近いものを返す。
 
@@ -37,17 +52,15 @@ def resolve_nearest(defs, kind, name, ref_rel, ps=None):
     cands = defs.get((kind, name))
     if not cands:
         return None, "unresolved"
-    same, why = scoped(ps, cands, ref_rel)                                   # 構造リンクは同 top_scope 内のみ
+    same, why = scoped(ps, cands, ref_rel)                     # 構造リンクは同 top_scope 内のみ
     if why:
         return None, why
     if not same:
         return None, "cross_scope"                              # 別世代にしか無い＝引かない（誤検出防止）
-    dist = distance_of(ps)
-    ranked = sorted(same, key=lambda r: dist(ref_rel, r))
-    best = dist(ref_rel, ranked[0])
-    if sum(1 for r in same if dist(ref_rel, r) == best) > 1:
+    near = _nearest(same, ref_rel, ps)
+    if len(near) > 1:
         return None, "ambiguous"                                # 同距離複数は任意選択しない
-    return ranked[0], ""
+    return near[0], ""
 
 
 def resolve_table(table_defs, name, ref_rel, ps=None):
@@ -78,12 +91,10 @@ def resolve_table(table_defs, name, ref_rel, ps=None):
             return None, None, "unresolved"
     elif len({c[2] for c in same}) > 1:
         return None, None, "ambiguous"
-    dist = distance_of(ps)
-    ranked = sorted(same, key=lambda c: dist(ref_rel, c[0]))
-    best = dist(ref_rel, ranked[0][0])
-    if sum(1 for c in same if dist(ref_rel, c[0]) == best) > 1:
+    near = _nearest(same, ref_rel, ps, lambda c: c[0])
+    if len(near) > 1:
         return None, None, "ambiguous"
-    return ranked[0][0], ranked[0][1], ""
+    return near[0][0], near[0][1], ""
 
 
 
@@ -107,12 +118,10 @@ def resolve_qualified(qualified_defs, kind, name, ref_rel, ps=None):
     if mine is not None and len(same) > 1:           # 同じ完全修飾名が複数のプロジェクトにあれば、参照元と同じプロジェクトの定義を先にする
         own = [pair for pair in same if owner.get(pair[0]) == mine]
         same = own or same
-    dist = distance_of(ps)
-    ranked = sorted(same, key=lambda pair: dist(ref_rel, pair[0]))
-    best = dist(ref_rel, ranked[0][0])
-    if sum(1 for r, _ in same if dist(ref_rel, r) == best) > 1:
+    near = _nearest(same, ref_rel, ps, lambda c: c[0])
+    if len(near) > 1:
         return None, None, "ambiguous"
-    rel, actual_name = ranked[0]
+    rel, actual_name = near[0]
     return rel, actual_name, ""
 
 
@@ -221,9 +230,8 @@ def _qualified_all(qualified_defs, kind, name, ref_rel, ps=None) -> list:
     same, _why = scoped(ps, qualified_defs.get((kind, name), []), ref_rel, key=lambda c: c[0])
     if not same:
         return []
-    dist = distance_of(ps)
-    best = min(dist(ref_rel, r) for r, _ in same)
-    return sorted({(r, nm, name) for r, nm in same if dist(ref_rel, r) == best})
+    near = _nearest(same, ref_rel, ps, lambda c: c[0])
+    return sorted({(r, nm, name) for r, nm in near})
 
 
 def _dotted_all(qualified_defs, kind, name, ref_rel, file_context, parents: bool, ps=None) -> list:
@@ -262,9 +270,7 @@ def type_candidates(qualified_defs, defs, kind, name, ref_rel, file_context, par
         same, _why = scoped(ps, defs.get((kind, name), []), ref_rel)
         if not same:
             return [], ("cross_scope" if defs.get((kind, name)) else "unresolved")
-        dist = distance_of(ps)
-        best = min(dist(ref_rel, r) for r in same)
-        return done(sorted({(r, name, name) for r in same if dist(ref_rel, r) == best}))
+        return done(sorted({(r, name, name) for r in _nearest(same, ref_rel, ps)}))
     for imp in file_context.imports:
         if imp.static or imp.kind == "wildcard":
             continue
@@ -344,10 +350,7 @@ def resolve_nearest_keyed(index, analyzer_name, kind, name, ref_rel, ps=None):
         return None, None, "cross_scope"
     definitions = [(r, k) for r, k, ck in same if ck == "definition"]
     pool = definitions if definitions else [(r, k) for r, k, _ck in same]
-    dist = distance_of(ps)
-    ranked = sorted(pool, key=lambda pair: dist(ref_rel, pair[0]))
-    best = dist(ref_rel, ranked[0][0])
-    nearest = [(r, k) for r, k in pool if dist(ref_rel, r) == best]
+    nearest = _nearest(pool, ref_rel, ps, lambda c: c[0])
     if len(nearest) > 1:
         return None, None, "ambiguous"
     rel, actual_key = nearest[0]

@@ -16,6 +16,7 @@ from collections import deque
 from concurrent.futures import Future, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 
 from ..env_int import env_int
@@ -26,6 +27,7 @@ _log = logging.getLogger("sherpa.ingest.convert")   # 変換ログ（make logs c
 PREFETCH_ARMS = ("ooxml", "pdf_text")
 _MAX_WORKERS = 8
 _WINDOW_PER_WORKER = 2
+_LOOKAHEAD_PER_WORKER = 8   # 次に大きいものを探す範囲（遠い先の結果で枠を塞がない）
 
 
 def worker_count() -> int:
@@ -138,10 +140,26 @@ def compute(path_str: str, arm_name: str, ext: str, rel: str, render: bool = Fal
     return got
 
 
+def _render_in_child(path: Path, rel: str, evidence, render: bool,
+                     assets_dir: str | None) -> tuple[object | None, Rendered | None]:
+    """`render` のとき素材の書出し・描画まで行う。返値は（親へ渡す Evidence, 描画結果）。描けたら Evidence は None、失敗したら素材を消して Evidence を返す。"""
+    from .derived import evidence_build
+
+    if not render or evidence is None or assets_dir is None:
+        return evidence, None
+    try:
+        return None, evidence_build._render_evidence_for_prefetch(path, rel, evidence, Path(assets_dir))
+    except Exception:
+        _log.warning("MD化の先読みでの描画に失敗しました（親が計算し直します）: %s", rel, exc_info=True)
+        shutil.rmtree(assets_dir, ignore_errors=True)
+        return evidence, None
+
+
 def _compute(path_str: str, arm_name: str, ext: str, rel: str, render: bool = False,
              assets_dir: str | None = None) -> Prefetched:
     """子プロセスで動く。① 原本の stat を取り入口ガードを判定し直す ② アームで変換 ③ 消費前の Document IR から部分抽出の疑いを作る
-    ④ Evidence を抽出する（pdf_text は人向け MD を組むため②の直後に抽出し `result.md` を差し替える）⑤ `render` のときは素材の書出し・描画まで行い、親が書く中身を返す（失敗したら素材を消して Evidence までで返す）。"""
+    ④ Evidence を抽出する（pdf_text は人向け MD を組むため②の直後に抽出し `result.md` を差し替える）⑤ `render` のときは素材の書出し・描画まで行い、親が書く中身を返す（失敗したら素材を消して Evidence までで返す）。
+    文字の層が無い PDF（②が None）も④⑤を子で済ませる（`result` は None のまま返し、変換済みか失敗かは親が決める）。"""
     from . import evidence as ingest_evidence, excel_display; from .derived import convert, pdf_md, base, evidence_build, plan
     from .arms import ooxml_arm, pdf_text_arm
 
@@ -152,7 +170,14 @@ def _compute(path_str: str, arm_name: str, ext: str, rel: str, render: bool = Fa
         return Prefetched(arm_name, None, False, [], None, stat, guard_ok=False)
     result = arm.convert(path)
     if result is None:
-        return Prefetched(arm_name, None, False, [], None, stat)
+        evidence = rendered = None
+        if ext == ".pdf" and arm_name == "pdf_text":
+            try:
+                evidence = ingest_evidence.extract(path)
+            except Exception:                                        # 失敗の知らせは親が同じ抽出をして出す
+                return Prefetched(arm_name, None, False, [], None, stat)
+            evidence, rendered = _render_in_child(path, rel, evidence, render, assets_dir)
+        return Prefetched(arm_name, None, False, [], evidence, stat, rendered=rendered)
     document = result.document
     result.document = None
     if result.md is None:
@@ -170,22 +195,13 @@ def _compute(path_str: str, arm_name: str, ext: str, rel: str, render: bool = Fa
         evidence = ingest_evidence.extract(path, legacy_ir=document, consume_legacy=document is not None)
         if path.suffix.lower() == ".xlsx":
             excel_display.enrich_evidence(evidence, path)
-    rendered = None
-    if render and evidence is not None and assets_dir is not None:
-        try:
-            rendered = evidence_build._render_evidence_for_prefetch(
-                path, rel, evidence, Path(assets_dir))
-        except Exception:
-            _log.warning("MD化の先読みでの描画に失敗しました（親が計算し直します）: %s", rel, exc_info=True)
-            shutil.rmtree(assets_dir, ignore_errors=True)
-    if rendered is not None:
-        evidence = None
+    evidence, rendered = _render_in_child(path, rel, evidence, render, assets_dir)
     return Prefetched(arm_name, result, document is not None, partial, evidence, stat,
                       rendered=rendered)
 
 
 class Prefetcher:
-    """原本の大きい上位 ワーカー数 件を最初に提出し、残りは `jobs` の順に提出する。`take(rel)` は親のループ順（`jobs` の順）に結果を渡す。
+    """原本の大きい上位 ワーカー数 件を最初に提出し、残りは `jobs` の順に提出する。大きいものの枠が空いたら、列の先頭から ワーカー数×8 件の中で最大のものを補充する。`take(rel)` は親のループ順（`jobs` の順）に結果を渡す。
 
     先に出した大きいものを除く提出済みで未取得（計算中＋完了待ち）は ワーカー数×2 件まで（未取得の合計は ワーカー数×3 件まで）。
     `take` した rel が未提出なら窓に関係なく先に提出する（超過は 1 件まで）。
@@ -196,9 +212,9 @@ class Prefetcher:
     def __init__(self, jobs: list[Job], workers: int):
         jobs = dedupe_jobs(jobs)
         self._order = {j.rel: i for i, j in enumerate(jobs)}
-        sizes = {j.rel: j.size if j.size is not None else (source_stat(j.path) or (0,))[0] for j in jobs}
+        self._sizes = sizes = {j.rel: j.size if j.size is not None else (source_stat(j.path) or (0,))[0] for j in jobs}
         largest = sorted(jobs, key=lambda j: (-sizes[j.rel], j.rel))[:workers]
-        self._early = {j.rel for j in largest}               # 最初に提出する大きいもの（窓の外に数える）
+        self._early = {j.rel for j in largest}               # 先に提出する大きいもの（窓の外に数える・未取得は ワーカー数 件まで）
         self._queue: deque[Job] = deque(largest + [j for j in jobs if j.rel not in self._early])
         self._inflight: dict[str, tuple[Job, Future]] = {}
         self._known = {j.rel for j in jobs}
@@ -252,19 +268,32 @@ class Prefetcher:
 
     def _pump(self, wait: bool = False) -> None:
         while self._pool is not None and self._queue:
-            job = self._queue[0]
-            if job.rel not in self._early and self._windowed_inflight() >= self._window:
+            job, early = self._next_job()
+            if job is None:
                 return
             if self._parallel < self._workers and self._running() >= self._parallel:
                 return
             if not self._memory_ready(wait):
                 return
-            self._queue.popleft()
+            if early:
+                self._early.add(job.rel)
+            self._queue.remove(job)                        # 必ず列の先頭付近にある
             if not self._submit(job):
                 return
 
+    def _next_job(self) -> tuple[Job | None, bool]:
+        """次に提出する 1 件と、大きいものの枠で出すか。枠が空いていれば近くの最大のもの、窓が空いていれば列の先頭。どちらも無ければ None。"""
+        head = self._queue[0]
+        if head.rel in self._early:
+            return head, True
+        windowed = self._windowed_inflight()
+        if len(self._inflight) - windowed < self._workers:
+            near = islice(self._queue, self._workers * _LOOKAHEAD_PER_WORKER)
+            return max(near, key=lambda j: self._sizes[j.rel]), True
+        return (head if windowed < self._window else None), False
+
     def _windowed_inflight(self) -> int:
-        """窓に数える未取得の件数（最初に出した大きいものを除く）。"""
+        """窓に数える未取得の件数（先に出した大きいものを除く）。"""
         return sum(1 for r in self._inflight if r not in self._early)
 
     def _drop_before(self, rel: str) -> None:

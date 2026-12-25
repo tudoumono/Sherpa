@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextvars
+import http.client
 import json
 import threading
 import time
@@ -19,9 +20,11 @@ _ES_BULK_BATCH_MAX_BYTES = 8 * 1024 * 1024
 # 同時に ES へ流す `_bulk` の本数（設計: docs/design/rag.md「ES 索引の構成」）
 _ES_BULK_PARALLEL = 4
 _ES_COMPACT_MIN_CHUNKS = 100000     # 終わりに詰めるのは、この件数以上を入れた索引だけ
-_ES_COMPACT_SETTLE_SEC = 35         # flush の後、ES が写しを捨ててよいと決めるまでの待ち
+_ES_COMPACT_SETTLE_SEC = 35         # flush の後、ES が写しを捨ててよいと決めるまでの待ちの上限
 _ES_COMPACT_TIMEOUT_SEC = 1800      # forcemerge の終わりを待つ上限（過ぎたら待たずに先へ進む）
 _ES_COMPACT_POLL_SEC = 5
+_ES_COMPACT_PROBE_TIMEOUT_SEC = 3   # 写しを捨ててよいかの照会 1 回の待ちの上限
+_INT_TEXT = {n: str(n) for n in range(-128, 128)}   # `embeddings.vector_to_es_bytes` が返す値の JSON 表記
 OVERLOADED = "es_overloaded"        # ES が混んでいる・メモリが足りないと断った（HTTP 429）ときの失敗の名前
 
 
@@ -50,6 +53,11 @@ def overloaded_items(res: dict) -> bool:
                for it in res.get("items") or [] if isinstance(it, dict))
 
 
+def _with_embedding(doc: str, q: list) -> str:
+    """JSON にした断片の末尾へ `embedding` を足す（`json.dumps` で一緒に書いた場合と同じ文字列）。守ること: 断片は空でなく、`embedding` を持たない。"""
+    return doc[:-1] + ', "embedding": [' + ", ".join([_INT_TEXT[x] for x in q]) + "]}"
+
+
 def _bulk_batches(ids: list, bodies: list, vec_by_idx: dict) -> list:
     """`ids`／`bodies`（＋ `vec_by_idx` の embedding）を ES `_bulk` 用の NDJSON ペイロードへ、件数（`_ES_BULK_BATCH_MAX_DOCS`）とバイト数（`_ES_BULK_BATCH_MAX_BYTES`）の両方で有界なバッチに分割する。
     1 チャンクが上限を超えても単独バッチとして送る。返り値は各バッチの NDJSON 本文（末尾改行込み）。
@@ -60,12 +68,18 @@ def _bulk_batches(ids: list, bodies: list, vec_by_idx: dict) -> list:
     n_bytes = 0
     for i, (cid, body) in enumerate(zip(ids, bodies)):
         v = vec_by_idx.get(i)  # テキスト資料（軽量テキスト枠の第 2 段）など埋め込み対象外のチャンクは None
-        if v is not None:
-            q = embeddings.vector_to_es_bytes(v)
-            body = {**body, "embedding": q} if q is not None else {**body, "vector_status": "missing"}
+        q = embeddings.vector_to_es_bytes(v) if v is not None else None
+        if v is not None and q is None:
+            body = {**body, "vector_status": "missing"}
+        if q is not None and (not body or "embedding" in body):
+            body, q = {**body, "embedding": q}, None
         action = json.dumps({"index": {"_id": cid}})
         doc = json.dumps(body, ensure_ascii=False)
-        pair_bytes = len(action.encode("utf-8")) + len(doc.encode("utf-8")) + 2  # +2 = 各行の改行
+        pair_bytes = len(action) + len(doc.encode("utf-8")) + 2  # action は ASCII だけ。+2 = 各行の改行
+        if q is not None:
+            n_chars = len(doc)
+            doc = _with_embedding(doc, q)
+            pair_bytes += len(doc) - n_chars  # 足した分は ASCII だけ
         if lines and (n_docs >= _ES_BULK_BATCH_MAX_DOCS or n_bytes + pair_bytes > _ES_BULK_BATCH_MAX_BYTES):
             out.append("\n".join(lines) + "\n")
             lines, n_docs, n_bytes = [], 0, 0
@@ -216,20 +230,54 @@ def _flush_doc_group(sender: _StreamingBulkSender, world: str, ids: list, bodies
     return sender.send_group(ids, bodies, vec_by_idx)
 
 
+def _copies_droppable(idx: str, timeout: float) -> bool:
+    """全 primary で、commit と全 retention lease が最後の書き込みまで進んだか（マージで写しを捨てられる）。
+    守ること: シャードの失敗・空・想定外の型は True にしない（欠けた項目は例外で呼び出し元へ）。
+    """
+    stats = base._req("GET", f"/{idx}/_stats/segments?level=shards", timeout=timeout)
+    failed = stats["_shards"]["failed"]
+    if type(failed) is not int or failed != 0:
+        return False
+    shards = stats["indices"][idx]["shards"]
+    for copies in shards.values():
+        primaries = [c for c in copies if c["routing"]["primary"] is True]
+        if len(primaries) != 1:
+            return False
+        shard = primaries[0]
+        last = shard["seq_no"]["max_seq_no"]
+        committed = shard["commit"]["user_data"]["local_checkpoint"]
+        retained = [lease["retaining_seq_no"] for lease in shard["retention_leases"]["leases"]]
+        if not retained or not isinstance(committed, str) or any(type(n) is not int for n in (last, *retained)):
+            return False
+        if int(committed) < last or min(retained) <= last:
+            return False
+    return bool(shards)
+
+
 def _compact_building(world: str, idx: str) -> None:
     """作りかけの物理索引を詰める（ベクトルの写しを捨てたセグメントへ畳み直す）。失敗・時間切れは WARNING 1 行で先へ進む（取り込みは失敗にしない）。
     停止要求は待ちの間も確かめる（`StopRequested` は呼び出し元へ通す）。
     """
-    # ① flush ② ES が写しを捨ててよいと決めるまで待つ ③ セグメントを半分に畳む forcemerge を投げ、終わりを待つ
+    # ① flush ② ES が写しを捨ててよいと決めるまで待つ（確かめられたら早く抜ける） ③ セグメントを半分に畳む forcemerge を投げ、終わりを待つ
     try:
         base._req("POST", f"/{idx}/_flush")
     except Exception as e:
         base._log.warning("es_index: 索引を詰める前の flush に失敗しました（詰めずに続けます）: world=%s 原因=%s", world, e.__class__.__name__)
         return
     until = time.monotonic() + _ES_COMPACT_SETTLE_SEC
+    probe_at = time.monotonic() + _ES_COMPACT_POLL_SEC
     while time.monotonic() < until:
         checkpoints._stop_point()
+        if time.monotonic() >= probe_at:
+            try:
+                if _copies_droppable(idx, min(_ES_COMPACT_PROBE_TIMEOUT_SEC, until - time.monotonic())):
+                    break
+                probe_at = time.monotonic() + _ES_COMPACT_POLL_SEC
+            except (OSError, http.client.HTTPException, KeyError, ValueError, TypeError, AttributeError) as exc:
+                base._log.debug("es_index: 圧縮前の状態を未確認 world=%s 原因=%s", world, type(exc).__name__)
+                probe_at = until    # 確かめられなければ照会をやめ、上限まで待つ
         time.sleep(min(1.0, max(0.0, until - time.monotonic())))
+    checkpoints._stop_point()
     try:
         stats = base._req("GET", f"/{idx}/_stats/segments")["indices"]
         n = sum(v["primaries"]["segments"]["count"] for v in stats.values())

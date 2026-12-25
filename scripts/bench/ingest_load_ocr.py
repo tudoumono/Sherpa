@@ -317,6 +317,31 @@ def wait_settled(ctx: dict, s, series: list, name: str) -> tuple[str, float | No
     return "timeout", None
 
 
+def stop_workers(ctx: dict, out: Path, problems: list) -> None:
+    """① 方式 (a) の見張りを止めて起こす ② OOM を集める ③ OCR のワーカーのコンテナを消す。"""
+    if ctx.get("es_pause") is not None:
+        ctx["es_pause_result"] = ctx["es_pause"].close()
+        problems += [f"方式 (a) の止める・起こすに失敗しました: {e}" for e in ctx["es_pause_result"]["errors"]]
+        ctx["es_pause"] = None
+    if "oom" not in ctx and ctx["sample"].get("docker"):
+        names = [n for n in (ctx["sample"].get("vm_container"),) if n] + (ctx["ocr_workers"].cids if ctx.get("ocr_workers") else [])
+        ctx["oom"] = oom_state(names, ctx.get("oom_before"))
+    if ctx.get("ocr_workers") is not None:
+        left = ctx["ocr_workers"].remove(out / "ocr-worker.log")
+        ctx["ocr_workers"] = None
+        if left:
+            problems.append(f"OCR のワーカーのコンテナが残っています: {left}")
+
+
+def end_problem(name: str, ended_by: str, timeout: float) -> str | None:
+    """OCR の待ちが落ち着かずに終わった理由（時間切れ・停止）。落ち着いたなら None。読み損ねの数は測定値なので問題にしない。"""
+    if ended_by == "settled":
+        return None
+    why = {"timeout": f"上限 {timeout:g} 秒で時間切れになりました", "ocr_worker_stopped": "OCR のワーカーが停止しました",
+           "api_died": "API が停止しました"}.get(ended_by, ended_by)
+    return f"{name}: OCR の待ちが終わる前に{why}（{ended_by}・測定は未完了）"
+
+
 def summary(ctx: dict, s, series: list, name: str, t_first, ended: tuple) -> dict:
     """OCR の時刻（T_first・T_all）・仕事・読み終えてから平文の公開までの時間・ワーカーのメモリ・ES の置き場の大きさ。
     diff の T_all は、書き換えた回の資料の画像だけに描いた語で数える（全体の OCR の語は `mark_total`）。"""
@@ -331,7 +356,9 @@ def summary(ctx: dict, s, series: list, name: str, t_first, ended: tuple) -> dic
     args = {"w": ctx["world"], "t": since}
     jobs = probe.pg_dicts(ctx["dsn"], "SELECT status, cache_hit, processing_ms FROM ocr_jobs "
                                       "WHERE world=%(w)s AND finished_at >= to_timestamp(%(t)s)", args)
-    out.update(settle_sec=ended[1], state_end={k: (s.ocr_last or {}).get(k) for k in probe.OCR_SERIES},
+    failed = probe.pg_dicts(ctx["dsn"], "SELECT id FROM ocr_refresh_runs WHERE world=%(w)s AND status='failed' "
+                                         "AND finished_at >= to_timestamp(%(t)s)", args)
+    out.update(refresh_failed=len(failed), settle_sec=ended[1], state_end={k: (s.ocr_last or {}).get(k) for k in probe.OCR_SERIES},
                jobs={"succeeded": sum(j["status"] == "succeeded" for j in jobs), "failed": sum(j["status"] == "failed" for j in jobs),
                      "cache_hits": sum(bool(j["cache_hit"]) for j in jobs),
                      "processing_ms": probe.dist(j["processing_ms"] for j in jobs)},

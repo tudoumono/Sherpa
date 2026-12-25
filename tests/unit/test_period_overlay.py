@@ -7,6 +7,7 @@ from sherpa.ingest import periods
 from sherpa.ingest.graph import build as gbuild
 from sherpa.ingest.graph import overlay
 from sherpa.ingest.graph.periods_select import PeriodSelect
+from sherpa.ingest.graph.select import resolve_nearest
 
 ROOT = Path(__file__).resolve().parents[2]
 OV = ROOT / "fixtures" / "period-overlay"
@@ -191,3 +192,10 @@ def test_nodes_spanning_several_files_get_no_latest_mark():
                "f": {"path": K + "2024年度/src/PGMA.cbl"}}
     overlay.mark_latest_nodes(b, emap)
     assert "latest" not in b.nodes["d"] and b.nodes["f"]["latest"] is False
+
+
+def test_nearest_keeps_ties_ambiguous_and_picks_the_only_closest():
+    defs = {("Copybook", "C"): ["a/x/C.cpy", "a/y/C.cpy", "a/y/z/C.cpy", "b/C.cpy"]}
+    assert resolve_nearest(defs, "Copybook", "C", "a/y/P.cbl") == ("a/y/C.cpy", "")
+    assert resolve_nearest(defs, "Copybook", "C", "a/P.cbl") == (None, "ambiguous")
+    assert resolve_nearest(defs, "Copybook", "C", "c/P.cbl") == (None, "cross_scope")

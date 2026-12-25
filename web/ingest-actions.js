@@ -118,8 +118,8 @@ async function removeWorld(world_id) {
   try {
     // 削除も即受付・派生物wipeは背景で継続する。行の「削除中」表示は loadStat のポーリングが示し、完了（world 行が消えて status が 404 になる）を検知すると一覧を自動で再同期する。
     const res = await api('DELETE', `/worlds/${encodeURIComponent(world_id)}`);
-    $('listmsg').innerHTML = `✓ ${esc(res.note)}`;
-    reloadAll();
+    $('listmsg').textContent = res.note;
+    loadStat(world_id);
   } catch (e) {
     $('listmsg').innerHTML = `<span class="danger">削除できません: ${esc(e.message)}</span>`;
   }

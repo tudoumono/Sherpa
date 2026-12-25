@@ -8,6 +8,7 @@ from sherpa import store
 
 from . import binding, manifest, state
 
+_DELETE_WAIT_MS = 10_000
 _GUIDE = "登録フォルダの「検索データの公開」で確認してください。"
 _log = logging.getLogger("sherpa")
 
@@ -44,7 +45,8 @@ def run(world, op, callback):
         _, data = pair
         check(world, op, data=data, executing=True)
         live = data["live"]
-        with binding.exclusive(world, live["slot"]), binding.select(world, live):
+        wait_ms = _DELETE_WAIT_MS if op == "delete" else 0
+        with binding.exclusive(world, live["slot"], wait_ms=wait_ms), binding.select(world, live):
             if binding.secondary(world):
                 from .storage import check_schema
                 check_schema(world)

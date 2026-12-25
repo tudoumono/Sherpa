@@ -15,7 +15,7 @@ from . import build_run, build_cache, build_file
 
 def _build_derived_into_staging(
     wd, derived, *, progress: Callable[[int, int], None] | None = None, world: str | None = None,
-    only: list[tuple[Path, str]] | None = None, walk=None,
+    only: list[tuple[Path, str]] | None = None, walk=None, on_file: Callable[[Path, str], None] | None = None,
 ) -> dict:
     """`wd` 配下の Office を MD 化して派生物を書き出す（毎回まるごと作り直す）。
 
@@ -35,15 +35,17 @@ def _build_derived_into_staging(
     - `only`（`[(原本 Path, rel)]`）を渡すと、資料フォルダを歩かずその原本だけを同じファイルごとの処理に通す（1 ファイルの再変換用）。
       このときキャッシュの剪定はしない（ステージングに書いた資料フォルダ単位の版の印は公開しない）。
     - `walk`（`scope_infer.WalkSnapshot`）を渡すと、同じ取り込みで走査済みの本体の列挙を使い、本体を歩き直さない（アーカイブの展開先だけ歩く）。
+    - `on_file(原本 Path, rel)` は、対象の 1 件の派生物をステージングに書き終えるたびに呼ぶ（想定外の失敗をした文書では呼ばない）。
     """
     with contextlib.ExitStack() as stack:
         return _build_derived_staging_body(
-            wd, derived, progress=progress, world=world, only=only, stack=stack, walk=walk)
+            wd, derived, progress=progress, world=world, only=only, stack=stack, walk=walk, on_file=on_file)
 
 
 def _build_derived_staging_body(
     wd, derived, *, progress: Callable[[int, int], None] | None = None, world: str | None = None,
     only: list[tuple[Path, str]] | None = None, stack: contextlib.ExitStack, walk=None,
+    on_file: Callable[[Path, str], None] | None = None,
 ) -> dict:
     """`_build_derived_into_staging` の本体。`stack` には先読みのプールなど関数の終わりに閉じるものを積む。"""
     # ① 置き場の準備 ② 回の準備 ③ 対象の一覧と先読みの計画 ④ 1 ファイルずつの処理 ⑤ 先読みの片付けとキャッシュの剪定
@@ -56,7 +58,10 @@ def _build_derived_staging_body(
     _list_targets(run, walk)
     _plan_prefetch(run, stack)
     for rp, rel in run.targets:
+        unhandled = run.unhandled_failed
         build_file._process_file(run, rp, rel)
+        if on_file is not None and run.unhandled_failed == unhandled:
+            on_file(rp, rel)
     _close_prefetch_and_prune(run)
     _write_sig_markers(run)
     base._log.info("%s", plan._convert_summary_line(

@@ -53,6 +53,7 @@ class _RunState:
         self.route_drift = False
         self.neo4j_env = None
         self.graph_draft = None          # 書いて、まだ切り替えていないグラフの世代
+        self.early_embed = None          # MD 化と並行した埋め込み（`es.embed_early`）
         self.es_held = None              # 作って、まだ別名を付け替えていない索引
         self.derived_published = self.graph_switched = self.ledger_switched = False   # 窓で切り替え、古いものを後片付けに残した
         self.last_office_progress_done = None

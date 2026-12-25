@@ -17,7 +17,7 @@ from .builder import _Builder
 from .docx import _docx_objects
 from .package import _package_coverage, _package_entries, _package_metadata
 from .pdf import _pdf_objects
-from .pdf_xobject import _pdf_image_payload, _pdf_xobject_at_path
+from .pdf_xobject import _pdf_image_payload, _pdf_xobject_at_path, _XObjectWalker
 from .pptx import _pptx_objects
 from .xlsx import _xlsx_objects
 
@@ -98,6 +98,7 @@ def extract_assets(
         target_dir = Path(destination)
         target_dir.mkdir(parents=True, exist_ok=True)
         written: dict[str, Path] = {}
+        verified: set[tuple[Any, ...]] = set()    # 照合と書き込みまで済んだ (画像オブジェクト, hash)
         reader = PdfReader(source_path)
         for element in requested:
             expected_digest = str(element.extension["asset_sha256"])
@@ -110,6 +111,9 @@ def extract_assets(
             else:
                 try:
                     xobject = _pdf_xobject_at_path(reader.pages[page_number - 1], xobject_path)
+                    token = _XObjectWalker.object_token(None, xobject)
+                    if (token, expected_digest) in verified:
+                        continue
                     _image_name, raw, _decoded_image = _pdf_image_payload(xobject, xobject_path[-1])
                 except (IndexError, KeyError):
                     reason = "locator_unresolved"
@@ -132,6 +136,8 @@ def extract_assets(
             if expected_digest not in written:
                 json_io.write_bytes_atomic(target, raw)
                 written[expected_digest] = target
+            if token[0] == "indirect":
+                verified.add((token, expected_digest))
         return [written[digest] for digest in sorted(written)]
     requested: dict[str, str] = {}
     for element in ir.elements:

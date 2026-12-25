@@ -465,10 +465,18 @@ def run_scenario(name: str, ctx: dict, series: list, problems: list) -> dict:
                 res["worker_exit"] = None if done is None else done - t0
             if ctx["ocr"] and res.get("status") in ("auto_published", "auto_published_with_flags"):
                 res["ocr_end"] = ocr.wait_settled(ctx, s, series, name)
+                why = ocr.end_problem(name, res["ocr_end"][0], ctx["ocr_timeout"])
+                if why:
+                    problems.append(why)
             time.sleep(ctx["settle"])
     if res and res["status"] not in ("auto_published", "auto_published_with_flags"):
         problems.append(f"{name}: 取り込みの回が {res['status']} で終わりました（run {run_id}）")
-    return _summary(name, ctx, s, series, res, run_id)
+    out = _summary(name, ctx, s, series, res, run_id)
+    if res.get("ocr_end") and (failed := out["ocr"]["jobs"]["failed"]):
+        problems.append(f"{name}: OCR の処理が {failed} 件失敗しました")
+    if res.get("ocr_end") and (failed := out["ocr"]["refresh_failed"]):
+        problems.append(f"{name}: OCR の展開が {failed} 件失敗しました")
+    return out
 
 
 def _summary(name: str, ctx: dict, s, series: list, res: dict, run_id) -> dict:
@@ -580,23 +588,6 @@ def _start(ctx: dict, env: dict, args) -> str | None:
                                          lambda: ocr.leased_jobs(ctx["dsn"], ctx["world"])).start()
         return why
     return None
-
-
-def _stop_ocr(ctx: dict, out: Path, problems: list) -> None:
-    """① 方式 (a) の見張りを止めて起こす ② OOM を集める ③ OCR のワーカーのコンテナを消す。"""
-    import ingest_load_ocr as ocr
-    if ctx.get("es_pause") is not None:
-        ctx["es_pause_result"] = ctx["es_pause"].close()
-        problems += [f"方式 (a) の止める・起こすに失敗しました: {e}" for e in ctx["es_pause_result"]["errors"]]
-        ctx["es_pause"] = None
-    if "oom" not in ctx and ctx["sample"].get("docker"):
-        names = [n for n in (ctx["sample"].get("vm_container"),) if n] + (ctx["ocr_workers"].cids if ctx.get("ocr_workers") else [])
-        ctx["oom"] = ocr.oom_state(names, ctx.get("oom_before"))
-    if ctx.get("ocr_workers") is not None:
-        left = ctx["ocr_workers"].remove(out / "ocr-worker.log")
-        ctx["ocr_workers"] = None
-        if left:
-            problems.append(f"OCR のワーカーのコンテナが残っています: {left}")
 
 
 def _clone_probe(ctx: dict, problems: list) -> dict:
@@ -924,7 +915,7 @@ def _run(args, scenarios: list, rid: str, workdir: Path, out: Path, before: dict
             result["scenarios"] = [run_scenario(name, ctx, series, problems) for name in scenarios]
             if args.es_clone:
                 result["es_clone"] = _clone_probe(ctx, problems)
-            _stop_ocr(ctx, out, problems)
+            ocr.stop_workers(ctx, out, problems)
             if not args.keep:
                 result["cleanup"] = _delete_world(ctx, problems)
         result["meta"] = _meta(args, ctx, manifest, parallel, how)
@@ -933,7 +924,7 @@ def _run(args, scenarios: list, rid: str, workdir: Path, out: Path, before: dict
     except Exception as e:
         problems.append(f"測定が例外で止まりました: {type(e).__name__}: {str(e)[:300]}")
     finally:
-        _stop_ocr(ctx, out, problems)
+        ocr.stop_workers(ctx, out, problems)
         for key in ("worker", "api"):
             if ctx.get(key) is not None and not ctx[key].stop():
                 problems.append(f"{ctx[key].name} のプロセスグループを止めきれませんでした")

@@ -48,7 +48,7 @@ def _is_source_doc(d: dict) -> bool:
 def _iter_doc_chunk_records(world: str, d: dict, derived: Path | None, rag_exts: frozenset,
                             res_map: dict | None = None) -> tuple:
     """1 文書分のチャンクを `(id, body, text, no_embed)` を 1 件ずつ返すジェネレータへ組み立てる（巨大な 1 文書でも 1 件ごとに flush 判定できるようにする）。
-    rag_chunks 経路は yield を始める前に `_rag_chunks_validate()` で jsonl 全体を検証し終える。失敗なら 1 件も yield せず legacy 40 行チャンクへ縮退する（doc 単位の原子性）。検証成功後にファイルを開き直して `_iter_rag_chunk_entries` で yield する。
+    rag_chunks 経路は yield を始める前に `_rag_chunks_validate()` で jsonl 全体を検証し終える。失敗なら 1 件も yield せず legacy 40 行チャンクへ縮退する（doc 単位の原子性）。検証成功後に `_iter_rag_chunk_entries` で yield する（小さな文書は検証で読んだ行を使い、大きな文書はファイルを開き直す）。
     `res_map`（省略可）: `importance.resolve_for_world()` の結果。あれば `importance`／`importance_reason` を全チャンクの body へ条件付きで焼き込む。
     返値 `(chunk_iter, degraded_entry)`。
     - `chunk_iter`＝None: この文書はスキップ（unreadable／ソース（登録コードと汎用コード）＝ES に入れない／本文の読み取り失敗＝reason="text_read_failed"／本文が空白のみ＝reason="empty_text"）。
@@ -83,12 +83,12 @@ def _iter_doc_chunk_records(world: str, d: dict, derived: Path | None, rag_exts:
                 degraded_entry = {"doc": rel, "reason": "rag_md_missing"}
             else:
                 anchors, reason = rag_chunks._load_rag_md_anchors(md_path)
-                seen = None
+                seen, rows = None, []
                 if reason is None:
-                    seen, reason = rag_chunks._rag_chunks_validate(rag_path, anchors, rel)
+                    seen, reason = rag_chunks._rag_chunks_validate(rag_path, anchors, rel, keep=rows)
                 if reason is None and seen:  # 有効かつ 1 件以上
-                    def _rag_chunk_iter(rag_path=rag_path, anchors=anchors, meta=meta, no_embed=no_embed):
-                        for cid_key, body, text, skip in row_groups._iter_rag_chunk_entries(rag_path, rel, anchors, meta):
+                    def _rag_chunk_iter(rag_path=rag_path, anchors=anchors, meta=meta, no_embed=no_embed, rows=rows or None):
+                        for cid_key, body, text, skip in row_groups._iter_rag_chunk_entries(rag_path, rel, anchors, meta, rows):
                             yield cid_key, body, text, no_embed or skip
                     return _rag_chunk_iter(), None
                 if reason is not None:

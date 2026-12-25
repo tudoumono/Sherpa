@@ -240,8 +240,11 @@ def test_delete_returns_screen_to_unregistered_state(page, web_base_url):
     expect(page.locator("#rules-dot")).to_be_visible()
 
     page.once("dialog", lambda d: d.accept())
+    requests = []
+    page.on("request", lambda req: requests.append(req.url) if state["accepted"] else None)
     page.locator('[data-del="w1"]').click()
     expect(page.locator('[data-stat="w1"]')).to_contain_text("検索用データを削除中")
+    assert not any(url.endswith("/worlds") or "/admin/publication/" in url for url in requests)
 
     page.clock.fast_forward(3500)
     expect(page.locator("#regcard")).to_be_visible()

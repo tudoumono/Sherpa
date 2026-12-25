@@ -30,6 +30,9 @@ _POLL_SEC = 2.0
 _WAIT_MAX_SEC = 120.0
 _BUDGET_FILE = "mem_budget.json"
 _BATCH_DEFAULT_MB = 64
+_VM_STAT_REUSE_SEC = 0.25
+_VM_STAT_REUSE_FLOORS = 2                                # 使い回してよい空きの量（下限の何倍以上か）
+_vm_stat_last: tuple[float, int] | None = None           # 直近の (測り始めの時刻, 空きバイト)
 
 # soffice がメモリ不足で落ちたときに stderr に出る語
 _MEMORY_MARKERS = (b"bad_alloc", b"MemoryError", b"Cannot allocate memory", b"out of memory", b"Out of memory")
@@ -45,21 +48,34 @@ def total_bytes() -> int | None:
         return None
 
 
+def _vm_stat_bytes() -> int | None:
+    """macOS の `vm_stat` の空き＋再利用できる分。下限の 2 倍以上あった値だけ、ごく短い間使い回す（下限に近い値・測れない結果は毎回測り直す）。"""
+    global _vm_stat_last
+    now, last, floor = time.monotonic(), _vm_stat_last, free_floor_bytes()
+    if last and floor and now - last[0] < _VM_STAT_REUSE_SEC and last[1] >= floor * _VM_STAT_REUSE_FLOORS:
+        return last[1]
+    _vm_stat_last = None
+    out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+    page = re.search(r"page size of (\d+) bytes", out)
+    size = int(page.group(1)) if page else 16384
+    pages = 0
+    for name in ("Pages free", "Pages inactive", "Pages speculative", "Pages purgeable"):
+        m = re.search(rf"{name}:\s+(\d+)", out)
+        if m:
+            pages += int(m.group(1))
+    avail = pages * size or None
+    if avail is not None:
+        _vm_stat_last = (now, avail)          # 期限は測り始めから数える
+    return avail
+
+
 def available_bytes() -> int | None:
     """OS が新しいプロセスに渡せる空きメモリ。Linux は MemAvailable、macOS は vm_stat の空き＋再利用できる分。取れなければ None。"""
     try:
         if sys.platform.startswith("linux"):
             return mem_free.meminfo_bytes("MemAvailable")
         if sys.platform == "darwin":
-            out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
-            page = re.search(r"page size of (\d+) bytes", out)
-            size = int(page.group(1)) if page else 16384
-            pages = 0
-            for name in ("Pages free", "Pages inactive", "Pages speculative", "Pages purgeable"):
-                m = re.search(rf"{name}:\s+(\d+)", out)
-                if m:
-                    pages += int(m.group(1))
-            return pages * size or None
+            return _vm_stat_bytes()
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
     return None

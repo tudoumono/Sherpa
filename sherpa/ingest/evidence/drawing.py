@@ -618,5 +618,7 @@ def _child_transform(
 
 
 def _bbox_intersection(a: list[int | float], b: list[int | float]) -> list[int | float] | None:
+    if a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1]:     # 大半の組は離れているので先に外す
+        return None
     x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
     return [x0, y0, x1, y1] if x1 > x0 and y1 > y0 else None

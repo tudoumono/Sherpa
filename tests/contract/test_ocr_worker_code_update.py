@@ -248,7 +248,7 @@ def test_tuning_settings_reach_the_container_and_both_model_sets_are_fetched_fro
     worker = compose[compose.index("  ocr-worker:"):compose.index("\nvolumes:\n")]
     assert "SHERPA_OCR_MODEL: ${SHERPA_OCR_MODEL:-}" in worker
     assert "SHERPA_OCR_ONEDNN: ${SHERPA_OCR_ONEDNN:-}" in worker
-    assert "SHERPA_OCR_THREADS: ${SHERPA_OCR_THREADS_RESOLVED:-}" in worker
+    assert "SHERPA_OCR_THREADS: ${SHERPA_OCR_THREADS_RESOLVED:-${SHERPA_OCR_CPUS_RESOLVED:-1}}" in worker
     assert "cpus: ${SHERPA_OCR_CPUS_RESOLVED:-1}" in worker
     env_example = _read(".env.example")
     for name in ("SHERPA_OCR_MODEL", "SHERPA_OCR_ONEDNN", "SHERPA_OCR_CPUS", "SHERPA_OCR_THREADS"):

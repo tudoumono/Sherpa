@@ -302,14 +302,17 @@ def update_world(world: str, *, content_sig: str, progress=None, row: ReplaceRow
     return res if held is None else held.finish()
 
 
-def build_world(world: str, *, content_sig: str, progress=None, row: ReplaceRow) -> tuple[dict | None, build.Held | None]:
+def build_world(world: str, *, content_sig: str, progress=None, row: ReplaceRow,
+                early: build._EmbedRun | None = None) -> tuple[dict | None, build.Held | None]:
     """`update_world` の付け替えの前まで。`(結果, None)` か `(None, 付け替えを待つ索引)`。待つ索引の `finish` が付け替えて `update_world` と同じ結果を返す。
+    `early`（先に送った分の数え・`embed_early`）は、全体の作り直しの結果に合算する。
     設計: docs/design/data.md「全体の取り込みの段の順と公開の窓」
     """
     try:
         dec, res = _attempt(world, content_sig, progress, row)
         if res is None:
-            res, held = build.build_index(world, content_sig=content_sig, progress=progress, row=row)
+            res, held = build.build_index(world, content_sig=content_sig, progress=progress, row=row,
+                                          **({"early": early} if early is not None else {}))
             if held is None:
                 return {**res, "update": dec.info()}, None
             return None, build.Held(world, held.new_idx, lambda: {**held.finish(), "update": dec.info()})

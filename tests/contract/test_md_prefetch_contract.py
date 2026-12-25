@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageDraw
 
 from sherpa.ingest import md_prefetch; from sherpa.ingest.derived import plan, guards, publish, base as derived_base, arms_state, conv_cache
 from tests._replace_row import offline_row
@@ -78,6 +79,72 @@ def test_workers_do_not_change_derived_bytes(tmp_path, monkeypatch, caplog):
     assert sorted(files3) == sorted(files1)
     assert [k for k in files1 if files1[k] != files3[k]] == []
     _assert_same_report_except_measurements(rep3, rep1)
+
+
+def _scan_pdf(path: Path, text: str) -> None:
+    """文字の層が無い 2 ページのスキャン PDF（ページごとに別の画像）を置く。"""
+    pages = []
+    for number in (1, 2):
+        image = Image.new("1", (600, 400), 1)
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((40, 40, 300, 200), outline=0, width=4)
+        draw.text((60, 80), f"{text} {number}", fill=0)
+        pages.append(image)
+    pages[0].save(path, "PDF", save_all=True, append_images=pages[1:])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("ocr", ["1", "0"])
+def test_scan_pdfs_are_extracted_in_children_with_same_bytes(tmp_path, monkeypatch, caplog, ocr):
+    """文字の層が無い PDF の画像の復号・描画も子で済み、親は抽出し直さない。派生物は直列と同じ。"""
+    from sherpa.ingest import evidence
+
+    monkeypatch.setenv("SHERPA_OCR_ENABLED", ocr)
+    src = tmp_path / "src"
+    src.mkdir()
+    for name in ("a", "b", "c"):
+        _scan_pdf(src / f"{name}.pdf", f"SCAN {name}")
+    rep1, files1 = _build(src, tmp_path / "w1", 1, monkeypatch, caplog)
+    in_parent = []
+    real = evidence.extract
+    monkeypatch.setattr(evidence, "extract", lambda path, **kw: in_parent.append(path) or real(path, **kw))
+    rep2, files2 = _build(src, tmp_path / "w2", 2, monkeypatch, caplog)
+
+    assert in_parent == []
+    assert (rep1["converted"], rep1["failed"]) == ((3, 0) if ocr == "1" else (0, 3))
+    assert any(".pdf.assets/" in k for k in files1)
+    assert sorted(files2) == sorted(files1)
+    assert [k for k in files1 if files1[k] != files2[k]] == []
+    _assert_same_report_except_measurements(rep2, rep1)
+
+
+def test_scan_pdf_child_result_carries_rendered_or_evidence(tmp_path, monkeypatch):
+    """文字の層が無い PDF は `result` が None のまま描画結果を返す。描画しない・描画に失敗したら Evidence、抽出に失敗したら何も持たない。"""
+    from sherpa.ingest import evidence
+    from sherpa.ingest.derived import evidence_build
+
+    src = tmp_path / "scan.pdf"
+    _scan_pdf(src, "SCAN")
+    assets = tmp_path / "scan.pdf.assets"
+
+    def compute(render):
+        return md_prefetch.compute(str(src), "pdf_text", ".pdf", "scan.pdf", render, str(assets))
+
+    got = compute(True)
+    assert got.result is None and got.guard_ok and got.evidence is None
+    assert got.rendered is not None and list(assets.iterdir())
+    got = compute(False)
+    assert got.rendered is None and got.evidence is not None
+
+    def boom(*_args, **_kwargs):
+        raise ValueError("broken")
+
+    monkeypatch.setattr(evidence_build, "_render_evidence_for_prefetch", boom)
+    got = compute(True)
+    assert got.rendered is None and got.evidence is not None and not assets.exists()
+    monkeypatch.setattr(evidence, "extract", boom)
+    got = compute(True)
+    assert got.result is None and got.guard_ok and got.rendered is None and got.evidence is None
 
 
 def _jobs_for(src: Path, tmp_path: Path):

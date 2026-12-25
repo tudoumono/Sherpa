@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import gzip
+import io
 import json
 
 import openpyxl
@@ -20,7 +21,7 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 
 from sherpa.ingest import document_ir, evidence_ir, evidence as ingest_evidence, excel_display; from sherpa.ingest.rag_render import api; from sherpa.ingest.doc_context import id_mentions, assemble, storage; from sherpa.ingest.evidence import base
 from sherpa.ingest.arms import ooxml_arm
-from sherpa.ingest.ooxml import excel
+from sherpa.ingest.ooxml import excel, excel_formula_scan
 
 
 def _compact(value) -> str:
@@ -259,6 +260,10 @@ def _formulas_of(path):
     ("strvalue.xlsx", lambda x: x.replace('<c r="A1" t="n"><v>10</v></c>', '<c r="A1" t="str"><v>=A2</v></c>'), 1),
     ("inline.xlsx", lambda x: x.replace('<c r="A1" t="n"><v>10</v></c>', '<c r="A1" t="inlineStr"><is><t>=A2</t></is></c>'), 1),
     ("entity.xlsx", lambda x: x.replace('<c r="A1" t="n"><v>10</v></c>', '<c r="A1" t="str"><v>&#61;A2</v></c>'), 1),
+    ("hexentity.xlsx", lambda x: x.replace('<c r="A1" t="n"><v>10</v></c>', '<c r="A1" t="str"><v>&#x003D;A2</v></c>'), 1),
+    ("japanese_ref.xlsx", lambda x: x.replace('<c r="A1" t="n"><v>10</v></c>', '<c r="A1" t="str"><v>&#26085;&#x672C;=A2</v></c>'), 0),
+    ("quoted_gt.xlsx", lambda x: x.replace('<c r="A1" t="n"><v>10</v></c>', '<c r="A1" t="inlineStr"><is><t note=">">=A2</t></is></c>'), 1),
+    ("empty_run.xlsx", lambda x: x.replace('<c r="A1" t="n"><v>10</v></c>', '<c r="A1" t="inlineStr"><is><r><t></t></r><r><t>=A2</t></r></is></c>'), 1),
 ])
 def test_formula_scan_skip_never_hides_a_formula(tmp_path, monkeypatch, name, mutate, expect_count):
     path = _formula_book(tmp_path, name, mutate)
@@ -288,3 +293,22 @@ def test_formula_scan_skip_with_shared_string_starting_with_equals(tmp_path, mon
     monkeypatch.setattr(excel, "_may_have_formulas", lambda ws: True)
     assert with_skip == _formulas_of(path)
     assert [item["cell"] for item in with_skip] == ["A1"]
+
+
+@pytest.mark.parametrize("hint", [
+    b"<f>", b"<x:f/>", b"<v>=", b"<t " + b"a" * 400 + b"='>'>&#x3D;", b"<t><!-- -->", "<式:f>".encode()])
+def test_formula_hint_is_found_at_every_read_boundary(monkeypatch, hint):
+    data = b"<row><c>" + hint + b"</c></row>"
+    for block in range(1, len(data) + 1):
+        monkeypatch.setattr(excel_formula_scan, "_BLOCK", block)
+        assert excel_formula_scan.has_formula_hint(io.BytesIO(data))
+
+
+def test_formula_is_assumed_when_the_text_cannot_be_checked():
+    assert excel_formula_scan.has_formula_hint(io.BytesIO("<v>1</v>".encode("utf-16")))
+    assert excel_formula_scan.has_formula_hint(io.BytesIO(b"<!DOCTYPE x><v>1</v>"))
+    assert excel_formula_scan.has_formula_hint(io.BytesIO(b"<v>&custom;</v>"))
+
+
+def test_japanese_character_reference_does_not_require_formula_scan():
+    assert not excel_formula_scan.has_formula_hint(io.BytesIO(b"<t>&#26085;&#x672C;=A2</t>"))

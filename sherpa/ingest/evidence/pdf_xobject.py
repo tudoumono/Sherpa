@@ -85,10 +85,13 @@ def _pdf_xobject_at_path(page: Any, xobject_path: list[str]) -> Any:
 class _XObjectWalker:
     """page/Formの``Do``を再帰して Image XObject の spec を集める。解決件数は page 全体で数える。"""
 
-    def __init__(self, builder: _Builder, reader: Any, page_number: int) -> None:
+    def __init__(
+        self, builder: _Builder, reader: Any, page_number: int, image_facts: dict[tuple[Any, ...], dict[str, Any]],
+    ) -> None:
         self.builder = builder
         self.reader = reader
         self.page_number = page_number
+        self.image_facts = image_facts
         self.image_specs: list[dict[str, Any]] = []
         self.resolution_count = 0
 
@@ -303,6 +306,23 @@ class _XObjectWalker:
             reference, xobject, ctm, current_resources, path, operator_path, reference_bbox,
             active_forms=active_forms, form_depth=form_depth, clip_bbox=clip_bbox)
 
+    def decode_facts(self, xobject: Any, object_name: str) -> dict[str, Any]:
+        """画像の寸法とハッシュ。同じ間接オブジェクトの復号は文書内で1回にし、メモリのため画像の bytes は残さない。"""
+        token = self.object_token(None, xobject)
+        key = (token, object_name)
+        if key in self.image_facts:
+            return self.image_facts[key]
+        image_name, image_bytes, decoded_image = _pdf_image_payload(xobject, object_name)
+        facts = {
+            "image_name": image_name,
+            "pixel_size": tuple(decoded_image.size),
+            "asset_sha256": hashlib.sha256(image_bytes).hexdigest(),
+            "source_stream_sha256": hashlib.sha256(xobject.get_data()).hexdigest(),
+        }
+        if token[0] == "indirect":
+            self.image_facts[key] = facts
+        return facts
+
     def add_image(
         self,
         xobject: Any,
@@ -313,9 +333,7 @@ class _XObjectWalker:
         clip_bbox: list[float] | None,
     ) -> None:
         try:
-            image_name, image_bytes, decoded_image = _pdf_image_payload(xobject, path[-1])
-            pixel_size = list(decoded_image.size)
-            source_stream = xobject.get_data()
+            facts = self.decode_facts(xobject, path[-1])
         except Exception as exc:
             self.add_issue(
                 path,
@@ -328,6 +346,7 @@ class _XObjectWalker:
                 detail={"error_type": exc.__class__.__name__},
             )
             return
+        image_name = facts["image_name"]
         asset_extension = Path(image_name).suffix.lower() or ".bin"
         raw_filters = xobject.get("/Filter")
         source_filters = (
@@ -345,11 +364,11 @@ class _XObjectWalker:
                 "operator_path": list(operator_path),
                 "matrix": list(ctm),
                 "xobject_path": [name.lstrip("/") for name in path],
-                "asset_sha256": hashlib.sha256(image_bytes).hexdigest(),
-                "source_stream_sha256": hashlib.sha256(source_stream).hexdigest(),
+                "asset_sha256": facts["asset_sha256"],
+                "source_stream_sha256": facts["source_stream_sha256"],
                 "source_stream_basis": "pypdf_decoded_stream",
                 "source_filters": source_filters,
-                "pixel_size": pixel_size,
+                "pixel_size": list(facts["pixel_size"]),
                 "image_name": image_name,
                 "asset_extension": asset_extension,
                 "media_type": mimetypes.guess_type(image_name)[0] or "application/octet-stream",
@@ -504,6 +523,7 @@ def _pdf_xobject_specs(
     page_bbox: list[float],
     operations: list[tuple[list[Any], bytes]],
     resources: Any,
+    image_facts: dict[tuple[Any, ...], dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """page/Formの``Do``を再帰し、実際に描画されたImage XObjectだけを列挙する。
 
@@ -511,7 +531,7 @@ def _pdf_xobject_specs(
     誤認する。そこでresource pathを保持したままSubtypeを判定し、Form Matrixと各content streamの
     graphics stateを合成する。深さ・循環・解決件数の境界はCoverageへ明示し、黙って打ち切らない。
     """
-    walker = _XObjectWalker(builder, reader, page_number)
+    walker = _XObjectWalker(builder, reader, page_number, image_facts)
     walker.walk(
         operations,
         resources,

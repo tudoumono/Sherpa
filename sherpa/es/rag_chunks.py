@@ -18,6 +18,7 @@ _RAG_MD_FILE_CAP_BYTES = 256 * 1024 * 1024  # rag.md 1 ファイルの読み取�
 # レコード単位チャンク（xlsx の行・docx の段落等）の正常なファイル 1 本を拒否しないよう緩めてある
 _RAG_CHUNKS_MAX_ROWS = 200000  # 1 ファイルが持てるチャンク行数の上限（超過は無効）
 _RAG_CHUNK_SEARCH_TEXT_MAX_CHARS = 20000  # 1 チャンクの索引本文の文字数上限（超過は無効）
+_RAG_CHUNKS_KEEP_MAX_CHARS = 1024 * 1024  # 検証で読んだ行を組み立てへ渡す 1 文書の上限（JSONL の文字数）。超えた文書は読み直す
 
 
 def _rag_chunk_source_exts() -> frozenset:
@@ -226,8 +227,9 @@ def iter_capped_lines(f):
         yield line
 
 
-def _rag_chunks_validate(rag_path: Path, anchors: dict, rel: str) -> tuple:
-    """`{rel}.rag_chunks.jsonl` を検証のみ行う（本文／メタは保持せず、`chunk_id` の集合だけを持つ。1 文書のチャンク数に比例したメモリを使わない）。
+def _rag_chunks_validate(rag_path: Path, anchors: dict, rel: str, keep: list | None = None) -> tuple:
+    """`{rel}.rag_chunks.jsonl` を検証のみ行う（本文／メタは保持せず、`chunk_id` の集合だけを持つ）。
+    `keep`（空のリスト・省略可）を渡すと、読んだ行を全部入れて返す。合計が `_RAG_CHUNKS_KEEP_MAX_CHARS` を超える文書では空に戻す（一部だけは残さない）。無効のときの中身は使わない。
     有効なら `(seen_chunk_ids, None)`（0 件なら空集合）、無効なら `(None, reason)`。`reason` の語彙は `_validate_rag_chunks` 参照（rag.md 側の `rag_md_*` は `_load_rag_md_anchors` が担当）。
     """
     try:
@@ -235,6 +237,7 @@ def _rag_chunks_validate(rag_path: Path, anchors: dict, rel: str) -> tuple:
     except OSError:
         return None, "stat_failed"
     seen_chunk_ids: set = set()
+    kept_chars = 0
     try:
         with json_io.open_text_maybe_gzip(rag_path) as f:
             for lineno, raw_line in enumerate(iter_capped_lines(f), start=1):
@@ -262,6 +265,13 @@ def _rag_chunks_validate(rag_path: Path, anchors: dict, rel: str) -> tuple:
                     return None, "rag_md_anchor_missing"
                 if len(text) > _RAG_CHUNK_SEARCH_TEXT_MAX_CHARS:
                     return None, "search_text_too_long"
+                if keep is not None:
+                    kept_chars += len(line)
+                    if kept_chars > _RAG_CHUNKS_KEEP_MAX_CHARS:
+                        keep.clear()
+                        keep = None
+                    else:
+                        keep.append(row)
     except RagChunkLineTooLarge:
         return None, "line_too_large"
     except UnicodeDecodeError:
@@ -271,3 +281,12 @@ def _rag_chunks_validate(rag_path: Path, anchors: dict, rel: str) -> tuple:
     if set(anchors) - seen_chunk_ids:
         return None, "rag_md_anchor_surplus"
     return seen_chunk_ids, None
+
+
+def _iter_rows(rag_path: Path):
+    """検証済みの `rag_path` を 1 行ずつ読み直して dict で返す。"""
+    with json_io.open_text_maybe_gzip(rag_path) as f:
+        for raw_line in iter_capped_lines(f):
+            line = raw_line.strip()
+            if line:
+                yield json.loads(line)

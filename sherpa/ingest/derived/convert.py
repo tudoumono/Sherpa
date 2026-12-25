@@ -92,15 +92,15 @@ def _write_provenance(
         pass
 
 
-def to_markdown(path) -> str | None:
-    """Office ファイル → 決定的 Markdown 文字列。未対応形式・変換失敗は None。"""
+def to_markdown(path, *, pptx_ir=None) -> str | None:
+    """Office ファイル → 決定的 Markdown 文字列。未対応形式・変換失敗は None。`pptx_ir`＝構築済みの pptx の document-ir（無ければ中で作る）。"""
     p = Path(path)
     ext = p.suffix.lower()
     try:
         if ext == ".docx":
             return _docx_md(p)
         if ext == ".pptx":
-            return pptx_md._pptx_md(p)
+            return pptx_md._pptx_md(p, ir=pptx_ir)
         if ext == ".xlsx":
             return _xlsx_md(p)
         if ext == ".pdf":

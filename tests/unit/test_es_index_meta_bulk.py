@@ -111,6 +111,19 @@ def test_bulk_batches_applies_embedding_from_vec_by_idx(monkeypatch):
     assert docs[0].get("embedding") == [64, 127] and "embedding" not in docs[1]
 
 
+def test_bulk_batches_with_vectors_keep_the_json_text_and_byte_limit(monkeypatch):
+    vec = [*range(-127, 128)]
+    ids = ["資料/甲.md#1", "資料/甲.md#2"]
+    bodies = [{"doc_id": "甲", "text": '引用"と\n改行}'}, {"doc_id": "乙", "text": "本文"}]
+    pairs = [json.dumps({"index": {"_id": i}}) + "\n" + json.dumps({**b, "embedding": vec}, ensure_ascii=False) + "\n"
+             for i, b in zip(ids, bodies)]
+    total = sum(len(p.encode("utf-8")) for p in pairs)
+    monkeypatch.setattr(es_bulk, "_ES_BULK_BATCH_MAX_BYTES", total)
+    assert es_bulk._bulk_batches(ids, bodies, {0: vec, 1: vec}) == ["".join(pairs)]
+    monkeypatch.setattr(es_bulk, "_ES_BULK_BATCH_MAX_BYTES", total - 1)
+    assert es_bulk._bulk_batches(ids, bodies, {0: vec, 1: vec}) == pairs
+
+
 def _multi_chunk_world(monkeypatch, n: int):
     _index_env(monkeypatch, [_doc(f"d{i}.md") for i in range(n)], read=lambda w, d: "本文1行のみ")
     monkeypatch.setattr(es_bulk, "_ES_BULK_BATCH_MAX_DOCS", 1)

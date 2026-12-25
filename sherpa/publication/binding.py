@@ -51,7 +51,7 @@ def connection_options(kw):
 
 
 @contextmanager
-def _lock(world, slot, *, write):
+def _lock(world, slot, *, write, wait_ms=0):
     from sherpa.store.db import _connect
 
     if (world, slot) in _held.get():
@@ -60,15 +60,25 @@ def _lock(world, slot, *, write):
     name = f"publication:{slot}:{world}"
     fn = "pg_try_advisory_xact_lock" if write else "pg_try_advisory_xact_lock_shared"
     with _connect(connect_timeout=5) as conn:
-        if not conn.execute(f"SELECT {fn}(hashtextextended(%s, 0)) AS ok", (name,)).fetchone()["ok"]:
+        if write and wait_ms:
+            from psycopg.errors import LockNotAvailable
+            from .errors import PublicationBusy
+
+            # 待つのは削除開始前の取得だけ。取得後の処理は再実行しない。
+            conn.execute(f"SET LOCAL lock_timeout = '{max(1, int(wait_ms))}ms'")
+            try:
+                conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (name,))
+            except LockNotAvailable as exc:
+                raise PublicationBusy(409, "検索データが使用中です。") from exc
+        elif not conn.execute(f"SELECT {fn}(hashtextextended(%s, 0)) AS ok", (name,)).fetchone()["ok"]:
             from .errors import PublicationBusy
             raise PublicationBusy(409, "この検索データは使用中です。処理終了後に再度お試しください。")
         yield
 
 
 @contextmanager
-def exclusive(world, slot):
-    with _lock(world, slot, write=True):
+def exclusive(world, slot, *, wait_ms=0):
+    with _lock(world, slot, write=True, wait_ms=wait_ms):
         token = _held.set(_held.get() | {(world, slot)})
         try:
             yield

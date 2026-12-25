@@ -10,17 +10,11 @@ from __future__ import annotations
 import itertools
 import re
 import threading
-import zipfile
 from dataclasses import dataclass
 from xml.etree import ElementTree as ET
 
-from .rels import load_relationships, resolve_target
-
-_RELS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
-# シートに画像が何枚あるかの存在だけを得るための最小限のネームスペース（図形解析は `sherpa/ingest/evidence/xlsx.py` の `_xlsx_objects` が担う）。
-_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
-_SML = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
-_XDR = "{http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing}"
+from . import excel_formula_scan
+from .excel_parts import external_link_targets as external_link_targets, picture_counts_by_sheet as picture_counts_by_sheet
 
 # 巨大シートの安全弁。行・列上限は Excel の実上限（行 1,048,576・列 16,384）で、加えて総走査セル数 `DEFAULT_CAP_CELLS`（5,000,000）で頭打ちにする（列数が多いシートほど `effective_cap_rows` が行数側を絞る）。`regions()` は有効上限を呼び出し側から受け取る。`formulas`/`cell_hyperlinks`/`cell_comments` は `DEFAULT_CAP_ROWS`/`DEFAULT_CAP_COLS` を呼び出し時にモジュール属性として読む（`monkeypatch.setattr(excel, ...)` で差し替えられる）。
 DEFAULT_CAP_ROWS = 1_048_576
@@ -755,11 +749,6 @@ def hidden_cols(ws) -> list[str]:
     return [get_column_letter(i) for i in sorted(idxs)]
 
 
-# 数式の要素（`<f>`）、または「=」で始まる文字列の値（`formulas()` が数式として数える）がシートの XML にあり得るかを判定する目印。
-# 判定は広めにとる（false なら確実に無い）。実体参照・CDATA は中身を見ずに「あり得る」とする。
-_FORMULA_HINT_RE = re.compile(rb"<(?:[\w.\-]+:)?(?:f[\s>/]|[vt](?:\s[^>]*)?>\s*(?:=|&#|<!\[CDATA\[))")
-
-
 def _may_have_formulas(ws_formula) -> bool:
     """読み取り専用シートに、`formulas()` が数式として数えるセルが 1 つでもあり得るか。読めない・不明なときは True。"""
     try:
@@ -771,15 +760,7 @@ def _may_have_formulas(ws_formula) -> bool:
         if shared_equals:
             return True
         with ws_formula._get_source() as source:
-            tail = b""
-            while True:
-                block = source.read(1 << 20)
-                if not block:
-                    return False
-                data = tail + block
-                if _FORMULA_HINT_RE.search(data) is not None:
-                    return True
-                tail = data[-256:]
+            return excel_formula_scan.has_formula_hint(source)
     except Exception:
         return True
 
@@ -878,70 +859,4 @@ def strike_cells(ws) -> list[dict]:
             continue
         out.append({"cell": cell.coordinate, "row": cell.row, "column": cell.column, "text": str(v)})
     out.sort(key=lambda e: (e["row"], e["column"]))
-    return out
-
-
-_EXTERNAL_LINK_RELS_RE = re.compile(r"xl/externalLinks/_rels/[^/]+\.rels")
-
-
-def external_link_targets(zf: zipfile.ZipFile) -> list[str]:
-    """zip 内 `xl/externalLinks/_rels/*.rels` の `Target` 属性値一覧（ソート済み・重複も保持）。外部ブック参照の存在を示す来歴情報。パート欠落は空リスト。壊れた rels は無視して続行する。"""
-    out: list[str] = []
-    names = sorted(n for n in zf.namelist() if _EXTERNAL_LINK_RELS_RE.fullmatch(n))
-    for n in names:
-        try:
-            root = ET.fromstring(zf.read(n))
-        except (KeyError, ET.ParseError):
-            continue
-        for r in root.iter(f"{_RELS}Relationship"):
-            target = r.get("Target")
-            if target:
-                out.append(target)
-    return sorted(out)
-
-
-def _load_rels(zf: zipfile.ZipFile, part: str) -> dict[str, str]:
-    """`part` に対応する `_rels/*.rels` から `{Id: 解決済み絶対パートパス}` を返す（`TargetMode="External"` は除外）。パート・rels の欠落/破損は空 dict。"""
-    return {
-        rel.id: resolve_target(part, rel.target)
-        for rel in load_relationships(zf.read, part)
-        if rel.id and rel.target and rel.mode != "External"
-    }
-
-
-def picture_counts_by_sheet(zf: zipfile.ZipFile) -> dict[str, int]:
-    """ブック内の各シート名 → そのシートの drawing part に含まれる画像（`xdr:pic`）の枚数。
-
-    画像が0枚のシートはキーを持たない。壊れた/欠落したパートはそのシート分だけ黙って除外する。図形（`xdr:sp`）・チャート・SmartArt は数えない。
-    """
-    try:
-        wb_root = ET.fromstring(zf.read("xl/workbook.xml"))
-    except (KeyError, ET.ParseError):
-        return {}
-    wb_rels = _load_rels(zf, "xl/workbook.xml")
-    out: dict[str, int] = {}
-    for sheet in wb_root.findall(f"{_SML}sheets/{_SML}sheet"):
-        name, rid = sheet.get("name"), sheet.get(f"{_R}id")
-        sheet_part = wb_rels.get(rid) if rid else None
-        if not name or not sheet_part:
-            continue
-        try:
-            sheet_root = ET.fromstring(zf.read(sheet_part))
-        except (KeyError, ET.ParseError):
-            continue
-        drawing_ref = sheet_root.find(f"{_SML}drawing")
-        if drawing_ref is None:
-            continue
-        drawing_rid = drawing_ref.get(f"{_R}id")
-        drawing_part = _load_rels(zf, sheet_part).get(drawing_rid) if drawing_rid else None
-        if not drawing_part:
-            continue
-        try:
-            drawing_root = ET.fromstring(zf.read(drawing_part))
-        except (KeyError, ET.ParseError):
-            continue
-        # `xdr:pic` は anchor（`oneCellAnchor`/`twoCellAnchor`）の子孫で、グループ化図形の中ではさらに深いため、`.iter()` で木全体から数える。
-        count = sum(1 for _ in drawing_root.iter(f"{_XDR}pic"))
-        if count:
-            out[name] = count
     return out

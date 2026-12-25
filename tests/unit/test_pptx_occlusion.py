@@ -264,3 +264,44 @@ def test_normal_slide_matches_current_flat_output():
     text_only = _sp_text("通常のテキストJ")
     md2 = _md_for_slide(text_only)
     assert md2 == "## スライド 1\n\n通常のテキストJ"
+
+
+def _overlapping_pptx(tmp_path):
+    p = tmp_path / "a.pptx"
+    _zip(p, {"ppt/slides/slide1.xml": _slide_xml(
+        _sp_text("隠れたN") + _sp_solid_fill(_TEXT_X0, _TEXT_Y0, _TEXT_CX, _TEXT_CY))})
+    return p
+
+
+def test_arm_builds_document_ir_once_and_keeps_output(tmp_path, monkeypatch):
+    """pptx の変換は document-ir を 1 回だけ組み、MD と IR は別々に作ったものと一致する。"""
+    from sherpa.ingest.arms import ooxml_arm
+
+    p = _overlapping_pptx(tmp_path)
+    expected_md, build = convert.to_markdown(p), ooxml_arm._build_pptx_ir
+    expected_ir, calls = build(p), []
+
+    def _spy(path):
+        calls.append(path)
+        return build(path)
+
+    monkeypatch.setattr(ooxml_arm, "_build_pptx_ir", _spy)
+    result = ooxml_arm.OoxmlArm().convert(p)
+    assert len(calls) == 1
+    assert pptx_md._HIDDEN_MARKER in result.md
+    assert (result.md, result.document) == (expected_md, expected_ir)
+
+
+def test_arm_keeps_markdown_when_document_ir_fails(tmp_path, monkeypatch):
+    """document-ir の構築が失敗しても MD は残り、失敗は来歴に載る。"""
+    from sherpa.ingest.arms import ooxml_arm
+
+    def _boom(path):
+        raise RuntimeError("ir failed")
+
+    p = _overlapping_pptx(tmp_path)
+    monkeypatch.setattr(ooxml_arm, "_build_pptx_ir", _boom)
+    result = ooxml_arm.OoxmlArm().convert(p)
+    assert "隠れたN" in result.md
+    assert result.document is None
+    assert any(n.startswith("document_ir_failed:") for n in result.notes)

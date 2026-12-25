@@ -141,9 +141,12 @@ def _delete(wid: str, payload: dict, run_id: int) -> None:
 
     try:
         world_admin_service.delete(wid, run_id=run_id)
-    except world_admin_service.WorldAdminError as exc:  # グラフ削除失敗＝fail-closed（行は残す）
+    except world_admin_service.WorldAdminConflictError as exc:
+        _fail("delete_busy", exc, "検索データが使用中のため登録解除を開始できませんでした: world=%s")
+        return
+    except world_admin_service.WorldAdminError as exc:
         _fail(f"delete_failed:{exc.__class__.__name__}", exc,
-              "背景削除がグラフ削除失敗で中止しました（fail-closed・行は保持）: world=%s")
+              "登録解除に失敗しました: world=%s")
         return
     except Exception as e:
         _fail(f"unexpected_error:{e.__class__.__name__}", e, "背景削除が想定外の例外で失敗しました: world=%s")

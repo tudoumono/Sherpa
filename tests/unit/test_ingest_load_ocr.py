@@ -246,18 +246,56 @@ def _scenario_ctx(tmp_path) -> dict:
     return ctx
 
 
-def test_failed_run_does_not_wait_for_ocr(monkeypatch, tmp_path):
+def _fake_run(monkeypatch, status: str) -> None:
     idle = {**dict.fromkeys(P.OCR_SERIES, 0), "now": 0.0}
     monkeypatch.setattr(C, "_request", lambda *a, **k: (202, {"run_id": 1}))
-    monkeypatch.setattr(C, "_pg", lambda db, sql, params=(), autocommit=False: [("failed", {}, None)])
+    monkeypatch.setattr(C, "_pg", lambda db, sql, params=(), autocommit=False: [(status, {}, None)])
     monkeypatch.setattr(P, "es_req", lambda method, path, body=None, timeout=30: [] if path.startswith("/_cat/") else {})
     monkeypatch.setattr(P, "ocr_state", lambda dsn, world: (dict(idle), []))
     monkeypatch.setattr(P, "pg_dicts", lambda dsn, sql, params: [])
     monkeypatch.setattr(P, "neo4j_count", lambda world: 0)
+
+
+def test_settled_with_failed_ocr_jobs_is_a_problem(monkeypatch, tmp_path):
+    _fake_run(monkeypatch, "auto_published")
+    monkeypatch.setattr(O, "wait_settled", lambda *args: ("settled", 5.0))
+    rows = [{"status": "failed", "cache_hit": False, "processing_ms": None}]
+    monkeypatch.setattr(P, "pg_dicts", lambda dsn, sql, params: rows if "SELECT status, cache_hit" in sql else [])
+    problems = []
+    C.run_scenario("full", _scenario_ctx(tmp_path), [], problems)
+    assert problems == ["full: OCR の処理が 1 件失敗しました"]
+
+
+def test_failed_expansion_before_first_job_is_a_problem(monkeypatch, tmp_path):
+    _fake_run(monkeypatch, "auto_published")
+    monkeypatch.setattr(O, "wait_settled", lambda *args: ("settled", 5.0))
+    monkeypatch.setattr(P, "pg_dicts", lambda dsn, sql, params: [{"id": 1}] if "FROM ocr_refresh_runs" in sql else [])
+    problems = []
+    C.run_scenario("full", _scenario_ctx(tmp_path), [], problems)
+    assert problems == ["full: OCR の展開が 1 件失敗しました"]
+
+
+def test_failed_run_does_not_wait_for_ocr(monkeypatch, tmp_path):
+    _fake_run(monkeypatch, "failed")
     problems: list = []
     out = C.run_scenario("full", _scenario_ctx(tmp_path), [], problems)
     assert out["status"] == "failed" and out["ocr"]["ended_by"] == "not_run"
     assert any("failed で終わりました" in p for p in problems)
+
+
+@pytest.mark.parametrize("ended_by,word", [("timeout", "時間切れ"), ("ocr_worker_stopped", "OCR のワーカーが停止"),
+                                           ("api_died", "API が停止"), ("settled", None)])
+def test_unsettled_ocr_wait_is_a_problem_but_unread_marks_are_not(monkeypatch, tmp_path, ended_by, word):
+    _fake_run(monkeypatch, "auto_published")
+    monkeypatch.setattr(O, "wait_settled", lambda ctx, s, series, name: (ended_by, 5.0 if word is None else None))
+    problems: list = []
+    out = C.run_scenario("full", _scenario_ctx(tmp_path), [("full", 0.0, "search_hits.ocr", 1)], problems)
+    assert out["status"] == "auto_published" and out["ocr"]["ended_by"] == ended_by
+    assert out["ocr"]["expected"] == 3
+    if word is None:
+        assert problems == []
+    else:
+        assert len(problems) == 1 and word in problems[0] and ended_by in problems[0]
 
 
 def test_ocr_budget_uses_the_measured_settings(monkeypatch, tmp_path):

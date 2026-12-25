@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import binascii
 import math
+import operator
 import sys
 from array import array
 
@@ -139,19 +140,19 @@ def is_valid_vector(vector: object, dimension: int) -> bool:
         return False
     if not (isinstance(vector, list) or (isinstance(vector, array) and vector.typecode == "f")) or len(vector) != dimension:
         return False
-    values: list[float] = []
-    for value in vector:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            return False
-        try:
-            selected = float(value)
-        except OverflowError:
-            return False
-        if not math.isfinite(selected):
-            return False
-        values.append(selected)
+    if type(vector) is array or (type(vector) is list and all(type(v) is float for v in vector)):
+        values = vector
+    else:
+        values = []
+        for value in vector:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return False
+            try:
+                values.append(float(value))
+            except OverflowError:
+                return False
     try:
-        norm_squared = math.fsum(value * value for value in values)
+        norm_squared = math.fsum(map(operator.mul, values, values))
     except (OverflowError, ValueError):
         return False
     return math.isfinite(norm_squared) and norm_squared > 0

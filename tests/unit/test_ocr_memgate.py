@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import logging
 
+import pytest
+
 from sherpa.ingest import ocr_memgate
 from sherpa.ingest.ocr_memgate import GO, RELEASE, WAIT, MemGate
 
@@ -186,3 +188,54 @@ def test_rank_is_the_position_among_live_workers():
     assert gate.rank == 2  # 読めなかったときは前の順位
     gate.set_rank("w-c", ["w-a", "w-b"])
     assert gate.rank == 0  # 自分の行がまだ無い
+
+
+_OCR_SETTINGS = (
+    "MODEL", "DET_LIMIT_TYPE", "DET_LIMIT_SIDE_LEN", "MAX_IMAGE_SIDE", "MAX_IMAGE_PIXELS", "REC_BATCH_SIZE",
+    "ONEDNN", "MAX_PIXELS", "MAX_INPUT_BYTES",
+)
+
+
+def _gate_from_limit(monkeypatch, avail, *, limit_mb=2048, **settings):
+    """必要量を渡さず、コンテナの上限と OCR の設定から線を決める（製品と同じ決め方）。"""
+    for name in _OCR_SETTINGS:
+        monkeypatch.delenv(f"SHERPA_OCR_{name}", raising=False)
+    for name, value in settings.items():
+        monkeypatch.setenv(f"SHERPA_OCR_{name}", value)
+    monkeypatch.setattr(ocr_memgate, "container_need_mb", lambda *, total_mb: limit_mb)
+    return MemGate(min_free_mb=2048, read_available=avail, read_total=lambda: 8192, clock=Box(0.0), jitter=lambda: 0.0)
+
+
+def test_light_model_starts_on_a_small_machine_and_stays_above_the_yield_line_at_its_measured_peak(monkeypatch):
+    avail = Box(3583)
+    gate = _gate_from_limit(monkeypatch, avail)
+    assert (gate.yield_mb, gate.start_mb) == (2048, 3584)
+    assert gate.check(False) == WAIT
+    avail.value = 3900
+    assert gate.check(False) == GO
+    avail.value = 3584 - 1434  # 始める線ちょうどで載せ、実測の最大（約 1.4GB）まで使っても手放さない
+    assert gate.check(True) == GO
+    avail.value = 2047
+    assert gate.check(True) == RELEASE  # 譲る線は変えない
+
+
+def test_light_model_keeps_the_lines_of_the_second_worker(monkeypatch):
+    gate = _gate_from_limit(monkeypatch, Box(0))
+    gate.set_rank("w-b", ["w-a", "w-b"])
+    assert (gate.yield_mb, gate.start_mb) == (4096, 6144)
+
+
+@pytest.mark.parametrize(("name", "value"), [
+    ("MODEL", "medium"), ("MODEL", "mobile"), ("DET_LIMIT_TYPE", "min"), ("DET_LIMIT_SIDE_LEN", "1281"),
+    ("MAX_IMAGE_SIDE", "2561"), ("MAX_IMAGE_PIXELS", "6000001"), ("REC_BATCH_SIZE", "2"), ("ONEDNN", "1"),
+    ("MAX_PIXELS", "40000001"), ("MAX_INPUT_BYTES", "67108865"),
+])
+def test_settings_outside_the_measured_range_keep_the_full_need(monkeypatch, name, value):
+    gate = _gate_from_limit(monkeypatch, Box(3900), **{name: value})
+    assert gate.start_mb == 4096
+    assert gate.check(False) == WAIT
+
+
+@pytest.mark.parametrize(("limit_mb", "start_mb"), [(4096, 6144), (1024, 3072)])
+def test_container_limit_other_than_the_default_is_used_as_is(monkeypatch, limit_mb, start_mb):
+    assert _gate_from_limit(monkeypatch, Box(0), limit_mb=limit_mb).start_mb == start_mb

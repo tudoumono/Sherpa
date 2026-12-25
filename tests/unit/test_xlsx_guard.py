@@ -88,3 +88,32 @@ def test_broken_orphan_sheet_deep_nesting_and_hyperlink_ranges_do_not_slip_past_
     link = tmp_path / "link.xlsx"
     _write(link, f'<worksheet xmlns="{_NS}"><hyperlinks><hyperlink ref="A1:CV1000" location="S!A1"/></hyperlinks></worksheet>')
     assert xlsx_guard.cell_load(link, 1_000) > 1_000
+
+
+def test_depth_limit_boundary_and_truncated_sheet_are_judged_exactly(tmp_path):
+    from sherpa.ingest import xlsx_guard
+    p = tmp_path / "depth.xlsx"
+    _write(p, "<a>" * 64 + "</a>" * 64)
+    assert xlsx_guard.cell_load(p, 1_000) == 0
+    _write(p, "<a>" * 65 + "</a>" * 65)
+    assert xlsx_guard.cell_load(p, 1_000) > 1_000
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("xl/worksheets/sheet1.xml", "<worksheet><c/><c/>")   # 閉じていないシートの分は数えない
+        z.writestr("xl/worksheets/sheet2.xml", "<worksheet><c/></worksheet>")
+    assert xlsx_guard.cell_load(p, 1_000) == 1
+
+
+def test_reading_stops_soon_after_the_cap(tmp_path, monkeypatch):
+    from sherpa.ingest import xlsx_guard
+    p = tmp_path / "many.xlsx"
+    _write(p, "<worksheet>" + "<c/>" * 100_000 + "</worksheet>")
+    read, original = [], zipfile.ZipExtFile.read
+
+    def counting(self, n=-1):
+        data = original(self, n)
+        read.append(len(data))
+        return data
+
+    monkeypatch.setattr(zipfile.ZipExtFile, "read", counting)
+    assert xlsx_guard.cell_load(p, 1_000) == 1_001
+    assert 0 < sum(read) <= 64 * 1024

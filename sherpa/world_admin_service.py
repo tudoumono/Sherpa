@@ -290,11 +290,15 @@ def delete(world_id: str, *, run_id=None) -> bool:
     監査（pre-event / post-event）は呼び出し側の責務（HTTPとCLIで actor が異なる）。`run_id` を `worlds.delete` へ転送し、
     world 行 DELETE と run 完了 UPDATE を同一トランザクションで確定させる。
     """
+    from .publication import updates
+    from .publication.errors import PublicationBusy
+
     _registered_row(world_id)
     try:
-        from .publication import updates
         return updates.run(world_id, "delete", lambda: worlds.delete(world_id, run_id=run_id))
-    except Exception as exc:  # グラフ削除失敗＝fail-closed（行は残す）
+    except PublicationBusy as exc:
+        raise WorldAdminConflictError("検索データが使用中のため登録解除できませんでした。") from exc
+    except Exception as exc:
         raise WorldAdminUnavailableError(
-            f"削除に失敗しました（グラフ削除不可・行は保持）: {exc.__class__.__name__}"
+            f"登録解除に失敗しました: {exc.__class__.__name__}"
         ) from exc

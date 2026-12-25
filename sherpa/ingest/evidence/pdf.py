@@ -310,6 +310,7 @@ def _pdf_add_page(
     page_number: int,
     page: Any,
     document_title: str | None,
+    image_facts: dict[tuple[Any, ...], dict[str, Any]],
 ) -> None:
     from pypdf.generic import ContentStream
 
@@ -358,6 +359,7 @@ def _pdf_add_page(
         page_bbox=page_bbox,
         operations=operations,
         resources=page.get("/Resources"),
+        image_facts=image_facts,
     )
     covering_specs = _pdf_covering_specs(page_bbox, image_specs, text_indexes)
     text_id = None
@@ -374,5 +376,6 @@ def _pdf_page_objects(builder: _Builder, path: Path, pdfium_document: Any) -> No
 
     reader = PdfReader(path)
     document_title = _pdf_info_title(reader)
+    image_facts: dict[tuple[Any, ...], dict[str, Any]] = {}
     for page_number, page in enumerate(reader.pages, start=1):
-        _pdf_add_page(builder, reader, pdfium_document, page_number, page, document_title)
+        _pdf_add_page(builder, reader, pdfium_document, page_number, page, document_title, image_facts)

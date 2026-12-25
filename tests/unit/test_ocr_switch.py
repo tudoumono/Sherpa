@@ -262,7 +262,7 @@ def test_full_rebuild_forces_the_refresh_run_only_when_the_route_version_changed
     monkeypatch.setattr(ocr_catchup, "_enqueue_ocr_refresh", lambda world, sig, **kw: forces.append(kw.get("force")) or True)
     for drift in (True, False):
         monkeypatch.setattr(ocr_routes, "ocr_route_refresh_needed", lambda d, drift=drift: drift)
-        rs = SimpleNamespace(world="w", sig="sig", replace_row=offline_row("w"), walk=None, archive_errors=[], stage_state={},
+        rs = SimpleNamespace(world="w", sig="sig", reflect=False, replace_row=offline_row("w"), walk=None, archive_errors=[], stage_state={},
                              progress=lambda *a, **k: None, office_progress=None)
         assert full_run._stage_derived(rs) is None
         full_run._stage_ocr_enqueue(rs)

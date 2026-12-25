@@ -109,8 +109,8 @@ services:
       SHERPA_OCR_MODEL: ${SHERPA_OCR_MODEL:-}
       SHERPA_OCR_ONEDNN: ${SHERPA_OCR_ONEDNN:-}
       SHERPA_OCR_ENABLED: ${SHERPA_OCR_ENABLED:-}
-      # 1 本あたりの推論スレッド数。scripts/lib/mem_budget.sh が CPU の数から決める（compose 単体で起動したときは空＝Paddle の既定）
-      SHERPA_OCR_THREADS: ${SHERPA_OCR_THREADS_RESOLVED:-}
+      # 1 本あたりの推論スレッド数。scripts/lib/mem_budget.sh が CPU の数から決める（未指定ならコンテナの CPU 上限に合わせる）
+      SHERPA_OCR_THREADS: ${SHERPA_OCR_THREADS_RESOLVED:-${SHERPA_OCR_CPUS_RESOLVED:-1}}
       PADDLE_PDX_CACHE_HOME: /models
       HOME: /tmp/ocr-home
       PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "True"

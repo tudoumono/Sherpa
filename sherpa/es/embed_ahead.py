@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .. import embeddings
 from ..publication import binding, cache
-from . import checkpoints, embed_cache, embed_fill
+from . import checkpoints, embed_cache, embed_fill, embed_keep
 
 _MIN_GROUPS = 4  # 処理待ちにしてよいまとまりの数の下限（先頭を含む）
 
@@ -38,22 +38,33 @@ class Ahead:
         parallel = parallel_of(run.ec)
         self._pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix="embed-ahead") if parallel > 1 else None
         self._limit = _group_limit(run.ec, parallel)
+        self._resume_refs = None
         self._waiting: deque = deque()   # (文の束, 鍵の列か None, キャッシュにある鍵, 先に送った分か None, 先に済ませた宛先の確かめか None)
 
-    def put(self, buf: list) -> bool:
-        """まとまりを受け取る。処理が失敗を返したら False。"""
+    def put(self, buf: list, *, only_async: bool = False) -> bool:
+        """まとまりを受け取る。処理が失敗したとき、または only_async で同期処理が必要なら False。only_async では、送る分の無いまとまりは何もせずに済ませる。"""
         ready, keys, cached = self._pool is not None and not self._guard.gave_up, None, frozenset()
         if ready:
             checkpoints._stop_point()
             if self._check_space:
                 checkpoints._space_point(self._world)
-            keys, cached, lacking = self._look(buf)
+            keys, cached, lacking = self._look(buf, only_async)
             ready = lacking is not None   # None なら、下で処理待ちを全部終えてからこのまとまりを処理する（照合と先読みを重ねない）
+        if only_async and not ready:
+            return False
+        if only_async and not lacking:
+            return True
         self._waiting.append((buf, keys, cached, *(self._start(lacking) if ready else (None, None))))
         while self._waiting and (not ready or len(self._waiting) >= self._limit or self._head_done()):
             if not self._take():
                 return False
         return True
+
+    def room(self) -> bool:
+        """応答のそろった先頭を処理し、次の `put` が応答待ちにならない空きがあるか。"""
+        while self._waiting and self._head_done():
+            self._take()
+        return len(self._waiting) + 1 < self._limit
 
     def drain(self) -> bool:
         """残りを全部処理する。処理が失敗を返したら False。"""
@@ -85,9 +96,10 @@ class Ahead:
             if sending is not None:
                 sending.discard(self._run.measure)
 
-    def _look(self, buf: list) -> tuple:
+    def _look(self, buf: list, only_async: bool = False) -> tuple:
         """`(鍵の列, キャッシュにある鍵, キャッシュにも処理待ちのまとまりにも無い文 {鍵: 文})`。
         宛先の印が確定する前に、別の側からの複製かキャッシュの照合が要りうるまとまりは、最後が None（先に送らない）。
+        only_async では、保存した印があれば、自分の側のキャッシュに無い文だけを返す（送る前に `_start` がその印と比べる）。
         守ること: 印が確定する前に当たった鍵と、処理待ちと重なる鍵は「ある」に入れない（まとまりを処理するときに引き直す）。ベクトルは持ち越さない。"""
         ec, checked, started = self._run.ec, self._guard.checked, time.monotonic()
         keys = [embed_cache._chunk_key(ec, text) for text in buf]
@@ -100,13 +112,22 @@ class Ahead:
         self._run.measure["cache_lookup_ms"] = self._run.measure.get("cache_lookup_ms", 0.0) + spent
         self._run.elapsed_ms += spent
         if hits and not checked:
-            return keys, frozenset(), None
-        return keys, frozenset(hits), {k: t for k, t in key_text.items() if k not in hits}
+            if only_async and not self._resume_refs:
+                self._resume_refs = embed_keep.send_refs(self._world, ec, None)
+            if not self._resume_refs:
+                return keys, frozenset(), None
+        return keys, frozenset(hits if checked else ()), {k: t for k, t in key_text.items() if k not in hits}
 
     def _start(self, key_text: dict) -> tuple:
         """`_look` が見つけた、無い文を送り始める。返値 `(送った分か None, ここで宛先を確かめたなら _check_target の返値)`。"""
         ec, guard, started = self._run.ec, self._guard, time.monotonic()
         first, need = not guard.checked and not guard.olds, list(key_text)
+        if first and self._resume_refs:
+            # 再開時に読めた印で照合する。再読失敗で新規扱いにしない。
+            verdict = embed_keep._compare(self._world, ec, [], self._resume_refs)
+            if verdict is not None:
+                return None, (verdict, None)
+            guard.checked, guard.olds = True, self._resume_refs
         target = (None, guard.olds) if guard.olds else embed_fill._check_target(self._world, ec, guard, {}, key_text, need)
         self._run.elapsed_ms += (time.monotonic() - started) * 1000
         sending = None

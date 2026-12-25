@@ -580,6 +580,20 @@ def test_light_settings_in_dotenv_are_read(tmp_path):
     assert json.loads(r.stdout)["ocr_limit_basis"] == "formula"
 
 
+def test_dotenv_disabling_guard_keeps_separate_limits(tmp_path):
+    env = _env(tmp_path, SHERPA_OCR_MODEL="small")
+    (tmp_path / "empty.env").write_text("SHERPA_OCR_MIN_FREE_MB=0\n", encoding="utf-8")
+    r = subprocess.run(["bash", str(LIB), "--total-mb", "7934", "--json"], env=env, capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout)["ocr_limit_mb"] == 327
+
+
+def test_light_worker_fits_in_small_vm_with_runtime_guard(tmp_path):
+    b = _light(tmp_path, 7934, SHERPA_OCR_WORKERS="auto")
+    assert b["ocr_limit_mb"] == 1536 and b["ocr_workers"] == 1 and b["rest_mb"] == 0
+    assert _light(tmp_path, 7934, SHERPA_OCR_MIN_FREE_MB="0")["ocr_limit_mb"] == 327
+    assert _light(tmp_path, 7934, SHERPA_OCR_MEMORY_LIMIT="1g")["ocr_limit_mb"] == 1024
+
+
 def test_limit_and_fixed_work_on_the_light_basis(tmp_path):
     b = _light(tmp_path, 32 * GB, SHERPA_OCR_MEMORY_LIMIT="1024m")
     assert b["ocr_limit_mb"] == 1024 and b["ocr_overridden"] is True
