@@ -1258,10 +1258,10 @@
   "rejects": {"scanned": [], "indexed": [], "office_md": [], "skipped_office": [], "office_failed": [], "skipped_other": [], "analyzer_declined": [], "analyzer_declined_as_document": [], "unreadable": [], "sensitive_excluded": [], "unreachable_as_text": [], "encoding_partial_count": [], "counts_as_of": [{"type": "string_type", "loc": ["counts_as_of"]}], "graph_nodes": [], "graph_edges": [], "es_chunks": [], "es_state": [{"type": "literal_error", "loc": ["es_state"]}], "es_error": [{"type": "string_type", "loc": ["es_error"]}], "es_index_kept": [{"type": "bool_parsing", "loc": ["es_index_kept"]}], "last_run_id": [], "last_run_status": [{"type": "string_type", "loc": ["last_run_status"]}], "last_run_interrupted": [{"type": "bool_parsing", "loc": ["last_run_interrupted"]}], "last_run_flags_total": [], "last_run_flags_truncated": [{"type": "bool_parsing", "loc": ["last_run_flags_truncated"]}], "last_completed_at": [{"type": "string_type", "loc": ["last_completed_at"]}], "last_failure_message": [{"type": "string_type", "loc": ["last_failure_message"]}], "last_failure_retrying": [{"type": "bool_parsing", "loc": ["last_failure_retrying"]}], "ingest_active": [{"type": "bool_parsing", "loc": ["ingest_active"]}], "partial_extraction_advice": [{"type": "string_type", "loc": ["partial_extraction_advice"]}], "ok": [{"type": "bool_parsing", "loc": ["ok"]}], "source_reachable": [{"type": "bool_parsing", "loc": ["source_reachable"]}], "world_id": [{"type": "string_type", "loc": ["world_id"]}], "label": [{"type": "string_type", "loc": ["label"]}], "root_path": [{"type": "string_type", "loc": ["root_path"]}], "last_synced_at": [{"type": "string_type", "loc": ["last_synced_at"]}], "resolve_settings_pending": [{"type": "bool_parsing", "loc": ["resolve_settings_pending"]}]}
  },
  "WorldsListResponse": {
-  "input": {"worlds": [{"world_id": "x", "label": "x", "root_path": "x", "storage_mode": "x"}]},
-  "dump_json_mode": {"worlds": [{"world_id": "x", "label": "x", "root_path": "x", "storage_mode": "x"}]},
-  "dump_json_mode_by_alias": {"worlds": [{"world_id": "x", "label": "x", "root_path": "x", "storage_mode": "x"}]},
-  "dump_json": "{\"worlds\":[{\"world_id\":\"x\",\"label\":\"x\",\"root_path\":\"x\",\"storage_mode\":\"x\"}]}",
+  "input": {"worlds": [{"world_id": "x", "label": "x", "root_path": "x", "storage_mode": "x"}], "registration_embedding": {"k": "x"}},
+  "dump_json_mode": {"worlds": [{"world_id": "x", "label": "x", "root_path": "x", "storage_mode": "x"}], "registration_embedding": {"k": "x"}},
+  "dump_json_mode_by_alias": {"worlds": [{"world_id": "x", "label": "x", "root_path": "x", "storage_mode": "x"}], "registration_embedding": {"k": "x"}},
+  "dump_json": "{\"worlds\":[{\"world_id\":\"x\",\"label\":\"x\",\"root_path\":\"x\",\"storage_mode\":\"x\"}],\"registration_embedding\":{\"k\":\"x\"}}",
   "empty_errors": [{"type": "missing", "loc": ["worlds"]}],
   "rejects": {}
  }

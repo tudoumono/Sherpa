@@ -4,10 +4,11 @@ from __future__ import annotations
 import time
 from contextlib import ExitStack
 
-from . import connectivity, connectivity_tools, search_diagnostics
+from . import connectivity, connectivity_tools, search_diagnostics, store, worlds
 from . import mcp_check_stages as trace
-from .publication import answers, sources
+from .publication import answers, sources, state
 
+_UNREGISTERED = "資料フォルダが未登録のため、資料を使う確認は未実施です。"
 _STORES = {"tools_graph": "neo4j", "tools_es": "elasticsearch"}
 
 
@@ -54,6 +55,22 @@ def _unconfirmed(ids, reason):
     return rows
 
 
+def _empty_reason(world, publication):
+    registered = {row["world_id"]: row for row in store.list_worlds_db()}
+    row = registered.get(world)
+    if not publication and not registered and not worlds.discover_fs_world_ids_strict():
+        return _UNREGISTERED
+    if not row or row.get("last_doc_count") or store.ledger_stamp(world)[0]:
+        return None
+    live = (publication or {}).get("live", {})
+    if (row.get("last_sig") or live.get("sig")) and (
+            row.get("last_doc_count") != 0 or not live or state.files(world, live) != {}):
+        return None
+    if worlds.world_dir(world) is None:
+        return None
+    return "取り込み済みの資料がないため、実データの検索は未実施です。"
+
+
 def run(ids, paid, uid):
     if set(ids) == {"tools_list"}:
         return connectivity_tools.run_server_checks(paid, uid=uid, ids=ids)
@@ -61,21 +78,32 @@ def run(ids, paid, uid):
     with ExitStack() as stack:
         try:
             publication = stack.enter_context(answers.live_read(world))
+            reason = _empty_reason(world, publication) if not sources.direct_only(world) else None
         except PermissionError:
             raise
         except Exception:
             return _unconfirmed(ids, "公開中の検索データを確認できませんでした。公開状態とデータベースの接続を確認してください。")
         if sources.direct_only(world):
             return _original_checks(ids, uid, world, publication)
-        storage = {cid: _inspect(cid, world, publication) for cid in _STORES if cid in ids}
+        unregistered = reason == _UNREGISTERED
+        skipped = {cid: reason for cid in ids if cid != "tools_list" and unregistered}
+        storage = {cid: _inspect(cid, None if unregistered else world, publication)
+                   for cid in _STORES if cid in ids or (reason and cid == "tools_es" and "tools_embed" in ids)}
+        for cid, data in storage.items():
+            if reason and data.get("empty"):
+                data["stages"][-1].update(status="skipped", detail=reason)
+                skipped[cid] = reason
+        if "tools_es" in skipped:
+            skipped["tools_embed"] = reason
         seed = storage.get("tools_graph", {}).get("seed")
         rows = connectivity_tools.run_server_checks(
-            paid, uid=uid, ids=ids, world=world, graph_seed=seed[0] if seed else None,
+            paid, uid=uid, ids=ids, skipped=skipped, world=world, graph_seed=seed[0] if seed else None,
             graph_id=seed[1] if seed else None, es_sample=storage.get("tools_es", {}).get("seed"),
             es_probe=bool(storage.get("tools_es", {}).get("source_unavailable")), verify_public=True)
     for row in rows:
-        if row["id"] in storage:
-            _merge(row, storage[row["id"]])
+        cid = "tools_es" if row["id"] == "tools_embed" and reason else row["id"]
+        if cid in storage:
+            _merge(row, storage[cid])
     return rows
 
 

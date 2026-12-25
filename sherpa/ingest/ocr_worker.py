@@ -508,6 +508,7 @@ def _heartbeat_metadata(availability: ocr_engine.OCRAvailability, *, idle_unload
         "model_hashes": availability.model_hashes,
         "cache_home": availability.cache_home,
         "idle_unloaded": idle_unloaded,
+        **({"samples_only": True} if os.environ.get("SHERPA_OCR_SAMPLES_ONLY") == "1" else {}),
         **gate.fields(),
     }
 
@@ -546,7 +547,6 @@ def _live_worker_ids(engine_profile_hash: str, within_seconds: float) -> list[st
 def _heartbeat_recorder(worker_id: str, availability: ocr_engine.OCRAvailability, idle_unload: IdleUnload,
                         gate: ocr_memgate.MemGate, interval_seconds: float) -> Callable[[str], None]:
     """worker の生存の記録を書き、空きを見るときは順位を読み直す関数を返す。"""
-    # ① 生存の記録を書く ② 空きを見るときだけ、記録の間隔の 3 倍以内に生きているワーカーから順位を決め直す
     def heartbeat(status: str) -> None:
         ocr_jobs.record_worker_heartbeat(
             worker_id,
@@ -584,11 +584,13 @@ def _worker_loop(args: Any, engine: Any, callbacks: tuple, heartbeat: Callable[[
         return ocr_rush.rush_pending(engine_profile_hash=engine.engine_profile_hash)
 
     from ..publication import binding, updates
-    from ..ocr_diagnostics import serve_pending
+    from ..ocr_diagnostics import serve_pending, serve_samples_only
     retired = set()
     # 空きを見るときは、同時に起動したワーカーの生存の記録がそろうまで待ってから順位を読み直し、最初の仕事を取る
     if gate.min_free_mb > 0 and not stopping.wait(args.heartbeat_seconds):
         heartbeat("starting")
+    if os.environ.get("SHERPA_OCR_SAMPLES_ONLY") == "1":
+        return serve_samples_only(args, engine, gate, stopping, heartbeat, idle_unload)
     while not stopping.is_set():
         if not args.once and serve_pending(engine, gate, stopping, heartbeat, args.inference_timeout_seconds):
             idle_unload.worked()

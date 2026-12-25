@@ -19,6 +19,7 @@ class PublicWorld(BaseModel):
 class WorldsListResponse(BaseModel):
     """資料フォルダ一覧（GET /worlds）。"""
     worlds: list[PublicWorld]
+    registration_embedding: dict[str, str | None] | None = None
 
 
 class WorldOptionsResponse(BaseModel):

@@ -10958,6 +10958,27 @@
       "WorldsListResponse": {
         "description": "資料フォルダ一覧（GET /worlds）。",
         "properties": {
+          "registration_embedding": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Embedding"
+          },
           "worlds": {
             "items": {
               "$ref": "#/components/schemas/PublicWorld"

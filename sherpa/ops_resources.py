@@ -28,6 +28,8 @@ def ocr_state(enabled: bool, summary: dict) -> tuple[str, str]:
         return "skipped", "設定で停止中"
     if summary.get("unavailable_reason") == "schema_not_ready":
         return "incomplete", "心拍の記録を取得できません"
+    if summary.get("unavailable_reason") == "samples_only":
+        return "ok", "見本専用。資料登録後に make up を実行してください"
     if not summary.get("available"):
         return "ng", "15分以内の応答なし" if not summary.get("workers") else "使用可能なモデルがありません"
     states = []

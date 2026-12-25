@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from sherpa import answer_diagnostic, app_version, ocr_diagnostics, ops_checks, store
-from sherpa.ingest import ocr_engine, ocr_memgate
+from sherpa.ingest import ocr_engine, ocr_memgate, ocr_worker
 from sherpa.store import ocr_jobs, worker_diagnostic as relay
 
 
@@ -43,6 +43,34 @@ def test_fresh_pdf_result_and_worker_isolation(engine):
     assert row["status"] == "ok" and "みどり GREEN 357" in row["reason"]
     engine.predict_monitored.assert_called_once()
     assert not relay.claim(engine.engine_profile_hash)
+
+
+@pytest.mark.parametrize(("kind", "expected"), [("image", "りんご APPLE 246"), ("pdf", "みどり GREEN 357")])
+def test_samples_only_worker_reads_bundled_sample_without_leasing_documents(engine, monkeypatch, kind, expected):
+    monkeypatch.setenv("SHERPA_OCR_SAMPLES_ONLY", "1")
+    monkeypatch.setenv("SHERPA_OCR_MIN_FREE_MB", "0")
+    engine.predict_monitored.return_value = ocr_engine.OCRPrediction(
+        [ocr_engine.EngineLine(expected, 1, [0, 0, 10, 10], "example")])
+    key = uuid.uuid4().hex
+    assert relay.submit(key, kind, engine.engine_profile_hash, 10)
+    stop = threading.Event()
+    idle = []
+
+    def heartbeat(status):
+        if status == "idle":
+            idle.append(status)
+            if len(idle) == 2:
+                stop.set()
+
+    try:
+        args = ocr_worker._parse_worker_args([])
+        ocr_worker._worker_loop(args, engine, (None,) * 7, heartbeat, stop,
+                                ocr_memgate.IdleUnload(0), ocr_memgate.MemGate())
+        result = relay.read(key)["result"]
+        assert result["status"] == "ok" and expected in result["reason"]
+        engine.predict_monitored.assert_called_once()
+    finally:
+        relay.clear(key)
 
 
 def test_no_reuse_after_timeout_or_setting_change(engine):
@@ -174,3 +202,29 @@ def test_old_sample_success_cannot_confirm_japanese(engine, expected):
             threading.Event().wait(0.01)
         row, = future.result(timeout=3)
     assert row["status"] == "incomplete" and "日本語" in row["reason"]
+
+
+def test_samples_only_heartbeat_never_promises_original_reads(monkeypatch):
+    from sherpa.parts.read.kb_tools import page_ocr
+    from sherpa import ops_resources
+
+    worker_id = uuid.uuid4().hex
+    profile = "sha256:" + uuid.uuid4().hex * 2
+    availability = ocr_engine.OCRAvailability(True, None, True, "", None, None, None, None, {}, profile)
+    monkeypatch.setenv("SHERPA_OCR_MIN_FREE_MB", "0")
+    heartbeat = ocr_worker._heartbeat_recorder(worker_id, availability, ocr_memgate.IdleUnload(0),
+                                               ocr_memgate.MemGate(), 15)
+    try:
+        monkeypatch.setenv("SHERPA_OCR_SAMPLES_ONLY", "1")
+        heartbeat("idle")
+        assert page_ocr._availability(profile) == "ocr_worker_unavailable"
+        summary = ocr_jobs.worker_availability_summary(profile)
+        assert not summary["available"] and "make up" in ops_resources.ocr_state(True, summary)[1]
+        heartbeat("stopping")
+        assert not ocr_jobs.worker_availability_summary(profile)["workers"]
+        monkeypatch.setenv("SHERPA_OCR_SAMPLES_ONLY", "0")
+        heartbeat("idle")
+        assert page_ocr._availability(profile) is None
+    finally:
+        with store._connect() as conn:
+            conn.execute("DELETE FROM ocr_worker_heartbeats WHERE worker_id=%s", (worker_id,))

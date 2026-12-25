@@ -63,7 +63,8 @@ def _check(kind, settings):
     workers = [w for w in info["workers"] if w["status"] != "stopping"]
     if not workers:
         return _unknown("ワーカーの稼働", "直近1分の稼働を確認できません。OCR ワーカーの起動を確認してください。")
-    if not any(w["available"] and w["model_hashes_valid"] for w in workers):
+    if not any((w["available"] or w.get("unavailable_reason") == "samples_only")
+               and w["model_hashes_valid"] for w in workers):
         reason = "OCR を利用できません。ワーカーのモデルと実行環境を確認してください。"
         return {"status": "ng", "reason": reason, "stages": [step("ワーカーの準備", "ng", reason)]}
     return _request(kind, profile)
@@ -116,3 +117,17 @@ def serve_pending(engine, gate, stopping, heartbeat, timeout):
     except Exception as exc:
         _log.warning("OCR 見本の処理不能: %s", type(exc).__name__)
         return False
+
+
+def serve_samples_only(args, engine, gate, stopping, heartbeat, idle_unload):
+    """登録後もマウントを切り替えるまでは原本の仕事を取らない。"""
+    while not args.once and not stopping.is_set():
+        if serve_pending(engine, gate, stopping, heartbeat, args.inference_timeout_seconds):
+            idle_unload.worked()
+            continue
+        if gate.check(getattr(engine, "loaded", False)) == ocr_memgate.RELEASE:
+            idle_unload.released(engine)
+        idle_unload.idle(engine)
+        heartbeat("idle")
+        stopping.wait(args.poll_seconds)
+    return 0

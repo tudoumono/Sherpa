@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from pkg_compat import app_mismatches
+from pkg_compat import app_mismatches, check_docker, mismatches
 from pkg_tool import PKG_INFO, PKG_MANIFEST, info_fingerprint, measure_expected, read_kv, record_fingerprint, run_text, sha256_file
 from upgrade_archive import backup_app, unpack
 
@@ -76,7 +76,7 @@ def changes(root, new):
 
 
 def measure_live(root, system, expected):
-    images = any(k.startswith("docker_image/") for k in expected)
+    images = "docker_engine" in expected or any(k.startswith("docker_image/") for k in expected)
     previous = os.getenv("SHERPA_DOCKER")
     command = shlex.split(previous or "docker") if images else []
     if images and not previous and shutil.which("docker") and run_text(["docker", "info"]) is None:
@@ -96,7 +96,7 @@ def measure_live(root, system, expected):
             os.environ["SHERPA_DOCKER"] = previous
 
 
-def check_release(root, info, install, *, changed=True):
+def check_release(root, info, install, *, stage, changed=True):
     target = version(info["version"])
     system = os.environ.get("SHERPA_INSTALL_PLATFORM") or f"{sys.platform}_{platform.machine()}"
     expected = info_fingerprint(info, system)
@@ -120,10 +120,20 @@ def check_release(root, info, install, *, changed=True):
         measured, probe = measure_live(root, system, expected)
         bad = app_mismatches(expected, record_fingerprint(record), measured)
         if bad:
-            raise ValueError("\n".join(bad + [
-                "更新前の照合で中止しました。導入済みの部品と実行権限を確認し、依存が変わった場合はフルの配布物を指定してください。"
-            ]))
-        return probe
+            bad.append("更新前の照合で中止しました。導入済みの部品と実行権限を確認し、依存が変わった場合はフルの配布物を指定してください。")
+    elif changed and "docker_engine" in expected:
+        # フル導入でも既存の Docker は入れ替えない。
+        expected = {"docker_engine": expected["docker_engine"]}
+        measured, probe = measure_live(root, system, expected)
+        bad = mismatches(expected, measured, "今の環境")
+        if bad:
+            bad.append("更新前に Docker 関連パッケージの版を確認してください。")
+    else:
+        return
+    bad = bad or check_docker(stage / "docker-compose.yml", expected, measured, run_text, probe)
+    if bad:
+        raise ValueError("\n".join(bad))
+    return probe
 
 
 def restart_args(root):
@@ -181,7 +191,7 @@ def replace_files(root, stage, files, full):
 def apply(root, stage, args):
     info = read_kv(stage / PKG_INFO)
     if args.install:
-        check_release(root, info, True)
+        check_release(root, info, True, stage=stage)
         print(f"新規導入 {info['version']} → {root}")
         if not args.plan:
             stage.chmod(0o755)
@@ -192,7 +202,7 @@ def apply(root, stage, args):
         raise ValueError("予約できるのはアプリ単体の配布物です。フル更新は手動で実行してください。")
     new = manifest(stage / PKG_MANIFEST)
     changed = changes(root, new)
-    probe = check_release(root, info, False, changed=bool(changed))
+    probe = check_release(root, info, False, stage=stage, changed=bool(changed))
     if not changed:
         print("同じ配布物です。更新も停止も不要です。")
         return

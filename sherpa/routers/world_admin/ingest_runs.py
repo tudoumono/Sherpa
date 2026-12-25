@@ -45,6 +45,8 @@ def ingest_workers_status(request: Request):
             ocr = ocr_jobs.worker_availability_summary(ocr_engine.profile_hash())
             result["ocr_message"] = None if ocr.get("available") else (
                 "画像の中の文字を読む処理が動いていません。検索には、すでに読み取れた内容だけが使われます")
+            if ocr.get("unavailable_reason") == "samples_only":
+                result["ocr_message"] = "OCR は見本専用です。資料登録後に make up を実行してください。"
     except Exception:
         result["ocr_message"] = "画像の中の文字を読む処理の状態を確認できませんでした"
     return result

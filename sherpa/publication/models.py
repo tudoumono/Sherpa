@@ -22,6 +22,26 @@ def settings(world):
             "target": _target(system, url), "url": url, "build": _build(system)}
 
 
+def display_endpoint(saved):
+    """管理画面には接続先のホストとポートだけを返す。"""
+    from sherpa.connectivity_base import endpoint_of
+
+    if not saved.get("model"):
+        return None
+    if saved.get("url"):
+        url = saved["url"]
+        return endpoint_of(url) if saved.get("target") == _target({}, url) else None
+    if saved.get("provider") not in {"openai", "custom", "azure"}:
+        return None
+    try:
+        system = store.get_system_settings()
+        if saved.get("target") and saved["target"] == _target(system, None):
+            return endpoint_of(llm.openai_base_url(system))
+    except (ValueError, RuntimeError):
+        return None
+    return None
+
+
 def changed(before, now):
     """作成の前後で設定が変わったか。`now` の次元が不明なら、作成時に測った次元とは比べない。"""
     if now.get("provider") == embed_infinity.PROVIDER and now.get("dimensions") is None:
@@ -45,12 +65,20 @@ def _current(world, system):
             "target": _target(system, url), "url": url, "build": _build(system)}
 
 
-def existing(world):
+def existing(world, *, preview=False):
     from sherpa.es import indices
 
     system = store._read_system_settings_fresh()
     result = _current(world, system)
-    meta = indices._index_meta(world) or {}
+    if preview:
+        if not (store.get_world(world) or {}).get("last_sig"):
+            return result
+        meta, failed = indices._index_meta_read(world, timeout=2)
+        if failed:
+            return None
+    else:
+        meta = indices._index_meta(world)
+    meta = meta or {}
     if meta.get("embed_provider"):
         provider = "openai" if result["provider"] in {"azure", "custom"} else result["provider"]
         if meta["embed_provider"] != provider:

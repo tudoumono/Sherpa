@@ -164,6 +164,7 @@ if (new URLSearchParams(location.search).get('embed') === '1') document.document
       <div class="muted" style="font-size:var(--text-small);margin-top:2px">
         「中身を確認」で登録前に件数を確認できます。必要なディスク容量は推定値です。<br>
         <label><input type="checkbox" id="reg-defer"> 埋め込みを後回しにする（本文検索とグラフを先に作成）</label><br>
+        <div id="reg-target" style="overflow-wrap:anywhere"></div>
         <span id="reg-cost">取り込み時に、埋め込みの接続先によっては料金がかかります。</span></div>
       <div class="chosen" id="chosen">選択中のフォルダ: <b>（未選択）</b></div>
       <div class="note" id="regmsg"></div>

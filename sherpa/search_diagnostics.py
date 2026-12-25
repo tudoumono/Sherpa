@@ -115,6 +115,8 @@ def _es(world, stages, info):
         stages.append(_stage("全文索引", "incomplete", "索引の有無は未確認です。"))
         return
     stages.append(_stage("認証・応答", "ok", "Elasticsearch から応答がありました。"))
+    if world is None:
+        return
     with _public(world):
         path = f"/{base._index(world)}/_search"
         try:
@@ -122,6 +124,7 @@ def _es(world, stages, info):
         except HTTPError as exc:
             if not indices.index_missing(exc, path):
                 raise
+            info["empty"] = True
             stages.append(_stage("全文索引", "ng", "対象の索引がありません。検索データの公開先と移行状況を確認してください。"))
             return
         hits = result["hits"]["total"]["value"]
@@ -131,10 +134,11 @@ def _es(world, stages, info):
             stages.append(_stage("全文索引", "ok", "対象の索引に検索データがあります。"))
             return _es_sample(world, path, stages, info)
         else:
+            info["empty"] = True
             stages.append(_stage("全文索引", "ng", "対象の索引はありますが空です。取り込みと公開状況を確認してください。"))
 
 
-def _graph_data(session, world, stages):
+def _graph_data(session, world, stages, info):
     from neo4j import Query
 
     match = ("OPTIONAL MATCH (gm:SherpaMeta {world_id:$w}) WITH gm "
@@ -144,6 +148,8 @@ def _graph_data(session, world, stages):
     metadata = session.run(Query(match + "RETURN gm.schema_era AS era LIMIT 1", timeout=_TIMEOUT), w=w).single()
     if metadata is None:
         other = session.run(Query("MATCH (n:Entity {world_id:$w}) RETURN 1 LIMIT 1", timeout=_TIMEOUT), w=w).single()
+        if not other:
+            info["empty"] = True
         detail = ("同じ保存先に別世代のノードがありますが、公開世代にはありません。公開状況を確認してください。"
                   if other else "対象の保存先にノードがありません。移行先とグラフの構築・公開状況を確認してください。")
         stages.append(_stage("グラフ", "ng", detail))
@@ -169,7 +175,7 @@ def _graph_data(session, world, stages):
     stages.append(_stage("起点", "incomplete", "検索に使える名前がありません。除外設定と取り込み内容を確認してください。"))
 
 
-def _neo4j(world, stages):
+def _neo4j(world, stages, info):
     from neo4j import GraphDatabase, READ_ACCESS
 
     env = graph._env()
@@ -178,11 +184,13 @@ def _neo4j(world, stages):
         driver.verify_connectivity()
         stages.append(_stage("接続", "ok", "Neo4j に接続できました。"))
         stages.append(_stage("認証・応答", "ok", "Neo4j の接続確認に成功しました。"))
+        if world is None:
+            return
         with _public(world), driver.session(default_access_mode=READ_ACCESS) as session:
-            return _graph_data(session, world, stages)
+            return _graph_data(session, world, stages, info)
 
 
-def inspect_storage(kind: str, world: str) -> dict:
+def inspect_storage(kind: str, world: str | None) -> dict:
     """対象の公開データを確認し、診断表示と内部用の起点名を分けて返す。"""
     if kind not in {"elasticsearch", "neo4j"}:
         raise KeyError(kind)
@@ -190,7 +198,7 @@ def inspect_storage(kind: str, world: str) -> dict:
     stages = []
     seed = None
     try:
-        seed = _es(world, stages, info) if kind == "elasticsearch" else _neo4j(world, stages)
+        seed = _es(world, stages, info) if kind == "elasticsearch" else _neo4j(world, stages, info)
     except Exception as exc:
         _failed(stages, kind, exc)
     stages[0]["label"] = ("Neo4j" if kind == "neo4j" else "Elasticsearch") + " への接続"

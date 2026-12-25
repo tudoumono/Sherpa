@@ -14,6 +14,8 @@ _TARGETS = {
     "ingest.store_roundtrip_postgres": {"ingest", "postgres"},
     "ingest.store_roundtrip_es": {"ingest", "es"},
     "ingest.store_roundtrip_graph": {"ingest", "graph"},
+    "mcp.sample_read": {"mcp"},
+    "mcp.sample_graph": {"mcp", "graph"},
     "mcp.tools_list": {"mcp"},
     "mcp.tools_docs": {"mcp"},
     "mcp.tools_read": {"mcp"},

@@ -120,9 +120,11 @@
   function showEmbedCost(world, live) {
     const button = $('list')?.querySelector('[data-refresh]');
     if (!button || button.dataset.refresh !== world) return;
+    const section = button.closest('.folder-update');
+    section.querySelector('[data-embed-target]').textContent = embeddingDestination(live);
     const cost = embedCost(live);
     button.classList.toggle('cost-caution', cost.caution);
-    button.closest('.folder-update').querySelector('#embed-cost').textContent = cost.message;
+    section.querySelector('#embed-cost').textContent = cost.message;
   }
 
   function render(s, message='') {
@@ -207,7 +209,7 @@
 
   function overview(s) {
     current = {...s, summary:true};
-    showEmbedCost(s.world, s.live);
+    showEmbedCost(s.world, s.live || s.embedding);
     showRecovery(s.world, s.live, s.busy);
     publicationLine(s);
   }

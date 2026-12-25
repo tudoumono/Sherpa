@@ -1,9 +1,9 @@
-"""登録フォルダの概要では公開記録とグラフの保存形式だけを読む。"""
+"""登録フォルダの概要に、公開状態と取り込み先を表示する。"""
 import logging
 
 from sherpa.ingest import world_neo4j
 
-from . import binding, state
+from . import binding, models, state
 
 
 def _graph_mismatch(world, slot):
@@ -31,9 +31,13 @@ def _graph_mismatch(world, slot):
 def summary(world):
     data = state.read(world)
     if not data:
-        return dict(world=world, mode="important", busy=False, live=None)
+        saved = models.existing(world, preview=True)
+        target = {"provider": saved.get("provider"), "model": saved.get("model"),
+                  "endpoint": models.display_endpoint(saved)} if saved else None
+        return dict(world=world, mode="important", busy=False, live=None, embedding=target)
     slot = data["live"]
     live = {key: slot.get(key) for key in ("slot", "id", "status")}
+    live["endpoint"] = models.display_endpoint(slot["settings"])
     live.update({k: slot["settings"].get(k) for k in ("provider", "model", "dimensions")})
     if not data["busy"] and slot["status"] == "ready":
         if slot.get("graph_pending"):

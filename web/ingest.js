@@ -14,13 +14,22 @@ const _LOADING_INLINE = Sherpa.progressHTML({label:'読み込み中...'});
 // フォルダを「選んで」追加／ファイルの状態を更新／今すぐ更新／削除。パスは手入力させず picker で選ぶ。
 // =====================================================================
 
+function embeddingDestination(target) {
+  if (!target) return '埋め込み先を確認できません';
+  if (!target.model) return '埋め込みの設定なし';
+  return '埋め込み先　' + (target.endpoint || '接続先を確認できません') + '　モデル　' + target.model;
+}
+
 // /worlds 取得の共有: 初期ロード時の loadList と下段セレクタ初期化の同時多発フェッチを1本化する。
 // 同じ tick 内の複数呼び出しは同一 Promise を返す（結果はキャッシュしない＝完了後の呼び出しは必ず新規フェッチ＝mutation 後も古いデータを掴まない）。
 let _worldsInFlight = null;
 function fetchWorldsShared() {
   if (!_worldsInFlight) {
     _worldsInFlight = api('GET', '/worlds')
-      .then((d) => d.worlds || [])
+      .then(d => {
+        if (!d.worlds?.length) $('reg-target').textContent = embeddingDestination(d.registration_embedding);
+        return d.worlds || [];
+      })
       .finally(() => { _worldsInFlight = null; });
   }
   return _worldsInFlight;
@@ -52,7 +61,7 @@ async function loadList() {
       + `<button class="btn-ghost mini danger" data-del="${esc(w.world_id)}" title="検索用データのみ削除（元のフォルダ・ファイルは消えません）">登録解除</button></div>`
       + `<div class="rowstat" data-stat="${esc(w.world_id)}">${Sherpa.progressHTML({label:'状況を確認中...'})}</div>`
       + '<section class="folder-actions folder-update" aria-label="一括更新">'
-      + '<div><b>通常の取り込み</b><p>登録フォルダ全体を確認し、資料の変更を一覧・グラフ・本文検索に反映します。</p></div>'
+      + '<div><b>通常の取り込み</b><div data-embed-target style="overflow-wrap:anywhere"></div><p>登録フォルダ全体を確認し、資料の変更を一覧・グラフ・本文検索に反映します。</p></div>'
       + `<button class="btn-primary cost-caution" aria-describedby="embed-cost" data-refresh="${esc(w.world_id)}">資料を取り込む</button>`
       + '<ol class="ingest-flow" aria-label="取り込みの流れ"><li>フォルダ確認</li><li>資料の読み取り</li><li>関係の解析</li>'
       + '<li class="embed-step">グラフと本文検索に並行登録・埋め込み</li><li>仕上げ</li></ol>'

@@ -26,22 +26,36 @@ if [ ! -d "$MODEL_CACHE/official_models" ]; then
 fi
 export SHERPA_OCR_MODEL_CACHE="$MODEL_CACHE"
 
-# ワーカーへ read-only で渡す資料フォルダの親。明示が無ければ登録済みの資料フォルダから決める
-# （資料フォルダは1つだけ登録できる契約なので、その1本がそのまま許可範囲になる）。
+_ocr_python="${PYTHON_BIN:-python3}"
+if [ -x "$ROOT/.venv/bin/python" ]; then _ocr_python="$ROOT/.venv/bin/python"; fi
+
+# 登録が 0 件のときだけ、原本の代わりに同梱見本を読み取り専用で渡す。
+export SHERPA_OCR_SAMPLES_ONLY=0
 if [ -z "${SHERPA_OCR_WORLD_ROOT:-}" ]; then
-  SHERPA_OCR_WORLD_ROOT="$("$ROOT/.venv/bin/python" - <<'PY' 2>/dev/null || true
-try:
-    from sherpa import store
-    rows = [r for r in store.list_worlds_db() if (r or {}).get("root_path")]
-except Exception:
-    rows = []
-if len(rows) == 1:
-    print(rows[0]["root_path"])
-PY
-)"
-fi
-if [ -z "${SHERPA_OCR_WORLD_ROOT:-}" ]; then
-  skip "資料フォルダが未登録です（登録したあと make restart で起動します）"
+  if ! SHERPA_OCR_WORLD_ROOT="$("$_ocr_python" - <<'PYTHON' 2>/dev/null
+from pathlib import Path
+from sherpa import store
+
+rows = store.list_worlds_db()
+if rows:
+    row, = rows
+    path = row["root_path"]
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError("invalid root_path")
+    print(path)
+else:
+    samples = Path.cwd() / "sherpa/ingest/ocr_samples"
+    if samples.resolve(strict=True) != samples:
+        raise ValueError("invalid sample path")
+PYTHON
+)"; then
+    skip "資料フォルダの登録情報または同梱見本を確認できません。"
+  fi
+  if [ -z "$SHERPA_OCR_WORLD_ROOT" ]; then
+    SHERPA_OCR_WORLD_ROOT="$ROOT/sherpa/ingest/ocr_samples"
+    export SHERPA_OCR_SAMPLES_ONLY=1
+    echo "  資料フォルダが未登録のため、OCR は見本だけを読み取ります。登録後は make up を実行してください。"
+  fi
 fi
 if [ ! -d "$SHERPA_OCR_WORLD_ROOT" ]; then
   skip "資料フォルダに到達できません: $SHERPA_OCR_WORLD_ROOT"
@@ -78,8 +92,6 @@ export SHERPA_OCR_RUNTIME_IMAGE="$_ocr_image"
 export COMPOSE_FILE="$ROOT/docker-compose.yml:$ROOT/docker/ocr/compose.version.yml"
 _ocr_want=linux/amd64
 _ocr_runtime="$ROOT/scripts/ocr/ocr_runtime.py"
-_ocr_python="${PYTHON_BIN:-python3}"
-if [ -x "$ROOT/.venv/bin/python" ]; then _ocr_python="$ROOT/.venv/bin/python"; fi
 SHERPA_OCR_CODE_DIGEST="$("$_ocr_python" "$_ocr_runtime" digest)"
 export SHERPA_OCR_CODE_DIGEST
 

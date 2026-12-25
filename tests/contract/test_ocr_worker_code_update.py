@@ -18,6 +18,7 @@ def test_code_is_mounted_read_only_without_mounting_the_project():
     service = yaml.safe_load(_read("docker/ocr/compose.version.yml"))["services"]["ocr-worker"]
     assert service["volumes"] == [{"type": "bind", "source": "./sherpa", "target": "/app/sherpa",
                                    "read_only": True, "bind": {"create_host_path": False}}]
+    assert service["environment"]["SHERPA_OCR_SAMPLES_ONLY"] == "${SHERPA_OCR_SAMPLES_ONLY:-0}"
     assert "build" not in service
     assert "sherpa.code-version" in service["labels"]
     assert "sherpa.code-digest" in service["labels"]
@@ -57,10 +58,11 @@ def _run_with_fake_docker(tmp_path: Path, base_platform: str, extra_env: dict[st
 
     log = tmp_path / "docker.log"
     fake = tmp_path / "bin" / "docker"
+    log.touch()
     fake.parent.mkdir()
     write_fake(fake,
         "#!/bin/sh\n"
-        'echo "ARGS $* IMAGE=${SHERPA_OCR_RUNTIME_IMAGE:-} DIGEST=${SHERPA_OCR_CODE_DIGEST:-} COMPOSE_FILE=${COMPOSE_FILE:-}" >> "$FAKE_DOCKER_LOG"\n'
+        'echo "ARGS $* IMAGE=${SHERPA_OCR_RUNTIME_IMAGE:-} DIGEST=${SHERPA_OCR_CODE_DIGEST:-} COMPOSE_FILE=${COMPOSE_FILE:-} ROOT=$SHERPA_OCR_WORLD_ROOT SAMPLES=$SHERPA_OCR_SAMPLES_ONLY" >> "$FAKE_DOCKER_LOG"\n'
         '[ "$1" = info ] && [ -n "${FAKE_DOCKER_MEM:-}" ] && echo "$FAKE_DOCKER_MEM"\n'
         'if [ "$1 $2" = "image inspect" ]; then\n'
         '  case "$*" in\n'
@@ -88,6 +90,42 @@ def _run_with_fake_docker(tmp_path: Path, base_platform: str, extra_env: dict[st
     }
     subprocess.run(["bash", str(ROOT / "scripts/ocr/ocr-up.sh")], env=env, check=True, capture_output=True)
     return log.read_text(encoding="utf-8").splitlines()
+
+
+def test_ocr_up_switches_from_samples_to_registered_root(tmp_path, monkeypatch):
+    import shutil
+    import sys
+
+    app = tmp_path / "app"
+    (app / "scripts/ocr").mkdir(parents=True)
+    (app / "scripts/lib").symlink_to(ROOT / "scripts/lib")
+    shutil.copy(ROOT / "scripts/ocr/ocr-up.sh", app / "scripts/ocr")
+    (app / "scripts/ocr/ocr_runtime.py").symlink_to(ROOT / "scripts/ocr/ocr_runtime.py")
+    (app / "VERSION").write_text("test")
+    samples = app / "sherpa/ingest/ocr_samples"
+    samples.mkdir(parents=True)
+    (app / "sherpa/__init__.py").touch()
+    (app / "sherpa/store.py").write_text(
+        "import json, os\ndef list_worlds_db(): return json.loads(os.environ['FAKE_REGISTRY'])\n")
+    monkeypatch.setitem(globals(), "ROOT", app)
+
+    def start(name, registry, enabled="1"):
+        run = tmp_path / name
+        run.mkdir()
+        lines = _run_with_fake_docker(run, "linux/amd64", {
+            "PYTHON_BIN": sys.executable, "SHERPA_OCR_WORLD_ROOT": "", "SHERPA_OCR_ENABLED": enabled,
+            "FAKE_REGISTRY": registry,
+        })
+        return [line for line in lines if " up -d " in line]
+
+    first, = start("empty", "[]")
+    assert f"ROOT={samples} SAMPLES=1" in first
+    world = tmp_path / "registered/world"
+    later, = start("registered", f'[{{"root_path":"{world}"}}]')
+    assert f"ROOT={world} SAMPLES=0" in later
+    assert not start("disabled", "[]", "0")
+    assert not start("db_error", "invalid")
+    assert not start("missing", '[{"root_path":"/does-not-exist"}]')
 
 
 def test_installed_ocr_starts_without_retag_or_rebuild(tmp_path):

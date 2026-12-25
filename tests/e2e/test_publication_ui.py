@@ -263,9 +263,13 @@ def test_important_removal_from_summary_requires_confirmation(page, web_base_url
     sent = _setup(page, live_changes={"major": True, "deleted": ["sample.txt"]})
     if legacy:
         page.route("**/admin/publication/w1?view=summary", lambda r: r.fulfill(json=dict(
-            world="w1", live=None, busy=False, mode="important")))
+            world="w1", live=None, busy=False, mode="important",
+            embedding=dict(provider="ollama", model="local", endpoint="embed.example:11434"))))
     page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
     expect(page.locator("#currentcard .publication")).to_contain_text("重要な変更のみ確認")
+    if legacy:
+        expect(page.locator("[data-embed-target]")).to_contain_text("embed.example:11434")
+        expect(page.locator("#currentcard .publication")).to_contain_text("公開記録なし")
     prompts = []
     page.once("dialog", lambda d: (prompts.append(d.message), d.dismiss()))
     page.locator('[data-refresh="w1"]').click()
@@ -311,3 +315,19 @@ def test_graph_retry_never_reuses_previous_success(page, web_base_url, lost):
     expect(page.locator("[data-graph-status]")).to_contain_text("今回の実行記録を確認できません", timeout=8000)
     expect(button).to_be_enabled()
     expect(button).to_have_text("グラフのみ再構築")
+
+
+def test_registration_destination_and_current_index(page, web_base_url):
+    _setup(page, live=dict(provider="infinity", model="current", endpoint="search.example:8111",
+                           slot="A", id="one", status="ready"),
+           next=dict(provider="infinity", model="later", endpoint="other.example:8222"))
+    page.route("**/worlds", lambda route: route.fulfill(json={
+        "worlds": [], "registration_embedding": {"model": "later", "endpoint": "other.example:8222"}
+    }), times=1)
+    page.goto(web_base_url + "/ingest.html?embed=1&section=folders")
+    expect(page.locator("#reg-target")).to_contain_text("other.example:8222")
+    expect(page.locator("#reg-target")).to_contain_text("later")
+    page.reload()
+    expect(page.locator("[data-embed-target]")).to_contain_text("search.example:8111")
+    expect(page.locator("[data-embed-target]")).to_contain_text("current")
+    expect(page.locator("[data-embed-target]")).not_to_contain_text("later")

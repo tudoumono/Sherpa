@@ -37,7 +37,7 @@ def _admin(request, world):
 
 
 def _slot(world, slot):
-    from . import runtime
+    from . import models, runtime
 
     if not slot:
         return None
@@ -47,6 +47,7 @@ def _slot(world, slot):
                 "cache_bytes", "reused", "embedded", "details", "blocked", "status", "graph_format_mismatch"):
         if key in info:
             visible[key] = info[key]
+    visible["endpoint"] = models.display_endpoint(slot.get("settings") or {})
     if slot["status"] != "ready":
         visible["status"] = slot["status"]
     return visible

@@ -83,8 +83,19 @@ def fs_list(request: Request, path: str = Query("")):
             **_listing([rp])}
 
 
-@base.worlds_router.get("/worlds", tags=["資料フォルダ(World)管理"], response_model=folders.WorldsListResponse)
+@base.worlds_router.get("/worlds", tags=["資料フォルダ(World)管理"], response_model=folders.WorldsListResponse,
+                        response_model_exclude_unset=True)
 def worlds_list(request: Request):
     """登録済みの資料フォルダ一覧（参照元バインド付き・管理用）。"""
     base._require_admin(base._current_user(request))
-    return {"worlds": [base._public_world(r) for r in store.list_worlds_db()]}
+    rows = [base._public_world(r) for r in store.list_worlds_db()]
+    if rows:
+        return {"worlds": rows}
+    from sherpa.publication import models
+
+    try:
+        settings = models.settings(None)
+        target = {"endpoint": models.display_endpoint(settings), "model": settings.get("model")}
+    except (ValueError, RuntimeError):
+        target = None
+    return {"worlds": [], "registration_embedding": target}

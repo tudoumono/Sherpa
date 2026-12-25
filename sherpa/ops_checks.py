@@ -76,6 +76,10 @@ def catalog() -> list[dict]:
             entries.append({"group": group, "id": f"{path}.{cid}", "label": _SEARCH_LABELS.get(cid, row["label"]), "path": path,
                             "may_charge": cid in {"embed", "tools_embed", "store_roundtrip_vector"} or path == "codex",
                             "temporary_write": cid.startswith("store_roundtrip_")})
+    from . import mcp_samples
+    for cid, label in mcp_samples.LABELS.items():
+        entries.append({"group": "機能別", "id": f"mcp.{cid}", "label": label, "path": "mcp",
+                        "may_charge": False, "temporary_write": True})
     entries.append({"group": "機能別", "id": "worker.answer_loop", "path": "worker",
                     "label": "回答ワーカーの受付処理から返事を受け取る（AI の回答生成は対象外）",
                     "may_charge": False, "temporary_write": True})
@@ -109,8 +113,10 @@ def _group(path, ids, paid, uid, settings, run_settings):
         from .answer_diagnostic import probe
         return [probe() if cid == "answer_loop" else ops_resources.worker_check(cid) for cid in ids]
     if path == "mcp":
-        from . import ops_search_checks
-        return ops_search_checks.run(ids, paid, uid)
+        from . import mcp_samples, ops_search_checks
+        samples = [mcp_samples.run(cid, uid) for cid in ids if cid in mcp_samples.LABELS]
+        live = [cid for cid in ids if cid not in mcp_samples.LABELS]
+        return samples + (ops_search_checks.run(live, paid, uid) if live else [])
     if path == "ingest":
         return connectivity_relay.request_and_wait(paid, ids=ids)
     return connectivity.run_checks(paid, path=path, ids=ids, settings=settings, run_settings=run_settings)

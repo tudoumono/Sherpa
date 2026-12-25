@@ -578,13 +578,16 @@ def worker_availability_summary(
         with (_connect() if timeout is None else _connect_bounded(timeout, int(timeout * 1000))) as connection:
             rows = connection.execute(
                 "SELECT worker_id, available, unavailable_reason, model_hashes_valid, status, metadata, last_seen_at "
-                "FROM ocr_worker_heartbeats WHERE engine_profile_hash=%s "
+                "FROM ocr_worker_heartbeats WHERE engine_profile_hash=%s AND status <> 'stopping' "
                 "AND last_seen_at >= now() - (%s * interval '1 second') ORDER BY last_seen_at DESC",
                 (profile, stale_seconds),
             ).fetchall()
     except psycopg.errors.UndefinedTable:
         return {"available": False, "unavailable_reason": "schema_not_ready", "model_hashes_valid": False,
                 "engine_profile_hash": profile, "worker_count": 0, "last_seen_at": None, "workers": []}
+    for row in rows:
+        if row["available"] and (row.get("metadata") or {}).get("samples_only"):
+            row.update(available=False, unavailable_reason="samples_only")
     usable = [row for row in rows if row["available"] and row["model_hashes_valid"]]
     latest = rows[0] if rows else None
     return {

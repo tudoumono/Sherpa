@@ -572,19 +572,46 @@ def _run_row(cid: str, label: str, s: _Session, paid: bool) -> dict:
     return r
 
 
+def _initialize(server):
+    resp = server.rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
+                                     "clientInfo": {"name": "connectivity", "version": "0"}},
+                      _START_TIMEOUT_S)
+    if "error" in resp or not isinstance(resp.get("result"), dict):
+        raise _Down("初期化に失敗した")
+    try:
+        server.notify("notifications/initialized")
+    except _Down as exc:
+        raise _Down(exc.reason, "notifications/initialized") from exc
+
+
+def _check_env(world, wanted, store_only, verify_public):
+    if store_only:
+        from .publication import binding
+        if not world or wanted not in ({"tools_graph"}, {"tools_es"}) or not verify_public:
+            raise ValueError("store_only")
+        env = {"SHERPA_MCP_WORLD": world, "SHERPA_MCP_SCOPE_ALL": "1",
+               "SHERPA_MCP_TOOLSET": "plan", "SHERPA_MCP_ASK_DISABLED": "1", **binding.child_env()}
+        if "tools_graph" in wanted:
+            env["SHERPA_MCP_LAYER"] = "code"  # グラフのみの場合は ES の接続確認を行わない。
+    else:
+        env = _server_env() if world is None else _server_env(world)
+    return env
+
+
 def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TOTAL_TIMEOUT_S,
                       uid: str = "connectivity", ids: list[str] | None = None,
                       graph_seed: str | None = None, world: str | None = None,
                       es_sample: tuple[str, str] | None = None, verify_public: bool = False,
                       graph_id: str | None = None, store_only: bool = False,
-                      es_probe: bool = False) -> list[dict]:
+                      es_probe: bool = False, skipped: dict[str, str] | None = None) -> list[dict]:
     """道具のサーバーにつないで行ごとに確認する。つなげない・途中で使えなくなった・上限時間を過ぎたときは、残りの行を「確かめきれなかった」にする。
     `include_paid` が偽なら、有料の送信（OpenAI の埋め込み）をする行は流さない。
     ① 窓口へ鍵をつけてつなぐ・`initialize` ② 行を上から順に流す ③ 鍵を閉じる。
     """
     wanted = {cid for cid, _ in ROWS} if ids is None else set(ids)
+    skipped = skipped or {}
     steps = wanted | {"tools_list"}
-    need_docs = wanted.intersection({"tools_graph", "tools_office", "tools_read"})
+    need_docs = wanted.difference(skipped).intersection({"tools_graph", "tools_office", "tools_read"})
     if graph_seed or verify_public:
         need_docs.discard("tools_graph")
     active = None
@@ -594,28 +621,13 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
     out: list[dict] = []
     server = None
     try:
-        if store_only:
-            from .publication import binding
-            if not world or wanted not in ({"tools_graph"}, {"tools_es"}) or not verify_public:
-                raise ValueError("store_only")
-            env = {"SHERPA_MCP_WORLD": world, "SHERPA_MCP_SCOPE_ALL": "1",
-                   "SHERPA_MCP_TOOLSET": "plan", "SHERPA_MCP_ASK_DISABLED": "1", **binding.child_env()}
-            if "tools_graph" in wanted:
-                env["SHERPA_MCP_LAYER"] = "code"  # グラフのみの場合は ES の接続確認を行わない。
-        else:
-            env = _server_env() if world is None else _server_env(world)
+        env = _check_env(world, wanted, store_only, verify_public)
         env[mcp_context.CHECK_PAID_ENV] = "1" if include_paid else "0"
-        embed = _embed_for_check(env) if "tools_embed" in wanted else None
+        embed = _embed_for_check(env) if "tools_embed" in wanted and "tools_embed" not in skipped else None
         stage = "接続確認"
         server = _HttpServer(env, uid)
         stage = "initialize"
-        resp = server.rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
-                                         "clientInfo": {"name": "connectivity", "version": "0"}},
-                          _START_TIMEOUT_S)
-        if "error" in resp or not isinstance(resp.get("result"), dict):
-            raise _Down("初期化に失敗した")
-        stage = "notifications/initialized"
-        server.notify("notifications/initialized")
+        _initialize(server)
         s = _Session(server, deadline)
         s.graph_seed = graph_seed
         s.graph_id = graph_id
@@ -631,6 +643,12 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
                 s.stages = []
                 _list_docs(s)
             if cid not in steps:
+                continue
+            if cid in skipped:
+                row = connectivity._result(cid, label, False)
+                row.update(status="skipped", reason=skipped[cid])
+                trace.complete(row, shared, [])
+                out.append(row)
                 continue
             if cid in need_docs and s.docs_error:
                 out.append({**connectivity._result(cid, label, False), "failed_stage": "list_docs",
@@ -648,7 +666,7 @@ def run_server_checks(include_paid: bool = False, *, total_timeout_s: float = TO
                 row["failed_stage"] = stage
             if cid in wanted:
                 out.append(row)
-            if cid == "tools_list" and row["status"] != "ok" and (not s.tools or cid not in wanted):
+            if cid == "tools_list" and row["status"] != "ok" and (skipped or not s.tools or cid not in wanted):
                 raise _Down(row["reason"])
     except Exception as exc:
         reason = "確認処理でエラーが発生しました"

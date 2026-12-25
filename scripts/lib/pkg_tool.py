@@ -31,9 +31,9 @@ from pathlib import Path
 from typing import Callable
 
 if __package__:
-    from .pkg_compat import app_mismatches, mismatches, ocr_models_match, sha256_file
+    from .pkg_compat import app_mismatches, check_docker, mismatches, ocr_models_match, sha256_file
 else:
-    from pkg_compat import app_mismatches, mismatches, ocr_models_match, sha256_file
+    from pkg_compat import app_mismatches, check_docker, mismatches, ocr_models_match, sha256_file
 
 PKG_INFO = "PACKAGE-INFO"
 PKG_MANIFEST = "PACKAGE-MANIFEST.sha256"
@@ -868,14 +868,9 @@ def build_package(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # fp-app / fp-full
 # ---------------------------------------------------------------------------
-def _load_expected(root: Path, platform: str) -> dict[str, str] | None:
-    info = read_kv(root / PKG_INFO)
-    return info_fingerprint(info, platform)
-
-
 def cmd_fp_app(args: argparse.Namespace) -> int:
     root = Path(args.root)
-    expected = _load_expected(root, args.platform)
+    expected = info_fingerprint(read_kv(root / PKG_INFO), args.platform)
     if expected is None:
         print(f"このパッケージはこのプラットフォーム（{args.platform}）に対応していません。", file=sys.stderr)
         return 2
@@ -885,7 +880,8 @@ def cmd_fp_app(args: argparse.Namespace) -> int:
         return 1
     recorded = record_fingerprint(read_kv(record_path))
     measured = measure_expected(root, args.platform, args.prev, expected, app_update=True)
-    bad = app_mismatches(expected, recorded, measured)
+    bad = app_mismatches(expected, recorded, measured) or check_docker(
+        root / "docker-compose.yml", expected, measured, run_text)
     if bad:
         print("\n".join(bad), file=sys.stderr)
         return 1
@@ -896,12 +892,13 @@ def cmd_fp_app(args: argparse.Namespace) -> int:
 
 def cmd_fp_full(args: argparse.Namespace) -> int:
     root = Path(args.root)
-    expected = _load_expected(root, args.platform)
+    expected = info_fingerprint(read_kv(root / PKG_INFO), args.platform)
     if expected is None:
         print(f"このパッケージはこのプラットフォーム（{args.platform}）に対応していません。", file=sys.stderr)
         return 2
     measured = measure_expected(root, args.platform, False, expected)
-    bad = mismatches(expected, measured, "導入後の環境")
+    bad = mismatches(expected, measured, "導入後の環境") or check_docker(
+        root / "docker-compose.yml", expected, measured, run_text)
     if bad:
         print("\n".join(bad), file=sys.stderr)
         return 1

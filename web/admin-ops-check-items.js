@@ -8,10 +8,10 @@ const OpsCheckItems = (() => {
   const SINGLE = {'総合':'本番の MCP 窓口', '縮退':'障害時の回答'};
   const GROUPS = [
     ['Elasticsearch ・ 全文検索', ['api.elasticsearch','ingest.elasticsearch','ingest.store_roundtrip_es','mcp.tools_es']],
-    ['Neo4j ・ つながりの検索', ['api.neo4j','ingest.neo4j','ingest.store_roundtrip_graph','mcp.tools_graph']],
+    ['Neo4j ・ つながりの検索', ['api.neo4j','ingest.neo4j','ingest.store_roundtrip_graph','mcp.sample_graph','mcp.tools_graph']],
     ['PostgreSQL ・ 会話とユーザーの保存', ['api.postgres','ingest.postgres','api.store_roundtrip_postgres','ingest.store_roundtrip_postgres']],
     ['意味検索と埋め込み', ['api.embed','ingest.embed','ingest.store_roundtrip_vector','mcp.tools_embed']],
-    ['MCP ・ 資料の一覧と読み取り', ['mcp.tools_list','mcp.tools_docs','mcp.tools_read','mcp.tools_office']],
+    ['MCP ・ 資料の一覧と読み取り', ['mcp.tools_list','mcp.sample_read','mcp.tools_docs','mcp.tools_read','mcp.tools_office']],
     ['回答モデルと画像入力', ['codex','worker.answer','worker.answer_loop']],
     ['取り込み・ファイル変換・文字認識', ['ingest.convert','worker.ingest','worker.ocr','ocr.image','ocr.pdf']],
     ['Codex の作業環境', ['api.sandbox']],

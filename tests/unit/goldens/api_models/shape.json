@@ -786,7 +786,7 @@
  },
  "WorldsListResponse": {
   "mro": ["WorldsListResponse", "BaseModel", "object"],
-  "fields": {"worlds": {"required": true, "alias": null, "factory": false}},
+  "fields": {"worlds": {"required": true, "alias": null, "factory": false}, "registration_embedding": {"required": false, "alias": null, "factory": false, "default": "None"}},
   "config": {}
  }
 }

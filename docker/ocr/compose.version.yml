@@ -7,6 +7,7 @@ services:
       sherpa.code-version: ${SHERPA_APP_VERSION:-unknown}
       sherpa.code-digest: ${SHERPA_OCR_CODE_DIGEST:-unknown}
     environment:
+      SHERPA_OCR_SAMPLES_ONLY: ${SHERPA_OCR_SAMPLES_ONLY:-0}
       PYTHONPYCACHEPREFIX: /tmp/ocr-pycache
     volumes:
       - type: bind

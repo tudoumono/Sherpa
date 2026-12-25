@@ -3,14 +3,58 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
+import os
 import re
+import shlex
+import sys
+from pathlib import Path
 
 SET_COMPONENTS = frozenset({"chromium", "libreoffice", "fonts", "docker_engine", "analysis_tools"})
 _JQ_PATCH = re.compile(r"((?:jq|libjq1)=[^,=]+ubuntu[0-9]+\.[0-9]{2}\.[0-9]{2})\.([0-9]+)")
 
 
+_DOCKER_MIN = {
+    "docker-ce": (29, 9, 3), "docker-ce-cli": (29, 9, 3),
+    "containerd.io": (2, 4, 2), "docker-compose-plugin": (5, 7, 3),
+}
+_NOBLE = re.compile(r"([0-9]+:)?([0-9]+)\.([0-9]+)\.([0-9]+)-[0-9]+~ubuntu\.24\.04~noble")
+
+
+def _docker_matches(wanted, installed):
+    name, _, version = wanted.partition("=")
+    if name == "docker-buildx-plugin":
+        return True  # 配布済みイメージを使うため、現地でのビルドは不要。
+    floor = _DOCKER_MIN.get(name)
+    target = _NOBLE.fullmatch(version)
+    if not floor or not target:
+        return wanted in installed
+    if int(target[2]) != floor[0]:
+        return False
+    for token in installed:
+        key, _, value = token.partition("=")
+        actual = _NOBLE.fullmatch(value)
+        if key == name and actual and actual.group(1, 2) == target.group(1, 2):
+            return tuple(map(int, actual.groups()[1:])) >= floor
+    return False
+
+
+def check_docker(compose, expected, measured, run_text, probe=None):
+    """更新前と導入後に、対象の構成を実際の Docker で検査する。"""
+    if "docker_engine" not in expected:
+        return []
+    docker = probe[:-1] if probe else shlex.split(os.environ.get("SHERPA_DOCKER") or "docker")
+    if not probe and run_text([*docker, "info"], timeout=20) is None:
+        return ["Docker に接続できません。起動状態と実行権限を確認してください。"]
+    if run_text([*docker, "compose", "-f", str(compose), "config", "--quiet"], timeout=20) is None:
+        return ["Docker Compose で更新先の構成を確認できません。プラグインと設定を確認してください。"]
+    if measured.get("docker_engine") != expected["docker_engine"]:
+        print(f"Docker の版差を許容しました。導入済み={measured['docker_engine']} / 同梱={expected['docker_engine']}", file=sys.stderr)
+    return []
+
+
 def _matches(component, wanted, installed, *, history):
+    if component == "docker_engine":
+        return _docker_matches(wanted, installed)
     if wanted in installed:
         return True
     patch = _JQ_PATCH.fullmatch(wanted) if component == "analysis_tools" else None
