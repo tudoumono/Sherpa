@@ -290,9 +290,60 @@ def _tools_row(client):
 
 
 def test_codex_tools_ok_when_the_tool_server_logged_a_successful_call(client, boundaries, monkeypatch):
+    monkeypatch.setattr(store, "list_worlds_db", lambda: [{"world_id": "registered"}])
     _fake_tool_turn(monkeypatch, rows=[{"status": "ok", "count": 3}])
     row = _tools_row(client)
     assert row["status"] == "ok" and row["paid"] is True and row["reason"] is None
+
+
+def test_codex_tools_sample_only_until_registration(boundaries, monkeypatch):
+    from sherpa import worlds
+    from sherpa.store import mcp_keys
+
+    registered = []
+    monkeypatch.setattr(store, "list_worlds_db", lambda: registered)
+    monkeypatch.setattr(worlds, "discover_fs_world_ids_strict", lambda: [])
+    seen = []
+    issue = mcp_keys.issue_key
+
+    def record(context, **kwargs):
+        world = kwargs["world"]
+        if world.startswith("mcpcheck"):
+            root = Path(context["SHERPA_MCP_WORLD_ROOT"])
+            assert [p.name for p in root.iterdir()] == ["sample.md"]
+            seen.append((world, root))
+        else:
+            seen.append((world, None))
+        return issue(context, **kwargs)
+
+    monkeypatch.setattr(mcp_keys, "issue_key", record)
+    row, = connectivity.run_checks(False, path="codex", ids=["codex_tools"])
+    assert row["status"] == "skipped" and not seen and not boundaries["codex"]
+    for result, count, status in [("ok", 1, "ok"), ("ok", 0, "ng"), ("truncated", 1, "ng")]:
+        _fake_tool_turn(monkeypatch, rows=[{"status": result, "count": count}])
+        row, = connectivity.run_checks(True, path="codex", ids=["codex_tools"])
+        assert row["status"] == status
+        assert "架空資料" in row["note" if status == "ok" else "reason"]
+        assert not seen[-1][1].exists()
+    assert seen[0][0] != seen[1][0]
+    registered.append({"world_id": "registered"})
+    _fake_tool_turn(monkeypatch, rows=[{"status": "error", "error_kind": "originals_unavailable"}])
+    row, = connectivity.run_checks(True, path="codex", ids=["codex_tools"])
+    assert seen[-1] == ("registered", None)
+    assert row["status"] == "ng" and "originals_unavailable" in row["reason"]
+
+
+def test_codex_tools_discovery_failure_does_not_use_sample(boundaries, monkeypatch):
+    from sherpa import worlds
+
+    def denied():
+        raise worlds.ExternalResolverError("denied")
+
+    monkeypatch.setattr(store, "list_worlds_db", lambda: [])
+    monkeypatch.setattr(worlds, "discover_fs_world_ids_strict", denied)
+    row, = connectivity.run_checks(True, path="codex", ids=["codex_tools"])
+    assert row["status"] == "ng" and "資料フォルダの一覧" in row["reason"]
+    assert not boundaries["codex"]
 
 
 def test_codex_tools_ng_when_the_model_answered_without_calling_the_tool(client, boundaries, monkeypatch):

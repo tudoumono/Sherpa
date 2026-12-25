@@ -12,10 +12,15 @@ LABELS = {"sample_read": "MCP で架空資料の一覧・見出し・本文を�
           "sample_graph": "MCP で架空のグラフの影響先を照合"}
 
 
-def _read(session, root):
+def write_sample(root: Path) -> tuple[str, str, str]:
     title, text = "発送の手順", "出荷日の翌日に通知します。"
     name = "sample.md"
     (root / name).write_text(f"# {title}\n{text}\n", encoding="utf-8")
+    return name, title, text
+
+
+def _read(session, root):
+    name, title, text = write_sample(root)
     listing = tools._list_docs(session)
     tools._fail([("list_docs", listing)])
     if session.list_stage["status"] == "incomplete" or session.more_docs:

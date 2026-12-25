@@ -18,6 +18,7 @@ from PIL import Image
 if TYPE_CHECKING:
     from .providers.codex.tool_env import ToolEnv
 
+_RENDER_FILE_BYTES = 64 * 1024 * 1024
 _MAX_BYTES = 16 * 1024 * 1024
 _ISOLATION = "描画用のネットワーク隔離を開始できませんでした。実行環境の権限を確認してください"
 
@@ -92,6 +93,8 @@ def _mermaid_failure(stderr: bytes, returncode: int | None = None) -> str:
         return "Mermaid CLI の依存パッケージを確認してください"
     if b"could not find chrome" in text or b"browser was not found" in text:
         return "Chromium の実行ファイルが見つかりません。Slouch の実行ユーザーから見える導入先を確認してください"
+    if returncode == -signal.SIGXFSZ or b"sigxfsz" in text or b"file size limit exceeded" in text:
+        return "描画中にファイルサイズの上限を超えました。図の要素を減らして再試行してください"
     if b"no space left on device" in text:
         return "描画に使う一時領域の空き容量が不足しています"
     if b"read-only file system" in text or b"erofs:" in text:
@@ -148,8 +151,10 @@ def _isolation() -> list[str]:
 
 
 def _run(root: Path, env: ToolEnv, stop) -> None:
+    # /bin/sh の ulimit -f は Ubuntu では 512 バイト、macOS では 1024 バイト単位。
+    blocks = _RENDER_FILE_BYTES // (1024 if sys.platform == "darwin" else 512)
     argv = [*_isolation(), "/bin/sh", "-c",
-            'ulimit -t 45 && ulimit -f 32768 && : > started && exec "$@"', "sh",
+            f'ulimit -t 45 && ulimit -f {blocks} && : > started && exec "$@"', "sh",
             str(env.bins["mmdc"]), "-i", "graph.mmd", "-o", "graph.png", "-p", "browser.json",
             "-c", "config.json", "-s", "2"]
     variables = {"HOME": str(root), "TMPDIR": str(root), "LANG": "C.UTF-8",

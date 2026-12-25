@@ -61,6 +61,8 @@ def test_runs_only_structured_source_in_isolation(monkeypatch, tools, platform, 
             assert argv[0] == "/usr/bin/unshare" and "--net" in argv and "--kill-child" in argv
         else:
             assert argv[0] == "/usr/bin/sandbox-exec" and "(deny network*)" in argv[2]
+        blocks = 131072 if platform == "linux" else 65536
+        assert f"ulimit -f {blocks} " in argv[argv.index("-c") + 1]
         assert "/tools/mmdc" in argv and env["HOME"] == str(root) and "NODE_OPTIONS" not in env
         assert json.loads((root / "browser.json").read_text())["executablePath"] == "/tools/chrome"
         assert json.loads((root / "config.json").read_text())["securityLevel"] == "strict"
@@ -220,6 +222,8 @@ def test_proc_mount_denied_stops_before_rendering(monkeypatch, tools):
     (b"Generating single mermaid chart", 1, "図の作成を開始した後"),
     (b"", 127, "終了コード 127"),
     (b"", -9, "シグナル 9"),
+    (b"", -signal.SIGXFSZ, "ファイルサイズ"),
+    (b"Failed to launch Chromium: SIGXFSZ", 1, "ファイルサイズ"),
     (b"Parse error on line 4", 1, "図の記述"),
     (b"ProtocolError: Protocol error (Page.captureScreenshot)", 1, "命令が失敗"),
     (b"Error: read ECONNRESET", 1, "通信が切れ"),

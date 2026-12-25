@@ -116,8 +116,26 @@ def _codex_target(ctx: _Ctx, paid: bool) -> _CodexTarget:
 class _CodexRun:
     """Codex を 1 回起こした結果（終了コード・出力の全文・返事があったか・道具の呼び出しの記録）。出力は判定にだけ使いどこにも出さない。"""
 
-    def __init__(self, code, text: str, answered: bool, calls):
+    def __init__(self, code, text: str, answered: bool, calls, *, sample: bool):
+        self.sample = sample
         self.code, self.text, self.answered, self.calls = code, text, answered, calls
+
+
+def _tools_world(root: Path, target: _CodexTarget) -> tuple[str, Path | None]:
+    """登録も実在する資料フォルダもない場合だけ、確認用の架空資料を用意する。"""
+    import uuid
+    from . import mcp_samples, store, worlds
+    try:
+        ids = {row["world_id"] for row in store.list_worlds_db()}
+        ids.update(worlds.discover_fs_world_ids_strict())
+    except Exception as exc:
+        raise target.ng("資料フォルダの一覧を取得できませんでした。") from exc
+    if ids:
+        return min(ids), None
+    sample = root / "sample"
+    sample.mkdir()
+    mcp_samples.write_sample(sample)
+    return "mcpcheck" + uuid.uuid4().hex, sample.resolve()
 
 
 def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", timeout_s: float = 0.0,
@@ -144,13 +162,16 @@ def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", 
         tmp = run_dir / ".tmp"
         tmp.mkdir(parents=True)
         calls_dir = codex_home / "toolcalls"
+        world, sample = _tools_world(root, target) if tools else ("", None)
         if tools:
             extra_env = {"SHERPA_MCP_TOOLSET": "plan", tool_call_log.ENV_DIR: str(calls_dir.resolve()),
                          mcp_context.CHECK_PAID_ENV: "1" if include_paid else "0",
                          "SHERPA_MCP_TURN_ID": _TOOLS_TURN_ID}
+            if sample is not None:
+                extra_env["SHERPA_MCP_WORLD_ROOT"] = str(sample)
             try:
-                http_turn = mcp_http_turn.open_key({**_mcp_env(_mcp_world(), scope_sel.ALL, True), **extra_env},
-                                                   user_id="connectivity", world=_mcp_world(),
+                http_turn = mcp_http_turn.open_key({**_mcp_env(world, scope_sel.ALL, True), **extra_env},
+                                                   user_id="connectivity", world=world,
                                                    ttl_sec=_CODEX_TOOLS_TIMEOUT_S + 600.0)
             except mcp_http_turn.McpPreparationError as exc:
                 raise target.ng(str(exc)) from exc
@@ -158,7 +179,7 @@ def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", 
                 raise target.ng("道具のサーバーが動いていない")
         try:
             sandbox._write_codex_authoring_config(
-                codex_home, [], "low", tools, _mcp_world() if tools else "", None, False, True,
+                codex_home, [], "low", tools, world, None, False, True,
                 ollama_base_url=base, system_settings=provider._system_settings,
                 direct_read_roots=[], mcp_http=http_turn)
         except Exception:
@@ -196,7 +217,7 @@ def _codex_exec(target: _CodexTarget, *, tools: bool = False, prompt: str = "", 
         except OSError:
             answered = False
         calls = tool_call_log.merge_call_logs(calls_dir, _TOOLS_TURN_ID) if tools else None
-        return _CodexRun(code, text, answered, calls)
+        return _CodexRun(code, text, answered, calls, sample=sample is not None)
     finally:
         if http_turn is not None:
             mcp_http_turn.close_key(http_turn)
@@ -257,7 +278,12 @@ def _check_codex_tools(ctx: _Ctx, paid: bool) -> dict:
             steps.begin("Codex の終了")
         raise target.deadline(_CODEX_TOOLS_TIMEOUT_S)
     if good:
-        return {"route": target.route, "host": target.host, "note": target.note, "paid": target.is_paid}
+        note = target.note
+        if run.sample:
+            if not any(row["status"] == "ok" and row.get("count") == 1 for row in good):
+                raise target.ng("架空資料 1 件の一覧を最後まで取得できませんでした。")
+            note += "（資料未登録のため架空資料 1 件で確認）"
+        return {"route": target.route, "host": target.host, "note": note, "paid": target.is_paid}
     if rows:
         kind = rows[-1].get("error_kind")
         raise target.ng("道具がエラーを返した" + (f"（{kind}）" if isinstance(kind, str) else ""))
